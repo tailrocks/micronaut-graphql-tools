@@ -187,12 +187,16 @@ public final class InputTypeBinder {
 
     // the property of the input field: the one that @GraphQLField names after it, else the one of that name that is not renamed
     private static Optional<BeanProperty<Object, Object>> property(BeanIntrospection<Object> introspection, String field) {
+        BeanProperty<Object, Object> plain = null;
         for (BeanProperty<Object, Object> property : introspection.getBeanProperties()) {
             if (declaredName(property).equals(field)) {
-                return Optional.of(property);
+                if (!property.getName().equals(field)) {
+                    return Optional.of(property);
+                }
+                plain = property;
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(plain);
     }
 
     private void bindField(Binding binding, int index) {

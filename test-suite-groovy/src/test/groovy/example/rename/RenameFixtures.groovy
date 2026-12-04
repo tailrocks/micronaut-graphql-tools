@@ -101,7 +101,8 @@ class RenameFixtures {
         return { registry ->
             registry.merge(new SchemaParser().parse(
                     'input Rule { case: String! title: String }\n' +
-                            'extend type Query { describe(rule: Rule!, default: Int!): String! }\n'))
+                            'input Pair { b: String! }\n' +
+                            'extend type Query { describe(rule: Rule!, default: Int!): String! pair(pair: Pair!): String! }\n'))
         } as GraphQLTypeDefinitionRegistryCustomizer
     }
 
@@ -318,6 +319,16 @@ class Rule {
 
 }
 
+@Introspected
+class Pair {
+
+    String b
+
+    @GraphQLField('b')
+    String renamed
+
+}
+
 @CompileStatic
 @Requires(env = RenameFixtures.INPUTS)
 @Singleton
@@ -326,6 +337,10 @@ class RuleQuery {
 
     String describe(Rule rule, @GraphQLArgument('default') int defaultValue) {
         return "${rule.caseValue}:${rule.title}:${defaultValue}"
+    }
+
+    String pair(Pair pair) {
+        return "${pair.renamed}:${pair.b}"
     }
 
 }

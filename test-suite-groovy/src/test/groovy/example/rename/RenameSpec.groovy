@@ -62,6 +62,11 @@ class RenameSpec extends Specification {
         run([:], RenameFixtures.INPUTS, '{ describe(rule: { case: "x" }, default: 8) }') == [describe: 'x:null:8']
     }
 
+    void 'a property renamed to a name wins over a property that has that name'() {
+        expect:
+        run([:], RenameFixtures.INPUTS, '{ pair(pair: { b: "x" }) }') == [pair: 'x:null']
+    }
+
     void 'an enum value named like a keyword binds to a constant with another name'() {
         expect:
         run([:], RenameFixtures.ENUM_VALUES, '{ kind echo(kind: default) }') == [kind: 'class', echo: 'default']
