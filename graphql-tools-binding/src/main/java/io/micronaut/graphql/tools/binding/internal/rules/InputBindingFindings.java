@@ -359,10 +359,10 @@ public final class InputBindingFindings {
         }
         Map<String, JProperty> properties = new HashMap<>();
         for (JProperty property : inputClass.readableProperties()) {
-            properties.put(property.name(), property);
+            properties.put(property.fieldName(), property);
         }
         for (JProperty property : inputClass.writableProperties()) {
-            properties.putIfAbsent(property.name(), property);
+            properties.putIfAbsent(property.fieldName(), property);
         }
         return Halt.enter(new InputFrame(site, definition, inputClass, InputTypeRules.fields(inputClass), properties));
     }

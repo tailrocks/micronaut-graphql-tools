@@ -31,7 +31,8 @@ import java.nio.file.Path
  */
 class IdentifierMappingsSpec extends Specification {
 
-    static final String SCHEMA = '''type Query { rule: Rule! kind: Kind! }
+    static final String SCHEMA = '''type Query { rule: Rule! kind: Kind! lookup(input: RuleInput!, default: Int): Rule! }
+input RuleInput { case: String! title: String }
 interface Tagged { case: String! }
 type Rule implements Tagged {
   case: String!
@@ -42,7 +43,7 @@ enum Kind { FAST class }
 '''
 
     static final Map<String, String> MAPPINGS = ['Rule.case': 'caseValue', 'Rule.default': 'defaultValue', 'Kind.class': 'CLASS_VALUE',
-                                                  'Tagged.case': 'caseValue']
+                                                  'Tagged.case': 'caseValue', 'RuleInput.case': 'caseValue', 'Query.lookup.default': 'defaultValue']
 
     @TempDir Path dir
 
@@ -134,9 +135,60 @@ enum Kind { FAST class }
         def result = run(Language.JAVA, ModelStyle.RECORD, ['Rule.case': 'caseValue', 'Tagged.case': 'caseValue'])
 
         then:
-        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME]
+        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME]
         result.diagnostics()*.message().every { it.contains('identifierMappings.') }
-        result.diagnostics()[0].message().contains('identifierMappings.Rule.default')
+        result.diagnostics().any { it.message().contains('identifierMappings.Rule.default') }
+        result.diagnostics().any { it.message().contains('identifierMappings.RuleInput.case') }
+        result.diagnostics().any { it.message().contains('identifierMappings.Query.lookup.default') }
+    }
+
+    def "Java input records and resolver contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.JAVA, ModelStyle.RECORD)
+
+        then:
+        content(files, 'model/RuleInput.java').contains('@GraphQLField("case") String caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('Integer defaultValue')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    @Unroll
+    def "Kotlin #style input classes and contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.KOTLIN, style)
+
+        then:
+        content(files, 'model/RuleInput.kt').contains('@get:GraphQLField("case")')
+        content(files, 'model/RuleInput.kt').contains('caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('defaultValue')
+        new KotlinInMemoryCompiler().assertCompiles(files)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    @Unroll
+    def "Groovy #style input classes and contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.GROOVY, style)
+
+        then:
+        content(files, 'model/RuleInput.groovy').contains('@GraphQLField("case")')
+        content(files, 'model/RuleInput.groovy').contains('caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('defaultValue')
+        new GroovyInMemoryCompiler().assertCompiles(files)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "two arguments of one field with one identifier fail with name-collision naming both"() {
+        when:
+        def result = run(Language.JAVA, ModelStyle.RECORD, MAPPINGS + ['Query.lookup.default': 'input'])
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        result.diagnostics()[0].message().contains("names 'input' and 'default' of 'Query.lookup'")
     }
 
     def "an entry whose value is a keyword fails and names the entry"() {
@@ -182,6 +234,7 @@ enum Kind { FAST class }
         'Rule.case'   | 'class'
         'Rule.case'   | 'a-b'
         'Rule.case'   | ''
+        'Rule.a.b.c'  | 'caseValue'
     }
 
     def "the option needs the mode SERVER"() {

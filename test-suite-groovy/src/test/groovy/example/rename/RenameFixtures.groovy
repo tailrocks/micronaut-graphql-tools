@@ -22,6 +22,7 @@ import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
+import io.micronaut.graphql.tools.annotation.GraphQLArgument
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
@@ -43,6 +44,8 @@ class RenameFixtures {
     static final String COORDINATES = 'rename-coordinates'
     // @GraphQLField(name) on an enum constant, for a value named like a keyword
     static final String ENUM_VALUES = 'rename-enum-values'
+    // @GraphQLField(name) on an input property and @GraphQLArgument on an argument, both named like keywords
+    static final String INPUTS = 'rename-inputs'
     // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
     static final String PREFIXES = 'rename-prefixes'
 
@@ -88,6 +91,17 @@ class RenameFixtures {
             registry.merge(new SchemaParser().parse(
                     'enum Kind { FAST class default }\n' +
                             'extend type Query { kind: Kind! echo(kind: Kind!): Kind! }\n'))
+        } as GraphQLTypeDefinitionRegistryCustomizer
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = RenameFixtures.INPUTS)
+    GraphQLTypeDefinitionRegistryCustomizer inputsSchema() {
+        return { registry ->
+            registry.merge(new SchemaParser().parse(
+                    'input Rule { case: String! title: String }\n' +
+                            'extend type Query { describe(rule: Rule!, default: Int!): String! }\n'))
         } as GraphQLTypeDefinitionRegistryCustomizer
     }
 
@@ -290,6 +304,28 @@ class KindQuery {
 
     Kind echo(Kind kind) {
         return kind
+    }
+
+}
+
+@Introspected
+class Rule {
+
+    @GraphQLField('case')
+    String caseValue
+
+    String title
+
+}
+
+@CompileStatic
+@Requires(env = RenameFixtures.INPUTS)
+@Singleton
+@GraphQLRootResolver
+class RuleQuery {
+
+    String describe(Rule rule, @GraphQLArgument('default') int defaultValue) {
+        return "${rule.caseValue}:${rule.title}:${defaultValue}"
     }
 
 }

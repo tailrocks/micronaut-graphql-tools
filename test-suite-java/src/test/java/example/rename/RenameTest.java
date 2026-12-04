@@ -61,6 +61,14 @@ class RenameTest {
     }
 
     @Test
+    void anInputFieldAndAnArgumentNamedLikeKeywordsBindToMembersWithOtherNames() {
+        assertEquals(Map.of("describe", "x:y:7"),
+                run(Map.of(), RenameFixtures.INPUTS, "{ describe(rule: { case: \"x\", title: \"y\" }, default: 7) }"));
+        assertEquals(Map.of("describe", "x:null:8"),
+                run(Map.of(), RenameFixtures.INPUTS, "{ describe(rule: { case: \"x\" }, default: 8) }"));
+    }
+
+    @Test
     void anEnumValueNamedLikeAKeywordBindsToAConstantWithAnotherName() {
         assertEquals(Map.of("kind", "class", "echo", "default"),
                 run(Map.of(), RenameFixtures.ENUM_VALUES, "{ kind echo(kind: default) }"));

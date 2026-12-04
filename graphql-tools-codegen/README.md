@@ -99,7 +99,7 @@ reference; this is the summary.
 | `scalarWireForms` | map from an SDL scalar name to `STRING`, `NUMBER`, `NUMBER_OR_STRING`, `EPOCH_MILLIS` or `EPOCH_SECONDS` | empty, plus the wire form presets below; client mode only |
 | `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning |
 | `scalarCodecs` | map from an SDL scalar name to the class of a `ScalarCodec` subclass | empty; client mode only: replaces the generated wire codec of the scalar |
-| `identifierMappings` | map from `Type.name` (an object or interface field, or an enum value) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
+| `identifierMappings` | map from `Type.name` (an object, interface or input field, or an enum value) or `Type.field.argument` (a field argument) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
 | `nameConstants` | `NONE`, `TYPES` or `FIELDS` | `FIELDS` |
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
 | `commentsAsDescriptions` | `true` or `false` | `false`; must match the runtime setting |
@@ -119,20 +119,22 @@ An unmapped custom scalar is a diagnostic: there is no silent fallback to `Strin
 
 ## Keyword names
 
-A field or an enum value of the server models whose name is a keyword of the output language (`case`, `default`, `class`, `package`) fails the generation with `reserved-name`, and the message names the option that fixes it. `identifierMappings` maps `Type.name` to the identifier the generated code uses, for a field of an object or interface type and for an enum value:
+A field, an input field, a field argument or an enum value of the server models whose name is a keyword of the output language (`case`, `default`, `class`, `package`) fails the generation with `reserved-name`, and the message names the option that fixes it. `identifierMappings` maps `Type.name` to the identifier the generated code uses, for a field of an object, interface or input type and for an enum value, and `Type.field.argument` for a field argument:
 
 ```
 identifierMappings.Rule.case=caseValue
 identifierMappings.Rule.default=defaultValue
 identifierMappings.Kind.class=CLASS
+identifierMappings.RuleInput.case=caseValue
+identifierMappings.Query.lookup.default=defaultValue
 ```
 
-The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
+The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. An input field is bound the same way on the component or property of the input class, and an argument through `@GraphQLArgument("default")` on the parameter of the contract method. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
 
 * An entry whose value is a Java keyword or is not a Java identifier is `invalid-option-value`; a Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
 * Two members of one type that get the same identifier are the error `name-collision` naming both.
 * An entry may rename a name that is not a keyword.
-* Input fields and arguments are not covered yet: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
+* Two input fields of one type, or two arguments of one field, with the same identifier are the error `name-collision` too. The option needs `mode` `SERVER`.
 
 ## Type mappings
 
