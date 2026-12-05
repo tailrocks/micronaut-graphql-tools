@@ -1,0 +1,7 @@
+client-result-shape example.BookClient#mapJson() <client>/books/ops/operations.graphql:36:1
+client-result-shape example.BookClient#mapMoment() <client>/books/ops/operations.graphql:11:1
+client-result-shape example.BookClient#mapStatus() <client>/books/ops/operations.graphql:5:1
+client-result-shape example.BookClient#mapText() <client>/books/ops/operations.graphql:2:1
+client-result-shape example.BookClient#mapTexts() <client>/books/ops/operations.graphql:8:1
+client-result-shape example.BookClient#objectArrayData() <client>/books/ops/operations.graphql:31:1
+client-result-shape example.BookClient#objectArrayText() <client>/books/ops/operations.graphql:26:1

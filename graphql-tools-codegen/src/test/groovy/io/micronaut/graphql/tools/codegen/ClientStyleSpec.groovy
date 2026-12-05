@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
+import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -148,6 +149,62 @@ class ClientStyleSpec extends Specification {
         found*.message().every { it.contains('LibraryFindBookQuery') }
         found*.message().any { it.contains('schema type') }
         found*.message().any { it.contains('both generate the request class') }
+    }
+
+    def "an input type named Builder fails with client-name-collision in the legacy style only"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Outer): Int }
+            input Outer { inner: Builder }
+            input Builder { id: ID! }''')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Outer) { find(filter: $filter) }')
+
+        when:
+        def legacy = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+        def plain = run(work, null).diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        legacy.size() == 1
+        legacy[0].message().contains("'Builder'")
+        legacy[0].message().contains('nested Builder')
+        plain.isEmpty()
+    }
+
+    def "an enum type named Builder fails with client-name-collision in the legacy style only"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Outer): Int }
+            input Outer { kind: Builder }
+            enum Builder { A B }''')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Outer) { find(filter: $filter) }')
+
+        when:
+        def legacy = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+        def plain = run(work, null).diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        legacy.size() == 1
+        legacy[0].message().contains("enum type 'Builder'")
+        legacy[0].message().contains('nested Builder')
+        plain.isEmpty()
+    }
+
+    def "#kind types named #name keep generating in the legacy style"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        def declaration = kind == 'input' ? "input $name { id: ID! }" : "enum $name { A B }"
+        Files.writeString(work.resolve('schema.graphqls'), "type Query { find(filter: Outer): Int }\ninput Outer { inner: $name }\n$declaration")
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Outer) { find(filter: $filter) }')
+
+        when:
+        def result = run(work, ClientStyle.APOLLO_LEGACY)
+
+        then:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
+        new JavaInMemoryCompiler().compile(result.files()).isEmpty()
+
+        where:
+        [kind, name] << [['input', 'enum'], ['BuilderInput', 'Variables', 'Data', 'Error', 'Field']].combinations()
     }
 
     def "a selection whose name is taken by the request class gets the next counter"() {

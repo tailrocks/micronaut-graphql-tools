@@ -144,6 +144,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
     /** The code of a union or interface that has a member that {@code typeMappings} maps to an external class. A warning. */
     public static final String MAPPED_MEMBER = "mapped-member";
 
+    /** The code of a field of an interface that {@code typeMappings} maps to an external class, with a directive that {@code directiveAnnotations} maps to an annotation. A warning. */
+    public static final String MAPPED_INTERFACE_DIRECTIVE = "mapped-interface-directive";
+
     /** The code of a union or interface whose member is a root operation type without a generated model. A warning. */
     public static final String ROOT_OPERATION_MEMBER = "root-operation-member";
 

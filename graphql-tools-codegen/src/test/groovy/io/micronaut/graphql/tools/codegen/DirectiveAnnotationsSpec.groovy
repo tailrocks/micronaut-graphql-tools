@@ -213,6 +213,37 @@ class DirectiveAnnotationsSpec extends Specification {
         !result.files().empty
     }
 
+    static final String MAPPED_INTERFACE_SCHEMA = 'directive @admin on FIELD_DEFINITION\n' +
+            'interface Ext { secret: String @admin }\n' +
+            'type Impl implements Ext { secret: String }\n' +
+            'type Query { impl: Impl }\n'
+
+    @Unroll
+    def "a mapped interface with an annotation-mapped field directive is a warning in #language output"() {
+        when:
+        def result = run(MAPPED_INTERFACE_SCHEMA, base().language(language).directiveAnnotations([admin: 'com.example.Admin'])
+                .typeMappings([Ext: 'com.example.ExtBase']).build())
+        def warning = result.diagnostics().find { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE }
+
+        then:
+        warning.severity() == Diagnostic.Severity.WARNING
+        warning.message().contains("'Ext'") && warning.message().contains("'Ext.secret'") && warning.message().contains('@admin')
+        warning.message().contains('Declare the annotation on the mapped class')
+        warning.optionName() == 'typeMappings.Ext'
+        result.diagnostics().count { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE } == 1
+
+        where:
+        language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
+    }
+
+    def "an unmapped interface, or a directive without an annotation mapping, produces no mapped-interface warning"() {
+        expect:
+        !run(MAPPED_INTERFACE_SCHEMA, base().directiveAnnotations([admin: 'com.example.Admin']).build())
+                .diagnostics().any { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE }
+        !run(MAPPED_INTERFACE_SCHEMA, base().typeMappings([Ext: 'com.example.ExtBase']).build())
+                .diagnostics().any { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE }
+    }
+
     @Unroll
     def "the annotation '#text' is rejected syntactically"() {
         when:

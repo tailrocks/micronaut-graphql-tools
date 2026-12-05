@@ -1,0 +1,37 @@
+query MapText {
+text
+}
+query MapStatus {
+status
+}
+query MapTexts {
+texts
+}
+query MapMoment {
+moment
+}
+query MapBook {
+book { id }
+}
+query MapNode {
+node { id }
+}
+query MapSearch {
+search { __typename }
+}
+query ObjectText {
+text
+}
+query ObjectArrayText {
+text
+}
+query ObjectTexts {
+texts
+}
+query ObjectArrayData {
+text
+status
+}
+query MapJson {
+json
+}

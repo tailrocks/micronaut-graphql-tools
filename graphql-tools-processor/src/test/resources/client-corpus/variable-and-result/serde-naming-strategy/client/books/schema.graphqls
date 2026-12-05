@@ -1,0 +1,15 @@
+type Query {
+  book: Book!
+}
+
+type Mutation {
+  save(input: BookInput!): Boolean!
+}
+
+type Book {
+  book_title: String!
+}
+
+input BookInput {
+  book_title: String!
+}

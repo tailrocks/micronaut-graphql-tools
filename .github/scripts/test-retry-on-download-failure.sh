@@ -83,6 +83,55 @@ Execution failed for task ':example:test'.
 
 * Try:" 1
 expect resolution404 0 2 recovered
+# stubn <name> <failing attempts> <output> <exit code>: fails that many times with the output, then succeeds.
+stubn() {
+  cat > "$work/$1" <<STUB
+#!/usr/bin/env bash
+count=\$(cat "$work/$1.count" 2>/dev/null || echo 0)
+echo \$((count + 1)) > "$work/$1.count"
+if [ "\$count" -lt $2 ]; then printf '%s\n' "$3"; exit $4; fi
+echo recovered
+STUB
+  chmod +x "$work/$1"
+}
+stubn repeated429 3 "Could not GET 'https://repo.maven.apache.org/x'. Received status code 429" 1
+expect repeated429 0 4 recovered
+stubn exhausted429 4 "Could not GET 'https://repo.maven.apache.org/x'. Received status code 429" 1
+expect exhausted429 1 4 "429"
+stub bare404 "* What went wrong:
+Could not resolve all files for configuration ':app:compileClasspath'.
+> Could not find groovy-4.0.0.jar (org.apache.groovy:groovy:4.0.0).
+  Searched in the following locations:
+    - https://repo.maven.apache.org/maven2/groovy-4.0.0.jar
+
+* Try:" 1
+expect bare404 0 2 recovered
+stub find404test "* What went wrong:
+Execution failed for task ':example:test'.
+> Could not resolve all files for configuration ':example:testRuntimeClasspath'.
+   > Could not find groovy-4.0.0.jar (org.apache.groovy:groovy:4.0.0).
+
+* Try:" 1
+expect find404test 0 2 recovered
+stub findandcompile "* What went wrong:
+Execution failed for task ':example:compileJava'.
+> Compilation failed; see the compiler error output for details.
+> Could not find groovy-4.0.0.jar (org.apache.groovy:groovy:4.0.0).
+
+* Try:" 1
+expect findandcompile 1 1 "Compilation failed"
+stub findandvariant "* What went wrong:
+Execution failed for task ':example:test'.
+> Could not resolve all files for configuration ':example:testRuntimeClasspath'.
+   > Could not find groovy-4.0.0.jar (org.apache.groovy:groovy:4.0.0).
+   > No matching variant of com.example:library:1.0 was found.
+
+* Try:" 1
+expect findandvariant 1 1 "No matching variant"
+stub realfailure "FAILED: ExampleSpec > does something
+1 tests completed, 1 failed
+Connection reset" 1
+expect realfailure 1 1 "tests completed"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.
@@ -569,7 +618,7 @@ echo \$(( \$(cat "$work/always.count" 2>/dev/null || echo 0) + 1 )) > "$work/alw
 echo "Could not resolve x"; exit 9
 STUB
 chmod +x "$work/always"
-expect always 9 3 "Could not resolve"
+expect always 9 4 "Could not resolve"
 
 # A nested 404 must give each accepted profiler retry a fresh home. The home is
 # isolated from the outer Gradle cache so it also covers Profiler's initial :help probe.

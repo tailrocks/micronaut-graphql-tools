@@ -375,6 +375,17 @@ class ClientEmitterSpec extends Specification {
                                nested: 'io.micronaut.graphql.tools.client.InputValue<com.example.model.BookInput>']
     }
 
+    def "a generated record with an InputValue component is not annotated as deserializable, because the client reads it without one"() {
+        given:
+        def sources = ['BookInput', 'GetUserVariables', 'BooksVariables'].collect { name ->
+            files.find { it.path() == "com/example/model/${name}.java" }.content()
+        }
+
+        expect:
+        sources.every { it.contains('InputValue<') }
+        sources.every { !it.contains('Deserializable') && !it.contains('InputValueDeserializer') && !it.contains('using =') }
+    }
+
     def "a Java caller that leaves out a required variable or input field does not compile, and one that leaves out an optional one does"() {
         when:
         def bad = ClientCompilation.plain(dir, files, ['bad/Bad.java': """

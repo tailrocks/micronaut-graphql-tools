@@ -2,12 +2,14 @@
 # Runs a command and runs it again, after a wait, when it failed on a dependency download or resolution error. Gradle and Maven
 # report every such failure (HTTP 429 or 5xx, a timeout, a dropped connection) as "Could not GET/HEAD/download/transfer/resolve",
 # so only that message counts: a bare "Connection reset" or "Read timed out" is also what a failing test prints.
+# A bare "Could not find <artifact>" counts too: it is how a transient 404 from a CDN edge appears. A dependency that really does
+# not exist is retried as well, at the cost of the waits, but a "No matching variant" or a compile error still ends the run at once.
 # Gradle retries a 429 itself, but 3 times within a quarter of a second, which does not outlast a rate limit; this wrapper
-# waits a minute or more. Any other failure (a test, a compile error, a dependency that does not
-# exist) ends the run at once, and the exit code is always that of the last attempt, so a real failure is never masked.
+# waits a minute or more. Any other failure (a test, a compile error, a variant mismatch)
+# ends the run at once, and the exit code is always that of the last attempt, so a real failure is never masked.
 # A run that also failed a test or a check (--continue lets one run fail on both) is never run again: the rerun would hide the
 # test failure behind a green retry, so the test failure ends the run at once.
-# The retries are bounded: at most 3 attempts, and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
+# The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
 # fail every retry at once, and, written into master's Gradle cache, would fail every later run until the entry expires.
@@ -15,13 +17,13 @@
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
 # count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
 set -o pipefail
-attempts=3
+attempts=4
 budget=${RETRY_BUDGET_SECONDS:-900}
 unit=${RETRY_WAIT_SECONDS:-60}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-download_failure='Could not (GET|HEAD|download|transfer|resolve) |declares a non-resolvable dependency'
-guarded_download_failure='Could not (GET|HEAD|download|transfer) |Could not resolve (host|name|proxy) '
+download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency'
+guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
 
 only_download_failures() {

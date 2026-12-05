@@ -146,6 +146,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         if (current != null && current.options.checks()) {
             recordTypeClass(current, element);
+            checkTypeProperties(current, element);
         }
         if (current == null || current.failed || !current.options.checks()) {
             return;
@@ -213,6 +214,24 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         Set<String> supertypes = new HashSet<>();
         collectSupertypes(element, supertypes);
         current.memberClasses.put(element.getName(), new MemberClassRules.MemberClass(element.getName(), element.isFinal(), supertypes));
+    }
+
+    // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
+    // class to another type, so the report is a warning
+    private static void checkTypeProperties(Compilation current, ClassElement element) {
+        if (current.failed || element.isInterface() || element.isAbstract() || !element.hasStereotype(INTROSPECTED)
+                || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()) {
+            return;
+        }
+        Optional<SchemaModel> schema = current.schema.model();
+        if (schema.isEmpty()) {
+            return;
+        }
+        String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
+        for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
+                current.options.typeClassConvention())) {
+            current.pending.add(new Pending(current.checked, finding, null, true));
+        }
     }
 
     private static void collectSupertypes(ClassElement element, Set<String> names) {

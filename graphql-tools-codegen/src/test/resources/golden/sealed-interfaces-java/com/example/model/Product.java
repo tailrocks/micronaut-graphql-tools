@@ -14,5 +14,5 @@ public record Product(
         List<Node> children,
         @Nullable String oldName,
         Integer count
-) implements Node, Named, SearchResult, Media {
+) implements Named, SearchResult, Media {
 }
