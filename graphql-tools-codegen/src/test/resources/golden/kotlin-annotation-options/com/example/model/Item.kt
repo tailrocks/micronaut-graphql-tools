@@ -16,9 +16,9 @@ import kotlin.String
 @TypeHint(value = [java.lang.String::class, java.lang.Integer::class])
 @SuppressWarnings(value = ["item", "unchecked"])
 public data class Item(
-    @SuppressWarnings(value = ["item-id", "unchecked"])
+    @get:SuppressWarnings(value = ["item-id", "unchecked"])
     override val id: String,
-    @SuppressWarnings(value = ["name", "unchecked"])
+    @get:SuppressWarnings(value = ["name", "unchecked"])
     public val name: String?,
     @Deprecated("Use name.")
     public val old: Int?,
