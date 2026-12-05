@@ -75,6 +75,8 @@ public final class ClientOperations {
     private final ClientDirectories directories;
     private final boolean checks;
     private final long stackBytes;
+    private final boolean allowDeprecatedRequired;
+    private final List<String> warnings = new ArrayList<>();
     private final Validator validator = new Validator();
     private final Map<String, Resolution> resolutions = new HashMap<>();
     private final Map<String, SchemaState> states = new HashMap<>();
@@ -87,9 +89,29 @@ public final class ClientOperations {
      * @param stackBytes  the stack of the thread that builds a schema ({@link ClientSchemaBuilder#STACK_BYTES})
      */
     public ClientOperations(ClientDirectories directories, boolean checks, long stackBytes) {
+        this(directories, checks, stackBytes, false);
+    }
+
+    /**
+     * @param directories             the client directories and the server schema directories
+     * @param checks                  whether the documents are validated against the client schema
+     * @param stackBytes              the stack of the thread that builds a schema ({@link ClientSchemaBuilder#STACK_BYTES})
+     * @param allowDeprecatedRequired whether a deprecated required input field or argument of a schema is a warning, not an error
+     */
+    public ClientOperations(ClientDirectories directories, boolean checks, long stackBytes, boolean allowDeprecatedRequired) {
         this.directories = directories;
         this.checks = checks;
         this.stackBytes = stackBytes;
+        this.allowDeprecatedRequired = allowDeprecatedRequired;
+    }
+
+    /**
+     * @return what the schemas built since the last call allowed, one sentence each
+     */
+    public List<String> takeWarnings() {
+        List<String> taken = List.copyOf(warnings);
+        warnings.clear();
+        return taken;
     }
 
     /**
@@ -416,7 +438,8 @@ public final class ClientOperations {
                         + " files to the directory");
             } else if (sources != null) {
                 built++;
-                ClientSchemaBuilder.Built result = ClientSchemaBuilder.build(state.layout.name(), sources, stackBytes);
+                ClientSchemaBuilder.Built result = ClientSchemaBuilder.build(state.layout.name(), sources, stackBytes, allowDeprecatedRequired);
+                warnings.addAll(result.warnings().stream().map(it -> "the client schema " + state.layout.name() + ": " + it).toList());
                 state.schema = result.schema();
                 state.schemaProblem = result.problem();
             }

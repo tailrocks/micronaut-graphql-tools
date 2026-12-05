@@ -121,12 +121,23 @@ final class ResultTypes {
             add(at, "the type of " + describe(path) + " is " + (primitive ? "the primitive " : "non-null ")
                     + JavaTypes.simple(declared.rawName()) + ", and the " + reason + ", so a null cannot be read", fix);
         }
-        if (value == null || JavaTypes.OBJECT.equals(value.rawName()) || isMap(value)) {
+        if (value == null) {
             return;
         }
         if (value.array() && !(inner instanceof GraphQLList)) {
             add(at, "the type of " + describe(path) + " is an array, and the GraphQL type " + GraphQLTypeUtil.simplePrint(type) + " is not a list",
                     "declare the type of the value, or make the schema type a list");
+            return;
+        }
+        if (!value.array() && JavaTypes.OBJECT.equals(value.rawName())) {
+            return;
+        }
+        if (isMap(value)) {
+            if (!isComposite(inner)) {
+                add(at, "the type of " + describe(path) + " is a Map, and the GraphQL type " + GraphQLTypeUtil.simplePrint(type)
+                        + " is not an object, interface, or union result",
+                        "declare a type compatible with the GraphQL type, or use a Map for an object, interface, or union result");
+            }
             return;
         }
         if (inner instanceof GraphQLList list) {
@@ -151,6 +162,12 @@ final class ResultTypes {
      */
     void matchObject(TypeRef declared, GraphQLFieldsContainer type, Map<String, List<ClientSelections.SelectedField>> byKey,
                      String path, @Nullable DocumentLocation at) {
+        if (declared.array()) {
+            add(at, "the type of " + describe(path) + " is an array, and the GraphQL type is the object type " + type.getName()
+                    + ", whose selected fields are read into the properties of a class",
+                    "declare a class, a record or a data class with a property for each selected field, or a Map");
+            return;
+        }
         JClass target = resolveParameterized(declared);
         if (target == null || JavaTypes.OBJECT.equals(declared.rawName()) || target.isAssignableTo(JavaTypes.MAP)) {
             return;
@@ -522,7 +539,8 @@ final class ResultTypes {
     }
 
     private @Nullable GraphQLFieldDefinition definition(ClientSelections.SelectedField selected) {
-        return selected.scope() == null ? null : selected.scope().getFieldDefinition(selected.field().getName());
+        GraphQLFieldDefinition definition = selected.scope() == null ? null : selected.scope().getFieldDefinition(selected.field().getName());
+        return definition == null ? selections.introspectionDefinition(selected) : definition;
     }
 
     private @Nullable GraphQLFieldDefinition definition(GraphQLFieldsContainer type, ClientSelections.SelectedField selected) {
@@ -814,6 +832,10 @@ final class ResultTypes {
     private boolean isMap(TypeRef value) {
         JClass declared = value.array() || value.primitive() ? null : resolve(value);
         return declared != null && declared.isAssignableTo(JavaTypes.MAP);
+    }
+
+    private static boolean isComposite(GraphQLType type) {
+        return type instanceof GraphQLObjectType || type instanceof GraphQLInterfaceType || type instanceof GraphQLUnionType;
     }
 
     private @Nullable JClass resolve(TypeRef value) {
