@@ -69,6 +69,14 @@ class RenameTest {
     }
 
     @Test
+    void anInputFieldAndAnArgumentWithOrdinaryNamesBindAsBefore() {
+        assertEquals(Map.of("tag", "a:b:3"),
+                run(Map.of(), RenameFixtures.PLAIN_INPUTS, "{ tag(label: { text: \"a\", note: \"b\" }, count: 3) }"));
+        assertEquals(Map.of("tag", "a:null:4"),
+                run(Map.of(), RenameFixtures.PLAIN_INPUTS, "{ tag(label: { text: \"a\" }, count: 4) }"));
+    }
+
+    @Test
     void anEnumValueNamedLikeAKeywordBindsToAConstantWithAnotherName() {
         assertEquals(Map.of("kind", "class", "echo", "default"),
                 run(Map.of(), RenameFixtures.ENUM_VALUES, "{ kind echo(kind: default) }"));

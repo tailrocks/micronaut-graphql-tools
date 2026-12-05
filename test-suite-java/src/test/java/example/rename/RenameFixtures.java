@@ -44,6 +44,8 @@ public class RenameFixtures {
     public static final String ENUM_VALUES = "rename-enum-values";
     // @GraphQLField(name) on an input field and @GraphQLArgument on an argument, both named like Java keywords
     public static final String INPUTS = "rename-inputs";
+    // an input field and an argument with ordinary names, bound as before
+    public static final String PLAIN_INPUTS = "rename-plain-inputs";
     // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
     public static final String PREFIXES = "rename-prefixes";
 
@@ -91,6 +93,15 @@ public class RenameFixtures {
         return registry -> registry.merge(new SchemaParser().parse(
                 "input Rule { case: String! title: String }\n"
                         + "extend type Query { describe(rule: Rule!, default: Int!): String! }\n"));
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = PLAIN_INPUTS)
+    GraphQLTypeDefinitionRegistryCustomizer plainInputsSchema() {
+        return registry -> registry.merge(new SchemaParser().parse(
+                "input Label { text: String! note: String }\n"
+                        + "extend type Query { tag(label: Label!, count: Int!): String! }\n"));
     }
 
     @Bean
@@ -308,6 +319,21 @@ public class RenameFixtures {
 
         public String describe(Rule rule, @GraphQLArgument("default") int defaultValue) {
             return rule.caseValue() + ":" + rule.title() + ":" + defaultValue;
+        }
+
+    }
+
+    @Introspected
+    public record Label(String text, String note) {
+    }
+
+    @Requires(env = PLAIN_INPUTS)
+    @Singleton
+    @GraphQLRootResolver
+    public static class LabelQuery {
+
+        public String tag(Label label, int count) {
+            return label.text() + ":" + label.note() + ":" + count;
         }
 
     }

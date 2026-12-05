@@ -338,16 +338,16 @@ public final class InputBindingFindings {
         return halt;
     }
 
-    /**
-     * Starts the binding of an input type: a stop, or the frame that binds its fields.
-     */
-    @Nullable
     private static JProperty explicitOrFirst(JProperty first, JProperty next) {
         boolean firstExplicit = !first.fieldName().equals(first.name());
         boolean nextExplicit = !next.fieldName().equals(next.name());
         return nextExplicit && !firstExplicit ? next : first;
     }
 
+    /**
+     * Starts the binding of an input type: a stop, or the frame that binds its fields.
+     */
+    @Nullable
     private Halt open(Site site, InputObjectTypeDefinition definition, TypeRef declared) {
         if (declared.array() || declared.primitive()) {
             return Halt.SILENT;
