@@ -44,6 +44,10 @@ import java.util.Set;
 final class DirectiveAnnotationCheck {
 
     private static final String DEPRECATED = "deprecated";
+    private static final Set<String> GUARD_ANNOTATIONS = Set.of(
+            "io.micronaut.security.annotation.Secured",
+            "jakarta.annotation.security.RolesAllowed", "jakarta.annotation.security.PermitAll", "jakarta.annotation.security.DenyAll",
+            "javax.annotation.security.RolesAllowed", "javax.annotation.security.PermitAll", "javax.annotation.security.DenyAll");
     private final Options options;
     private final List<Diagnostic> diagnostics;
     private final Set<String> used = new HashSet<>();
@@ -73,6 +77,7 @@ final class DirectiveAnnotationCheck {
             check.site(type.directives(), "the input type " + type.names().sdlName(), type.origin());
             for (InputField field : type.fields()) {
                 check.site(field.directives(), "the field " + type.names().sdlName() + "." + field.sdlName(), field.origin());
+                check.inputGuards(type.names().sdlName(), field);
             }
         }
         for (ModelType type : models) {
@@ -100,6 +105,24 @@ final class DirectiveAnnotationCheck {
                         "The option directiveAnnotations." + directive + " names the directive @" + directive
                         + ", which no annotated element of the schema applies, so it changes nothing.",
                         "directiveAnnotations." + directive, null));
+            }
+        }
+    }
+
+    private void inputGuards(String owner, InputField field) {
+        for (AppliedDirective directive : field.directives()) {
+            String text = options.directiveAnnotations().get(directive.name());
+            if (text == null) {
+                continue;
+            }
+            String annotation = AnnotationTemplate.parse(text).getClassName();
+            if (GUARD_ANNOTATIONS.contains(annotation)) {
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.UNENFORCED_INPUT_GUARD,
+                        "The directive @" + directive.name() + " on the input field " + owner + "." + field.sdlName() + " ("
+                        + field.origin() + ") is mapped by directiveAnnotations." + directive.name() + " to the security annotation "
+                        + annotation + ", but input fields are not guarded: nothing checks the annotation when the input is bound."
+                        + " Guard the field that takes the input, or check the value in the resolver.",
+                        "directiveAnnotations." + directive.name(), field.origin()));
             }
         }
     }
