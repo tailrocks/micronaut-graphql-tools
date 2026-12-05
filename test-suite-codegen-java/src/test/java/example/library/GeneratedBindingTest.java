@@ -86,6 +86,11 @@ class GeneratedBindingTest {
     }
 
     @Test
+    void aFieldNamedLikeAKeywordBindsThroughTheCoordinateOfItsContract() {
+        assertEquals(Map.of("class", "keyword"), data("{ class }"));
+    }
+
+    @Test
     void anInputThatTracksOmissionTellsOmittedFromNull() {
         assertEquals(Map.of("patchBook", Map.of("title", "Engines II", "subtitle", "A history", "year", 1843)),
                 data("mutation { patchBook(id: \"b1\", patch: { title: \"Engines II\" }) { title subtitle year } }"));
