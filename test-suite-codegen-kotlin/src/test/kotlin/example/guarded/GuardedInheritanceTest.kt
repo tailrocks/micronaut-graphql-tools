@@ -20,15 +20,16 @@ import example.guarded.model.Both
 import example.guarded.model.Direct
 import example.guarded.model.Entity
 import example.guarded.model.Entity2
+import example.guarded.model.GateHand
 import example.guarded.model.GateLeaf
 import example.guarded.model.Impl
 import example.guarded.model.Opened
 import example.guarded.model.Phase
 import example.guarded.model.Stage
-import example.guardedplain.Label
 import example.guardedplain.model.TaggedLeaf
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
+import io.micronaut.http.annotation.Header
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -127,7 +128,14 @@ class GuardedInheritanceTest {
     @Test
     fun aRepeatableAnnotationOfAnInterfaceReachesTheImplementingProperty() {
         val values = BeanIntrospection.getIntrospection(TaggedLeaf::class.java).getProperty("x").orElseThrow().annotationMetadata
-            .getAnnotationValuesByType(Label::class.java).map { it.stringValue().orElseThrow() }.sorted()
-        assertEquals(listOf("1", "2"), values)
+            .getAnnotationValuesByType(Header::class.java).map { it.stringValue("name").orElseThrow() }.sorted()
+        assertEquals(listOf("X-1", "X-2"), values)
+    }
+
+    // The class that a hand-written implementation of the sealed interface produces still loads: only the property of the interface
+    // above the sealed one is a declaration above it.
+    @Test
+    fun aHandWrittenClassOfASealedInterfaceLoads() {
+        assertEquals(true, BeanIntrospection.getIntrospection(GateHand::class.java).getProperty("x").isPresent)
     }
 }

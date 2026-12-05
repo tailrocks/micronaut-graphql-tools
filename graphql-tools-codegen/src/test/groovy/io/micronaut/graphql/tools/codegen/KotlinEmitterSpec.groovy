@@ -514,8 +514,10 @@ interface Same implements A { x: Int @hdr(n: "1") @hdr(n: "2") }
 interface Fewer implements A { x: Int @hdr(n: "1") }
 interface More implements A { x: Int @hdr(n: "1") @hdr(n: "2") @hdr(n: "3") }
 interface Deep implements Plain & A { x: Int }
+interface Part implements A { """doc""" x: Int @hdr(n: "2") }
+interface Whole implements A & Part { x: Int @hdr(n: "1") @hdr(n: "2") }
 type O implements A & Plain & Deep { x: Int }
-type Query { o: O plain: Plain same: Same fewer: Fewer more: More deep: Deep }
+type Query { o: O plain: Plain same: Same fewer: Fewer more: More deep: Deep whole: Whole }
 '''
         def options = contractOptions().sealedAbstractTypes(SealedAbstractTypes.NEVER)
                 .directiveAnnotations([hdr: 'com.example.Header(name = "X-{{n}}")']).build()
@@ -535,6 +537,9 @@ type Query { o: O plain: Plain same: Same fewer: Fewer more: More deep: Deep }
         source('Fewer') =~ /(?s)@get:Header\(name = "X-1"\)\s+override val x/
         source('More').count('@get:Header') == 3
         source('O').count('@get:Header') == 2
+        source('Part').count('@get:Header') == 1
+        source('Whole').count('@get:Header') == 2
+        source('Whole') =~ /(?s)@get:Header\(name = "X-1"\).*override val x/
     }
 
     def "a sealed interface does not repeat a property whose annotation differs from the one above it"() {

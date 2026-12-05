@@ -13,10 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package example.guardedplain
+package example.guarded.model
 
-// A repeatable annotation that a directive of the guarded-plain schema maps to.
-@Repeatable
-@Retention(AnnotationRetention.RUNTIME)
-@Target(AnnotationTarget.PROPERTY_GETTER)
-annotation class Label(val value: String)
+import io.micronaut.core.annotation.Introspected
+
+// A hand-written class of a generated sealed interface, which Kotlin allows in the same package and module. Under kapt it inherits the
+// annotations of the nearest interface property that is written above it.
+@Introspected
+class GateHand(override val x: Int?) : GateMid

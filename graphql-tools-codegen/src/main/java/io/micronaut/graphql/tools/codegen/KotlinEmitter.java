@@ -48,6 +48,7 @@ import io.micronaut.graphql.tools.codegen.ir.shared.TypeRef;
 import io.micronaut.graphql.tools.codegen.ir.shared.Wrapper;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -211,33 +212,51 @@ final class KotlinEmitter implements Emitter {
     }
 
     /**
-     * Whether the written properties above carry, for every annotation type of the property, exactly the values it collects. The
-     * values of a repeatable annotation type are one unit: all of them are written above, and no written property above carries another
-     * value of the type, which the introspection could resolve in their place.
+     * Whether the written properties above carry, for every annotation type of the property, exactly the values it collects: the
+     * nearest level that writes the type carries all of them, which is what a class that inherits the annotations of an interface
+     * property resolves, and no written property further above carries another value of the type. The values of a repeatable
+     * annotation type are one unit, so a level that carries only some of them is not enough.
      */
-    private static boolean carriedAbove(List<AnnotationSpec> annotations, Set<AnnotationSpec> written) {
-        return annotations.stream().map(AnnotationSpec::getTypeName).distinct().allMatch(annotationType -> {
-            Set<AnnotationSpec> values = annotations.stream().filter(spec -> spec.getTypeName().equals(annotationType))
-                    .collect(Collectors.toSet());
-            return values.equals(written.stream().filter(spec -> spec.getTypeName().equals(annotationType)).collect(Collectors.toSet()));
+    private static boolean carriedAbove(List<AnnotationSpec> annotations, List<Set<AnnotationSpec>> levels) {
+        Set<TypeName> annotationTypes = new HashSet<>();
+        annotations.forEach(spec -> annotationTypes.add(spec.getTypeName()));
+        levels.forEach(level -> level.forEach(spec -> annotationTypes.add(spec.getTypeName())));
+        return annotationTypes.stream().allMatch(annotationType -> {
+            Set<AnnotationSpec> values = valuesOf(annotationType, annotations);
+            Set<AnnotationSpec> nearest = levels.stream().map(level -> valuesOf(annotationType, level)).filter(found -> !found.isEmpty())
+                    .findFirst().orElse(Set.of());
+            return values.equals(nearest) && levels.stream().allMatch(level -> values.containsAll(valuesOf(annotationType, level)));
         });
     }
 
-    private Set<AnnotationSpec> writtenAbove(AbstractType type, Field field, Map<String, AbstractType> abstractTypes, Options options,
-            Map<String, Optional<List<AnnotationSpec>>> declarations) {
-        Set<AnnotationSpec> carried = new HashSet<>();
-        List<Names> pending = new ArrayList<>(type.implemented());
+    private static Set<AnnotationSpec> valuesOf(TypeName annotationType, Collection<AnnotationSpec> annotations) {
+        return annotations.stream().filter(spec -> spec.getTypeName().equals(annotationType)).collect(Collectors.toSet());
+    }
+
+    /**
+     * The annotations of the written properties above the type, one set for each level of the interface chain, nearest first. An
+     * interface that does not write the property is a level that is walked through.
+     */
+    private List<Set<AnnotationSpec>> writtenAbove(AbstractType type, Field field, Map<String, AbstractType> abstractTypes,
+            Options options, Map<String, Optional<List<AnnotationSpec>>> declarations) {
+        List<Set<AnnotationSpec>> levels = new ArrayList<>();
+        List<Names> level = nearest(type.implemented(), abstractTypes);
         Set<String> seen = new HashSet<>();
-        while (!pending.isEmpty()) {
-            Names next = pending.remove(pending.size() - 1);
-            AbstractType above = abstractTypes.get(next.qualifiedName());
-            if (above != null && seen.add(next.qualifiedName())) {
-                above.fields().stream().filter(declared -> declared.arguments().isEmpty() && declared.name().equals(field.name()))
-                        .forEach(declared -> declaration(above, declared, abstractTypes, options, declarations).ifPresent(carried::addAll));
-                pending.addAll(above.implemented());
+        while (!level.isEmpty()) {
+            Set<AnnotationSpec> carried = new HashSet<>();
+            List<Names> next = new ArrayList<>();
+            for (Names names : level) {
+                AbstractType above = abstractTypes.get(names.qualifiedName());
+                if (above != null && seen.add(names.qualifiedName())) {
+                    above.fields().stream().filter(declared -> declared.arguments().isEmpty() && declared.name().equals(field.name()))
+                            .forEach(declared -> declaration(above, declared, abstractTypes, options, declarations).ifPresent(carried::addAll));
+                    next.addAll(above.implemented());
+                }
             }
+            levels.add(carried);
+            level = nearest(next, abstractTypes);
         }
-        return carried;
+        return levels;
     }
 
     private Map<String, TypeName> inheritedPropertyTypes(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {

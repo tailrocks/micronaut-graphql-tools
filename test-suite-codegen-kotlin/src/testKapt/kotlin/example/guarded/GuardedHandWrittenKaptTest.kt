@@ -17,7 +17,6 @@ package example.guarded
 
 import example.guarded.model.Entity2
 import example.guarded.model.GateHand
-import example.guardedplain.Label
 import example.guardedplain.model.PA
 import example.guardedplain.model.PB
 import example.guardedplain.model.PC
@@ -30,6 +29,7 @@ import example.guardedplain.model.Tagged
 import example.guardedplain.model.TaggedMid
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
+import io.micronaut.http.annotation.Header
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -98,8 +98,8 @@ class GuardedHandWrittenKaptTest {
     @Test
     fun aHandWrittenClassOfAnInterfaceWithRepeatedValuesKeepsAllOfThem() {
         val values = BeanIntrospection.getIntrospection(TaggedHand::class.java).getProperty("x").orElseThrow().annotationMetadata
-            .getAnnotationValuesByType(Label::class.java).map { it.stringValue().orElseThrow() }.sorted()
-        assertEquals(listOf("1", "2"), values)
+            .getAnnotationValuesByType(Header::class.java).map { it.stringValue("name").orElseThrow() }.sorted()
+        assertEquals(listOf("X-1", "X-2"), values)
     }
 
     // A generated sealed interface does not repeat the guard that differs from the one of the interface above it, so the class that
