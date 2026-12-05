@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, and `BC-55` to `BC-60` belong to 1.0.0-M7. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now, and each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, and `BC-55` to `BC-61` belong to 1.0.0-M7. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now, and each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -70,7 +70,8 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-57 stricter client result shapes (#1191, #1240) | A `Map` at a scalar, enum or list position, an `Object[]` at a single-value position, a selected introspection root whose declared type does not fit it, and a required property of a field that only a conditional occurrence selects are rejected with `client-result-shape`. Before, they compiled. | Declare the position as `Object`, which fits any position, or make the property optional.
 | BC-58 client property names follow the naming strategy (#1195) | A class with a Micronaut Serialization naming strategy, such as snake case, is checked by its serialized property names. | Name the property by its serialized name, or remove the strategy.
 | BC-59 a `Builder` input or enum type in the legacy style (#1215) | With `clientStyle` `APOLLO_LEGACY`, an input or enum type named `Builder` fails the generation with `client-name-collision`. Before, the output did not compile. | Rename the type in the schema.
-| BC-60 directive annotations on a Kotlin property (#1224) | In the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method now is. The built-in `@Deprecated` stays on the parameter, and input types are unchanged. | Map the directive to an annotation that targets a method or a property, or move the parameter-only annotation to the property in your own code. Regenerate and check the output.
+| BC-60 directive annotations on a Kotlin property (#1224) | In the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method now is. The built-in `@Deprecated` stays on the parameter. Input types follow in BC-61. | Map the directive to an annotation that targets a method or a property, or move the parameter-only annotation to the property in your own code. Regenerate and check the output.
+| BC-61 directive annotations on a Kotlin input property (#1250, #1220) | In the generated Kotlin output, the annotation of a mapped directive on an input type or a union member is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. | Map the directive to an annotation that targets a method or a property, or add the parameter-only annotation to the property in your own code. Regenerate and check the output.
 |===
 
 == Entries for 1.0.0-M1
@@ -1339,7 +1340,15 @@ Status: breaking by design; no opt-out.
 
 === BC-60: directive annotations on a Kotlin property (#1224)
 
-What changes: in the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method (a security annotation) now is. The built-in `@Deprecated` stays on the constructor parameter, and an input type keeps its annotations on the constructor parameter. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
+What changes: in the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method (a security annotation) now is. The built-in `@Deprecated` stays on the constructor parameter. Input types and union members follow in BC-61. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
+
+How to migrate: map the directive, in `directiveAnnotations`, to an annotation that targets a method or a property, and regenerate. If an annotation must stay on a parameter, add it to the property in your own code. Check the generated source after the upgrade.
+
+Status: breaking by design; no opt-out.
+
+=== BC-61: directive annotations on a Kotlin input property (#1250, #1220)
+
+What changes: in the generated Kotlin output, the annotation of a mapped directive on an input type or a union member is written with the `@get:` target on the property, not on the constructor parameter, as BC-60 does for the output types. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
 
 How to migrate: map the directive, in `directiveAnnotations`, to an annotation that targets a method or a property, and regenerate. If an annotation must stay on a parameter, add it to the property in your own code. Check the generated source after the upgrade.
 
