@@ -661,6 +661,24 @@ type Query {
         'com.example.Outer(@com.example.Inner("tag"))'          | 'com.example.Outer(com.example.Inner("tag"))'
         '"$label and ${service.name}"'                          | '"\\$label and \\${service.name}"'
         '"a@b.c {x} .class"'                                    | '"a@b.c {x} .class"'
+        '{int.class, boolean.class, char.class}'                | '[Int::class, Boolean::class, Char::class]'
+        '{String[].class, java.lang.String[][].class}'          | '[Array<String>::class, Array<Array<java.lang.String>>::class]'
+        '{int[].class, long[][].class}'                         | '[IntArray::class, Array<LongArray>::class]'
+        '{myint.class, a.int2.class}'                           | '[myint::class, a.int2::class]'
+    }
+
+    def "annotation options with primitive and array class literals compile with kotlinc"() {
+        given:
+        def options = contractOptions()
+                .modelAnnotations(['io.micronaut.core.annotation.TypeHint({int.class, long.class, boolean.class, String[].class, int[].class, java.lang.String[][].class})'])
+                .build()
+        def files = emit('kotlin-annotation-class-literals', options, ANNOTATED)
+        def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
+
+        expect:
+        item.contains('Array<String>::class')
+        item.contains('IntArray::class')
+        new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
     def "kotlinc rejects a file that does not compile"() {
