@@ -71,7 +71,7 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-58 client property names follow the naming strategy (#1195) | A class with a Micronaut Serialization naming strategy, such as snake case, is checked by its serialized property names. | Name the property by its serialized name, or remove the strategy.
 | BC-59 a `Builder` input or enum type in the legacy style (#1215) | With `clientStyle` `APOLLO_LEGACY`, an input or enum type named `Builder` fails the generation with `client-name-collision`. Before, the output did not compile. | Rename the type in the schema.
 | BC-60 directive annotations on a Kotlin property (#1224) | In the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method now is. The built-in `@Deprecated` stays on the parameter. Input types follow in BC-61. | Map the directive to an annotation that targets a method or a property, or move the parameter-only annotation to the property in your own code. Regenerate and check the output.
-| BC-61 directive annotations on a Kotlin input property (#1250, #1220) | In the generated Kotlin output, the annotation of a mapped directive on an input type or a union member is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. | Map the directive to an annotation that targets a method or a property, or add the parameter-only annotation to the property in your own code. Regenerate and check the output.
+| BC-61 directive annotations on a Kotlin input property (#1250, #1220) | In the generated Kotlin output, the annotation of a mapped directive on an input type is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. | Map the directive to an annotation that targets a method or a property, or add the parameter-only annotation to the property in your own code. Regenerate and check the output.
 |===
 
 == Entries for 1.0.0-M1
@@ -1340,7 +1340,7 @@ Status: breaking by design; no opt-out.
 
 === BC-60: directive annotations on a Kotlin property (#1224)
 
-What changes: in the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method (a security annotation) now is. The built-in `@Deprecated` stays on the constructor parameter. Input types and union members follow in BC-61. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
+What changes: in the generated Kotlin output, the annotation of a mapped directive on a data class, a bean or an interface is written with the `@get:` target on the property, not on the constructor parameter. An annotation that only targets a parameter is no longer applied there, and an annotation that only targets a method (a security annotation) now is. The built-in `@Deprecated` stays on the constructor parameter. Input types follow in BC-61. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
 
 How to migrate: map the directive, in `directiveAnnotations`, to an annotation that targets a method or a property, and regenerate. If an annotation must stay on a parameter, add it to the property in your own code. Check the generated source after the upgrade.
 
@@ -1348,7 +1348,7 @@ Status: breaking by design; no opt-out.
 
 === BC-61: directive annotations on a Kotlin input property (#1250, #1220)
 
-What changes: in the generated Kotlin output, the annotation of a mapped directive on an input type or a union member is written with the `@get:` target on the property, not on the constructor parameter, as BC-60 does for the output types. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
+What changes: in the generated Kotlin output, the annotation of a mapped directive on an input type is written with the `@get:` target on the property, not on the constructor parameter, as BC-60 does for the output types. An annotation that only targets a parameter now fails the compilation instead of being dropped silently, and an annotation that only targets a method or a property is applied. See <<codegenAnnotations,Annotation options>> for `directiveAnnotations`.
 
 How to migrate: map the directive, in `directiveAnnotations`, to an annotation that targets a method or a property, and regenerate. If an annotation must stay on a parameter, add it to the property in your own code. Check the generated source after the upgrade.
 
