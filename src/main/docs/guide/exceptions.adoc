@@ -664,7 +664,7 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 // compile: unknown-option
 [source,text]
 ----
-[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.type.class.convention].
+[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.deprecated.required.inputs, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.type.class.convention].
 ----
 
 *Fix.* Use one of the options that the message lists.
@@ -947,7 +947,7 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 [[example-client-result-shape]]
 === `client-result-shape`
 
-*Cause.* The declared result type of an operation method does not fit the selection of its operation: a selected field has no property, a primitive or a non-null Kotlin type sits at a field that can be null (or that `@skip` or `@include` can leave out), a list and a single value are mixed, a scalar is not one that the catalog accepts for the field, a Java enum has no constant for a value of the schema enum, an object field is read into a scalar type, or a selection of an interface or union that names object types is not read into a polymorphic type with a subtype for each named object type, a default branch and `__typename` as the type property. The position is the field in the document. A `Map` or an `Object` is not checked.
+*Cause.* The declared result type of an operation method does not fit the selection of its operation: a selected field has no property, a primitive or a non-null Kotlin type sits at a field that can be null (or that `@skip` or `@include` can leave out), a list and a single value are mixed, a scalar is not one that the catalog accepts for the field, a Java enum has no constant for a value of the schema enum, an object field is read into a scalar type, or a selection of an interface or union that names object types is not read into a polymorphic type with a subtype for each named object type, a default branch and `__typename` as the type property. The position is the field in the document. A `Map` fits only an object, interface or union position, and a `Map` at a scalar, enum or list position is rejected; this includes a custom JSON scalar read as `Map<String,Object>`. A plain `Object` fits any position and is not checked, so declare `Object` for a JSON scalar. An `Object[]` at a single-value (non-list) position is rejected. The `__typename`, `__schema` and `__type` introspection roots are checked against the schema's introspection fields, and `__schema` and `__type` only on the query type.
 
 // client: result-shape
 [source,text]
