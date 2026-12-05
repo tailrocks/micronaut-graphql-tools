@@ -67,6 +67,22 @@ type Rule { id: ID! case(prefix: String): String! }
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
+    @Unroll
+    def "#language the same field of two root types keeps a coordinate on each contract"() {
+        when:
+        def files = generate(language, ['Query.class': 'classValue'], 'type Query { foo: Int class: Int }\ntype Mutation { foo: Int }\n')
+        def all = files.findAll { it.path().contains('/resolver/') && !it.path().endsWith('package-info.java') }
+
+        then:
+        all.find { it.path().contains('ClassValueQueryResolver') }.content().contains('GraphQLSchemaCoordinate("Query.class")')
+        all.find { it.path().contains('FooQueryResolver') }.content().contains('GraphQLSchemaCoordinate("Query.foo")')
+        all.find { it.path().contains('FooMutationResolver') }.content().contains('GraphQLSchemaCoordinate("Mutation.foo")')
+        compiles(language, files)
+
+        where:
+        language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
+    }
+
     private static boolean compiles(Language language, List<GeneratedFile> files) {
         switch (language) {
             case Language.JAVA: new JavaInMemoryCompiler().assertCompiles(files); break
