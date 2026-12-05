@@ -52,6 +52,7 @@ Code generation:
 * A bean property that starts with a capital letter keeps its SDL name with `modelStyle` `BEAN` (#1194).
 * A type that reaches an interface through two paths extends only the nearest one, so a hand-written implementing class has no duplicate introspection method (#1196).
 * Mapped directive annotations declared on an interface are applied to the implementing Groovy property (#1229).
+* Mapped directive annotations declared on an interface field are applied to the implementing Kotlin property, with KSP and with kapt (#1224, #1210). On a generated Kotlin data class, bean or interface the annotation of a directive is now written with the `@get:` target on the property instead of on the constructor parameter, so a parameter-only annotation is no longer applied there; the built-in `@Deprecated` stays on the parameter. Input types and union members are unchanged (#1220).
 * Primitive and array class literals in Kotlin annotation options are written in valid Kotlin (#1239).
 * An input or enum type named `Builder` is rejected with `client-name-collision` in the legacy client style (#1215, BC-59).
 
@@ -109,8 +110,7 @@ Gradle and Maven:
 
 === Known limitations
 
-* A directive that maps to an annotation and is declared only on an interface is applied to the implementing Groovy property but not yet to implementing Kotlin models with KSP (#1210).
-* The inheritance of an interface directive is not yet tested for Java record and Java bean models, and the code generation guide does not yet state it for every model style (#1211).
+* The inheritance of an interface directive is not yet tested for Java record and Java bean models, and the code generation guide does not yet state it for every model style (#1210, #1211).
 * A guard directive on an input object field is mapped or dropped but not enforced (#1217).
 * A directive on an object type guards the generated class and none of its fields, and no diagnostic is reported (#1218).
 * Kotlin kapt drops the `@Secured` guard of a suspend root resolver method (#1219).
