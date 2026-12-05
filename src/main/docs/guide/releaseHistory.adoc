@@ -109,11 +109,12 @@ Gradle and Maven:
 
 === Known limitations
 
-* A directive that maps to an annotation and is declared only on an interface is applied to the implementing Groovy property but not yet to implementing Kotlin models (#1210, #1211).
+* A directive that maps to an annotation and is declared only on an interface is applied to the implementing Groovy property but not yet to implementing Kotlin models with KSP (#1210).
+* The inheritance of an interface directive is not yet tested for Java record and Java bean models, and the code generation guide does not yet state it for every model style (#1211).
 * A guard directive on an input object field is mapped or dropped but not enforced (#1217).
 * A directive on an object type guards the generated class and none of its fields, and no diagnostic is reported (#1218).
 * Kotlin kapt drops the `@Secured` guard of a suspend root resolver method (#1219).
-* A field directive that maps to a method-only annotation, such as `@Secured`, does not compile on Kotlin input types, Kotlin union members and Groovy models (#1220).
+* A field directive that maps to a method-only annotation, such as `@Secured`, does not compile on Kotlin input types and Kotlin union members (#1220).
 
 == 1.0.0-M6
 
