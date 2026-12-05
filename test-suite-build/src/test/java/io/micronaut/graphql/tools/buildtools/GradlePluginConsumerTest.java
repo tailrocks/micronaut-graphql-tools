@@ -162,6 +162,63 @@ class GradlePluginConsumerTest {
         assertTrue(failed.getOutput().contains("BookQuery#books"), failed.getOutput());
     }
 
+    @Test
+    void aDeprecatedRequiredInputPassesTheCheckOfTheGeneratedInterfaceWhenTheProcessorAllowsItToo() {
+        GradleSample sample = generatedInterfaceWithDeprecatedRequiredInput("deprecated-required-allowed", true);
+
+        BuildResult built = sample.build(":compileJava");
+
+        assertTrue(ranOrRestored(GradleSample.outcome(built, ":compileJava")), built.getOutput());
+        assertTrue(java.nio.file.Files.exists(sample.file("build/classes/java/main/example/catalog/CatalogClient.class")),
+                "the project compiled the generated interface");
+        assertTrue(built.getOutput().contains("the required input 'Filter.title'") && built.getOutput().contains("is deprecated"),
+                "the processor warns with the input: " + built.getOutput());
+    }
+
+    @Test
+    void aDeprecatedRequiredInputStillFailsTheCheckOfTheGeneratedInterfaceByDefault() {
+        GradleSample sample = generatedInterfaceWithDeprecatedRequiredInput("deprecated-required-default", false);
+
+        BuildResult failed = sample.buildAndFail(":compileJava");
+
+        assertTrue(ranOrRestored(GradleSample.outcome(failed, ":generateGraphQL")), "the generator allowed the input: " + failed.getOutput());
+        assertTrue(failed.getOutput().contains("[client-schema-invalid]"), failed.getOutput());
+        assertTrue(failed.getOutput().contains("Filter.title"), "the message names the input: " + failed.getOutput());
+    }
+
+    /** The consumer with a generated interface, a schema with a deprecated required input that the generator allows, and the client directories for the processor. */
+    private static GradleSample generatedInterfaceWithDeprecatedRequiredInput(String scenario, boolean processorAllows) {
+        GradleSample sample = GradleSample.copyOf(SAMPLE, scenario);
+        Files.write(sample.file("src/main/graphql/catalog/schema.graphqls"), """
+                type Query {
+                  books: [Book!]!
+                  search(filter: Filter!): [Book!]!
+                }
+
+                input Filter {
+                  title: String! @deprecated(reason: "use id")
+                  id: ID
+                }
+
+                type Book {
+                  id: ID!
+                  title: String!
+                }
+                """);
+        Files.replace(sample.file("build.gradle.kts"), "        mode = Mode.CLIENT\n        packageName = \"example.catalog\"",
+                "        mode = Mode.CLIENT\n        client {\n            generateInterface = true\n            interfaceName = \"CatalogClient\"\n"
+                        + "            deprecatedRequiredInputs = io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs.ALLOW\n        }\n"
+                        + "        packageName = \"example.catalog\"");
+        Files.replace(sample.file("build.gradle.kts"), "            style = ClientStyle.APOLLO_LEGACY",
+                "            style = ClientStyle.APOLLO_LEGACY\n"
+                        + "            deprecatedRequiredInputs = io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs.ALLOW");
+        String option = processorAllows ? "\"-Amicronaut.graphql.tools.processor.client.deprecated.required.inputs=allow\", " : "";
+        Files.write(sample.file("build.gradle.kts"), Files.read(sample.file("build.gradle.kts"))
+                + "\ntasks.withType<JavaCompile>().configureEach {\n    options.compilerArgs.addAll(listOf(" + option
+                + "\"-Amicronaut.graphql.tools.processor.client.dirs=\" + file(\"src/main/graphql\").absolutePath))\n}\n");
+        return sample;
+    }
+
     private static boolean ranOrRestored(TaskOutcome outcome) {
         return outcome == TaskOutcome.SUCCESS || outcome == TaskOutcome.FROM_CACHE;
     }
