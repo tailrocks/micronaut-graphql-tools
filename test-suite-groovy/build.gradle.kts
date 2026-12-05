@@ -225,14 +225,20 @@ val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.groovy.exclude("**/DriftedSearchProfileQuery.groovy")
+}
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
     named(driftFixture.compileOnlyConfigurationName) { extendsFrom(compileOnly.get()) }
 }
-tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema(absolute = true) }
+// The fixture's schema adds a field to Query, which only that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
+tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema(absolute = true, schemaDirs = graphqlSchemaDirs + driftSchemaDirs) }
 extra["driftCompileTask"] = driftFixture.getCompileTaskName("groovy")
 extra["driftFailingTask"] = driftFixture.getCompileTaskName("groovy")
-extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, graphqlSchemaDirs)
+extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, graphqlSchemaDirs, driftSchemaDirs)
 
 // A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
 // `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the

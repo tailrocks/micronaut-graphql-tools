@@ -278,10 +278,24 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts
-// that the compilation fails with the expected `[code] coordinate` line.
+// that the compilation fails with the expected `[code] coordinate` line. The fixture's schema adds a field to Query, which only
+// that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
 val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
+}
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning. KSP reads
+// the source roots of the source set, not its patterns, so that build compiles a copy of the fixture sources without the class.
+val driftWarningSources = tasks.register<Sync>("driftWarningSources") {
+    from("src/driftFixture/kotlin") { exclude("**/DriftedSearchProfileQuery.kt") }
+    into(layout.buildDirectory.dir("driftWarningSources"))
+}
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.kotlin.setSrcDirs(listOf(driftWarningSources))
+    tasks.matching { it.name == "kspDriftFixtureKotlin" || it.name == "compileDriftFixtureKotlin" }.configureEach {
+        dependsOn(driftWarningSources)
+    }
 }
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
@@ -290,8 +304,14 @@ configurations {
 extra["driftCompileTask"] = "compileDriftFixtureKotlin"
 extra["driftFailingTask"] = "kspDriftFixtureKotlin"
 // the processor classpath of the fixture is an input of its KSP task, which Gradle builds next to the source set
+tasks.matching { it.name == "kspDriftFixtureKotlin" }.configureEach {
+    (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("micronaut.graphql.tools.processor.schema.dirs=" +
+            (graphqlSchemaDirs + driftSchemaDirs).files.joinToString(File.pathSeparator) { it.absolutePath })
+    })
+}
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath,
-    provider { tasks.getByName("kspDriftFixtureKotlin").inputs.files }, graphqlSchemaDirs)
+    provider { tasks.getByName("kspDriftFixtureKotlin").inputs.files }, graphqlSchemaDirs, driftSchemaDirs)
 
 // A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
 // `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the

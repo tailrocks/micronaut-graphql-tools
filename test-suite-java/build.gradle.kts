@@ -260,10 +260,16 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts
-// that the compilation fails with the expected `[code] coordinate` line.
+// that the compilation fails with the expected `[code] coordinate` line. The fixture's schema adds a field to Query, which only
+// that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
 val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
+}
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.java.exclude("**/DriftedSearchProfileQuery.java")
 }
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
@@ -271,7 +277,7 @@ configurations {
 }
 tasks.named<JavaCompile>(driftFixture.compileJavaTaskName) {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
-        dirs.from(graphqlSchemaDirs)
+        dirs.from(graphqlSchemaDirs, driftSchemaDirs)
         moduleDir.set(layout.projectDirectory)
         absolute.set(true)
     })
@@ -279,7 +285,7 @@ tasks.named<JavaCompile>(driftFixture.compileJavaTaskName) {
 extra["driftCompileTask"] = driftFixture.compileJavaTaskName
 extra["driftFailingTask"] = driftFixture.compileJavaTaskName
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, driftFixture.annotationProcessorPath,
-    graphqlSchemaDirs)
+    graphqlSchemaDirs, driftSchemaDirs)
 
 // A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
 // `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the
