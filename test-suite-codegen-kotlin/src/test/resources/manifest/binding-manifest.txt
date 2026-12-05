@@ -50,6 +50,7 @@ Query -> object ; - ; - ; -
 Query.book(id: ID!): Book -> root ; example.library.BookQuery#book(java.lang.String) ; example.generated.model.Book ; example.generated.model.Book
 Query.books(filter: BookFilter): [Book!]! -> root ; example.library.BooksQuery#books(example.generated.model.BookFilter) ; java.util.List<example.generated.model.Book> ; java.util.List<example.generated.model.Book>
 Query.citations: [Citation!]! -> root ; example.library.CitationsQuery#citations() ; java.util.List<example.generated.model.Citation> ; java.util.List<example.generated.model.Citation>
+Query.class: String! -> root ; example.library.ClassValueQuery#classValue() ; java.lang.String ; java.lang.String
 Query.node(id: ID!): Node -> root ; example.library.NodeQuery#node(java.lang.String) ; example.generated.model.Node ; example.generated.model.Node
 Query.notes: [Note!]! -> root ; example.library.NotesQuery#notes() ; java.util.List<example.generated.model.Note> ; java.util.List<example.generated.model.Note>
 Query.search(text: String!): [SearchResult!]! -> root ; example.library.SearchQuery#search(java.lang.String) ; java.util.List<example.generated.model.SearchResult> ; java.util.List<example.generated.model.SearchResult>

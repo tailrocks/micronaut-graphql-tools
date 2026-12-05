@@ -25,6 +25,7 @@ import example.generated.model.Shelf
 import example.generated.resolver.BookQueryResolver
 import example.generated.resolver.BooksQueryResolver
 import example.generated.resolver.CitationsQueryResolver
+import example.generated.resolver.ClassValueQueryResolver
 import example.generated.resolver.NodeQueryResolver
 import example.generated.resolver.NotesQueryResolver
 import example.generated.resolver.SearchQueryResolver
@@ -73,6 +74,11 @@ class NotesQuery : NotesQueryResolver {
 @Singleton
 class StartedQuery : StartedQueryResolver {
     override suspend fun started(): Instant = Library.STARTED
+}
+
+@Singleton
+class ClassValueQuery : ClassValueQueryResolver {
+    override suspend fun classValue(): String = "keyword"
 }
 
 @Singleton

@@ -89,6 +89,11 @@ class GeneratedBindingTest {
     }
 
     @Test
+    fun aFieldNamedLikeAKeywordBindsThroughTheCoordinateOfItsContract() {
+        assertEquals(mapOf("class" to "keyword"), data("{ class }"))
+    }
+
+    @Test
     fun anInputThatTracksOmissionTellsOmittedFromNull() {
         assertEquals(
             mapOf("patchBook" to mapOf("title" to "Engines II", "subtitle" to "A history", "year" to 1843)),
