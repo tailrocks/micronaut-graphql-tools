@@ -12,7 +12,8 @@ import javax.inject.Inject
 //   driftFailingTask    the task the failure is reported for (KSP reports it for its own task)
 //   driftInputs         the sources and the classpaths of the fixture, which the test task declares as inputs
 //
-// A suite can also set `unresolvedDirsCompileTask` and `unresolvedDirsInputs` (#1185): the fixture of that compile task is built
+// A suite can also set `unresolvedDirsCompileTask`, `unresolvedDirsInputs` and, when the failure is reported for another task (KSP),
+// `unresolvedDirsFailingTask` (#1185): the fixture of that compile task is built
 // with `-PgraphqlUnresolvedDir=schema` or `=client`, one directory option pointing nowhere, and the tasks `unresolvedSchemaDirTest`
 // and `unresolvedClientDirTest` pass only when the build fails in that task with `[processor-schema-not-found]` or `[client-schema-missing]`.
 
@@ -100,7 +101,7 @@ if (unresolvedDirsCompileTask != null) {
             description = "Asserts that a relative $directory directory that does not resolve fails the compilation with $line."
             group = "verification"
             compileTask.set("${project.path}:$unresolvedDirsCompileTask")
-            failingTask.set("${project.path}:$unresolvedDirsCompileTask")
+            failingTask.set("${project.path}:${project.extra.properties["unresolvedDirsFailingTask"] ?: unresolvedDirsCompileTask}")
             expectedLine.set(line)
             forwardedProperties.set(gradle.startParameter.projectProperties.map { (key, value) -> "-P$key=$value" })
             fixtureArguments.set(listOf("-PgraphqlUnresolvedDir=$directory"))
