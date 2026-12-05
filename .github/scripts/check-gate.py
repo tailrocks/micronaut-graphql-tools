@@ -5,13 +5,19 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
   2. a job of gradle.yml has an `if:` (only `required` has one, exactly `always()`): a conditional job can be skipped on a pull request and run on master;
   3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
-  4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request.
+  4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
+  5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
+     before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body.
+
+An optional argument names another workflows directory (the tests use it with fixtures).
 """
 import re
 import sys
 from pathlib import Path
 
-workflows = Path(__file__).resolve().parent.parent / "workflows"
+workflows = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "workflows"
+SKIP_ON_EDIT = "(github.event.action != 'edited' || github.event.changes.base != null)"
+EDIT_EXEMPT = ("consumer-name-guard", "required")
 problems = []
 
 
@@ -101,6 +107,24 @@ for name, body in jobs.items():
         problems.append(f"job `{name}` has an `if:`: a gated job must run on every event, so remove the condition")
     if any(re.match(r"^    continue-on-error:", l) for l in body):
         problems.append(f"job `{name}` has `continue-on-error:`: a failure would still report success to `required`")
+
+for name, body in jobs.items():
+    if name in EDIT_EXEMPT:
+        continue
+    at = next((i for i, l in enumerate(body) if re.match(r"^    steps:\s*$", l)), None)
+    if at is None:
+        continue
+    steps = []
+    for l in body[at + 1:]:
+        if re.match(r"^      - ", l):
+            steps.append([l])
+        elif steps:
+            steps[-1].append(l)
+    for n, step in enumerate(steps, 1):
+        cond = next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )if:\s*(.+?)\s*$", l))), None)
+        if cond is None or not (cond == SKIP_ON_EDIT or cond.startswith(SKIP_ON_EDIT + " && ")):
+            label = next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )(?:name|uses):\s*(.+?)\s*$", l))), f"#{n}")
+            problems.append(f"step `{label}` of job `{name}` must have `if: {SKIP_ON_EDIT}` (alone or before `&& ...`): otherwise it runs the full matrix on a title or body edit")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):

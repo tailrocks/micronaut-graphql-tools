@@ -15,18 +15,24 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import java.util.Map;
+
 /**
  * The text conversions of the Kotlin emitter: the Java syntax of an annotation member value (the syntax of the annotation options)
  * written as Kotlin, and the reason of a deprecation, which the IR holds escaped for a documentation comment, written as a string.
  */
 final class KotlinSyntax {
 
+    private static final Map<String, String> PRIMITIVES = Map.of(
+            "int", "Int", "long", "Long", "short", "Short", "byte", "Byte",
+            "double", "Double", "float", "Float", "boolean", "Boolean", "char", "Char");
+
     private KotlinSyntax() {
     }
 
     /**
      * Writes the Java source of an annotation value as Kotlin: the braces of an array become brackets, {@code X.class} becomes
-     * {@code X::class}, a nested annotation loses its {@code @} (Kotlin writes it as a constructor call) and a dollar sign in a string is escaped. The rest of a string or character literal stays as it is.
+     * {@code X::class} with the referenced type translated (a primitive keyword becomes its Kotlin type, {@code T[]} becomes {@code Array<T>} and {@code int[]} becomes {@code IntArray}), a nested annotation loses its {@code @} (Kotlin writes it as a constructor call) and a dollar sign in a string is escaped. The rest of a string or character literal stays as it is.
      *
      * @param java the Java source of the value
      * @return the Kotlin source
@@ -57,6 +63,7 @@ final class KotlinSyntax {
             } else if (c == '}') {
                 out.append(']');
             } else if (c == '.' && java.startsWith(".class", i) && !isIdentifierPart(java, i + ".class".length())) {
+                classLiteralType(out);
                 out.append("::class");
                 i += ".class".length() - 1;
             } else {
@@ -64,6 +71,31 @@ final class KotlinSyntax {
             }
         }
         return out.toString();
+    }
+
+    private static void classLiteralType(StringBuilder out) {
+        int end = out.length();
+        int dimensions = 0;
+        while (end >= 2 && out.charAt(end - 1) == ']' && out.charAt(end - 2) == '[') {
+            end -= 2;
+            dimensions++;
+        }
+        int start = end;
+        while (start > 0 && (Character.isJavaIdentifierPart(out.charAt(start - 1)) || out.charAt(start - 1) == '.')) {
+            start--;
+        }
+        String type = out.substring(start, end);
+        String primitive = PRIMITIVES.get(type);
+        String element = primitive != null ? primitive : type;
+        if (dimensions > 0 && primitive != null) {
+            element = primitive + "Array";
+            dimensions--;
+        }
+        for (int d = 0; d < dimensions; d++) {
+            element = "Array<" + element + ">";
+        }
+        out.setLength(start);
+        out.append(element);
     }
 
     private static boolean isIdentifierPart(String text, int index) {
