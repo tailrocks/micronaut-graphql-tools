@@ -1,5 +1,6 @@
 directive @admin on FIELD_DEFINITION
 directive @auditor on FIELD_DEFINITION
+directive @open on OBJECT
 
 interface Guarded {
   token: String @admin
@@ -40,7 +41,21 @@ type Phase implements Phased & Staged {
   level: Int
 }
 
+interface Node2 {
+  id: Int
+}
+
+type Entity implements Node2 @open {
+  id: Int @admin
+}
+
+type Entity2 implements Phased & Staged @open {
+  level: Int
+}
+
 type Query {
+  entity: Entity
+  entity2: Entity2
   stage: Stage
   phase: Phase
   impl: Impl

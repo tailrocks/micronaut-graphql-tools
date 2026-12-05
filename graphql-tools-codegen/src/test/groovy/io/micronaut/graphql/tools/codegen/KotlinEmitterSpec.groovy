@@ -429,6 +429,35 @@ type Query { leaf: Leaf }
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
+    def "an object type written as an interface keeps a re-declared property that carries a mapped annotation, an SDL interface does not"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+directive @open on OBJECT
+
+interface Node { id: Int }
+type Entity implements Node @open { id: Int @admin }
+interface Staged { level: Int }
+interface Phased implements Staged { level: Int @admin }
+type Entity2 implements Phased & Staged @open { level: Int }
+type Entity3 implements Staged @open { level: Int }
+type Query { entity: Entity entity2: Entity2 entity3: Entity3 }
+'''
+        def options = contractOptions().interfaceTypes(['@open']).directiveAnnotations([admin: 'com.example.Secured("ADMIN")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def source = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        source('Entity') =~ /(?s)@get:Secured\("ADMIN"\)\s+override val id/
+        source('Entity2') =~ /(?s)@get:Secured\("ADMIN"\)\s+override val level/
+        !(source('Entity3') =~ /\blevel\b/)
+        !(source('Phased') =~ /\blevel\b/)
+        source('Node') =~ /val id/
+    }
+
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {
         given:
         def files = emit('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build())

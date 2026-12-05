@@ -165,7 +165,8 @@ final class KotlinEmitter implements Emitter {
         }
         Map<String, TypeName> inheritedTypes = inheritedPropertyTypes(type.implemented(), abstractTypes);
         for (Field field : accessors) {
-            if (redundant(field, inheritedTypes)) {
+            List<AnnotationSpec> annotations = getterAnnotations(field, type.implemented(), abstractTypes, options, true);
+            if (redundant(field, inheritedTypes) && (type.kind() != AbstractType.Kind.OBJECT || annotations.isEmpty())) {
                 continue;
             }
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field));
@@ -173,7 +174,7 @@ final class KotlinEmitter implements Emitter {
                 property.addModifiers(KModifier.OVERRIDE);
             }
             documentation(property, field.docs());
-            getterAnnotations(field, type.implemented(), abstractTypes, options, true).forEach(property::addAnnotation);
+            annotations.forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
         return spec.build();
@@ -181,9 +182,11 @@ final class KotlinEmitter implements Emitter {
 
     /**
      * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
-     * carries no documentation or deprecation of its own. A mapped annotation is not its own: an implementing property collects it
-     * from the SDL field of every interface in the chain, so it still reaches that property. Repeating the property gives an
-     * implementing class several overridden declarations of one property, which Micronaut's introspection writes twice.
+     * carries no documentation or deprecation of its own. Repeating the property gives an implementing class several overridden
+     * declarations of one property, which Micronaut's introspection writes twice. A mapped annotation is not its own for an SDL
+     * interface: an implementing property collects it from the SDL field of every interface in the chain, and the binding never
+     * reads an SDL interface. An object type that {@code interfaceTypes} writes as an interface is read by the binding, so the caller
+     * keeps its property whenever the property carries a mapped annotation.
      */
     private boolean redundant(Field field, Map<String, TypeName> inheritedTypes) {
         return types.component(field).equals(inheritedTypes.get(field.name()))

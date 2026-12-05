@@ -17,6 +17,8 @@ package example.guarded
 
 import example.guarded.model.Both
 import example.guarded.model.Direct
+import example.guarded.model.Entity
+import example.guarded.model.Entity2
 import example.guarded.model.Impl
 import example.guarded.model.Phase
 import example.guarded.model.Stage
@@ -63,5 +65,17 @@ class GuardedInheritanceTest {
     @Test
     fun aGuardRedeclaredOnAnInterfaceLoadsAndReachesTheImplementingProperty() {
         assertEquals(listOf("ADMIN"), roles(Phase::class.java, "level"))
+    }
+
+    // An object type that interfaceTypes writes as an interface is the type that the binding introspects, so its own property carries
+    // the guard.
+    @Test
+    fun aGuardOfAnObjectTypeWrittenAsAnInterfaceStaysOnItsOwnProperty() {
+        assertEquals(listOf("ADMIN"), roles(Entity::class.java, "id"))
+    }
+
+    @Test
+    fun aGuardOfAParentInterfaceReachesAnObjectTypeWrittenAsAnInterface() {
+        assertEquals(listOf("ADMIN"), roles(Entity2::class.java, "level"))
     }
 }
