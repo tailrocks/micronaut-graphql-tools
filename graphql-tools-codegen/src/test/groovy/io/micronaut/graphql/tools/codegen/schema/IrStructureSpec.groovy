@@ -53,7 +53,7 @@ class IrStructureSpec extends Specification {
 
         then:
         byName.Resource.implemented()*.sdlName() == ['Node']
-        byName.Node.members()*.sdlName() == ['Resource', 'Book']
+        byName.Node.members()*.sdlName() == ['Resource']
         byName.Node.sealed()
         byName.Resource.members()*.sdlName() == ['Book']
         byName.Lonely.members().empty
@@ -61,7 +61,7 @@ class IrStructureSpec extends Specification {
         byName.Result.members()*.sdlName() == ['Book', 'Orphan']
         byName.Result.sealed()
         byName.Result.kind() == AbstractType.Kind.UNION
-        ir.models().find { it.names().sdlName() == 'Book' }.implemented()*.sdlName() == ['Resource', 'Node']
+        ir.models().find { it.names().sdlName() == 'Book' }.implemented()*.sdlName() == ['Resource']
         ir.models().find { it.names().sdlName() == 'Book' }.memberOf()*.sdlName() == ['Result']
     }
 

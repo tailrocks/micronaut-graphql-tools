@@ -54,6 +54,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The Kotlin emitter: writes the enums, the unions and interfaces (as {@code sealed interface} where the IR seals them), the object
@@ -76,6 +77,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName OBJECTS = new ClassName("java.util", "Objects");
     private static final String DEPRECATED_MESSAGE = "Deprecated in the schema.";
 
+    private static final TypeName CONFLICT = ClassName.bestGuess("kotlin.Nothing");
     private final KotlinTypes types = new KotlinTypes();
 
     @Override
@@ -161,16 +163,47 @@ final class KotlinEmitter implements Emitter {
         for (Names implemented : type.implemented()) {
             extend(spec, KotlinTypes.className(implemented.packageName(), implemented.simpleName()));
         }
+        Map<String, TypeName> inheritedTypes = inheritedPropertyTypes(type.implemented(), abstractTypes);
         for (Field field : accessors) {
+            if (redundant(field, inheritedTypes, options)) {
+                continue;
+            }
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field));
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
             documentation(property, field.docs());
-            directiveAnnotations(field.directives(), options, "get").forEach(property::addAnnotation);
+            getterAnnotations(field, type.implemented(), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
         return spec.build();
+    }
+
+    /**
+     * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
+     * carries nothing of its own. Repeating it gives an implementing class several overridden declarations of one property,
+     * which Micronaut's introspection of a hand-written class writes twice.
+     */
+    private boolean redundant(Field field, Map<String, TypeName> inheritedTypes, Options options) {
+        return types.component(field).equals(inheritedTypes.get(field.name()))
+                && field.docs().description() == null && field.docs().deprecation() == null
+                && directiveAnnotations(field.directives(), options, "get").isEmpty();
+    }
+
+    private Map<String, TypeName> inheritedPropertyTypes(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {
+        Map<String, TypeName> found = new HashMap<>();
+        List<Names> pending = new ArrayList<>(supertypes);
+        Set<String> seen = new HashSet<>();
+        while (!pending.isEmpty()) {
+            Names next = pending.remove(pending.size() - 1);
+            AbstractType abstractType = abstractTypes.get(next.qualifiedName());
+            if (abstractType != null && seen.add(next.qualifiedName())) {
+                abstractType.fields().stream().filter(field -> field.arguments().isEmpty())
+                        .forEach(field -> found.merge(field.name(), types.component(field), (first, second) -> first.equals(second) ? first : CONFLICT));
+                pending.addAll(abstractType.implemented());
+            }
+        }
+        return found;
     }
 
     private TypeSpec dataClass(ModelType type, Map<String, AbstractType> abstractTypes, Options options) {
@@ -191,12 +224,13 @@ final class KotlinEmitter implements Emitter {
         FunSpec.Builder constructor = FunSpec.constructorBuilder();
         for (Field field : components) {
             ParameterSpec.Builder parameter = ParameterSpec.builder(field.name(), types.component(field));
-            directiveAnnotations(field.directives(), options, null).forEach(parameter::addAnnotation);
+            deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field)).initializer("%N", field.name());
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
+            getterAnnotations(field, supertypes(type), abstractTypes, options, false).forEach(property::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION)) {
                 property.addAnnotation(deprecated(field.docs()));
@@ -232,7 +266,7 @@ final class KotlinEmitter implements Emitter {
                 property.addModifiers(KModifier.LATEINIT);
             }
             documentation(property, field.docs());
-            directiveAnnotations(field.directives(), options, "get").forEach(property::addAnnotation);
+            getterAnnotations(field, supertypes(type), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
         ClassName self = KotlinTypes.className(names.packageName(), names.simpleName());
@@ -411,6 +445,61 @@ final class KotlinEmitter implements Emitter {
         return properties;
     }
 
+    // Introspection does not inherit annotations from an interface getter, so the property carries those of every same-named interface
+    // field. Across the levels of a parent chain the nearest declaration wins per annotation type; siblings at one level never hide each
+    // other, so differing values of one type are all kept and a non-repeatable annotation fails at compile time instead of dropping a guard.
+    private static List<AnnotationSpec> getterAnnotations(Field field, List<Names> supertypes, Map<String, AbstractType> abstractTypes,
+            Options options, boolean deprecated) {
+        List<AnnotationSpec> annotations = new ArrayList<>(directiveAnnotations(field.directives(), options, "get", deprecated));
+        Set<String> taken = new HashSet<>();
+        annotations.forEach(spec -> taken.add(spec.getTypeName().toString()));
+        List<Names> level = nearest(supertypes, abstractTypes);
+        Set<String> seen = new HashSet<>();
+        while (!level.isEmpty()) {
+            List<Names> next = new ArrayList<>();
+            Set<String> added = new HashSet<>();
+            for (Names names : level) {
+                AbstractType found = abstractTypes.get(names.qualifiedName());
+                if (found == null || !seen.add(names.qualifiedName())) {
+                    continue;
+                }
+                for (Field declared : found.fields()) {
+                    if (declared.arguments().isEmpty() && declared.name().equals(field.name())) {
+                        for (AnnotationSpec spec : directiveAnnotations(declared.directives(), options, "get", deprecated)) {
+                            if (!taken.contains(spec.getTypeName().toString()) && !annotations.contains(spec)) {
+                                annotations.add(spec);
+                                added.add(spec.getTypeName().toString());
+                            }
+                        }
+                    }
+                }
+                next.addAll(found.implemented());
+            }
+            taken.addAll(added);
+            level = nearest(next, abstractTypes);
+        }
+        return annotations;
+    }
+
+    private static List<Names> nearest(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {
+        Set<String> ancestors = new HashSet<>();
+        List<Names> pending = new ArrayList<>();
+        for (Names names : supertypes) {
+            AbstractType found = abstractTypes.get(names.qualifiedName());
+            if (found != null) {
+                pending.addAll(found.implemented());
+            }
+        }
+        while (!pending.isEmpty()) {
+            Names next = pending.remove(pending.size() - 1);
+            AbstractType found = abstractTypes.get(next.qualifiedName());
+            if (ancestors.add(next.qualifiedName()) && found != null) {
+                pending.addAll(found.implemented());
+            }
+        }
+        return supertypes.stream().filter(names -> !ancestors.contains(names.qualifiedName())).collect(Collectors.toList());
+    }
+
     private static String primitiveDefault(TypeName type) {
         if (type instanceof ClassName className && className.getPackageName().equals("kotlin")) {
             return switch (className.getSimpleName()) {
@@ -438,8 +527,16 @@ final class KotlinEmitter implements Emitter {
     }
 
     private static List<AnnotationSpec> directiveAnnotations(List<AppliedDirective> directives, Options options, String target) {
+        return directiveAnnotations(directives, options, target, true);
+    }
+
+    private static List<AnnotationSpec> directiveAnnotations(List<AppliedDirective> directives, Options options, String target,
+            boolean deprecated) {
         List<AnnotationSpec> specs = new ArrayList<>();
         for (AppliedDirective directive : directives) {
+            if (!deprecated && directive.name().equals(DEPRECATED_DIRECTIVE)) {
+                continue;
+            }
             String text = options.directiveAnnotations().get(directive.name());
             if (text != null) {
                 specs.add(annotation(AnnotationTemplate.parse(text).resolve(directive.arguments()), target));

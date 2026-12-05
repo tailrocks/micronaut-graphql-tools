@@ -1,0 +1,3 @@
+query OmittedRoot {
+book @include(if: false) { id }
+}

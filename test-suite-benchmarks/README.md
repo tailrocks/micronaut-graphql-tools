@@ -82,7 +82,7 @@ Run from the repository root. JDK 21 or 25.
   allocation the change added. Use `-PgraphqlJavaLeg=floor` or `ceiling` for the other legs, which have their own
   baselines.
 - `:test-suite-benchmarks:jmhJar` builds the benchmark jar.
-- `:test-suite-benchmarks:coldStartNativeImage -PcoldStartMode=declarative|plain` builds a native image of `ColdStartMain` (GraalVM JDK as `JAVA_HOME`, about 5 GB) and prints its size.
+- `:test-suite-benchmarks:coldStartNativeImage -PcoldStartMode=declarative|plain` builds a native image of `ColdStartMain` (GraalVM JDK as `JAVA_HOME`, about 5 GB) and prints its size. The runtime classpath (without Logback) and the mode are inputs of the task: a change to `ColdStartMain`, the generated clients or a runtime dependency rebuilds the image, and an unchanged build reports UP-TO-DATE.
 - `-PlargeFields=<fields>` generates the start-up schema of another size, one size per build; `-PlargeShape=interfaces` generates the interface-heavy schema instead of the rings; add `-PlargeUnreturnedShared=true` to leave the root field `shared` out of that schema, so that the interface `Shared`, which every object type implements, is one that no field returns.
 
 ## Measured start-up results

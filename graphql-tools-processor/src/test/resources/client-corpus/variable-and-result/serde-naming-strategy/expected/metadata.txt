@@ -1,0 +1,2 @@
+BookClient#book type=query name=- payload=field variables=- document={book{book_title}}
+BookClient#save type=mutation name=Save payload=field variables=input document=mutationSave($input:BookInput!){save(input:$input)}

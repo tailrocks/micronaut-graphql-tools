@@ -1,0 +1,61 @@
+directive @admin on FIELD_DEFINITION
+directive @staff on FIELD_DEFINITION
+
+interface Guarded {
+  token: String @admin
+  Shout: String @admin
+}
+
+interface Audited {
+  owner: String @staff
+}
+
+interface Base {
+  secret: String @admin
+}
+
+interface Mid implements Base {
+  secret: String
+}
+
+type Impl implements Guarded {
+  token: String
+  Shout: String
+}
+
+type Direct {
+  token: String @admin
+  xAxis: String @admin
+  Upper: String @admin
+  URL: String @admin
+  X: String @admin
+  isFoo: String @admin
+  aB: String @admin
+  a: String @admin
+  aBc: String @admin
+  Abc: String @admin
+  xURL: String @admin
+  a1: String @admin
+}
+
+type Plain {
+  token: String
+}
+
+type Both implements Guarded & Audited {
+  token: String
+  Shout: String
+  owner: String
+}
+
+type Deep implements Mid & Base {
+  secret: String
+}
+
+type Query {
+  impl: Impl
+  direct: Direct
+  plain: Plain
+  both: Both
+  deep: Deep
+}

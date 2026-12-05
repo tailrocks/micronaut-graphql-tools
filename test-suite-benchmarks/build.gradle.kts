@@ -452,7 +452,11 @@ val coldStartNativeImage = tasks.register<Exec>("coldStartNativeImage") {
     outputs.file(binary)
     executable = nativeImage.path.toString()
     // Logback is left out: its logger is initialised at run time and an image without a binding logs through the no-op slf4j logger
-    args("-cp", sourceSets.main.get().runtimeClasspath.filter { !it.name.startsWith("logback-") }.asPath, "--no-fallback", "--initialize-at-run-time=io.netty.handler.pcap", "-o", binary.get().asFile.path,
+    val imageClasspath = sourceSets.main.get().runtimeClasspath.filter { !it.name.startsWith("logback-") }
+    // A change to ColdStartMain, the generated clients or a runtime dependency, or another mode, rebuilds the image
+    inputs.files(imageClasspath).withPropertyName("imageClasspath").withNormalizer(ClasspathNormalizer::class.java)
+    inputs.property("coldStartMode", coldStartMode)
+    args("-cp", imageClasspath.asPath, "--no-fallback", "--initialize-at-run-time=io.netty.handler.pcap", "-o", binary.get().asFile.path,
         "io.micronaut.graphql.tools.benchmarks.coldstart.ColdStartMain")
     doFirst {
         require(coldStartMode != "none") { "coldStartNativeImage needs -PcoldStartMode=declarative or plain" }

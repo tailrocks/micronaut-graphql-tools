@@ -21,7 +21,7 @@ input ReviewInput -> com.example.model.GqlReviewInputDto @ model.graphqls:57:1
   field body: String tri-state @ model.graphqls:60:3
 interface Node -> com.example.model.GqlNodeDto sealed @ model.graphqls:6:1
   description "An object with an identifier."
-  members Resource -> GqlResourceDto, Product -> GqlProductDto, Review -> GqlReviewDto
+  members Resource -> GqlResourceDto, Review -> GqlReviewDto
   field id: ID! @ model.graphqls:8:3
 interface Resource -> com.example.model.GqlResourceDto sealed @ model.graphqls:11:1
   description "A resource that can be fetched."
@@ -39,7 +39,7 @@ union SearchResult -> com.example.model.GqlSearchResultDto open @ model.graphqls
 model Product -> com.example.model.GqlProductDto @ model.graphqls:17:1
   description "An item that is for sale."
   @entity(table: "products", cached: "true")
-  implements Node -> GqlNodeDto, Resource -> GqlResourceDto
+  implements Resource -> GqlResourceDto
   memberOf SearchResult -> GqlSearchResultDto
   field id: ID! @ model.graphqls:21:3
   field url: String @ model.graphqls:22:3

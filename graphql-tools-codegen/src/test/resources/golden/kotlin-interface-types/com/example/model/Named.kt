@@ -13,8 +13,6 @@ import kotlin.collections.List
 @Generated("io.micronaut.graphql.tools.codegen")
 @Introspected
 public interface Named : Node {
-    override val id: String
-
     /**
      * The display name.
      */

@@ -1,0 +1,50 @@
+query IncludeTrue {
+count @include(if: true)
+}
+query SkipFalse {
+count @skip(if: false)
+}
+query InlineIncludeTrue {
+book {
+id
+... on Book @include(if: true) {
+count
+}
+}
+}
+fragment Included on Book {
+count
+}
+query SpreadSkipFalse {
+book {
+id
+...Included @skip(if: false)
+}
+}
+query FieldNever {
+book {
+id
+title @include(if: false)
+}
+}
+query InlineNever {
+book {
+id
+... on Book @skip(if: true) {
+title
+}
+}
+}
+fragment Hidden on Book {
+title
+}
+query SpreadNever {
+book {
+id
+...Hidden @include(if: false)
+}
+}
+query MultipleRoot {
+book { id }
+omitted: count @skip(if: true)
+}

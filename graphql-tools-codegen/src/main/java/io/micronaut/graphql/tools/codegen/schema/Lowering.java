@@ -80,7 +80,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * The rules: they lower the merged definitions and the options into the IR. They apply the names, the type mappings, the
@@ -493,6 +495,24 @@ final class Lowering {
         return found;
     }
 
+    // a mapped interface is not generated, so a directive of its fields that directiveAnnotations maps is applied nowhere
+    private void warnMappedInterfaceDirectives(MergedType type) {
+        if (!external(type.name)) {
+            return;
+        }
+        for (FieldDefinition field : type.fields) {
+            for (graphql.language.Directive directive : field.getDirectives()) {
+                if (options.directiveAnnotations().containsKey(directive.getName())) {
+                    diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.MAPPED_INTERFACE_DIRECTIVE, "The interface '"
+                            + type.name + "' (" + type.origin + ") is mapped to an external class, so the generator does not emit it, and the"
+                            + " annotation that directiveAnnotations." + directive.getName() + " maps for @" + directive.getName()
+                            + " on the field '" + type.name + "." + field.getName() + "' is applied nowhere. Declare the annotation on the"
+                            + " mapped class.", "typeMappings." + type.name, type.origin));
+                }
+            }
+        }
+    }
+
     private void warnRootOperationMembers(MergedType owner) {
         if (!names.containsKey(owner.name)) {
             return;
@@ -570,10 +590,48 @@ final class Lowering {
                                 + "' (" + type.origin + ") implements '" + implemented + "', which is " + article(target.kind)
                                 + ", not an interface. Only an interface can be implemented.", type.origin);
                     }
+                }
+                for (String implemented : directlyImplemented(type)) {
                     implementers.computeIfAbsent(implemented, key -> new ArrayList<>()).add(type.name);
                 }
             }
         }
+    }
+
+    /**
+     * The interfaces that the type lists, without those that another listed interface already implements, directly or through
+     * other interfaces. A type that reaches an interface through two paths lists both for the schema, but it must extend only
+     * the nearest one, or a class that implements it inherits the same members twice. Only a generated interface implies another:
+     * an interface that a type mapping points at a hand-written class is not extended by the generated code, so it removes nothing.
+     */
+    private List<String> directlyImplemented(MergedType type) {
+        List<String> direct = new ArrayList<>();
+        for (String candidate : type.implemented) {
+            boolean implied = false;
+            for (String other : type.implemented) {
+                if (!other.equals(candidate) && implementsTransitively(other, candidate, new HashSet<>())) {
+                    implied = true;
+                    break;
+                }
+            }
+            if (!implied) {
+                direct.add(candidate);
+            }
+        }
+        return direct;
+    }
+
+    private boolean implementsTransitively(String type, String target, Set<String> seen) {
+        MergedType merged = schema.types.get(type);
+        if (merged == null || names.get(type) == null || !seen.add(type)) {
+            return false;
+        }
+        for (String parent : merged.implemented) {
+            if (parent.equals(target) || implementsTransitively(parent, target, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String article(Kind kind) {
@@ -641,6 +699,7 @@ final class Lowering {
         if (!names.containsKey(type.name)) {
             return;
         }
+        checkLegacyBuilder("enum type", type);
         List<EnumValue> values = new ArrayList<>(type.values.size());
         for (EnumValueDefinition value : type.values) {
             Origin origin = SchemaLoader.origin(value);
@@ -653,6 +712,14 @@ final class Lowering {
                 text.directives(type.directives), type.origin));
     }
 
+    private void checkLegacyBuilder(String kind, MergedType type) {
+        if (options.mode() == Mode.CLIENT && options.clientStyle() == ClientStyle.APOLLO_LEGACY
+                && "Builder".equals(names.get(type.name).simpleName())) {
+            error(Diagnostic.CLIENT_NAME_COLLISION, "The " + kind + " '" + type.name + "' (" + type.origin + ") generates the class Builder,"
+                    + " which the nested Builder of every input record and request class hides. Rename the type in the schema.", type.origin);
+        }
+    }
+
     private void inputType(MergedType type, List<InputType> inputs) {
         if (!names.containsKey(type.name)) {
             return;
@@ -661,6 +728,7 @@ final class Lowering {
         if (options.mode() == Mode.CLIENT) {
             checkClientNames("fields", type.name, type.inputFields.stream().map(InputValueDefinition::getName).toList(), type.origin);
         }
+        checkLegacyBuilder("input type", type);
         for (InputValueDefinition field : type.inputFields) {
             Origin origin = SchemaLoader.origin(field);
             checkField("field", type.name, field.getName(), origin);
@@ -668,6 +736,13 @@ final class Lowering {
             fields.add(new InputField(field.getName(), field.getName(), fieldType, NodeText.value(field.getDefaultValue()),
                     Presence.of(fieldType, field.getDefaultValue() != null), omission(type.name, field.getName(), fieldType), text.docs(field, field.getDescription(), field.getDirectives()),
                     text.directives(field.getDirectives()), origin));
+        }
+        if (options.mode() == Mode.CLIENT) {
+            Map<String, Presence> positions = fields.stream().collect(Collectors.toMap(f -> ClientIdentifiers.of(f.name()), InputField::presence, (a, b) -> a, TreeMap::new));
+            // a record with a component named builder gets no builder, so its setters cannot clash
+            if (!positions.containsKey("builder")) {
+                checkLegacySetters("fields", type.name, positions, type.origin);
+            }
         }
         register(type, "input type");
         checkWidth(type, fields);
@@ -767,7 +842,7 @@ final class Lowering {
             return;
         }
         List<Field> fields = components(type, fields(type));
-        List<Names> implemented = generatedNames(type.implemented);
+        List<Names> implemented = generatedNames(directlyImplemented(type));
         Docs docs = text.docs(type.base, description(type), type.directives);
         List<AppliedDirective> directives = text.directives(type.directives);
         if (selectedObjects.contains(type.name)) {
@@ -786,6 +861,7 @@ final class Lowering {
     private void interfaceType(MergedType type, List<AbstractType> abstractTypes) {
         Names generated = names.get(type.name);
         if (generated == null) {
+            warnMappedInterfaceDirectives(type);
             return;
         }
         List<String> implementing = implementers.getOrDefault(type.name, List.of());
@@ -793,7 +869,7 @@ final class Lowering {
         warnMappedMembers(type, implementing);
         register(type, "interface type");
         abstractTypes.add(new AbstractType(AbstractType.Kind.INTERFACE, generated,
-                text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(type.implemented), members,
+                text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(directlyImplemented(type)), members,
                 sealed(members, implementing.size()), text.directives(type.directives), type.origin));
     }
 
@@ -1718,6 +1794,19 @@ final class Lowering {
                     + " java.lang.Object: a record component cannot be named " + component + ". Rename it in the schema; the generator has no"
                     + " renaming option yet.", origin);
         }
+    }
+
+    void checkLegacySetters(String what, String owner, Map<String, Presence> positions, Origin origin) {
+        if (options.clientStyle() != ClientStyle.APOLLO_LEGACY) {
+            return;
+        }
+        positions.forEach((name, presence) -> {
+            if (presence != Presence.REQUIRED && positions.containsKey(name + "Input")) {
+                error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + "Input' of '" + owner + "' (" + origin
+                        + ") both generate a builder setter named " + name + "Input in the legacy client style: the setter of '" + name
+                        + "' that takes an InputValue clashes with the setter of '" + name + "Input'. Rename one of them in the schema or the document.", origin);
+            }
+        });
     }
 
     void checkClientNames(String what, String owner, List<String> names, Origin origin) {
