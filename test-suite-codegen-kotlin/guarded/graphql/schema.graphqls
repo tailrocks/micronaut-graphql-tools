@@ -53,7 +53,25 @@ type Entity2 implements Phased & Staged @open {
   level: Int
 }
 
+interface Guard {
+  t: String @admin
+}
+
+type Opened implements Guard @open {
+  t: String
+}
+
+interface Same {
+  f: Int @admin
+}
+
+type Again implements Same @open {
+  f: Int @admin
+}
+
 type Query {
+  opened: Opened
+  again: Again
   entity: Entity
   entity2: Entity2
   stage: Stage

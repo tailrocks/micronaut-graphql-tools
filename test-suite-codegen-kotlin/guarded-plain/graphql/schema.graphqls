@@ -1,0 +1,13 @@
+directive @admin on FIELD_DEFINITION
+
+interface Staged {
+  level: Int
+}
+
+interface Phased implements Staged {
+  level: Int @admin
+}
+
+type Query {
+  phased: Phased
+}

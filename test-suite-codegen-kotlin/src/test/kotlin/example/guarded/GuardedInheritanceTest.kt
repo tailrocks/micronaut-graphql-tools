@@ -15,17 +15,28 @@
  */
 package example.guarded
 
+import example.guarded.model.Again
 import example.guarded.model.Both
 import example.guarded.model.Direct
 import example.guarded.model.Entity
 import example.guarded.model.Entity2
 import example.guarded.model.Impl
+import example.guarded.model.Opened
 import example.guarded.model.Phase
 import example.guarded.model.Stage
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+
+// Hand-written classes of an object type that interfaceTypes writes as an interface.
+@Introspected
+class OpenedImpl(override val t: String?) : Opened
+
+@Introspected
+class AgainImpl(override val f: Int?) : Again
 
 // A mapped directive annotation of an interface field reaches the property of every implementing class, because the introspection of
 // the property does not inherit the annotations of the interface getter.
@@ -77,5 +88,27 @@ class GuardedInheritanceTest {
     @Test
     fun aGuardOfAParentInterfaceReachesAnObjectTypeWrittenAsAnInterface() {
         assertEquals(listOf("ADMIN"), roles(Entity2::class.java, "level"))
+    }
+
+    // The interface that carries the guard stays the only written declaration above a hand-written class, so the class loads.
+    @Test
+    fun aHandWrittenClassOfAnObjectTypeWrittenAsAnInterfaceLoads() {
+        assertEquals(listOf("ADMIN"), roles(Opened::class.java, "t"))
+        assertEquals(listOf("ADMIN"), roles(Again::class.java, "f"))
+        assertEquals(true, BeanIntrospection.getIntrospection(OpenedImpl::class.java).getProperty("t").isPresent)
+        assertEquals(true, BeanIntrospection.getIntrospection(AgainImpl::class.java).getProperty("f").isPresent)
+    }
+
+    @Test
+    fun kaptLetsAHandWrittenClassInheritTheGuardOfTheInterface() {
+        assumeTrue(System.getProperty("codegen.kotlin.processor") == "kapt")
+        assertEquals(listOf("ADMIN"), roles(OpenedImpl::class.java, "t"))
+        assertEquals(listOf("ADMIN"), roles(AgainImpl::class.java, "f"))
+    }
+
+    // The interface that stays plain keeps the re-declaration that carries the guard.
+    @Test
+    fun aPlainInterfaceKeepsItsGuard() {
+        assertEquals(listOf("ADMIN"), roles(example.guardedplain.model.Phased::class.java, "level"))
     }
 }

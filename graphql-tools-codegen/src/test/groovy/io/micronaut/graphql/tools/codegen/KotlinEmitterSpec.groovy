@@ -429,7 +429,7 @@ type Query { leaf: Leaf }
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
-    def "an object type written as an interface keeps a re-declared property that carries a mapped annotation, an SDL interface does not"() {
+    def "a sealed interface does not repeat a guarded property and an object type written as an interface repeats it where no written interface carries it"() {
         given:
         def schema = '''directive @admin on FIELD_DEFINITION
 directive @open on OBJECT
@@ -438,9 +438,14 @@ interface Node { id: Int }
 type Entity implements Node @open { id: Int @admin }
 interface Staged { level: Int }
 interface Phased implements Staged { level: Int @admin }
+type Phase implements Phased & Staged { level: Int }
 type Entity2 implements Phased & Staged @open { level: Int }
 type Entity3 implements Staged @open { level: Int }
-type Query { entity: Entity entity2: Entity2 entity3: Entity3 }
+interface Guard { t: String @admin }
+type Guarded implements Guard @open { t: String }
+interface Same { f: Int @admin }
+type Again implements Same @open { f: Int @admin }
+type Query { entity: Entity entity2: Entity2 entity3: Entity3 phase: Phase guarded: Guarded again: Again }
 '''
         def options = contractOptions().interfaceTypes(['@open']).directiveAnnotations([admin: 'com.example.Secured("ADMIN")']).build()
         def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
@@ -455,7 +460,47 @@ type Query { entity: Entity entity2: Entity2 entity3: Entity3 }
         source('Entity2') =~ /(?s)@get:Secured\("ADMIN"\)\s+override val level/
         !(source('Entity3') =~ /\blevel\b/)
         !(source('Phased') =~ /\blevel\b/)
-        source('Node') =~ /val id/
+        source('Staged') =~ /val level/
+        source('Phase').count('@get:Secured("ADMIN")') == 1
+        !(source('Guarded') =~ /\bt\b/)
+        source('Guard') =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val t/
+        !(source('Again') =~ /\bf\b/)
+        source('Same') =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val f/
+    }
+
+    def "an interface that is not sealed keeps a guarded re-declaration unless the written interfaces above carry its annotations with the same value"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+directive @root on FIELD_DEFINITION
+directive @open on OBJECT
+
+interface Staged { level: Int }
+interface Phased implements Staged { level: Int @admin }
+interface Deep implements Phased & Staged { level: Int }
+interface Plain implements Phased & Staged { level: Int @admin }
+type Phase implements Deep & Phased & Staged { level: Int }
+interface Top { g: Int @admin }
+interface Mid implements Top { g: Int @root }
+type Open implements Mid & Top @open { g: Int @admin }
+type Open2 implements Mid & Top @open { g: Int }
+type Query { phase: Phase open: Open open2: Open2 }
+'''
+        def options = contractOptions().sealedAbstractTypes(SealedAbstractTypes.NEVER).interfaceTypes(['@open']).directiveAnnotations([admin: 'com.example.Secured("ADMIN")', root: 'com.example.Secured("ROOT")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def source = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        source('Phased') =~ /(?s)@get:Secured\("ADMIN"\)\s+override val level/
+        !(source('Deep') =~ /\blevel\b/)
+        !(source('Plain') =~ /\blevel\b/)
+        source('Phase').count('@get:Secured("ADMIN")') == 1
+        source('Mid') =~ /(?s)@get:Secured\("ROOT"\)\s+override val g/
+        source('Open') =~ /(?s)@get:Secured\("ADMIN"\)\s+override val g/
+        source('Open2') =~ /(?s)@get:Secured\("ROOT"\)\s+override val g/
     }
 
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {

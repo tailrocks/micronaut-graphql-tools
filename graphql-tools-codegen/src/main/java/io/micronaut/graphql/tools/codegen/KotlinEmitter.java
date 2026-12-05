@@ -53,6 +53,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -163,10 +164,10 @@ final class KotlinEmitter implements Emitter {
         for (Names implemented : type.implemented()) {
             extend(spec, KotlinTypes.className(implemented.packageName(), implemented.simpleName()));
         }
-        Map<String, TypeName> inheritedTypes = inheritedPropertyTypes(type.implemented(), abstractTypes);
+        Map<String, Optional<List<AnnotationSpec>>> declarations = new HashMap<>();
         for (Field field : accessors) {
-            List<AnnotationSpec> annotations = getterAnnotations(field, type.implemented(), abstractTypes, options, true);
-            if (redundant(field, inheritedTypes) && (type.kind() != AbstractType.Kind.OBJECT || annotations.isEmpty())) {
+            Optional<List<AnnotationSpec>> annotations = declaration(type, field, abstractTypes, options, declarations);
+            if (annotations.isEmpty()) {
                 continue;
             }
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field));
@@ -174,23 +175,65 @@ final class KotlinEmitter implements Emitter {
                 property.addModifiers(KModifier.OVERRIDE);
             }
             documentation(property, field.docs());
-            annotations.forEach(property::addAnnotation);
+            annotations.get().forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
         return spec.build();
     }
 
     /**
-     * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
-     * carries no documentation or deprecation of its own. Repeating the property gives an implementing class several overridden
-     * declarations of one property, which Micronaut's introspection writes twice. A mapped annotation is not its own for an SDL
-     * interface: an implementing property collects it from the SDL field of every interface in the chain, and the binding never
-     * reads an SDL interface. An object type that {@code interfaceTypes} writes as an interface is read by the binding, so the caller
-     * keeps its property whenever the property carries a mapped annotation.
+     * The annotations that an interface writes on a property, or empty when it does not write the property. An interface does not
+     * repeat a property that a super-interface declares with the same type when it has no documentation or deprecation of its own and
+     * either is sealed or only carries annotations that a written super-interface property already carries. Every extra declaration
+     * in the chain is one more that the introspection of an implementing class writes twice under KSP (a duplicate method fails the
+     * class load), so a written property is the nearest one that has to carry a mapped annotation, and an implementing property
+     * collects the annotations of the SDL fields of the whole chain by itself. A sealed interface has generated implementers only,
+     * so the annotation of its property reaches them there. An interface that is not sealed, or an object type that
+     * {@code interfaceTypes} writes as an interface, can be implemented by a hand-written class, which inherits the annotations of
+     * an interface property under kapt, so it keeps the property unless the written super-interface properties carry every annotation
+     * with the same value.
      */
-    private boolean redundant(Field field, Map<String, TypeName> inheritedTypes) {
-        return types.component(field).equals(inheritedTypes.get(field.name()))
+    private Optional<List<AnnotationSpec>> declaration(AbstractType type, Field field, Map<String, AbstractType> abstractTypes,
+            Options options, Map<String, Optional<List<AnnotationSpec>>> declarations) {
+        String key = type.names().qualifiedName() + "#" + field.name();
+        Optional<List<AnnotationSpec>> known = declarations.get(key);
+        if (known != null) {
+            return known;
+        }
+        List<AnnotationSpec> annotations = getterAnnotations(field, type.implemented(), abstractTypes, options, true);
+        boolean repeated = types.component(field).equals(inheritedPropertyTypes(type.implemented(), abstractTypes).get(field.name()))
                 && field.docs().description() == null && field.docs().deprecation() == null;
+        Optional<List<AnnotationSpec>> written = repeated && (type.sealed() || annotations.isEmpty()
+                || carriedAbove(annotations, writtenAbove(type, field, abstractTypes, options, declarations)))
+                ? Optional.empty() : Optional.of(annotations);
+        declarations.put(key, written);
+        return written;
+    }
+
+    /**
+     * Whether the written properties above carry every annotation, and none of them carries another value of one of its types, which
+     * the introspection could resolve in its place.
+     */
+    private static boolean carriedAbove(List<AnnotationSpec> annotations, Set<AnnotationSpec> written) {
+        return annotations.stream().allMatch(annotation -> written.contains(annotation)
+                && written.stream().allMatch(other -> other.equals(annotation) || !other.getTypeName().equals(annotation.getTypeName())));
+    }
+
+    private Set<AnnotationSpec> writtenAbove(AbstractType type, Field field, Map<String, AbstractType> abstractTypes, Options options,
+            Map<String, Optional<List<AnnotationSpec>>> declarations) {
+        Set<AnnotationSpec> carried = new HashSet<>();
+        List<Names> pending = new ArrayList<>(type.implemented());
+        Set<String> seen = new HashSet<>();
+        while (!pending.isEmpty()) {
+            Names next = pending.remove(pending.size() - 1);
+            AbstractType above = abstractTypes.get(next.qualifiedName());
+            if (above != null && seen.add(next.qualifiedName())) {
+                above.fields().stream().filter(declared -> declared.arguments().isEmpty() && declared.name().equals(field.name()))
+                        .forEach(declared -> declaration(above, declared, abstractTypes, options, declarations).ifPresent(carried::addAll));
+                pending.addAll(above.implemented());
+            }
+        }
+        return carried;
     }
 
     private Map<String, TypeName> inheritedPropertyTypes(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {
@@ -448,9 +491,10 @@ final class KotlinEmitter implements Emitter {
         return properties;
     }
 
-    // Introspection does not inherit annotations from an interface getter, so the property carries those of every same-named interface
-    // field. Across the levels of a parent chain the nearest declaration wins per annotation type; siblings at one level never hide each
-    // other, so differing values of one type are all kept and a non-repeatable annotation fails at compile time instead of dropping a guard.
+    // The property carries the annotations of every same-named interface field, because the introspection of a class under KSP does not
+    // inherit annotations from an interface getter (kapt does). Across the levels of a parent chain the nearest declaration wins per
+    // annotation type; siblings at one level never hide each other, so differing values of one type are all kept and a non-repeatable
+    // annotation fails at compile time instead of dropping a guard.
     private static List<AnnotationSpec> getterAnnotations(Field field, List<Names> supertypes, Map<String, AbstractType> abstractTypes,
             Options options, boolean deprecated) {
         List<AnnotationSpec> annotations = new ArrayList<>(directiveAnnotations(field.directives(), options, "get", deprecated));
