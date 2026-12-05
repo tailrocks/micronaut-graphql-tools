@@ -31,7 +31,7 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   method (inline, or an operation of the client directory), asks `graphql-tools-binding` (`binding.internal.client`) to assemble and validate it, writes the
   result as `GraphQLOperationMetadata` on the method with `Element#annotate`, and reports each finding with its code, the method and the position in the document. The rules live in the
   binding module so that the code generator can reuse them. It builds the client schema on a thread with a large stack and keeps its state per `start()`, like the other visitor (`VisitorArchitectureSpec` covers both).
-- `ProcessorOptions`: the eight options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
+- `ProcessorOptions`: the nine options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
   separator), `micronaut.graphql.tools.processor.module.dir` (the directory of the module that sets `schema.dirs`, see
   "Resolvers in several modules"), `micronaut.graphql.tools.processor.checks` (`true` or `false`),
   `micronaut.graphql.tools.processor.resolver.accessor.prefixes` (`true` or `false`, the runtime
@@ -39,7 +39,8 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   `micronaut.graphql.tools.processor.loose.nullability` (`fail`, `warn` or `ignore`, what a Kotlin type that is stricter than the schema type is) and
   `micronaut.graphql.tools.processor.type.class.convention` (the runtime `type-class-convention`),
   `micronaut.graphql.tools.processor.client.dirs` (the directories of the client schemas, one subdirectory each, the name `server` reads `schema.dirs`) and
-  `micronaut.graphql.tools.processor.client.checks` (`true` or `false`, whether the client operations are validated). The record is read by both
+  `micronaut.graphql.tools.processor.client.checks` (`true` or `false`, whether the client operations are validated) and
+  `micronaut.graphql.tools.processor.client.deprecated.required.inputs` (`error` or `allow`, whether a deprecated required input of a client schema is a warning). The record is read by both
   visitors, so one place validates every option and reports an error once. An unknown key under
   `micronaut.graphql.tools.processor.` is an error; a runtime key that is present as a system property is not.
 - `CheckedSchema`: reads the schema once per compilation, on the first class that is checked.

@@ -40,6 +40,7 @@ dependencies {
     implementation(projects.micronautGraphqlTools)
     implementation(projects.micronautGraphqlToolsScalars)
     implementation(mn.reactor)
+    implementation(mnSecurity.micronaut.security.annotations)
     implementation(mnKotlin.micronaut.kotlin.runtime)
     implementation(mn.kotlin.stdlib)
     implementation(mn.kotlinx.coroutines.core)
@@ -157,6 +158,22 @@ val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInput
         }
     }
 }
+val guardedOutput = layout.buildDirectory.dir("guarded-inputs")
+val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCode") {
+    description = "Generates models whose interface fields carry a mapped security annotation."
+    schemaDirectory.set(layout.projectDirectory.dir("guarded/graphql"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.guarded",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(guardedOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(guardedOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
@@ -164,6 +181,7 @@ kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardContracts.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateGuardedCode.flatMap { it.sourcesDirectory })
 }
 sourceSets.main {
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })

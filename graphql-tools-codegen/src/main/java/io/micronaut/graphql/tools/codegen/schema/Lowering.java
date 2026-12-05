@@ -80,7 +80,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * The rules: they lower the merged definitions and the options into the IR. They apply the names, the type mappings, the
@@ -493,6 +495,24 @@ final class Lowering {
         return found;
     }
 
+    // a mapped interface is not generated, so a directive of its fields that directiveAnnotations maps is applied nowhere
+    private void warnMappedInterfaceDirectives(MergedType type) {
+        if (!external(type.name)) {
+            return;
+        }
+        for (FieldDefinition field : type.fields) {
+            for (graphql.language.Directive directive : field.getDirectives()) {
+                if (options.directiveAnnotations().containsKey(directive.getName())) {
+                    diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.MAPPED_INTERFACE_DIRECTIVE, "The interface '"
+                            + type.name + "' (" + type.origin + ") is mapped to an external class, so the generator does not emit it, and the"
+                            + " annotation that directiveAnnotations." + directive.getName() + " maps for @" + directive.getName()
+                            + " on the field '" + type.name + "." + field.getName() + "' is applied nowhere. Declare the annotation on the"
+                            + " mapped class.", "typeMappings." + type.name, type.origin));
+                }
+            }
+        }
+    }
+
     private void warnRootOperationMembers(MergedType owner) {
         if (!names.containsKey(owner.name)) {
             return;
@@ -717,6 +737,13 @@ final class Lowering {
                     Presence.of(fieldType, field.getDefaultValue() != null), omission(type.name, field.getName(), fieldType), text.docs(field, field.getDescription(), field.getDirectives()),
                     text.directives(field.getDirectives()), origin));
         }
+        if (options.mode() == Mode.CLIENT) {
+            Map<String, Presence> positions = fields.stream().collect(Collectors.toMap(f -> ClientIdentifiers.of(f.name()), InputField::presence, (a, b) -> a, TreeMap::new));
+            // a record with a component named builder gets no builder, so its setters cannot clash
+            if (!positions.containsKey("builder")) {
+                checkLegacySetters("fields", type.name, positions, type.origin);
+            }
+        }
         register(type, "input type");
         checkWidth(type, fields);
         inputs.add(new InputType(names.get(type.name), text.docs(type.base, description(type), type.directives), fields,
@@ -834,6 +861,7 @@ final class Lowering {
     private void interfaceType(MergedType type, List<AbstractType> abstractTypes) {
         Names generated = names.get(type.name);
         if (generated == null) {
+            warnMappedInterfaceDirectives(type);
             return;
         }
         List<String> implementing = implementers.getOrDefault(type.name, List.of());
@@ -1766,6 +1794,19 @@ final class Lowering {
                     + " java.lang.Object: a record component cannot be named " + component + ". Rename it in the schema; the generator has no"
                     + " renaming option yet.", origin);
         }
+    }
+
+    void checkLegacySetters(String what, String owner, Map<String, Presence> positions, Origin origin) {
+        if (options.clientStyle() != ClientStyle.APOLLO_LEGACY) {
+            return;
+        }
+        positions.forEach((name, presence) -> {
+            if (presence != Presence.REQUIRED && positions.containsKey(name + "Input")) {
+                error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + "Input' of '" + owner + "' (" + origin
+                        + ") both generate a builder setter named " + name + "Input in the legacy client style: the setter of '" + name
+                        + "' that takes an InputValue clashes with the setter of '" + name + "Input'. Rename one of them in the schema or the document.", origin);
+            }
+        });
     }
 
     void checkClientNames(String what, String owner, List<String> names, Origin origin) {

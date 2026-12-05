@@ -102,7 +102,7 @@ class SecuredSuspendRootTest {
             val graphQL = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
             val result = graphQL.execute("{ $field }")
             assertNull(result.getData<Map<String, Any?>>()?.get(field))
-            assertEquals(listOf("UNAUTHENTICATED"), result.errors.map { it.extensions["code"] })
+            assertEquals(listOf("UNAUTHENTICATED"), result.errors.map { it.extensions?.get("code") })
         }
     }
 }

@@ -77,6 +77,7 @@ public final class io.micronaut.graphql.tools.codegen.Diagnostic extends java.la
   public static final java.lang.String INVALID_OPTION_VALUE = "invalid-option-value";
   public static final java.lang.String INVALID_SCALAR_CODEC = "invalid-scalar-codec";
   public static final java.lang.String INVALID_UNION_MEMBER = "invalid-union-member";
+  public static final java.lang.String MAPPED_INTERFACE_DIRECTIVE = "mapped-interface-directive";
   public static final java.lang.String MAPPED_MEMBER = "mapped-member";
   public static final java.lang.String MISSING_OPTION = "missing-option";
   public static final java.lang.String MODEL_TOO_WIDE = "model-too-wide";
@@ -96,6 +97,7 @@ public final class io.micronaut.graphql.tools.codegen.Diagnostic extends java.la
   public static final java.lang.String SCHEMA_FILE_UNREADABLE = "schema-file-unreadable";
   public static final java.lang.String SCHEMA_SYNTAX_ERROR = "schema-syntax-error";
   public static final java.lang.String SELECTED_MEMBER = "selected-member";
+  public static final java.lang.String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
   public static final java.lang.String UNKNOWN_ANNOTATION_PLACEHOLDER = "unknown-annotation-placeholder";
   public static final java.lang.String UNKNOWN_OPTION = "unknown-option";
   public static final java.lang.String UNKNOWN_TYPE = "unknown-type";
