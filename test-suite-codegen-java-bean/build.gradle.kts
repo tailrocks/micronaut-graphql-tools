@@ -23,6 +23,7 @@ dependencies {
     runtimeOnly(mn.micronaut.jackson.databind)
     annotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
+    testImplementation(mnSecurity.micronaut.security)
     runtimeOnly(mnLogging.logback.classic)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -38,6 +39,8 @@ java {
 
 graalvmNative.toolchainDetection = false
 graalvmNative.binaries.configureEach { buildArgs.add("-H:+SharedArenaSupport") }
+// Micronaut Security (test-only here) keeps AuthenticationMode constants in condition annotation metadata; the graphql-tools-security module ships this flag, which this suite does not depend on.
+graalvmNative.binaries.configureEach { buildArgs.add("--initialize-at-build-time=io.micronaut.security.authentication.AuthenticationMode") }
 
 micronaut {
     version.set(libs.versions.micronaut.platform)
@@ -71,10 +74,27 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     resourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/resources"))
     doFirst { cleanOutputs() }
 }
+
+// The test-only model exercises bean property names through Micronaut's generated BeanIntrospection.
+val generateCapitalizedBean = tasks.register<GenerateServerCode>("generateCapitalizedBean") {
+    description = "Generates a focused bean model for property-name introspection tests."
+    schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/capitalized-bean"))
+    generatorOptions.set(listOf(
+        "packageName=example.generated.probe", "modelStyle=BEAN",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/testServerCode/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/testServerCode/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.main {
     java.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
     resources.srcDir(sharedSchemaRoot)
+}
+sourceSets.test {
+    java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
 }
 
 abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {

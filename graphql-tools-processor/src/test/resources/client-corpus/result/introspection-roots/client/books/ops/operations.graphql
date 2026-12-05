@@ -1,0 +1,26 @@
+query TypeName {
+__typename
+}
+query WrongTypeName {
+__typename
+}
+query Schema {
+__schema { queryType { name } }
+}
+query WrongSchema {
+__schema { queryType { name } }
+}
+query Type {
+__type(name: "Query") { name }
+}
+query WrongType {
+__type(name: "Query") { name }
+}
+query WrongDataTypeName {
+kind: __typename
+value
+}
+query IncludedTypeName {
+value
+kind: __typename @include(if: true)
+}
