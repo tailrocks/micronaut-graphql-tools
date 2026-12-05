@@ -68,10 +68,11 @@ Released as 1.0.0-M6. No change to a type or a key that 1.0.0-M5 published is br
 
 == 1.0.0-M7
 
-Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M6, and are numbered `BC-55` to `BC-59`. See the migration page, entries for 1.0.0-M7, for the fix of each one.
+Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M6, and are numbered `BC-55` to `BC-60`. See the migration page, entries for 1.0.0-M7, for the fix of each one.
 
 * #1141 (BC-55): a Groovy `GString` result, or a result property, for a GraphQL `String` field is rejected at compile time by the client checks. A `GString` variable is still accepted. See the migration page, entries for 1.0.0-M7.
 * #1173 (BC-56): a request with an unparseable JSON body or unparseable variables is answered with `400` and a GraphQL error, not `500`. See the migration page, entries for 1.0.0-M7.
 * #1191, #1240 (BC-57): a client result type that compiled before can fail the build with `client-result-shape`: a `Map` at a scalar, enum or list position, an `Object[]` at a single-value position, a selected introspection root whose declared type does not fit it, or a required property of a field that only a conditional occurrence selects. See the migration page, entries for 1.0.0-M7.
 * #1195 (BC-58): client result and variable properties are checked by their serialized names, under the naming strategy of Micronaut Serialization. See the migration page, entries for 1.0.0-M7.
 * #1215 (BC-59): an input or enum type named `Builder` is rejected with `client-name-collision` in the legacy client style. See the migration page, entries for 1.0.0-M7.
+* #1224 (BC-60): on a generated Kotlin data class, bean or interface, the annotation of a mapped directive is written with the `@get:` target on the property, not on the constructor parameter, so an annotation that only targets a parameter is no longer applied there. See the migration page, entries for 1.0.0-M7.

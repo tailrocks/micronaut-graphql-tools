@@ -52,7 +52,7 @@ Code generation:
 * A bean property that starts with a capital letter keeps its SDL name with `modelStyle` `BEAN` (#1194).
 * A type that reaches an interface through two paths extends only the nearest one, so a hand-written implementing class has no duplicate introspection method (#1196).
 * Mapped directive annotations declared on an interface are applied to the implementing Groovy property (#1229).
-* Mapped directive annotations declared on an interface field are applied to the implementing Kotlin property, with KSP and with kapt (#1224, #1210). On a generated Kotlin data class, bean or interface the annotation of a directive is now written with the `@get:` target on the property instead of on the constructor parameter, so a parameter-only annotation is no longer applied there; the built-in `@Deprecated` stays on the parameter. Input types and union members are unchanged (#1220).
+* Mapped directive annotations declared on an interface field are applied to the implementing Kotlin property, with KSP and with kapt (#1224, #1210). The annotation now sits on the property, which is a breaking change, see BC-60.
 * Primitive and array class literals in Kotlin annotation options are written in valid Kotlin (#1239).
 * An input or enum type named `Builder` is rejected with `client-name-collision` in the legacy client style (#1215, BC-59).
 
@@ -107,6 +107,7 @@ Gradle and Maven:
 * Client result shapes (#1191, #1240, BC-57): a client result type that compiled before can fail the build with `client-result-shape` for a `Map` at a scalar, enum or list position, an `Object[]` at a single-value position, a selected introspection root that does not fit its declared type, or a required property of a field that only a conditional occurrence selects. Declare the position as `Object`, or make the property optional.
 * Client property names (#1195, BC-58): a class with a naming strategy, such as snake case, is checked by its serialized names, so `bookTitle` is rejected where the deserializer expects `book_title`.
 * Legacy builder names (#1215, BC-59): an input or enum type named `Builder` fails the generation with `client-name-collision` in the legacy client style. Rename the type in the schema.
+* Kotlin directive annotations (#1224, BC-60): on a generated Kotlin data class, bean or interface, the annotation of a mapped directive is written with the `@get:` target on the property instead of on the constructor parameter. An annotation that only targets a parameter is no longer applied there; the built-in `@Deprecated` stays on the parameter. Put such an annotation on the property in your own code, or map the directive to a method-targeted annotation.
 
 === Known limitations
 
