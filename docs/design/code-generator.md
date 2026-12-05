@@ -75,8 +75,8 @@ record ContractMethod(String name, Coordinate coordinate, TypeRef returns,
 Shared pieces:
 
 - `Names(String sdlName, String packageName, String simpleName)`: the SDL name and the generated name side by side. The
-  emitter writes `@GraphQLType(name = ...)` when they differ, and `@GraphQLSchemaCoordinate` only when a method name
-  differs from the field name.
+  emitter writes `@GraphQLType(name = ...)` when they differ, and `@GraphQLSchemaCoordinate` on every contract method
+  once any contract method name differs from its field name (a class with one coordinate binds only the methods that have one).
 - `TypeRef` is `Builtin`, `Mapped` (an external class from `typeMappings`), `Reference` (to another IR node by SDL name)
   or `ListOf`, and every node carries `nullable`. The IR keeps the GraphQL nullability exactly. Primitive or boxed
   representation is an emitter rule over `nullable`: a non-null `Int`, `Float` or `Boolean` in a direct value position (a field, component,
