@@ -83,8 +83,14 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   compile-time graph take part. The input is resolved when the task runs and not when the build is configured, and a dependency
   that changes without changing its mappings file leaves the cache key unchanged. Only compile-time artifacts are read: a
   runtime-only transitive dependency does not take part. With `typeMappingsFromDependencies = false` the input is empty, so the
-  dependencies are neither read nor an input of the task. A warning about two dependencies that map the same type names the
-  directory of the transform result, which is named like the jar or directory it came from.
+  dependencies are neither read nor an input of the task. The views are not lenient: an unresolvable dependency fails the task with
+  Gradle's message about `graphqlToolsDependencyClasspath`, as an unresolvable class path does, and a project dependency that offers
+  no `resources` variant fails with Gradle's variant selection message, which names the project and
+  the configuration `graphqlToolsDependencyResources`; the fix is to give the project the `java` or `java-library` plugin, or to set
+  `typeMappingsFromDependencies = false`. The task copies the mappings file of each dependency into a directory of its temporary
+  directory that is named after the component (`org.lib-types-1.0` for a module, `project-lib` for the project `:lib`) and the
+  generator reads these in the order of the names, so the first mapping of a type wins by that order. A warning about two
+  dependencies that map the same type with different classes names these directories, not a path of the Gradle transform cache.
 - The generator also returns the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` as a resource, and it follows `publishTypeMappings`.
 - Each spec writes its generated resources to `resourcesDirectory` (default `build/generated/resources/graphqlTools/<name>`, a
   second `@OutputDirectory`, recreated on every run). `mergeGraphQLResources` combines the resources of all enabled specs whose

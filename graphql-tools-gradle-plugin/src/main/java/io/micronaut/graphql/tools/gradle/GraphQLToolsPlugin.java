@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.artifacts.ArtifactCollection;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.component.ComponentIdentifier;
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
@@ -57,6 +58,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -331,7 +333,11 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getResolvedToolsArtifacts().set(project.provider(() -> VersionAlignment.resolved(project)));
             task.getGeneratorClasspath().from(project.getConfigurations().named(CODEGEN_CLASSPATH_CONFIGURATION));
             task.getDependencyClasspath().from(spec.getTypeMappingsFromDependencies().map(read ->
-                    read ? dependencyMappings(project) : project.files()));
+                    read ? dependencyMappings(project).files() : project.files()));
+            task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->
+                    read ? dependencyMappings(project).modules() : project.getObjects().listProperty(String.class)));
+            task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->
+                    read ? dependencyMappings(project).projects() : project.getObjects().listProperty(String.class)));
             task.getOutputDirectory().set(spec.getOutputDirectory());
             task.getResourcesDirectory().set(spec.getResourcesDirectory());
             task.getSpecName().set(spec.getName());
@@ -401,22 +407,31 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
 
     /**
      * The type mappings files of the compile-time dependencies, one directory each: from the jar of a module or a file dependency, and
-     * from the resources of a project dependency, whose jar the build then does not make.
+     * from the resources of a project dependency, whose jar the build then does not make. The views are not lenient, so an
+     * unresolvable dependency, a failed transform or a project dependency without a resources variant fails the task as an
+     * unresolvable class path does.
      */
-    private static FileCollection dependencyMappings(Project project) {
+    private static Mappings dependencyMappings(Project project) {
         Configuration jars = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
         Configuration resources = project.getConfigurations().getByName(DEPENDENCY_RESOURCES_CONFIGURATION);
-        FileCollection fromJars = jars.getIncoming().artifactView(view -> {
-            view.lenient(true);
+        ArtifactCollection fromJars = jars.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
             view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier));
-        }).getFiles();
-        FileCollection fromProjects = resources.getIncoming().artifactView(view -> {
-            view.lenient(true);
+        }).getArtifacts();
+        ArtifactCollection fromProjects = resources.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
             view.componentFilter(id -> id instanceof ProjectComponentIdentifier && compileProjects(jars).contains(id));
-        }).getFiles();
-        return fromJars.plus(fromProjects);
+        }).getArtifacts();
+        return new Mappings(project.files(fromJars.getArtifactFiles(), fromProjects.getArtifactFiles()),
+                labels(fromJars), labels(fromProjects));
+    }
+
+    private static Provider<List<String>> labels(ArtifactCollection artifacts) {
+        return artifacts.getResolvedArtifacts().map(set -> set.stream()
+                .map(artifact -> artifact.getId().getComponentIdentifier().getDisplayName()).collect(Collectors.toList()));
+    }
+
+    private record Mappings(FileCollection files, Provider<List<String>> modules, Provider<List<String>> projects) {
     }
 
     private static Set<ComponentIdentifier> compileProjects(Configuration compileDependencies) {

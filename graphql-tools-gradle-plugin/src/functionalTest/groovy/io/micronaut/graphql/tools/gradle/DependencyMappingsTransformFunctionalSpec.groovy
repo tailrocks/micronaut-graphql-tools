@@ -221,4 +221,99 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "an unresolvable dependency fails the generation as an unresolvable class path does on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('build.gradle.kts', kotlinBuild() + '''
+            repositories { maven { url = uri("repo") } }
+            dependencies {
+                implementation(project(":lib"))
+                implementation("org.lib:missing:1.0")
+            }
+        ''')
+
+        when:
+        def result = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL') == null || result.task(':generateGraphQL').outcome == TaskOutcome.FAILED
+        result.output.contains("for configuration ':graphqlToolsDependencyClasspath'")
+        result.output.contains('Could not find org.lib:missing:1.0')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a project dependency without a resources variant fails the generation and names the project on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('lib/build.gradle.kts', '''
+            plugins { base }
+            val jarFile = tasks.register<Jar>("jar") { archiveBaseName.set("lib") }
+            configurations.consumable("apiElements") {
+                attributes {
+                    attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API))
+                    attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+                    attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+                }
+                outgoing.artifact(jarFile)
+            }
+        ''')
+
+        when:
+        def result = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        result.output.contains(':lib')
+        result.output.contains("graphqlToolsDependencyResources")
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a duplicate mapping names the components in a stable order on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('settings.gradle.kts', Files.readString(project.resolve('settings.gradle.kts')) + 'include("beta", "alpha")\n')
+        write('alpha/build.gradle.kts', 'plugins { `java-library` }\n')
+        write('beta/build.gradle.kts', 'plugins { `java-library` }\n')
+        write('alpha/src/main/resources/' + MAPPINGS, 'Pet=org.alpha.Pet\n')
+        write('beta/src/main/resources/' + MAPPINGS, 'Pet=org.beta.Pet\n')
+        module('zed', '1.0', [(MAPPINGS): 'Money=org.zed.Money\n'])
+        module('abc', '2.0', [(MAPPINGS): 'Money=org.abc.Money\n'])
+        write('lib/src/main/resources/' + MAPPINGS, 'Other=org.lib.Other\n')
+        write('build.gradle.kts', kotlinBuild() + '''
+            repositories { maven { url = uri("repo") } }
+            dependencies {
+                implementation(project(":lib"))
+                implementation(project(":beta"))
+                implementation(project(":alpha"))
+                implementation("org.lib:zed:1.0")
+                implementation("org.lib:abc:2.0")
+            }
+        ''')
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+        def mappings = Files.readString(project.resolve(RESOURCE))
+        def projects = (result.output =~ /The dependencies (\S+) and (\S+) map 'Pet'/)
+        def modules = (result.output =~ /The dependencies (\S+) and (\S+) map 'Money'/)
+
+        then:
+        projects.find()
+        projects.group(1).endsWith('dependency-mappings/project-alpha')
+        projects.group(2).endsWith('dependency-mappings/project-beta')
+        modules.find()
+        modules.group(1).endsWith('dependency-mappings/org.lib-abc-2.0')
+        modules.group(2).endsWith('dependency-mappings/org.lib-zed-1.0')
+        !result.output.contains('/transforms/')
+        mappings.contains('Money=org.abc.Money')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

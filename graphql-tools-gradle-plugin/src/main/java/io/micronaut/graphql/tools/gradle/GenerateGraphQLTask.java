@@ -43,6 +43,12 @@ import javax.inject.Inject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -55,6 +61,9 @@ import java.util.TreeSet;
  */
 @CacheableTask
 public abstract class GenerateGraphQLTask extends DefaultTask {
+
+    private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
+
 
     /**
      * The schema directories. The worker selects the schema files in them with the options {@code includes} and {@code excludes},
@@ -143,6 +152,16 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
      */
     @Classpath
     public abstract ConfigurableFileCollection getDependencyClasspath();
+
+    /**
+     * The component of each directory of {@link #getDependencyClasspath()}, in the same order, as its display name. They name the directories that
+     * the generator reads, so a warning about two dependencies names them and not a path of the Gradle transform cache; they are no
+     * input of their own.
+     *
+     * @return the artifacts
+     */
+    @Internal
+    public abstract ListProperty<String> getDependencyLabels();
 
     /**
      * The version of the plugin, which every GraphQL tools artifact of the build must resolve to.
@@ -255,10 +274,55 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             parameters.getProjectDirectory().set(getProjectLayout().getProjectDirectory());
             parameters.getOutputDirectory().set(getOutputDirectory());
             parameters.getResourcesDirectory().set(getResourcesDirectory());
-            parameters.getDependencies().setFrom(getDependencyClasspath());
+            parameters.getDependencies().setFrom(stagedDependencyMappings());
             parameters.getOptions().set(getOptions());
             parameters.getTypeMappingKeys().set(getTypeMappingKeys());
         });
         queue.await();
+    }
+
+    /**
+     * Copies the type mappings file of each dependency into a directory that is named after the component, as in
+     * {@code org.lib-types-1.0} or {@code project-lib}. The generator reads the directories in the order of their paths and names
+     * them in a warning, so the first mapping that wins and the text do not depend on the hash that names a directory of the
+     * transform cache.
+     */
+    private List<File> stagedDependencyMappings() {
+        File root = new File(getTemporaryDir(), "dependency-mappings");
+        getFileSystemOperations().delete(spec -> spec.delete(root));
+        List<File> inputs = new ArrayList<>(getDependencyClasspath().getFiles());
+        List<String> labels = getDependencyLabels().getOrElse(List.of());
+        List<String[]> entries = new ArrayList<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            String label = labels.size() == inputs.size() ? labels.get(i) : inputs.get(i).getName();
+            entries.add(new String[] {label(label), inputs.get(i).getName(), String.valueOf(i)});
+        }
+        entries.sort(Comparator.<String[], String>comparing(e -> e[0]).thenComparing(e -> e[1]));
+        Set<String> used = new HashSet<>();
+        List<File> staged = new ArrayList<>();
+        for (String[] entry : entries) {
+            File input = inputs.get(Integer.parseInt(entry[2]));
+            Path source = input.toPath().resolve(MAPPINGS_PATH);
+            if (!Files.isRegularFile(source)) {
+                continue;
+            }
+            String name = entry[0];
+            for (int n = 2; !used.add(name); n++) {
+                name = entry[0] + "-" + n;
+            }
+            Path target = new File(root, name).toPath().resolve(MAPPINGS_PATH);
+            try {
+                Files.createDirectories(target.getParent());
+                Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new GradleException("Cannot copy the type mappings of " + name + " from " + source, e);
+            }
+            staged.add(new File(root, name));
+        }
+        return staged;
+    }
+
+    private static String label(String displayName) {
+        return displayName.replaceAll("[^A-Za-z0-9._]+", "-").replaceAll("^-+|-+$", "");
     }
 }
