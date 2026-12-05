@@ -50,7 +50,7 @@ apollo-kotlin = "5.2.0"
 # KotlinPoet of the Kotlin emitter of the code generator, at the version that micronaut-platform 4.10.25 manages. The platform manages
 # `com.squareup:kotlinpoet`, whose Maven POM is the metadata artifact of a multiplatform library and holds no class, so a Maven consumer of the
 # generator (the Maven plugin) needs the JVM artifact, which the platform does not manage.
-kotlinpoet = "2.0.0"
+kotlinpoet = "2.4.0"
 
 # test oracle for the scalar SPI: the date/time scalars many graphql-java applications use
 graphql-java-datetime = "6.0.0"
