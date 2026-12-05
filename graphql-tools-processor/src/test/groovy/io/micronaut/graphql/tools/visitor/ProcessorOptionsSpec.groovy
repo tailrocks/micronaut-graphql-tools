@@ -202,6 +202,14 @@ public class QueryResolver {
         result.errors[0].contains(ProcessorOptions.CLIENT_CHECKS)
     }
 
+    def "the deprecated required input option is error by default, allow turns it on, and another value is an option error"() {
+        expect:
+        !ProcessorOptions.read([:]).deprecatedRequiredInputs()
+        !ProcessorOptions.read([(ProcessorOptions.DEPRECATED_REQUIRED_INPUTS): 'error']).deprecatedRequiredInputs()
+        ProcessorOptions.read([(ProcessorOptions.DEPRECATED_REQUIRED_INPUTS): 'ALLOW']).deprecatedRequiredInputs()
+        ProcessorOptions.read([(ProcessorOptions.DEPRECATED_REQUIRED_INPUTS): 'warn']).errors()*.code() == ['processor-option-invalid']
+    }
+
     def "a client.checks value that is not a boolean, and a client directory that is not a path, are option errors, reported once"() {
         when:
         def result = compilation().option(ProcessorOptions.CLIENT_CHECKS, 'maybe').compile()
