@@ -1,0 +1,4 @@
+client-result-shape example.BookClient#wrongDataTypeName() <client>/books/ops/operations.graphql:20:1
+client-result-shape example.BookClient#wrongSchema() <client>/books/ops/operations.graphql:11:1
+client-result-shape example.BookClient#wrongType() <client>/books/ops/operations.graphql:17:1
+client-result-shape example.BookClient#wrongTypeName() <client>/books/ops/operations.graphql:5:1

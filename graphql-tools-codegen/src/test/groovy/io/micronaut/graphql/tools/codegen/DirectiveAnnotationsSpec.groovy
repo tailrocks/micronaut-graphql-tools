@@ -213,6 +213,48 @@ class DirectiveAnnotationsSpec extends Specification {
         !result.files().empty
     }
 
+    static final String INPUT_GUARD_SCHEMA = 'directive @admin on INPUT_FIELD_DEFINITION\n\n' +
+            'input ProbeInput {\n  secret: String @admin\n}\n\ntype Query {\n  probe(filter: ProbeInput): String\n}\n'
+
+    @Unroll
+    def "a security annotation on an input field is reported in #name output"() {
+        when:
+        def result = run(INPUT_GUARD_SCHEMA, base().language(language).modelStyle(style)
+                .directiveAnnotations([admin: annotation]).build())
+        def found = result.diagnostics().findAll { it.code() == Diagnostic.UNENFORCED_INPUT_GUARD }
+
+        then:
+        found.size() == 1
+        found[0].severity() == Diagnostic.Severity.WARNING
+        found[0].optionName() == 'directiveAnnotations.admin'
+        found[0].message().contains('@admin')
+        found[0].message().contains('ProbeInput.secret')
+        found[0].message().contains('input fields are not guarded')
+        found[0].origin().path() == 'schema.graphqls'
+        !result.diagnostics().any { it.code() == Diagnostic.UNUSED_DIRECTIVE_ANNOTATION }
+
+        where:
+        name          | language        | style             | annotation
+        'Java record' | Language.JAVA   | ModelStyle.RECORD | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Java bean'   | Language.JAVA   | ModelStyle.BEAN   | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Kotlin'      | Language.KOTLIN | ModelStyle.RECORD | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Groovy'      | Language.GROOVY | ModelStyle.RECORD | 'jakarta.annotation.security.RolesAllowed("ADMIN")'
+    }
+
+    @Unroll
+    def "#name on an input field is not reported as an unenforced guard"() {
+        when:
+        def result = run(schema, base().directiveAnnotations([admin: annotation]).build())
+
+        then:
+        !result.diagnostics().any { it.code() == Diagnostic.UNENFORCED_INPUT_GUARD }
+
+        where:
+        name                                       | schema                                                                         | annotation
+        'a non-security annotation'                | INPUT_GUARD_SCHEMA                                                             | 'com.example.Audited'
+        'a security annotation on an object field' | 'directive @admin on FIELD_DEFINITION\ntype Query { probe: String @admin }\n' | 'io.micronaut.security.annotation.Secured("ADMIN")'
+    }
+
     static final String MAPPED_INTERFACE_SCHEMA = 'directive @admin on FIELD_DEFINITION\n' +
             'interface Ext { secret: String @admin }\n' +
             'type Impl implements Ext { secret: String }\n' +

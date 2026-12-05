@@ -464,6 +464,27 @@ union SearchResult = Book | Magazine
         codes(operations().resolve(request('{ a }', '', 'dangling'))) == ['client-schema-invalid']
     }
 
+    void "a deprecated required input is client-schema-invalid by default, and a warning that names it when allowed"() {
+        given:
+        schemaDir('legacy', 'type Query { find(name: String! @deprecated(reason: "use id")): String }\n'
+                + 'input Filter { key: String! @deprecated(reason: "gone") other: String! }\n')
+        def allowing = new ClientOperations(new ClientDirectories([clients], [server]), true, ClientSchemaBuilder.STACK_BYTES, true)
+
+        when:
+        def byDefault = operations().resolve(request('{ find(name: "a") }', '', 'legacy'))
+        def allowed = allowing.resolve(request('{ find(name: "a") }', '', 'legacy'))
+        def warnings = allowing.takeWarnings()
+
+        then:
+        codes(byDefault) == ['client-schema-invalid']
+        allowed.findings().isEmpty()
+        warnings.size() == 2
+        warnings.any { it.contains("the client schema legacy: the required input 'find.name'") }
+        warnings.any { it.contains("'Filter.key'") }
+        warnings.every { it.contains('client.deprecated.required.inputs=allow') }
+        allowing.takeWarnings().isEmpty()
+    }
+
     void "the schema is built once for all the operations of a schema, and not at all without checks"() {
         given:
         schemaDir('books')
