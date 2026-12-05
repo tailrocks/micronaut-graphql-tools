@@ -1,0 +1,34 @@
+type Query {
+  text: String!
+  status: Status!
+  texts: [String!]!
+  moment: Moment!
+  book: Book!
+  node: Node!
+  search: Search!
+  json: JSON!
+}
+
+scalar Moment
+scalar JSON
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+interface Node {
+  id: ID!
+}
+
+type Book implements Node {
+  id: ID!
+  title: String!
+}
+
+type Magazine implements Node {
+  id: ID!
+  issue: Int!
+}
+
+union Search = Book | Magazine

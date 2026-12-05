@@ -194,6 +194,70 @@ class MavenPluginClientSampleTest {
     }
 
     @Test
+    void aDeprecatedRequiredInputPassesTheCheckOfTheGeneratedInterfaceWhenTheProcessorAllowsItToo() {
+        MavenSample sample = generatedInterfaceWithDeprecatedRequiredInput("deprecated-required-allowed",
+                "\n            <arg>-Amicronaut.graphql.tools.processor.client.deprecated.required.inputs=allow</arg>");
+
+        MavenSample.Result built = sample.run("compile");
+
+        assertEquals(0, built.exitCode(), built.output());
+        assertTrue(exists(sample, "target/classes/example/catalog/CatalogClient.class"), "the project compiled the generated interface:\n" + built.output());
+        assertTrue(built.output().contains("the required input 'Filter.title'") && built.output().contains("is deprecated"),
+                "the processor warns with the input:\n" + built.output());
+    }
+
+    @Test
+    void aDeprecatedRequiredInputStillFailsTheCheckOfTheGeneratedInterfaceByDefault() {
+        MavenSample sample = generatedInterfaceWithDeprecatedRequiredInput("deprecated-required-default", "");
+
+        MavenSample.Result failed = sample.run("compile");
+
+        assertNotEquals(0, failed.exitCode(), failed.output());
+        assertTrue(exists(sample, CATALOG_MODEL + "GetBook.java"), "the generator allowed the input:\n" + failed.output());
+        assertTrue(failed.output().contains("[client-schema-invalid]"), failed.output());
+        assertTrue(failed.output().contains("Filter.title"), "the message names the input:\n" + failed.output());
+    }
+
+    /** The sample with a generated interface, a deprecated required input that the generator allows, and the processor of the compile-time checks. */
+    private static MavenSample generatedInterfaceWithDeprecatedRequiredInput(String scenario, String processorArguments) {
+        MavenSample sample = copyOf(scenario);
+        // the operations of a generated interface are read from the client directory the processor gets, so none lies beside the project
+        Files.deleteTree(sample.file(SHARED));
+        Files.write(sample.file("src/main/graphql/catalog/AuthorWithBooks.graphql"), AUTHOR_WITH_BOOKS);
+        Files.replace(sample.file("pom.xml"), "<operationDirectory>${project.basedir}/../shared-operations</operationDirectory>", "");
+        Files.write(sample.file("src/main/graphql/catalog/schema.graphqls"), Files.read(sample.file("src/main/graphql/catalog/schema.graphqls"))
+                .replace("  author(id: ID!): Author\n", "  author(id: ID!): Author\n  search(filter: Filter!): [Book!]!\n")
+                + "\ninput Filter {\n  title: String! @deprecated(reason: \"use id\")\n  id: ID\n}\n");
+        Files.replace(sample.file("pom.xml"), "<packageName>example.catalog</packageName>",
+                "<packageName>example.catalog</packageName>\n              <generateInterface>true</generateInterface>\n"
+                        + "              <clientInterface>CatalogClient</clientInterface>\n              <clientSchema>catalog</clientSchema>\n"
+                        + "              <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>");
+        Files.replace(sample.file("pom.xml"), "<clientStyle>APOLLO_LEGACY</clientStyle>",
+                "<clientStyle>APOLLO_LEGACY</clientStyle>\n              <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>");
+        Files.replace(sample.file("pom.xml"), "<plugins>", """
+                <plugins>
+                      <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                          <annotationProcessorPaths combine.children="append">
+                            <path>
+                              <groupId>io.micronaut.graphql.tools</groupId>
+                              <artifactId>micronaut-graphql-tools-processor</artifactId>
+                              <version>${micronaut.graphql.tools.version}</version>
+                            </path>
+                          </annotationProcessorPaths>
+                          <compilerArgs combine.children="append">
+                            <arg>-Amicronaut.graphql.tools.processor.client.dirs=${project.basedir}/src/main/graphql</arg>"""
+                + processorArguments + """
+
+                          </compilerArgs>
+                        </configuration>
+                      </plugin>""");
+        return sample;
+    }
+
+    @Test
     void duplicateOperationsDeduplicateLetsIdenticalDocumentsPassAndStillFailsOnADifferingOne() {
         MavenSample sample = copyOf("deduplicate");
         Files.write(sample.file(SHARED + "GetBook.graphql"), Files.read(sample.file("src/main/graphql/catalog/GetBook.graphql")));
