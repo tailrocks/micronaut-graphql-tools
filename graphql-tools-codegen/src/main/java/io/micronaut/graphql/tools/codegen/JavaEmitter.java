@@ -68,6 +68,7 @@ final class JavaEmitter implements Emitter {
 
     static final ClassName DEPRECATED = ClassName.get(Deprecated.class);
     static final ClassName INTROSPECTED = ClassName.get("io.micronaut.core.annotation", "Introspected");
+    static final ClassName SCHEMA_COORDINATE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
     static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final String DEPRECATED_DIRECTIVE = "deprecated";
@@ -144,9 +145,10 @@ final class JavaEmitter implements Emitter {
             packages.add(names.packageName());
             modelPackages.add(names.packageName());
         }
+        boolean coordinates = ContractCoordinates.required(ir);
         for (ResolverContract contract : ir.contracts()) {
             Names names = contract.names();
-            files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), contractFile(contract, options)));
+            files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), contractFile(contract, options, coordinates)));
             packages.add(names.packageName());
         }
         for (NameClass nameClass : ir.nameClasses()) {
@@ -417,7 +419,7 @@ final class JavaEmitter implements Emitter {
         return source(names.packageName(), spec);
     }
 
-    private String contractFile(ResolverContract contract, Options options) {
+    private String contractFile(ResolverContract contract, Options options, boolean coordinates) {
         Names names = contract.names();
         TypeSpec.Builder spec = TypeSpec.interfaceBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC);
         spec.addJavadoc("The resolver contract of $L.\n", names.sdlName().contains(".")
@@ -447,6 +449,10 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (coordinates) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
+                        .addMember("value", "$S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {

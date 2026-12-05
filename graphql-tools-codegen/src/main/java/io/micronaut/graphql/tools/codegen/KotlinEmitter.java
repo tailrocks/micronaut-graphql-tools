@@ -71,6 +71,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName SUPPRESS_WILDCARDS = new ClassName("kotlin.jvm", "JvmSuppressWildcards");
     private static final ClassName INTROSPECTED = new ClassName("io.micronaut.core.annotation", "Introspected");
     private static final ClassName ARGUMENT_VALUE = new ClassName("io.micronaut.graphql.tools.input", "ArgumentValue");
+    private static final ClassName SCHEMA_COORDINATE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     private static final ClassName GRAPHQL_FIELD = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLField");
     private static final ClassName GRAPHQL_TYPE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final ClassName ENVIRONMENT = new ClassName("graphql.schema", "DataFetchingEnvironment");
@@ -107,8 +108,9 @@ final class KotlinEmitter implements Emitter {
         for (InputType type : ir.inputs()) {
             files.add(file(type.names().packageName(), type.names().simpleName(), inputType(type, options)));
         }
+        boolean coordinates = ContractCoordinates.required(ir);
         for (ResolverContract contract : ir.contracts()) {
-            files.add(file(contract.names().packageName(), contract.names().simpleName(), contractType(contract, options)));
+            files.add(file(contract.names().packageName(), contract.names().simpleName(), contractType(contract, options, coordinates)));
         }
         for (NameClass nameClass : ir.nameClasses()) {
             files.add(file(nameClass.packageName(), nameClass.simpleName(), nameObject(nameClass, options)));
@@ -363,7 +365,7 @@ final class KotlinEmitter implements Emitter {
         return ParameterizedTypeName.get(ARGUMENT_VALUE, types.wrapped(type));
     }
 
-    private TypeSpec contractType(ResolverContract contract, Options options) {
+    private TypeSpec contractType(ResolverContract contract, Options options, boolean coordinates) {
         Names names = contract.names();
         TypeSpec.Builder spec = TypeSpec.interfaceBuilder(names.simpleName());
         spec.addKdoc("The resolver contract of %L.\n", names.sdlName().contains(".")
@@ -394,6 +396,9 @@ final class KotlinEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (coordinates) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {
