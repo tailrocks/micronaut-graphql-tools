@@ -431,9 +431,6 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                 .map(artifact -> artifact.getId().getComponentIdentifier().getDisplayName()).collect(Collectors.toList()));
     }
 
-    private record Mappings(FileCollection files, Provider<List<String>> modules, Provider<List<String>> projects) {
-    }
-
     private static Set<ComponentIdentifier> compileProjects(Configuration compileDependencies) {
         Set<ComponentIdentifier> projects = new HashSet<>();
         for (ResolvedComponentResult component : compileDependencies.getIncoming().getResolutionResult().getAllComponents()) {
@@ -557,5 +554,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             throw new UncheckedIOException(e);
         }
         return properties.getProperty("version");
+    }
+
+    private record Mappings(FileCollection files, Provider<List<String>> modules, Provider<List<String>> projects) {
     }
 }
