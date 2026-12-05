@@ -55,12 +55,15 @@ import java.util.TreeSet;
  * @param clientDirs the directories of the client schemas, empty when the option is absent: each subdirectory is one schema
  * @param clientChecks whether the client operations are validated against their schema ({@code client.checks}); the client
  *                   visitor also stays off when {@code checks} is false
+ * @param deprecatedRequiredInputs whether a deprecated required input field or argument of a client schema is a warning
+ *                   ({@code client.deprecated.required.inputs=allow}) instead of an error
  * @param errors     the options that are wrong; the checks do not run when there are any
  */
 @Internal
 public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, boolean checks,
                                boolean accessorPrefixes, Severity looseNullability, @Nullable String typeClassConvention,
-                               List<Path> clientDirs, boolean clientChecks, List<Finding> errors) {
+                               List<Path> clientDirs, boolean clientChecks, boolean deprecatedRequiredInputs,
+                               List<Finding> errors) {
 
     /** The prefix of every option of the visitors. */
     public static final String PREFIX = "micronaut.graphql.tools.processor.";
@@ -86,8 +89,11 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
     /** Whether the client operations are validated. */
     public static final String CLIENT_CHECKS = PREFIX + "client.checks";
 
+    /** Whether a deprecated required input of a client schema is allowed, with a warning: {@code error} or {@code allow}. */
+    public static final String DEPRECATED_REQUIRED_INPUTS = PREFIX + "client.deprecated.required.inputs";
+
     static final Set<String> NAMES = Set.of(SCHEMA_DIRS, MODULE_DIR, CHECKS, ACCESSOR_PREFIXES, LOOSE_NULLABILITY,
-            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS);
+            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS);
 
     static final String RETIRED_ACCESSOR_PREFIXES = PREFIX + "resolverAccessorPrefixes";
 
@@ -114,7 +120,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
      * The retired names are not options: {@link #NAMES} stays the options.
      */
     static final Set<String> ADVERTISED = Set.of(SCHEMA_DIRS, MODULE_DIR, CHECKS, ACCESSOR_PREFIXES, LOOSE_NULLABILITY,
-            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, REMOVED_SDL_DIR, RETIRED_ACCESSOR_PREFIXES, RETIRED_LOOSE_NULLABILITY,
+            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS, REMOVED_SDL_DIR, RETIRED_ACCESSOR_PREFIXES, RETIRED_LOOSE_NULLABILITY,
             RETIRED_TYPE_CLASS_CONVENTION);
 
     public ProcessorOptions {
@@ -139,6 +145,16 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
         boolean checks = flag(options, CHECKS, true, errors);
         boolean clientChecks = flag(options, CLIENT_CHECKS, true, errors);
         boolean accessorPrefixes = flag(options, ACCESSOR_PREFIXES, false, errors);
+        boolean deprecatedRequiredInputs = false;
+        String deprecatedValue = options.get(DEPRECATED_REQUIRED_INPUTS);
+        if (deprecatedValue != null) {
+            String token = deprecatedValue.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!token.equals("error") && !token.equals("allow")) {
+                errors.add(error(BindingCode.PROCESSOR_OPTION_INVALID, DEPRECATED_REQUIRED_INPUTS + " must be error or allow, not '"
+                        + deprecatedValue + "'"));
+            }
+            deprecatedRequiredInputs = token.equals("allow");
+        }
         Severity looseNullability = Severity.IGNORE;
         String looseValue = options.get(LOOSE_NULLABILITY);
         if (looseValue != null) {
@@ -182,7 +198,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
             errors.add(error(BindingCode.PROCESSOR_OPTION_INVALID, TYPE_CLASS_CONVENTION + ": " + conventionProblem));
         }
         return new ProcessorOptions(directories, moduleDir, checks, accessorPrefixes,
-                looseNullability, convention == null ? null : convention.strip(), clientDirs, clientChecks, errors);
+                looseNullability, convention == null ? null : convention.strip(), clientDirs, clientChecks, deprecatedRequiredInputs, errors);
     }
 
     /**
@@ -198,7 +214,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
             return this;
         }
         return new ProcessorOptions(resolve(schemaDirs, module), moduleDir, checks, accessorPrefixes, looseNullability,
-                typeClassConvention, resolve(clientDirs, module), clientChecks, errors);
+                typeClassConvention, resolve(clientDirs, module), clientChecks, deprecatedRequiredInputs, errors);
     }
 
     private static List<Path> resolve(List<Path> directories, Path module) {
