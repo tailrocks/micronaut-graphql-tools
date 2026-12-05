@@ -73,14 +73,18 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   directory: it is added to the Java source set, the Groovy source set or the Kotlin source set (the one that the Kotlin plugin adds),
   by the `language` of the spec. The default language is `JAVA` in every project; a Kotlin or Groovy project
   that keeps it compiles the generated Java together with its own sources, `language = Language.KOTLIN` writes Kotlin sources into the Kotlin source set, and `language = Language.GROOVY` writes Groovy sources into the Groovy source set.
-- Type mappings of dependencies: the resolvable configuration `graphqlToolsDependencyClasspath` extends `implementation` and `compileOnly`
-  and asks for the jar variant (Gradle's `compileClasspath` of a project dependency is a class directory without its resources,
-  which would hide a mappings file). The task has it as `@Classpath` input `dependencyClasspath`, resolved when the task runs and
-  not when the build is configured. The worker gives the jars to the generator (`withDependencies`), which reads
-  `META-INF/micronaut-graphql-tools/type-mappings.properties` from each of them below `typeMappings`, so a type that a dependency
-  maps needs no `typeMappings` entry. Only compile-time artifacts are read: the configuration keeps the usage of the compile class
-  path, so a runtime-only transitive dependency does not take part. With `typeMappingsFromDependencies = false` the classpath is empty, so the dependencies are
-  neither read nor an input of the task.
+- Type mappings of dependencies: the task reads one file from each compile-time dependency, `META-INF/micronaut-graphql-tools/type-mappings.properties`,
+  so a type that a dependency maps needs no `typeMappings` entry. The input `dependencyClasspath` is not the dependency jars but
+  one directory per dependency that holds that file, or nothing: an artifact transform reduces a jar, a class directory or a
+  resource directory to it. The resolvable configuration `graphqlToolsDependencyClasspath` extends `implementation` and `compileOnly`
+  with the compile class path attributes and supplies the jars of modules and file dependencies. For a project dependency the
+  resolvable configuration `graphqlToolsDependencyResources` asks for the `resources` variant (the assembled resources of the
+  project, which the `java` plugin offers in the runtime usage), so the jar of the project is not built; only the projects of the
+  compile-time graph take part. The input is resolved when the task runs and not when the build is configured, and a dependency
+  that changes without changing its mappings file leaves the cache key unchanged. Only compile-time artifacts are read: a
+  runtime-only transitive dependency does not take part. With `typeMappingsFromDependencies = false` the input is empty, so the
+  dependencies are neither read nor an input of the task. A warning about two dependencies that map the same type names the
+  directory of the transform result, which is named like the jar or directory it came from.
 - The generator also returns the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` as a resource, and it follows `publishTypeMappings`.
 - Each spec writes its generated resources to `resourcesDirectory` (default `build/generated/resources/graphqlTools/<name>`, a
   second `@OutputDirectory`, recreated on every run). `mergeGraphQLResources` combines the resources of all enabled specs whose

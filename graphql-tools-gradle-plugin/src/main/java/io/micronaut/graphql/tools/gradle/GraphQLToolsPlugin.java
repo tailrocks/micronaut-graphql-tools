@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.gradle;
 
 import io.micronaut.graphql.tools.gradle.internal.MergeTypeMappingsTask;
 import io.micronaut.graphql.tools.gradle.internal.PathValidation;
+import io.micronaut.graphql.tools.gradle.internal.TypeMappingsTransform;
 import io.micronaut.graphql.tools.gradle.internal.ValidateGraphQLPathsTask;
 import io.micronaut.graphql.tools.gradle.internal.ValidateMergedGraphQLResourcesTask;
 import io.micronaut.graphql.tools.gradle.options.Language;
@@ -24,6 +25,10 @@ import io.micronaut.graphql.tools.gradle.options.Mode;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.component.ComponentIdentifier;
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
+import org.gradle.api.artifacts.result.ResolvedComponentResult;
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
 import org.gradle.api.attributes.Attribute;
 import org.gradle.api.attributes.Category;
 import org.gradle.api.attributes.LibraryElements;
@@ -45,6 +50,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -82,6 +88,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
      */
     public static final String DEPENDENCY_CLASSPATH_CONFIGURATION = "graphqlToolsDependencyClasspath";
 
+    private static final String DEPENDENCY_RESOURCES_CONFIGURATION = "graphqlToolsDependencyResources";
+
     private static final String GROUP = "io.micronaut.graphql.tools";
     private static final String CODEGEN_ARTIFACT = "micronaut-graphql-tools-codegen";
     private static final String RUNTIME_ARTIFACT = "micronaut-graphql-tools";
@@ -106,6 +114,10 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         project.getConfigurations().resolvable(DEPENDENCY_CLASSPATH_CONFIGURATION, c ->
                 c.setDescription("The compile-time dependencies of the project, as jars, whose type mappings "
                         + "the GraphQL code generator reads."));
+        project.getConfigurations().resolvable(DEPENDENCY_RESOURCES_CONFIGURATION, c ->
+                c.setDescription("The compile-time project dependencies of the project, as resource directories, whose type mappings "
+                        + "the GraphQL code generator reads, so that their jars are not built."));
+        registerTypeMappingsTransforms(project);
         project.getDependencies().add(CODEGEN_CONFIGURATION, coordinate(CODEGEN_ARTIFACT, version));
 
         extension.getCodegenSpecs().all(spec -> configure(project, extension, spec));
@@ -319,7 +331,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getResolvedToolsArtifacts().set(project.provider(() -> VersionAlignment.resolved(project)));
             task.getGeneratorClasspath().from(project.getConfigurations().named(CODEGEN_CLASSPATH_CONFIGURATION));
             task.getDependencyClasspath().from(spec.getTypeMappingsFromDependencies().map(read ->
-                    read ? (FileCollection) project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION) : project.files()));
+                    read ? dependencyMappings(project) : project.files()));
             task.getOutputDirectory().set(spec.getOutputDirectory());
             task.getResourcesDirectory().set(spec.getResourcesDirectory());
             task.getSpecName().set(spec.getName());
@@ -360,6 +372,61 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
                     project.getObjects().named(LibraryElements.class, LibraryElements.JAR));
         });
+        // A project dependency offers its assembled resources only in the runtime usage, so this configuration asks for it; the view
+        // keeps the projects of the compile-time graph, so that a runtime-only project dependency is not read.
+        project.getConfigurations().named(DEPENDENCY_RESOURCES_CONFIGURATION, c -> {
+            c.extendsFrom(project.getConfigurations().getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME),
+                    project.getConfigurations().getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME));
+            for (Attribute attribute : compile.getAttributes().keySet()) {
+                if (!LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE.equals(attribute) && !Usage.USAGE_ATTRIBUTE.equals(attribute)) {
+                    c.getAttributes().attributeProvider(attribute, project.provider(() -> compile.getAttributes().getAttribute(attribute)));
+                }
+            }
+            c.getAttributes().attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
+            c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+                    project.getObjects().named(LibraryElements.class, LibraryElements.RESOURCES));
+        });
+    }
+
+    private static void registerTypeMappingsTransforms(Project project) {
+        // A jar, a class directory or a resource directory, as the dependency of a file collection or a module gives them.
+        for (String type : List.of(ArtifactTypeDefinition.JAR_TYPE, ArtifactTypeDefinition.DIRECTORY_TYPE, "java-classes-directory",
+                "java-resources-directory")) {
+            project.getDependencies().registerTransform(TypeMappingsTransform.class, transform -> {
+                transform.getFrom().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, type);
+                transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE);
+            });
+        }
+    }
+
+    /**
+     * The type mappings files of the compile-time dependencies, one directory each: from the jar of a module or a file dependency, and
+     * from the resources of a project dependency, whose jar the build then does not make.
+     */
+    private static FileCollection dependencyMappings(Project project) {
+        Configuration jars = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
+        Configuration resources = project.getConfigurations().getByName(DEPENDENCY_RESOURCES_CONFIGURATION);
+        FileCollection fromJars = jars.getIncoming().artifactView(view -> {
+            view.lenient(true);
+            view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
+            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier));
+        }).getFiles();
+        FileCollection fromProjects = resources.getIncoming().artifactView(view -> {
+            view.lenient(true);
+            view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
+            view.componentFilter(id -> id instanceof ProjectComponentIdentifier && compileProjects(jars).contains(id));
+        }).getFiles();
+        return fromJars.plus(fromProjects);
+    }
+
+    private static Set<ComponentIdentifier> compileProjects(Configuration compileDependencies) {
+        Set<ComponentIdentifier> projects = new HashSet<>();
+        for (ResolvedComponentResult component : compileDependencies.getIncoming().getResolutionResult().getAllComponents()) {
+            if (component.getId() instanceof ProjectComponentIdentifier) {
+                projects.add(component.getId());
+            }
+        }
+        return projects;
     }
 
     private static TaskProvider<MergeTypeMappingsTask> registerResourceMergeTask(
