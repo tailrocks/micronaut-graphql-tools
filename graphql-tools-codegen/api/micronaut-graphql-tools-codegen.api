@@ -97,6 +97,7 @@ public final class io.micronaut.graphql.tools.codegen.Diagnostic extends java.la
   public static final java.lang.String SCHEMA_FILE_UNREADABLE = "schema-file-unreadable";
   public static final java.lang.String SCHEMA_SYNTAX_ERROR = "schema-syntax-error";
   public static final java.lang.String SELECTED_MEMBER = "selected-member";
+  public static final java.lang.String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
   public static final java.lang.String UNKNOWN_ANNOTATION_PLACEHOLDER = "unknown-annotation-placeholder";
   public static final java.lang.String UNKNOWN_OPTION = "unknown-option";
   public static final java.lang.String UNKNOWN_TYPE = "unknown-type";
