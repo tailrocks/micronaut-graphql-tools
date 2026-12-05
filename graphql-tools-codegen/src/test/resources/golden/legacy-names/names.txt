@@ -2,6 +2,7 @@ AbstractQuery: Search, Node, Data, AsBook, Author, AsAuthor, Book, AsSearchResul
 AddAuthoredMutation: Data, AddBook, Author, Mentor, Mentor1, CoAuthor
 AliasedQuery: Data, First, Second, Author, Book, Book1
 CollideQuery: Data, Data1, Inbox, Sender, Data2, Sender1, Sender2, Data3, Message, Sender3, Sender4, Recipient
+EdgesQuery: Search, Node, Data, AsNode, AsBook, AsSearchResult, AsSearchResult1, AsAuthor, AsNode1, Item, Owner
 ItemsQuery: Item, Data, Owner, AsTool, Owner1, Sender, Part, Maker, AsGadget, Owner2, Part1, Label, AsItem, Owner3, _Private
 ListsQuery: Data, Book, Author, Book1, Edition, Status, Author1, Address
 MatrixQuery: Data, Shelf

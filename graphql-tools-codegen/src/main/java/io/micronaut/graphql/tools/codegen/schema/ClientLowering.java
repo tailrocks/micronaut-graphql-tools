@@ -732,7 +732,7 @@ final class ClientLowering {
         int slot = abstractTypes.size();
         abstractTypes.add(null);
         Flat abstractFlat = flatten(pending.sets(), pending.typeName());
-        List<Member> variants = fragmentRoot ? conditionMembers(pending) : objectMembers(inDocumentOrder(variants(pending.typeName(), pending.sets()), pending));
+        List<Member> variants = fragmentRoot ? conditionMembers(pending) : selectionMembers(pending);
         Map<String, Entry> keys = new LinkedHashMap<>();
         List<io.micronaut.graphql.tools.codegen.ir.Field> fields = new ArrayList<>();
         for (Group group : abstractFlat.groups.values()) {
@@ -797,6 +797,61 @@ final class ClientLowering {
             }
         }
         return assigned.entrySet().stream().map(entry -> new Member(entry.getKey(), entry.getValue())).toList();
+    }
+
+    // the members of an abstract selection: one for each object type that a condition singles out, as before, and one for each inline
+    // condition on an interface or a union, which reads the object types that no condition of theirs singles out, as the legacy generator
+    // names them
+    private List<Member> selectionMembers(Pending pending) {
+        List<Member> objects = objectMembers(inDocumentOrder(variants(pending.typeName(), pending.sets()), pending));
+        Set<String> inline = new LinkedHashSet<>();
+        for (Sub sub : pending.sets()) {
+            inlineConditions(sub.set(), pending.typeName(), inline);
+        }
+        inline.removeIf(condition -> schema.types.get(condition).kind == Kind.OBJECT);
+        if (inline.isEmpty()) {
+            return objects;
+        }
+        Set<String> singled = new LinkedHashSet<>();
+        Set<String> all = new LinkedHashSet<>();
+        for (Sub sub : pending.sets()) {
+            inlineConditions(sub.set(), pending.typeName(), all);
+        }
+        all.stream().filter(condition -> schema.types.get(condition).kind == Kind.OBJECT).forEach(singled::add);
+        List<Member> members = new ArrayList<>();
+        Set<String> covered = new HashSet<>();
+        for (String condition : all) {
+            if (singled.contains(condition)) {
+                if (covered.add(condition)) {
+                    members.add(new Member(condition, List.of(condition)));
+                }
+                continue;
+            }
+            List<String> reads = possible(condition).stream().filter(possible(pending.typeName())::contains)
+                    .filter(concrete -> !singled.contains(concrete) && covered.add(concrete)).toList();
+            if (reads.isEmpty() && possible(condition).stream().noneMatch(possible(pending.typeName())::contains)) {
+                continue;
+            }
+            members.add(new Member(condition, reads));
+        }
+        for (Member object : objects) {
+            if (covered.add(object.type())) {
+                members.add(object);
+            }
+        }
+        return members;
+    }
+
+    private void inlineConditions(SelectionSet set, String scope, Set<String> found) {
+        for (Selection<?> selection : set.getSelections()) {
+            if (selection instanceof InlineFragment fragment) {
+                if (fragment.getTypeCondition() != null && !applies(fragment.getTypeCondition().getName(), scope)
+                        && schema.types.get(fragment.getTypeCondition().getName()) != null) {
+                    found.add(fragment.getTypeCondition().getName());
+                }
+                inlineConditions(fragment.getSelectionSet(), scope, found);
+            }
+        }
     }
 
     // the object types of an abstract selection in the order of the first type condition that singles them out

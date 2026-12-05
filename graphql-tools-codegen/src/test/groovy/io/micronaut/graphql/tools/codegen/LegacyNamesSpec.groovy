@@ -106,6 +106,8 @@ class LegacyNamesSpec extends Specification {
         'series'    | true  || 'Series'
         '_private'  | true  || '_Private'
         'first'     | false || 'First'
+        's'         | true  || 'S'
+        's'         | false || 'S'
     }
 
     def "the names do not depend on other operations or on the order of the documents"() {
@@ -125,6 +127,18 @@ class LegacyNamesSpec extends Specification {
         alone.keySet() == ['AliasedQuery', 'CollideQuery', 'AddAuthoredMutation'] as Set
         alone.every { request, names -> withOthers[request] == names }
         withOthers.keySet().containsAll(['AddedQuery', 'ListsQuery'])
+    }
+
+    // the legacy generator fails on such a key, so it has no differential case: the name falls back to the capitalised key and the counter applies
+    def "a list key that singularises to nothing is named after the capitalised key, and the counter applies"() {
+        given:
+        def work = Files.createTempDirectory('legacy-names')
+        Files.writeString(work.resolve('schema.graphqls'), Files.readString(FIXTURE.resolve('schema.graphqls')))
+        Files.writeString(Files.createDirectories(work.resolve('ops')).resolve('empty.graphql'),
+                'query Empty { s: authors { name s: books { title } } }')
+
+        expect:
+        names(work)['EmptyQuery'] == ['Data', 'S', 'S1']
     }
 
     private static Map<String, List<String>> names(Path directory) {

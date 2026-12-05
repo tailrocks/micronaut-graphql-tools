@@ -1,0 +1,25 @@
+query Edges($id: ID!) {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ... on Book {
+      title
+    }
+  }
+  node(id: $id) {
+    ... on SearchResult {
+      __typename
+    }
+    ... on Author {
+      name
+    }
+  }
+  items {
+    ... on Item {
+      owner {
+        name
+      }
+    }
+  }
+}
