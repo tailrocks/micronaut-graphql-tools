@@ -7,6 +7,6 @@ import io.micronaut.graphql.tools.client.annotation.GraphQLOperation
 interface BookClient {
 
     @GraphQLOperation("query Book(\$id: ID!) { book(id: \$id) { id title } }")
-    fun book(id: String): BookResult
+    fun book(id: String): BookResult?
 
 }

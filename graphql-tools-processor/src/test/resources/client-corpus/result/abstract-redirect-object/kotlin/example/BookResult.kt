@@ -2,5 +2,5 @@ package example
 
 import io.micronaut.serde.annotation.Serdeable
 
-@Serdeable.Deserializable(as = ConcreteBook::class)
+@Serdeable.Deserializable(`as` = ConcreteBook::class)
 abstract class BookResult
