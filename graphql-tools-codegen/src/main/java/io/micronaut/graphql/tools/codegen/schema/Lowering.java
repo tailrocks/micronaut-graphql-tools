@@ -80,7 +80,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * The rules: they lower the merged definitions and the options into the IR. They apply the names, the type mappings, the
@@ -734,6 +736,13 @@ final class Lowering {
             fields.add(new InputField(field.getName(), field.getName(), fieldType, NodeText.value(field.getDefaultValue()),
                     Presence.of(fieldType, field.getDefaultValue() != null), omission(type.name, field.getName(), fieldType), text.docs(field, field.getDescription(), field.getDirectives()),
                     text.directives(field.getDirectives()), origin));
+        }
+        if (options.mode() == Mode.CLIENT) {
+            Map<String, Presence> positions = fields.stream().collect(Collectors.toMap(f -> ClientIdentifiers.of(f.name()), InputField::presence, (a, b) -> a, TreeMap::new));
+            // a record with a component named builder gets no builder, so its setters cannot clash
+            if (!positions.containsKey("builder")) {
+                checkLegacySetters("fields", type.name, positions, type.origin);
+            }
         }
         register(type, "input type");
         checkWidth(type, fields);
@@ -1785,6 +1794,19 @@ final class Lowering {
                     + " java.lang.Object: a record component cannot be named " + component + ". Rename it in the schema; the generator has no"
                     + " renaming option yet.", origin);
         }
+    }
+
+    void checkLegacySetters(String what, String owner, Map<String, Presence> positions, Origin origin) {
+        if (options.clientStyle() != ClientStyle.APOLLO_LEGACY) {
+            return;
+        }
+        positions.forEach((name, presence) -> {
+            if (presence != Presence.REQUIRED && positions.containsKey(name + "Input")) {
+                error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + "Input' of '" + owner + "' (" + origin
+                        + ") both generate a builder setter named " + name + "Input in the legacy client style: the setter of '" + name
+                        + "' that takes an InputValue clashes with the setter of '" + name + "Input'. Rename one of them in the schema or the document.", origin);
+            }
+        });
     }
 
     void checkClientNames(String what, String owner, List<String> names, Origin origin) {
