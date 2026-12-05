@@ -211,12 +211,16 @@ final class KotlinEmitter implements Emitter {
     }
 
     /**
-     * Whether the written properties above carry every annotation, and none of them carries another value of one of its types, which
-     * the introspection could resolve in its place.
+     * Whether the written properties above carry, for every annotation type of the property, exactly the values it collects. The
+     * values of a repeatable annotation type are one unit: all of them are written above, and no written property above carries another
+     * value of the type, which the introspection could resolve in their place.
      */
     private static boolean carriedAbove(List<AnnotationSpec> annotations, Set<AnnotationSpec> written) {
-        return annotations.stream().allMatch(annotation -> written.contains(annotation)
-                && written.stream().allMatch(other -> other.equals(annotation) || !other.getTypeName().equals(annotation.getTypeName())));
+        return annotations.stream().map(AnnotationSpec::getTypeName).distinct().allMatch(annotationType -> {
+            Set<AnnotationSpec> values = annotations.stream().filter(spec -> spec.getTypeName().equals(annotationType))
+                    .collect(Collectors.toSet());
+            return values.equals(written.stream().filter(spec -> spec.getTypeName().equals(annotationType)).collect(Collectors.toSet()));
+        });
     }
 
     private Set<AnnotationSpec> writtenAbove(AbstractType type, Field field, Map<String, AbstractType> abstractTypes, Options options,

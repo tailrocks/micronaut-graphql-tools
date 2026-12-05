@@ -503,6 +503,65 @@ type Query { phase: Phase open: Open open2: Open2 }
         source('Open2') =~ /(?s)@get:Secured\("ROOT"\)\s+override val g/
     }
 
+    def "the values of a repeatable annotation are one unit for the rule that an interface does not repeat a property"() {
+        given:
+        def schema = '''directive @hdr(n: String!) repeatable on FIELD_DEFINITION
+directive @open on OBJECT
+
+interface A { x: Int @hdr(n: "1") @hdr(n: "2") }
+interface Plain implements A { x: Int }
+interface Same implements A { x: Int @hdr(n: "1") @hdr(n: "2") }
+interface Fewer implements A { x: Int @hdr(n: "1") }
+interface More implements A { x: Int @hdr(n: "1") @hdr(n: "2") @hdr(n: "3") }
+interface Deep implements Plain & A { x: Int }
+type O implements A & Plain & Deep { x: Int }
+type Query { o: O plain: Plain same: Same fewer: Fewer more: More deep: Deep }
+'''
+        def options = contractOptions().sealedAbstractTypes(SealedAbstractTypes.NEVER)
+                .directiveAnnotations([hdr: 'com.example.Header(name = "X-{{n}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def source = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        source('A').count('@get:Header') == 2
+        !(source('Plain') =~ /\bx\b/)
+        !(source('Same') =~ /\bx\b/)
+        !(source('Deep') =~ /\bx\b/)
+        source('Fewer').count('@get:Header') == 1
+        source('Fewer') =~ /(?s)@get:Header\(name = "X-1"\)\s+override val x/
+        source('More').count('@get:Header') == 3
+        source('O').count('@get:Header') == 2
+    }
+
+    def "a sealed interface does not repeat a property whose annotation differs from the one above it"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+directive @auditor on FIELD_DEFINITION
+
+interface Gate { x: Int @admin }
+interface GateMid implements Gate { x: Int @auditor }
+type GateLeaf implements Gate & GateMid { x: Int }
+type Query { leaf: GateLeaf }
+'''
+        def options = contractOptions().directiveAnnotations([admin: 'com.example.Secured("ADMIN")', auditor: 'com.example.Secured("AUDITOR")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def source = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        source('Gate') =~ /sealed interface/
+        !(source('GateMid') =~ /\bx\b/)
+        source('GateLeaf').count('@get:Secured') == 1
+        source('GateLeaf') =~ /(?s)@get:Secured\("AUDITOR"\)\s+override val x/
+    }
+
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {
         given:
         def files = emit('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build())

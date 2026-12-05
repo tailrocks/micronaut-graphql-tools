@@ -20,10 +20,13 @@ import example.guarded.model.Both
 import example.guarded.model.Direct
 import example.guarded.model.Entity
 import example.guarded.model.Entity2
+import example.guarded.model.GateLeaf
 import example.guarded.model.Impl
 import example.guarded.model.Opened
 import example.guarded.model.Phase
 import example.guarded.model.Stage
+import example.guardedplain.Label
+import example.guardedplain.model.TaggedLeaf
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
@@ -110,5 +113,21 @@ class GuardedInheritanceTest {
     @Test
     fun aPlainInterfaceKeepsItsGuard() {
         assertEquals(listOf("ADMIN"), roles(example.guardedplain.model.Phased::class.java, "level"))
+    }
+
+    // The sealed interface in between does not repeat its guard, so the implementing property is the only declaration that carries the
+    // nearest one.
+    @Test
+    fun theNearestGuardOfASealedInterfaceChainReachesTheImplementingProperty() {
+        assertEquals(listOf("AUDITOR"), roles(GateLeaf::class.java, "x"))
+    }
+
+    // Every value of a repeatable annotation of the interface reaches the implementing property, and the interface in between does not
+    // repeat the property, so the introspection of the class loads.
+    @Test
+    fun aRepeatableAnnotationOfAnInterfaceReachesTheImplementingProperty() {
+        val values = BeanIntrospection.getIntrospection(TaggedLeaf::class.java).getProperty("x").orElseThrow().annotationMetadata
+            .getAnnotationValuesByType(Label::class.java).map { it.stringValue().orElseThrow() }.sorted()
+        assertEquals(listOf("1", "2"), values)
     }
 }

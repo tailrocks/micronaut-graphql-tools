@@ -69,7 +69,20 @@ type Again implements Same @open {
   f: Int @admin
 }
 
+interface Gate {
+  x: Int @admin
+}
+
+interface GateMid implements Gate {
+  x: Int @auditor
+}
+
+type GateLeaf implements Gate & GateMid {
+  x: Int
+}
+
 type Query {
+  gate: GateLeaf
   opened: Opened
   again: Again
   entity: Entity

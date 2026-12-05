@@ -16,7 +16,18 @@
 package example.guarded
 
 import example.guarded.model.Entity2
+import example.guarded.model.GateHand
+import example.guardedplain.Label
+import example.guardedplain.model.PA
+import example.guardedplain.model.PB
+import example.guardedplain.model.PC
+import example.guardedplain.model.PD
+import example.guardedplain.model.PE
+import example.guardedplain.model.PF
+import example.guardedplain.model.PH
 import example.guardedplain.model.Phased
+import example.guardedplain.model.Tagged
+import example.guardedplain.model.TaggedMid
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
@@ -30,6 +41,30 @@ class PhasedImpl(override val level: Int?) : Phased
 
 @Introspected
 class Entity2Impl(override val level: Int?) : Entity2
+
+@Introspected
+class TaggedHand(override val x: Int?) : TaggedMid
+
+@Introspected
+class HandPA(override val x: Int?) : PA
+
+@Introspected
+class HandPB(override val x: Int?) : PB
+
+@Introspected
+class HandPC(override val x: Int?) : PC
+
+@Introspected
+class HandPD(override val x: Int?) : PD
+
+@Introspected
+class HandPE(override val x: Int?) : PE
+
+@Introspected
+class HandPF(override val x: Int?) : PF
+
+@Introspected
+class HandPH(override val x: Int?) : PH
 
 class GuardedHandWrittenKaptTest {
 
@@ -45,5 +80,32 @@ class GuardedHandWrittenKaptTest {
     @Test
     fun aHandWrittenClassOfAnObjectTypeWrittenAsAnInterfaceKeepsTheGuardOfASealedParent() {
         assertEquals(listOf("ADMIN"), roles(Entity2Impl::class.java, "level"))
+    }
+
+    // A hand-written class implements these interfaces, and the guard that reaches it is the one of the nearest interface property that
+    // is written above it: a plain interface that only carries what an interface above it writes is not repeated.
+    @Test
+    fun aHandWrittenClassOfAnInterfaceChainGetsTheNearestWrittenGuard() {
+        assertEquals(listOf("ADMIN"), roles(HandPA::class.java, "x"))
+        assertEquals(listOf("ADMIN"), roles(HandPB::class.java, "x"))
+        assertEquals(listOf("ADMIN"), roles(HandPC::class.java, "x"))
+        assertEquals(listOf("AUDITOR"), roles(HandPD::class.java, "x"))
+        assertEquals(listOf("AUDITOR"), roles(HandPE::class.java, "x"))
+        assertEquals(listOf("AUDITOR"), roles(HandPF::class.java, "x"))
+        assertEquals(listOf("ADMIN"), roles(HandPH::class.java, "x"))
+    }
+
+    @Test
+    fun aHandWrittenClassOfAnInterfaceWithRepeatedValuesKeepsAllOfThem() {
+        val values = BeanIntrospection.getIntrospection(TaggedHand::class.java).getProperty("x").orElseThrow().annotationMetadata
+            .getAnnotationValuesByType(Label::class.java).map { it.stringValue().orElseThrow() }.sorted()
+        assertEquals(listOf("1", "2"), values)
+    }
+
+    // A generated sealed interface does not repeat the guard that differs from the one of the interface above it, so the class that
+    // implements it by hand in the same package gets the guard of the interface above, not the one that the sealed interface declares.
+    @Test
+    fun aHandWrittenClassOfASealedInterfaceGetsTheGuardWrittenAbove() {
+        assertEquals(listOf("ADMIN"), roles(GateHand::class.java, "x"))
     }
 }

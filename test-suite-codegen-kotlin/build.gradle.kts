@@ -162,7 +162,9 @@ val generateGuardedPlainCode = tasks.register<GenerateServerCode>("generateGuard
         "language=KOTLIN",
         "packageName=example.guardedplain",
         "sealedAbstractTypes=NEVER",
-        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")",
+        "directiveAnnotations.label=example.guardedplain.Label(\"{{n}}\")"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(guardedPlainOutput.map { it.dir("kotlin") })
