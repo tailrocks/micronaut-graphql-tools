@@ -38,6 +38,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>On a constant of an enum the value is the name of the schema enum value that the constant binds, so an enum value
  * named like a keyword ({@code class}) is bound to a constant with another name.</p>
  *
+ * <p>On a property of a class that backs an input object type the value is the name of the input field that the property
+ * binds, so an input field named like a keyword ({@code case}) is bound to a property with another name. An argument
+ * named like a keyword is bound with {@link GraphQLArgument}.</p>
+ *
  * <p>On a resolver bean the rename is {@link GraphQLSchemaCoordinate}, which names the type as well; this annotation
  * is read on the classes that a resolver maps a type to.</p>
  *

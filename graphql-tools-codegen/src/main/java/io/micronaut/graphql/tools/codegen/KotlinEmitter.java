@@ -73,6 +73,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName INTROSPECTED = new ClassName("io.micronaut.core.annotation", "Introspected");
     private static final ClassName ARGUMENT_VALUE = new ClassName("io.micronaut.graphql.tools.input", "ArgumentValue");
     private static final ClassName GRAPHQL_FIELD = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLField");
+    private static final ClassName GRAPHQL_ARGUMENT = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLArgument");
     private static final ClassName GRAPHQL_TYPE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final ClassName ENVIRONMENT = new ClassName("graphql.schema", "DataFetchingEnvironment");
     private static final ClassName OBJECTS = new ClassName("java.util", "Objects");
@@ -176,7 +177,7 @@ final class KotlinEmitter implements Emitter {
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
-            graphQlField(property, field);
+            graphQlField(property, field.sdlName(), field.name());
             documentation(property, field.docs());
             getterAnnotations(field, type.implemented(), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
@@ -184,10 +185,10 @@ final class KotlinEmitter implements Emitter {
         return spec.build();
     }
 
-    private static void graphQlField(PropertySpec.Builder property, Field field) {
-        if (!field.sdlName().equals(field.name())) {
+    private static void graphQlField(PropertySpec.Builder property, String sdlName, String name) {
+        if (!sdlName.equals(name)) {
             property.addAnnotation(AnnotationSpec.builder(GRAPHQL_FIELD).useSiteTarget(AnnotationSpec.UseSiteTarget.GET)
-                    .addMember("%S", field.sdlName()).build());
+                    .addMember("%S", sdlName).build());
         }
     }
 
@@ -239,7 +240,7 @@ final class KotlinEmitter implements Emitter {
             deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field)).initializer("%N", field.name());
-            graphQlField(property, field);
+            graphQlField(property, field.sdlName(), field.name());
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
@@ -268,7 +269,7 @@ final class KotlinEmitter implements Emitter {
         for (Field field : properties) {
             TypeName propertyType = types.component(field);
             PropertySpec.Builder property = PropertySpec.builder(field.name(), propertyType).mutable(true);
-            graphQlField(property, field);
+            graphQlField(property, field.sdlName(), field.name());
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
@@ -352,6 +353,7 @@ final class KotlinEmitter implements Emitter {
             deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
             PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name());
+            graphQlField(property, field.sdlName(), field.name());
             directiveAnnotations(field.directives(), options, "get", false).forEach(property::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION)) {
@@ -405,6 +407,9 @@ final class KotlinEmitter implements Emitter {
             }
             for (Argument argument : method.arguments()) {
                 ParameterSpec.Builder parameter = ParameterSpec.builder(argument.name(), types.component(argument.type()));
+                if (!argument.sdlName().equals(argument.name())) {
+                    parameter.addAnnotation(AnnotationSpec.builder(GRAPHQL_ARGUMENT).addMember("%S", argument.sdlName()).build());
+                }
                 if (mapDeprecated) {
                     if (DeprecatedAnnotationMapping.mapsTo(argument.directives(), options,
                             DeprecatedAnnotationMapping.KOTLIN_ANNOTATION)) {
