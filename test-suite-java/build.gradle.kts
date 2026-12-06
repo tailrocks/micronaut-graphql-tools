@@ -104,9 +104,17 @@ abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {
     @get:Internal
     abstract val moduleDir: DirectoryProperty
 
+    // the directories are passed relative to the module, which the processor resolves, unless a compilation keeps the absolute form
+    @get:Input
+    @get:Optional
+    abstract val absolute: Property<Boolean>
+
     override fun asArguments() = listOf(
-        "-Amicronaut.graphql.tools.processor.schema.dirs=" + dirs.files.joinToString(File.pathSeparator) { it.absolutePath },
+        "-Amicronaut.graphql.tools.processor.schema.dirs=" + dirs.files.joinToString(File.pathSeparator) { path(it) },
         "-Amicronaut.graphql.tools.processor.module.dir=" + moduleDir.get().asFile.absolutePath)
+
+    private fun path(file: File) =
+        if (absolute.getOrElse(false)) file.absolutePath else moduleDir.get().asFile.toPath().relativize(file.toPath()).toString()
 }
 
 val graphqlSchemaDirs = files("src/main/resources")
@@ -125,6 +133,10 @@ tasks.named<JavaCompile>("compileJava") {
 // The processor checks each operation of the declarative client against the schema of the application (the reserved client schema
 // `server`, documents in src/serdeTest/graphql/client/server) and compiles it.
 abstract class GraphQLClientDirs : CommandLineArgumentProvider {
+    @get:Input
+    @get:Optional
+    abstract val absolute: Property<Boolean>
+
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val schemaDirs: ConfigurableFileCollection
@@ -138,10 +150,13 @@ abstract class GraphQLClientDirs : CommandLineArgumentProvider {
 
     override fun asArguments() = listOf(
         "-Amicronaut.graphql.tools.processor.checks=true",
-        "-Amicronaut.graphql.tools.processor.schema.dirs=" + schemaDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
-        "-Amicronaut.graphql.tools.processor.client.dirs=" + clientDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
+        "-Amicronaut.graphql.tools.processor.schema.dirs=" + schemaDirs.files.joinToString(File.pathSeparator) { path(it) },
+        "-Amicronaut.graphql.tools.processor.client.dirs=" + clientDirs.files.joinToString(File.pathSeparator) { path(it) },
         "-Amicronaut.graphql.tools.processor.client.checks=true",
         "-Amicronaut.graphql.tools.processor.module.dir=" + moduleDir.get().asFile.absolutePath)
+
+    private fun path(file: File) =
+        if (absolute.getOrElse(false)) file.absolutePath else moduleDir.get().asFile.toPath().relativize(file.toPath()).toString()
 }
 
 // The beans of the environment `host-graphql`, which a test of `test` and a test of `serdeTest` both start the application with
@@ -264,12 +279,36 @@ tasks.named<JavaCompile>(driftFixture.compileJavaTaskName) {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
         dirs.from(graphqlSchemaDirs, driftSchemaDirs)
         moduleDir.set(layout.projectDirectory)
+        absolute.set(true)
     })
 }
 extra["driftCompileTask"] = driftFixture.compileJavaTaskName
 extra["driftFailingTask"] = driftFixture.compileJavaTaskName
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, driftFixture.annotationProcessorPath,
     graphqlSchemaDirs, driftSchemaDirs)
+
+// A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
+// `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the
+// tasks `unresolvedSchemaDirTest` and `unresolvedClientDirTest` assert the failure in a build of their own.
+val unresolvedDirsFixture: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations {
+    named(unresolvedDirsFixture.implementationConfigurationName) { extendsFrom(configurations.getByName(serdeTest.implementationConfigurationName)) }
+    named(unresolvedDirsFixture.annotationProcessorConfigurationName) { extendsFrom(configurations.getByName(serdeTest.annotationProcessorConfigurationName)) }
+}
+val graphqlUnresolvedDir = providers.gradleProperty("graphqlUnresolvedDir")
+tasks.named<JavaCompile>(unresolvedDirsFixture.compileJavaTaskName) {
+    options.compilerArgumentProviders.add(objects.newInstance<GraphQLClientDirs>().apply {
+        schemaDirs.from(if (graphqlUnresolvedDir.orNull == "schema") files("src/unresolved/schema") else graphqlSchemaDirs)
+        clientDirs.from(if (graphqlUnresolvedDir.orNull == "client") files("src/unresolved/client") else files("src/unresolvedDirsFixture/graphql/client"))
+        moduleDir.set(layout.projectDirectory)
+    })
+}
+extra["unresolvedDirsCompileTask"] = unresolvedDirsFixture.compileJavaTaskName
+extra["unresolvedDirsInputs"] = files(fileTree("src/unresolvedDirsFixture"), unresolvedDirsFixture.compileClasspath,
+    unresolvedDirsFixture.annotationProcessorPath, graphqlSchemaDirs)
 apply(from = rootProject.file("config/drift-fixture.gradle.kts"))
 
 // The resolver fixtures of the constraint-violations scenario (#468), compiled with Micronaut Validation's processor and its own

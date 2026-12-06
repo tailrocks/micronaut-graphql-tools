@@ -11,6 +11,12 @@ import javax.inject.Inject
 //   driftCompileTask    the task of the build that compiles the fixture, for example `compileDriftFixtureJava`
 //   driftFailingTask    the task the failure is reported for (KSP reports it for its own task)
 //   driftInputs         the sources and the classpaths of the fixture, which the test task declares as inputs
+//
+// A suite can also set `unresolvedDirsCompileTask`, `unresolvedDirsInputs` and, when the failure is reported for another task (KSP),
+// `unresolvedDirsFailingTask` (#1185): the fixture of that compile task is built
+// with `-PgraphqlUnresolvedDir=schema` or `=client`, one directory option pointing nowhere, and the tasks `unresolvedSchemaDirTest`
+// and `unresolvedClientDirTest` pass only when the build fails in that task with `[processor-schema-not-found]` or `[client-schema-missing]`.
+//
 // The task `driftWarningTest` asserts the warning of a reactive bean property on the same source set without the drifted class
 // (the suite excludes it when the build runs with `-PdriftWarningsOnly`): the compilation must succeed and print each
 // `warningLines` entry; the nested build passes `--rerun` for the processing and compile tasks of the fixture only, so an up to date compilation still prints them. A failing build is not used for it, because KSP prints no warning after an error of the same compile.
@@ -35,6 +41,9 @@ abstract class DriftFixtureTest : DefaultTask() {
     @get:Input
     abstract val forwardedProperties: ListProperty<String>
 
+    @get:Input
+    abstract val fixtureArguments: ListProperty<String>
+
     @get:Internal
     abstract val rootDirectory: DirectoryProperty
 
@@ -56,7 +65,7 @@ abstract class DriftFixtureTest : DefaultTask() {
             workingDir = root
             val rerunTasks = listOf(failingTask.get(), compileTask.get()).distinct().flatMap { listOf(it, "--rerun") }
             commandLine(listOf(root.resolve("gradlew").absolutePath) + rerunTasks + listOf("--no-build-cache", "--no-configuration-cache",
-                "--console=plain", "--no-daemon") + forwardedProperties.get())
+                "--console=plain", "--no-daemon") + forwardedProperties.get() + fixtureArguments.get())
             isIgnoreExitValue = true
             standardOutput = output
             errorOutput = output
@@ -97,6 +106,7 @@ val driftFixtureTest = tasks.register<DriftFixtureTest>("driftFixtureTest") {
     expectFailure.set(true)
     warningLines.set(emptyList<String>())
     forwardedProperties.set(gradle.startParameter.projectProperties.map { (name, value) -> "-P$name=$value" })
+    fixtureArguments.set(emptyList())
     rootDirectory.set(rootProject.layout.projectDirectory)
     fixtureInputs.from(project.extra["driftInputs"])
     marker.set(layout.buildDirectory.file("checks/drift-fixture.ok"))
@@ -113,9 +123,36 @@ val driftWarningTest = tasks.register<DriftFixtureTest>("driftWarningTest") {
     expectFailure.set(false)
     warningLines.set(listOf("[unsupported-return-type] ReactiveHolder.name:"))
     forwardedProperties.set(gradle.startParameter.projectProperties.map { (name, value) -> "-P$name=$value" } + "-PdriftWarningsOnly=true")
+    fixtureArguments.set(emptyList())
     rootDirectory.set(rootProject.layout.projectDirectory)
     fixtureInputs.from(project.extra["driftInputs"])
     marker.set(layout.buildDirectory.file("checks/drift-warning.ok"))
     dependsOn(tasks.named("classes"))
 }
 tasks.named("check") { dependsOn(driftFixtureTest, driftWarningTest) }
+
+val unresolvedDirsCompileTask = project.extra.properties["unresolvedDirsCompileTask"] as String?
+if (unresolvedDirsCompileTask != null) {
+    for ((name, directory, line) in listOf(
+        Triple("unresolvedSchemaDirTest", "schema", "[processor-schema-not-found]"),
+        Triple("unresolvedClientDirTest", "client", "[client-schema-missing]"))) {
+        val unresolvedTest = tasks.register<DriftFixtureTest>(name) {
+            description = "Asserts that a relative $directory directory that does not resolve fails the compilation with $line."
+            group = "verification"
+            compileTask.set("${project.path}:$unresolvedDirsCompileTask")
+            failingTask.set("${project.path}:${project.extra.properties["unresolvedDirsFailingTask"] ?: unresolvedDirsCompileTask}")
+            expectedLine.set(line)
+            expectFailure.set(true)
+            warningLines.set(emptyList<String>())
+            forwardedProperties.set(gradle.startParameter.projectProperties.map { (key, value) -> "-P$key=$value" })
+            fixtureArguments.set(listOf("-PgraphqlUnresolvedDir=$directory"))
+            rootDirectory.set(rootProject.layout.projectDirectory)
+            fixtureInputs.from(project.extra["unresolvedDirsInputs"])
+            marker.set(layout.buildDirectory.file("checks/$name.ok"))
+            dependsOn(tasks.named("classes"))
+            // one nested build at a time: both builds share the build directory of the fixture
+            if (name == "unresolvedClientDirTest") mustRunAfter("unresolvedSchemaDirTest")
+        }
+        tasks.named("check") { dependsOn(unresolvedTest) }
+    }
+}
