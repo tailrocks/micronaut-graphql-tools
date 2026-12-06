@@ -114,7 +114,7 @@ In server mode the generator writes the resolver contracts of the root types in 
 * The generator emits `@GraphQLSchemaCoordinate` on a method only when the method name differs from the field name, which the default naming never produces. The same field name on `Query` and `Subscription` therefore gives two contracts, each bound by its marker.
 * One bean can implement several contracts. Only the methods that implement a contract method are candidates for binding, so a public helper method of the bean does not trip strict mode.
 * A contract method has no injected parameter by default (the context, a data loader or the request): an implementation that adds a parameter would no longer override the method and would count as a helper. The `environmentParameter` option adds the `DataFetchingEnvironment` to every method (see below). A field that needs another injected parameter is resolved by a hand-written method, as <<resolverParameters,Resolver Parameters>> describes, with the same argument names.
-* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, because the generator has no renaming option yet.
+* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, and for a field the message names the option `identifierMappings` that renames it, see <<codegenKeywordNames,Keyword names>>. An argument has no such option yet.
 
 == Type resolver contracts
 
@@ -140,6 +140,25 @@ The defaults suit the hot path: a method returns the value itself, without a `Co
 * `optionalForNullable` is `false` by default. With `true` a method whose field type is nullable returns `Optional` of it, and the binding reads an empty `Optional` as `null`.
 * `dataFetcherResultFields` lists `Type.field` entries whose method returns `DataFetcherResult<T>`, and `Type.field[]` entries on list fields whose method returns `List<DataFetcherResult<E>>`, so each element carries its own local context. `Type.field[]` on a field that is not a list is the error `invalid-option-value`, and an entry that matches no field of the schema is the warning `unused-data-fetcher-result-field`. An entry also selects a model property: for a field of a generated object type that no resolver method resolves, `Type.field` makes the property `DataFetcherResult<T>` and `Type.field[]` makes a list property `List<DataFetcherResult<E>>`, in Java records and beans, Kotlin data classes and Groovy classes, and a `typeMappings` entry for the field keeps working. graphql-java unwraps the value of each property, so partial errors and a local context travel with each element. An entry on a field that cannot carry the wrapper (a subscription field, an interface field or a field that an implemented interface declares, a field of a type that is not generated) is the error `invalid-option-value` that names these targets. The option with mode `CLIENT` is the error `invalid-option-combination`: a client model never holds a `DataFetcherResult`.
 * The wrappers nest as the binding accepts them: `CompletionStage`, then `DataFetcherResult`, then `Optional`. `kotlinSuspend` cannot be combined with a `resolverReturnType` other than `PLAIN` or with `asyncResolverFields`.
+
+[[codegenKeywordNames]]
+== Keyword names
+
+A field of an object or interface type, or an enum value, whose name is a keyword of the output language (`case`, `default`, `class`) fails the generation with `reserved-name`, and the message names the option `identifierMappings`. The option maps `Type.name` to the identifier of the generated code:
+
+[source]
+----
+identifierMappings.Rule.case=caseValue
+identifierMappings.Rule.default=defaultValue
+identifierMappings.Kind.class=CLASS
+----
+
+The member keeps its SDL name. The generator writes `@GraphQLField("case")` on the record component, on the field of a bean, on the Kotlin or Groovy property, on the accessor of an interface and on the enum constant, and the runtime binds the schema field or value to that member, so requests and responses use `case`. A bean accessor takes the identifier: `caseValue` gives `getCaseValue` and `setCaseValue`.
+
+* A value that is a Java keyword, or is not a Java identifier, is `invalid-option-value`. A Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
+* Two members of one type with the same identifier are `name-collision`, naming both.
+* An interface field needs the same entry on each implementing type.
+* Input fields and arguments are not covered: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
 
 [[codegenAnnotations]]
 == Annotation options
