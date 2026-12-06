@@ -349,9 +349,10 @@ final class KotlinEmitter implements Emitter {
             } else if (componentType.isNullable()) {
                 parameter.defaultValue("null");
             }
-            directiveAnnotations(field.directives(), options, null).forEach(parameter::addAnnotation);
+            deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
             PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name());
+            directiveAnnotations(field.directives(), options, "get", false).forEach(property::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION)) {
                 property.addAnnotation(deprecated(field.docs()));
