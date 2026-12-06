@@ -16,6 +16,7 @@
 package example.guard
 
 import example.guard.resolver.ClassSecuredQueryResolver
+import example.guard.resolver.IntroAdminQueryResolver
 import example.guard.resolver.RootAdminQueryResolver
 import example.guard.resolver.StrictSecuredQueryResolver
 import example.guard.resolver.SuppressedAdminQueryResolver
@@ -23,6 +24,10 @@ import example.guard.resolver.UnionAdminQueryResolver
 import example.guard.resolver.ViaBaseQueryResolver
 import example.guard.resolver.ViaDeepBaseQueryResolver
 import example.guard.resolver.ViaPlainBaseQueryResolver
+import io.micronaut.aop.Introduction
+import io.micronaut.aop.InterceptorBean
+import io.micronaut.aop.MethodInterceptor
+import io.micronaut.aop.MethodInvocationContext
 import io.micronaut.security.annotation.Secured
 import io.micronaut.security.rules.SecurityRule
 import jakarta.inject.Singleton
@@ -97,4 +102,24 @@ interface AdminGuarded {
 @Singleton
 class UnionAdminQuery : UnionAdminQueryResolver, AdminGuarded {
     override suspend fun unionAdmin(): String = "union-admin"
+}
+
+// An @Introduction interface redeclares the suspend method of a generated contract under JvmSuppressWildcards: the advised method is the
+// abstract redeclaration, whose Continuation parameter is not the one of the contract stub under kapt
+
+@Introduction
+@Retention(AnnotationRetention.RUNTIME)
+annotation class GuardIntroduced
+
+@Singleton
+@InterceptorBean(GuardIntroduced::class)
+class GuardIntroducedInterceptor : MethodInterceptor<Any, Any> {
+    override fun intercept(context: MethodInvocationContext<Any, Any>): Any = "intro-admin"
+}
+
+@Singleton
+@GuardIntroduced
+@JvmSuppressWildcards
+interface IntroAdminQuery : IntroAdminQueryResolver {
+    override suspend fun introAdmin(): String
 }

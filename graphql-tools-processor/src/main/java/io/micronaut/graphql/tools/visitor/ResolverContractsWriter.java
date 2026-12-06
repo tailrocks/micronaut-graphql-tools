@@ -122,7 +122,8 @@ final class ResolverContractsWriter {
      * <p>
      * A contract method with a guard for which no implementation can be found fails the compilation: a guard is never
      * left off silently, unless the class is an {@code @Introduction} interface, whose abstract methods are implemented by the
-     * advice and carry the annotations that the compiler merges. Two contract methods with different guards that one method
+     * advice: a redeclaration of a contract method is matched like an implementation, and a method that is not redeclared is the
+     * contract method itself. Two contract methods with different guards that one method
      * implements fail the compilation as well, unless that method declares its own {@code @Secured}: the processor cannot keep
      * both guards (one would be dropped) and cannot merge them (the roles are alternatives, so the union admits more than either
      * contract).
@@ -150,7 +151,8 @@ final class ResolverContractsWriter {
         }
         Set<GuardedMethod> implemented = new HashSet<>();
         for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
-            if (method.isAbstract()) {
+            // the abstract methods of an @Introduction interface are the advised ones, which implement the contracts
+            if (method.isAbstract() && !element.isInterface()) {
                 continue;
             }
             List<GuardedMethod> contracts = guards.stream()
@@ -174,8 +176,8 @@ final class ResolverContractsWriter {
             method.annotate(first.guard());
         }
         if (element.isInterface()) {
-            // an @Introduction interface has no method of its own: the advised methods are the abstract ones, which the compiler
-            // annotates with what the contracts declare, so there is nothing to attach and nothing that can be dropped
+            // an @Introduction interface is advised on its abstract methods: a contract method that it does not redeclare is the
+            // advised method itself and keeps its guard, and a redeclaration was matched above
             return;
         }
         for (GuardedMethod guarded : guards) {

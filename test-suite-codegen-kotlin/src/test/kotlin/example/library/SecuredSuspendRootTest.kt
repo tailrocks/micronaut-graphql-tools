@@ -16,6 +16,7 @@
 package example.library
 
 import example.guard.ClassSecuredQuery
+import example.guard.IntroAdminQuery
 import example.guard.RootAdminQuery
 import example.guard.StrictSecuredQuery
 import example.guard.SuppressedAdminQuery
@@ -77,6 +78,14 @@ class SecuredSuspendRootTest {
 
     @Test
     fun theGuardValuesOfAMethodThatTwoContractsGuardAlikeAreThoseOfKsp() = assertGuard(UnionAdminQuery::class.java, "unionAdmin", "ADMIN")
+
+    // The advised method of an introduction interface is its abstract redeclaration, which the guard of the contract must reach as well
+    @Test
+    fun anAnonymousRequestForASuspendRootFieldOfAnIntroductionInterfaceWithSuppressedWildcardsIsRejected() = assertRejected("introAdmin")
+
+    @Test
+    fun theGuardValuesOfAnIntroductionInterfaceWithSuppressedWildcardsAreThoseOfKsp() =
+        assertGuard(IntroAdminQuery::class.java, "introAdmin", "ADMIN")
 
     @Test
     fun theGuardValuesOfTheEarlierCasesAreThoseOfKsp() {

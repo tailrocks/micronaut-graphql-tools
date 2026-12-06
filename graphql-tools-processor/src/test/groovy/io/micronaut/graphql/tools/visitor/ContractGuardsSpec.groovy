@@ -121,6 +121,18 @@ class ContractGuardsSpec extends Specification {
         guard(result, 'res.Intro') == ['ADMIN']
     }
 
+    def "an @Introduction interface that redeclares a guarded contract method keeps the guard on the redeclaration"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends Contract { String f(); }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Intro') == ['ADMIN']
+    }
+
     def "two contracts that guard the same method differently fail the compilation, whatever the order"() {
         when:
         def result = compilation()

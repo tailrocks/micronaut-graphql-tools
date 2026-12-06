@@ -9,4 +9,5 @@ extend type Query {
   viaPlainBase: String @admin
   viaDeepBase: String @admin
   unionAdmin: String @admin
+  introAdmin: String @admin
 }
