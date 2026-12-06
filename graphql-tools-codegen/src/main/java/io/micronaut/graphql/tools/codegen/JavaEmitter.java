@@ -68,8 +68,8 @@ final class JavaEmitter implements Emitter {
 
     static final ClassName DEPRECATED = ClassName.get(Deprecated.class);
     static final ClassName INTROSPECTED = ClassName.get("io.micronaut.core.annotation", "Introspected");
-    static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
     static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
+    static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final String DEPRECATED_DIRECTIVE = "deprecated";
     private static final String GENERATOR = "io.micronaut.graphql.tools.codegen";
     private static final ClassName STRING = ClassName.get(String.class);
@@ -201,6 +201,9 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(value.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(constant, value.docs(), mappedDeprecated);
+            if (!value.sdlName().equals(value.name())) {
+                constant.addAnnotation(graphQlField(value.sdlName()));
+            }
             if (mapDeprecated) {
                 deprecatedDirectiveAnnotations(value.directives(), options).forEach(constant::addAnnotation);
             }
@@ -249,6 +252,9 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(accessor, field.docs(), mappedDeprecated);
+            if (!field.sdlName().equals(field.name())) {
+                accessor.addAnnotation(graphQlField(field.sdlName()));
+            }
             directiveAnnotations(field.directives(), options).forEach(accessor::addAnnotation);
             spec.addMethod(accessor.build());
         }
@@ -275,6 +281,9 @@ final class JavaEmitter implements Emitter {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : components) {
             ParameterSpec.Builder component = ParameterSpec.builder(types.component(field), field.name());
+            if (!field.sdlName().equals(field.name())) {
+                component.addAnnotation(graphQlField(field.sdlName()));
+            }
             directiveAnnotations(field.directives(), options).forEach(component::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION)) {
@@ -283,6 +292,10 @@ final class JavaEmitter implements Emitter {
             spec.addRecordComponent(component.build());
         }
         return source(names.packageName(), spec);
+    }
+
+    static AnnotationSpec graphQlField(String sdlName) {
+        return AnnotationSpec.builder(GRAPHQL_FIELD).addMember("value", "$S", sdlName).build();
     }
 
     private static String getter(String name) {
@@ -326,6 +339,9 @@ final class JavaEmitter implements Emitter {
             } else if (field.docs().deprecation() != null) {
                 property.addAnnotation(DEPRECATED);
             }
+            if (!field.sdlName().equals(field.name())) {
+                property.addAnnotation(graphQlField(field.sdlName()));
+            }
             spec.addField(property.build());
         }
         for (Field field : properties) {
@@ -337,7 +353,7 @@ final class JavaEmitter implements Emitter {
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(getter, field.docs(), mappedDeprecated);
             if (getterChangesPropertyName(field) && !direct.contains(field.name())) {
-                getter.addAnnotation(AnnotationSpec.builder(GRAPHQL_FIELD).addMember("value", "$S", field.name()).build());
+                getter.addAnnotation(graphQlField(field.sdlName()));
             }
             directiveAnnotations(field.directives(), options).forEach(getter::addAnnotation);
             spec.addMethod(getter.build());

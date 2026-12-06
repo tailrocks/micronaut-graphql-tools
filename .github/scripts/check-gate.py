@@ -7,7 +7,8 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
   4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
-     before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body.
+     before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
+  6. the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: without it an edit run skips every other step and reports green unchecked.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -103,6 +104,8 @@ for name, body in jobs.items():
     if name == "required":
         if conditions != ["if: always()"]:
             problems.append("the `required` job must have exactly `if: always()`: a skipped gate reads as a pass")
+        if not any(re.match(r"^\s+run:\s*\.github/scripts/mirror-real-run\.sh\s*$", l) for l in body):
+            problems.append("the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: an edit run would pass with every other step skipped")
     elif conditions:
         problems.append(f"job `{name}` has an `if:`: a gated job must run on every event, so remove the condition")
     if any(re.match(r"^    continue-on-error:", l) for l in body):

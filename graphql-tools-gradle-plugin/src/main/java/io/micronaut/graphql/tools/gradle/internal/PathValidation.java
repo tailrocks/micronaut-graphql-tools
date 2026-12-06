@@ -32,6 +32,8 @@ import java.util.Map;
 /** Pure path checks shared by the task boundary and the generation task's defensive check. */
 public final class PathValidation {
 
+    private static final int PHYSICAL_ATTEMPTS = 5;
+
     private PathValidation() {
     }
 
@@ -139,23 +141,45 @@ public final class PathValidation {
     }
 
     private static Path physical(Path path) {
+        return physical(path, Path::toRealPath);
+    }
+
+    /**
+     * Resolves symlinks of the deepest existing ancestor; an ancestor that a concurrent task removes meanwhile is looked up again.
+     * @param path the path
+     * @param realPath the resolver of an existing path
+     * @return the physical path
+     */
+    static Path physical(Path path, RealPath realPath) {
         Path original = path.toAbsolutePath().normalize();
-        Path ancestor = original;
         try {
-            while (true) {
+            for (int attempt = 1; ; attempt++) {
+                Path ancestor = existingAncestor(original);
                 try {
-                    Files.readAttributes(ancestor, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                    break;
+                    return realPath.resolve(ancestor).resolve(ancestor.relativize(original)).normalize();
                 } catch (NoSuchFileException e) {
-                    ancestor = ancestor.getParent();
-                    if (ancestor == null) {
+                    if (attempt == PHYSICAL_ATTEMPTS) {
                         throw e;
                     }
                 }
             }
-            return ancestor.toRealPath().resolve(ancestor.relativize(original)).normalize();
         } catch (IOException | SecurityException e) {
             throw new GradleException("Cannot resolve directory path '" + original + "' for GraphQL path validation.", e);
+        }
+    }
+
+    private static Path existingAncestor(Path original) throws IOException {
+        Path ancestor = original;
+        while (true) {
+            try {
+                Files.readAttributes(ancestor, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                return ancestor;
+            } catch (NoSuchFileException e) {
+                ancestor = ancestor.getParent();
+                if (ancestor == null) {
+                    throw e;
+                }
+            }
         }
     }
 
@@ -183,5 +207,11 @@ public final class PathValidation {
 
     public static String path(File file) {
         return file.toPath().toAbsolutePath().normalize().toString();
+    }
+
+    /** Resolves the real path of an existing path. */
+    @FunctionalInterface
+    interface RealPath {
+        Path resolve(Path path) throws IOException;
     }
 }
