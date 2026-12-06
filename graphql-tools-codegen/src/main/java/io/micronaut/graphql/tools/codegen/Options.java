@@ -146,6 +146,11 @@ import java.util.Objects;
  *                               qualified name of a public, non-final {@code ScalarCodec} subclass that has a public constructor without parameters
  *                               as the value. The generated codec bean of the scalar extends the class instead of using a wire form, and wins over {@code scalarWireForms}. Default
  *                               empty. The class that {@code typeMappings} gives the scalar is still needed. Setting it needs the mode {@code CLIENT}.
+ * @param identifierMappings     the identifier that a field, an input field or an enum value gets in mode {@code SERVER}, keyed by
+ *                               {@code Type.name} (the SDL name of the type and of the member), with the identifier as the value. It is how a
+ *                               member named like a keyword of the output language is generated: the member keeps its SDL name on the wire
+ *                               through {@code @GraphQLField}. A keyword name without an entry fails with {@code reserved-name}. Default
+ *                               empty. Setting it needs the mode {@code SERVER}.
  * @param nameConstants          which name constants are generated. Default {@code FIELDS}.
  * @param includes               the globs that select the schema files, relative to the schema root. Default
  *                               {@code **}{@code /*.graphqls} and {@code **}{@code /*.graphql}.
@@ -225,6 +230,7 @@ public record Options(
         Map<String, String> scalarWireForms,
         UnmappedScalars unmappedScalars,
         Map<String, String> scalarCodecs,
+        Map<String, String> identifierMappings,
         NameConstants nameConstants,
         List<String> includes,
         List<String> excludes,
@@ -433,6 +439,11 @@ public record Options(
             Objects.requireNonNull(key, "scalarCodecs key");
             Objects.requireNonNull(value, "scalarCodecs value");
         });
+        identifierMappings = Collections.unmodifiableMap(new LinkedHashMap<>(identifierMappings));
+        identifierMappings.forEach((key, value) -> {
+            Objects.requireNonNull(key, "identifierMappings key");
+            Objects.requireNonNull(value, "identifierMappings value");
+        });
         typeMappings.forEach((key, value) -> {
             Objects.requireNonNull(key, "typeMappings key");
             Objects.requireNonNull(value, "typeMappings value");
@@ -481,6 +492,7 @@ public record Options(
                 .interfaceContracts(interfaceContracts).typeMappings(typeMappings)
                 .typeMappingsFromDependencies(typeMappingsFromDependencies).scalarWireForms(scalarWireForms)
                 .unmappedScalars(unmappedScalars).scalarCodecs(scalarCodecs)
+                .identifierMappings(identifierMappings)
                 .nameConstants(nameConstants)
                 .includes(includes).excludes(excludes).commentsAsDescriptions(commentsAsDescriptions)
                 .operationIncludes(operationIncludes).operationExcludes(operationExcludes)
@@ -616,6 +628,7 @@ public record Options(
         private Map<String, String> scalarWireForms = Map.of();
         private UnmappedScalars unmappedScalars = UnmappedScalars.ERROR;
         private Map<String, String> scalarCodecs = Map.of();
+        private Map<String, String> identifierMappings = Map.of();
         private NameConstants nameConstants = NameConstants.FIELDS;
         private List<String> includes = DEFAULT_INCLUDES;
         private List<String> excludes = List.of();
@@ -1070,6 +1083,17 @@ public record Options(
         }
 
         /**
+         * Sets {@code identifierMappings}.
+         *
+         * @param value the value
+         * @return this builder
+         */
+        public Builder identifierMappings(Map<String, String> value) {
+            this.identifierMappings = new LinkedHashMap<>(value);
+            return this;
+        }
+
+        /**
          * Sets {@code nameConstants}.
          *
          * @param value the value
@@ -1296,7 +1320,7 @@ public record Options(
                     contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType,
                     returned, asyncResolverFields, environment, throwing, optionalForNullable,
                     dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
-                    typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, nameConstants,
+                    typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants,
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,

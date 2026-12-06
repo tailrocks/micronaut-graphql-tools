@@ -349,6 +349,7 @@ class OptionsSpec extends Specification {
                 .interfaceContracts(true)
                 .typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'java.time.Instant', 'DateTime': 'java.time.OffsetDateTime'])
                 .typeMappingsFromDependencies(false)
+                .identifierMappings(['Book.case': 'caseValue'])
                 .nameConstants(NameConstants.TYPES).includes(['schema/**/*.graphqls']).excludes(['**/draft/**', '**/old.graphqls'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientInterface('BookClient').clientId('books').clientSchema('books-schema').build()

@@ -36,6 +36,7 @@ final class OptionsForm {
     private static final String DIRECTIVE_ANNOTATIONS = "directiveAnnotations.";
     private static final String SCALAR_WIRE_FORMS = "scalarWireForms.";
     private static final String SCALAR_CODECS = "scalarCodecs.";
+    private static final String IDENTIFIER_MAPPINGS = "identifierMappings.";
 
     private OptionsForm() {
     }
@@ -82,6 +83,7 @@ final class OptionsForm {
         o.scalarWireForms().forEach((key, value) -> map.put(SCALAR_WIRE_FORMS + key, value));
         put(map, "unmappedScalars", o.unmappedScalars(), defaults.unmappedScalars());
         o.scalarCodecs().forEach((key, value) -> map.put(SCALAR_CODECS + key, value));
+        o.identifierMappings().forEach((key, value) -> map.put(IDENTIFIER_MAPPINGS + key, value));
         put(map, "nameConstants", o.nameConstants(), defaults.nameConstants());
         putList(map, "includes", o.includes(), defaults.includes());
         putList(map, "excludes", o.excludes(), defaults.excludes());
@@ -162,6 +164,7 @@ final class OptionsForm {
         reader.keyed(SCALAR_WIRE_FORMS, b::scalarWireForms);
         reader.enumValue("unmappedScalars", UnmappedScalars.values(), b::unmappedScalars);
         reader.keyed(SCALAR_CODECS, b::scalarCodecs);
+        reader.keyed(IDENTIFIER_MAPPINGS, b::identifierMappings);
         reader.enumValue("nameConstants", NameConstants.values(), b::nameConstants);
         reader.list("includes", b::includes);
         reader.list("excludes", b::excludes);

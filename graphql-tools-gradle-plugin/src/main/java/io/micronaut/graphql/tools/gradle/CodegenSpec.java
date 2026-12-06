@@ -387,6 +387,14 @@ public abstract class CodegenSpec implements Named {
     public abstract MapProperty<String, String> getDirectiveAnnotations();
 
     /**
+     * The identifier that a field or an enum value of the server models gets, keyed by {@code Type.name}: it is how a member named like a
+     * keyword of the output language is generated. The member keeps its SDL name through {@code @GraphQLField}.
+     *
+     * @return the property
+     */
+    public abstract MapProperty<String, String> getIdentifierMappings();
+
+    /**
      * The annotations that every generated resolver contract gets, as annotation texts without placeholders.
      *
      * @return the property
@@ -565,6 +573,7 @@ public abstract class CodegenSpec implements Named {
         put(map, "optionalForNullable", getOptionalForNullable(), false);
         putList(map, "dataFetcherResultFields", getDataFetcherResultFields());
         getDirectiveAnnotations().getOrElse(Map.of()).forEach((key, value) -> map.put("directiveAnnotations." + key, value));
+        getIdentifierMappings().getOrElse(Map.of()).forEach((key, value) -> map.put("identifierMappings." + key, value));
         putList(map, "contractAnnotations", getContractAnnotations());
         putList(map, "modelAnnotations", getModelAnnotations());
         put(map, "typeContracts", getTypeContracts(), TypeContracts.PER_TYPE);

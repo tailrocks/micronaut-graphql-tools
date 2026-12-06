@@ -200,6 +200,7 @@ ${classpath}
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
     ${processor.configuration}("${processor.micronaut}")
+    ${processor.configuration}("io.micronaut.serde:micronaut-serde-processor")
     ${processor.configuration}(files(
 ${path}
     ))

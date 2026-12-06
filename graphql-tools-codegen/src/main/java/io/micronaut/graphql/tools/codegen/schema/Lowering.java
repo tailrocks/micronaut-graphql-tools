@@ -80,7 +80,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * The rules: they lower the merged definitions and the options into the IR. They apply the names, the type mappings, the
@@ -115,6 +117,8 @@ final class Lowering {
     private static final String TYPE_RESOLVER = "io.micronaut.graphql.tools.resolver.TypeResolver";
 
     private static final Set<String> ROOT_TYPE_NAMES = Set.of("Query", "Mutation", "Subscription");
+
+    private static final String RENAME_ADVICE = "Rename it in the schema, or map it with the option identifierMappings.";
 
     private static final Set<String> OBJECT_METHODS = Set.of(
             "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait");
@@ -497,6 +501,24 @@ final class Lowering {
         return found;
     }
 
+    // a mapped interface is not generated, so a directive of its fields that directiveAnnotations maps is applied nowhere
+    private void warnMappedInterfaceDirectives(MergedType type) {
+        if (!external(type.name)) {
+            return;
+        }
+        for (FieldDefinition field : type.fields) {
+            for (graphql.language.Directive directive : field.getDirectives()) {
+                if (options.directiveAnnotations().containsKey(directive.getName())) {
+                    diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.MAPPED_INTERFACE_DIRECTIVE, "The interface '"
+                            + type.name + "' (" + type.origin + ") is mapped to an external class, so the generator does not emit it, and the"
+                            + " annotation that directiveAnnotations." + directive.getName() + " maps for @" + directive.getName()
+                            + " on the field '" + type.name + "." + field.getName() + "' is applied nowhere. Declare the annotation on the"
+                            + " mapped class.", "typeMappings." + type.name, type.origin));
+                }
+            }
+        }
+    }
+
     private void warnRootOperationMembers(MergedType owner) {
         if (!names.containsKey(owner.name)) {
             return;
@@ -574,10 +596,48 @@ final class Lowering {
                                 + "' (" + type.origin + ") implements '" + implemented + "', which is " + article(target.kind)
                                 + ", not an interface. Only an interface can be implemented.", type.origin);
                     }
+                }
+                for (String implemented : directlyImplemented(type)) {
                     implementers.computeIfAbsent(implemented, key -> new ArrayList<>()).add(type.name);
                 }
             }
         }
+    }
+
+    /**
+     * The interfaces that the type lists, without those that another listed interface already implements, directly or through
+     * other interfaces. A type that reaches an interface through two paths lists both for the schema, but it must extend only
+     * the nearest one, or a class that implements it inherits the same members twice. Only a generated interface implies another:
+     * an interface that a type mapping points at a hand-written class is not extended by the generated code, so it removes nothing.
+     */
+    private List<String> directlyImplemented(MergedType type) {
+        List<String> direct = new ArrayList<>();
+        for (String candidate : type.implemented) {
+            boolean implied = false;
+            for (String other : type.implemented) {
+                if (!other.equals(candidate) && implementsTransitively(other, candidate, new HashSet<>())) {
+                    implied = true;
+                    break;
+                }
+            }
+            if (!implied) {
+                direct.add(candidate);
+            }
+        }
+        return direct;
+    }
+
+    private boolean implementsTransitively(String type, String target, Set<String> seen) {
+        MergedType merged = schema.types.get(type);
+        if (merged == null || names.get(type) == null || !seen.add(type)) {
+            return false;
+        }
+        for (String parent : merged.implemented) {
+            if (parent.equals(target) || implementsTransitively(parent, target, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String article(Kind kind) {
@@ -645,16 +705,27 @@ final class Lowering {
         if (!names.containsKey(type.name)) {
             return;
         }
+        checkLegacyBuilder("enum type", type);
         List<EnumValue> values = new ArrayList<>(type.values.size());
         for (EnumValueDefinition value : type.values) {
             Origin origin = SchemaLoader.origin(value);
-            checkReserved("enum value", type.name + "." + value.getName(), value.getName(), origin);
-            values.add(new EnumValue(value.getName(), value.getName(), text.docs(value, value.getDescription(), value.getDirectives()),
+            String constant = checkMember("enum value", type.name, value.getName(), origin);
+            values.add(new EnumValue(value.getName(), constant, text.docs(value, value.getDescription(), value.getDirectives()),
                     text.directives(value.getDirectives()), origin));
         }
+        checkIdentifierCollisions("enum values", type.name, values.stream().map(EnumValue::sdlName).toList(),
+                values.stream().map(EnumValue::name).toList(), type.origin);
         register(type, "enum type");
         enums.add(new EnumType(names.get(type.name), text.docs(type.base, description(type), type.directives), values,
                 text.directives(type.directives), type.origin));
+    }
+
+    private void checkLegacyBuilder(String kind, MergedType type) {
+        if (options.mode() == Mode.CLIENT && options.clientStyle() == ClientStyle.APOLLO_LEGACY
+                && "Builder".equals(names.get(type.name).simpleName())) {
+            error(Diagnostic.CLIENT_NAME_COLLISION, "The " + kind + " '" + type.name + "' (" + type.origin + ") generates the class Builder,"
+                    + " which the nested Builder of every input record and request class hides. Rename the type in the schema.", type.origin);
+        }
     }
 
     private void inputType(MergedType type, List<InputType> inputs) {
@@ -665,13 +736,21 @@ final class Lowering {
         if (options.mode() == Mode.CLIENT) {
             checkClientNames("fields", type.name, type.inputFields.stream().map(InputValueDefinition::getName).toList(), type.origin);
         }
+        checkLegacyBuilder("input type", type);
         for (InputValueDefinition field : type.inputFields) {
             Origin origin = SchemaLoader.origin(field);
-            checkField("field", type.name, field.getName(), origin);
+            checkInputField(type.name, field.getName(), origin);
             TypeRef fieldType = ref(field.getType(), type.name + "." + field.getName(), "field", origin);
             fields.add(new InputField(field.getName(), field.getName(), fieldType, NodeText.value(field.getDefaultValue()),
                     Presence.of(fieldType, field.getDefaultValue() != null), omission(type.name, field.getName(), fieldType), text.docs(field, field.getDescription(), field.getDirectives()),
                     text.directives(field.getDirectives()), origin));
+        }
+        if (options.mode() == Mode.CLIENT) {
+            Map<String, Presence> positions = fields.stream().collect(Collectors.toMap(f -> ClientIdentifiers.of(f.name()), InputField::presence, (a, b) -> a, TreeMap::new));
+            // a record with a component named builder gets no builder, so its setters cannot clash
+            if (!positions.containsKey("builder")) {
+                checkLegacySetters("fields", type.name, positions, type.origin);
+            }
         }
         register(type, "input type");
         checkWidth(type, fields);
@@ -771,7 +850,7 @@ final class Lowering {
             return;
         }
         List<Field> fields = components(type, fields(type));
-        List<Names> implemented = generatedNames(type.implemented);
+        List<Names> implemented = generatedNames(directlyImplemented(type));
         Docs docs = text.docs(type.base, description(type), type.directives);
         List<AppliedDirective> directives = text.directives(type.directives);
         if (selectedObjects.contains(type.name)) {
@@ -790,6 +869,7 @@ final class Lowering {
     private void interfaceType(MergedType type, List<AbstractType> abstractTypes) {
         Names generated = names.get(type.name);
         if (generated == null) {
+            warnMappedInterfaceDirectives(type);
             return;
         }
         List<String> implementing = implementers.getOrDefault(type.name, List.of());
@@ -797,7 +877,7 @@ final class Lowering {
         warnMappedMembers(type, implementing);
         register(type, "interface type");
         abstractTypes.add(new AbstractType(AbstractType.Kind.INTERFACE, generated,
-                text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(type.implemented), members,
+                text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(directlyImplemented(type)), members,
                 sealed(members, implementing.size()), text.directives(type.directives), type.origin));
     }
 
@@ -850,6 +930,8 @@ final class Lowering {
         for (FieldDefinition field : owner.fields) {
             fields.add(field(owner.name, field));
         }
+        checkIdentifierCollisions("fields", owner.name, fields.stream().map(Field::sdlName).toList(),
+                fields.stream().map(Field::name).toList(), owner.origin);
         List<Field> result = implementing(owner, fields);
         if (isInterface) {
             resolving.remove(owner.name);
@@ -1297,19 +1379,20 @@ final class Lowering {
 
     private Field field(String owner, FieldDefinition field) {
         Origin origin = SchemaLoader.origin(field);
-        checkField("field", owner, field.getName(), origin);
+        String identifier = checkField("field", owner, field.getName(), origin);
         String coordinate = owner + "." + field.getName();
         List<Argument> arguments = new ArrayList<>(field.getInputValueDefinitions().size());
         for (InputValueDefinition argument : field.getInputValueDefinitions()) {
             Origin argumentOrigin = SchemaLoader.origin(argument);
-            checkReserved("argument", coordinate + "(" + argument.getName() + ")", argument.getName(), argumentOrigin);
+            checkReserved("argument", coordinate + "(" + argument.getName() + ")", argument.getName(), argumentOrigin,
+                    "Rename it in the schema; the option identifierMappings does not cover arguments.");
             arguments.add(new Argument(argument.getName(), argument.getName(),
                     ref(argument.getType(), null, "argument '" + coordinate + "(" + argument.getName() + ")'", argumentOrigin),
                     NodeText.value(argument.getDefaultValue()),
                     text.docs(argument, argument.getDescription(), argument.getDirectives()),
                     text.directives(argument.getDirectives()), argumentOrigin));
         }
-        return new Field(field.getName(), field.getName(), ref(field.getType(), coordinate, "field '" + coordinate + "'", origin), false,
+        return new Field(field.getName(), identifier, ref(field.getType(), coordinate, "field '" + coordinate + "'", origin), false,
                 arguments, text.docs(field, field.getDescription(), field.getDirectives()), text.directives(field.getDirectives()),
                 origin);
     }
@@ -1711,17 +1794,89 @@ final class Lowering {
         }
     }
 
-    void checkField(String what, String owner, String name, Origin origin) {
+    String checkField(String what, String owner, String name, Origin origin) {
         boolean client = options.mode() == Mode.CLIENT;
-        if (!client) {
-            checkReserved(what, owner + "." + name, name, origin);
-        }
-        String component = client ? ClientIdentifiers.of(name) : name;
+        String identifier = client ? name : checkMember(what, owner, name, origin);
+        String component = client ? ClientIdentifiers.of(name) : identifier;
         if (OBJECT_METHODS.contains(component)) {
             error(Diagnostic.OBJECT_METHOD_NAME, "The " + what + " '" + owner + "." + name + "' (" + origin + ") clashes with a method of"
-                    + " java.lang.Object: a record component cannot be named " + component + ". Rename it in the schema; the generator has no"
-                    + " renaming option yet.", origin);
+                    + " java.lang.Object: a record component cannot be named " + component + ". "
+                    + (client ? "Rename it in the schema." : RENAME_ADVICE + owner + "." + name + "."), origin);
         }
+        return identifier;
+    }
+
+    private void checkInputField(String owner, String name, Origin origin) {
+        if (options.mode() == Mode.CLIENT) {
+            checkField("field", owner, name, origin);
+            return;
+        }
+        checkReserved("field", owner + "." + name, name, origin, "Rename it in the schema; the option identifierMappings does not cover"
+                + " input fields.");
+        if (OBJECT_METHODS.contains(name)) {
+            error(Diagnostic.OBJECT_METHOD_NAME, "The field '" + owner + "." + name + "' (" + origin + ") clashes with a method of"
+                    + " java.lang.Object: a record component cannot be named " + name + ". Rename it in the schema.", origin);
+        }
+    }
+
+    // the identifier of a field or an enum value of the server models: the entry of identifierMappings, else the SDL name
+    private String checkMember(String what, String owner, String name, Origin origin) {
+        String key = owner + "." + name;
+        String mapped = options.identifierMappings().get(key);
+        if (mapped == null) {
+            checkReserved(what, key, name, origin, RENAME_ADVICE + key + ".");
+            checkGroovyProperty(what, key, name, origin);
+            return name;
+        }
+        String language = ReservedNames.languageOf(options.language(), mapped);
+        if (language != null) {
+            error(Diagnostic.RESERVED_NAME, "The option identifierMappings." + key + " maps the " + what + " '" + key + "' (" + origin
+                    + ") to " + mapped + ", which is a " + language + " keyword. Choose another identifier.", origin);
+        }
+        checkGroovyProperty(what, key, mapped, origin);
+        return mapped;
+    }
+
+    // a guarded Groovy field is bound by the property of its getter, whose name has the first letter lower-cased
+    private void checkGroovyProperty(String what, String key, String identifier, Origin origin) {
+        if (options.language() != Language.GROOVY || what.startsWith("enum") || identifier.isEmpty()
+                || !Character.isUpperCase(identifier.charAt(0))) {
+            return;
+        }
+        String property = Character.toLowerCase(identifier.charAt(0)) + identifier.substring(1);
+        if (ReservedNames.languageOf(Language.GROOVY, property) != null) {
+            error(Diagnostic.RESERVED_NAME, "The " + what + " '" + key + "' (" + origin + ") is generated as " + identifier
+                    + ", whose Groovy property name " + property + " is a keyword. Choose another identifier with the option identifierMappings."
+                    + key + ".", origin);
+        }
+    }
+
+    void checkIdentifierCollisions(String what, String owner, List<String> sdlNames, List<String> identifiers, Origin origin) {
+        if (options.identifierMappings().isEmpty()) {
+            return;
+        }
+        Map<String, String> seen = new HashMap<>();
+        for (int i = 0; i < identifiers.size(); i++) {
+            String first = seen.putIfAbsent(identifiers.get(i), sdlNames.get(i));
+            if (first != null) {
+                error(Diagnostic.NAME_COLLISION, "The " + what + " names '" + first + "' and '" + sdlNames.get(i) + "' of '" + owner + "' ("
+                        + origin + ") both generate the name " + identifiers.get(i) + ". Change the entries of the option identifierMappings.",
+                        origin);
+            }
+        }
+    }
+
+    void checkLegacySetters(String what, String owner, Map<String, Presence> positions, Origin origin) {
+        if (options.clientStyle() != ClientStyle.APOLLO_LEGACY) {
+            return;
+        }
+        positions.forEach((name, presence) -> {
+            if (presence != Presence.REQUIRED && positions.containsKey(name + "Input")) {
+                error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + "Input' of '" + owner + "' (" + origin
+                        + ") both generate a builder setter named " + name + "Input in the legacy client style: the setter of '" + name
+                        + "' that takes an InputValue clashes with the setter of '" + name + "Input'. Rename one of them in the schema or the document.", origin);
+            }
+        });
     }
 
     void checkClientNames(String what, String owner, List<String> names, Origin origin) {
@@ -1736,11 +1891,11 @@ final class Lowering {
         }
     }
 
-    private void checkReserved(String what, String element, String name, Origin origin) {
+    private void checkReserved(String what, String element, String name, Origin origin, String advice) {
         String language = ReservedNames.languageOf(options.language(), name);
         if (language != null) {
             error(Diagnostic.RESERVED_NAME, "The " + what + " '" + element + "' (" + origin + ") cannot be generated: " + name + " is a "
-                    + language + " keyword. Rename it in the schema; the generator has no renaming option yet.", origin);
+                    + language + " keyword. " + advice, origin);
         }
     }
 

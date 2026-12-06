@@ -135,7 +135,54 @@ To add a scenario:
 
 The shared fixtures register their DataLoaders as `BatchLoader` beans: the library creates the registry of each execution, and a `DataLoaderRegistry` bean fails the startup.
 
-Out of scope here: HTTP transport details and WebSocket scenarios (#50), subscriptions (a `Publisher` return type is the event stream on subscription fields, and is adapted to a `CompletionStage` on other fields), and per-request context propagation.
+An ordinary TCK case sends one operation as an HTTP POST and checks its response. Among the catalog's scenario ids are `http-access`, `http`, `http-conformance`, `websocket`, `per-execution-context`, and `async-context`. The `websocket` entry's `on-event-loop.graphql` query is sent as an HTTP POST, with `graphql.graphql-ws.enabled=true` in its `config.properties`.
+
+The actual `graphql-transport-ws` checks run separately through `WebSocketTck`. Java and Kotlin run them from `example.tck.WebSocketTest`, and Groovy runs them from `example.tck.WebSocketSpec`. Each protocol check starts its own application.
+
+Multi-event subscription and schema-discovery assertions need fixtures suited to those checks. Keep their Groovy specs until equivalent coverage exists.
+
+### Groovy spec migration
+
+The M7 migration in #54 covers behaviour specs in `graphql-tools`, `graphql-tools-binding`, and `graphql-tools-scalars` that assert schema binding at startup or GraphQL execution. Startup failures move to the binding corpus, and execution behaviour moves to shared TCK scenarios. `test-suite-groovy` remains the Groovy target for those scenarios. Groovy specs in the client, code generator, Gradle and Maven plugins, and build-tool samples test separate APIs and build integrations, so they are outside this migration.
+
+These module-specific and test-infrastructure specs stay in Groovy:
+
+| Module or area | Spec area | Why it stays in Groovy |
+| --- | --- | --- |
+| `graphql-tools-micrometer` | Meter registry, metrics and instrumentation | Tests the module's Micronaut bean wiring and meter registration. |
+| `graphql-tools-opentelemetry` | Tracing, HTTP parent spans and adapter beans | Tests module-specific HTTP, tracing and bean integration contracts. |
+| `graphql-tools-security` | Security options, role expressions and WebSocket authentication | Tests the module's HTTP and WebSocket authorization integration contracts. |
+| `graphql-tools-upload` | Multipart upload binding | Tests the module's multipart request integration contract. |
+| `graphql-tools-testing` | GraphQL tester helpers and the core test context | Tests APIs used by tests and the lifecycle of their application fixtures. |
+| `graphql-tools-processor` corpus | Corpus parsing, execution, drift and parity runners | Tests the corpus and compiler harnesses that drive cases. |
+| `graphql-tools-processor` visitor | Visitor registration, diagnostics and generated metadata | Tests compile-time processor contracts and fixture output. |
+| `graphql-tools-binding` | Unit-level binding rules, findings and renderers | Tests binder algorithms and output formats directly. Binding-failure behaviour is covered by #813. |
+| Architecture | Architecture, Checkstyle and public-API rules across modules | Enforces project structure and API boundaries. |
+| Documentation | Documentation coverage, package docs and module readmes | Checks documentation content and links. |
+| `graphql-tools` `internal/*` | Internal model, check, resolver, input, error, protection and wiring helpers | Tests implementation units outside the supported public contract. `GraphQLSpecifiedDirectivesSpec` tests internal wiring and remains in Groovy. |
+| Configuration | Runtime and processor option namespaces | Checks the boundary between runtime configuration and processor options. |
+| Manifest | Manifest format, rendering and endpoint output | Checks the generated metadata format and endpoint contract. |
+| `graphql-tools` HTTP response helper | `graphql-tools/src/test/groovy/io/micronaut/graphql/tools/internal/http/GraphQLHttpResponsesSpec.groovy` | Checks `Accept` negotiation, `Vary: Accept`, 406 responses, the status rule for `application/graphql-response+json`, and whether `data: null` counts as present. It tests the HTTP helper directly and remains in Groovy alongside the separate TCK transport scenarios. |
+
+The other behaviour specs map to the migration issues by area. Classify a spec outside a named source directory by the behaviour its assertions cover. Each area PR must list its current source specs, replacement cases and before and after test counts.
+
+| Issue | Groovy spec area |
+| --- | --- |
+| #805 | Root resolver and root mapping |
+| #806 | Type resolvers, inherited and introduced types, coordinates and markers |
+| #807 | Type mapping, type classes, return types, extensions and model shapes, including `graphql-tools/src/test/groovy/io/micronaut/graphql/tools/mapping/model/ModelShapesSpec.groovy` |
+| #808 | Input mapping |
+| #809 | Interface and abstract types, precedence and type dictionaries, including dictionary and unreachable-type checks in the core module |
+| #810 | Scalar mapping and scalar-module behaviour |
+| #811 | Execution, selection, scope, errors and wiring, including schema discovery and initialization |
+| #812 | Customizers, ignore rules and WebSocket behaviour |
+| #813 | Binding failures in the core module and binding-module behaviour; unit-level binding specs stay in the table above |
+
+In `graphql-tools/src/test/groovy/io/micronaut/graphql/tools/`, `SchemaDiscoverySpec.groovy`, `SchemaDefinitionNotProvidedSpec.groovy`, `EagerInitSpec.groovy`, and `InitializationSpec.groovy` map to #811's wiring area. `DeepTypeChainSpec.groovy` maps to #807's type mapping area. `StrictModeSpec.groovy`, `UnreachableTypesSpec.groovy`, `DictionaryValidatorSpec.groovy`, and `SchemaMappingDictionarySpec.groovy` map to #809's type and dictionary area.
+
+In that same directory, `AggregatedFindingsSpec.groovy`, `BindingFailuresSpec.groovy`, `BindingVisitOrderSpec.groovy`, `CheckSeveritySpec.groovy`, and `ErrorCodesSpec.groovy` map to #813's binding-failure cases. `GraphQLSpecifiedDirectivesSpec.groovy` tests the internal wiring helper listed above and remains in Groovy.
+
+PR #802 removed the original `FieldRenameSpec` and added rename cases to the binding corpus. The three language suites retain their rename examples. The Groovy class is `RenameSpec`, with Java and Kotlin counterparts. The corpus runner work in #804 is completed and on master, so the area migrations no longer depend on it. Do not use historical issue counts as the current inventory.
 
 ## Dependencies
 

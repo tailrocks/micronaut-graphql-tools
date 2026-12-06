@@ -1,0 +1,52 @@
+directive @admin on FIELD_DEFINITION
+
+type NameProbe {
+  Name: String @deprecated(reason: "Use title")
+  URL: String
+  ALL_CAPS: String
+  nAME: String
+  title: String
+}
+
+type SecretProbe {
+  Secret: String @admin
+  URL: String @admin
+  ALL_CAPS: String @admin
+  nAME: String @admin
+  secret2: String @admin
+  Plain: String
+}
+
+interface Guarded {
+  Secret: String @admin
+  Open: String
+}
+
+type GuardedImpl implements Guarded {
+  Secret: String
+  Open: String
+}
+
+interface Plainly {
+  Hidden: String
+}
+
+interface GuardedToo {
+  Hidden: String @admin
+}
+
+type TwoInterfacesImpl implements Plainly & GuardedToo {
+  Hidden: String
+}
+
+interface Root {
+  Deep: String @admin
+}
+
+interface Middle implements Root {
+  Deep: String
+}
+
+type DeepImpl implements Middle & Root {
+  Deep: String
+}

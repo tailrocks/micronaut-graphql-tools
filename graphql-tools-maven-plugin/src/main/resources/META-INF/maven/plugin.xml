@@ -289,6 +289,13 @@
           <description>The annotation that a directive adds to the generated code, keyed by the directive name without @: an annotation such as com.example.Secured("{{role}}"), where {{role}} is the value of the directive argument role.</description>
         </parameter>
         <parameter>
+          <name>identifierMappings</name>
+          <type>java.util.Map</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The identifier of a field or an enum value of the server models, keyed by Type.name: it is how a member named like a keyword of the output language is generated. The member keeps its SDL name through @GraphQLField.</description>
+        </parameter>
+        <parameter>
           <name>contractAnnotations</name>
           <type>java.util.List</type>
           <required>false</required>
@@ -537,6 +544,7 @@
         <optionalForNullable implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.optional.for.nullable}</optionalForNullable>
         <dataFetcherResultFields implementation="java.util.List"/>
         <directiveAnnotations implementation="java.util.Map"/>
+        <identifierMappings implementation="java.util.Map"/>
         <contractAnnotations implementation="java.util.List"/>
         <modelAnnotations implementation="java.util.List"/>
         <typeContracts implementation="java.lang.String" default-value="PER_TYPE">${micronaut.graphql.tools.codegen.type.contracts}</typeContracts>

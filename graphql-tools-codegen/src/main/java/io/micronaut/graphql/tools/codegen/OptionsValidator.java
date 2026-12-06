@@ -124,6 +124,13 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "scalarCodecs",
                     "The option scalarCodecs is the codec of a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        for (Map.Entry<String, String> mapping : options.identifierMappings().entrySet()) {
+            identifierMapping(mapping.getKey(), mapping.getValue());
+        }
+        if (options.mode() != Mode.SERVER && !options.identifierMappings().isEmpty()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "identifierMappings",
+                    "The option identifierMappings names the members of a server model, so it needs mode SERVER, not " + options.mode() + "."));
+        }
         if (options.mode() != Mode.CLIENT && options.unmappedScalars() != UnmappedScalars.ERROR) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "unmappedScalars",
                     "The option unmappedScalars is the rule of a client, so it needs mode CLIENT, not " + options.mode() + "."));
@@ -338,6 +345,17 @@ final class OptionsValidator {
         }
         if (!JavaNames.isQualifiedName(value)) {
             invalid(option, "The option " + option + " must be a qualified class name, not '" + value + "'.");
+        }
+    }
+
+    private void identifierMapping(String key, String value) {
+        String option = "identifierMappings." + key;
+        String[] parts = key.split("\\.", -1);
+        if (parts.length != 2 || !GRAPHQL_NAME.matcher(parts[0]).matches() || !GRAPHQL_NAME.matcher(parts[1]).matches()) {
+            invalid(option, "The option " + option + " must have Type.name as its key, not '" + key + "'.");
+        }
+        if (!JavaNames.isIdentifier(value)) {
+            invalid(option, "The option " + option + " must be a Java identifier that is not a keyword, not '" + value + "'.");
         }
     }
 

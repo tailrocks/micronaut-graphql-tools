@@ -224,6 +224,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private Map<String, String> directiveAnnotations;
 
+    /** The identifier of a field or an enum value of the server models, keyed by {@code Type.name}; the member keeps its SDL name. */
+    @Parameter
+    private Map<String, String> identifierMappings;
+
     /** The annotations that every generated resolver contract gets. */
     @Parameter
     private List<String> contractAnnotations;
@@ -560,6 +564,9 @@ public class GenerateMojo extends AbstractMojo {
         putList(map, "dataFetcherResultFields", dataFetcherResultFields);
         if (directiveAnnotations != null) {
             directiveAnnotations.forEach((key, value) -> map.put("directiveAnnotations." + key, value));
+        }
+        if (identifierMappings != null) {
+            identifierMappings.forEach((key, value) -> map.put("identifierMappings." + key, value));
         }
         putList(map, "contractAnnotations", contractAnnotations);
         putList(map, "modelAnnotations", modelAnnotations);

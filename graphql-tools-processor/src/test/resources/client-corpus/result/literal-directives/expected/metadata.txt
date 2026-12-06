@@ -1,0 +1,8 @@
+BookClient#fieldNever type=query name=FieldNever payload=field variables=- document=queryFieldNever{book{idtitle@include(if:false)}}
+BookClient#includeTrue type=query name=IncludeTrue payload=field variables=- document=queryIncludeTrue{count@include(if:true)}
+BookClient#inlineIncludeTrue type=query name=InlineIncludeTrue payload=field variables=- document=queryInlineIncludeTrue{book{id...onBook@include(if:true){count}}}
+BookClient#inlineNever type=query name=InlineNever payload=field variables=- document=queryInlineNever{book{id...onBook@skip(if:true){title}}}
+BookClient#multipleRoot type=query name=MultipleRoot payload=data variables=- document=queryMultipleRoot{book{id}omitted:count@skip(if:true)}
+BookClient#skipFalse type=query name=SkipFalse payload=field variables=- document=querySkipFalse{count@skip(if:false)}
+BookClient#spreadNever type=query name=SpreadNever payload=field variables=- document=querySpreadNever{book{id...Hidden@include(if:false)}}fragmentHiddenonBook{title}
+BookClient#spreadSkipFalse type=query name=SpreadSkipFalse payload=field variables=- document=querySpreadSkipFalse{book{id...Included@skip(if:false)}}fragmentIncludedonBook{count}

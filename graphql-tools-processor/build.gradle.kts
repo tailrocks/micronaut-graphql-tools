@@ -39,6 +39,8 @@ dependencies {
     testImplementation(mn.micronaut.inject.groovy)
     // the Kotlin side of the corpus compiles its cases in a batched TestKit build
     testImplementation(gradleTestKit())
+    // the client corpus exercises the property metadata produced by Micronaut Serialization
+    testRuntimeOnly(mnSerde.micronaut.serde.processor)
     testRuntimeOnly(mnLogging.logback.classic)
     // the Kotlin cases of the corpus with a suspend resolver start up with the library's suspend support, which needs these
     testRuntimeOnly(mn.kotlin.stdlib)

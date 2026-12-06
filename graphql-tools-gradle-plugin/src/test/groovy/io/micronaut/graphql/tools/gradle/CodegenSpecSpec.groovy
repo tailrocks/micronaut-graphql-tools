@@ -199,6 +199,7 @@ class CodegenSpecSpec extends Specification {
         spec.optionalForNullable.set(true)
         spec.dataFetcherResultFields.set(['Query.book', 'Book.reviews[]'])
         spec.directiveAnnotations.set([auth: 'com.example.Secured("{{role}}")'])
+        spec.identifierMappings.set(['Book.case': 'caseValue'])
         spec.contractAnnotations.set(['com.example.Audited'])
         spec.modelAnnotations.set(['com.example.Documented'])
         spec.typeContracts.set(PluginTypeContracts.PER_FIELD)
@@ -245,7 +246,8 @@ class CodegenSpecSpec extends Specification {
                 .resolverReturnType('java.util.concurrent.CompletableFuture').asyncResolverFields(['Query'])
                 .environmentParameter(true).throwsException(true).optionalForNullable(true)
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
-                .directiveAnnotations([auth: 'com.example.Secured("{{role}}")']).contractAnnotations(['com.example.Audited'])
+                .directiveAnnotations([auth: 'com.example.Secured("{{role}}")']).identifierMappings(['Book.case': 'caseValue'])
+                .contractAnnotations(['com.example.Audited'])
                 .modelAnnotations(['com.example.Documented'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true)
@@ -464,7 +466,7 @@ class CodegenSpecSpec extends Specification {
     }
 
     private static Set<String> conventionComponents() {
-        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations'])
+        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings'])
     }
 
     private static Object effective(Object value) {
