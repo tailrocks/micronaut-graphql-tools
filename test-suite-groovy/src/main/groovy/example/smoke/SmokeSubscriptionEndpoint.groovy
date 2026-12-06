@@ -41,21 +41,21 @@ class SmokeSubscriptionEndpoint {
     @OnMessage
     void onMessage(String message, WebSocketSession session) {
         Map<String, Object> root = mapper.readValue(message.getBytes(StandardCharsets.UTF_8), Map)
-        switch (root.get('type')) {
-            case 'connection_init':
-                Map<String, Object> payload = (Map<String, Object>) root.get('payload')
-                if (payload != null && payload.get('token') == 'secret') {
-                    session.sendSync('{"type":"connection_ack"}')
-                } else {
-                    session.close(new CloseReason(4403, 'Forbidden'))
-                }
-                break
-            case 'subscribe':
-                for (int i = 1; i <= 3; i++) {
-                    session.sendSync('{"id":"' + root.get('id') + '","type":"next","payload":{"data":{"ticks":' + i + '}}}')
-                }
-                session.sendSync('{"id":"' + root.get('id') + '","type":"complete"}')
-                break
+        String type = String.valueOf(root.get('type'))
+        // plain Java calls only: a Groovy default method (a GString, a `switch` on a string) cannot be loaded in a native image
+        if ('connection_init'.equals(type)) {
+            Map<String, Object> payload = (Map<String, Object>) root.get('payload')
+            if (payload != null && 'secret'.equals(payload.get('token'))) {
+                session.sendSync('{"type":"connection_ack"}')
+            } else {
+                session.close(new CloseReason(4403, 'Forbidden'))
+            }
+        } else if ('subscribe'.equals(type)) {
+            String id = String.valueOf(root.get('id'))
+            for (int i = 1; i <= 3; i++) {
+                session.sendSync(String.format('{"id":"%s","type":"next","payload":{"data":{"ticks":%d}}}', id, i))
+            }
+            session.sendSync(String.format('{"id":"%s","type":"complete"}', id))
         }
     }
 }
