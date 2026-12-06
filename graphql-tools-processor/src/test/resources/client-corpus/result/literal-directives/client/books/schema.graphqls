@@ -1,0 +1,10 @@
+type Query {
+  count: Int!
+  book: Book!
+}
+
+type Book {
+  id: ID!
+  count: Int!
+  title: String!
+}

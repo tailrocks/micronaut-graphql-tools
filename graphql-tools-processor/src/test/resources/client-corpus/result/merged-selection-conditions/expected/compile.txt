@@ -1,0 +1,3 @@
+client-result-shape example.BookClient#conditionalParents(boolean,boolean) <client>/books/ops/books.graphql:17:35
+client-result-shape example.BookClient#merged(boolean) <client>/books/ops/books.graphql:3:35
+client-result-shape example.BookClient#uncoveredCoverage(boolean) <client>/books/ops/books.graphql:79:5

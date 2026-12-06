@@ -1,0 +1,27 @@
+type Query {
+  book: Book!
+  node: Node!
+}
+
+type Book {
+  title: String!
+  pages: Int!
+}
+
+interface Node {
+  title: String!
+}
+
+interface Printed implements Node {
+  title: String!
+  pages: Int!
+}
+
+type Novel implements Printed & Node {
+  title: String!
+  pages: Int!
+}
+
+type Magazine implements Node {
+  title: String!
+}

@@ -9,6 +9,6 @@ import javax.annotation.processing.Generated;
 @AccessorsStyle(
         readPrefixes = ""
 )
-public sealed interface Node permits Named, Lonely, Product, Folder, Video {
+public sealed interface Node permits Named, Lonely, Folder, Video {
     String id();
 }

@@ -1,0 +1,45 @@
+directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @auditor on FIELD_DEFINITION
+
+interface Guarded {
+  token: String @admin
+}
+
+interface Audited {
+  note: String @auditor
+}
+
+type Impl implements Guarded {
+  token: String
+  plain: String
+}
+
+type Direct {
+  token: String @admin
+  plain: String
+}
+
+type Both implements Guarded & Audited {
+  token: String
+  note: String
+}
+
+input ProbeInput {
+  secret: String @admin
+  open: String
+}
+
+type Member {
+  id: ID
+  secret: String @admin
+}
+
+union Pick = Member
+
+type Query {
+  impl: Impl
+  direct: Direct
+  both: Both
+  probe(filter: ProbeInput): String
+  pick: Pick
+}

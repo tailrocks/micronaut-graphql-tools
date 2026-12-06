@@ -120,6 +120,13 @@ public record Diagnostic(Severity severity, String code, String message, String 
     /** The code of a {@code directiveAnnotations} entry whose directive no annotated element of the schema applies. A warning. */
     public static final String UNUSED_DIRECTIVE_ANNOTATION = "unused-directive-annotation";
 
+    /**
+     * The code of a {@code directiveAnnotations} entry that maps a directive to a security annotation (Micronaut Security {@code Secured},
+     * or a Jakarta or javax {@code RolesAllowed}, {@code PermitAll} or {@code DenyAll}) where the schema applies the directive to an input
+     * field. Nothing checks the annotation when the input is bound, so the field is not guarded. A warning.
+     */
+    public static final String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
+
     /** The code of an input type with more fields than the constructor of a record, a Kotlin data class or a Groovy class can take. An error. */
     public static final String INPUT_TOO_WIDE = "input-too-wide";
 
@@ -143,6 +150,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
 
     /** The code of a union or interface that has a member that {@code typeMappings} maps to an external class. A warning. */
     public static final String MAPPED_MEMBER = "mapped-member";
+
+    /** The code of a field of an interface that {@code typeMappings} maps to an external class, with a directive that {@code directiveAnnotations} maps to an annotation. A warning. */
+    public static final String MAPPED_INTERFACE_DIRECTIVE = "mapped-interface-directive";
 
     /** The code of a union or interface whose member is a root operation type without a generated model. A warning. */
     public static final String ROOT_OPERATION_MEMBER = "root-operation-member";

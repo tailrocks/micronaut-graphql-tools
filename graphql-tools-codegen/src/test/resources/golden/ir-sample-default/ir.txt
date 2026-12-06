@@ -21,7 +21,7 @@ input ReviewInput -> com.example.model.ReviewInput @ model.graphqls:57:1
   field body: String tri-state @ model.graphqls:60:3
 interface Node -> com.example.model.Node sealed @ model.graphqls:6:1
   description "An object with an identifier."
-  members Resource, Product, Review
+  members Resource, Review
   field id: ID! @ model.graphqls:8:3
 interface Resource -> com.example.model.Resource sealed @ model.graphqls:11:1
   description "A resource that can be fetched."
@@ -34,7 +34,7 @@ union SearchResult -> com.example.model.SearchResult sealed @ model.graphqls:41:
 model Product -> com.example.model.Product @ model.graphqls:17:1
   description "An item that is for sale."
   @entity(table: "products", cached: "true")
-  implements Node, Resource
+  implements Resource
   memberOf SearchResult
   field id: ID! @ model.graphqls:21:3
   field url: String @ model.graphqls:22:3

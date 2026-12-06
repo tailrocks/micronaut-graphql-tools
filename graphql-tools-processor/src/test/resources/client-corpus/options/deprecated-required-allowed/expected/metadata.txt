@@ -1,0 +1,2 @@
+BookClient#first type=query name=- payload=field variables=- document={book(id:1)}
+BookClient#second type=query name=- payload=field variables=- document={book(id:2)}

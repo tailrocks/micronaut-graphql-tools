@@ -394,13 +394,14 @@ ${options}
         }.toList()
     }
 
-    /** The visitor and what it needs besides the processor API: this module's classes, the binding module and graphql-java. */
+    /** The visitor and its processor runtime dependencies besides the processor API: this module, binding, graphql-java and Serde API. */
     static List<String> visitorPath() {
         return System.getProperty('java.class.path').split(File.pathSeparator).findAll {
             String name = new File(it).name
             (it.contains('graphql-tools-processor/build/classes/java/main')) ||
                     it.contains('graphql-tools-binding/build/') || name.startsWith('micronaut-graphql-tools-binding') ||
-                    ['graphql-java-2', 'java-dataloader', 'reactive-streams', 'slf4j-api'].any { prefix -> name.startsWith(prefix) }
+                    ['graphql-java-2', 'java-dataloader', 'reactive-streams', 'slf4j-api', 'micronaut-serde-api']
+                            .any { prefix -> name.startsWith(prefix) }
         }.toList()
     }
 

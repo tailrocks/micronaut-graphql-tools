@@ -113,7 +113,7 @@ public final class Describe {
         def permits = { String name -> loader.loadClass('com.example.model.' + name).permittedSubclasses*.simpleName }
 
         expect:
-        permits('Node') == ['Named', 'Lonely', 'Product', 'Folder', 'Video']
+        permits('Node') == ['Named', 'Lonely', 'Folder', 'Video']
         permits('Named') == ['Product']
         permits('SearchResult') == ['Product', 'Folder']
         permits('Media') == ['Product', 'Video']
@@ -134,12 +134,14 @@ public final class Describe {
         generate(SCHEMA).find { it.path() == 'com/example/model/Lonely.java' }.content().contains('public non-sealed interface Lonely extends Node {')
     }
 
-    def "a type in two unions implements both, and it implements every interface that it belongs to"() {
+    def "a type in two unions implements both, and it extends only the nearest of the interfaces that it belongs to"() {
         given:
-        def product = load(generate(SCHEMA)).loadClass('com.example.model.Product')
+        def loader = load(generate(SCHEMA))
+        def product = loader.loadClass('com.example.model.Product')
 
         expect:
-        product.interfaces*.simpleName as Set == ['Node', 'Named', 'SearchResult', 'Media'] as Set
+        product.interfaces*.simpleName as Set == ['Named', 'SearchResult', 'Media'] as Set
+        loader.loadClass('com.example.model.Node').isAssignableFrom(product)
     }
 
     def "an interface declares its fields as accessors, without the fields that have arguments, and keeps boxed types and the nullable annotation"() {
@@ -273,6 +275,34 @@ type Product { id: ID! }
         named.isSealed()
         named.interfaces*.simpleName == ['Node']
         named.permittedSubclasses*.simpleName == ['Product']
+    }
+
+    def "an interface that a type mapping points at a hand-written class removes no supertype of the types that implement it"() {
+        given:
+        def schema = 'type Query { node: Node }\n' +
+                'interface Node { id: ID! }\n' +
+                'interface Titled implements Node { id: ID! }\n' +
+                'type Entry implements Titled & Node { id: ID! }\n'
+        def result = run(schema, base().typeMappings([Titled: 'com.acme.Titled']).build())
+        def loader = load(result.files())
+
+        expect:
+        loader.loadClass('com.example.model.Entry').interfaces*.simpleName == ['Node']
+        loader.loadClass('com.example.model.Node').isAssignableFrom(loader.loadClass('com.example.model.Entry'))
+        !loader.loadClass('com.example.model.Node').isSealed()
+    }
+
+    def "a generated interface that implies another still removes it from the types that list both"() {
+        given:
+        def schema = 'type Query { node: Node }\n' +
+                'interface Node { id: ID! }\n' +
+                'interface Titled implements Node { id: ID! }\n' +
+                'type Entry implements Titled & Node { id: ID! }\n'
+        def loader = load(generate(schema))
+
+        expect:
+        loader.loadClass('com.example.model.Entry').interfaces*.simpleName == ['Titled']
+        loader.loadClass('com.example.model.Node').permittedSubclasses*.simpleName == ['Titled']
     }
 
     def "the golden schema of the interfaces compiles with the emitted interfaces in every combination of the options"() {

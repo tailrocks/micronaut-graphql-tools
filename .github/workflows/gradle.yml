@@ -5,7 +5,9 @@ on:
       - master
       - '[1-9]+.[0-9]+.x'
   pull_request:
-    # `edited` re-runs the gate when the title or body changes, so the consumer-name guard sees the new text.
+    # `edited` re-runs only the consumer-name guard when the title or body changes: every step of every other job is skipped
+    # on that action (`github.event.action != 'edited' || github.event.changes.base != null`), and `required checks` then mirrors
+    # the verdict of the real run. Changing the base branch also fires `edited`, but that is a real run: the merge result is new.
     types: [opened, synchronize, reopened, edited]
     branches:
       - master
@@ -15,10 +17,13 @@ on:
     types: [checks_requested]
 permissions:
   contents: read
+# The run name tells the edit-only runs apart from the real ones: `required checks` of an edit run reads the real run by it.
+run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
+  # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
   # master gets one group per commit: under a shared group a newer push replaces a queued run before it starts,
   # so master would rarely get a completed verdict. Pull requests and the merge queue keep one group per ref.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
@@ -42,11 +47,14 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -55,7 +63,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Compare generated Kotlin bindings under KSP2 and kapt
-        if: matrix.java == '25' && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (matrix.java == '25' && matrix.graphql-java == 'default')
         shell: bash
         run: |
           set -o pipefail
@@ -103,7 +111,7 @@ jobs:
       # The compile time of each example suite with the compile-time checks on (config/compile-time-report.gradle.kts): javac,
       # KSP and the Groovy compiler, one line per compile task that ran.
       - name: Report the compile time of the suites
-        if: always()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (always())
         run: |
           {
             echo "### Compile time of the example suites (checks on, milliseconds)"
@@ -112,7 +120,7 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
@@ -143,11 +151,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -156,7 +167,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
@@ -181,11 +192,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -194,7 +208,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-graphql-java-compat
@@ -217,16 +231,19 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: '25'
           tools: java maven
       - name: Build the samples, the Gradle plugin scenarios and the Kotlin corpus
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-build-tools
@@ -252,16 +269,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: '21'
           tools: java
       - name: Run the post-compile corpus
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:postCompileCorpusTest --no-daemon -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-post-compile-corpus
@@ -277,24 +297,28 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: '25'
           tools: java
       - name: Install gradle-profiler
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: |
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
       - name: Profile and check the budget
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:compileTimeBudget --no-daemon -PgradleProfiler="$RUNNER_TEMP/gradle-profiler-0.26.0/bin/gradle-profiler"
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Report the compile time of the checks
-        if: always()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (always())
         run: cat test-suite-build/build/reports/compile-time/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload the profiler results
-        if: always()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compile-time-profile
@@ -317,16 +341,19 @@ jobs:
     name: native (GraalVM ${{ matrix.graalvm }}, graphql-java ${{ matrix.graphql-java }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           tools: java
       - name: Run native tests
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: failure()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-test-reports-graalvm${{ matrix.graalvm }}-graphql-java${{ matrix.graphql-java }}
@@ -350,10 +377,13 @@ jobs:
     name: native Groovy smoke (GraalVM ${{ matrix.graalvm }}, graphql-java ${{ matrix.graphql-java }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           tools: java
       - name: Run the native smoke test
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-groovy:nativeSmokeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
@@ -365,24 +395,39 @@ jobs:
     name: actionlint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           tools: github:jdx/jactionlint
           gradle: 'false'
       - name: Lint the workflows and composite actions
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: jactionlint --color
       - name: Check that every job is gated and every event runs the same jobs
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-gate.py
       - name: Check that the module lists agree with settings.gradle.kts
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-modules.py
       - name: Check that no Groovy DSL Gradle file is tracked
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-gradle-dsl.py
       - name: Check the names of the Spock specs and the Java test methods
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-test-names.py
       - name: Test the download retry wrapper
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/test-retry-on-download-failure.sh
       - name: Test the release tag pattern
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-release-tag.py
+      - name: Test the gate check
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-check-gate.py
+      - name: Test the title or body edit mirror
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-mirror-real-run.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
@@ -396,21 +441,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
       - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build the guide
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: |
           set -o pipefail
           .github/scripts/retry-on-download-failure.sh ./gradlew docs --no-daemon 2>&1 | tee docs.log
       - name: Fail on a missing snippet
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: |
           if grep -E 'NO FILE FOUND|not found in include file|include file not found|unexpected end tag|detected unclosed tag|mismatched end tag|unterminated .* block|Unresolved directive' docs.log; then
             echo "The guide has a missing snippet file or tag (test-suite-java, test-suite-kotlin, test-suite-groovy) or a broken block" >&2
             exit 1
           fi
       - name: Upload the guide
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guide
@@ -496,10 +546,30 @@ jobs:
     if: always()
     needs: [actionlint, build, check-library, graphql-java-compat, build-tools, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 90
     permissions:
       contents: read
+      actions: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.action == 'edited' && github.event.changes.base == null
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Mirror the real run on a title or body edit
+        if: github.event.action == 'edited' && github.event.changes.base == null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        # The skipped steps prove nothing about the code, so this run is green only when the newest real run of THIS pull request (number and
+        # base; for a fork, repository and branch) on this commit has every gated job green. The consumer-name guard is the one job this run
+        # still runs, so its verdict is the `needs` check below, and a real run that failed only in the guard recovers. It waits up to 85
+        # minutes (job timeout 90) while that run is going, and fails on anything else: see .github/scripts/mirror-real-run.sh.
+        run: .github/scripts/mirror-real-run.sh
       - name: Fail unless every gated job succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}

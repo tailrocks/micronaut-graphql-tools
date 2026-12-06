@@ -35,6 +35,9 @@ final class MavenSample {
     /** The waits before each retry of a run that failed on a download: 5 s, then 15 s, then 45 s. */
     private static final long[] RETRY_WAITS_SECONDS = {5, 15, 45};
 
+    /** All the runs and waits of one {@link #run} together: under the 300 s limit of a test, so a stall fails with the Maven output. */
+    private static final Duration BUDGET = Duration.ofSeconds(270);
+
     /** The download and resolution failures that a rerun can fix: Maven Central's rate limit, a dropped or timed out connection. */
     private static final Pattern TRANSIENT_FAILURE = Pattern.compile(
             "Could not transfer artifact|Non-resolvable parent POM|Could not resolve dependencies|Connection reset|Read timed out"
@@ -81,13 +84,17 @@ final class MavenSample {
 
     /** Runs {@code mvn -B -ntp -U <arguments>} in the project and waits for it; a transient failure is run again after a wait. */
     Result run(String... arguments) {
-        Result result = start(arguments);
+        long deadline = System.nanoTime() + BUDGET.toNanos();
+        Result result = start(deadline, arguments);
         for (int retry = 0; retry < RETRY_WAITS_SECONDS.length && isTransientFailure(result.exitCode(), result.output()); retry++) {
             long wait = RETRY_WAITS_SECONDS[retry];
+            if (deadline - System.nanoTime() < Duration.ofSeconds(wait + 30).toNanos()) {
+                break;
+            }
             System.err.println("mvn retry " + (retry + 1) + " of " + RETRY_WAITS_SECONDS.length + " in " + dir + " after " + wait
                     + " s: a dependency download failed");
             pause(wait);
-            result = start(arguments);
+            result = start(deadline, arguments);
         }
         return result;
     }
@@ -101,7 +108,7 @@ final class MavenSample {
         }
     }
 
-    private Result start(String... arguments) {
+    private Result start(long deadline, String... arguments) {
         List<String> command = new ArrayList<>();
         command.add(System.getProperty("sample.maven", "mvn"));
         command.addAll(List.of("-B", "-ntp",
@@ -110,6 +117,12 @@ final class MavenSample {
                 // Maven Central answers HTTP 429 under load: retry it more often and further apart than the default of 3 at 5 s
                 "-Daether.connector.http.retryHandler.count=5",
                 "-Daether.connector.http.retryHandler.interval=10000",
+                // a stalled connection fails and is retried within a minute: Maven waits 30 minutes on a silent read by default.
+                // Resolver 2 (Maven 3.10) reads aether.transport.http.*, resolver 1.9 (Maven 3.9) aether.connector.*; the other one is ignored
+                "-Daether.transport.http.connectTimeout=15000",
+                "-Daether.transport.http.requestTimeout=45000",
+                "-Daether.connector.connectTimeout=15000",
+                "-Daether.connector.requestTimeout=45000",
                 "-Dmaven.repo.local=" + Environment.WORK.resolve("maven-repository"),
                 "-Dgraphql.tools.repository=" + Environment.REPOSITORY.toUri(),
                 "-Dmicronaut.graphql.tools.version=" + Environment.GRAPHQL_TOOLS_VERSION));
@@ -119,9 +132,14 @@ final class MavenSample {
             Path log = dir.resolveSibling("mvn-" + System.nanoTime() + ".log");
             Process process = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true)
                     .redirectOutput(log.toFile()).start();
-            if (!process.waitFor(10, TimeUnit.MINUTES)) {
+            long remaining = Math.max(deadline - System.nanoTime(), TimeUnit.SECONDS.toNanos(1));
+            if (!process.waitFor(remaining, TimeUnit.NANOSECONDS)) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
-                throw new IllegalStateException("mvn did not finish in 10 minutes in " + dir);
+                process.waitFor(10, TimeUnit.SECONDS);
+                String tail = java.nio.file.Files.readString(log, StandardCharsets.UTF_8);
+                throw new IllegalStateException("mvn did not finish within the budget of " + BUDGET.toSeconds() + " s in " + dir
+                        + ", its output so far:\n" + tail.substring(Math.max(0, tail.length() - 4000)));
             }
             return new Result(process.exitValue(), java.nio.file.Files.readString(log, StandardCharsets.UTF_8));
         } catch (IOException e) {

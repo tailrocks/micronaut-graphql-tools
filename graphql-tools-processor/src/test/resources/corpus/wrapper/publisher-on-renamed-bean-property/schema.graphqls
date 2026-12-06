@@ -1,0 +1,11 @@
+schema {
+  query: Query
+}
+
+type Query {
+  holder: Holder
+}
+
+type Holder {
+  title: String
+}
