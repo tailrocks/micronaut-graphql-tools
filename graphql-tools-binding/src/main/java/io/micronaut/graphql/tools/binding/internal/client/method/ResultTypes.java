@@ -173,10 +173,15 @@ final class ResultTypes {
             return;
         }
         if (target.kind() == JClass.Kind.ABSTRACT_CLASS) {
-            add(at, "the type of " + describe(path) + " is the abstract class " + JavaTypes.simple(target.name()) + ", and the GraphQL type is the "
-                    + "object type " + type.getName() + ", which needs a concrete class",
-                    "declare a concrete class, a record or a data class with a property for each selected field, or a Map");
-            return;
+            JClass redirect = resolveDefault(target.name());
+            if (redirect == null) {
+                add(at, "the type of " + describe(path) + " is the abstract class " + JavaTypes.simple(target.name()) + ", and the GraphQL type is the "
+                        + "object type " + type.getName() + ", which needs a concrete class",
+                        "declare a concrete class, a record or a data class with a property for each selected field, or a Map");
+                return;
+            }
+            target = redirect;
+            declared = TypeRef.of(redirect.name());
         }
         if (!concreteObject(declared, target)) {
             add(at, "the type of " + describe(path) + " is " + JavaTypes.simple(declared.rawName()) + ", and the GraphQL type is the object "
