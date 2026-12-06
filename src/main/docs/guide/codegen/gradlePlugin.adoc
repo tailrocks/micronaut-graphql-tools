@@ -65,7 +65,7 @@ The Groovy DSL form, with the one form that only the Groovy DSL has, `typeMappin
 
 [source,groovy]
 ----
-include::{samples}/gradle-dsl/groovy/build.gradle[tags=imports;assignment;append]
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=imports;assignment;append]
 ----
 
 The schema directory of the samples holds a file `draft/Draft.graphqls` that does not parse, so the build passes only when `excludes` keeps it out. `GradleDslSamplesTest` builds both samples, and appends each unsupported form of the table to a copy of the sample to check that it fails.
@@ -77,7 +77,7 @@ The schema directory of the samples holds a file `draft/Draft.graphqls` that doe
 
 [source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/gradle-dsl/groovy/build.gradle[tags=register]
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=register]
 ----
 
 [source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
@@ -89,7 +89,7 @@ The task of a spec is named after the spec: `generateGraphQL` for `main`, and `g
 
 [source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/gradle-dsl/groovy/build.gradle[tags=wiring]
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=wiring]
 ----
 
 [source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
