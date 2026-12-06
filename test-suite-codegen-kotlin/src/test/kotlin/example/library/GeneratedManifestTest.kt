@@ -24,17 +24,21 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 
-// The startup binding manifest of the generated Kotlin contracts and models is the golden file. -Pmanifest.update rewrites it.
+// The startup binding manifest of the generated Kotlin contracts and models is the golden file. -Pmanifest.update rewrites it. The rows of the
+// guard fixture (the secured root fields of #1219, implemented in the package example.guard) stay out of it: the golden file is compared with
+// the manifests of the other languages, which build from the shared schema only.
 class GeneratedManifestTest {
 
     @Test
     fun theStartupManifestOfTheGeneratedBindingMatchesTheGoldenFile() {
-        val lines = ApplicationContext.run().use { context ->
+        val all = ApplicationContext.run().use { context ->
             val manifest = context.getBean(BindingManifest::class.java)
             System.getProperty("codegen.kotlin.manifest.output")?.let { manifest.write(Path.of(it)) }
             manifest.lines
         }
-        assertFalse(lines.any { it.startsWith("!") }, "a finding in the manifest: $lines")
+        assertFalse(all.any { it.startsWith("!") }, "a finding in the manifest: $all")
+        val lines = all.filterNot { GUARD_FIXTURE in it }
+        assertEquals(9, all.size - lines.size, "the rows of the guard fixture: $all")
         val actual = lines.joinToString("\n") + "\n"
         val update = System.getProperty("manifest.update")
         if (update != null) {
@@ -47,6 +51,7 @@ class GeneratedManifestTest {
     }
 
     companion object {
+        private const val GUARD_FIXTURE = " -> root ; example.guard."
         private const val GOLDEN = "manifest/binding-manifest.txt"
     }
 }

@@ -1,4 +1,4 @@
-directive @admin on FIELD_DEFINITION
+directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
 directive @staff on FIELD_DEFINITION
 
 interface Guarded {
@@ -52,10 +52,24 @@ type Deep implements Mid & Base {
   secret: String
 }
 
+input ProbeInput {
+  secret: String @admin
+  open: String
+}
+
+type Member {
+  id: ID
+  secret: String @admin
+}
+
+union Pick = Member
+
 type Query {
   impl: Impl
   direct: Direct
   plain: Plain
   both: Both
   deep: Deep
+  probe(filter: ProbeInput): String
+  pick: Pick
 }
