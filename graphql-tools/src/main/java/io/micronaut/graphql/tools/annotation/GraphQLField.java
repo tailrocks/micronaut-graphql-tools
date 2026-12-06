@@ -35,6 +35,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * field of the new name only, so a second member that binds the same field fails the startup with
  * {@code multiple-methods-found}.</p>
  *
+ * <p>On a constant of an enum the value is the name of the schema enum value that the constant binds, so an enum value
+ * named like a keyword ({@code class}) is bound to a constant with another name.</p>
+ *
  * <p>On a resolver bean the rename is {@link GraphQLSchemaCoordinate}, which names the type as well; this annotation
  * is read on the classes that a resolver maps a type to.</p>
  *

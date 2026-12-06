@@ -56,6 +56,11 @@ class RenameSpec extends Specification {
                 [parcel: [id: '1', class: 'parcel', hashCode: 42, headline: 'Fragile', tagline: 'Handle with care', new: 'a parcel']]
     }
 
+    void 'an enum value named like a keyword binds to a constant with another name'() {
+        expect:
+        run([:], RenameFixtures.ENUM_VALUES, '{ kind echo(kind: default) }') == [kind: 'class', echo: 'default']
+    }
+
     void 'a renamed member and another member for one field fail the startup'() {
         when:
         def e = failure([:], RenameFixtures.CLASH)
