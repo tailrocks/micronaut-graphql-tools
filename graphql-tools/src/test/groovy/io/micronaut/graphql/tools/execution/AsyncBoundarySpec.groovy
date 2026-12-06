@@ -386,14 +386,20 @@ type Parent {
         }
 
         void awaitCallerParked() {
-            attached.await(5, TimeUnit.SECONDS)
+            if (!attached.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException('the library never registered its callback on the future')
+            }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (System.nanoTime() < deadline) {
-                def state = caller?.state
-                if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) {
+            while (true) {
+                def state = caller.state
+                // a caller that has returned and left (TERMINATED) holds no continuation either
+                if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING || state == Thread.State.TERMINATED) {
                     return
                 }
-                Thread.sleep(1)
+                if (System.nanoTime() > deadline) {
+                    throw new IllegalStateException("the thread that registered the callback is still $state after 5 s")
+                }
+                Thread.onSpinWait()
             }
         }
     }
