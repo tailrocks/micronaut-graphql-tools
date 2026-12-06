@@ -99,6 +99,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, service id | `example.client.ServiceClientTest` | | Java, Kotlin |
 | Client, low level | `example.client.LowLevelClientTest` | | Java, Kotlin |
 | Client, generator version check | `example.client.GeneratorVersionTest` | | Java, Kotlin |
+| Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
 <!-- native-coverage:end -->
 
 The three schemas (`src/main/resources/schema.graphqls`) are copies; `./gradlew :test-suite-java:checkSuiteSchemaParity` (part of `check`) fails when they differ.
