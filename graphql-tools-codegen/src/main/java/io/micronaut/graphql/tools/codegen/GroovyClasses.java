@@ -98,7 +98,7 @@ final class GroovyClasses {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? JavaEmitter.omissionValue(types, field.type()) : types.component(field.type(), false);
-            property(spec, field.name(), field.name(), propertyType, true, field.docs(), field.directives(), List.of(), options, false);
+            property(spec, field.name(), field.sdlName(), propertyType, true, field.docs(), field.directives(), List.of(), options, false);
         }
         return spec;
     }
