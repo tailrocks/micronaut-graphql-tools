@@ -19,6 +19,7 @@ import example.guarded.model.Both
 import example.guarded.model.Direct
 import example.guarded.model.Impl
 import example.guarded.model.Member
+import example.guarded.model.Placed
 import example.guarded.model.ProbeInput
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
@@ -60,5 +61,12 @@ class GuardedInheritanceTest {
         assertEquals(listOf("ADMIN"), roles(ProbeInput::class.java, "secret"))
         assertEquals(emptyList<String>(), roles(ProbeInput::class.java, "open"))
         assertEquals(listOf("ADMIN"), roles(Member::class.java, "secret"))
+    }
+
+    @Test
+    fun aDocumentedRedeclarationInAnInterfaceChainStillIntrospects() {
+        val introspection = BeanIntrospection.getIntrospection(Placed::class.java)
+        assertEquals(1, introspection.beanProperties.count { it.name == "rank" })
+        assertEquals(7, introspection.getProperty("rank").orElseThrow().get(Placed(7)))
     }
 }
