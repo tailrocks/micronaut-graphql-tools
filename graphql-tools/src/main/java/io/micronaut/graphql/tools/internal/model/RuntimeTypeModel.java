@@ -36,6 +36,7 @@ import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
 import io.micronaut.graphql.tools.internal.MicronautUtils;
 import io.micronaut.graphql.tools.internal.checks.StrictModeChecks;
+import io.micronaut.graphql.tools.internal.input.EnumIntrospections;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.ExecutableMethod;
 import java.lang.reflect.Modifier;
@@ -322,7 +323,7 @@ public final class RuntimeTypeModel implements TypeModel {
             }
             List<JEnumConstant> result = new ArrayList<>();
             enumIntrospection.getConstants().forEach(it -> {
-                String name = ((Enum<?>) it.getValue()).name();
+                String name = EnumIntrospections.schemaName(it);
                 result.add(new JEnumConstant(name, new LazyView(() -> view(it.getAnnotationMetadata()))));
             });
             return result;

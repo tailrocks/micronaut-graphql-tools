@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.net.URI
@@ -145,6 +145,29 @@ class ProgrammaticClientTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun builderFailuresNameTheSettingWithExactMessages() {
+        ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
+            val missingEndpoint = assertThrows(IllegalStateException::class.java) {
+                GraphQLHttpClient.builder().build()
+            }
+            assertEquals("The endpoint setting is required to build a GraphQLHttpClient", missingEndpoint.message)
+
+            val missingMapper = assertThrows(IllegalStateException::class.java) {
+                GraphQLHttpClient.builder().endpoint(URI.create("http://localhost/graphql")).build()
+            }
+            assertEquals("The objectMapper setting is required to build a GraphQLHttpClient", missingMapper.message)
+
+            val relativeEndpoint = assertThrows(IllegalArgumentException::class.java) {
+                GraphQLHttpClient.builder().endpoint(URI.create("/graphql")).objectMapper(mapper).build()
+            }
+            assertEquals(
+                "The endpoint setting must be an absolute HTTP(S) URI with a host and no query or fragment",
+                relativeEndpoint.message
+            )
         }
     }
 
