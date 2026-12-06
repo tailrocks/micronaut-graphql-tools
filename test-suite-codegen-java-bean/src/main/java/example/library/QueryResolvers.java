@@ -95,6 +95,11 @@ public final class QueryResolvers {
         }
 
         @Override
+        public String classValue() {
+            return "keyword";
+        }
+
+        @Override
         public @Nullable Shelf shelf(String id) {
             if (!"s1".equals(id)) {
                 return null;
