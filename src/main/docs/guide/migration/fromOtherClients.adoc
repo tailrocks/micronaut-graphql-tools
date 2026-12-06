@@ -1,0 +1,102 @@
+This page is a checklist for an application that calls a GraphQL server with another GraphQL client library and moves to the client of this library. It is independent of the library you come from. For each topic it says what to look for in the old code, what it becomes here, and where the details are. The page for a client whose types are generated from the operation documents, <<fromGeneratedClient,Migrating from a generated-types client>>, goes deeper on the generated shapes and has the worked tests. All examples there use a small synthetic library of books and users.
+
+[[otherClientsConcepts]]
+== Concept map
+
+[cols="2,3,3", options="header"]
+|===
+| In the old client | Here | More
+
+| A client object configured in code
+| `GraphQLHttpClient`, built by Micronaut from the settings of the service id.
+| <<clientConfiguration,Configuration>>
+
+| An operation document and its generated class
+| A request class that implements `OperationDescriptor`, generated at build time from the same `.graphql` file.
+| <<codegenClientBuild,Client mode in the build plugins>>
+
+| A response with data and errors
+| `GraphQLResponse` with `data`, `errors` and `httpResponse()`.
+| <<clientResponses,Responses>>
+
+| A network interceptor or a header provider
+| A Micronaut `@ClientFilter` of the service id, or the fixed headers of a `GraphQLSession`.
+| <<clientSecurity,Security>>
+
+| A custom scalar adapter
+| An entry of the `scalars` container of the client: the class, the wire form and an optional codec.
+| <<codegenClientScalars,Custom scalars>>
+
+| A subscription call
+| A request class that decodes payloads, and the transport of the application or `graphql-transport-ws`.
+| <<clientSubscriptions,Subscriptions>>
+|===
+
+[[otherClientsBuild]]
+== Build changes
+
+Add one client build unit with the build plugin and generate. The generator reads the operation documents and the schema of the server and writes Java sources, and the old client can stay in the build until the last test class is ported. Choose the legacy client style when the old tests call builders and read accessor-style results. The option reference is on the <<codegenClientBuild,build plugin page>>.
+
+[[otherClientsInputs]]
+== Omitted, null and present inputs
+
+An input that the caller leaves out has no key in the request. A `null` is sent only when the caller asks for it, and a present value is sent as is. In the generated code this is the type `InputValue`, with `omitted()`, `nullValue()` and `of(value)`. If the old client used an optional wrapper or a sentinel for the three states, each use becomes one of these three calls. The worked tests are in <<migrationConcepts,the concept table>> and <<fromGeneratedClient,the generated-types page>>.
+
+[[otherClientsScalars]]
+== Scalars
+
+Every custom scalar needs a class and a wire form, and a codec when the default reading does not fit. The mappings belong to one client, so two clients of one build can map one scalar to two classes. A scalar without a mapping fails the generation with `unmapped-scalar` instead of decoding to an untyped value. See <<codegenClientScalars,Custom scalars>>.
+
+[[otherClientsEnvelope]]
+== Operations, fragments, calls and the envelope
+
+A fragment becomes an interface, or a class of the fragment package in the legacy style, and a union or an interface becomes a sealed type. A call is `executeBlocking`, `executeAsync` or `execute` on `GraphQLHttpClient`, and the result is a `GraphQLResponse`: `data` can be present together with `errors`, which is the partial-data case. `getErrors()` is `null` when there is no error, and `errors()` is a list that is never `null`. Do not call a blocking method on an event loop thread, as it throws `blocking-on-event-loop`. The details and the worked wrapper are in <<migrationEnvelope,The envelope and a wrapper that you own>>.
+
+[[otherClientsStyle]]
+== The legacy client style
+
+A caller that uses builders and accessor-style results ports a test class by changing its imports and the call that executes the request, and keeps the assertions. Select the style with `clientStyle = APOLLO_LEGACY`. The shapes it generates are in <<codegenClientStyle,Client styles>>, and the test before and after is in <<fromGeneratedClient,the generated-types page>>; this page does not repeat them.
+
+[[otherClientsErrors]]
+== Errors and status codes
+
+A reply of any status that carries a GraphQL body is a response, and a failure below GraphQL is a `GraphQLTransportException` with the status (`-1` when no reply came), the headers, the start of the body and `isTimeout()`. The matrix by status is on the <<clientErrorHandling,Errors>> page, and it is the one to compare with the exceptions that the old tests assert. An application that must throw its own exception type catches the transport exception in the wrapper and rethrows.
+
+[[otherClientsHeaders]]
+== Headers, authentication, cookies, timeouts and logging
+
+* Headers and tokens: a `@ClientFilter` of the service id, or the fixed headers of a `GraphQLSession`. The <<clientSecurity,Security>> page lists both.
+* Cookies: a `GraphQLSession` stores the cookies that responses set, and sends them on the next call. The library keeps no cookies in the shared client.
+* Timeouts, retries, proxies and logging: the Micronaut HTTP client settings of the service id and its loggers, see <<clientServer,The server>>.
+* Discovery: the service id resolves the server address through Micronaut service discovery, or a fixed URL.
+
+[[otherClientsAdapter]]
+== No adapter for the types of another client
+
+The library ships no adapter for the response, operation or execution-context types of another client library, and a wrapper of the application is the way across. The reasons:
+
+. The generated code and the library never import or implement the types of another client library. Those types belong to the packages of the old library, so a caller that keeps importing them needs that library on its classpath and an adapter that builds its objects, which only the application can own.
+. A class with the same simple name in a package of this library would not satisfy the imports of an unchanged caller, so it would not deliver what an adapter is for.
+. The lines of an old library differ in these types, so an adapter would have to follow each of them, and it would be a public surface that the maintainers do not control.
+. Everything a wrapper needs is public: `GraphQLResponse` with `httpResponse()`, `GraphQLSession`, the status and headers of `GraphQLTransportException`, and the descriptor contract.
+
+The wrapper returns a response class of the application, reads the status and headers from `httpResponse()` where the old code read its execution context, and maps the transport exception to the exception that the tests assert. <<migrationEnvelope,The wrapper example>> shows the session, the cookies and the error mapping.
+
+[[otherClientsSubscriptions]]
+== Subscriptions
+
+The legacy `graphql-ws` subprotocol is not supported. Migrate through a server that enables `graphql-transport-ws`, or run the generated subscription descriptor over a transport that your application owns: it reads the frames and decodes each payload with the descriptor. See <<clientSubscriptions,Subscriptions>> and the example on the <<clientLowLevel,low-level client>> page.
+
+[[otherClientsTesting]]
+== Testing and native image
+
+Tests run against the embedded server of the suite, and the client of a test can be replaced, see <<clientTesting,Testing>>. The generated code and the client use no runtime reflection, so a native image needs no extra configuration, see <<clientNative,Native Image>>.
+
+[[otherClientsProcedure]]
+== Port one test class at a time
+
+. Add the client build unit and generate.
+. Pick a test class and change its imports and the call that executes the request. Keep the assertions.
+. Run the class, and fix the document, the mapping or the codec in that unit only.
+. Move to the next class. There is no shim between the two clients, and one class uses one of them.
+. Remove the old client from the build when the last class is ported.
