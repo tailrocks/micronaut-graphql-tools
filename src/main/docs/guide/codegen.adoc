@@ -424,7 +424,12 @@ The page <<fromGeneratedClient,Migrating from a generated-types client>> maps th
 
 It combines with `generateInterface`, `scalarWireForms`, `typeMappings` and `nullableAnnotation`.
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/styles/build.gradle.groovy[tags=imports;styles]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/styles/build.gradle.kts[tags=imports;styles]
 ----
@@ -461,7 +466,12 @@ For the documents `query/FindBook.graphql`, `mutation/CreateBook.graphql` and `q
 
 The check of the generated names runs for each package and names it, so an operation and a fragment of one simple name are two classes in `SPLIT`, and `FLAT` fails with `name-collision`; two fragments whose names have one capitalised form still collide in the fragment package. Every generated package has a `package-info.java`. One project can keep two clients of one schema in two units, one `FLAT` and one `SPLIT`, as long as their packages differ:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/packages/build.gradle.groovy[tags=imports;packages]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/packages/build.gradle.kts[tags=imports;packages]
 ----
@@ -532,16 +542,16 @@ The test is in the `serdeTest` source set of the Java, the Kotlin and the Groovy
 
 In the Gradle plugin the settings of one scalar are one block, `scalars { register("Big") { } }`, with the class (`type`), the wire form (`wireForm`, a `ScalarWireForm`) and the codec class (`codec`); a scalar may set only some of them, for example only `wireForm` when the mappings file of a dependency gives the class. The block stands for the generator options `typeMappings.Big`, `scalarWireForms.Big` and `scalarCodecs.Big`, so the options and the cache key are the same as for the string form that the Maven plugin takes. `typeMappings` of the plugin keeps the field coordinates (`Type.field`), and a key that is a scalar name fails the build with a message that names `scalars`.
 
-[source,kotlin]
-----
-include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars]
-----
-
 The Groovy DSL has the same block, and the shorthand `Big { }` for `register('Big') { }`:
 
-[source,groovy]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/client-layouts/scalars/scalars.gradle.groovy[tags=imports;scalars]
+include::{samples}/client-layouts/groovy-dsl/scalars/build.gradle.groovy[tags=imports;scalars]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars]
 ----
 
 [[codegenClientBuild]]
@@ -564,14 +574,24 @@ A consumer chooses between two layouts with the options that exist already.
 
 *Canonical sources* are one schema and one set of operations, in one place, that every client module generates from. Each module sets its own package and points at the shared directories; a change to a canonical document regenerates every module, and a module restores its generation from the build cache:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/client-a/build.gradle.groovy[tags=imports;canonical]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/client-a/build.gradle.kts[tags=imports;canonical]
 ----
 
 *Separate generation units* are one spec for each client in one module, each with its own schema or operations, package, task and output directory. The spec `main` exists only when the build calls `codegen { }` or `codegen("main") { }`, so a build with named specs needs no setting for it; `enabled = false` is for switching a spec off, for example by a project property. The Gradle plugin merges the type mappings of all units whose `publishTypeMappings` is `true` into one module resource. Identical mappings are coalesced; a different class for the same type fails with both spec names:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/units/build.gradle.groovy[tags=imports;units]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/units/build.gradle.kts[tags=imports;units]
 ----
