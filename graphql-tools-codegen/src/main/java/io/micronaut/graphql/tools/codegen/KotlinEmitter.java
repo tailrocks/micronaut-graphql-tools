@@ -395,6 +395,7 @@ final class KotlinEmitter implements Emitter {
             FunSpec.Builder builder = FunSpec.builder(method.name()).addModifiers(KModifier.ABSTRACT).returns(returned);
             if (method.wrapper().shape() == Wrapper.Shape.SUSPEND) {
                 builder.addModifiers(KModifier.SUSPEND);
+                builder.addAnnotation(AnnotationSpec.builder(SUPPRESS_WILDCARDS).addMember("suppress = %L", false).build());
             }
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
