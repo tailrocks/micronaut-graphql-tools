@@ -168,6 +168,7 @@ Generated code often needs annotations of other libraries (validation, security,
 
 * `directiveAnnotations` maps a directive name (without `@`) to one annotation text. The annotation goes on what carries the directive in the schema: the method of a field in a resolver contract, the generated type of an object, interface, union, enum or input type, and the record component or accessor of a field of a model. In the text, `{{argument}}` is the value of the argument of that use of the directive. A string argument is its content, and any other value is written in GraphQL syntax (`3`, `RED`). Inside a string literal of the annotation the value is escaped for the literal, elsewhere it is written as it is.
 
+* A mapped directive on a field of an interface applies to the same field of every type that implements it, in every model style (Java record, Java bean, Kotlin and Groovy), so a security annotation that an interface field carries guards the field of each implementing type, and a type that repeats the directive gets the annotation once.
 * `contractAnnotations` is a list of annotation texts that every generated resolver contract gets.
 * `modelAnnotations` is a list of annotation texts that every generated enum, interface, union, record and input type gets.
 * The two lists take no placeholders. The three options apply to mode `SERVER` only.

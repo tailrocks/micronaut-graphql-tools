@@ -88,6 +88,21 @@ val generateCapitalizedBean = tasks.register<GenerateServerCode>("generateCapita
     resourcesDirectory.set(layout.buildDirectory.dir("generated/testServerCode/resources"))
     doFirst { cleanOutputs() }
 }
+
+// The guards of an interface field on the models that implement it: the annotation is mapped from a directive, as a security setup does.
+val generateGuardedModels = tasks.register<GenerateServerCode>("generateGuardedModels") {
+    description = "Generates models whose interface fields carry a mapped directive annotation."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/java-guards"))
+    generatorOptions.set(listOf(
+        "packageName=example.guarded", "modelStyle=BEAN",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.main {
     java.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
@@ -95,6 +110,7 @@ sourceSets.main {
 }
 sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
+    java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
 }
 
 abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {
