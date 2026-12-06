@@ -37,7 +37,7 @@ class GradleDslSamplesTest {
 
     @Test
     void everyAssignmentFormOfTheGuideBuildsInBothDsls() {
-        GradleSample sample = GradleSample.copyOf(DSL, "assignment");
+        GradleSample sample = dslSample("assignment");
 
         BuildResult built = sample.build("build", "copyAppendsSources", "printAppendsOutput");
 
@@ -74,7 +74,7 @@ class GradleDslSamplesTest {
     @Test
     void theFormsThatTheGuideCallsUnsupportedFailInTheGroovyDsl() {
         for (String line : List.of("includes += 'z'", "includes << 'w'")) {
-            GradleSample sample = GradleSample.copyOf(DSL, "groovy-unsupported-" + Math.abs(line.hashCode()));
+            GradleSample sample = dslSample("groovy-unsupported-" + Math.abs(line.hashCode()));
             Files.write(sample.file("groovy/build.gradle"), Files.read(sample.file("groovy/build.gradle"))
                     + "\ngraphqlTools { codegen('extra') { " + line + " } }\n");
 
@@ -140,6 +140,18 @@ class GradleDslSamplesTest {
         assertCompiled(sample, "packages", "example/split/query/FindBookQuery");
         assertCompiled(sample, "packages", "example/split/type/BookInput");
         Report.record("client-layouts builds the canonical, the several-unit, the style, the package and the scalar layouts in the Groovy DSL");
+    }
+
+    private static GradleSample dslSample(String name) {
+        GradleSample sample = GradleSample.copyOf(DSL, name);
+        Path script = sample.file("groovy/build.gradle.groovy");
+        Files.write(sample.file("groovy/build.gradle"), Files.read(script));
+        try {
+            java.nio.file.Files.delete(script);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return sample;
     }
 
     private static void useBuiltVersion(GradleSample sample) {
