@@ -184,7 +184,9 @@ public final class IrBuilder {
             documents = OperationDocuments.parse(operations.read(options, diagnostics), options.duplicateOperations(), diagnostics);
         }
         if (schemaUsable) {
-            ir = Lowering.lower(options, loaded.schema(), inherited, documents, diagnostics);
+            try (RepeatableAnnotations repeatable = RepeatableAnnotations.of(dependencies)) {
+                ir = Lowering.lower(options, loaded.schema(), inherited, documents, repeatable, diagnostics);
+            }
             if (diagnostics.stream().anyMatch(Diagnostic::isError)) {
                 ir = Ir.EMPTY;
             }
