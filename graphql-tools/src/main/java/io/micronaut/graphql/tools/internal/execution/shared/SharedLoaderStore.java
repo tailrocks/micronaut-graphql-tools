@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.graphql.tools.internal.execution;
+package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -55,7 +55,7 @@ import java.util.function.LongSupplier;
  * @param <V> the value type, shared by reference between executions
  */
 @Internal
-final class SharedLoaderStore<K, V> {
+public final class SharedLoaderStore<K, V> {
 
     private final String name;
     private final int maxSize;
@@ -66,7 +66,7 @@ final class SharedLoaderStore<K, V> {
     private final LinkedHashMap<K, Cached<V>> values = new LinkedHashMap<>(16, 0.75f, true);
     private final Map<K, InFlight<V>> inFlight = new HashMap<>();
 
-    SharedLoaderStore(String name, int maxSize, @Nullable Duration timeToLive, LongSupplier clock, List<GraphQLSharedLoaderListener> listeners) {
+    public SharedLoaderStore(String name, int maxSize, @Nullable Duration timeToLive, LongSupplier clock, List<GraphQLSharedLoaderListener> listeners) {
         if (maxSize <= 0) {
             throw new IllegalArgumentException("maxSize must be positive: " + maxSize);
         }
@@ -77,7 +77,7 @@ final class SharedLoaderStore<K, V> {
         this.listeners = listeners;
     }
 
-    String name() {
+    public String name() {
         return name;
     }
 
@@ -88,7 +88,7 @@ final class SharedLoaderStore<K, V> {
      * @param loader loads the keys that this call owns, in the order they were given; it may throw and may return null
      * @return the value of each distinct key, a map with an entry (possibly null) for every key
      */
-    CompletionStage<Map<K, V>> resolve(List<K> keys, Function<List<K>, CompletionStage<Map<K, V>>> loader) {
+    public CompletionStage<Map<K, V>> resolve(List<K> keys, Function<List<K>, CompletionStage<Map<K, V>>> loader) {
         Set<K> distinct = new LinkedHashSet<>(keys);
         Map<K, V> found = new HashMap<>();
         Map<K, InFlight<V>> joined = new LinkedHashMap<>();
@@ -251,7 +251,7 @@ final class SharedLoaderStore<K, V> {
      *
      * @param key the key
      */
-    void invalidate(K key) {
+    public void invalidate(K key) {
         lock.lock();
         try {
             values.remove(key);
@@ -262,7 +262,7 @@ final class SharedLoaderStore<K, V> {
     }
 
     /** Removes every value and detaches every load in progress. Reserved for the invalidation API; nothing calls it yet. */
-    void invalidateAll() {
+    public void invalidateAll() {
         lock.lock();
         try {
             values.clear();
@@ -273,7 +273,7 @@ final class SharedLoaderStore<K, V> {
     }
 
     /** @return the number of cached values, without the loads in progress */
-    int size() {
+    public int size() {
         lock.lock();
         try {
             return values.size();
@@ -283,7 +283,7 @@ final class SharedLoaderStore<K, V> {
     }
 
     /** @return the number of loads in progress */
-    int inFlightSize() {
+    public int inFlightSize() {
         lock.lock();
         try {
             return inFlight.size();

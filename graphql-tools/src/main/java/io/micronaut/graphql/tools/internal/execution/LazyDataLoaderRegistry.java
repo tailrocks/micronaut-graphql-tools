@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.graphql.tools.internal.execution;
+package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
@@ -21,13 +21,11 @@ import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
-import io.micronaut.inject.BeanDefinition;
 import org.dataloader.DataLoaderOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -36,17 +34,20 @@ import java.util.TreeMap;
 
 /** Validates the configuration of the shared caches of batch loaders at startup and builds their stores. */
 @Internal
-final class SharedLoaders {
+public final class SharedLoaders {
 
-    static final String PREFIX = SharedDataLoaderConfiguration.PREFIX;
+    public static final String PREFIX = SharedDataLoaderConfiguration.PREFIX;
 
     private static final Logger LOG = LoggerFactory.getLogger(SharedLoaders.class);
 
     private SharedLoaders() {
     }
 
-    /** @return the entry name without case, {@code -}, {@code _} and {@code .}, so that kebab-case, camelCase and environment variable forms meet */
-    static String normalized(String name) {
+    /**
+     * @param name a loader name or the name of an entry
+     * @return the name without case, {@code -}, {@code _} and {@code .}, so that kebab-case, camelCase and environment variable forms meet
+     */
+    public static String normalized(String name) {
         StringBuilder builder = new StringBuilder(name.length());
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
@@ -57,7 +58,11 @@ final class SharedLoaders {
         return builder.toString().toLowerCase(Locale.ROOT);
     }
 
-    static Map<String, SharedDataLoaderConfiguration> byName(List<SharedDataLoaderConfiguration> configurations) {
+    /**
+     * @param configurations the entries
+     * @return the entries by their normalized name
+     */
+    public static Map<String, SharedDataLoaderConfiguration> byName(List<SharedDataLoaderConfiguration> configurations) {
         Map<String, SharedDataLoaderConfiguration> byName = new TreeMap<>();
         for (SharedDataLoaderConfiguration configuration : configurations) {
             SharedDataLoaderConfiguration other = byName.putIfAbsent(normalized(configuration.getName()), configuration);
@@ -69,8 +74,13 @@ final class SharedLoaders {
         return byName;
     }
 
-    /** A configured name that two loader beans share once normalized would share the cache of the wrong loader. */
-    static void rejectAmbiguous(List<String> loaderNames, Map<String, SharedDataLoaderConfiguration> configurations) {
+    /**
+     * Fails when two loader beans have one normalized name that an entry names, because the entry would pick one of them.
+     *
+     * @param loaderNames    the names of the loader beans
+     * @param configurations the entries by their normalized name
+     */
+    public static void rejectAmbiguous(List<String> loaderNames, Map<String, SharedDataLoaderConfiguration> configurations) {
         Map<String, String> seen = new HashMap<>();
         for (String loader : loaderNames) {
             String key = normalized(loader);
@@ -83,9 +93,20 @@ final class SharedLoaders {
         }
     }
 
-    static SharedLoaderStore<Object, Object> store(SharedDataLoaderConfiguration configuration, String loader, DataLoaderTable.Kind kind,
-                                                   BeanDefinition<?> definition, GraphQLDataLoaderOptionsCustomizer[] customizers,
-                                                   List<GraphQLSharedLoaderListener> listeners) {
+    /**
+     * Validates the entry of one loader and builds its cache.
+     *
+     * @param configuration the entry
+     * @param loader        the name of the loader
+     * @param contextual    whether the loader receives the execution context
+     * @param beanType      the class name of the loader bean, for the message
+     * @param customizers   the options customizers of the loader
+     * @param listeners     the observers of the cache
+     * @return the cache
+     */
+    public static SharedLoaderStore<Object, Object> store(SharedDataLoaderConfiguration configuration, String loader, boolean contextual,
+                                                          String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
+                                                          List<GraphQLSharedLoaderListener> listeners) {
         String key = PREFIX + "." + configuration.getName();
         String scope = configuration.getScope();
         if (scope == null) {
@@ -112,10 +133,9 @@ final class SharedLoaders {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".time-to-live is " + ttl + ", and must be greater than zero. "
                     + "Fix: set a duration such as 5m, or remove it to keep a value until the size evicts it.");
         }
-        if ((kind == DataLoaderTable.Kind.BATCH_WITH_CONTEXT || kind == DataLoaderTable.Kind.MAPPED_WITH_CONTEXT)
-                && !configuration.isAllowContext()) {
+        if (contextual && !configuration.isAllowContext()) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONTEXT, "The loader '" + loader + "' ("
-                    + definition.getBeanType().getName() + ") receives the execution context, so its values may depend on who asks, "
+                    + beanType + ") receives the execution context, so its values may depend on who asks, "
                     + "and a shared cache would hand them to every caller. Fix: use a loader that does not take the context, or set "
                     + key + ".allow-context=true if the values do not depend on it.");
         }
@@ -153,17 +173,13 @@ final class SharedLoaders {
         }
     }
 
-    static void log(List<DataLoaderTable.Entry> entries) {
-        if (!LOG.isInfoEnabled()) {
-            return;
-        }
-        List<String> names = new ArrayList<>();
-        for (DataLoaderTable.Entry entry : entries) {
-            if (entry.shared() != null) {
-                names.add(entry.name());
-            }
-        }
-        if (!names.isEmpty()) {
+    /**
+     * Logs the loaders that have a shared cache.
+     *
+     * @param names the names of the loaders
+     */
+    public static void log(List<String> names) {
+        if (!names.isEmpty() && LOG.isInfoEnabled()) {
             LOG.info("The batch loaders with a cache shared by all executions: {}", String.join(", ", names));
         }
     }

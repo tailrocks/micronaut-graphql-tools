@@ -28,6 +28,8 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaders;
 import io.micronaut.inject.AdvisedBeanType;
 import io.micronaut.inject.BeanDefinition;
 import jakarta.inject.Singleton;
@@ -92,7 +94,8 @@ public final class DataLoaderTable {
             GraphQLDataLoaderOptionsCustomizer[] customizerArray = own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS);
             SharedDataLoaderConfiguration sharedConfiguration = shared.remove(SharedLoaders.normalized(name));
             SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
-                    : SharedLoaders.store(sharedConfiguration, name, kind, definition, customizerArray, listeners);
+                    : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
+                            definition.getBeanType().getName(), customizerArray, listeners);
             Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
                     sharedConfiguration != null && sharedConfiguration.isInSubscriptions());
             Entry other = names.putIfAbsent(entry.name(), entry);
@@ -117,7 +120,7 @@ public final class DataLoaderTable {
                     + "', and no batch loader bean has that name. " + known(list) + " Fix: return the name of a loader from getLoaderName().");
         }
         this.entries = list.toArray(new Entry[0]);
-        SharedLoaders.log(list);
+        SharedLoaders.log(list.stream().filter(entry -> entry.shared() != null).map(Entry::name).toList());
         this.byName = Map.copyOf(names);
     }
 
