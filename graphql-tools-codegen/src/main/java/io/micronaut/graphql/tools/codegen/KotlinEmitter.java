@@ -399,7 +399,7 @@ final class KotlinEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
-            if (ContractCoordinates.required(method)) {
+            if (ContractCoordinates.required(contract)) {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
             }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);

@@ -27,7 +27,8 @@ import java.nio.file.Path
 
 /**
  * Only a contract method named differently from its field, through identifierMappings, declares
- * {@code @GraphQLSchemaCoordinate}; every other method is left to binding by name, in Java, Kotlin and Groovy.
+ * {@code @GraphQLSchemaCoordinate}, and a contract of several fields declares it on all of its methods then; contracts without a
+ * renamed method are left to binding by name, in Java, Kotlin and Groovy.
  */
 class ContractCoordinatesSpec extends Specification {
 
@@ -84,6 +85,21 @@ type Rule { id: ID! case(prefix: String): String! }
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
+    @Unroll
+    def "#language a contract of several fields declares the coordinate on every method once one is renamed"() {
+        when:
+        def files = generate(language, MAPPINGS, SCHEMA, RootContracts.PER_TYPE)
+        def query = files.find { it.path().contains('/resolver/QueryContract') }.content()
+
+        then:
+        query.contains('GraphQLSchemaCoordinate("Query.class")')
+        query.contains('GraphQLSchemaCoordinate("Query.title")')
+        compiles(language, files)
+
+        where:
+        language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
+    }
+
     private static boolean compiles(Language language, List<GeneratedFile> files) {
         switch (language) {
             case Language.JAVA: new JavaInMemoryCompiler().assertCompiles(files); break
@@ -93,9 +109,9 @@ type Rule { id: ID! case(prefix: String): String! }
         true
     }
 
-    private List<GeneratedFile> generate(Language language, Map<String, String> mappings, String sdl = SCHEMA) {
+    private List<GeneratedFile> generate(Language language, Map<String, String> mappings, String sdl = SCHEMA, RootContracts roots = RootContracts.PER_FIELD) {
         Path schema = Files.writeString(dir.resolve("schema-${System.nanoTime()}.graphqls"), sdl)
-        def options = Options.builder().packageName('com.example').language(language).identifierMappings(mappings).build()
+        def options = Options.builder().packageName('com.example').language(language).identifierMappings(mappings).rootContracts(roots).build()
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("out-${System.nanoTime()}"))
                 .withOptions(options).build().generate()
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty: result.diagnostics().toString()

@@ -526,7 +526,7 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
-            if (ContractCoordinates.required(method)) {
+            if (ContractCoordinates.required(contract)) {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
                         .addMember("value", "$S", method.coordinate().toString()).build());
             }
