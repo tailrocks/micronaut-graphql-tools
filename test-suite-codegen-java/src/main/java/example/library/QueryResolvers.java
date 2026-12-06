@@ -27,6 +27,7 @@ import example.generated.model.BookFilter;
 import example.generated.resolver.BookQueryResolver;
 import example.generated.resolver.BooksQueryResolver;
 import example.generated.resolver.CitationsQueryResolver;
+import example.generated.resolver.ClassValueQueryResolver;
 import example.generated.resolver.NodeQueryResolver;
 import example.generated.resolver.EntriesQueryResolver;
 import example.generated.resolver.NotesQueryResolver;
@@ -121,6 +122,14 @@ public final class QueryResolvers {
         @Override
         public Instant started() {
             return Library.STARTED;
+        }
+    }
+
+    @Singleton
+    public record ClassValueQuery() implements ClassValueQueryResolver {
+        @Override
+        public String classValue() {
+            return "keyword";
         }
     }
 

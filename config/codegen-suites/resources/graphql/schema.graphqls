@@ -106,6 +106,8 @@ type Query {
   notes: [Note!]!
   entries: [Entry!]!
   started: Instant!
+  "A field named like a Java keyword: the generator renames the contract method and declares the schema coordinate on it."
+  class: String!
 }
 
 type Mutation {

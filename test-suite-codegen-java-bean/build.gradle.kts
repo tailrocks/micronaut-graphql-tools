@@ -67,7 +67,8 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
         "packageName=example.generated", "modelStyle=BEAN", "rootContracts=PER_TYPE", "typeContracts=PER_FIELD",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "inputOmission=ARGUMENT_VALUE",
-        "resolverFields.size=1", "resolverFields.0=Book.summary"))
+        "resolverFields.size=1", "resolverFields.0=Book.summary",
+        "identifierMappings.Query.class=classValue"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/java"))

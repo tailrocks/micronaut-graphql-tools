@@ -29,6 +29,14 @@ public interface JProperty {
     String name();
 
     /**
+     * @return the name of the schema field or input field that the property binds: the value of {@code @GraphQLField} on the
+     * property, else its name
+     */
+    default String fieldName() {
+        return annotations().stringValue(AnnotationNames.FIELD, "value").filter(it -> !it.isEmpty()).orElse(name());
+    }
+
+    /**
      * @return the generic type
      */
     TypeRef type();
