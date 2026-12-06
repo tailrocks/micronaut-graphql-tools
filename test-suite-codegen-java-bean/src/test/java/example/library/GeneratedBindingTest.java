@@ -141,6 +141,12 @@ class GeneratedBindingTest {
     }
 
     @Test
+    void anInterfaceChainThatRepeatsAnInheritedPropertyIsServedByAHandWrittenClass() {
+        assertEquals(Map.of("entries", List.of(Map.of("id", "e1", "title", "Dune", "pages", 412), Map.of("id", "e2", "title", "Emma", "pages", 474))),
+                data("{ entries { id title pages } }"));
+    }
+
+    @Test
     void aGeneratedSealedInterfaceResolvesEveryMember() {
         assertEquals("Book", ((Map<?, ?>) data("{ node(id: \"b1\") { __typename } }").get("node")).get("__typename"));
         assertEquals("Author", ((Map<?, ?>) data("{ node(id: \"a1\") { __typename } }").get("node")).get("__typename"));

@@ -56,6 +56,22 @@ type Note @open {
   text: String!
 }
 
+interface Identified {
+  id: ID!
+}
+
+interface Titled implements Identified {
+  id: ID!
+  title: String!
+}
+
+"An entry is a hand-written class behind an interface chain that repeats an inherited property."
+type Entry implements Titled & Identified @open {
+  id: ID!
+  title: String!
+  pages: Int!
+}
+
 union SearchResult = Book | Author
 
 union Citation = Book | Review
@@ -88,6 +104,7 @@ type Query {
   citations: [Citation!]!
   shelf(id: ID!): Shelf
   notes: [Note!]!
+  entries: [Entry!]!
   started: Instant!
   "A field named like a Java keyword: the generator renames the contract method and declares the schema coordinate on it."
   class: String!

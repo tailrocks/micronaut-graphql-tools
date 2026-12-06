@@ -113,6 +113,11 @@ class GeneratedBindingSpec extends Specification {
         data('{ notes { id text } }') == [notes: [[id: 'n1', text: 'first'], [id: 'n2', text: 'second']]]
     }
 
+    def 'an interface chain that repeats an inherited property is served by a hand-written class'() {
+        expect:
+        data('{ entries { id title pages } }') == [entries: [[id: 'e1', title: 'Dune', pages: 412], [id: 'e2', title: 'Emma', pages: 474]]]
+    }
+
     def 'a generated sealed interface resolves every member'() {
         expect:
         (data('{ node(id: "b1") { __typename } }').node as Map).__typename == 'Book'

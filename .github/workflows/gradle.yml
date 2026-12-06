@@ -21,7 +21,9 @@ permissions:
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
+  # master gets one group per commit: under a shared group a newer push replaces a queued run before it starts,
+  # so master would rarely get a completed verdict. Pull requests and the merge queue keep one group per ref.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.

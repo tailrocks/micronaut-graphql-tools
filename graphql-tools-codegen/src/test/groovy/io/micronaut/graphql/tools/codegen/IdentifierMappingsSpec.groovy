@@ -106,9 +106,24 @@ enum Kind { FAST class }
         result.diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains('property name case') }
     }
 
-    private GenerationResult guarded(Map<String, String> mappings) {
+    @Unroll
+    def "a guarded Groovy field named #field whose lower-cased name is a keyword fails with a diagnostic that names the field"() {
+        when:
+        def result = guarded([:], field)
+        def errors = result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        errors.any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains("'Pet.${field}'") && it.message().contains("property name ${field.uncapitalize()} ") }
+        result.hasErrors()
+        result.files().isEmpty()
+
+        where:
+        field << ['Return', 'Class', 'Static']
+    }
+
+    private GenerationResult guarded(Map<String, String> mappings, String field = 'case') {
         Path schema = Files.writeString(dir.resolve("guarded-${System.nanoTime()}.graphqls"),
-                'directive @admin on FIELD_DEFINITION\ntype Pet { case: String @admin }\ntype Query { pet: Pet }\n')
+                "directive @admin on FIELD_DEFINITION\ntype Pet { ${field}: String @admin }\ntype Query { pet: Pet }\n")
         def options = Options.builder().packageName('com.example').language(Language.GROOVY).modelStyle(ModelStyle.BEAN)
                 .identifierMappings(mappings).directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
         GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("guarded-out-${System.nanoTime()}"))

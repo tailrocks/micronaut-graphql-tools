@@ -481,6 +481,43 @@ type Query { leaf: Leaf }
         new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
+    def "an interface chain drops the inherited supertype and the repeated property, and keeps a repeat that carries its own documentation"() {
+        given:
+        def schema = '''interface Identified {
+  id: ID!
+  label: String!
+}
+
+interface Titled implements Identified {
+  id: ID!
+  title: String!
+  "Documented here, so it stays."
+  label: String!
+}
+
+type Entry implements Titled & Identified {
+  id: ID!
+  title: String!
+  label: String!
+  pages: Int!
+}
+
+type Query {
+  entry: Entry
+}
+'''
+        def files = emit('kotlin-interface-diamond', options().toBuilder().interfaceTypes(['Entry']).build(), schema)
+        def titled = files.find { it.path() == 'com/example/model/Titled.kt' }.content()
+        def entry = files.find { it.path() == 'com/example/model/Entry.kt' }.content()
+
+        expect:
+        entry.contains('public interface Entry : Titled')
+        !entry.contains('Titled, Identified')
+        !titled.contains('override val id')
+        titled.contains('override val label')
+        new KotlinInMemoryCompiler().assertCompiles(files)
+    }
+
     def "the per-type root contracts and the per-field type contracts match the golden snapshot and compile"() {
         given:
         def files = emit('kotlin-per-type-contracts', options().toBuilder().rootContracts(RootContracts.PER_TYPE)
