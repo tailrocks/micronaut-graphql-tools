@@ -396,6 +396,32 @@ type Query { leaf: Leaf direct: Direct }
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
+    def "a method-only annotation on an input field and on a union member field is a get: target, and the deprecated mapping stays on the parameter"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @flag on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+input Filter { secret: String @secured(role: "ADMIN") open: String old: String @deprecated(reason: "no") }
+type Member { id: ID secret: String @secured(role: "ADMIN") }
+union Pick = Member
+type Query { probe(filter: Filter): String pick: Pick }
+'''
+        def options = contractOptions().directiveAnnotations([secured: 'com.example.Secured("{{role}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def input = files.find { it.path() == 'com/example/model/Filter.kt' }.content()
+        def member = files.find { it.path() == 'com/example/model/Member.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        input =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !input.contains('@Secured')
+        member =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !member.contains('@Secured')
+    }
+
     @Unroll
     def "a guard declared only on an intermediate interface survives the redundancy rule and reaches the #style property of the implementer"() {
         given:
