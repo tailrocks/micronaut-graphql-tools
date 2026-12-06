@@ -145,10 +145,9 @@ final class JavaEmitter implements Emitter {
             packages.add(names.packageName());
             modelPackages.add(names.packageName());
         }
-        boolean coordinates = ContractCoordinates.required(ir);
         for (ResolverContract contract : ir.contracts()) {
             Names names = contract.names();
-            files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), contractFile(contract, options, coordinates)));
+            files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), contractFile(contract, options)));
             packages.add(names.packageName());
         }
         for (NameClass nameClass : ir.nameClasses()) {
@@ -497,7 +496,7 @@ final class JavaEmitter implements Emitter {
         return source(names.packageName(), spec);
     }
 
-    private String contractFile(ResolverContract contract, Options options, boolean coordinates) {
+    private String contractFile(ResolverContract contract, Options options) {
         Names names = contract.names();
         TypeSpec.Builder spec = TypeSpec.interfaceBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC);
         spec.addJavadoc("The resolver contract of $L.\n", names.sdlName().contains(".")
@@ -527,7 +526,7 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
-            if (coordinates) {
+            if (ContractCoordinates.required(method)) {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
                         .addMember("value", "$S", method.coordinate().toString()).build());
             }

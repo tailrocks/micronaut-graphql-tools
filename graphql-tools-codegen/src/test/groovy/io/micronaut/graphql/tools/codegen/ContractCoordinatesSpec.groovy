@@ -26,8 +26,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * A contract method named differently from its field, through identifierMappings, declares {@code @GraphQLSchemaCoordinate}; a
- * schema without renamed contract methods generates none, in Java, Kotlin and Groovy.
+ * Only a contract method named differently from its field, through identifierMappings, declares
+ * {@code @GraphQLSchemaCoordinate}; every other method is left to binding by name, in Java, Kotlin and Groovy.
  */
 class ContractCoordinatesSpec extends Specification {
 
@@ -40,14 +40,15 @@ type Rule { id: ID! case(prefix: String): String! }
     @TempDir Path dir
 
     @Unroll
-    def "#language contract methods carry their schema coordinate once a method is renamed"() {
+    def "#language only the renamed contract methods carry their schema coordinate"() {
         when:
         def files = generate(language, MAPPINGS)
         def all = files.findAll { it.path().contains('/resolver/') && !it.path().endsWith('package-info.java') }*.content().join('\n')
 
         then:
         all.contains('GraphQLSchemaCoordinate("Query.class")')
-        all.contains('GraphQLSchemaCoordinate("Query.title")')
+        !all.contains('GraphQLSchemaCoordinate("Query.title")')
+        all.count('GraphQLSchemaCoordinate("') == 2
         all.contains('GraphQLSchemaCoordinate("Rule.case")')
         compiles(language, files)
 
@@ -68,15 +69,15 @@ type Rule { id: ID! case(prefix: String): String! }
     }
 
     @Unroll
-    def "#language the same field of two root types keeps a coordinate on each contract"() {
+    def "#language the same field of two root types keeps a coordinate only on the renamed contract"() {
         when:
         def files = generate(language, ['Query.class': 'classValue'], 'type Query { foo: Int class: Int }\ntype Mutation { foo: Int }\n')
         def all = files.findAll { it.path().contains('/resolver/') && !it.path().endsWith('package-info.java') }
 
         then:
         all.find { it.path().contains('ClassValueQueryResolver') }.content().contains('GraphQLSchemaCoordinate("Query.class")')
-        all.find { it.path().contains('FooQueryResolver') }.content().contains('GraphQLSchemaCoordinate("Query.foo")')
-        all.find { it.path().contains('FooMutationResolver') }.content().contains('GraphQLSchemaCoordinate("Mutation.foo")')
+        !all.find { it.path().contains('FooQueryResolver') }.content().contains('GraphQLSchemaCoordinate')
+        !all.find { it.path().contains('FooMutationResolver') }.content().contains('GraphQLSchemaCoordinate')
         compiles(language, files)
 
         where:

@@ -16,27 +16,17 @@
 package io.micronaut.graphql.tools.codegen;
 
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
-import io.micronaut.graphql.tools.codegen.ir.Ir;
-import io.micronaut.graphql.tools.codegen.ir.ResolverContract;
 
 /**
- * When the contract methods carry {@code @GraphQLSchemaCoordinate}. A class that has one method with a coordinate binds only
- * the methods that have one, so as soon as any contract method is named differently from its field (identifier mappings), every
- * contract method declares its coordinate, and a bean that implements several contracts binds all of their methods.
+ * When a contract method carries {@code @GraphQLSchemaCoordinate}: only when identifier mappings name it differently from its
+ * field, where binding by name cannot find the field. Every other method keeps binding by name.
  */
 final class ContractCoordinates {
 
     private ContractCoordinates() {
     }
 
-    static boolean required(Ir ir) {
-        for (ResolverContract contract : ir.contracts()) {
-            for (ContractMethod method : contract.methods()) {
-                if (!method.name().equals(method.coordinate().fieldName())) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    static boolean required(ContractMethod method) {
+        return !method.name().equals(method.coordinate().fieldName());
     }
 }

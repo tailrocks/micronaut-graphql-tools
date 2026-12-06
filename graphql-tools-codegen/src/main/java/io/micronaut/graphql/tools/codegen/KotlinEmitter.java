@@ -109,9 +109,8 @@ final class KotlinEmitter implements Emitter {
         for (InputType type : ir.inputs()) {
             files.add(file(type.names().packageName(), type.names().simpleName(), inputType(type, options)));
         }
-        boolean coordinates = ContractCoordinates.required(ir);
         for (ResolverContract contract : ir.contracts()) {
-            files.add(file(contract.names().packageName(), contract.names().simpleName(), contractType(contract, options, coordinates)));
+            files.add(file(contract.names().packageName(), contract.names().simpleName(), contractType(contract, options)));
         }
         for (NameClass nameClass : ir.nameClasses()) {
             files.add(file(nameClass.packageName(), nameClass.simpleName(), nameObject(nameClass, options)));
@@ -368,7 +367,7 @@ final class KotlinEmitter implements Emitter {
         return ParameterizedTypeName.get(ARGUMENT_VALUE, types.wrapped(type));
     }
 
-    private TypeSpec contractType(ResolverContract contract, Options options, boolean coordinates) {
+    private TypeSpec contractType(ResolverContract contract, Options options) {
         Names names = contract.names();
         TypeSpec.Builder spec = TypeSpec.interfaceBuilder(names.simpleName());
         spec.addKdoc("The resolver contract of %L.\n", names.sdlName().contains(".")
@@ -399,7 +398,7 @@ final class KotlinEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
-            if (coordinates) {
+            if (ContractCoordinates.required(method)) {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
             }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);

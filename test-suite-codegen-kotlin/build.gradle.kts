@@ -162,6 +162,7 @@ kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardedCode.flatMap { it.sourcesDirectory })
+    kotlin.srcDir("src/$processor/kotlin")
 }
 sourceSets.main {
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
