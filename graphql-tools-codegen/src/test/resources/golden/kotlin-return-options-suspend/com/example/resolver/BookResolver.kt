@@ -15,9 +15,12 @@ import kotlin.jvm.JvmSuppressWildcards
 @Generated("io.micronaut.graphql.tools.codegen")
 @JvmSuppressWildcards
 public interface BookResolver : TypeResolver<Book> {
+    @JvmSuppressWildcards(suppress = false)
     public suspend fun reviews(source: Book, first: Int?): List<Review>
 
+    @JvmSuppressWildcards(suppress = false)
     public suspend fun editors(source: Book, first: Int?): List<String?>?
 
+    @JvmSuppressWildcards(suppress = false)
     public suspend fun rating(source: Book, scale: Int): Int?
 }

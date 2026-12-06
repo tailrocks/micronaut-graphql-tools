@@ -18,6 +18,7 @@ import kotlin.jvm.Throws
 @Generated("io.micronaut.graphql.tools.codegen")
 @JvmSuppressWildcards
 public interface BookResolver : TypeResolver<Book> {
+    @JvmSuppressWildcards(suppress = false)
     @Throws(Exception::class)
     public suspend fun reviews(
         source: Book,
@@ -25,6 +26,7 @@ public interface BookResolver : TypeResolver<Book> {
         environment: DataFetchingEnvironment,
     ): List<Review>
 
+    @JvmSuppressWildcards(suppress = false)
     @Throws(Exception::class)
     public suspend fun editors(
         source: Book,
@@ -32,6 +34,7 @@ public interface BookResolver : TypeResolver<Book> {
         environment: DataFetchingEnvironment,
     ): List<String?>?
 
+    @JvmSuppressWildcards(suppress = false)
     @Throws(Exception::class)
     public suspend fun rating(
         source: Book,

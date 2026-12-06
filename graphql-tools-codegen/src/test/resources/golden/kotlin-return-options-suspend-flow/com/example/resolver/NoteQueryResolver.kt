@@ -14,6 +14,7 @@ import kotlin.jvm.Throws
 @Generated("io.micronaut.graphql.tools.codegen")
 @JvmSuppressWildcards
 public interface NoteQueryResolver : QueryResolver {
+    @JvmSuppressWildcards(suppress = false)
     @Throws(Exception::class)
     public suspend fun note(environment: DataFetchingEnvironment): String?
 }
