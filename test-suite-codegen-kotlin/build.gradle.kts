@@ -29,6 +29,8 @@ repositories {
 // One schema for every language suite (#188); the suites differ only in the language, the model style and the generator options.
 val sharedSchemaRoot = rootProject.layout.projectDirectory.dir("config/codegen-suites/resources")
 val sharedSchema = sharedSchemaRoot.dir("graphql")
+val guardSchemaRoot = rootProject.layout.projectDirectory.dir("config/codegen-suites/guard-contracts")
+val guardOutput = layout.projectDirectory.dir("build-guide-inputs/$processor/guard")
 val guideInputOutput = layout.projectDirectory.dir("build-guide-inputs/$processor")
 
 // The Kotlin counterpart of test-suite-codegen-java (#187): the sources of the application's contracts and models are the Kotlin output of
@@ -46,7 +48,11 @@ dependencies {
     runtimeOnly(mn.micronaut.jackson.databind)
     add(processor, if (processor == "ksp") mn.micronaut.inject.kotlin else mn.micronaut.inject.java)
     add(processor, projects.micronautGraphqlToolsProcessor)
+    implementation(mnValidation.micronaut.validation)
+    add(processor, mnValidation.micronaut.validation.processor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
+    implementation(projects.micronautGraphqlToolsSecurity)
+    implementation(mnSecurity.micronaut.security)
     runtimeOnly(mnLogging.logback.classic)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -115,6 +121,22 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     resourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/resources"))
     doFirst { cleanOutputs() }
 }
+// The contract of a secured root field, whose Secured annotation the generator writes from a directive; the security module reads it from the
+// suspend method that implements the contract (#1219).
+val generateGuardContracts = tasks.register<GenerateServerCode>("generateGuardContracts") {
+    description = "Generates the contract of a secured root field from its directive."
+    schemaDirectory.set(guardSchemaRoot.dir("generator"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "kotlinSuspend=true",
+        "packageName=example.guard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(guardOutput.dir("kotlin"))
+    resourcesDirectory.set(guardOutput.dir("resources"))
+    doFirst { cleanOutputs() }
+}
 val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInputs") {
     description = "Generates the input examples shown in the guide."
     schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/guide-inputs"))
@@ -147,7 +169,9 @@ val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCod
         "packageName=example.guarded",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
-        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")",
+        "directiveAnnotations.notBlank=jakarta.validation.constraints.NotBlank",
+        "directiveAnnotations.size=jakarta.validation.constraints.Size(min = {{min}}, max = {{max}})"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(guardedOutput.map { it.dir("kotlin") })
@@ -155,20 +179,22 @@ val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCod
     doFirst { cleanOutputs() }
 }
 tasks.named<Delete>("clean") {
-    delete(guideInputOutput)
+    delete(guideInputOutput, guardOutput)
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateGuardContracts.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardedCode.flatMap { it.sourcesDirectory })
 }
 sourceSets.main {
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
     resources.srcDir(sharedSchemaRoot)
+    resources.srcDir(guardSchemaRoot)
 }
 
 // The directory that the checks read the schema from; neither processor tracks the schema files by itself.
-val graphqlSchemaDirs = files(sharedSchema)
+val graphqlSchemaDirs = files(sharedSchema, guardSchemaRoot.dir("graphql"))
 val processorOptions = mapOf(
     "micronaut.graphql.tools.processor.schema.dirs" to graphqlSchemaDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
     "micronaut.graphql.tools.processor.module.dir" to layout.projectDirectory.asFile.absolutePath,

@@ -18,6 +18,7 @@ the generated sources like over any other source file of the module.
 - `src/test/kotlin/example/library`: `GeneratedBindingTest` starts the application in strict mode and runs a query for each artifact kind, including
   a boolean field whose name starts with `is`; `GeneratedManifestTest` compares the startup binding manifest with
   `src/test/resources/manifest/binding-manifest.txt`.
+- `src/test/kotlin/example/guarded`: `GuardedInheritanceTest` reads the mapped security annotations from the introspection of generated models; `GeneratedInputValidationTest` validates a generated data class input with Micronaut Validation, so a constraint annotation that a directive maps (`@notBlank`, `@size`) is proven to take effect through the `get:` target.
 - The manifest equals the one of `test-suite-codegen-java` except for the names of the implementation classes.
 - Generator options of the suite: `language=KOTLIN`, `packageName=example.generated`, `interfaceTypes=@open`, `inputOmission=ARGUMENT_VALUE`,
   `resolverFields=Book.summary`.

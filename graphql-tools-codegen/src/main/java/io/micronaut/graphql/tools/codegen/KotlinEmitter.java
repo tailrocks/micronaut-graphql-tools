@@ -193,12 +193,12 @@ final class KotlinEmitter implements Emitter {
 
     /**
      * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
-     * carries nothing of its own. Repeating it gives an implementing class several overridden declarations of one property,
-     * which Micronaut's introspection of a hand-written class writes twice.
+     * carries no mapped directive annotation of its own. A description or a deprecation does not keep it: repeating the property
+     * gives an implementing class several overridden declarations of one property, which Micronaut's introspection of a
+     * hand-written class writes twice and fails to load with a duplicate metadata method.
      */
     private boolean redundant(Field field, Map<String, TypeName> inheritedTypes, Options options) {
         return types.component(field).equals(inheritedTypes.get(field.name()))
-                && field.docs().description() == null && field.docs().deprecation() == null
                 && directiveAnnotations(field.directives(), options, "get").isEmpty();
     }
 
@@ -393,6 +393,7 @@ final class KotlinEmitter implements Emitter {
             FunSpec.Builder builder = FunSpec.builder(method.name()).addModifiers(KModifier.ABSTRACT).returns(returned);
             if (method.wrapper().shape() == Wrapper.Shape.SUSPEND) {
                 builder.addModifiers(KModifier.SUSPEND);
+                builder.addAnnotation(AnnotationSpec.builder(SUPPRESS_WILDCARDS).addMember("suppress = %L", false).build());
             }
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
