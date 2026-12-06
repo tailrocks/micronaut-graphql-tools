@@ -147,8 +147,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         if (current != null && current.options.checks()) {
             recordTypeClass(current, element);
-            recordDeclaredCoordinates(current, element);
-            checkTypeProperties(current, element);
+            recordPropertyInputs(current, element);
         }
         if (current == null || current.failed || !current.options.checks()) {
             return;
@@ -237,6 +236,18 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
                 current.options.typeClassConvention())) {
             current.propertyFindings.add(new PropertyFinding(finding, uncovered));
+        }
+    }
+
+    // only a warning depends on these reads, so a failure is left to the check of the class, which reports it
+    private static void recordPropertyInputs(Compilation current, ClassElement element) {
+        try {
+            recordDeclaredCoordinates(current, element);
+            checkTypeProperties(current, element);
+        } catch (RuntimeException e) {
+            if (isControlFlow(e)) {
+                throw e;
+            }
         }
     }
 
