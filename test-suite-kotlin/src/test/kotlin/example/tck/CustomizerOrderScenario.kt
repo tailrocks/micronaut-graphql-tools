@@ -15,9 +15,10 @@
  */
 package example.tck
 
+import graphql.ErrorClassification
 import graphql.GraphQL
 import graphql.GraphQLError
-import graphql.GraphqlErrorBuilder
+import graphql.language.SourceLocation
 import graphql.schema.GraphQLSchema
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
@@ -49,15 +50,20 @@ private fun describe(calls: OrderCalls, schema: GraphQLSchema, name: String): Gr
     }
 }
 
+// GraphqlErrorBuilder is not used: its self-referencing generics overflow the Kotlin compiler on graphql-java 26.2.
+private class TracedError(private val source: GraphQLError, private val trace: String) : GraphQLError {
+    override fun getMessage(): String = source.message
+    override fun getLocations(): List<SourceLocation>? = source.locations
+    override fun getErrorType(): ErrorClassification = source.errorType
+    override fun getPath(): List<Any>? = source.path
+    override fun getExtensions(): Map<String, Any> = (source.extensions ?: emptyMap()) + ("trace" to trace)
+}
+
 private fun trace(calls: OrderCalls, errors: List<GraphQLError>, name: String): List<GraphQLError> {
     calls.names.add("errors-$name")
     return errors.map { error ->
-        val extensions: MutableMap<String, Any?> = LinkedHashMap(error.extensions ?: emptyMap())
-        val previous = extensions["trace"]
-        extensions["trace"] = if (previous == null) name else "$previous,$name"
-        GraphqlErrorBuilder.newError()
-            .message(error.message).path(error.path).locations(error.locations)
-            .errorType(error.errorType).extensions(extensions).build()
+        val previous = error.extensions?.get("trace")
+        TracedError(error, if (previous == null) name else "$previous,$name")
     }
 }
 
