@@ -27,18 +27,18 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Tells whether an annotation class that the dependencies hold is declared {@code @Repeatable}. A class that the dependencies do not
- * hold, such as one of the module that is being built, counts as not repeatable.
+ * Tells whether an annotation class that the dependencies hold is confirmed not to be declared {@code @Repeatable}. A class that the
+ * dependencies do not hold, such as one of the module that is being built, is not confirmed either way.
  */
-final class RepeatableAnnotations implements Predicate<String>, AutoCloseable {
+final class NonRepeatableAnnotations implements Predicate<String>, AutoCloseable {
 
     private final URLClassLoader loader;
 
-    private RepeatableAnnotations(URLClassLoader loader) {
+    private NonRepeatableAnnotations(URLClassLoader loader) {
         this.loader = loader;
     }
 
-    static RepeatableAnnotations of(Collection<Path> dependencies) {
+    static NonRepeatableAnnotations of(Collection<Path> dependencies) {
         List<URL> urls = new ArrayList<>();
         for (Path path : dependencies) {
             try {
@@ -47,14 +47,14 @@ final class RepeatableAnnotations implements Predicate<String>, AutoCloseable {
                 // an unreadable entry holds no class that can be checked
             }
         }
-        return new RepeatableAnnotations(new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader()));
+        return new NonRepeatableAnnotations(new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader()));
     }
 
     @Override
     public boolean test(String className) {
         try {
             Class<?> type = Class.forName(className, false, loader);
-            return type.isAnnotation() && type.isAnnotationPresent(Repeatable.class);
+            return type.isAnnotation() && !type.isAnnotationPresent(Repeatable.class);
         } catch (ClassNotFoundException | LinkageError e) {
             return false;
         }

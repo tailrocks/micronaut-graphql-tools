@@ -55,24 +55,24 @@ final class DirectiveAnnotationCheck {
             "jakarta.annotation.security.RolesAllowed", "jakarta.annotation.security.PermitAll", "jakarta.annotation.security.DenyAll",
             "javax.annotation.security.RolesAllowed", "javax.annotation.security.PermitAll", "javax.annotation.security.DenyAll");
     private final Options options;
-    private final Predicate<String> repeatable;
+    private final Predicate<String> nonRepeatable;
     private final List<Diagnostic> diagnostics;
     private final Set<String> used = new HashSet<>();
     private final Set<String> reported = new HashSet<>();
 
-    private DirectiveAnnotationCheck(Options options, Predicate<String> repeatable, List<Diagnostic> diagnostics) {
+    private DirectiveAnnotationCheck(Options options, Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
-        this.repeatable = repeatable;
+        this.nonRepeatable = nonRepeatable;
         this.diagnostics = diagnostics;
     }
 
     static void check(Options options, List<EnumType> enums, List<InputType> inputs, List<ModelType> models,
-                      List<AbstractType> abstractTypes, List<ResolverContract> contracts, Predicate<String> repeatable,
+                      List<AbstractType> abstractTypes, List<ResolverContract> contracts, Predicate<String> nonRepeatable,
                       List<Diagnostic> diagnostics) {
         if (options.directiveAnnotations().isEmpty()) {
             return;
         }
-        DirectiveAnnotationCheck check = new DirectiveAnnotationCheck(options, repeatable, diagnostics);
+        DirectiveAnnotationCheck check = new DirectiveAnnotationCheck(options, nonRepeatable, diagnostics);
         boolean checkDeprecated = options.directiveAnnotations().containsKey(DEPRECATED);
         for (EnumType type : enums) {
             check.site(type.directives(), "the enum " + type.names().sdlName(), type.origin());
@@ -136,12 +136,12 @@ final class DirectiveAnnotationCheck {
                 for (Map.Entry<String, Map<String, String>> entry : found.entrySet()) {
                     Map<String, String> sources = entry.getValue();
                     String annotation = AnnotationTemplate.parse(options.directiveAnnotations().get(entry.getKey())).getClassName();
-                    if (new HashSet<>(sources.values()).size() > 1 && !repeatable.test(annotation)) {
+                    if (new HashSet<>(sources.values()).size() > 1 && nonRepeatable.test(annotation)) {
                         diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS,
                                 "The Groovy model " + type.names().sdlName() + " gets conflicting annotations for @" + entry.getKey()
                                 + " on the field '" + type.names().sdlName() + "." + field.sdlName() + "': "
                                 + describe(sources, type.names().sdlName())
-                                + ". An annotation that is not repeatable cannot appear twice on the getter, and the generator reads repeatability only from the dependencies. Apply the directive with the same"
+                                + ". An annotation that is not repeatable cannot appear twice on the getter. Apply the directive with the same"
                                 + " arguments everywhere, or only on the field of the type.",
                                 "directiveAnnotations." + entry.getKey(), type.origin()));
                     }

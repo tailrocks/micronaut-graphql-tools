@@ -146,13 +146,13 @@ final class Lowering {
     private final Map<String, List<Field>> contracted = new HashMap<>();
 
     private final OperationDocuments.Parsed operations;
-    private final Predicate<String> repeatable;
+    private final Predicate<String> nonRepeatable;
     private Map<ClientLowering.FragmentModel, String> fragmentModelRenames = Map.of();
 
     private Lowering(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                     Predicate<String> repeatable, List<Diagnostic> diagnostics) {
+                     Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
-        this.repeatable = repeatable;
+        this.nonRepeatable = nonRepeatable;
         this.operations = operations;
         this.inherited = inherited;
         this.schema = schema;
@@ -180,16 +180,16 @@ final class Lowering {
     }
 
     static Ir lower(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                    Predicate<String> repeatable, List<Diagnostic> diagnostics) {
+                    Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         int firstDiagnostic = diagnostics.size();
-        Lowering first = new Lowering(options, schema, inherited, operations, repeatable, diagnostics);
+        Lowering first = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         Ir ir = first.lower();
         if (first.fragmentModelRenames.isEmpty()) {
             return ir;
         }
         // Lower again with the final names so references and emitted types agree. Only the diagnostics from this pass are final.
         diagnostics.subList(firstDiagnostic, diagnostics.size()).clear();
-        Lowering renamed = new Lowering(options, schema, inherited, operations, repeatable, diagnostics);
+        Lowering renamed = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         renamed.fragmentModelRenames = first.fragmentModelRenames;
         return renamed.lower();
     }
@@ -224,7 +224,7 @@ final class Lowering {
         contracts.addAll(typeContracts());
         List<NameClass> nameClasses = nameClasses();
         collisions();
-        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, repeatable, diagnostics);
+        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
         checkOptionEntries();
         return new Ir(enums, inputs, models, abstractTypes, scalars, contracts, nameClasses, List.of(), List.of());
     }

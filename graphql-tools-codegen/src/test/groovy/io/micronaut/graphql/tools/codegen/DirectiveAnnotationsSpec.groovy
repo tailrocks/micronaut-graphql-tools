@@ -292,8 +292,7 @@ class DirectiveAnnotationsSpec extends Specification {
     @Unroll
     def "#site is the error conflicting-directive-annotations in Groovy output"() {
         when:
-        def result = run(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n',
-                base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+        def result = runWith(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n', annotationClasses(), 'com.example.Single')
         def error = result.diagnostics().find { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
 
         then:
@@ -342,25 +341,22 @@ class DirectiveAnnotationsSpec extends Specification {
         !result.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
     }
 
-    def "differing values of a repeatable annotation that the dependencies hold are no conflict"() {
+    def "differing values of a repeatable annotation are no conflict, and an annotation class that is not found gives no error"() {
         given:
-        def classes = dir.resolve('deps')
-        Files.createDirectories(classes)
-        def sources = ['Role': '@java.lang.annotation.Repeatable(Roles.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Role { String value(); }',
-                       'Roles': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Roles { Role[] value(); }',
-                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }']
-        sources.each { name, body -> Files.writeString(dir.resolve(name + '.java'), "package com.example; ${body}\n") }
-        assert ToolProvider.systemJavaCompiler.run(null, null, null, '-d', classes.toString(),
-                *sources.keySet().collect { dir.resolve(it + '.java').toString() }) == 0
         def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
                 'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
 
         when:
-        def repeatable = runWith(schema, classes, 'com.example.Role')
-        def single = runWith(schema, classes, 'com.example.Single')
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Role')
+        def unresolved = runWith(schema, annotationClasses(), 'com.example.Missing')
+        def noDependencies = run(schema, base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+        def single = runWith(schema, annotationClasses(), 'com.example.Single')
 
         then:
         !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !noDependencies.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.hasErrors() && !noDependencies.hasErrors()
         single.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
     }
 
@@ -404,6 +400,18 @@ class DirectiveAnnotationsSpec extends Specification {
     private GenerationResult run(Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', SCHEMA)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
+    }
+
+    private Path annotationClasses() {
+        def classes = dir.resolve('deps')
+        Files.createDirectories(classes)
+        def sources = ['Role': '@java.lang.annotation.Repeatable(Roles.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Role { String value(); }',
+                       'Roles': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Roles { Role[] value(); }',
+                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }']
+        sources.each { name, body -> Files.writeString(dir.resolve(name + '.java'), "package com.example; ${body}\n") }
+        assert ToolProvider.systemJavaCompiler.run(null, null, null, '-d', classes.toString(),
+                *sources.keySet().collect { dir.resolve(it + '.java').toString() }) == 0
+        classes
     }
 
     private GenerationResult runWith(String schema, Path classes, String annotation) {
