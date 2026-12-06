@@ -162,6 +162,58 @@ class ContractGuardsSpec extends Specification {
         guard(result, 'res.Own') == ['SUPER']
     }
 
+    def "sibling beans that inherit one method keep the guard of their own contract, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Other', 'package res; public interface Other { @io.micronaut.security.annotation.Secured("USER") String f(); }')
+                .source('res.Shared', 'package res; public abstract class Shared { public String f() { return ""; } }')
+                .source('res.AFirst', "package res; ${ROOT} public class AFirst extends Shared implements ${firstContract} { }")
+                .source('res.BSecond', "package res; ${ROOT} public class BSecond extends Shared implements ${secondContract} { }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.AFirst') == firstRoles
+        guard(result, 'res.BSecond') == secondRoles
+
+        where:
+        firstContract | secondContract | firstRoles | secondRoles
+        'Contract'    | 'Other'        | ['ADMIN']  | ['USER']
+        'Other'       | 'Contract'     | ['USER']   | ['ADMIN']
+    }
+
+    def "sibling beans that inherit one method and implement the same guarded contract compile"() {
+        when:
+        def result = compilation()
+                .source('res.Shared', 'package res; public abstract class Shared { public String f() { return ""; } }')
+                .source('res.AFirst', "package res; ${ROOT} public class AFirst extends Shared implements Contract { }")
+                .source('res.BSecond', "package res; ${ROOT} public class BSecond extends Shared implements Contract { }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.AFirst') == ['ADMIN']
+        guard(result, 'res.BSecond') == ['ADMIN']
+    }
+
+    def "a subclass bean that adds a differently guarded contract to a guarded inherited method fails the compilation, whatever the names"() {
+        when:
+        def result = compilation()
+                .source('res.Other', 'package res; public interface Other { @io.micronaut.security.annotation.Secured("USER") String f(); }')
+                .source("res.${parent}", "package res; ${ROOT} public class ${parent} implements Contract { public String f() { return \"\"; } }")
+                .source("res.${child}", "package res; ${ROOT} public class ${child} extends ${parent} implements Other { }")
+                .compile()
+
+        then:
+        !result.success
+        result.errors.any { it.contains('guarded with different @Secured values') && it.contains("res.${child}") }
+
+        where:
+        parent | child
+        'AAA'  | 'BBB'
+        'ZZZ'  | 'YYY'
+    }
+
     private static List<String> guard(VisitorCompilation.Result result, String type, String method = 'f', String parameter = null) {
         def urls = [result.classOutput.toURI().toURL()]
         System.getProperty('java.class.path').split(File.pathSeparator).each { urls.add(new File(it).toURI().toURL()) }
