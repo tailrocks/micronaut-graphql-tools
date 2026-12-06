@@ -40,21 +40,6 @@ type Query {
   echoBookFormat(input: bookFormatInput!): bookFormat!
 
   unreliable: String
-
-  pallet: Pallet!
-}
-
-type Pallet {
-  id: ID!
-  class: String!
-  headline: String!
-  pace: Pace!
-}
-
-enum Pace {
-  SLOW
-  class
-  default
 }
 
 input bookFormatInput {
@@ -72,8 +57,6 @@ type Mutation {
   signUp(input: SignUpInput!): SignUpPayload!
 
   addBook(id: ID!): AddBookPayload!
-
-  repack(headline: String!, pace: Pace!): Pallet!
 }
 
 input SignUpInput {

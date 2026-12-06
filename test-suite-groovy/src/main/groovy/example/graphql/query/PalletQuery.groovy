@@ -15,14 +15,17 @@
  */
 package example.graphql.query
 
-import example.graphql.type.Pallet
 import example.graphql.type.Pace
+import example.graphql.type.Pallet
+import example.graphql.type.PalletSchema
 import groovy.transform.CompileStatic
+import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
 
 @CompileStatic
 @Singleton
+@Requires(env = PalletSchema.RENAME)
 @GraphQLRootResolver
 class PalletQuery {
 

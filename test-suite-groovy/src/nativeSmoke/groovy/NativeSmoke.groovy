@@ -34,7 +34,11 @@ new ServerSocket(0).withCloseable { port = it.localPort }
 Process process = new ProcessBuilder(executable.absolutePath)
         .redirectErrorStream(true)
         .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-        .tap { environment().put('MICRONAUT_SERVER_PORT', port as String) }
+        .tap {
+            environment().put('MICRONAUT_SERVER_PORT', port as String)
+            // The rename fixtures (PalletSchema) are active in this environment only: the shared schema does not carry them.
+            environment().put('MICRONAUT_ENVIRONMENTS', 'rename')
+        }
         .start()
 
 HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()

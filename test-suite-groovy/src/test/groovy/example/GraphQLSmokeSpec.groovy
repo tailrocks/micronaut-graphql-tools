@@ -29,7 +29,7 @@ import jakarta.inject.Inject
 import spock.lang.Specification
 import spock.lang.Stepwise
 
-@MicronautTest
+@MicronautTest(environments = 'rename')
 @Stepwise
 class GraphQLSmokeSpec extends Specification {
 
