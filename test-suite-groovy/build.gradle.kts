@@ -113,11 +113,11 @@ configurations.configureEach {
 // its own JVM (the default). Gradle does not track the schema files by itself: they are an input of the task, so that a schema edit
 // recompiles. `module.dir` is the project directory: a compilation that forgot the options in the same JVM fails instead of reading these.
 val graphqlSchemaDirs = files("src/main/resources")
-fun GroovyCompile.checkSchema() {
+fun GroovyCompile.checkSchema(dirs: FileCollection = graphqlSchemaDirs) {
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.schema.dirs=" +
-        graphqlSchemaDirs.files.joinToString(File.pathSeparator) { it.absolutePath })
+        dirs.files.joinToString(File.pathSeparator) { it.absolutePath })
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.module.dir=" + layout.projectDirectory.asFile.absolutePath)
-    inputs.files(graphqlSchemaDirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(dirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 tasks.named<GroovyCompile>("compileGroovy") { checkSchema() }
 tasks.named<GroovyCompile>("compileTestGroovy") {
@@ -221,14 +221,20 @@ val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.groovy.exclude("**/DriftedSearchProfileQuery.groovy")
+}
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
     named(driftFixture.compileOnlyConfigurationName) { extendsFrom(compileOnly.get()) }
 }
-tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema() }
+// The fixture's schema adds a field to Query, which only that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
+tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema(graphqlSchemaDirs + driftSchemaDirs) }
 extra["driftCompileTask"] = driftFixture.getCompileTaskName("groovy")
 extra["driftFailingTask"] = driftFixture.getCompileTaskName("groovy")
-extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, graphqlSchemaDirs)
+extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, graphqlSchemaDirs, driftSchemaDirs)
 apply(from = rootProject.file("config/drift-fixture.gradle.kts"))
 
 // invokedynamic call sites (Groovy's default) fail to bootstrap in a native image (IndyInterface.make throws a NullPointerException).

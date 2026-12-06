@@ -61,6 +61,12 @@ class RenameTest {
     }
 
     @Test
+    void anEnumValueNamedLikeAKeywordBindsToAConstantWithAnotherName() {
+        assertEquals(Map.of("kind", "class", "echo", "default"),
+                run(Map.of(), RenameFixtures.ENUM_VALUES, "{ kind echo(kind: default) }"));
+    }
+
+    @Test
     void aRenamedMemberAndAnotherMemberForOneFieldFailTheStartup() {
         SchemaBindingException e = failure(Map.of(), RenameFixtures.CLASH);
         assertTrue(e.getMessage().startsWith("[multiple-methods-found]"), e.getMessage());

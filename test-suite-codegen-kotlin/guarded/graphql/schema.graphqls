@@ -1,4 +1,4 @@
-directive @admin on FIELD_DEFINITION
+directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
 directive @auditor on FIELD_DEFINITION
 
 interface Guarded {
@@ -24,8 +24,22 @@ type Both implements Guarded & Audited {
   note: String
 }
 
+input ProbeInput {
+  secret: String @admin
+  open: String
+}
+
+type Member {
+  id: ID
+  secret: String @admin
+}
+
+union Pick = Member
+
 type Query {
   impl: Impl
   direct: Direct
   both: Both
+  probe(filter: ProbeInput): String
+  pick: Pick
 }

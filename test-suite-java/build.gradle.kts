@@ -245,10 +245,16 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts
-// that the compilation fails with the expected `[code] coordinate` line.
+// that the compilation fails with the expected `[code] coordinate` line. The fixture's schema adds a field to Query, which only
+// that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
 val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
+}
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.java.exclude("**/DriftedSearchProfileQuery.java")
 }
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
@@ -256,14 +262,14 @@ configurations {
 }
 tasks.named<JavaCompile>(driftFixture.compileJavaTaskName) {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
-        dirs.from(graphqlSchemaDirs)
+        dirs.from(graphqlSchemaDirs, driftSchemaDirs)
         moduleDir.set(layout.projectDirectory)
     })
 }
 extra["driftCompileTask"] = driftFixture.compileJavaTaskName
 extra["driftFailingTask"] = driftFixture.compileJavaTaskName
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, driftFixture.annotationProcessorPath,
-    graphqlSchemaDirs)
+    graphqlSchemaDirs, driftSchemaDirs)
 apply(from = rootProject.file("config/drift-fixture.gradle.kts"))
 
 // The resolver fixtures of the constraint-violations scenario (#468), compiled with Micronaut Validation's processor and its own
