@@ -20,6 +20,7 @@ import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -40,6 +41,8 @@ class RenameFixtures {
     static final String CLASH = 'rename-clash'
     // @GraphQLSchemaCoordinate on resolver methods with other names
     static final String COORDINATES = 'rename-coordinates'
+    // @GraphQLField(name) on an enum constant, for a value named like a keyword
+    static final String ENUM_VALUES = 'rename-enum-values'
     // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
     static final String PREFIXES = 'rename-prefixes'
 
@@ -74,6 +77,17 @@ class RenameFixtures {
             registry.merge(new SchemaParser().parse(
                     'type Parcel { id: ID! class: String! hashCode: Int! headline: String! tagline: String! new(prefix: String!): String! }\n' +
                             'extend type Query { parcel: Parcel default: String! }\n'))
+        } as GraphQLTypeDefinitionRegistryCustomizer
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = RenameFixtures.ENUM_VALUES)
+    GraphQLTypeDefinitionRegistryCustomizer enumValuesSchema() {
+        return { registry ->
+            registry.merge(new SchemaParser().parse(
+                    'enum Kind { FAST class default }\n' +
+                            'extend type Query { kind: Kind! echo(kind: Kind!): Kind! }\n'))
         } as GraphQLTypeDefinitionRegistryCustomizer
     }
 
@@ -253,6 +267,29 @@ class PrefixParcelResolver {
 
     boolean isActive(PrefixParcel parcel) {
         return true
+    }
+
+}
+
+@Introspected
+enum Kind {
+    FAST,
+    @GraphQLField('class') CLASS_VALUE,
+    @GraphQLField('default') DEFAULT_VALUE
+}
+
+@CompileStatic
+@Requires(env = RenameFixtures.ENUM_VALUES)
+@Singleton
+@GraphQLRootResolver
+class KindQuery {
+
+    Kind kind() {
+        return Kind.CLASS_VALUE
+    }
+
+    Kind echo(Kind kind) {
+        return kind
     }
 
 }
