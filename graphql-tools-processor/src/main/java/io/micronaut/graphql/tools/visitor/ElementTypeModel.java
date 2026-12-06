@@ -241,6 +241,13 @@ final class ElementTypeModel implements TypeModel {
         return !method.isPrivate() && !method.isStatic() && BEAN_DEFINING.stream().anyMatch(method::hasDeclaredStereotype);
     }
 
+    // @GraphQLModels carries @Introspected for the classes it lists, not for the class it is declared on
+    static boolean hasOwnIntrospection(ClassElement element) {
+        return element.hasStereotype(INTROSPECTED) && (!element.hasDeclaredAnnotation(MODELS)
+                || element.hasDeclaredAnnotation(INTROSPECTED) || element.getAnnotationNamesByStereotype(INTROSPECTED)
+                .stream().anyMatch(it -> !it.equals(MODELS)));
+    }
+
     /**
      * @param element a resolver class, or an introduction interface that is a resolver bean
      * @return whether the class is one the visitor checks: a concrete class that is a bean, or an introduction advice
@@ -658,10 +665,7 @@ final class ElementTypeModel implements TypeModel {
         @Override
         public boolean introspected() {
             // @GraphQLModels carries @Introspected for the classes it lists, not for the class it is declared on
-            boolean own = element.hasStereotype(INTROSPECTED) && (!element.hasDeclaredAnnotation(MODELS)
-                    || element.hasDeclaredAnnotation(INTROSPECTED) || element.getAnnotationNamesByStereotype(INTROSPECTED)
-                    .stream().anyMatch(it -> !it.equals(MODELS)));
-            return own || coverage.covers(element.getName(), element.getAnnotationNames(),
+            return hasOwnIntrospection(element) || coverage.covers(element.getName(), element.getAnnotationNames(),
                     element.isPublic());
         }
 

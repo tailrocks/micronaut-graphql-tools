@@ -31,6 +31,7 @@ Server and startup validation:
 * An empty `@GraphQLTypeResolver` value is reported at startup for Kotlin as it is for Java and Groovy (#1187).
 * The execution timeout scheduler is no longer wrapped by the executor metrics binder, so an execution timeout works with executor metrics enabled (#1172).
 * A reactive type held by a bean property is reported at compile time as a warning, as the startup already reports it (#1189).
+* That compile-time warning is not made for a property whose field a type resolver binds with an explicit schema coordinate, and it is made for a model class that only a `@GraphQLModels` lists, wherever the declaring class is visited (#1203).
 * A request with an unparseable body or unparseable variables is answered with `400` (#1173, BC-56).
 
 Code generation:

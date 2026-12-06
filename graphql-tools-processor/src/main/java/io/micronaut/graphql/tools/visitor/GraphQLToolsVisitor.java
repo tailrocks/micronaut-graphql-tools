@@ -27,6 +27,7 @@ import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.membership.MemberClassRules;
 import io.micronaut.graphql.tools.binding.internal.rules.InputBindingFindings;
 import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassFindings;
+import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
 import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.inject.ast.ClassElement;
@@ -146,6 +147,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         if (current != null && current.options.checks()) {
             recordTypeClass(current, element);
+            recordExplicitCoordinates(current, element);
             checkTypeProperties(current, element);
         }
         if (current == null || current.failed || !current.options.checks()) {
@@ -219,10 +221,14 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
     // class to another type, so the report is a warning
     private static void checkTypeProperties(Compilation current, ClassElement element) {
-        if (current.failed || element.isInterface() || element.isAbstract() || !element.hasStereotype(INTROSPECTED)
+        if (current.failed || element.isInterface() || element.isAbstract()
                 || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()) {
             return;
         }
+        // a class without an introspection of its own counts only when a @GraphQLModels of this compilation lists it, which
+        // a @GraphQLModels visited later can still do, so that is judged when the compilation finishes
+        ModelCoverage.Missed needsCoverage = ElementTypeModel.hasOwnIntrospection(element) ? null
+                : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
         Optional<SchemaModel> schema = current.schema.model();
         if (schema.isEmpty()) {
             return;
@@ -230,8 +236,31 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
         for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
                 current.options.typeClassConvention())) {
-            current.pending.add(new Pending(current.checked, finding, null, true));
+            current.propertyFindings.add(new PropertyFinding(finding, needsCoverage));
         }
+    }
+
+    // a type resolver method that declares its coordinate wins over the property of that field, which is then never bound
+    private static void recordExplicitCoordinates(Compilation current, ClassElement element) {
+        if (!element.hasStereotype(AnnotationNames.TYPE_RESOLVER)) {
+            return;
+        }
+        Map<String, String> declared = ResolverClassRules.declaredCoordinates(current.model.of(element).bindableMethods());
+        if (declared != null) {
+            current.explicitCoordinates.addAll(declared.values());
+        }
+    }
+
+    private static void reportPropertyFindings(Compilation current, VisitorContext context) {
+        for (PropertyFinding property : current.propertyFindings) {
+            if (current.explicitCoordinates.contains(property.finding().coordinate())
+                    || property.needsCoverage() != null && !current.coverage.covers(property.needsCoverage())) {
+                continue;
+            }
+            current.warnings++;
+            context.warn(FindingRenderer.render(unprovenTypeMapping(property.finding())), null);
+        }
+        current.propertyFindings.clear();
     }
 
     private static void collectSupertypes(ClassElement element, Set<String> names) {
@@ -349,6 +378,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         checkTypeClasses(current, context);
         reportDeferred(current, context);
+        reportPropertyFindings(current, context);
         // the startup stops at the first class of a resolver that nothing introspects, so a class that a later
         // @GraphQLModels covers gives the next one its turn. An input class is reported at every field that uses it; any other class only at
         // its first use.
@@ -619,6 +649,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
+    private record PropertyFinding(Finding finding, @Nullable ModelCoverage.Missed needsCoverage) {
+    }
+
     private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed, boolean mappingUnknown) {
     }
 
@@ -637,6 +670,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         final ElementTypeModel model = new ElementTypeModel(coverage);
         // the warnings that a @GraphQLModels visited later can still remove
         final List<Pending> pending = new ArrayList<>();
+        final List<PropertyFinding> propertyFindings = new ArrayList<>();
+        final Set<String> explicitCoordinates = new HashSet<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();
         @Nullable Path moduleDir;
         @Nullable Path foreignOutput;
