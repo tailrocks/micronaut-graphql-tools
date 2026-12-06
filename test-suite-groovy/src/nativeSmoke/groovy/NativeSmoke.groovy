@@ -200,7 +200,7 @@ try {
     print clientOutput
     assert finished: "The native client smoke test did not finish within 120 seconds"
     assert client.exitValue() == 0: "The native client smoke test exited with ${client.exitValue()}"
-    assert clientOutput.contains('Client smoke test passed: 18 scenarios'): "The native client smoke test did not report its scenarios"
+    assert clientOutput.contains('Client smoke test passed: 19 scenarios'): "The native client smoke test did not report its scenarios"
 } finally {
     programmaticServer?.stop(0)
     cookieServer?.stop(0)

@@ -50,6 +50,8 @@ import example.codegen.older.model.SignUpSignUp as OlderSignUpPayload
 import example.codegen.older.model.SignUpSignUpErrorValidationError as OlderValidationError
 import example.codegen.older.model.ValidationErrorCode as OlderValidationErrorCode
 import groovy.transform.CompileStatic
+import reactor.core.publisher.Flux
+import io.micronaut.graphql.tools.client.GraphQLWebSocketClient
 import groovy.transform.Canonical
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
@@ -61,6 +63,7 @@ import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.context.ApplicationContext
+import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.internal.GeneratorVersionGuard
 import io.micronaut.http.MutableHttpRequest
@@ -72,6 +75,7 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.data.SpanData
 import jakarta.inject.Singleton
 
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.util.function.Consumer
@@ -93,6 +97,12 @@ class SmokeScenarios {
 
     @Serdeable
     @Canonical
+    static class Ticks {
+        int ticks
+    }
+
+    @Serdeable
+    @Canonical
     static class Search {
         List<Found> searchProfile
     }
@@ -102,6 +112,7 @@ class SmokeScenarios {
     private final GeneratedClient generated
     private final GraphQLHttpClient lowLevel
     private final GraphQLHttpClient cookieClient
+    private final GraphQLWebSocketClient subscriptions
     private final GeneratorVersionGuard guard
     private final LocaleWire generatedCodec
     private final MeterRegistry meterRegistry
@@ -110,6 +121,7 @@ class SmokeScenarios {
 
     SmokeScenarios(ExampleClient client, ServiceClient service, GeneratedClient generated,
                    @GraphQLClient('example') GraphQLHttpClient lowLevel, @GraphQLClient('cookie-limits') GraphQLHttpClient cookieClient,
+                   @GraphQLClient(id = 'example', webSocketEndpoint = '/smoke-subscriptions') GraphQLWebSocketClient subscriptions,
                    GeneratorVersionGuard guard, LocaleWire generatedCodec, MeterRegistry meterRegistry,
                    InMemorySpanExporter spanExporter) {
         this.guard = guard
@@ -121,6 +133,7 @@ class SmokeScenarios {
         this.meterRegistry = meterRegistry
         this.spanExporter = spanExporter
         this.cookieClient = cookieClient
+        this.subscriptions = subscriptions
     }
 
     int run() {
@@ -137,7 +150,25 @@ class SmokeScenarios {
         generatorVersionCheck()
         generatedModels()
         legacyStyle()
+        subscription()
         scenarios
+    }
+
+    private void subscription() {
+        scenario('a subscription over graphql-transport-ws: the connection payload, the streamed results and the completion')
+        GraphQLRequest<Ticks> request = GraphQLRequest.builder(Ticks)
+                .document('subscription Ticks { ticks }')
+                .operationName('Ticks')
+                .build()
+        List<GraphQLResponse<Ticks>> results = Flux.from(subscriptions.subscribe(request, ['token': 'secret'] as Map<String, Object>))
+                .collectList().block(Duration.ofSeconds(30))
+        expect('the streamed results', results*.data()*.ticks, [1, 2, 3])
+        try {
+            Flux.from(subscriptions.subscribe(request, ['token': 'wrong'] as Map<String, Object>)).blockLast(Duration.ofSeconds(30))
+            throw new IllegalStateException('a rejected connection streamed without an error')
+        } catch (GraphQLConnectionRejectedException rejected) {
+            expect('the close code of a rejection', rejected.closeCode, 4403)
+        }
     }
 
     private void generatedModels() {
