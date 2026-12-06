@@ -48,7 +48,7 @@ When `graphql-tools-client` is on the classpath, each dispatched HTTP query or m
 
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="metrics", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="metrics", indent="0"]
 
 A field has no timer of its own: see <<resolverTimers>> for how to time one. The meter names and tags are constants in api:io.micronaut.graphql.tools.micrometer.GraphQLMetrics[].
 
@@ -65,7 +65,7 @@ The library records no timer for a field. A timer for a resolver is `@Timed` (`i
 
 snippet::example.observability.ObservedQuery[project-base="test-suite", source="test", tags="timed", indent="0"]
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="timed-resolver", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="timed-resolver", indent="0"]
 
 == Tracing
 
@@ -117,11 +117,11 @@ The selection is a api:io.micronaut.graphql.tools.execution.GraphQLFieldFetcherD
 
 An entry that names no type or no field fails the startup with a message that names the key `micronaut.graphql.tools.tracing.fields`.
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="tracing", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="tracing", indent="0"]
 
 The span name of the request, and the choice to name the operation, are tested like this:
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="span-name", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="span-name", indent="0"]
 
 [[resolverSpans]]
 === Spans for your own resolvers
@@ -132,7 +132,7 @@ snippet::example.observability.ObservedQuery[project-base="test-suite", source="
 
 The span is named after the class and the method, `ObservedQuery.observedTraced#observed.work` for the first one above: the value of the annotation comes after the `#`.
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="new-span", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="new-span", indent="0"]
 
 The annotation needs no support from this library, and it works on a resolver of every language the library supports. A Kotlin class and its methods are `open` (the `allopen` plugin that the Micronaut Gradle plugin applies opens a `@Singleton`). A Groovy class needs the Micronaut AST transform, which `micronaut-inject-groovy` provides. A method that the application does not own, or that you want to trace without an annotation, is a candidate for `micronaut.graphql.tools.tracing.fields` instead.
 
