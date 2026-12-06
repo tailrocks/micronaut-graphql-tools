@@ -99,6 +99,7 @@ reference; this is the summary.
 | `scalarWireForms` | map from an SDL scalar name to `STRING`, `NUMBER`, `NUMBER_OR_STRING`, `EPOCH_MILLIS` or `EPOCH_SECONDS` | empty, plus the wire form presets below; client mode only |
 | `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning |
 | `scalarCodecs` | map from an SDL scalar name to the class of a `ScalarCodec` subclass | empty; client mode only: replaces the generated wire codec of the scalar |
+| `identifierMappings` | map from `Type.name` (an object or interface field, or an enum value) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
 | `nameConstants` | `NONE`, `TYPES` or `FIELDS` | `FIELDS` |
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
 | `commentsAsDescriptions` | `true` or `false` | `false`; must match the runtime setting |
@@ -115,6 +116,23 @@ reference; this is the summary.
 | `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it |
 
 An unmapped custom scalar is a diagnostic: there is no silent fallback to `String`. Client mode alone has the explicit choice `unmappedScalars` `OBJECT` (below).
+
+## Keyword names
+
+A field or an enum value of the server models whose name is a keyword of the output language (`case`, `default`, `class`, `package`) fails the generation with `reserved-name`, and the message names the option that fixes it. `identifierMappings` maps `Type.name` to the identifier the generated code uses, for a field of an object or interface type and for an enum value:
+
+```
+identifierMappings.Rule.case=caseValue
+identifierMappings.Rule.default=defaultValue
+identifierMappings.Kind.class=CLASS
+```
+
+The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
+
+* An entry whose value is a Java keyword or is not a Java identifier is `invalid-option-value`; a Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
+* Two members of one type that get the same identifier are the error `name-collision` naming both.
+* An entry may rename a name that is not a keyword.
+* Input fields and arguments are not covered yet: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
 
 ## Type mappings
 
@@ -312,12 +330,12 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `extension-kind-mismatch` | error | An `extend` is of another kind than its base, such as `extend type` of an enum |
 | `unknown-type` | error | A field, argument, union, interface or root operation names a type that is defined nowhere and not in `typeMappings` |
 | `unmapped-scalar` | error | A custom scalar has no `typeMappings` entry; there is no silent `String` |
-| `reserved-name` | error | A type, field, argument or enum value name (server mode), or an enum value name (client mode), is a Java keyword (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
+| `reserved-name` | error | A type, field, argument or enum value name (server mode), or an enum value name (client mode), is a Java keyword, or an `identifierMappings` value is (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
 | `invalid-implements` | error | A type implements a type that is not an interface, such as an object type or an enum |
 | `invalid-union-member` | error | A union has a member that is not an object type |
 | `reserved-contract-name` | error | `contractNameTemplate` resolves a contract to `Query`, `Mutation` or `Subscription`, the name of a root type |
 | `object-method-name` | error | A field or (client mode) variable is named like a method of `java.lang.Object` (`clone`, `finalize`, `getClass`, `hashCode`, `notify`, `notifyAll`, `toString`, `wait`) |
-| `name-collision` | error, or warning | Two schema elements, or an element and a generated helper class (`GraphQLTypeNames`, `<Type>Names`), generate the same class, or two name constants of one class have the same identifier; the class comparison folds the case of the path, because two names such as `Foo` and `foo` overwrite each other on a case-insensitive file system. A warning when a generated type has the simple name of a `java.lang` class that the emitted source uses unqualified (such as `Integer`, `Double`, `Boolean` or a mapped wrapper like `Long`): the source is unchanged, and references to that platform type in the package resolve to the generated type |
+| `name-collision` | error, or warning | Two schema elements, or an element and a generated helper class (`GraphQLTypeNames`, `<Type>Names`), generate the same class, or two name constants of one class have the same identifier, or two members of one type get the same identifier through `identifierMappings`; the class comparison folds the case of the path, because two names such as `Foo` and `foo` overwrite each other on a case-insensitive file system. A warning when a generated type has the simple name of a `java.lang` class that the emitted source uses unqualified (such as `Integer`, `Double`, `Boolean` or a mapped wrapper like `Long`): the source is unchanged, and references to that platform type in the package resolve to the generated type |
 | `root-type-reference` | error | A field or argument has a root operation type as its type (map it with `typeMappings`) |
 | `field-mapping-not-scalar` | error | A `Type.field` entry of `typeMappings` names a field whose type is an object, interface, union, enum or input type |
 | `mapped-member` | warning | A union has a member, or an interface an implementing type, that `typeMappings` maps to an external class; the union or interface is not sealed (reported with `sealedAbstractTypes` `AUTO` only) |
@@ -346,7 +364,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `model-too-wide` | error | An object type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin data classes (`modelStyle` `RECORD`) allow 255 `copy$default` slots, including one mask per 32 model components plus receiver and marker. Non-null Kotlin `Float` and mapped `Long` or `Double` take two slots; nullable values and lists take one. A Java or Kotlin bean is not measured |
 
 The option diagnostics (`unknown-option`, `invalid-option-value`, `missing-option`, `invalid-option-combination`) are described under the
-options above. In server mode a keyword or `Object` method name is an error until a renaming rule exists; there is no renaming option yet. In client mode the
+options above. In server mode a keyword or `Object` method name is an error unless `identifierMappings` renames it (see Keyword names). In client mode the
 identifier rules below apply to every name; a name that is an `Object` method after the rules is the error `object-method-name`.
 
 **Models.** With `GROOVY` the models are classes with properties, read-only for `RECORD` and mutable for `BEAN`, and the inputs are classes with writable properties; an interface declares getters. With `modelStyle` `RECORD` (the default), the Java emitter writes one record for each object type that is not a root type and

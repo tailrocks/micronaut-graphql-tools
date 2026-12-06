@@ -72,6 +72,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName SUPPRESS_WILDCARDS = new ClassName("kotlin.jvm", "JvmSuppressWildcards");
     private static final ClassName INTROSPECTED = new ClassName("io.micronaut.core.annotation", "Introspected");
     private static final ClassName ARGUMENT_VALUE = new ClassName("io.micronaut.graphql.tools.input", "ArgumentValue");
+    private static final ClassName GRAPHQL_FIELD = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLField");
     private static final ClassName GRAPHQL_TYPE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final ClassName ENVIRONMENT = new ClassName("graphql.schema", "DataFetchingEnvironment");
     private static final ClassName OBJECTS = new ClassName("java.util", "Objects");
@@ -138,6 +139,9 @@ final class KotlinEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(value.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
             documentation(constant, value.docs(), mappedDeprecated);
+            if (!value.sdlName().equals(value.name())) {
+                constant.addAnnotation(AnnotationSpec.builder(GRAPHQL_FIELD).addMember("%S", value.sdlName()).build());
+            }
             if (mapDeprecated) {
                 deprecatedDirectiveAnnotations(value.directives(), options).forEach(constant::addAnnotation);
             }
@@ -172,11 +176,19 @@ final class KotlinEmitter implements Emitter {
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
+            graphQlField(property, field);
             documentation(property, field.docs());
             getterAnnotations(field, type.implemented(), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
         return spec.build();
+    }
+
+    private static void graphQlField(PropertySpec.Builder property, Field field) {
+        if (!field.sdlName().equals(field.name())) {
+            property.addAnnotation(AnnotationSpec.builder(GRAPHQL_FIELD).useSiteTarget(AnnotationSpec.UseSiteTarget.GET)
+                    .addMember("%S", field.sdlName()).build());
+        }
     }
 
     /**
@@ -227,6 +239,7 @@ final class KotlinEmitter implements Emitter {
             deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field)).initializer("%N", field.name());
+            graphQlField(property, field);
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
@@ -255,6 +268,7 @@ final class KotlinEmitter implements Emitter {
         for (Field field : properties) {
             TypeName propertyType = types.component(field);
             PropertySpec.Builder property = PropertySpec.builder(field.name(), propertyType).mutable(true);
+            graphQlField(property, field);
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
             }
