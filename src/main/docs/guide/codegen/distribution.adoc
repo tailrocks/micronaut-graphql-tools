@@ -49,6 +49,42 @@ include::{samples}/codegen-application/modes/included-build.settings.gradle.kts[
 
 The plugin's default version of the generator is its own version, and Gradle substitutes the included projects for the dependencies of the build, so the generator and the library are built from the same checkout as the plugin and never resolved from a repository. The first build compiles the library, which takes longer than a build from a repository.
 
+[[codegenDistributionCatalog]]
+== With a version catalog
+
+Most builds keep versions in `gradle/libs.versions.toml`. The plugin and the BOM have one version, so the catalog holds one version and two entries that refer to it, the plugin in `[plugins]` and the BOM in `[libraries]`:
+
+[source,toml]
+----
+include::{samples}/gradle-catalog/gradle/libs.versions.toml[tags=catalog]
+----
+
+`pluginManagement` in the settings file only says where the plugin comes from (a repository, Maven Local or an included build, as above) and holds no version, because the version is the one of the catalog:
+
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-catalog/modes/groovy-dsl/settings.gradle.groovy[tags=settings]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-catalog/settings.gradle.kts[tags=settings]
+----
+
+The build file applies the plugin by its alias and imports the BOM from the catalog, in both the `implementation` and the `annotationProcessor` configurations, so that every artifact of the library has the version of the plugin:
+
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-catalog/modes/groovy-dsl/build.gradle.groovy[tags=plugins;dependencies;!others]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-catalog/build.gradle.kts[tags=plugins;dependencies;!others]
+----
+
+`GradleDslSamplesTest` builds this sample in both DSLs, with the version of the build under test in the catalog, and compiles the generated client.
+
 [[codegenSampleApplication]]
 == The sample application
 

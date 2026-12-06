@@ -70,6 +70,11 @@ class GeneratedBindingSpec extends Specification {
         ((data('{ book(id: "b1") { reviews { id } } }').book as Map).reviews as List).size() == 3
     }
 
+    def 'a field named like a keyword binds through the coordinate of its contract'() {
+        expect:
+        data('{ class }') == [class: 'keyword']
+    }
+
     def 'a custom scalar and an enum bind'() {
         expect:
         data('{ started }') == [started: '2024-01-02T03:04:05Z']
@@ -106,6 +111,11 @@ class GeneratedBindingSpec extends Specification {
     def 'a generated interface type is served by a hand-written class'() {
         expect:
         data('{ notes { id text } }') == [notes: [[id: 'n1', text: 'first'], [id: 'n2', text: 'second']]]
+    }
+
+    def 'an interface chain that repeats an inherited property is served by a hand-written class'() {
+        expect:
+        data('{ entries { id title pages } }') == [entries: [[id: 'e1', title: 'Dune', pages: 412], [id: 'e2', title: 'Emma', pages: 474]]]
     }
 
     def 'a generated sealed interface resolves every member'() {
