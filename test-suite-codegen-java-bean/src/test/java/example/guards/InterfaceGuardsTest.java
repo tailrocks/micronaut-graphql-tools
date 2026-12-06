@@ -44,7 +44,7 @@ class InterfaceGuardsTest {
     @Test
     void anInterfaceOnlyGuardReachesTheImplementer() {
         assertGuards(Impl.class, "token", "ADMIN");
-        assertGuards(Impl.class, "shout", "ADMIN");
+        assertGuards(Impl.class, "Shout", "ADMIN");
     }
 
     @Test
@@ -60,7 +60,7 @@ class InterfaceGuardsTest {
     @Test
     void theGuardsOfTwoInterfacesReach() {
         assertGuards(Both.class, "token", "ADMIN");
-        assertGuards(Both.class, "shout", "ADMIN");
+        assertGuards(Both.class, "Shout", "ADMIN");
         assertGuards(Both.class, "owner", "STAFF");
     }
 

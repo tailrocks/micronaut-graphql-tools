@@ -9,6 +9,18 @@ interface Audited {
   note: String @auditor
 }
 
+interface Base {
+  secret: String @admin
+}
+
+interface Mid implements Base {
+  secret: String
+}
+
+type Deep implements Mid & Base {
+  secret: String
+}
+
 type Impl implements Guarded {
   token: String
   plain: String
@@ -40,6 +52,7 @@ type Query {
   impl: Impl
   direct: Direct
   both: Both
+  deep: Deep
   probe(filter: ProbeInput): String
   pick: Pick
 }
