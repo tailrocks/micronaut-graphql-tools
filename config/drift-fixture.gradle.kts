@@ -19,7 +19,7 @@ import javax.inject.Inject
 //
 // The task `driftWarningTest` asserts the warning of a reactive bean property on the same source set without the drifted class
 // (the suite excludes it when the build runs with `-PdriftWarningsOnly`): the compilation must succeed and print each
-// `warningLines` entry. A failing build is not used for it, because KSP prints no warning after an error of the same compile.
+// `warningLines` entry; the nested build passes `--rerun` for the processing and compile tasks of the fixture only, so an up to date compilation still prints them. A failing build is not used for it, because KSP prints no warning after an error of the same compile.
 
 abstract class DriftFixtureTest : DefaultTask() {
 
@@ -63,7 +63,8 @@ abstract class DriftFixtureTest : DefaultTask() {
         val root = rootDirectory.get().asFile
         val result = execOperations.exec {
             workingDir = root
-            commandLine(listOf(root.resolve("gradlew").absolutePath, compileTask.get(), "--no-build-cache", "--no-configuration-cache",
+            val rerunTasks = listOf(failingTask.get(), compileTask.get()).distinct().flatMap { listOf(it, "--rerun") }
+            commandLine(listOf(root.resolve("gradlew").absolutePath) + rerunTasks + listOf("--no-build-cache", "--no-configuration-cache",
                 "--console=plain", "--no-daemon") + forwardedProperties.get() + fixtureArguments.get())
             isIgnoreExitValue = true
             standardOutput = output

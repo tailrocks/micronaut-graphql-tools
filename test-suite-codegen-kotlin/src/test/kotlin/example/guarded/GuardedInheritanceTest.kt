@@ -18,6 +18,8 @@ package example.guarded
 import example.guarded.model.Both
 import example.guarded.model.Direct
 import example.guarded.model.Impl
+import example.guarded.model.Member
+import example.guarded.model.ProbeInput
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -51,5 +53,12 @@ class GuardedInheritanceTest {
     fun theGuardsOfTwoInterfacesReachTheirOwnProperties() {
         assertEquals(listOf("ADMIN"), roles(Both::class.java, "token"))
         assertEquals(listOf("AUDITOR"), roles(Both::class.java, "note"))
+    }
+
+    @Test
+    fun aMethodOnlyAnnotationCompilesOnADataClassInputAndOnAUnionMember() {
+        assertEquals(listOf("ADMIN"), roles(ProbeInput::class.java, "secret"))
+        assertEquals(emptyList<String>(), roles(ProbeInput::class.java, "open"))
+        assertEquals(listOf("ADMIN"), roles(Member::class.java, "secret"))
     }
 }
