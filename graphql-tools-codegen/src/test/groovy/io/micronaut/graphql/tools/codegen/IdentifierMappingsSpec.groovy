@@ -1,0 +1,211 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.codegen
+
+import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import spock.lang.Specification
+import spock.lang.TempDir
+import spock.lang.Unroll
+
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The option identifierMappings: a field or an enum value named like a keyword is generated under another identifier and keeps its SDL
+ * name through {@code @GraphQLField}, in Java, Kotlin and Groovy.
+ */
+class IdentifierMappingsSpec extends Specification {
+
+    static final String SCHEMA = '''type Query { rule: Rule! kind: Kind! }
+interface Tagged { case: String! }
+type Rule implements Tagged {
+  case: String!
+  default: Int
+  title: String!
+}
+enum Kind { FAST class }
+'''
+
+    static final Map<String, String> MAPPINGS = ['Rule.case': 'caseValue', 'Rule.default': 'defaultValue', 'Kind.class': 'CLASS_VALUE',
+                                                  'Tagged.case': 'caseValue']
+
+    @TempDir Path dir
+
+    def "Java records name the member and keep the SDL name"() {
+        when:
+        def files = generate(Language.JAVA, ModelStyle.RECORD)
+
+        then:
+        content(files, 'model/Rule.java').contains('@GraphQLField("case") String caseValue')
+        content(files, 'model/Rule.java').contains('@GraphQLField("default") @Nullable Integer defaultValue')
+        content(files, 'model/Kind.java').contains('@GraphQLField("class")')
+        content(files, 'model/Kind.java').contains('CLASS_VALUE')
+        content(files, 'model/Tagged.java').contains('@GraphQLField("case")')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "Java beans have accessors named from the identifier"() {
+        when:
+        def files = generate(Language.JAVA, ModelStyle.BEAN)
+
+        then:
+        content(files, 'model/Rule.java').contains('@GraphQLField("case")')
+        content(files, 'model/Rule.java').contains('getCaseValue()')
+        content(files, 'model/Rule.java').contains('setCaseValue(')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    @Unroll
+    def "Kotlin #style models name the member and keep the SDL name"() {
+        when:
+        def files = generate(Language.KOTLIN, style)
+
+        then:
+        content(files, 'model/Rule.kt').contains('@get:GraphQLField("case")')
+        content(files, 'model/Rule.kt').contains('caseValue')
+        content(files, 'model/Kind.kt').contains('@GraphQLField("class")')
+        new KotlinInMemoryCompiler().assertCompiles(files)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "a guarded Groovy field with a keyword name binds one property that carries the SDL name"() {
+        when:
+        def result = guarded('Pet.case': 'Upper')
+        def pet = content(result.files(), 'model/Pet.groovy')
+
+        then:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
+        pet.count('@GraphQLField("case")') == 1
+        pet.contains('getUpper()')
+        pet.contains('upper;')
+        !pet.contains('String Upper;')
+    }
+
+    def "a Groovy member whose property name is a keyword fails with reserved-name"() {
+        when:
+        def result = guarded('Pet.case': 'Case')
+
+        then:
+        result.diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains('property name case') }
+    }
+
+    private GenerationResult guarded(Map<String, String> mappings) {
+        Path schema = Files.writeString(dir.resolve("guarded-${System.nanoTime()}.graphqls"),
+                'directive @admin on FIELD_DEFINITION\ntype Pet { case: String @admin }\ntype Query { pet: Pet }\n')
+        def options = Options.builder().packageName('com.example').language(Language.GROOVY).modelStyle(ModelStyle.BEAN)
+                .identifierMappings(mappings).directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+        GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("guarded-out-${System.nanoTime()}"))
+                .withOptions(options).build().generate()
+    }
+
+    @Unroll
+    def "Groovy #style models name the member and keep the SDL name"() {
+        when:
+        def files = generate(Language.GROOVY, style)
+
+        then:
+        content(files, 'model/Rule.groovy').contains('@GraphQLField("case")')
+        content(files, 'model/Rule.groovy').contains('caseValue')
+        new GroovyInMemoryCompiler().assertCompiles(files)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "a name without an entry fails with reserved-name and the message names the option"() {
+        when:
+        def result = run(Language.JAVA, ModelStyle.RECORD, ['Rule.case': 'caseValue', 'Tagged.case': 'caseValue'])
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME]
+        result.diagnostics()*.message().every { it.contains('identifierMappings.') }
+        result.diagnostics()[0].message().contains('identifierMappings.Rule.default')
+    }
+
+    def "an entry whose value is a keyword fails and names the entry"() {
+        when:
+        def result = run(Language.JAVA, ModelStyle.RECORD, MAPPINGS + ['Rule.case': 'default'])
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.INVALID_OPTION_VALUE]
+        result.diagnostics()[0].optionName() == 'identifierMappings.Rule.case'
+        result.diagnostics()[0].message().contains("not 'default'")
+    }
+
+    def "a Kotlin keyword is a value error only for Kotlin"() {
+        expect:
+        run(Language.KOTLIN, ModelStyle.RECORD, MAPPINGS + ['Rule.case': 'fun']).diagnostics()[0].message()
+                .contains('The option identifierMappings.Rule.case maps the field')
+        run(Language.JAVA, ModelStyle.RECORD, MAPPINGS + ['Rule.case': 'fun']).diagnostics().empty
+        run(Language.KOTLIN, ModelStyle.RECORD, MAPPINGS + ['Rule.case': 'fun']).diagnostics()*.code() == [Diagnostic.RESERVED_NAME]
+    }
+
+    def "two members with one identifier fail with name-collision naming both"() {
+        when:
+        def result = run(Language.JAVA, ModelStyle.RECORD, MAPPINGS + ['Rule.default': 'title'])
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        result.diagnostics()[0].message().contains("names 'default' and 'title' of 'Rule'")
+    }
+
+    @Unroll
+    def "the entry #key with the value #value is an invalid option"() {
+        when:
+        def result = Options.builder().packageName('p').identifierMappings([(key): value]).build()
+        def found = OptionsValidator.validate(result)
+
+        then:
+        found*.code() == [Diagnostic.INVALID_OPTION_VALUE]
+        found[0].optionName() == "identifierMappings.${key}".toString()
+
+        where:
+        key           | value
+        'case'        | 'caseValue'
+        'Rule.case'   | 'class'
+        'Rule.case'   | 'a-b'
+        'Rule.case'   | ''
+    }
+
+    def "the option needs the mode SERVER"() {
+        when:
+        def found = OptionsValidator.validate(Options.builder().packageName('p').mode(Mode.CLIENT).identifierMappings(MAPPINGS).build())
+
+        then:
+        found*.code() == [Diagnostic.INVALID_OPTION_COMBINATION]
+    }
+
+    private static String content(List<GeneratedFile> files, String suffix) {
+        files.find { it.path().endsWith(suffix) }.content()
+    }
+
+    private List<GeneratedFile> generate(Language language, ModelStyle style) {
+        def result = run(language, style, MAPPINGS)
+        assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty: result.diagnostics().toString()
+        result.files()
+    }
+
+    private GenerationResult run(Language language, ModelStyle style, Map<String, String> mappings) {
+        Path schema = Files.writeString(dir.resolve("schema-${System.nanoTime()}.graphqls"), SCHEMA)
+        def options = Options.builder().packageName('com.example').language(language).modelStyle(style).identifierMappings(mappings).build()
+        GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("out-${System.nanoTime()}"))
+                .withOptions(options).build().generate()
+    }
+}

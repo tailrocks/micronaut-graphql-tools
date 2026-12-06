@@ -1,0 +1,78 @@
+query mergedConditions($showYear: Boolean!) {
+  allBooks {
+    title
+  }
+  allBooks @include(if: $showYear) {
+    year
+  }
+}
+
+query sharedConditions($showYear: Boolean!) {
+  allBooks {
+    year
+  }
+  allBooks @include(if: $showYear) {
+    year
+  }
+}
+
+query conditionalParent($showBooks: Boolean!) {
+  allBooks @include(if: $showBooks) {
+    year
+  }
+}
+
+query includeTrue {
+  introduced @include(if: true)
+}
+
+query skipFalse {
+  introduced @skip(if: false)
+}
+
+query inlineIncludeTrue {
+  allBooks {
+    id
+    ... on Book @include(if: true) {
+      year
+    }
+  }
+}
+
+query spreadSkipFalse {
+  allBooks {
+    id
+    ...BookYear @skip(if: false)
+  }
+}
+
+fragment BookYear on Book {
+  year
+}
+
+query fieldNever {
+  allBooks {
+    id
+    title @include(if: false)
+  }
+}
+
+query inlineNever {
+  allBooks {
+    id
+    ... on Book @skip(if: true) {
+      title
+    }
+  }
+}
+
+query spreadNever {
+  allBooks {
+    id
+    ...BookTitle @include(if: false)
+  }
+}
+
+fragment BookTitle on Book {
+  title
+}

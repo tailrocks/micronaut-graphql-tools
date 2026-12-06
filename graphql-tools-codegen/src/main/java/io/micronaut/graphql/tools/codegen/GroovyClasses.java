@@ -55,8 +55,6 @@ final class GroovyClasses {
 
     private static final ClassName CANONICAL = ClassName.get("groovy.transform", "Canonical");
 
-    private static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
-
     private static final String DEPRECATED_DIRECTIVE = "deprecated";
 
     private GroovyClasses() {
@@ -83,7 +81,7 @@ final class GroovyClasses {
         for (Field field : type.fields()) {
             if (field.arguments().isEmpty()) {
                 List<AppliedDirective> inherited = interfaceDirectives(field.name(), type.implemented(), abstractsByName, new HashSet<>());
-                property(spec, field.name(), types.component(field), mutable, field.docs(), field.directives(), inherited, options, true);
+                property(spec, field.name(), field.sdlName(), types.component(field), mutable, field.docs(), field.directives(), inherited, options, true);
             }
         }
         return spec;
@@ -100,12 +98,12 @@ final class GroovyClasses {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? JavaEmitter.omissionValue(types, field.type()) : types.component(field.type(), false);
-            property(spec, field.name(), propertyType, true, field.docs(), field.directives(), List.of(), options, false);
+            property(spec, field.name(), field.name(), propertyType, true, field.docs(), field.directives(), List.of(), options, false);
         }
         return spec;
     }
 
-    private static void property(TypeSpec.Builder spec, String name, TypeName type, boolean mutable, Docs docs,
+    private static void property(TypeSpec.Builder spec, String name, String sdlName, TypeName type, boolean mutable, Docs docs,
                                  List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options, boolean bindByName) {
         List<AppliedDirective> mapped = new ArrayList<>(directives);
         inherited.stream().filter(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)).forEach(mapped::add);
@@ -127,9 +125,6 @@ final class GroovyClasses {
         String accessor = Character.toUpperCase(name.charAt(0)) + name.substring(1);
         String propertyName = bindByName && !guards.isEmpty() ? introspectedName(accessor) : name;
         FieldSpec.Builder property = mutable ? FieldSpec.builder(type, propertyName) : FieldSpec.builder(type, propertyName, Modifier.FINAL);
-        if (!propertyName.equals(name)) {
-            property.addAnnotation(AnnotationSpec.builder(GRAPHQL_FIELD).addMember("value", "$S", name).build());
-        }
         if (docs.description() != null) {
             property.addJavadoc(CodeBlock.of("$L\n", docs.description()));
         }
@@ -141,6 +136,9 @@ final class GroovyClasses {
                 property.addJavadoc(CodeBlock.of("\n"));
             }
             property.addJavadoc(CodeBlock.of("@deprecated $L\n", docs.deprecation().reason()));
+        }
+        if (!sdlName.equals(propertyName)) {
+            property.addAnnotation(JavaEmitter.graphQlField(sdlName));
         }
         onField.forEach(property::addAnnotation);
         spec.addField(property.build());

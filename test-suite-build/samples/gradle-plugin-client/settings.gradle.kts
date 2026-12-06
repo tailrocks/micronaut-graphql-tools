@@ -21,4 +21,10 @@ dependencyResolutionManagement {
     }
 }
 
+buildCache {
+    local {
+        providers.gradleProperty("sampleBuildCache").orNull?.let { directory = file(it) }
+    }
+}
+
 rootProject.name = "gradle-plugin-client"
