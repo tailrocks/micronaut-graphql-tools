@@ -68,6 +68,7 @@ final class JavaEmitter implements Emitter {
 
     static final ClassName DEPRECATED = ClassName.get(Deprecated.class);
     static final ClassName INTROSPECTED = ClassName.get("io.micronaut.core.annotation", "Introspected");
+    static final ClassName SCHEMA_COORDINATE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
     static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final String DEPRECATED_DIRECTIVE = "deprecated";
@@ -525,6 +526,10 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (ContractCoordinates.required(contract)) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
+                        .addMember("value", "$S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {
