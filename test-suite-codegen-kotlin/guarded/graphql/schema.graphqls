@@ -1,5 +1,7 @@
 directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
 directive @auditor on FIELD_DEFINITION
+directive @notBlank on INPUT_FIELD_DEFINITION
+directive @size(min: Int, max: Int) on INPUT_FIELD_DEFINITION
 
 interface Guarded {
   token: String @admin
@@ -29,6 +31,11 @@ input ProbeInput {
   open: String
 }
 
+input ConstrainedInput {
+  name: String @notBlank
+  code: String @size(min: 2, max: 3)
+}
+
 type Member {
   id: ID
   secret: String @admin
@@ -42,4 +49,5 @@ type Query {
   both: Both
   probe(filter: ProbeInput): String
   pick: Pick
+  constrained(input: ConstrainedInput): String
 }
