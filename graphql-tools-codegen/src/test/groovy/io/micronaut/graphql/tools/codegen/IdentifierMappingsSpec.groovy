@@ -245,6 +245,22 @@ enum Kind { FAST class }
         found*.code() == [Diagnostic.INVALID_OPTION_COMBINATION]
     }
 
+    @Unroll
+    def "a Groovy #style argument whose lower-cased form is a keyword generates and compiles"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("argument-${System.nanoTime()}.graphqls"), 'type Query { lookup(Default: Int, Class: String): String }\n')
+        def options = Options.builder().packageName('com.example').language(Language.GROOVY).modelStyle(style).build()
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("argument-out-${System.nanoTime()}"))
+                .withOptions(options).build().generate()
+
+        then:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
+        new GroovyInMemoryCompiler().assertCompiles(result.files())
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
     private static String content(List<GeneratedFile> files, String suffix) {
         files.find { it.path().endsWith(suffix) }.content()
     }

@@ -1823,9 +1823,9 @@ final class Lowering {
         return mapped;
     }
 
-    // a guarded Groovy field is bound by the property of its getter, whose name has the first letter lower-cased
+    // a guarded Groovy field is bound by the property of its getter, whose name has the first letter lower-cased; an argument is a parameter
     private void checkGroovyProperty(String what, String key, String identifier, Origin origin) {
-        if (options.language() != Language.GROOVY || what.startsWith("enum") || identifier.isEmpty()
+        if (options.language() != Language.GROOVY || what.startsWith("enum") || what.equals("argument") || identifier.isEmpty()
                 || !Character.isUpperCase(identifier.charAt(0))) {
             return;
         }
