@@ -326,6 +326,7 @@ public record Options(
      * @param scalarWireForms scalar wire forms
      * @param unmappedScalars client handling of unmapped scalars
      * @param scalarCodecs scalar codec classes
+     * @param identifierMappings identifiers of members that are keywords of the output language
      * @param nameConstants generated name constants
      * @param includes schema file globs
      * @param excludes excluded schema file globs
@@ -356,7 +357,8 @@ public record Options(
                    List<String> contractAnnotations, List<String> modelAnnotations, TypeContracts typeContracts,
                    List<String> resolverFields, boolean parameterizedFieldResolvers, boolean interfaceContracts,
                    Map<String, String> typeMappings, boolean typeMappingsFromDependencies, Map<String, String> scalarWireForms,
-                   UnmappedScalars unmappedScalars, Map<String, String> scalarCodecs, NameConstants nameConstants,
+                   UnmappedScalars unmappedScalars, Map<String, String> scalarCodecs, Map<String, String> identifierMappings,
+                   NameConstants nameConstants,
                    List<String> includes, List<String> excludes, boolean commentsAsDescriptions,
                    List<String> operationIncludes, List<String> operationExcludes, boolean generateInterface,
                    ClientStyle clientStyle, ClientPackageLayout clientPackageLayout, OperationPackages operationPackages,
@@ -369,7 +371,7 @@ public record Options(
                 subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException,
                 optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations,
                 typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
-                typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, nameConstants, includes, excludes,
+                typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes,
                 commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
                 operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
                 duplicateOperations, deprecatedRequiredInputs, false);
