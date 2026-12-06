@@ -338,6 +338,12 @@ public final class InputBindingFindings {
         return halt;
     }
 
+    private static JProperty explicitOrFirst(JProperty first, JProperty next) {
+        boolean firstExplicit = !first.fieldName().equals(first.name());
+        boolean nextExplicit = !next.fieldName().equals(next.name());
+        return nextExplicit && !firstExplicit ? next : first;
+    }
+
     /**
      * Starts the binding of an input type: a stop, or the frame that binds its fields.
      */
@@ -359,10 +365,10 @@ public final class InputBindingFindings {
         }
         Map<String, JProperty> properties = new HashMap<>();
         for (JProperty property : inputClass.readableProperties()) {
-            properties.put(property.name(), property);
+            properties.merge(property.fieldName(), property, InputBindingFindings::explicitOrFirst);
         }
         for (JProperty property : inputClass.writableProperties()) {
-            properties.putIfAbsent(property.name(), property);
+            properties.merge(property.fieldName(), property, InputBindingFindings::explicitOrFirst);
         }
         return Halt.enter(new InputFrame(site, definition, inputClass, InputTypeRules.fields(inputClass), properties));
     }

@@ -19,6 +19,7 @@ import example.generated.model.Book
 import example.generated.model.BookFilter
 import example.generated.model.Citation
 import example.generated.model.Node
+import example.generated.model.Entry
 import example.generated.model.Note
 import example.generated.model.SearchResult
 import example.generated.model.Shelf
@@ -26,6 +27,7 @@ import example.generated.resolver.BookQueryResolver
 import example.generated.resolver.BooksQueryResolver
 import example.generated.resolver.CitationsQueryResolver
 import example.generated.resolver.NodeQueryResolver
+import example.generated.resolver.EntriesQueryResolver
 import example.generated.resolver.NotesQueryResolver
 import example.generated.resolver.SearchQueryResolver
 import example.generated.resolver.ShelfQueryResolver
@@ -128,6 +130,15 @@ class QueryResolvers {
             found.addAll(library.books())
             found.addAll(library.allReviews())
             found
+        }
+    }
+
+    @Singleton
+    static class EntriesQuery implements EntriesQueryResolver {
+
+        @Override
+        List<Entry> entries() {
+            [new EntryEntity('e1', 'Dune', 412), new EntryEntity('e2', 'Emma', 474)] as List<Entry>
         }
     }
 

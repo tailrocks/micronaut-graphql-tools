@@ -48,6 +48,8 @@ dependencies {
     runtimeOnly(mn.micronaut.jackson.databind)
     add(processor, if (processor == "ksp") mn.micronaut.inject.kotlin else mn.micronaut.inject.java)
     add(processor, projects.micronautGraphqlToolsProcessor)
+    implementation(mnValidation.micronaut.validation)
+    add(processor, mnValidation.micronaut.validation.processor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     implementation(projects.micronautGraphqlToolsSecurity)
     implementation(mnSecurity.micronaut.security)
@@ -167,7 +169,9 @@ val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCod
         "packageName=example.guarded",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
-        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")",
+        "directiveAnnotations.notBlank=jakarta.validation.constraints.NotBlank",
+        "directiveAnnotations.size=jakarta.validation.constraints.Size(min = {{min}}, max = {{max}})"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(guardedOutput.map { it.dir("kotlin") })

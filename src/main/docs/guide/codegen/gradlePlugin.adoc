@@ -25,6 +25,78 @@ An option that is an enum in the generator is a property of an enum of the plugi
 
 The TestKit scenarios of the plugin build each way of getting the plugin with a sample project: `PublishingFunctionalSpec`: a repository through its marker, Maven Local filled by `publishToMavenLocal`, and the included build.
 
+[[codegenGradlePluginDsl]]
+== Assignment in the two DSLs
+
+The properties of a spec are Gradle properties, so what a build file can write is what Gradle's own DSLs accept for each kind of property, not something that the plugin decides. The table lists the forms that work (each one is a line of the samples below, which the build of this repository compiles in the two DSLs) and the forms that Gradle does not support. A form that the table calls unsupported fails the build: in the Kotlin DSL the script does not compile, in the Groovy DSL the configuration fails.
+
+|===
+| Kind of property | Kotlin DSL | Groovy DSL
+
+| String and boolean (`packageName`, `typeMappingsFromDependencies`)
+| `=` replaces the value.
+| `=` replaces the value.
+
+| List (`includes`, `excludes`)
+| `=` with a list replaces; `add` and `addAll` append. `+=` is not supported.
+| `=` with a list replaces; `add` and `addAll` append. `+=` and `<<` are not supported.
+
+| Map (`typeMappings`)
+| `=` with a map replaces; `put` and `putAll` append. `+=` and `typeMappings["key"] = "value"` are not supported.
+| `=` with a map replaces; `put`, `putAll` and `typeMappings['key'] = 'value'` append.
+
+| File collection (`schemaDirs`)
+| `=` with `files(...)` replaces; `from` appends to the directories of the spec, and the first one that is set replaces the default directory.
+| `=` with `files(...)` replaces; `from` appends to the directories of the spec, and the first one that is set replaces the default directory.
+|===
+
+`setFrom(...)` is the method form of `=` on a file collection, and the page writes `=` and `from` everywhere, so one reads the same in every snippet. `.set(...)` is the method form of `=` on a property of another kind, and the page does not use it for a property of the plugin.
+
+Replacing the value of a property that holds a convention (for example `includes`) replaces the default too, while `add` starts from an empty list, as the section on <<codegenGradlePluginSetup,applying the plugin>> says.
+
+The Kotlin DSL form of each line:
+
+[source,kotlin]
+----
+include::{samples}/gradle-dsl/kotlin/build.gradle.kts[tags=imports;assignment;append]
+----
+
+The Groovy DSL form, with the one form that only the Groovy DSL has, `typeMappings['key'] = 'value'`:
+
+[source,groovy]
+----
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=imports;assignment;append]
+----
+
+The schema directory of the samples holds a file `draft/Draft.graphqls` that does not parse, so the build passes only when `excludes` keeps it out. `GradleDslSamplesTest` builds both samples, and appends each unsupported form of the table to a copy of the sample to check that it fails.
+
+[[codegenGradlePluginSpecs]]
+== The container of specs
+
+`codegen("name") { }` creates the spec if it does not exist and configures it. The same specs are in the container `graphqlTools.codegenSpecs`, a Gradle `NamedDomainObjectContainer`, so a build can create a spec with `register`, look one up with `named` as a provider, and read the properties of a spec in build logic without the generator:
+
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=register]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-dsl/kotlin/build.gradle.kts[tags=register]
+----
+
+The task of a spec is named after the spec: `generateGraphQL` for `main`, and `generate<Name>GraphQL` for every other spec, with the first letter of the name in upper case (`generateAppendsGraphQL` for `appends`). The task of the path checks follows the same rule (`validateGraphQLPaths`, `validateAppendsGraphQLPaths`). Another task that needs the generated sources reads the output directory of the generation task of the spec, which carries the dependency on the task:
+
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=wiring]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-dsl/kotlin/build.gradle.kts[tags=imports;wiring]
+----
+
 [[codegenGradlePluginSourceSets]]
 == Generated sources and the compilers
 
@@ -83,28 +155,43 @@ Import the BOM and declare the library, the processor and the client without a v
 
 A spec with `mode = Mode.CLIENT` generates the client models from its schema directories and its operation documents. The documents are read from `client.operations.dirs`, which can hold directories outside the project, or from `schemaDirs` when it is empty. The task of a client spec has both as inputs by relative path and content (a server spec's task has only the schema directories), so an edit of one document reruns the generation, a clean build restores it from the build cache and the configuration cache reuses it. The generated Java is in the Java source set, which the Kotlin and Groovy compilers read, so `compileJava`, `kspKotlin`, `kaptGenerateStubsKotlin`, `compileGroovy` and `sourcesJar` run the generation first. The plugin adds `micronaut-graphql-tools-client` to `implementation`; add `micronaut-serde-jackson` and the processors of Micronaut Serialization to the processor configuration of your language for the generated records:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-plugin-client/modes/groovy-dsl/build.gradle.groovy[tags=imports;client-spec]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/gradle-plugin-client/build.gradle.kts[tags=imports;client-spec]
 ----
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-plugin-client/modes/groovy-dsl/build.gradle.groovy[tags=client-dependencies]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/gradle-plugin-client/build.gradle.kts[tags=client-dependencies]
 ----
 
-The options that only client mode reads are in the nested block `client { }`, so that the completion of `codegen { }` lists the server options and one block for the client; `mode` stays a setting of the spec. Inside the block `operations { }` holds the operation documents: `dirs` (directories, which can be outside the project), `includes` and `excludes`. The other properties are `style`, `packageLayout`, `operationPackages`, `typePackage`, `fragmentPackage`, `interfaceName`, `id`, `schema`, `generateInterface`, `duplicateOperations`, `deprecatedRequiredInputs` and `unmappedScalars`; the table on the <<generatorOptions,options page>> gives the Gradle path of each. The plugin flattens the block to the generator's option keys, so the options map, the cache key and the Maven parameters are the ones of the generator. A client option that is set while `mode` is `SERVER` fails the task before the generator runs, with the path of the option, for example `The spec 'main' sets client.style, which needs mode = Mode.CLIENT`. In the Kotlin DSL:
+The options that only client mode reads are in the nested block `client { }`, so that the completion of `codegen { }` lists the server options and one block for the client; `mode` stays a setting of the spec. Inside the block `operations { }` holds the operation documents: `dirs` (directories, which can be outside the project), `includes` and `excludes`. The other properties are `style`, `packageLayout`, `operationPackages`, `typePackage`, `fragmentPackage`, `interfaceName`, `id`, `schema`, `generateInterface`, `duplicateOperations`, `deprecatedRequiredInputs` and `unmappedScalars`; the table on the <<generatorOptions,options page>> gives the Gradle path of each. The plugin flattens the block to the generator's option keys, so the options map, the cache key and the Maven parameters are the ones of the generator. A client option that is set while `mode` is `SERVER` fails the task before the generator runs, with the path of the option, for example `The spec 'main' sets client.style, which needs mode = Mode.CLIENT`. In the two DSLs, a second client of the same schema in the legacy style:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/gradle-plugin-client/modes/groovy-dsl/build.gradle.groovy[tags=imports;client-styles]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/gradle-plugin-client/build.gradle.kts[tags=imports;client-styles]
 ----
 
-In the Groovy DSL the block is written the same way:
+The block is written the same way in both DSLs. The Groovy sample sets the options of a nested block, with an operations directory and an excluded directory:
 
 [source,groovy]
 ----
-include::{samples}/gradle-plugin-client/modes/client-block.gradle.groovy[tags=imports;client-block]
+include::{samples}/gradle-plugin-client/modes/groovy-dsl/build.gradle.groovy[tags=imports;client-block]
 ----
 
 The server-only contract options (`rootContracts`, `typeContracts`, `resolverFields`, `interfaceContracts` and the others) have no block of their own: they share no prefix and are most of the options a server spec sets, so a block would only add a level to the common case, while the client options are few, share the prefixes `client` and `operation`, and are never set together with them.
