@@ -114,7 +114,8 @@ enum Kind { FAST class }
 
         then:
         errors.any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains("'Pet.${field}'") && it.message().contains("property name ${field.uncapitalize()} ") }
-        result.files().every { !it.path().toString().endsWith('Pet.groovy') || !it.content().contains(" ${field.uncapitalize()};") }
+        result.hasErrors()
+        result.files().isEmpty()
 
         where:
         field << ['Return', 'Class', 'Static']
