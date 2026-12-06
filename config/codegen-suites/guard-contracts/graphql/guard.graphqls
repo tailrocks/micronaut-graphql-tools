@@ -1,0 +1,13 @@
+directive @admin on FIELD_DEFINITION
+
+extend type Query {
+  rootAdmin: String @admin
+  suppressedAdmin: String @admin
+  classSecured: String @admin
+  strictSecured: String @admin
+  viaBase: String @admin
+  viaPlainBase: String @admin
+  viaDeepBase: String @admin
+  unionAdmin: String @admin
+  introAdmin: String @admin
+}
