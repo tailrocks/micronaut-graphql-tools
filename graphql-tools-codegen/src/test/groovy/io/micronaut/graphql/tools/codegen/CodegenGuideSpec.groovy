@@ -87,7 +87,7 @@ class CodegenGuideSpec extends Specification {
                     return
                 }
                 def content = Files.readString(file)
-                (m.group(3) ?: '').split('[;,]').collect { it.trim() }.findAll { it }.each { tag ->
+                (m.group(3) ?: '').split('[;,]').collect { it.trim() }.findAll { it }.collect { it.startsWith('!') ? it.substring(1) : it }.each { tag ->
                     if (!content.contains("tag::${tag}[]") || !content.contains("end::${tag}[]")) {
                         problems << "${page}:${i + 1}: ${root.relativize(file)} has no tag ${tag}"
                     }
