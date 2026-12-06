@@ -65,7 +65,7 @@ micronaut:
 [cols="2,1,3", options="header"]
 |===
 | Key | Default | Meaning
-| `micronaut.graphql.tools.execution.shared-data-loaders.*.scope` | none, required | Who shares the cache. `global`: one cache for the whole application. `partitioned` is reserved and fails the startup.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.scope` | none, required | Who shares the cache. `global`: one cache for the whole application. `partitioned`: one cache for each partition, such as a tenant, named by the `GraphQLSharedCachePartitioner` bean.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.max-size` | none, required | The most values the cache keeps, greater than zero. The least recently used value leaves first. Loads in progress are not counted.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.allow-context` | `false` | Accepts a loader that receives the execution context.
@@ -82,11 +82,35 @@ micronaut:
 * Subscriptions do not use the shared cache, because the loader of a subscription has no cache by design, so that each event sees fresh data. Set `in-subscriptions: true` on the entry to include them.
 * The cache lives in the application context; there is nothing to close, and it is empty after a restart. Invalidation by the application is not available yet.
 
-CAUTION: A shared value is loaded by one caller and handed to every other caller, under the propagated context and the `GraphQLContext` of the caller that loaded it. The `global` scope is for data that does not depend on who asks: reference data, not data that is filtered by tenant, role or any other property of the caller. A hit also skips the authorization that the batch function does for that caller, and a failure that one caller got (such as an access denied) fans out to the callers that joined its load. Put authorization in front of the loader, in the resolver, not in the batch function. The scope `partitioned` (a cache for each tenant) is reserved and fails the startup until it is available.
+CAUTION: A shared value is loaded by one caller and handed to every other caller, under the propagated context and the `GraphQLContext` of the caller that loaded it. The `global` scope is for data that does not depend on who asks: reference data, not data that is filtered by tenant, role or any other property of the caller. A hit also skips the authorization that the batch function does for that caller, and a failure that one caller got (such as an access denied) fans out to the callers that joined its load. Put authorization in front of the loader, in the resolver, not in the batch function. The scope `partitioned` splits the cache by tenant (see below); it does not separate callers of one tenant, so it is no more suited than `global` to data that depends on the role or the permissions of the caller.
 
 A loader that receives the context (`BatchLoaderWithContext`, `MappedBatchLoaderWithContext`) is context dependent by construction, so the startup rejects it as shared with `[shared-data-loader-context]` unless the entry sets `allow-context: true`. The batch function then runs with the context of the execution that started the load, and the key contexts of the calls that hit or joined are not passed.
 
 The startup also fails with `[shared-data-loader-options]` when a `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. To check this the startup calls `customize` once on fresh options, so a customizer must work without an execution. A `GraphQLSharedLoaderListener` bean observes lookups (hits, joins and misses), evictions and expirations, for metrics.
+
+=== One cache for each partition
+
+With `scope: partitioned` the cache of the loader is split by a partition that the application names for each execution, usually the tenant. A value that an execution of one partition loaded is never handed to an execution of another, and two executions of one partition share it. Register one `GraphQLSharedCachePartitioner` bean:
+
+[source,java]
+----
+@Singleton
+class TenantPartitioner implements GraphQLSharedCachePartitioner {
+
+    @Override
+    public Object partition(GraphQLExecutionRequest request) {
+        return request.getHttpRequest().getAttribute("tenant", String.class).orElseThrow();
+    }
+}
+----
+
+* `max-size` bounds the whole cache of the loader, all partitions together, so a partition that is busy can evict the values of another. Size it for the sum.
+* The startup fails with `[shared-data-loader-partitioner]` when a loader is `partitioned` and the application has no partitioner bean, or more than one. The bean is not needed for a loader with the `global` scope.
+* The partitioner runs at most once for each execution, when the first partitioned loader of the execution is created, on the thread that creates it, which may be an event loop thread: it must not block. The partition must not be `null`, must be immutable and must have a stable `equals` and `hashCode`; a string, a number or a record does. The cache key of a value is the partition together with the loader key.
+* The library fails closed. A partitioner that throws, or returns `null`, makes the partitioned loaders of that execution fail with `[shared-data-loader-partitioner]`; the execution does not use the cache of another partition, a cache that every caller shares, or no cache.
+* Derive the partition from something the caller cannot choose, such as the authenticated principal or a tenant that an earlier filter checked. A header that the client sets freely makes the partition a choice of the client.
+* A partition separates tenants, not users or roles. A value that a privileged caller loaded is served to every other caller of the partition, so keep authorization out of the batch function, as for the `global` scope.
+* The loader still sees the plain keys: the partition is not passed to the batch function.
 
 == Options of one loader
 
@@ -137,7 +161,8 @@ snippet::example.tck.ContributorLoaderScenario[project-base="test-suite", source
 | `data-loader-registry-bean` | The application has a `DataLoaderRegistry` bean. The library's invocation does not use it, because its loaders would be shared across the operations of one WebSocket connection. The message says how to fix it: register the loaders as batch loader beans, add them in a `GraphQLContextContributor` through the registry of the `ExecutionInput`, or provide your own `GraphQLInvocation` with `@Replaces(DefaultGraphQLInvocation.class)`.
 | `duplicate-data-loader` | Two batch loader beans have the same name.
 | `data-loader-not-found` | A `DataLoader<K, V>` parameter matches no loader bean, or several. Also an entry of `shared-data-loaders` that names no loader.
-| `shared-data-loader-config` | An entry of `shared-data-loaders` has no `scope` or `max-size`, a size or time to live that is not greater than zero, the reserved scope `partitioned`, or a name that two loaders share.
+| `shared-data-loader-config` | An entry of `shared-data-loaders` has no `scope` or `max-size`, a size or time to live that is not greater than zero, a scope that is neither `global` nor `partitioned`, or a name that two loaders share.
+| `shared-data-loader-partitioner` | A loader has the scope `partitioned` and the application has no `GraphQLSharedCachePartitioner` bean, or several.
 | `shared-data-loader-context` | A loader that receives the execution context is shared without `allow-context`.
 | `shared-data-loader-options` | A customizer of a shared loader turns caching off, or sets a cache key function or a cache map.
 | `execution-context-unavailable` | A `DataLoader` parameter, while the application's own `GraphQLInvocation` replaced the library's.

@@ -26,6 +26,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
@@ -61,9 +62,13 @@ public final class DataLoaderTable {
     private final Entry[] entries;
     private final Map<String, Entry> byName;
     private final boolean statistics;
+    @Nullable
+    private final GraphQLSharedCachePartitioner partitioner;
 
     DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers,
-                    List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners) {
+                    List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners,
+                    List<GraphQLSharedCachePartitioner> partitioners) {
+        this.partitioner = partitioners.size() == 1 ? partitioners.get(0) : null;
         this.beanContext = beanContext;
         this.statistics = configuration.getExecution().isDataLoaderStatistics();
         Map<BeanDefinition<?>, Kind> kinds = new LinkedHashMap<>();
@@ -95,9 +100,10 @@ public final class DataLoaderTable {
             SharedDataLoaderConfiguration sharedConfiguration = shared.remove(SharedLoaders.normalized(name));
             SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
                     : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
-                            definition.getBeanType().getName(), customizerArray, listeners);
+                            definition.getBeanType().getName(), customizerArray, listeners, partitioners);
             Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
-                    sharedConfiguration != null && sharedConfiguration.isInSubscriptions());
+                    sharedConfiguration != null && sharedConfiguration.isInSubscriptions(),
+                    sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration));
             Entry other = names.putIfAbsent(entry.name(), entry);
             if (other != null) {
                 throw new ExecutionSetupException(BindingCode.DUPLICATE_DATA_LOADER, "Two batch loader beans are named '" + entry.name()
@@ -140,6 +146,12 @@ public final class DataLoaderTable {
 
     Entry entry(String name) {
         return byName.get(name);
+    }
+
+    /** @return the one partitioner bean, or null when the application has none or several (then no loader is partitioned: the startup failed) */
+    @Nullable
+    GraphQLSharedCachePartitioner partitioner() {
+        return partitioner;
     }
 
     BeanContext beanContext() {
@@ -261,10 +273,11 @@ public final class DataLoaderTable {
      * @param customizers the options customizers of this loader, in order
      * @param shared      the cache that the executions share for this loader, or null
      * @param sharedInSubscriptions whether a subscription operation uses the shared cache
+     * @param partitioned whether the shared cache is split by the partition of the execution
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
                  GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
-                 boolean sharedInSubscriptions) {
+                 boolean sharedInSubscriptions, boolean partitioned) {
 
         /** @return the loader as a description for a message: its name and types */
         String describe() {

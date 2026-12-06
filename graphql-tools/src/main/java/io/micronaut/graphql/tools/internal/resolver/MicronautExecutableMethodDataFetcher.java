@@ -32,6 +32,8 @@ import io.micronaut.graphql.tools.input.ArgumentValue;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.LazyDataLoaderRegistry;
 import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
+import io.micronaut.graphql.tools.binding.BindingCode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -168,6 +170,8 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
             return dataLoaderUnavailable(environment, e);
         } catch (ResponseUnavailableException e) {
             return responseUnavailable(environment, state);
+        } catch (SharedPartitionException e) {
+            return sharedPartitionUnavailable(environment, e);
         } catch (RuntimeException e) {
             return inputConversionFailure(environment, names[i], e);
         }
@@ -242,6 +246,19 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
                 .message("The HTTP response of " + coordinate + " is unavailable: " + transport
                         + " has none. Declare the parameter as Optional<MutableHttpResponse<?>> to run over both HTTP and WebSocket.")
                 .extensions(Map.of("code", "HTTP_RESPONSE_UNAVAILABLE"))
+                .build();
+        return DataFetcherResult.newResult().error(error).build();
+    }
+
+    /** The partitioner failed: the detail goes to the log, the client gets the code and no partitioner internals. */
+    private static DataFetcherResult<Object> sharedPartitionUnavailable(DataFetchingEnvironment environment, SharedPartitionException failure) {
+        String coordinate = ((GraphQLNamedType) environment.getParentType()).getName() + "."
+                + environment.getFieldDefinition().getName();
+        LOG.error("{} needs a DataLoader with a shared cache that is split by partition: {}", coordinate, failure.getMessage(), failure);
+        GraphQLError error = GraphqlErrorBuilder.newError(environment)
+                .message(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The shared DataLoader cache of " + coordinate
+                        + " is unavailable: the partition of this execution could not be named."))
+                .extensions(Map.of("code", "SHARED_CACHE_PARTITION_UNAVAILABLE"))
                 .build();
         return DataFetcherResult.newResult().error(error).build();
     }

@@ -17,7 +17,10 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.binding.BindingCode;
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
@@ -45,6 +48,9 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
     @Nullable
     private final BatchCounters counters;
     private volatile Created created = NONE;
+    private final Object partitionLock = new Object();
+    @Nullable
+    private volatile Object partition;
 
     LazyDataLoaderRegistry(DataLoaderTable table, ExecutionState state, @Nullable BatchCounters counters) {
         this.table = table;
@@ -90,6 +96,8 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         DataLoaderTable.Entry entry = table.entry(index);
         // the bean is looked up outside the monitor: a first use of a lazy singleton may take a while
         Object bean = table.beanContext().getBean(entry.definition());
+        // the partition is named outside the monitor: it calls the application's partitioner
+        Object loaderPartition = shared(entry) != null && entry.partitioned() ? partition() : null;
         synchronized (this) {
             Created snapshot = created;
             for (int i = 0; i < snapshot.indexes.length; i++) {
@@ -100,7 +108,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             DataLoader<?, ?> registered = super.getDataLoader(entry.name());
             DataLoader<?, ?> loader = registered != null ? registered
                     : ContextualBatchLoaders.create(entry.kind(), bean, state, options(entry),
-                            counters == null ? null : counters.counter(entry.name()), shared(entry));
+                            counters == null ? null : counters.counter(entry.name()), shared(entry), loaderPartition);
             int size = snapshot.indexes.length;
             int[] indexes = Arrays.copyOf(snapshot.indexes, size + 1);
             DataLoader<?, ?>[] loaders = Arrays.copyOf(snapshot.loaders, size + 1);
@@ -111,6 +119,36 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             }
             created = new Created(indexes, loaders);
             return loader;
+        }
+    }
+
+    /**
+     * The partition of this execution, named by the application's partitioner on the first call and kept for the execution.
+     * A partitioner that throws or returns null fails the loader: the execution never falls back to a cache of another partition
+     * or to one that every caller shares.
+     */
+    private Object partition() {
+        Object known = partition;
+        if (known != null) {
+            return known;
+        }
+        synchronized (partitionLock) {
+            if (partition == null) {
+                GraphQLSharedCachePartitioner partitioner = table.partitioner();
+                Object named;
+                try {
+                    named = partitioner.partition(state);
+                } catch (RuntimeException e) {
+                    throw new SharedPartitionException(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The GraphQLSharedCachePartitioner "
+                            + partitioner.getClass().getName() + " threw " + e + ", so the shared batch loaders of this execution cannot be used"), e);
+                }
+                if (named == null) {
+                    throw new SharedPartitionException(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The GraphQLSharedCachePartitioner "
+                            + partitioner.getClass().getName() + " returned null, so the shared batch loaders of this execution cannot be used"));
+                }
+                partition = named;
+            }
+            return partition;
         }
     }
 
