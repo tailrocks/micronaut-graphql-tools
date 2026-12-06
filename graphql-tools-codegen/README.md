@@ -297,7 +297,9 @@ the type (the `source` of the contract). The method has the name of the field, t
 `PER_FIELD` one for each field, named `{Type}{Field}Resolver`; `NONE` writes none and leaves the fields with arguments out of the model. A
 resolver field without arguments is removed from the record, so the contract binds with strict `precedence`. Only generated object types and
 interface types have contracts; a type that `typeMappings` maps to a class of your own has none. With `interfaceContracts` an interface that
-declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none.
+declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none. Without `interfaceContracts` the interface keeps its accessor, so a type that implements it keeps the
+record component for a field that `resolverFields` selects and the interface also declares without arguments. An object type that
+`interfaceTypes` selects keeps its `@Introspected` annotation even when every field moves into a contract.
 A bean can implement several contracts of one type, but a Java class cannot implement the contracts of two types, because `TypeResolver<T>`
 cannot be inherited with different arguments.
 

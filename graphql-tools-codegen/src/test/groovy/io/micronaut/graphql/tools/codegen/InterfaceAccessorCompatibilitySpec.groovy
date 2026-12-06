@@ -95,6 +95,38 @@ type Product implements Node { name(locale: String): String! }
         product.getRecordComponents().length == 0
     }
 
+    def "a resolver contract field that an interface also declares compiles when interface contracts are off"() {
+        given:
+        def result = generate('''
+interface Node { name: String! }
+type Product implements Node { name: String! }
+''', Options.builder().packageName('com.example').resolverFields(['Product.name'])
+                .interfaceContracts(false).build())
+
+        when:
+        def loader = new JavaInMemoryCompiler().load(result.files())
+        def product = loader.loadClass('com.example.model.Product')
+
+        then:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
+        product.getRecordComponents()*.name.contains('name')
+    }
+
+    def "an object type selected by interfaceTypes keeps its introspection annotations when every field moves to a contract"() {
+        given:
+        def result = generate('''
+type Product { name: String! }
+''', Options.builder().packageName('com.example').interfaceTypes(['Product']).resolverFields(['Product.name']).build())
+
+        when:
+        def source = result.files().find { it.path() == 'com/example/model/Product.java' }.content()
+
+        then:
+        source.contains('@Introspected')
+        source.contains('@AccessorsStyle')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
     def "a matching no-argument interface field still generates and compiles its accessor"() {
         given:
         def result = generate('''
