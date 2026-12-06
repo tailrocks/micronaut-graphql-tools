@@ -15,16 +15,20 @@
  */
 package example.smoke
 
+import groovy.transform.CompileStatic
 import io.micronaut.json.JsonMapper
 import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
 import io.micronaut.websocket.annotation.OnMessage
 import io.micronaut.websocket.annotation.ServerWebSocket
 
+import java.nio.charset.StandardCharsets
+
 /**
  * A synthetic graphql-transport-ws endpoint for the client smoke test: the connection_init payload {@code {"token":"secret"}} is
  * acknowledged and any other closes with 4403; a subscription streams three results ({@code ticks} 1 to 3) and completes.
  */
+@CompileStatic
 @ServerWebSocket(value = '/smoke-subscriptions', subprotocols = 'graphql-transport-ws')
 class SmokeSubscriptionEndpoint {
 
@@ -36,7 +40,7 @@ class SmokeSubscriptionEndpoint {
 
     @OnMessage
     void onMessage(String message, WebSocketSession session) {
-        Map<String, Object> root = mapper.readValue(message.getBytes('UTF-8'), Map)
+        Map<String, Object> root = mapper.readValue(message.getBytes(StandardCharsets.UTF_8), Map)
         switch (root.get('type')) {
             case 'connection_init':
                 Map<String, Object> payload = (Map<String, Object>) root.get('payload')
