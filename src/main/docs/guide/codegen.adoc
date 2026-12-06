@@ -505,6 +505,8 @@ include::{callers}/client-scalar-option-callers/WallClockCodec.java[tags=codec]
 ----
 +
 snippet::example.client.WallClockScalarTest[project-base="test-suite", source="serdeTest", tags="wall-clock", indent="0"]
++
+The test is in the `serdeTest` source set of the Java, the Kotlin and the Groovy test suite, so the Java and the Kotlin suite also run it as a native image (`nativeSerdeTest`), and the Groovy suite runs it on the JVM, as it runs every client test.
 * With `unmappedScalars` set to `OBJECT`, a custom scalar that no mapping gives a class is `Object` in the generated Java, the `unmapped-scalar` error is the warning `unmapped-scalar-object` that names the scalar, and the value is whatever Micronaut Serialization reads for the JSON token (a string, a number, a boolean, a list or a map). The default `ERROR` is the failure above.
 * An entry of `scalarCodecs` maps a scalar name to a subclass of api:io.micronaut.graphql.tools.client.ScalarCodec[] that is public and not final, with a public constructor without parameters. The generated `<Scalar>Wire` class extends it as a singleton bean, so the class needs no annotation of its own, and the record components of the scalar use it for read and write instead of a wire form; it wins over `scalarWireForms`, and the scalar still needs its class in `typeMappings`. A class that is not such a `ScalarCodec` fails the generation with `invalid-scalar-codec` and the name of the option, when the dependencies of the generator hold the class (the compiler checks a class of the module being built).
 
