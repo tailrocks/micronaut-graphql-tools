@@ -31,6 +31,7 @@ import example.generated.resolver.NotesQueryResolver
 import example.generated.resolver.SearchQueryResolver
 import example.generated.resolver.ShelfQueryResolver
 import example.generated.resolver.StartedQueryResolver
+import io.micronaut.graphql.tools.`annotation`.GraphQLSchemaCoordinate
 import jakarta.inject.Singleton
 import java.time.Instant
 
@@ -78,6 +79,7 @@ class StartedQuery : StartedQueryResolver {
 
 @Singleton
 class ClassValueQuery : ClassValueQueryResolver {
+    @GraphQLSchemaCoordinate("Query.class")
     override suspend fun classValue(): String = "keyword"
 }
 
