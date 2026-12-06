@@ -29,6 +29,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.DocumentLocation;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
+import io.micronaut.graphql.tools.binding.internal.model.AnnotationView;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.model.JEnumConstant;
 import io.micronaut.graphql.tools.binding.internal.model.JProperty;
@@ -196,9 +197,9 @@ final class VariableTypes {
         try {
             Map<String, JProperty> properties = new LinkedHashMap<>();
             for (JProperty property : declared.readableProperties()) {
-                if (!property.annotations().has(JSON_IGNORE)) {
-                    properties.put(property.annotations().stringValue(JSON_PROPERTY, "value").filter(it -> !it.isEmpty())
-                            .orElse(property.name()), property);
+                AnnotationView annotations = property.annotations();
+                if (!annotations.has(JSON_IGNORE)) {
+                    properties.put(ClientPropertyNames.serialized(property, annotations), property);
                 }
             }
             for (GraphQLInputObjectField field : input.getFieldDefinitions()) {

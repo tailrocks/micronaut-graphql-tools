@@ -25,6 +25,5 @@ public data class Product(
     public val color: Color?,
     public val tags: List<String>?,
     public val matrix: List<List<Int?>>?,
-) : Node,
-    Named,
+) : Named,
     SearchResult

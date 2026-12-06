@@ -29,6 +29,7 @@ dependencies {
     implementation(mn.reactor)
     implementation(mn.groovy)
     runtimeOnly(mn.micronaut.jackson.databind)
+    implementation(mnSecurity.micronaut.security.annotations)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnTest.micronaut.test.spock)
     // GroovyRecordIntrospectionSpec: the Groovy AST transformations that build the introspection of its fixture
@@ -111,12 +112,28 @@ val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInput
         }
     }
 }
+// The guards of an interface field on the Groovy classes that implement it: the annotation is mapped from a directive, as a security setup does.
+val generateInterfaceGuards = tasks.register<GenerateServerCode>("generateInterfaceGuards") {
+    description = "Generates the Groovy models whose interface fields carry a mapped directive annotation."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/interface-guards"))
+    generatorOptions.set(listOf(
+        "language=GROOVY",
+        "packageName=example.guards",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.staff=io.micronaut.security.annotation.Secured(\"STAFF\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/groovy"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/resources"))
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
 }
 sourceSets.main {
     groovy.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     groovy.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
+    groovy.srcDir(generateInterfaceGuards.flatMap { it.sourcesDirectory })
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
     resources.srcDir(sharedSchemaRoot)
 }

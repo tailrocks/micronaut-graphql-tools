@@ -1,0 +1,81 @@
+query Merged($showPages: Boolean!) {
+  book { title }
+  book @include(if: $showPages) { pages }
+}
+
+query Shared($showPages: Boolean!) {
+  book { pages }
+  book @include(if: $showPages) { pages }
+}
+
+query ConditionalParent($showBook: Boolean!) {
+  book @include(if: $showBook) { pages }
+}
+
+query ConditionalParents($showTitle: Boolean!, $showPages: Boolean!) {
+  book @include(if: $showTitle) { title }
+  book @include(if: $showPages) { pages }
+}
+
+query NeverAbstractBranch {
+  node {
+    title
+    ... on Novel @include(if: false) { pages }
+  }
+}
+
+query NeverNarrowInterfaceBranch {
+  node {
+    title
+    ... on Printed { pages @include(if: false) }
+  }
+}
+
+query SimplifiableCoverage(
+  $g01: Boolean!, $g02: Boolean!, $g03: Boolean!, $g04: Boolean!, $g05: Boolean!,
+  $g06: Boolean!, $g07: Boolean!, $g08: Boolean!, $g09: Boolean!, $g10: Boolean!,
+  $g11: Boolean!, $g12: Boolean!, $g13: Boolean!, $g14: Boolean!, $g15: Boolean!,
+  $g16: Boolean!, $g17: Boolean!, $g18: Boolean!, $g19: Boolean!, $g20: Boolean!,
+  $g21: Boolean!, $g22: Boolean!, $g23: Boolean!, $g24: Boolean!, $g25: Boolean!,
+  $h01: Boolean!, $h02: Boolean!, $h03: Boolean!, $h04: Boolean!, $h05: Boolean!,
+  $h06: Boolean!, $h07: Boolean!, $h08: Boolean!, $h09: Boolean!, $h10: Boolean!,
+  $h11: Boolean!, $h12: Boolean!, $h13: Boolean!, $h14: Boolean!, $h15: Boolean!,
+  $h16: Boolean!, $h17: Boolean!, $h18: Boolean!, $h19: Boolean!, $h20: Boolean!,
+  $h21: Boolean!, $h22: Boolean!, $h23: Boolean!, $h24: Boolean!, $h25: Boolean!, $paired: Boolean!
+) {
+  book {
+    ... @include(if: $g01) { pages @include(if: $h01) title @include(if: $h01) }
+    ... @include(if: $g02) { pages @include(if: $h02) title @include(if: $h02) }
+    ... @include(if: $g03) { pages @include(if: $h03) title @include(if: $h03) }
+    ... @include(if: $g04) { pages @include(if: $h04) title @include(if: $h04) }
+    ... @include(if: $g05) { pages @include(if: $h05) title @include(if: $h05) }
+    ... @include(if: $g06) { pages @include(if: $h06) title @include(if: $h06) }
+    ... @include(if: $g07) { pages @include(if: $h07) title @include(if: $h07) }
+    ... @include(if: $g08) { pages @include(if: $h08) title @include(if: $h08) }
+    ... @include(if: $g09) { pages @include(if: $h09) title @include(if: $h09) }
+    ... @include(if: $g10) { pages @include(if: $h10) title @include(if: $h10) }
+    ... @include(if: $g11) { pages @include(if: $h11) title @include(if: $h11) }
+    ... @include(if: $g12) { pages @include(if: $h12) title @include(if: $h12) }
+    ... @include(if: $g13) { pages @include(if: $h13) title @include(if: $h13) }
+    ... @include(if: $g14) { pages @include(if: $h14) title @include(if: $h14) }
+    ... @include(if: $g15) { pages @include(if: $h15) title @include(if: $h15) }
+    ... @include(if: $g16) { pages @include(if: $h16) title @include(if: $h16) }
+    ... @include(if: $g17) { pages @include(if: $h17) title @include(if: $h17) }
+    ... @include(if: $g18) { pages @include(if: $h18) title @include(if: $h18) }
+    ... @include(if: $g19) { pages @include(if: $h19) title @include(if: $h19) }
+    ... @include(if: $g20) { pages @include(if: $h20) title @include(if: $h20) }
+    ... @include(if: $g21) { pages @include(if: $h21) title @include(if: $h21) }
+    ... @include(if: $g22) { pages @include(if: $h22) title @include(if: $h22) }
+    ... @include(if: $g23) { pages @include(if: $h23) title @include(if: $h23) }
+    ... @include(if: $g24) { pages @include(if: $h24) title @include(if: $h24) }
+    ... @include(if: $g25) { pages @include(if: $h25) title @include(if: $h25) }
+    pages @include(if: $paired)
+    pages @skip(if: $paired)
+  }
+}
+
+query UncoveredCoverage($showPages: Boolean!) {
+  book {
+    pages @include(if: $showPages)
+  }
+}

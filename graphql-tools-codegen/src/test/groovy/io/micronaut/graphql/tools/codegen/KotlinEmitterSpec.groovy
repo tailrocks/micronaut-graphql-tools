@@ -213,6 +213,248 @@ type Query {
 }
 '''
 
+    @Unroll
+    def "sibling interfaces at one level never hide each other's mapped annotation on the #style property"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface A { f: String @secured(role: "A") g: String @secured(role: "S") h: String @secured(role: "S") }
+interface B { f: String @secured(role: "B") g: String @secured(role: "S") }
+interface C { h: String @secured(role: "S") }
+type T implements A & B & C { f: String g: String h: String }
+type Query { t: T }
+'''
+        def options = contractOptions().modelStyle(style).directiveAnnotations([secured: 'com.example.Secured("{{role}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def t = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options).find { it.path() == 'com/example/model/T.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        t =~ /(?s)@get:Secured\("A"\)\s+@get:Secured\("B"\)\s+override (val|var) f/
+        t.count('@get:Secured("S")') == 2
+        t =~ /(?s)@get:Secured\("S"\)\s+override (val|var) g/
+        t =~ /(?s)@get:Secured\("S"\)\s+override (val|var) h/
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "across levels of a parent chain the nearest annotation wins, and a diamond keeps the nearer one"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String @secured(role: "MID") }
+interface Side implements Base { f: String }
+type T implements Mid & Side { f: String }
+type Query { t: T }
+'''
+        def options = contractOptions().directiveAnnotations([secured: 'com.example.Secured("{{role}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def t = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options).find { it.path() == 'com/example/model/T.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        t.contains('@get:Secured("MID")')
+        !t.contains('"BASE"')
+    }
+
+    def "a type listing a parent and its ancestor takes the nearest annotation once"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String @secured(role: "MID") }
+type T implements Mid & Base { f: String }
+type Query { t: T }
+'''
+        def t = emitT(schema)
+
+        expect:
+        t.count('@get:Secured("MID")') == 1
+        !t.contains('"BASE"')
+    }
+
+    def "a type listing a parent and its ancestor keeps an ancestor guard the parent does not redeclare, once"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String }
+type T implements Mid & Base { f: String }
+type Query { t: T }
+'''
+        def t = emitT(schema)
+
+        expect:
+        t.count('@get:Secured("BASE")') == 1
+        t.count('@get:Secured') == 1
+    }
+
+    def "nearest wins at every level of a chain whose types each list all their ancestors"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String @secured(role: "MID") }
+interface Top implements Mid & Base { f: String }
+type T implements Top & Mid & Base { f: String }
+type Query { t: T }
+'''
+        def t = emitT(schema)
+
+        expect:
+        t.count('@get:Secured("MID")') == 1
+        t.count('@get:Secured') == 1
+        !t.contains('"BASE"')
+    }
+
+    def "a guard only on the deepest ancestor reaches the type once through a chain"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String }
+interface Top implements Mid & Base { f: String }
+type T implements Top & Mid & Base { f: String }
+type Query { t: T }
+'''
+        def t = emitT(schema)
+
+        expect:
+        t.count('@get:Secured("BASE")') == 1
+        t.count('@get:Secured') == 1
+    }
+
+    def "an unrelated sibling keeps its annotation next to a parent and its ancestor"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION
+directive @audited on FIELD_DEFINITION
+
+interface Base { f: String @secured(role: "BASE") }
+interface Mid implements Base { f: String @secured(role: "MID") }
+interface Other { f: String @audited }
+type T implements Mid & Base & Other { f: String }
+type Query { t: T }
+'''
+        def t = emitT(schema, [secured: 'com.example.Secured("{{role}}")', audited: 'com.example.Audited'])
+
+        expect:
+        t.count('@get:Secured("MID")') == 1
+        t.count('@get:Audited') == 1
+        !t.contains('"BASE"')
+    }
+
+    private String emitT(String schema, Map mapping = [secured: 'com.example.Secured("{{role}}")']) {
+        def options = contractOptions().directiveAnnotations(mapping).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        assert !result.hasErrors()
+        Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options).find { it.path() == 'com/example/model/T.kt' }.content()
+    }
+
+    @Unroll
+    def "a mapped directive annotation of an interface field reaches the #style property of every implementer, at any depth"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+directive @auditor on FIELD_DEFINITION
+
+interface Base { secret: String @admin }
+interface Mid implements Base { secret: String extra: String @auditor }
+interface Other { note: String @auditor }
+type Leaf implements Mid & Base & Other { secret: String extra: String note: String plain: String }
+type Direct { secret: String @admin plain: String }
+type Query { leaf: Leaf direct: Direct }
+'''
+        def options = contractOptions().modelStyle(style).directiveAnnotations([admin: 'com.example.Secured("ADMIN")', auditor: 'com.example.Secured("AUDITOR")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def leaf = files.find { it.path() == 'com/example/model/Leaf.kt' }.content()
+        def direct = files.find { it.path() == 'com/example/model/Direct.kt' }.content()
+        def mid = files.find { it.path() == 'com/example/model/Mid.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        leaf =~ /(?s)@get:Secured\("ADMIN"\)\s+override (val|var) secret/
+        leaf =~ /(?s)@get:Secured\("AUDITOR"\)\s+override (val|var) extra/
+        leaf =~ /(?s)@get:Secured\("AUDITOR"\)\s+override (val|var) note/
+        !(leaf =~ /Secured[^\n]*\s+(public )?(val|var) plain/)
+        direct =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?(val|var) secret/
+        !(direct =~ /(?s)Secured[^\n]*\s+(public )?(val|var) plain/)
+        mid =~ /(?s)@get:Secured\("AUDITOR"\)\s+(public )?val extra/
+        !(mid =~ /\bsecret\b/)
+        !leaf.contains('@Secured')
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "a method-only annotation on an input field and on a union member field is a get: target, and the deprecated mapping stays on the parameter"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @flag on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+input Filter { secret: String @secured(role: "ADMIN") open: String old: String @deprecated(reason: "no") }
+type Member { id: ID secret: String @secured(role: "ADMIN") }
+union Pick = Member
+type Query { probe(filter: Filter): String pick: Pick }
+'''
+        def options = contractOptions().directiveAnnotations([secured: 'com.example.Secured("{{role}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def input = files.find { it.path() == 'com/example/model/Filter.kt' }.content()
+        def member = files.find { it.path() == 'com/example/model/Member.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        input =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !input.contains('@Secured')
+        member =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !member.contains('@Secured')
+    }
+
+    @Unroll
+    def "a guard declared only on an intermediate interface survives the redundancy rule and reaches the #style property of the implementer"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+
+interface Base { f: String g: String }
+interface Mid implements Base { f: String @admin g: String }
+interface Top implements Mid & Base { f: String g: String }
+type Leaf implements Top & Mid & Base { f: String g: String }
+type Query { leaf: Leaf }
+'''
+        def options = contractOptions().modelStyle(style).directiveAnnotations([admin: 'com.example.Secured("ADMIN")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def leaf = files.find { it.path() == 'com/example/model/Leaf.kt' }.content()
+        def mid = files.find { it.path() == 'com/example/model/Mid.kt' }.content()
+        def top = files.find { it.path() == 'com/example/model/Top.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        mid =~ /(?s)@get:Secured\("ADMIN"\)\s+override val f/
+        !(mid =~ /\bg\b/)
+        !(top =~ /\b(f|g)\b/)
+        leaf.count('@get:Secured("ADMIN")') == 1
+        leaf =~ /(?s)@get:Secured\("ADMIN"\)\s+override (val|var) f/
+        !(leaf =~ /(?s)Secured[^\n]*\s+override (val|var) g/)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {
         given:
         def files = emit('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build())
@@ -419,6 +661,24 @@ type Query {
         'com.example.Outer(@com.example.Inner("tag"))'          | 'com.example.Outer(com.example.Inner("tag"))'
         '"$label and ${service.name}"'                          | '"\\$label and \\${service.name}"'
         '"a@b.c {x} .class"'                                    | '"a@b.c {x} .class"'
+        '{int.class, boolean.class, char.class}'                | '[Int::class, Boolean::class, Char::class]'
+        '{String[].class, java.lang.String[][].class}'          | '[Array<String>::class, Array<Array<java.lang.String>>::class]'
+        '{int[].class, long[][].class}'                         | '[IntArray::class, Array<LongArray>::class]'
+        '{myint.class, a.int2.class}'                           | '[myint::class, a.int2::class]'
+    }
+
+    def "annotation options with primitive and array class literals compile with kotlinc"() {
+        given:
+        def options = contractOptions()
+                .modelAnnotations(['io.micronaut.core.annotation.TypeHint({int.class, long.class, boolean.class, String[].class, int[].class, java.lang.String[][].class})'])
+                .build()
+        def files = emit('kotlin-annotation-class-literals', options, ANNOTATED)
+        def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
+
+        expect:
+        item.contains('Array<String>::class')
+        item.contains('IntArray::class')
+        new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
     def "kotlinc rejects a file that does not compile"() {

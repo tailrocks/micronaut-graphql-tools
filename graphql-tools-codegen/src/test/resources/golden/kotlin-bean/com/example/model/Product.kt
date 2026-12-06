@@ -15,7 +15,7 @@ import kotlin.collections.List
  */
 @Generated("io.micronaut.graphql.tools.codegen")
 @Introspected
-public class Product : Node, Named, SearchResult {
+public class Product : Named, SearchResult {
     override lateinit var id: String
 
     override lateinit var name: String

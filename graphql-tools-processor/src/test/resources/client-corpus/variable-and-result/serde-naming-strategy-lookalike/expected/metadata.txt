@@ -1,0 +1,1 @@
+BookClient#book type=query name=- payload=field variables=- document={book{bookTitle}}

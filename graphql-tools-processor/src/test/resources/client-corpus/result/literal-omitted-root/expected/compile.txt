@@ -1,0 +1,1 @@
+client-result-shape example.BookClient#omittedRoot() <client>/books/ops/operations.graphql:2:1

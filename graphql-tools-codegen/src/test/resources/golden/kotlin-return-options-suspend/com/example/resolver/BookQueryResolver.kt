@@ -12,5 +12,6 @@ import kotlin.jvm.JvmSuppressWildcards
 @Generated("io.micronaut.graphql.tools.codegen")
 @JvmSuppressWildcards
 public interface BookQueryResolver : QueryResolver {
+    @JvmSuppressWildcards(suppress = false)
     public suspend fun book(id: String): Book?
 }

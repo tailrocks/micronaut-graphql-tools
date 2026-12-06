@@ -1,11 +1,9 @@
 # The known completeness gaps: a startup finding of a per-class code that the compile-time checks do not report. One line per
 # case, language, code and coordinate, with the reason above it. The list may only shrink; an entry that no longer diverges is stale.
-max-entries: 6
+max-entries: 5
 
 wrapper/nested-data-fetcher-result java unsupported-return-type Book.title
 wrapper/optional-non-null all unsupported-return-type Book.title
-# The compile-time visitor accepts a Mono getter on a bean property of a GraphQL type; startup reports unsupported-return-type. Static detection: issue 1110.
-wrapper/publisher-on-bean-property all unsupported-return-type Holder.name
 
 # The first parameter of a type resolver method is not compared with the type of its resolver at compile time yet.
 failure/type-resolver-source-parameter java invalid-source-parameter Book.author

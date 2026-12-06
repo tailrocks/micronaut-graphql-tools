@@ -1,0 +1,9 @@
+type Query {
+  book(id: ID!): String
+  find(filter: Filter!): String
+}
+
+input Filter {
+  title: String! @deprecated(reason: "use id")
+  id: ID
+}
