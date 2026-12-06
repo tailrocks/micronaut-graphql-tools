@@ -508,7 +508,7 @@ type Query { leaf: Leaf }
         new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
-    def "an interface chain drops the inherited supertype and the repeated property, and keeps a repeat that carries its own documentation"() {
+    def "an interface chain drops the inherited supertype and every repeated property, including a repeat that carries its own documentation"() {
         given:
         def schema = '''interface Identified {
   id: ID!
@@ -518,7 +518,7 @@ type Query { leaf: Leaf }
 interface Titled implements Identified {
   id: ID!
   title: String!
-  "Documented here, so it stays."
+  "Documented here, but still a repeat."
   label: String!
 }
 
@@ -541,7 +541,7 @@ type Query {
         entry.contains('public interface Entry : Titled')
         !entry.contains('Titled, Identified')
         !titled.contains('override val id')
-        titled.contains('override val label')
+        !titled.contains('override val label')
         new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
