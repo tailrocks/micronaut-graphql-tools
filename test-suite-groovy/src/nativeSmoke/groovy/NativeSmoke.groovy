@@ -134,11 +134,11 @@ try {
     assert scalars.echoJson == [kind: 'x', list: [1, 2]]
     assert scalars.echoLocale == 'en-US'
 
-    Map crate = execute('{ crate { id class headline speed } }').crate
-    assert crate == [id: '1', class: 'crate', headline: 'Fragile', speed: 'class']
-    Map repacked = execute('mutation($speed: Speed!) { repack(headline: "Heavy", speed: $speed) { class headline speed } }',
-            [speed: 'default']).repack
-    assert repacked == [class: 'crate', headline: 'Heavy', speed: 'default']
+    Map pallet = execute('{ pallet { id class headline pace } }').pallet
+    assert pallet == [id: '1', class: 'pallet', headline: 'Fragile', pace: 'class']
+    Map repacked = execute('mutation($pace: Pace!) { repack(headline: "Heavy", pace: $pace) { class headline pace } }',
+            [pace: 'default']).repack
+    assert repacked == [class: 'pallet', headline: 'Heavy', pace: 'default']
 
     println "Native smoke test passed: 8 scenarios against ${executable.name} on port $port"
 

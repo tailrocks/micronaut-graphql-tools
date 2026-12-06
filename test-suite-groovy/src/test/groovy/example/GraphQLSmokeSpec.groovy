@@ -154,13 +154,13 @@ class GraphQLSmokeSpec extends Specification {
 
     def 'a renamed field and a renamed enum constant are read and written'() {
         when:
-        Map read = execute('{ crate { id class headline speed } }').crate
-        Map written = execute('mutation($speed: Speed!) { repack(headline: "Heavy", speed: $speed) { class headline speed } }',
-                [speed: 'default']).repack
+        Map read = execute('{ pallet { id class headline pace } }').pallet
+        Map written = execute('mutation($pace: Pace!) { repack(headline: "Heavy", pace: $pace) { class headline pace } }',
+                [pace: 'default']).repack
 
         then:
-        read == [id: '1', class: 'crate', headline: 'Fragile', speed: 'class']
-        written == [class: 'crate', headline: 'Heavy', speed: 'default']
+        read == [id: '1', class: 'pallet', headline: 'Fragile', pace: 'class']
+        written == [class: 'pallet', headline: 'Heavy', pace: 'default']
     }
 
     def 'schema enum values are the Groovy constants'() {

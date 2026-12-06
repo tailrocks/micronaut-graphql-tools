@@ -41,17 +41,17 @@ type Query {
 
   unreliable: String
 
-  crate: Crate!
+  pallet: Pallet!
 }
 
-type Crate {
+type Pallet {
   id: ID!
   class: String!
   headline: String!
-  speed: Speed!
+  pace: Pace!
 }
 
-enum Speed {
+enum Pace {
   SLOW
   class
   default
@@ -73,7 +73,7 @@ type Mutation {
 
   addBook(id: ID!): AddBookPayload!
 
-  repack(headline: String!, speed: Speed!): Crate!
+  repack(headline: String!, pace: Pace!): Pallet!
 }
 
 input SignUpInput {

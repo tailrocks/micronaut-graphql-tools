@@ -21,7 +21,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLField
 
 @CompileStatic
 @Introspected
-enum Speed {
+enum Pace {
     SLOW,
     @GraphQLField('class') FAST,
     @GraphQLField('default') DEFAULT_SPEED

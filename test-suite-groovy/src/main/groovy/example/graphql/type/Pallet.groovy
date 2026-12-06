@@ -13,24 +13,35 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package example.graphql.query
+package example.graphql.type
 
-import example.graphql.type.Crate
-import example.graphql.type.Speed
 import groovy.transform.CompileStatic
-import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
-import jakarta.inject.Singleton
+import io.micronaut.graphql.tools.annotation.GraphQLField
+import io.micronaut.graphql.tools.annotation.GraphQLType
 
 @CompileStatic
-@Singleton
-@GraphQLRootResolver
-class CrateQuery {
+@GraphQLType
+class Pallet {
 
-    Crate crate() {
-        new Crate('Fragile', Speed.FAST)
+    String id = '1'
+
+    @GraphQLField('headline')
+    String title
+
+    private final Pace pace
+
+    Pallet(String title, Pace pace) {
+        this.title = title
+        this.pace = pace
     }
 
-    Crate repack(String headline, Speed speed) {
-        new Crate(headline, speed)
+    @GraphQLField('class')
+    String kind() {
+        return 'pallet'
+    }
+
+    @GraphQLField('pace')
+    Pace getPace() {
+        return pace
     }
 }
