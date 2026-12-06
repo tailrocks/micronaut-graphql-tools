@@ -42,7 +42,7 @@ kotlin-compiler = "2.1.21"
 # Differential-test oracle of the codegen module (#967): the compiler of the older generated-types client line, whose nested result type names the
 # legacy clientStyle reproduces. Test scope of graphql-tools-codegen only, run in an isolated class loader, never a dependency of the generator or
 # of a consumer; the Micronaut catalogs do not manage it, and the test skips itself when it cannot be resolved. The newest release of the 2.x line.
-apollo-legacy-compiler = "2.5.14"
+apollo-legacy-compiler = "5.2.0"
 
 # Gradle TestKit integration check of the emitted introspection schema against a GraphQL consumer.
 apollo-kotlin = "5.2.0"
