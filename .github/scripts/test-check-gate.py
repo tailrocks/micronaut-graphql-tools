@@ -47,6 +47,16 @@ expect("a different condition combined with && fails", insert_step("build", f"  
 expect("a step of consumer-name-guard needs no condition", insert_step("consumer-name-guard", "      - run: echo new\n"), True)
 expect("a step of required needs no condition", insert_step("required", "      - run: echo new\n"), True)
 
+
+def drop_mirror_step(text):
+    start = text.index("\n  required:\n")
+    at = text.index("      - name: Mirror the real run", start)
+    end = text.index("      - name: Fail unless every gated job succeeded", at)
+    return text[:at] + text[end:]
+
+
+expect("removing the mirror step from required fails", drop_mirror_step, False, "mirror-real-run.sh")
+
 if failures:
     for f in failures:
         print(f"FAIL {f}", file=sys.stderr)
