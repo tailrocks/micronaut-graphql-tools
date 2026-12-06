@@ -38,7 +38,8 @@ class RegenerationSpec extends Specification {
                 'packageName'         : 'example.generated',
                 'interfaceTypes.size' : '1', 'interfaceTypes.0': '@open',
                 'inputOmission'       : 'ARGUMENT_VALUE',
-                'resolverFields.size' : '1', 'resolverFields.0': 'Book.summary'])
+                'resolverFields.size' : '1', 'resolverFields.0': 'Book.summary',
+                'identifierMappings.Query.class': 'classValue'])
         def result = GraphQLCodeGenerator.builder().withSchemaDirectory(dir).withOutputDirectory(directory.resolve('out'))
                 .withOptions(parsed.options()).build().generate()
         assert !result.hasErrors(): result.diagnostics().toString()

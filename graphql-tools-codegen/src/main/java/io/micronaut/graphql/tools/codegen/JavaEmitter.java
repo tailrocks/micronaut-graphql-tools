@@ -68,7 +68,9 @@ final class JavaEmitter implements Emitter {
 
     static final ClassName DEPRECATED = ClassName.get(Deprecated.class);
     static final ClassName INTROSPECTED = ClassName.get("io.micronaut.core.annotation", "Introspected");
+    static final ClassName SCHEMA_COORDINATE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
+    static final ClassName GRAPHQL_ARGUMENT = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLArgument");
     static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final String DEPRECATED_DIRECTIVE = "deprecated";
     private static final String GENERATOR = "io.micronaut.graphql.tools.codegen";
@@ -485,6 +487,9 @@ final class JavaEmitter implements Emitter {
         for (InputField field : type.fields()) {
             TypeName componentType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
             ParameterSpec.Builder component = ParameterSpec.builder(componentType, field.name());
+            if (!field.sdlName().equals(field.name())) {
+                component.addAnnotation(graphQlField(field.sdlName()));
+            }
             directiveAnnotations(field.directives(), options).forEach(component::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION)) {
@@ -525,6 +530,10 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (ContractCoordinates.required(contract)) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
+                        .addMember("value", "$S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {
@@ -532,6 +541,9 @@ final class JavaEmitter implements Emitter {
             }
             for (Argument argument : method.arguments()) {
                 ParameterSpec.Builder parameter = ParameterSpec.builder(types.component(argument.type(), false), argument.name());
+                if (!argument.sdlName().equals(argument.name())) {
+                    parameter.addAnnotation(AnnotationSpec.builder(GRAPHQL_ARGUMENT).addMember("value", "$S", argument.sdlName()).build());
+                }
                 if (mapDeprecated) {
                     deprecatedDirectiveAnnotations(argument.directives(), options).forEach(parameter::addAnnotation);
                 }

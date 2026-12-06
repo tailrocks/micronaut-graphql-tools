@@ -24,6 +24,8 @@ import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.time.Instant
+
 /**
  * The reading of an {@link InputValue} by its deserializer: a property that is not in the JSON is omitted, JSON {@code null} is an
  * explicit null and any other value is read as the type argument says.
@@ -102,5 +104,49 @@ class InputValueDecodingSpec extends Specification {
 
         expect:
         patch(mapper.writeValueAsString(original)) == original
+    }
+
+    private Models.Typed typed(String json) {
+        mapper.readValue(json, Models.Typed)
+    }
+
+    def "an enum and a list of enums are read in the three states, with a null element kept"() {
+        expect:
+        typed('{}').shelf() == InputValue.omitted()
+        typed('{}').shelves() == InputValue.omitted()
+        typed('{"shelf":null,"shelves":null}').shelf() == InputValue.nullValue()
+        typed('{"shelf":null,"shelves":null}').shelves() == InputValue.nullValue()
+        typed('{"shelf":"REFERENCE"}').shelf() == InputValue.of(Models.Shelf.REFERENCE)
+        typed('{"shelves":["FICTION",null,"REFERENCE"]}').shelves() ==
+                InputValue.of([Models.Shelf.FICTION, null, Models.Shelf.REFERENCE])
+    }
+
+    def "an unknown enum value is rejected"() {
+        when:
+        typed('{"shelf":"MAGAZINE"}')
+
+        then:
+        thrown(SerdeException)
+    }
+
+    def "a scalar with a wire form is read through its codec, alone and in a list with a null element"() {
+        expect:
+        typed('{}').moment() == InputValue.omitted()
+        typed('{}').moments() == InputValue.omitted()
+        typed('{"moment":null,"moments":null}').moment() == InputValue.nullValue()
+        typed('{"moment":null,"moments":null}').moments() == InputValue.nullValue()
+        typed('{"moment":1234567890000}').moment() == InputValue.of(Instant.ofEpochMilli(1234567890000L))
+        typed('{"moments":[1000,null,2000]}').moments() ==
+                InputValue.of([Instant.ofEpochMilli(1000), null, Instant.ofEpochMilli(2000)])
+    }
+
+    def "a typed record is written and read back to the same states"() {
+        given:
+        def original = new Models.Typed(InputValue.of(Models.Shelf.FICTION), InputValue.omitted(),
+                InputValue.of(Instant.ofEpochMilli(5000)), InputValue.of([Instant.ofEpochMilli(1), null]))
+
+        expect:
+        mapper.writeValueAsString(original) == '{"shelf":"FICTION","moment":5000,"moments":[1,null]}'
+        typed(mapper.writeValueAsString(original)) == original
     }
 }

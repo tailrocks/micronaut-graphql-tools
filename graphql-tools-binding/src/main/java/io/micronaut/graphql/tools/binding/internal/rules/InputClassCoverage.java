@@ -56,7 +56,7 @@ public final class InputClassCoverage {
         List<ClassCoverage> result = new ArrayList<>();
         for (Entry entry : byClass.values()) {
             Set<String> settable = new HashSet<>();
-            entry.inputClass.writableProperties().forEach(it -> settable.add(it.name()));
+            entry.inputClass.writableProperties().forEach(it -> settable.add(it.fieldName()));
             Set<String> covered = new HashSet<>(entry.fields);
             // the startup names a finding after the smallest input type bound to the class: an unseen type that the class can
             // take and that sorts before the seen ones may be bound to it, so the name is unknown

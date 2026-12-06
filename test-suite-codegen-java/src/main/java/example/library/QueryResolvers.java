@@ -19,6 +19,7 @@ import example.generated.model.Author;
 import example.generated.model.Book;
 import example.generated.model.Citation;
 import example.generated.model.Node;
+import example.generated.model.Entry;
 import example.generated.model.Note;
 import example.generated.model.SearchResult;
 import example.generated.model.Shelf;
@@ -26,7 +27,9 @@ import example.generated.model.BookFilter;
 import example.generated.resolver.BookQueryResolver;
 import example.generated.resolver.BooksQueryResolver;
 import example.generated.resolver.CitationsQueryResolver;
+import example.generated.resolver.ClassValueQueryResolver;
 import example.generated.resolver.NodeQueryResolver;
+import example.generated.resolver.EntriesQueryResolver;
 import example.generated.resolver.NotesQueryResolver;
 import example.generated.resolver.SearchQueryResolver;
 import example.generated.resolver.ShelfQueryResolver;
@@ -99,6 +102,14 @@ public final class QueryResolvers {
     }
 
     @Singleton
+    public record EntriesQuery() implements EntriesQueryResolver {
+        @Override
+        public List<Entry> entries() {
+            return List.of(new EntryEntity("e1", "Dune", 412), new EntryEntity("e2", "Emma", 474));
+        }
+    }
+
+    @Singleton
     public record NotesQuery() implements NotesQueryResolver {
         @Override
         public List<Note> notes() {
@@ -111,6 +122,14 @@ public final class QueryResolvers {
         @Override
         public Instant started() {
             return Library.STARTED;
+        }
+    }
+
+    @Singleton
+    public record ClassValueQuery() implements ClassValueQueryResolver {
+        @Override
+        public String classValue() {
+            return "keyword";
         }
     }
 

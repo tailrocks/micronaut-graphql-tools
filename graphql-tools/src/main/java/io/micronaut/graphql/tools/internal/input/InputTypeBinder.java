@@ -41,6 +41,7 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.mapping.InputMappingContext;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.annotation.GraphQLInput;
+import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.rules.InputTypeRules;
@@ -180,6 +181,24 @@ public final class InputTypeBinder {
         steps.push(new Step(frame, () -> bindField(binding, 0)));
     }
 
+    private static String declaredName(BeanProperty<Object, Object> property) {
+        return property.getAnnotationMetadata().stringValue(GraphQLField.class).filter(it -> !it.isEmpty()).orElse(property.getName());
+    }
+
+    // the property of the input field: the one that @GraphQLField names after it, else the one of that name that is not renamed
+    private static Optional<BeanProperty<Object, Object>> property(BeanIntrospection<Object> introspection, String field) {
+        BeanProperty<Object, Object> plain = null;
+        for (BeanProperty<Object, Object> property : introspection.getBeanProperties()) {
+            if (declaredName(property).equals(field)) {
+                if (!property.getName().equals(field)) {
+                    return Optional.of(property);
+                }
+                plain = property;
+            }
+        }
+        return Optional.ofNullable(plain);
+    }
+
     private void bindField(Binding binding, int index) {
         InputObjectTypeDefinition inputObjectTypeDefinition = binding.definition();
         List<InputValueDefinition> inputValueDefinitions = inputObjectTypeDefinition.getInputValueDefinitions();
@@ -190,7 +209,7 @@ public final class InputTypeBinder {
         InputValueDefinition inputValueDefinition = inputValueDefinitions.get(index);
         Class<?> targetClass = binding.targetClass();
         BeanIntrospection<Object> beanIntrospection = binding.beanIntrospection();
-        Optional<BeanProperty<Object, Object>> property = beanIntrospection.getProperty(inputValueDefinition.getName());
+        Optional<BeanProperty<Object, Object>> property = property(beanIntrospection, inputValueDefinition.getName());
 
         if (binding.inputFields().binding(inputValueDefinition.getName()) == InputTypeRules.FieldBinding.MISSING) {
             throw MethodNotFoundException.forInput(
@@ -250,7 +269,7 @@ public final class InputTypeBinder {
         for (BeanProperty<Object, Object> property : beanIntrospection.getBeanProperties()) {
             if (ArgumentValue.class.equals(property.getType()) && !binding.mapped().contains(property.getName())
                     && (!property.isReadOnly() || binding.constructorArguments().contains(property.getName()))) {
-                binding.converter().addField(property.getName(), property, ValueConverters.IDENTITY, true);
+                binding.converter().addField(declaredName(property), property, ValueConverters.IDENTITY, true);
             }
         }
         ValueConverter built = binding.custom() != null ? binding.custom() : binding.converter().build();
