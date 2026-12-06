@@ -24,6 +24,19 @@ type Both implements Guarded & Audited {
   note: String
 }
 
+interface Ranked {
+  rank: Int
+}
+
+interface Documented implements Ranked {
+  "The rank, described again."
+  rank: Int
+}
+
+type Placed implements Documented & Ranked {
+  rank: Int
+}
+
 input ProbeInput {
   secret: String @admin
   open: String
@@ -40,6 +53,7 @@ type Query {
   impl: Impl
   direct: Direct
   both: Both
+  placed: Placed
   probe(filter: ProbeInput): String
   pick: Pick
 }
