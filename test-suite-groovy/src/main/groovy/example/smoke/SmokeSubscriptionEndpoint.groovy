@@ -36,7 +36,7 @@ class SmokeSubscriptionEndpoint {
 
     @OnMessage
     void onMessage(String message, WebSocketSession session) {
-        Map<String, Object> root = mapper.readValue(message, Map)
+        Map<String, Object> root = mapper.readValue(message.getBytes('UTF-8'), Map)
         switch (root.get('type')) {
             case 'connection_init':
                 Map<String, Object> payload = (Map<String, Object>) root.get('payload')
