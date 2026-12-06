@@ -33,7 +33,7 @@ archunit = "1.5.1"
 # and on Maven 4), the annotations of the mojo, and the testing harness that binds a <configuration> to the mojo
 maven = "3.9.11"
 maven-plugin-annotations = "3.15.2"
-maven-plugin-testing-harness = "3.4.0"
+maven-plugin-testing-harness = "3.5.1"
 
 # The Kotlin compiler of the codegen tests, which compiles Kotlin callers of the generated client sources: the Kotlin of the test suites
 # (the root build declares the plugin at the same version); the Micronaut BOM manages the 1.9 line of Kotlin.
