@@ -32,6 +32,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getOmissionFields();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getResolverFields();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getDirectiveAnnotations();
+  public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getIdentifierMappings();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getTypeMappings();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Compatibility> getCompatibility();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.DuplicateTypes> getDuplicateTypes();
