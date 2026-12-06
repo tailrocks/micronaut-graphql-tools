@@ -70,6 +70,11 @@ class GeneratedBindingSpec extends Specification {
         ((data('{ book(id: "b1") { reviews { id } } }').book as Map).reviews as List).size() == 3
     }
 
+    def 'a field named like a keyword binds through the coordinate of its contract'() {
+        expect:
+        data('{ class }') == [class: 'keyword']
+    }
+
     def 'a custom scalar and an enum bind'() {
         expect:
         data('{ started }') == [started: '2024-01-02T03:04:05Z']
