@@ -21,12 +21,18 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.ast.ElementQuery;
+import io.micronaut.inject.ast.MethodElement;
+import io.micronaut.inject.ast.ParameterElement;
+import io.micronaut.inject.visitor.VisitorContext;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -41,6 +47,7 @@ import java.util.TreeMap;
 final class ResolverContractsWriter {
 
     private static final String CONTRACTS = "io.micronaut.graphql.tools.binding.internal.meta.ResolverContracts";
+    private static final String SECURED = "io.micronaut.security.annotation.Secured";
 
     private ResolverContractsWriter() {
     }
@@ -59,8 +66,10 @@ final class ResolverContractsWriter {
      * Writes the contracts of the class, when it has any.
      *
      * @param element a class for which {@link #applies} holds
+     * @param context the context that an error of a guard that cannot be attached is reported to, whatever the checks are
      */
-    static void write(ClassElement element) {
+    static void write(ClassElement element, VisitorContext context) {
+        copyContractGuards(element, context);
         // contract binary name -> model class name
         TreeMap<String, String> contracts = new TreeMap<>();
         Deque<ClassElement> types = new ArrayDeque<>(List.of(element));
@@ -98,10 +107,108 @@ final class ResolverContractsWriter {
                 .member("contractMethods", methods.toArray(new String[0])));
     }
 
+    /**
+     * Writes the {@code @Secured} of a contract method onto the method that implements it for the bean, when the compiler's
+     * own merge of the two did not. Under kapt the stub of a {@code suspend} method differs from the stub of its contract
+     * in the type arguments of the {@code Continuation} parameter (a class or contract marked
+     * {@code @JvmSuppressWildcards} makes them differ), Micronaut then treats the two as unrelated methods, and a guard that
+     * only the contract declares would be dropped, leaving the field open. The methods are matched on the name and the
+     * erased parameter types, which the stubs share, or by Micronaut's own override test (a generic contract).
+     * <p>
+     * The implementation is searched in all the methods of the bean, the inherited ones included: the executable method of
+     * a bean that inherits the implementation of a contract is the method of the superclass, and its metadata is the one
+     * that is annotated. Only an annotation of the method itself counts as a guard of the implementation, never one of its
+     * class; an implementation that declares its own {@code @Secured} keeps it, as the merge of the compiler gives it.
+     * <p>
+     * A contract method with a guard for which no implementation can be found fails the compilation: a guard is never
+     * left off silently, unless the class is an {@code @Introduction} interface, whose abstract methods are implemented by the
+     * advice: a redeclaration of a contract method is matched like an implementation, and a method that is not redeclared is the
+     * contract method itself. Two contract methods with different guards that one method
+     * implements fail the compilation as well, unless that method declares its own {@code @Secured}: the processor cannot keep
+     * both guards (one would be dropped) and cannot merge them (the roles are alternatives, so the union admits more than either
+     * contract).
+     */
+    private static void copyContractGuards(ClassElement element, VisitorContext context) {
+        List<GuardedMethod> guards = new ArrayList<>();
+        Deque<ClassElement> types = new ArrayDeque<>(element.getInterfaces());
+        element.getSuperType().ifPresent(types::add);
+        Set<String> visited = new HashSet<>();
+        while (!types.isEmpty()) {
+            ClassElement type = types.poll();
+            if (!visited.add(type.getName()) || type.getName().equals("java.lang.Object")) {
+                continue;
+            }
+            if (type.isInterface()) {
+                for (MethodElement method : type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                    method.findDeclaredAnnotation(SECURED).ifPresent(guard -> guards.add(new GuardedMethod(type, method, guard)));
+                }
+            }
+            type.getSuperType().ifPresent(types::add);
+            types.addAll(type.getInterfaces());
+        }
+        if (guards.isEmpty()) {
+            return;
+        }
+        Set<GuardedMethod> implemented = new HashSet<>();
+        for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
+            // the abstract methods of an @Introduction interface are the advised ones, which implement the contracts
+            if (method.isAbstract() && !element.isInterface()) {
+                continue;
+            }
+            List<GuardedMethod> contracts = guards.stream()
+                    .filter(guarded -> signature(guarded.method()).equals(signature(method)) || method.overrides(guarded.method()))
+                    .toList();
+            implemented.addAll(contracts);
+            if (contracts.isEmpty() || method.hasDeclaredAnnotation(SECURED)) {
+                continue;
+            }
+            GuardedMethod first = contracts.get(0);
+            Optional<GuardedMethod> other = contracts.stream().filter(guarded -> !roles(guarded).equals(roles(first))).findFirst();
+            if (other.isPresent()) {
+                context.fail("[graphql-tools] The contract methods " + first.owner().getName() + "#" + first.method().getName() + " and "
+                        + other.get().owner().getName() + "#" + other.get().method().getName() + " of " + element.getName()
+                        + " are implemented by one method and guarded with different @Secured values (" + roles(first) + " and "
+                        + roles(other.get()) + "). The processor keeps neither of them and does not merge them, because the roles of a "
+                        + "@Secured are alternatives and the merge would admit more than either contract does. Declare the @Secured "
+                        + "that the method needs on the method itself", element);
+                continue;
+            }
+            method.annotate(first.guard());
+        }
+        if (element.isInterface()) {
+            // an @Introduction interface is advised on its abstract methods: a contract method that it does not redeclare is the
+            // advised method itself and keeps its guard, and a redeclaration was matched above
+            return;
+        }
+        for (GuardedMethod guarded : guards) {
+            if (!implemented.contains(guarded)) {
+                context.fail("[graphql-tools] The contract method " + guarded.owner().getName() + "#"
+                        + guarded.method().getName() + " of " + element.getName() + " is guarded with @Secured, but the processor found no method "
+                        + "of the class that implements it, so it cannot attach the guard to the method that the field calls. "
+                        + "Implement the method in the class or in a superclass with the same parameter types", element);
+            }
+        }
+    }
+
+    private static List<String> roles(GuardedMethod guarded) {
+        return Arrays.stream(guarded.guard().stringValues()).sorted().distinct().toList();
+    }
+
+    private static String signature(MethodElement method) {
+        StringBuilder out = new StringBuilder(method.getName()).append('(');
+        for (ParameterElement parameter : method.getParameters()) {
+            out.append(parameter.getType().getName()).append("[]".repeat(parameter.getType().getArrayDimensions())).append(',');
+        }
+        return out.append(')').toString();
+    }
+
     @Nullable
     private static String modelClass(AnnotationValue<?> annotation) {
         AnnotationClassValue<?>[] values = annotation.annotationClassValues("value");
         // the annotation on the marker TypeResolver has no source type: its value is the default, void
         return values.length == 0 || values[0].getName().equals("void") ? null : values[0].getName();
+    }
+
+    private record GuardedMethod(ClassElement owner, MethodElement method, AnnotationValue<?> guard) {
     }
 }

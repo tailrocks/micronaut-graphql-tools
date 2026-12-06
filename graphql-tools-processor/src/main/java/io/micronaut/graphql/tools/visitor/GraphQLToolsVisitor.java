@@ -135,7 +135,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     public void visitClass(ClassElement element, VisitorContext context) {
         // the metadata is written whatever the checks are: the startup reads it, and it is not a check
         if (ResolverContractsWriter.applies(element)) {
-            ResolverContractsWriter.write(element);
+            ResolverContractsWriter.write(element, context);
         }
         Compilation current = compilation;
         if (element.hasDeclaredAnnotation(AnnotationNames.MODELS)) {
