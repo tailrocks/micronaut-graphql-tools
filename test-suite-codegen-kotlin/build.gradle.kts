@@ -114,7 +114,8 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
         "packageName=example.generated",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "inputOmission=ARGUMENT_VALUE",
-        "resolverFields.size=1", "resolverFields.0=Book.summary"))
+        "resolverFields.size=1", "resolverFields.0=Book.summary",
+        "identifierMappings.Query.class=classValue"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/kotlin"))
@@ -186,6 +187,7 @@ kotlin.sourceSets.main {
     kotlin.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardContracts.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardedCode.flatMap { it.sourcesDirectory })
+    kotlin.srcDir("src/$processor/kotlin")
 }
 sourceSets.main {
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })

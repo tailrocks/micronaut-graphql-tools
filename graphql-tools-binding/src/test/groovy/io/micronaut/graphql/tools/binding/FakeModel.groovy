@@ -38,6 +38,11 @@ class FakeModel {
          accessorText: { 'get' + name.capitalize() + '()' }] as JProperty
     }
 
+    static JProperty renamedProperty(String name, String field) {
+        [name: { name }, fieldName: { field }, type: { TypeRef.of('java.lang.String') }, annotations: { annotated() },
+         accessorText: { 'get' + name.capitalize() + '()' }] as JProperty
+    }
+
     static JClass enumClass(String name, Map<String, List<String>> constants) {
         [name: { name }, enumConstants: {
             constants.collect { constant, annotations -> new JEnumConstant(constant, annotated(annotations as String[])) }

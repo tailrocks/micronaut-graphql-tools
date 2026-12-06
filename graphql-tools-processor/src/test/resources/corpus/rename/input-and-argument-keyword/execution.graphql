@@ -1,0 +1,1 @@
+{ describe(rule: { case: "x", title: "y" }, default: 7) }

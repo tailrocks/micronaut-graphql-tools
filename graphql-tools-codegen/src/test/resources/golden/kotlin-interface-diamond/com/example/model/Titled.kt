@@ -8,9 +8,4 @@ import kotlin.String
 @Introspected
 public sealed interface Titled : Identified {
     public val title: String
-
-    /**
-     * Documented here, so it stays.
-     */
-    override val label: String
 }
