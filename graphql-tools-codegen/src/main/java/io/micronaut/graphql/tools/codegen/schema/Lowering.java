@@ -735,12 +735,14 @@ final class Lowering {
         checkLegacyBuilder("input type", type);
         for (InputValueDefinition field : type.inputFields) {
             Origin origin = SchemaLoader.origin(field);
-            checkInputField(type.name, field.getName(), origin);
+            String identifier = checkField("field", type.name, field.getName(), origin);
             TypeRef fieldType = ref(field.getType(), type.name + "." + field.getName(), "field", origin);
-            fields.add(new InputField(field.getName(), field.getName(), fieldType, NodeText.value(field.getDefaultValue()),
+            fields.add(new InputField(field.getName(), identifier, fieldType, NodeText.value(field.getDefaultValue()),
                     Presence.of(fieldType, field.getDefaultValue() != null), omission(type.name, field.getName(), fieldType), text.docs(field, field.getDescription(), field.getDirectives()),
                     text.directives(field.getDirectives()), origin));
         }
+        checkIdentifierCollisions("input fields", type.name, fields.stream().map(InputField::sdlName).toList(),
+                fields.stream().map(InputField::name).toList(), type.origin);
         if (options.mode() == Mode.CLIENT) {
             Map<String, Presence> positions = fields.stream().collect(Collectors.toMap(f -> ClientIdentifiers.of(f.name()), InputField::presence, (a, b) -> a, TreeMap::new));
             // a record with a component named builder gets no builder, so its setters cannot clash
@@ -1380,14 +1382,15 @@ final class Lowering {
         List<Argument> arguments = new ArrayList<>(field.getInputValueDefinitions().size());
         for (InputValueDefinition argument : field.getInputValueDefinitions()) {
             Origin argumentOrigin = SchemaLoader.origin(argument);
-            checkReserved("argument", coordinate + "(" + argument.getName() + ")", argument.getName(), argumentOrigin,
-                    "Rename it in the schema; the option identifierMappings does not cover arguments.");
-            arguments.add(new Argument(argument.getName(), argument.getName(),
+            String argumentIdentifier = checkMember("argument", coordinate, argument.getName(), argumentOrigin);
+            arguments.add(new Argument(argument.getName(), argumentIdentifier,
                     ref(argument.getType(), null, "argument '" + coordinate + "(" + argument.getName() + ")'", argumentOrigin),
                     NodeText.value(argument.getDefaultValue()),
                     text.docs(argument, argument.getDescription(), argument.getDirectives()),
                     text.directives(argument.getDirectives()), argumentOrigin));
         }
+        checkIdentifierCollisions("arguments", coordinate, arguments.stream().map(Argument::sdlName).toList(),
+                arguments.stream().map(Argument::name).toList(), origin);
         return new Field(field.getName(), identifier, ref(field.getType(), coordinate, "field '" + coordinate + "'", origin), false,
                 arguments, text.docs(field, field.getDescription(), field.getDirectives()), text.directives(field.getDirectives()),
                 origin);
@@ -1802,19 +1805,6 @@ final class Lowering {
         return identifier;
     }
 
-    private void checkInputField(String owner, String name, Origin origin) {
-        if (options.mode() == Mode.CLIENT) {
-            checkField("field", owner, name, origin);
-            return;
-        }
-        checkReserved("field", owner + "." + name, name, origin, "Rename it in the schema; the option identifierMappings does not cover"
-                + " input fields.");
-        if (OBJECT_METHODS.contains(name)) {
-            error(Diagnostic.OBJECT_METHOD_NAME, "The field '" + owner + "." + name + "' (" + origin + ") clashes with a method of"
-                    + " java.lang.Object: a record component cannot be named " + name + ". Rename it in the schema.", origin);
-        }
-    }
-
     // the identifier of a field or an enum value of the server models: the entry of identifierMappings, else the SDL name
     private String checkMember(String what, String owner, String name, Origin origin) {
         String key = owner + "." + name;
@@ -1833,9 +1823,9 @@ final class Lowering {
         return mapped;
     }
 
-    // a guarded Groovy field is bound by the property of its getter, whose name has the first letter lower-cased
+    // a guarded Groovy field is bound by the property of its getter, whose name has the first letter lower-cased; an argument is a parameter
     private void checkGroovyProperty(String what, String key, String identifier, Origin origin) {
-        if (options.language() != Language.GROOVY || what.startsWith("enum") || identifier.isEmpty()
+        if (options.language() != Language.GROOVY || what.startsWith("enum") || what.equals("argument") || identifier.isEmpty()
                 || !Character.isUpperCase(identifier.charAt(0))) {
             return;
         }
