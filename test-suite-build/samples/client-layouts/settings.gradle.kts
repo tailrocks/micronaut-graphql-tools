@@ -17,6 +17,12 @@ dependencyResolutionManagement {
     }
 }
 
+buildCache {
+    local {
+        providers.gradleProperty("sampleBuildCache").orNull?.let { directory = file(it) }
+    }
+}
+
 rootProject.name = "client-layouts"
 
 // The two layouts of the guide: client-a and client-b generate from one canonical schema and set of operations; units and styles each

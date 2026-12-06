@@ -1,0 +1,9 @@
+# The drift fixture's own schema: a type whose bean property holds a reactive type, reachable from Query through an extension
+# that only the fixture's compilation reads (main's schema does not change).
+extend type Query {
+  reactiveHolder: ReactiveHolder
+}
+
+type ReactiveHolder {
+  name: String
+}
