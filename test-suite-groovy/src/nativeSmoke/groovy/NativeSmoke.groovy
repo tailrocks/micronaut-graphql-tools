@@ -134,7 +134,13 @@ try {
     assert scalars.echoJson == [kind: 'x', list: [1, 2]]
     assert scalars.echoLocale == 'en-US'
 
-    println "Native smoke test passed: 7 scenarios against ${executable.name} on port $port"
+    Map pallet = execute('{ pallet { id class headline pace } }').pallet
+    assert pallet == [id: '1', class: 'pallet', headline: 'Fragile', pace: 'class']
+    Map repacked = execute('mutation($pace: Pace!) { repack(headline: "Heavy", pace: $pace) { class headline pace } }',
+            [pace: 'default']).repack
+    assert repacked == [class: 'pallet', headline: 'Heavy', pace: 'default']
+
+    println "Native smoke test passed: 8 scenarios against ${executable.name} on port $port"
 
     cookieServer = HttpServer.create(new InetSocketAddress('localhost', 0), 0)
     cookieServer.createContext('/graphql') { exchange ->

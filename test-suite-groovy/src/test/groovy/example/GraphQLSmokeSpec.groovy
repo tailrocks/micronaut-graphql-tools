@@ -152,6 +152,17 @@ class GraphQLSmokeSpec extends Specification {
         data.echoLocale == 'en-US'
     }
 
+    def 'a renamed field and a renamed enum constant are read and written'() {
+        when:
+        Map read = execute('{ pallet { id class headline pace } }').pallet
+        Map written = execute('mutation($pace: Pace!) { repack(headline: "Heavy", pace: $pace) { class headline pace } }',
+                [pace: 'default']).repack
+
+        then:
+        read == [id: '1', class: 'pallet', headline: 'Fragile', pace: 'class']
+        written == [class: 'pallet', headline: 'Heavy', pace: 'default']
+    }
+
     def 'schema enum values are the Groovy constants'() {
         expect:
         ((GraphQLEnumType) schema.getType('SecurityErrorCode')).getValue('NOT_AUTHENTICATED').value.is(SecurityErrorCode.NOT_AUTHENTICATED)
