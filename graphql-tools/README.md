@@ -32,7 +32,7 @@ Each package has a `package-info.java`. The [API map](../CONTRIBUTING.md#api-map
 | Package | Audience | Holds |
 | --- | --- | --- |
 | `io.micronaut.graphql.tools` | Public API | No types: the namespace of the packages below |
-| `io.micronaut.graphql.tools.config` | Public API | The configuration class, `GraphQLToolsConfiguration` |
+| `io.micronaut.graphql.tools.config` | Public API | The configuration classes, `GraphQLToolsConfiguration` and `SharedDataLoaderConfiguration` |
 | `io.micronaut.graphql.tools.customizer` | Public API | The five `*Customizer` interfaces |
 | `io.micronaut.graphql.tools.mapping` | Public API | `SchemaMappingDictionary`, `GraphQLScalarMapping` and the mapping contexts |
 | `io.micronaut.graphql.tools.directive` | Public API | `SchemaDirective` |
