@@ -162,7 +162,11 @@ class SmokeScenarios {
                 .build()
         List<GraphQLResponse<Ticks>> results = Flux.from(subscriptions.subscribe(request, ['token': 'secret'] as Map<String, Object>))
                 .collectList().block(Duration.ofSeconds(30))
-        expect('the streamed results', results*.data()*.ticks, [1, 2, 3])
+        List<Integer> streamed = new ArrayList<>()
+        for (GraphQLResponse<Ticks> result : results) {
+            streamed.add(result.data().ticks)
+        }
+        expect('the streamed results', streamed, [1, 2, 3])
         try {
             Flux.from(subscriptions.subscribe(request, ['token': 'wrong'] as Map<String, Object>)).blockLast(Duration.ofSeconds(30))
             throw new IllegalStateException('a rejected connection streamed without an error')
