@@ -201,6 +201,12 @@ final class ClientLowering {
         Map<String, OperationDocument> methods = new HashMap<>();
         for (OperationDocument operation : operations) {
             String operationName = operation.names().sdlName();
+            if (operation.kind() == Operation.SUBSCRIPTION) {
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.SUBSCRIPTION_NOT_IN_INTERFACE,
+                        "The subscription '" + operationName + "' has no method in the generated client interface: the declarative client "
+                                + "cannot run a subscription. Its request class and result types are still generated.", null, operation.origin()));
+                continue;
+            }
             String methodName = ClientIdentifiers.operationMethodName(operationName);
             String keyword = ReservedNames.languageOf(Language.JAVA, methodName);
             if (keyword != null) {
