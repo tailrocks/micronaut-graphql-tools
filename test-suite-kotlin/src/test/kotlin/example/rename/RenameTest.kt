@@ -60,6 +60,14 @@ class RenameTest {
     }
 
     @Test
+    fun `an enum value named like a keyword binds to a constant with another name`() {
+        assertEquals(
+            mapOf("kind" to "class", "echo" to "default"),
+            run(mapOf(), RENAME_ENUM_VALUES, "{ kind echo(kind: default) }")
+        )
+    }
+
+    @Test
     fun `a renamed member and another member for one field fail the startup`() {
         val e = failure(mapOf(), RENAME_CLASH)
         assertTrue(e.message!!.startsWith("[multiple-methods-found]"), e.message)

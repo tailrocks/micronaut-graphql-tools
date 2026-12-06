@@ -19,6 +19,7 @@ import graphql.schema.idl.SchemaParser;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Introspected;
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer;
 import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
@@ -38,6 +39,8 @@ public class RenameFixtures {
     public static final String CLASH = "rename-clash";
     // @GraphQLSchemaCoordinate on resolver methods with other names
     public static final String COORDINATES = "rename-coordinates";
+    // @GraphQLField(name) on an enum constant, for a value named like a Java keyword
+    public static final String ENUM_VALUES = "rename-enum-values";
     // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
     public static final String PREFIXES = "rename-prefixes";
 
@@ -67,6 +70,15 @@ public class RenameFixtures {
         return registry -> registry.merge(new SchemaParser().parse(
                 "type Parcel { id: ID! class: String! hashCode: Int! headline: String! tagline: String! new(prefix: String!): String! }\n"
                         + "extend type Query { parcel: Parcel default: String! }\n"));
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = ENUM_VALUES)
+    GraphQLTypeDefinitionRegistryCustomizer enumValuesSchema() {
+        return registry -> registry.merge(new SchemaParser().parse(
+                "enum Kind { FAST class default }\n"
+                        + "extend type Query { kind: Kind! echo(kind: Kind!): Kind! }\n"));
     }
 
     @Bean
@@ -208,6 +220,28 @@ public class RenameFixtures {
         @GraphQLSchemaCoordinate("Parcel.tagline")
         public String subtitle(CoordinateParcel parcel) {
             return "Handle with care";
+        }
+
+    }
+
+    @Introspected
+    public enum Kind {
+        FAST,
+        @GraphQLField("class") CLASS_VALUE,
+        @GraphQLField("default") DEFAULT_VALUE
+    }
+
+    @Requires(env = ENUM_VALUES)
+    @Singleton
+    @GraphQLRootResolver
+    public static class KindQuery {
+
+        public Kind kind() {
+            return Kind.CLASS_VALUE;
+        }
+
+        public Kind echo(Kind kind) {
+            return kind;
         }
 
     }
