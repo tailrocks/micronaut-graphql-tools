@@ -114,7 +114,7 @@ In server mode the generator writes the resolver contracts of the root types in 
 * The generator emits `@GraphQLSchemaCoordinate` on a method only when the method name differs from the field name, which the default naming never produces. The same field name on `Query` and `Subscription` therefore gives two contracts, each bound by its marker.
 * One bean can implement several contracts. Only the methods that implement a contract method are candidates for binding, so a public helper method of the bean does not trip strict mode.
 * A contract method has no injected parameter by default (the context, a data loader or the request): an implementation that adds a parameter would no longer override the method and would count as a helper. The `environmentParameter` option adds the `DataFetchingEnvironment` to every method (see below). A field that needs another injected parameter is resolved by a hand-written method, as <<resolverParameters,Resolver Parameters>> describes, with the same argument names.
-* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, and for a field the message names the option `identifierMappings` that renames it, see <<codegenKeywordNames,Keyword names>>. An argument has no such option yet.
+* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, and the message names the option `identifierMappings` that renames it, see <<codegenKeywordNames,Keyword names>>.
 
 == Type resolver contracts
 
@@ -144,22 +144,27 @@ The defaults suit the hot path: a method returns the value itself, without a `Co
 [[codegenKeywordNames]]
 == Keyword names
 
-A field of an object or interface type, or an enum value, whose name is a keyword of the output language (`case`, `default`, `class`) fails the generation with `reserved-name`, and the message names the option `identifierMappings`. The option maps `Type.name` to the identifier of the generated code:
+A field of an object or interface type, an input field, a field argument or an enum value, whose name is a keyword of the output language (`case`, `default`, `class`) fails the generation with `reserved-name`, and the message names the option `identifierMappings`. The option maps `Type.name` (an input field is `InputType.name`) or, for an argument, `Type.field.argument` to the identifier of the generated code:
 
 [source]
 ----
 identifierMappings.Rule.case=caseValue
 identifierMappings.Rule.default=defaultValue
 identifierMappings.Kind.class=CLASS
+identifierMappings.RuleInput.case=caseValue
+identifierMappings.Query.lookup.default=defaultValue
 ----
 
-The member keeps its SDL name. The generator writes `@GraphQLField("case")` on the record component, on the field of a bean, on the Kotlin or Groovy property, on the accessor of an interface and on the enum constant, and the runtime binds the schema field or value to that member, so requests and responses use `case`. A bean accessor takes the identifier: `caseValue` gives `getCaseValue` and `setCaseValue`.
+The member keeps its SDL name. The generator writes `@GraphQLField("case")` on the record component, on the field of a bean, on the Kotlin or Groovy property, on the accessor of an interface and on the enum constant, and the runtime binds the schema field or value to that member, so requests and responses use `case`. For an input field the annotation is on the component or property of the input class, and the input binder sets the property from the input field of that name. An argument keeps its SDL name through `@GraphQLArgument("default")` on the parameter of the resolver contract method. A bean accessor takes the identifier: `caseValue` gives `getCaseValue` and `setCaseValue`.
 
+* `@GraphQLField` on a property of a hand-written input class renames that property for input binding as well, as it does for output (input binding ignored it before). A class may be both an output model and an input class and binds the same way in both. When one property is renamed to a name and another property has that name, the renamed one binds, in the startup and in the compile-time checks.
 * A value that is a Java keyword, or is not a Java identifier, is `invalid-option-value`. A Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
+* A resolver contract method whose name differs from its field, such as a root field mapped with `identifierMappings.Query.class=classValue`, carries `@GraphQLSchemaCoordinate("Query.class")`, so an implementation that overrides it binds the field with no annotation of its own. Only a contract that has a renamed method carries coordinates, and a contract of several fields (for example `rootContracts` `PER_TYPE`) then declares one on each of its methods, because a class that has one method with a coordinate binds only the methods that have one. Every other contract binds by name as before. A hand-written class that implements a renamed method and other contract methods declares `@GraphQLSchemaCoordinate` on those itself. Under kapt, a Kotlin `suspend` override does not inherit the coordinate (issue #1275), so such an implementation declares it itself; KSP and Java need no annotation.
 * In Groovy, a field whose name starts with an upper-case letter is bound by the property of its getter, whose first letter is lower-cased. When that property name is a keyword (`Return`, `Class`, `Static`), the generation fails with `reserved-name`, and the message names the field and the property; map the field to another identifier with the option.
 * Two members of one type with the same identifier are `name-collision`, naming both.
 * An interface field needs the same entry on each implementing type.
-* Input fields and arguments are not covered: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
+* Two arguments of one field, or two input fields of one type, with the same identifier are `name-collision` as well.
+* The option needs `mode` `SERVER`.
 
 [[codegenAnnotations]]
 == Annotation options

@@ -75,9 +75,9 @@ class IrDiagnosticsSpec extends Specification {
         where:
         what                | schema                                                        | line | column | text
         'a field name'      | 'type Query { a: A }\ntype A {\n  class: String\n}'            | 3    | 3      | "The field 'A.class' (schema.graphqls:3:3) cannot be generated: class is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.A.class."
-        'an input field'    | 'type Query { a(i: I): String }\ninput I { new: Int }'         | 2    | 11     | "The field 'I.new' (schema.graphqls:2:11) cannot be generated: new is a Java keyword. Rename it in the schema; the option identifierMappings does not cover input fields."
+        'an input field'    | 'type Query { a(i: I): String }\ninput I { new: Int }'         | 2    | 11     | "The field 'I.new' (schema.graphqls:2:11) cannot be generated: new is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.I.new."
         'an enum value'     | 'type Query { e: E }\nenum E {\n  A\n  default\n}'            | 4    | 3      | "The enum value 'E.default' (schema.graphqls:4:3) cannot be generated: default is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.E.default."
-        'an argument'       | 'type Query {\n  f(int: Int): String\n}'                        | 2    | 5      | "The argument 'Query.f(int)' (schema.graphqls:2:5) cannot be generated: int is a Java keyword. Rename it in the schema; the option identifierMappings does not cover arguments."
+        'an argument'       | 'type Query {\n  f(int: Int): String\n}'                        | 2    | 5      | "The argument 'Query.f.int' (schema.graphqls:2:5) cannot be generated: int is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.Query.f.int."
         'a root field'      | 'type Query {\n  package: String\n}'                             | 2    | 3      | "The field 'Query.package' (schema.graphqls:2:3) cannot be generated: package is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.Query.package."
     }
 
