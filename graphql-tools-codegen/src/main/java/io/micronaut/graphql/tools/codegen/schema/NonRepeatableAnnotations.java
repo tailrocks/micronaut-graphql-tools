@@ -52,11 +52,23 @@ final class NonRepeatableAnnotations implements Predicate<String>, AutoCloseable
 
     @Override
     public boolean test(String className) {
-        try {
-            Class<?> type = Class.forName(className, false, loader);
-            return type.isAnnotation() && !type.isAnnotationPresent(Repeatable.class);
-        } catch (ClassNotFoundException | LinkageError e) {
-            return false;
+        Class<?> type = load(className);
+        return type != null && type.isAnnotation() && !type.isAnnotationPresent(Repeatable.class);
+    }
+
+    // a nested class is written with dots in source but named with a dollar sign in the class file, so the last dots are replaced one by one
+    private Class<?> load(String className) {
+        String name = className;
+        while (true) {
+            try {
+                return Class.forName(name, false, loader);
+            } catch (ClassNotFoundException | LinkageError e) {
+                int dot = name.lastIndexOf('.');
+                if (dot < 0) {
+                    return null;
+                }
+                name = name.substring(0, dot) + '$' + name.substring(dot + 1);
+            }
         }
     }
 

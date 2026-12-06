@@ -392,6 +392,20 @@ class DirectiveAnnotationsSpec extends Specification {
         }
     }
 
+    def "an annotation class nested in another class is looked up by its source name"() {
+        given:
+        def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
+
+        when:
+        def nonRepeatable = runWith(schema, annotationClasses(), 'com.example.Security.Single')
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Security.Tag')
+
+        then:
+        nonRepeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
     private GenerationResult run(String schema, Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
@@ -407,7 +421,11 @@ class DirectiveAnnotationsSpec extends Specification {
         Files.createDirectories(classes)
         def sources = ['Role': '@java.lang.annotation.Repeatable(Roles.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Role { String value(); }',
                        'Roles': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Roles { Role[] value(); }',
-                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }']
+                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }',
+                       'Security': 'public class Security {'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }'
+                               + ' @java.lang.annotation.Repeatable(Tags.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tag { String value(); }'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tags { Tag[] value(); } }']
         sources.each { name, body -> Files.writeString(dir.resolve(name + '.java'), "package com.example; ${body}\n") }
         assert ToolProvider.systemJavaCompiler.run(null, null, null, '-d', classes.toString(),
                 *sources.keySet().collect { dir.resolve(it + '.java').toString() }) == 0
