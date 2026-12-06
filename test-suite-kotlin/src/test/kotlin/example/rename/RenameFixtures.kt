@@ -19,6 +19,7 @@ import graphql.schema.idl.SchemaParser
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -38,6 +39,9 @@ const val RENAME_CLASH = "rename-clash"
 
 // @GraphQLSchemaCoordinate on resolver methods with other names
 const val RENAME_COORDINATES = "rename-coordinates"
+
+// @GraphQLField(name) on an enum constant, for a value named like a keyword
+const val RENAME_ENUM_VALUES = "rename-enum-values"
 
 // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
 const val RENAME_PREFIXES = "rename-prefixes"
@@ -78,6 +82,18 @@ class RenameFixtures {
             SchemaParser().parse(
                 "type Parcel { id: ID! class: String! hashCode: Int! headline: String! tagline: String! new(prefix: String!): String! }\n" +
                     "extend type Query { parcel: Parcel default: String! }\n"
+            )
+        )
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = [RENAME_ENUM_VALUES])
+    fun enumValuesSchema() = GraphQLTypeDefinitionRegistryCustomizer { registry ->
+        registry.merge(
+            SchemaParser().parse(
+                "enum Kind { FAST class default }\n" +
+                    "extend type Query { kind: Kind! echo(kind: Kind!): Kind! }\n"
             )
         )
     }
@@ -204,4 +220,25 @@ open class PrefixParcelResolver {
     open fun getAuthor(parcel: PrefixParcel): String = "Jane"
 
     open fun isActive(parcel: PrefixParcel): Boolean = true
+}
+
+@Introspected
+enum class Kind {
+    FAST,
+
+    @GraphQLField("class")
+    CLASS_VALUE,
+
+    @GraphQLField("default")
+    DEFAULT_VALUE
+}
+
+@Requires(env = [RENAME_ENUM_VALUES])
+@Singleton
+@GraphQLRootResolver
+open class KindQuery {
+
+    open fun kind(): Kind = Kind.CLASS_VALUE
+
+    open fun echo(kind: Kind): Kind = kind
 }
