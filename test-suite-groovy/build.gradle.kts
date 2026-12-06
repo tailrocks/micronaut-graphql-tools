@@ -113,11 +113,15 @@ configurations.configureEach {
 // its own JVM (the default). Gradle does not track the schema files by itself: they are an input of the task, so that a schema edit
 // recompiles. `module.dir` is the project directory: a compilation that forgot the options in the same JVM fails instead of reading these.
 val graphqlSchemaDirs = files("src/main/resources")
-fun GroovyCompile.checkSchema(dirs: FileCollection = graphqlSchemaDirs) {
+// The directories are passed relative to the module, which the processor resolves; the drift fixture keeps the absolute form, so
+// that both forms are covered.
+val moduleDirectory: File = layout.projectDirectory.asFile
+fun relativeToModule(file: File): String = moduleDirectory.toPath().relativize(file.toPath()).toString()
+fun GroovyCompile.checkSchema(absolute: Boolean = false, schemaDirs: FileCollection = graphqlSchemaDirs) {
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.schema.dirs=" +
-        dirs.files.joinToString(File.pathSeparator) { it.absolutePath })
+        schemaDirs.files.joinToString(File.pathSeparator) { if (absolute) it.absolutePath else relativeToModule(it) })
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.module.dir=" + layout.projectDirectory.asFile.absolutePath)
-    inputs.files(dirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(schemaDirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 tasks.named<GroovyCompile>("compileGroovy") { checkSchema() }
 tasks.named<GroovyCompile>("compileTestGroovy") {
@@ -158,7 +162,7 @@ val graphqlClientDirs = files("src/serdeTest/graphql/client")
 tasks.named<GroovyCompile>(serdeTest.getCompileTaskName("groovy")) {
     checkSchema()
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.client.dirs=" +
-        graphqlClientDirs.files.joinToString(File.pathSeparator) { it.absolutePath })
+        graphqlClientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) })
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.client.checks=true")
     inputs.files(graphqlClientDirs).withPropertyName("graphqlClientDirs").withPathSensitivity(PathSensitivity.RELATIVE)
 }
@@ -181,8 +185,8 @@ dependencies {
 }
 tasks.named<JavaCompile>(serdeTest.compileJavaTaskName) {
     options.compilerArgs.addAll(listOf("-Amicronaut.graphql.tools.processor.checks=true",
-        "-Amicronaut.graphql.tools.processor.schema.dirs=" + file("src/main/resources").absolutePath,
-        "-Amicronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
+        "-Amicronaut.graphql.tools.processor.schema.dirs=" + relativeToModule(file("src/main/resources")),
+        "-Amicronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) },
         "-Amicronaut.graphql.tools.processor.client.checks=true",
         "-Amicronaut.graphql.tools.processor.module.dir=" + projectDir.absolutePath))
     inputs.files(graphqlClientDirs).withPropertyName("graphqlClientDirs").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -231,10 +235,34 @@ configurations {
 }
 // The fixture's schema adds a field to Query, which only that compilation reads.
 val driftSchemaDirs = files("src/driftFixture/resources")
-tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema(graphqlSchemaDirs + driftSchemaDirs) }
+tasks.named<GroovyCompile>(driftFixture.getCompileTaskName("groovy")) { checkSchema(absolute = true, schemaDirs = graphqlSchemaDirs + driftSchemaDirs) }
 extra["driftCompileTask"] = driftFixture.getCompileTaskName("groovy")
 extra["driftFailingTask"] = driftFixture.getCompileTaskName("groovy")
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath, graphqlSchemaDirs, driftSchemaDirs)
+
+// A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
+// `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the
+// tasks `unresolvedSchemaDirTest` and `unresolvedClientDirTest` assert the failure in a build of their own.
+val unresolvedDirsFixture: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations {
+    named(unresolvedDirsFixture.implementationConfigurationName) { extendsFrom(configurations.getByName(serdeTest.implementationConfigurationName)) }
+    named(unresolvedDirsFixture.compileOnlyConfigurationName) { extendsFrom(configurations.getByName(serdeTest.compileOnlyConfigurationName)) }
+}
+val graphqlUnresolvedDir = providers.gradleProperty("graphqlUnresolvedDir")
+val unresolvedSchemaDirs = files(if (graphqlUnresolvedDir.orNull == "schema") "src/unresolved/schema" else "src/main/resources")
+val unresolvedClientDirs = files(if (graphqlUnresolvedDir.orNull == "client") "src/unresolved/client" else "src/unresolvedDirsFixture/graphql/client")
+tasks.named<GroovyCompile>(unresolvedDirsFixture.getCompileTaskName("groovy")) {
+    checkSchema(schemaDirs = unresolvedSchemaDirs)
+    options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.client.dirs=" +
+        unresolvedClientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) })
+    options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.client.checks=true")
+    inputs.files(unresolvedClientDirs).withPropertyName("graphqlClientDirs").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+extra["unresolvedDirsCompileTask"] = unresolvedDirsFixture.getCompileTaskName("groovy")
+extra["unresolvedDirsInputs"] = files(fileTree("src/unresolvedDirsFixture"), unresolvedDirsFixture.compileClasspath, graphqlSchemaDirs)
 apply(from = rootProject.file("config/drift-fixture.gradle.kts"))
 
 // invokedynamic call sites (Groovy's default) fail to bootstrap in a native image (IndyInterface.make throws a NullPointerException).

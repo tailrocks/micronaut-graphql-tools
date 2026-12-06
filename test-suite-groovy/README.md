@@ -29,8 +29,12 @@ as a native executable instead.
   `client-smoke`). It runs the query, mutation, union, error and scalar cases of the client tests on the declarative clients of
   `serdeTest` and on the low-level client, against the address in its argument, and exits with a non-zero status on a failed case.
 
+The compile-time checks of this suite read the schema directory and the client directory as paths relative to the module. The tasks
+`driftFixtureTest` (an absolute path), `unresolvedSchemaDirTest` and `unresolvedClientDirTest` (part of `check`) run a failing
+compilation in a build of their own and assert the `[code]` line of the failure (`config/drift-fixture.gradle.kts`).
+
 Not in this module: the library (`graphql-tools`), the shared scenarios (`test-suite-tck`) and the compile-time checks
-(`graphql-tools-processor`, which this suite does not use).
+(`graphql-tools-processor`, whose implementation is not in this suite).
 
 ## Packages
 
