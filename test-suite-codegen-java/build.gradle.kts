@@ -25,6 +25,7 @@ dependencies {
     implementation(projects.micronautGraphqlTools)
     implementation(projects.micronautGraphqlToolsScalars)
     implementation(mn.reactor)
+    implementation(mnSecurity.micronaut.security.annotations)
     runtimeOnly(mn.micronaut.jackson.databind)
     annotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
@@ -101,8 +102,23 @@ val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInput
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
 }
+// The guards of an interface field on the Java classes that implement it: the annotation is mapped from a directive, as a security setup does.
+val generateInterfaceGuards = tasks.register<GenerateServerCode>("generateInterfaceGuards") {
+    description = "Generates the Java models whose interface fields carry a mapped directive annotation."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/interface-guards"))
+    generatorOptions.set(listOf(
+        "packageName=example.guards",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.staff=io.micronaut.security.annotation.Secured(\"STAFF\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.main {
     java.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
+    java.srcDir(generateInterfaceGuards.flatMap { it.sourcesDirectory })
     java.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
     resources.srcDir(sharedSchemaRoot)
