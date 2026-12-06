@@ -19,6 +19,8 @@ import example.guards.model.Both
 import example.guards.model.Deep
 import example.guards.model.Direct
 import example.guards.model.Impl
+import example.guards.model.Member
+import example.guards.model.ProbeInput
 import example.guards.model.Plain
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.internal.model.ModelMemberIndex
@@ -58,6 +60,9 @@ class InterfaceGuardsSpec extends Specification {
         Both   | 'Shout'  | ['ADMIN']
         Both   | 'owner'  | ['STAFF']
         Deep   | 'secret' | ['ADMIN']
+        Member | 'secret' | ['ADMIN']
+        ProbeInput | 'secret' | ['ADMIN']
+        ProbeInput | 'open' | []
     }
 
     @Unroll

@@ -768,6 +768,8 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 
 *Cause.* The `*.graphqls` files of a client schema do not parse, conflict with each other, or do not build into a schema (a type that nothing defines, for example). The message quotes graphql-java and names the file when it knows it. A chain of type references that is too long for the build is the same code; the build runs on a thread with a large stack, so only a chain of many thousands of types fails.
 
+A required input that is deprecated is this code too, unless `micronaut.graphql.tools.processor.client.deprecated.required.inputs` is `allow`. The check covers the required fields of an input type, the required arguments of a field, and the required arguments of a directive definition. The directive-definition arguments are checked here on every graphql-java version, although graphql-java's own rule does not check them. Each message names the input as `Type.field` or `directive.argument`, with its file, line and column. With `allow`, the build succeeds and reports one warning for each such input.
+
 // client: schema-invalid
 [source,text]
 ----
