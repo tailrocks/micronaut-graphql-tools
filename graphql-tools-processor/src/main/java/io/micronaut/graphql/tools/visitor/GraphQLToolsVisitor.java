@@ -42,6 +42,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -252,18 +253,34 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     }
 
     private static void recordDeclaredCoordinates(Compilation current, ClassElement element) {
+        if (isFactory(element)) {
+            for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                if (ElementTypeModel.isBeanFactoryMethod(method) && method.getReturnType() != null) {
+                    current.registeredResolvers.add(method.getReturnType().getName());
+                }
+            }
+        }
         if (!isResolver(element)) {
             return;
         }
+        if (ElementTypeModel.isBeanClass(element)) {
+            current.registeredResolvers.add(element.getName());
+        }
         Map<String, String> declared = ResolverClassRules.declaredCoordinates(current.model.of(element).bindableMethods());
         if (declared != null) {
-            current.declaredCoordinates.addAll(declared.values());
+            current.declaredCoordinates.computeIfAbsent(element.getName(), name -> new HashSet<>()).addAll(declared.values());
         }
+    }
+
+    // only a resolver that the startup registers as a bean makes its explicit coordinate win over the property
+    private static boolean declaredByRegisteredResolver(Compilation current, String coordinate) {
+        return current.declaredCoordinates.entrySet().stream()
+                .anyMatch(it -> current.registeredResolvers.contains(it.getKey()) && it.getValue().contains(coordinate));
     }
 
     private static void settlePropertyFindings(Compilation current) {
         for (PropertyFinding property : current.propertyFindings) {
-            if (current.declaredCoordinates.contains(property.finding().coordinate())
+            if (declaredByRegisteredResolver(current, property.finding().coordinate())
                     || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
                 continue;
             }
@@ -680,7 +697,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         // the warnings that a @GraphQLModels visited later can still remove
         final List<Pending> pending = new ArrayList<>();
         final List<PropertyFinding> propertyFindings = new ArrayList<>();
-        final Set<String> declaredCoordinates = new HashSet<>();
+        final Map<String, Set<String>> declaredCoordinates = new HashMap<>();
+        final Set<String> registeredResolvers = new HashSet<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();
         @Nullable Path moduleDir;
         @Nullable Path foreignOutput;
