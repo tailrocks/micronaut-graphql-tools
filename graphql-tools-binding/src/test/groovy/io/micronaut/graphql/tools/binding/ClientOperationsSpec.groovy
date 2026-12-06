@@ -464,6 +464,52 @@ union SearchResult = Book | Magazine
         codes(operations().resolve(request('{ a }', '', 'dangling'))) == ['client-schema-invalid']
     }
 
+    void "a deprecated required input is client-schema-invalid by default, and a warning that names it when allowed"() {
+        given:
+        def legacy = schemaDir('legacy', 'type Query { find(name: String! @deprecated(reason: "use id")): String }\n'
+                + 'input Filter { key: String! @deprecated(reason: "gone") other: String! }\n')
+        def allowing = new ClientOperations(new ClientDirectories([clients], [server]), true, ClientSchemaBuilder.STACK_BYTES, true)
+
+        when:
+        def byDefault = operations().resolve(request('{ find(name: "a") }', '', 'legacy'))
+        def allowed = allowing.resolve(request('{ find(name: "a") }', '', 'legacy'))
+        def warnings = allowing.takeWarnings()
+
+        then:
+        codes(byDefault) == ['client-schema-invalid']
+        byDefault.findings()[0].coordinate() == 'legacy'
+        def file = legacy.resolve('schema.graphqls').toAbsolutePath()
+        byDefault.findings()[0].sentence() == "the client schema legacy is not valid: the required input 'find.name' at ${file}:1:19 " +
+                'is deprecated, and a required input cannot be deprecated; the required input \'Filter.key\' at ' +
+                "${file}:2:16 is deprecated, and a required input cannot be deprecated"
+        allowed.findings().isEmpty()
+        warnings.size() == 2
+        warnings.any { it.contains("the client schema legacy: the required input 'find.name'") }
+        warnings.any { it.contains("'Filter.key'") }
+        warnings.every { it.contains('client.deprecated.required.inputs=allow') }
+        allowing.takeWarnings().isEmpty()
+    }
+
+    void "a deprecated required directive argument is client-schema-invalid by default, and a warning that names it when allowed"() {
+        given:
+        schemaDir('tagged', 'directive @tag(key: String! @deprecated(reason: "gone")) on FIELD_DEFINITION\n'
+                + 'type Query { a: String @tag(key: "x") }\n')
+        def allowing = new ClientOperations(new ClientDirectories([clients], [server]), true, ClientSchemaBuilder.STACK_BYTES, true)
+
+        when:
+        def byDefault = operations().resolve(request('{ a }', '', 'tagged'))
+        def allowed = allowing.resolve(request('{ a }', '', 'tagged'))
+        def warnings = allowing.takeWarnings()
+
+        then:
+        codes(byDefault) == ['client-schema-invalid']
+        byDefault.findings()[0].sentence().contains("the required input 'tag.key' at ")
+        byDefault.findings()[0].sentence().endsWith('is deprecated, and a required input cannot be deprecated')
+        allowed.findings().isEmpty()
+        warnings.size() == 1
+        warnings[0].contains("the required input 'tag.key'")
+    }
+
     void "the schema is built once for all the operations of a schema, and not at all without checks"() {
         given:
         schemaDir('books')

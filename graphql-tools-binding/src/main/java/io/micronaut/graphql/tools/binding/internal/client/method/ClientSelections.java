@@ -22,6 +22,7 @@ import graphql.language.FragmentSpread;
 import graphql.language.InlineFragment;
 import graphql.language.Selection;
 import graphql.language.SelectionSet;
+import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLObjectType;
@@ -141,6 +142,25 @@ final class ClientSelections {
      */
     @Nullable GraphQLType type(String name) {
         return schema.getType(name);
+    }
+
+    /**
+     * @param selected an introspection field occurrence
+     * @return its definition, or null when it is not an introspection field available here
+     */
+    @Nullable GraphQLFieldDefinition introspectionDefinition(SelectedField selected) {
+        String name = selected.field().getName();
+        if (name.equals(ClientTypenames.TYPENAME)) {
+            return schema.getIntrospectionTypenameFieldDefinition();
+        }
+        if (selected.scope() != schema.getQueryType()) {
+            return null;
+        }
+        return switch (name) {
+            case "__schema" -> schema.getIntrospectionSchemaFieldDefinition();
+            case "__type" -> schema.getIntrospectionTypeFieldDefinition();
+            default -> null;
+        };
     }
 
     private Set<String> possibleTypes(GraphQLType type) {

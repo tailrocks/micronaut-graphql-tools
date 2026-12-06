@@ -19,5 +19,11 @@ dependencyResolutionManagement {
     }
 }
 
+buildCache {
+    local {
+        providers.gradleProperty("sampleBuildCache").orNull?.let { directory = file(it) }
+    }
+}
+
 rootProject.name = "schema-export-gradle"
 include("application", "client")

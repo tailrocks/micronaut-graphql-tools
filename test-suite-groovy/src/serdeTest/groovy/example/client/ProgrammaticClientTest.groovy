@@ -144,6 +144,39 @@ class ProgrammaticClientTest extends Specification {
         }
     }
 
+    def 'a builder without an endpoint fails naming the endpoint setting'() {
+        when:
+        GraphQLHttpClient.builder().build()
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message == 'The endpoint setting is required to build a GraphQLHttpClient'
+    }
+
+    def 'a builder without an object mapper fails naming the objectMapper setting'() {
+        when:
+        GraphQLHttpClient.builder().endpoint(URI.create('http://localhost/graphql')).build()
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message == 'The objectMapper setting is required to build a GraphQLHttpClient'
+    }
+
+    def 'a relative builder endpoint fails naming the endpoint setting'() {
+        given:
+        ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), 'io.micronaut.graphql.tools.client')
+
+        when:
+        GraphQLHttpClient.builder().endpoint(URI.create('/graphql')).objectMapper(mapper).build()
+
+        then:
+        def failure = thrown(IllegalArgumentException)
+        failure.message == 'The endpoint setting must be an absolute HTTP(S) URI with a host and no query or fragment'
+
+        cleanup:
+        mapper?.close()
+    }
+
     private static final class LoopbackServer implements AutoCloseable {
 
         private final String name

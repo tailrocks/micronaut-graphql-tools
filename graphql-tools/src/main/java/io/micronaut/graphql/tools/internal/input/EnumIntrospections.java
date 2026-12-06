@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.internal.input;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.beans.EnumBeanIntrospection;
+import io.micronaut.graphql.tools.annotation.GraphQLField;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,9 +40,20 @@ public final class EnumIntrospections {
                 .map(it -> (EnumBeanIntrospection<?>) it);
     }
 
+    /**
+     * The name of the schema enum value that a constant binds: the value of {@code @GraphQLField} on the constant, else its name.
+     *
+     * @param constant the constant
+     * @return the schema name
+     */
+    public static String schemaName(EnumBeanIntrospection.EnumConstant<?> constant) {
+        return constant.getAnnotationMetadata().stringValue(GraphQLField.class)
+                .filter(it -> !it.isEmpty()).orElseGet(() -> ((Enum<?>) constant.getValue()).name());
+    }
+
     public static Map<String, Object> constantsByName(EnumBeanIntrospection<?> introspection) {
         Map<String, Object> constants = new LinkedHashMap<>();
-        introspection.getConstants().forEach(it -> constants.put(((Enum<?>) it.getValue()).name(), it.getValue()));
+        introspection.getConstants().forEach(it -> constants.put(schemaName(it), it.getValue()));
         return constants;
     }
 

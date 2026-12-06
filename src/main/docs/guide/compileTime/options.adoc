@@ -3,7 +3,7 @@
 
 [[compileTimeOptions]]
 
-The compile-time checks have eight options. Every option name starts with `micronaut.graphql.tools.processor.`, and no other key under that prefix is accepted: an unknown option fails the build with `[processor-option-unknown]`, so that a typo cannot switch a check off. A value that does not parse fails with `[processor-option-invalid]`. A boolean is read as Micronaut reads booleans (`true`, `yes`, `on` and their opposites).
+The compile-time checks have nine options. Every option name starts with `micronaut.graphql.tools.processor.`, and no other key under that prefix is accepted: an unknown option fails the build with `[processor-option-unknown]`, so that a typo cannot switch a check off. A value that does not parse fails with `[processor-option-invalid]`. A boolean is read as Micronaut reads booleans (`true`, `yes`, `on` and their opposites).
 
 [cols="3,1,1,6", options="header"]
 |===
@@ -16,6 +16,7 @@ The compile-time checks have eight options. Every option name starts with `micro
 |`micronaut.graphql.tools.processor.type.class.convention` |a pattern with `{Type}` once |none |The value of `micronaut.graphql.tools.type-class-convention` that the checks apply when they look for two classes of the module that match one object type of a union or interface (`[ambiguous-type-class]`). Set it to the value of the application. A pattern without `{Type}` fails the build with `[processor-option-invalid]`.
 |`micronaut.graphql.tools.processor.client.dirs` |directories, joined with the platform path separator |none |The directories of the client schemas. Each subdirectory is one client schema: its `*.graphqls` files are the schema, and its `*.graphql` files hold the operations and fragments. The reserved name `server` is the schema of `schema.dirs`. A `@GraphQLClient` names its schema with `schema`. The directories are an input of the compilation. See <<compileTimeClientDirs,Client directories>> and the <<clientCompileTime,client checks>>.
 |`micronaut.graphql.tools.processor.client.checks` |`true` or `false` |`true` |`false` still parses and assembles every operation of a client, and prints one note, but builds no schema and validates nothing. It is the escape hatch of the client checks; `checks=false` turns them off too. It is not a runtime key.
+|`micronaut.graphql.tools.processor.client.deprecated.required.inputs` |`error` or `allow` |`error` |`allow` lets a client schema with a deprecated required input field or argument build, with one warning for each that names it; `error` reports it as `[client-schema-invalid]`. Pass the same value as the generator option `deprecatedRequiredInputs` when `generateInterface` is on, so that the check of the generated interface accepts what the generator accepted. It is not a runtime key.
 |===
 
 The names are dot-separated lowercase segments, as every Micronaut `-A` option is (`micronaut.processing.use.context.classloader`, `micronaut.data.jpa.metamodel.enabled`): `javac` accepts only dot-separated identifiers as option names, and Micronaut has no camel case option. The runtime keys of the same settings are kebab-case, so `resolver.accessor.prefixes` is `resolver-accessor-prefixes` at runtime.

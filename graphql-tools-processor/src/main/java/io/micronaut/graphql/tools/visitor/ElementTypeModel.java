@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.naming.NameUtils;
+import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationView;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.model.JEnumConstant;
@@ -672,8 +673,13 @@ final class ElementTypeModel implements TypeModel {
             boolean ksp = isKsp(element);
             return enumElement.elements().stream()
                     .filter(it -> !ksp || KspElements.isEnumEntry(it))
-                    .map(it -> new JEnumConstant(it.getName(), view(it.getAnnotationMetadata())))
+                    .map(it -> enumConstant(it.getName(), view(it.getAnnotationMetadata())))
                     .toList();
+        }
+
+        private static JEnumConstant enumConstant(String name, AnnotationView annotations) {
+            String declared = annotations.stringValue(AnnotationNames.FIELD, "value").filter(it -> !it.isEmpty()).orElse(name);
+            return new JEnumConstant(declared, annotations);
         }
 
         @Override

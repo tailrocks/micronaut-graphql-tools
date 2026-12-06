@@ -19,7 +19,7 @@ client), both registered in `META-INF/services/io.micronaut.inject.visitor.TypeE
 
 The visitor (package `io.micronaut.graphql.tools.visitor`):
 
-- `ResolverContractsWriter`: records what a resolver class inherits: the contracts of a type resolver, the root operations of the marker interfaces (`QueryResolver`, `MutationResolver`, `SubscriptionResolver`), the source type of `TypeResolver<T>` and the contract methods (`MarkerAnalysis` reads them from the class hierarchy, and the per-class rules read the same answer). It writes `@ResolverContracts` into the annotation metadata of each bean class, also with `checks=false`, and the startup reads it from the bean definition instead of reading class annotations or generic types by reflection (#34, #73).
+- `ResolverContractsWriter`: records what a resolver class inherits: the contracts of a type resolver, the root operations of the marker interfaces (`QueryResolver`, `MutationResolver`, `SubscriptionResolver`), the source type of `TypeResolver<T>` and the contract methods (`MarkerAnalysis` reads them from the class hierarchy, and the per-class rules read the same answer). It writes `@ResolverContracts` into the annotation metadata of each bean class, also with `checks=false`, and the startup reads it from the bean definition instead of reading class annotations or generic types by reflection (#34, #73). It also writes the `@Secured` of a contract method onto the method that implements it for the bean, declared in the class or inherited from a superclass, unless that method declares a `@Secured` itself (a class-level one does not count), so that a guard never depends on Micronaut merging the two (under kapt the stubs of a `suspend` method can differ in the `Continuation` type arguments); the methods are matched on the name and the erased parameter types, or by the override test of Micronaut. A guarded contract method with no implementing method found fails the compilation (#1219), except on an `@Introduction` interface, whose abstract methods the advice implements and the compiler annotates with the contracts' annotations. Two contract methods with different `@Secured` values that one implementing method covers fail the compilation too, because the processor can neither keep both nor merge them (the roles are alternatives, so a union would admit more than either contract); a `@Secured` on the implementing method itself resolves it.
 - `GraphQLToolsVisitor`: an isolating `TypeElementVisitor` that checks the concrete resolver classes (and an `@Introduction`
   interface that is a resolver) with the per-class rules of `graphql-tools-binding` (`ResolverClassFindings`), and reports each
   finding as a compile error (one finding is a warning, see below). The findings are those of one stage, as at startup: invalid coordinates, then the binding
@@ -31,7 +31,7 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   method (inline, or an operation of the client directory), asks `graphql-tools-binding` (`binding.internal.client`) to assemble and validate it, writes the
   result as `GraphQLOperationMetadata` on the method with `Element#annotate`, and reports each finding with its code, the method and the position in the document. The rules live in the
   binding module so that the code generator can reuse them. It builds the client schema on a thread with a large stack and keeps its state per `start()`, like the other visitor (`VisitorArchitectureSpec` covers both).
-- `ProcessorOptions`: the eight options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
+- `ProcessorOptions`: the nine options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
   separator), `micronaut.graphql.tools.processor.module.dir` (the directory of the module that sets `schema.dirs`, see
   "Resolvers in several modules"), `micronaut.graphql.tools.processor.checks` (`true` or `false`),
   `micronaut.graphql.tools.processor.resolver.accessor.prefixes` (`true` or `false`, the runtime
@@ -39,7 +39,8 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   `micronaut.graphql.tools.processor.loose.nullability` (`fail`, `warn` or `ignore`, what a Kotlin type that is stricter than the schema type is) and
   `micronaut.graphql.tools.processor.type.class.convention` (the runtime `type-class-convention`),
   `micronaut.graphql.tools.processor.client.dirs` (the directories of the client schemas, one subdirectory each, the name `server` reads `schema.dirs`) and
-  `micronaut.graphql.tools.processor.client.checks` (`true` or `false`, whether the client operations are validated). The record is read by both
+  `micronaut.graphql.tools.processor.client.checks` (`true` or `false`, whether the client operations are validated) and
+  `micronaut.graphql.tools.processor.client.deprecated.required.inputs` (`error` or `allow`, whether a deprecated required input of a client schema is a warning). The record is read by both
   visitors, so one place validates every option and reports an error once. An unknown key under
   `micronaut.graphql.tools.processor.` is an error; a runtime key that is present as a system property is not.
 - `CheckedSchema`: reads the schema once per compilation, on the first class that is checked.

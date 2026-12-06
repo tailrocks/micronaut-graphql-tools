@@ -23,8 +23,10 @@ import example.guarded.model.Entity2
 import example.guarded.model.GateHand
 import example.guarded.model.GateLeaf
 import example.guarded.model.Impl
+import example.guarded.model.Member
 import example.guarded.model.Opened
 import example.guarded.model.Phase
+import example.guarded.model.ProbeInput
 import example.guarded.model.Stage
 import example.guardedplain.model.TaggedLeaf
 import io.micronaut.core.annotation.Introspected
@@ -137,5 +139,12 @@ class GuardedInheritanceTest {
     @Test
     fun aHandWrittenClassOfASealedInterfaceLoads() {
         assertEquals(true, BeanIntrospection.getIntrospection(GateHand::class.java).getProperty("x").isPresent)
+    }
+
+    @Test
+    fun aMethodOnlyAnnotationCompilesOnADataClassInputAndOnAUnionMember() {
+        assertEquals(listOf("ADMIN"), roles(ProbeInput::class.java, "secret"))
+        assertEquals(emptyList<String>(), roles(ProbeInput::class.java, "open"))
+        assertEquals(listOf("ADMIN"), roles(Member::class.java, "secret"))
     }
 }

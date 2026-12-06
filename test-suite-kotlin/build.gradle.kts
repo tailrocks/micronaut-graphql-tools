@@ -125,9 +125,19 @@ tasks.matching { it.name == "kspTestKotlin" }.configureEach {
 tasks.withType<Test>().configureEach {
     systemProperty("ksp.test.output", layout.buildDirectory.dir("generated/ksp/test").get().asFile.absolutePath)
 }
+// The directories are passed relative to the module, which the processor resolves; the drift fixture keeps the absolute form, so
+// that both forms are covered. The fixture of the unresolved directories (#1185) sets its own.
+val moduleDirectory: File = layout.projectDirectory.asFile
+fun relativeToModule(file: File): String = moduleDirectory.toPath().relativize(file.toPath()).toString()
 ksp {
-    arg("micronaut.graphql.tools.processor.schema.dirs", graphqlSchemaDirs.files.joinToString(File.pathSeparator) { it.absolutePath })
-    arg("micronaut.graphql.tools.processor.module.dir", layout.projectDirectory.asFile.absolutePath)
+    arg("micronaut.graphql.tools.processor.module.dir", moduleDirectory.absolutePath)
+}
+tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") && it.name != "kspUnresolvedDirsFixtureKotlin" }.configureEach {
+    val absolute = name == "kspDriftFixtureKotlin"
+    (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("micronaut.graphql.tools.processor.schema.dirs=" +
+            graphqlSchemaDirs.files.joinToString(File.pathSeparator) { if (absolute) it.absolutePath else relativeToModule(it) })
+    })
 }
 tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
     inputs.files(graphqlSchemaDirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -198,7 +208,7 @@ val graphqlClientDirs = files("src/serdeTest/graphql/client")
 tasks.matching { it.name == "kspSerdeTestKotlin" }.configureEach {
     inputs.files(graphqlClientDirs).withPropertyName("graphqlClientDirs").withPathSensitivity(PathSensitivity.RELATIVE)
     (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("micronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
+        listOf("micronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) },
             "micronaut.graphql.tools.processor.client.checks=true")
     })
 }
@@ -220,8 +230,8 @@ dependencies {
 }
 tasks.named<JavaCompile>(serdeTest.compileJavaTaskName) {
     options.compilerArgs.addAll(listOf("-Amicronaut.graphql.tools.processor.checks=true",
-        "-Amicronaut.graphql.tools.processor.schema.dirs=" + file("src/main/resources").absolutePath,
-        "-Amicronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { it.absolutePath },
+        "-Amicronaut.graphql.tools.processor.schema.dirs=" + relativeToModule(file("src/main/resources")),
+        "-Amicronaut.graphql.tools.processor.client.dirs=" + graphqlClientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) },
         "-Amicronaut.graphql.tools.processor.client.checks=true",
         "-Amicronaut.graphql.tools.processor.module.dir=" + projectDir.absolutePath))
     inputs.files(graphqlClientDirs).withPropertyName("graphqlClientDirs").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -268,10 +278,24 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts
-// that the compilation fails with the expected `[code] coordinate` line.
+// that the compilation fails with the expected `[code] coordinate` line. The fixture's schema adds a field to Query, which only
+// that compilation reads.
+val driftSchemaDirs = files("src/driftFixture/resources")
 val driftFixture: SourceSet by sourceSets.creating {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
+}
+// driftWarningTest compiles the fixture without the drifted class, so that the compilation succeeds and prints the warning. KSP reads
+// the source roots of the source set, not its patterns, so that build compiles a copy of the fixture sources without the class.
+val driftWarningSources = tasks.register<Sync>("driftWarningSources") {
+    from("src/driftFixture/kotlin") { exclude("**/DriftedSearchProfileQuery.kt") }
+    into(layout.buildDirectory.dir("driftWarningSources"))
+}
+if (providers.gradleProperty("driftWarningsOnly").isPresent) {
+    driftFixture.kotlin.setSrcDirs(listOf(driftWarningSources))
+    tasks.matching { it.name == "kspDriftFixtureKotlin" || it.name == "compileDriftFixtureKotlin" }.configureEach {
+        dependsOn(driftWarningSources)
+    }
 }
 configurations {
     named(driftFixture.implementationConfigurationName) { extendsFrom(implementation.get()) }
@@ -280,8 +304,43 @@ configurations {
 extra["driftCompileTask"] = "compileDriftFixtureKotlin"
 extra["driftFailingTask"] = "kspDriftFixtureKotlin"
 // the processor classpath of the fixture is an input of its KSP task, which Gradle builds next to the source set
+tasks.matching { it.name == "kspDriftFixtureKotlin" }.configureEach {
+    (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("micronaut.graphql.tools.processor.schema.dirs=" +
+            (graphqlSchemaDirs + driftSchemaDirs).files.joinToString(File.pathSeparator) { it.absolutePath })
+    })
+}
 extra["driftInputs"] = files(fileTree("src/driftFixture"), driftFixture.compileClasspath,
-    provider { tasks.getByName("kspDriftFixtureKotlin").inputs.files }, graphqlSchemaDirs)
+    provider { tasks.getByName("kspDriftFixtureKotlin").inputs.files }, graphqlSchemaDirs, driftSchemaDirs)
+
+// A schema directory and a client directory that do not resolve fail the build (#1185): the same relative options as `main` and
+// `serdeTest`, with one of the two directories pointing nowhere. `graphqlUnresolvedDir` (schema or client) selects which one; the
+// tasks `unresolvedSchemaDirTest` and `unresolvedClientDirTest` assert the failure in a build of their own.
+val unresolvedDirsFixture: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations {
+    named(unresolvedDirsFixture.implementationConfigurationName) { extendsFrom(configurations.getByName(serdeTest.implementationConfigurationName)) }
+    named("kspUnresolvedDirsFixture") { extendsFrom(configurations.getByName("kspSerdeTest")) }
+}
+val graphqlUnresolvedDir = providers.gradleProperty("graphqlUnresolvedDir")
+tasks.matching { it.name == "kspUnresolvedDirsFixtureKotlin" }.configureEach {
+    val unresolved = graphqlUnresolvedDir.orNull
+    val schemaDirs = files(if (unresolved == "schema") "src/unresolved/schema" else "src/main/resources")
+    val clientDirs = files(if (unresolved == "client") "src/unresolved/client" else "src/unresolvedDirsFixture/graphql/client")
+    inputs.files(schemaDirs, clientDirs).withPropertyName("graphqlDirs").withPathSensitivity(PathSensitivity.RELATIVE)
+    (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("micronaut.graphql.tools.processor.checks=true",
+            "micronaut.graphql.tools.processor.schema.dirs=" + schemaDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) },
+            "micronaut.graphql.tools.processor.client.dirs=" + clientDirs.files.joinToString(File.pathSeparator) { relativeToModule(it) },
+            "micronaut.graphql.tools.processor.client.checks=true")
+    })
+}
+extra["unresolvedDirsCompileTask"] = "compileUnresolvedDirsFixtureKotlin"
+extra["unresolvedDirsFailingTask"] = "kspUnresolvedDirsFixtureKotlin"
+extra["unresolvedDirsInputs"] = files(fileTree("src/unresolvedDirsFixture"), unresolvedDirsFixture.compileClasspath,
+    provider { tasks.getByName("kspUnresolvedDirsFixtureKotlin").inputs.files }, graphqlSchemaDirs)
 apply(from = rootProject.file("config/drift-fixture.gradle.kts"))
 
 // The schema index of the discovery test (SchemaDiscoveryTest): a native image cannot list a classpath directory, so the

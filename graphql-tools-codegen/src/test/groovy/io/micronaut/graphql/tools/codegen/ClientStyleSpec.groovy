@@ -170,6 +170,74 @@ class ClientStyleSpec extends Specification {
         plain.isEmpty()
     }
 
+    def "a field named like another field plus Input fails with client-name-collision in the legacy style only"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Pair, name: String, nameInput: String): Int }
+            input Pair { name: String, nameInput: String }''')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Pair, $name: String, $nameInput: String) { find(filter: $filter, name: $name, nameInput: $nameInput) }')
+
+        when:
+        def legacy = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+        def plain = run(work, null).diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        legacy.size() == 2
+        legacy.every { it.message().contains("'name' and 'nameInput'") }
+        plain.isEmpty()
+    }
+
+    def "setter clashes between a field and the same field plus Input are judged by presence"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), "type Query { find(filter: ${input}): Int }\ninput ${input} { ${fields} }")
+        Files.writeString(work.resolve('a.graphql'), "query Find(\$filter: ${input}) { find(filter: \$filter) }")
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+
+        then:
+        found.size() == count
+
+        where:
+        input   | fields                                           | count
+        'PairA' | 'name: String, nameInput: String!'               | 1
+        'PairB' | 'name: String!, nameInput: String!'              | 0
+        'PairC' | 'name: String, nameInput: String'                | 1
+        'PairD' | 'name: String! = "x", nameInput: String'         | 1
+        'PairE' | 'name: String, nameInput: String, builder: Int'  | 0
+        'PairF' | 'name: String!, nameInput: String'               | 0
+    }
+
+    def "setter clash diagnostics name the field once and are in a stable order"() {
+        given:
+        def keys = ['zeta', 'mu', 'alpha', 'omega', 'delta', 'kappa', 'beta', 'sigma', 'gamma', 'theta', 'lambda', 'epsilon']
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), 'type Query { find(filter: Pair): Int }\ninput Pair { ' + keys.collect { "${it}: String, ${it}Input: String" }.join(', ') + ' }')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Pair) { find(filter: $filter) }')
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+
+        then:
+        found.size() == keys.size()
+        found.collect { (it.message() =~ /^The fields '(\w+)'/)[0][1] } == keys.sort(false)
+    }
+
+    def "an operation whose variables name and nameInput may be left out fails with client-name-collision"() {
+        given:
+        def work = Files.createTempDirectory('client-style')
+        Files.writeString(work.resolve('schema.graphqls'), 'type Query { find(name: String, nameInput: String): Int }')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($name: String, $nameInput: String) { find(name: $name, nameInput: $nameInput) }')
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+
+        then:
+        found.size() == 1
+        found[0].message().contains("The variables 'name' and 'nameInput'")
+    }
+
     def "an enum type named Builder fails with client-name-collision in the legacy style only"() {
         given:
         def work = Files.createTempDirectory('client-style')

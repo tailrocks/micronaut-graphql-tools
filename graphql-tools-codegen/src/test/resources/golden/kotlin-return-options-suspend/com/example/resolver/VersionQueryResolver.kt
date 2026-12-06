@@ -11,5 +11,6 @@ import kotlin.jvm.JvmSuppressWildcards
 @Generated("io.micronaut.graphql.tools.codegen")
 @JvmSuppressWildcards
 public interface VersionQueryResolver : QueryResolver {
+    @JvmSuppressWildcards(suppress = false)
     public suspend fun version(): Int
 }

@@ -396,6 +396,32 @@ type Query { leaf: Leaf direct: Direct }
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
+    def "a method-only annotation on an input field and on a union member field is a get: target, and the deprecated mapping stays on the parameter"() {
+        given:
+        def schema = '''directive @secured(role: String) on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @flag on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+input Filter { secret: String @secured(role: "ADMIN") open: String old: String @deprecated(reason: "no") }
+type Member { id: ID secret: String @secured(role: "ADMIN") }
+union Pick = Member
+type Query { probe(filter: Filter): String pick: Pick }
+'''
+        def options = contractOptions().directiveAnnotations([secured: 'com.example.Secured("{{role}}")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def input = files.find { it.path() == 'com/example/model/Filter.kt' }.content()
+        def member = files.find { it.path() == 'com/example/model/Member.kt' }.content()
+
+        expect:
+        !result.hasErrors()
+        input =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !input.contains('@Secured')
+        member =~ /(?s)@get:Secured\("ADMIN"\)\s+(public )?val secret/
+        !member.contains('@Secured')
+    }
+
     @Unroll
     def "a guard declared only on an intermediate interface is not repeated on it and still reaches the #style property of the implementer"() {
         given:
@@ -773,6 +799,24 @@ type Query {
         'com.example.Outer(@com.example.Inner("tag"))'          | 'com.example.Outer(com.example.Inner("tag"))'
         '"$label and ${service.name}"'                          | '"\\$label and \\${service.name}"'
         '"a@b.c {x} .class"'                                    | '"a@b.c {x} .class"'
+        '{int.class, boolean.class, char.class}'                | '[Int::class, Boolean::class, Char::class]'
+        '{String[].class, java.lang.String[][].class}'          | '[Array<String>::class, Array<Array<java.lang.String>>::class]'
+        '{int[].class, long[][].class}'                         | '[IntArray::class, Array<LongArray>::class]'
+        '{myint.class, a.int2.class}'                           | '[myint::class, a.int2::class]'
+    }
+
+    def "annotation options with primitive and array class literals compile with kotlinc"() {
+        given:
+        def options = contractOptions()
+                .modelAnnotations(['io.micronaut.core.annotation.TypeHint({int.class, long.class, boolean.class, String[].class, int[].class, java.lang.String[][].class})'])
+                .build()
+        def files = emit('kotlin-annotation-class-literals', options, ANNOTATED)
+        def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
+
+        expect:
+        item.contains('Array<String>::class')
+        item.contains('IntArray::class')
+        new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
     def "kotlinc rejects a file that does not compile"() {
