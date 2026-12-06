@@ -29,11 +29,17 @@ Boolean -> scalar ; Boolean ; - ; -
 Citation -> union ; example.generated.model.Citation ; - ; -
 Citation/Book -> resolves ; example.generated.model.Book ; - ; -
 Citation/Review -> resolves ; example.generated.model.Review ; - ; -
+Entry -> object ; example.generated.model.Entry ; - ; -
+Entry.id: ID! -> property ; example.generated.model.Entry#id ; java.lang.String ; java.lang.String
+Entry.pages: Int! -> property ; example.generated.model.Entry#pages ; int ; int
+Entry.title: String! -> property ; example.generated.model.Entry#title ; java.lang.String ; java.lang.String
 Genre -> enum ; example.generated.model.Genre ; - ; -
 Genre.FICTION -> enumValue ; example.generated.model.Genre#FICTION ; - ; -
 Genre.HISTORY -> enumValue ; example.generated.model.Genre#HISTORY ; - ; -
 Genre.SCIENCE -> enumValue ; example.generated.model.Genre#SCIENCE ; - ; -
 ID -> scalar ; ID ; - ; -
+Identified -> interface ; - ; - ; -
+Identified/Entry -> resolves ; example.generated.model.Entry ; - ; -
 Instant -> scalar ; Instant ; - ; -
 Int -> scalar ; Int ; - ; -
 Mutation -> object ; - ; - ; -
@@ -50,6 +56,7 @@ Query -> object ; - ; - ; -
 Query.book(id: ID!): Book -> root ; example.library.BookQuery#book(java.lang.String) ; example.generated.model.Book ; example.generated.model.Book
 Query.books(filter: BookFilter): [Book!]! -> root ; example.library.BooksQuery#books(example.generated.model.BookFilter) ; java.util.List<example.generated.model.Book> ; java.util.List<example.generated.model.Book>
 Query.citations: [Citation!]! -> root ; example.library.CitationsQuery#citations() ; java.util.List<example.generated.model.Citation> ; java.util.List<example.generated.model.Citation>
+Query.entries: [Entry!]! -> root ; example.library.EntriesQuery#entries() ; java.util.List<example.generated.model.Entry> ; java.util.List<example.generated.model.Entry>
 Query.node(id: ID!): Node -> root ; example.library.NodeQuery#node(java.lang.String) ; example.generated.model.Node ; example.generated.model.Node
 Query.notes: [Note!]! -> root ; example.library.NotesQuery#notes() ; java.util.List<example.generated.model.Note> ; java.util.List<example.generated.model.Note>
 Query.search(text: String!): [SearchResult!]! -> root ; example.library.SearchQuery#search(java.lang.String) ; java.util.List<example.generated.model.SearchResult> ; java.util.List<example.generated.model.SearchResult>
@@ -69,3 +76,5 @@ Shelf.label: String -> property ; example.generated.model.Shelf#label ; java.lan
 String -> scalar ; String ; - ; -
 Subscription -> object ; - ; - ; -
 Subscription.bookAdded: Book! -> root ; example.library.BookAdded#bookAdded() ; kotlinx.coroutines.flow.Flow<example.generated.model.Book> ; example.generated.model.Book
+Titled -> interface ; - ; - ; -
+Titled/Entry -> resolves ; example.generated.model.Entry ; - ; -
