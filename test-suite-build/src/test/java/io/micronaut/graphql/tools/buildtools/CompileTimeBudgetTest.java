@@ -103,6 +103,24 @@ class CompileTimeBudgetTest {
     }
 
     @Test
+    void aPullRequestSubsetJudgesOnlyTheSelectedSamplesAndEditsAndStillFailsOnAMiss(@org.junit.jupiter.api.io.TempDir Path output)
+            throws IOException {
+        Path a = java.nio.file.Files.createDirectories(output.resolve("a"));
+        java.nio.file.Files.write(a.resolve("benchmark.csv"), List.of(
+                "scenario,a-clean-on,a-clean-off,a-schema-on,a-schema-off",
+                "measured build #1,900,800,1500,300",
+                "measured build #2,1000,850,1700,300",
+                "measured build #3,1100,900,1600,300"));
+        var budget = CompileTimeBudget.parse("a.clean=1000\na.incremental=1000\nb.clean=1000\nb.incremental=1000\n");
+        // sample b was not measured and its body edit was not selected: neither is judged
+        assertEquals(List.of("a-schema-on: 1600 ms exceeds the incremental budget of 1000 ms"),
+                CompileTimeBudget.check(output, budget, 3, java.util.Set.of("a"), java.util.Set.of("clean", "edit")).violations());
+        // a selected sample that was not measured still fails
+        assertEquals(List.of("b-clean-on: not measured", "b-clean-off: not measured", "b-schema-on: not measured"),
+                CompileTimeBudget.check(output, budget, 3, java.util.Set.of("b"), java.util.Set.of("clean", "edit")).violations());
+    }
+
+    @Test
     void failsWhenTheChecksOffCleanBaselineWasNotMeasured(@org.junit.jupiter.api.io.TempDir Path output) throws IOException {
         Path sample = java.nio.file.Files.createDirectories(output.resolve("a"));
         java.nio.file.Files.write(sample.resolve("benchmark.csv"), List.of(
