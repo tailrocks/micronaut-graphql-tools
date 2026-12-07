@@ -15,11 +15,13 @@
  */
 package io.micronaut.graphql.tools.client.subscription;
 
+import io.micronaut.http.HttpRequest;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
+import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
 
 import java.io.IOException;
@@ -45,6 +47,7 @@ public class StubSocket {
         public final CompletableFuture<Integer> closed = new CompletableFuture<>();
         public volatile Map<String, Object> init;
         public volatile String path;
+        public volatile Map<String, String> headers = Map.of();
     }
 
     private static final Map<String, Connection> SESSIONS = new ConcurrentHashMap<>();
@@ -78,6 +81,14 @@ public class StubSocket {
             throw new AssertionError("Expected one connection with the label " + label + " but found " + found.size());
         }
         return found.get(0);
+    }
+
+    @OnOpen
+    public void onOpen(WebSocketSession session, HttpRequest<?> request) {
+        Connection connection = SESSIONS.computeIfAbsent(session.getId(), id -> new Connection());
+        Map<String, String> headers = new java.util.TreeMap<>();
+        request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(java.util.Locale.ROOT), String.join(",", values)));
+        connection.headers = headers;
     }
 
     @OnMessage
@@ -117,12 +128,17 @@ public class StubSocket {
                 Map<String, Object> variables = (Map<String, Object>) payload.get("variables");
                 int count = variables == null || variables.get("count") == null ? 3 : ((Number) variables.get("count")).intValue();
                 String end = variables == null || variables.get("end") == null ? "complete" : (String) variables.get("end");
+                if (variables != null && variables.get("label") != null) {
+                    // a subscription without a connection payload names its connection in the variables instead
+                    LABELS.computeIfAbsent(String.valueOf(variables.get("label")), label -> new CopyOnWriteArrayList<>()).add(connection);
+                }
                 for (int i = 1; i <= count; i++) {
                     session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":" + i + "}}}");
                 }
                 switch (end) {
                     case "complete" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"complete\"}");
                     case "error" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"error\",\"payload\":[{\"message\":\"boom\"}]}");
+                    case "next-errors" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"errors\":[{\"message\":\"bad\"}],\"data\":null}}");
                     case "close" -> session.close(new CloseReason(1000, "done"));
                     default -> {
                     }

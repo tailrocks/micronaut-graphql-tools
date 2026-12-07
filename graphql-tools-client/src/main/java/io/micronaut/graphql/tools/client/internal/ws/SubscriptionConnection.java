@@ -56,6 +56,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     static final int NORMAL = 1000;
     static final int BAD_REQUEST = 4400;
     static final int ACK_TIMEOUT = 4408;
+    static final int MAX_PENDING_PONGS = 64;
 
     private static final String PONG = "{\"type\":\"pong\"}";
     private static final String COMPLETE = "{\"id\":\"" + ID + "\",\"type\":\"complete\"}";
@@ -76,6 +77,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private final ArrayDeque<GraphQLResponse<R>> queue = new ArrayDeque<>();
     private final AtomicLong requested = new AtomicLong();
     private final AtomicInteger wip = new AtomicInteger();
+    private final AtomicInteger pendingPongs = new AtomicInteger();
     private volatile boolean done;
     private volatile Throwable failure;
     private volatile boolean cancelled;
@@ -360,7 +362,28 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         synchronized (this) {
             current = session;
         }
-        send(current, message);
+        if (current == null || !current.isOpen()) {
+            return;
+        }
+        if (pendingPongs.incrementAndGet() > MAX_PENDING_PONGS) {
+            pendingPongs.decrementAndGet();
+            if (finish(new GraphQLSubscriptionException("The unflushed pong replies exceeded the limit of " + MAX_PENDING_PONGS,
+                    GraphQLSubscriptionOverflowException.CLOSE_CODE, "Pending pong limit exceeded"))) {
+                close(current, new CloseReason(GraphQLSubscriptionOverflowException.CLOSE_CODE, "Pending pong limit exceeded"));
+            }
+            return;
+        }
+        try {
+            current.sendAsync(message).whenComplete((sent, error) -> {
+                pendingPongs.decrementAndGet();
+                if (error != null) {
+                    fatal(Failures.transport(error));
+                }
+            });
+        } catch (RuntimeException e) {
+            pendingPongs.decrementAndGet();
+            fatal(Failures.transport(e));
+        }
     }
 
     private void send(@Nullable WebSocketSession current, String message) {
@@ -450,6 +473,28 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         drain();
     }
 
+    private void cancelAfterSubscriberFailure() {
+        WebSocketSession current;
+        Subscription pending;
+        State previous;
+        synchronized (this) {
+            previous = state;
+            state = State.DONE;
+            cancelTimer();
+            queue.clear();
+            current = session;
+            pending = connecting;
+        }
+        if (current != null) {
+            if (previous == State.ACTIVE) {
+                send(current, COMPLETE);
+            }
+            close(current, new CloseReason(NORMAL, "Subscription cancelled"));
+        } else if (pending != null) {
+            pending.cancel();
+        }
+    }
+
     private void selectImmediateFailureLocked(Throwable error) {
         state = State.DONE;
         cancelTimer();
@@ -512,7 +557,14 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 if (item == null) {
                     break;
                 }
-                subscriber.onNext(item);
+                try {
+                    subscriber.onNext(item);
+                } catch (Throwable e) {
+                    // Reactive Streams rule 2.13: a subscriber that throws from onNext has cancelled; end the connection
+                    cancelled = true;
+                    cancelAfterSubscriberFailure();
+                    return;
+                }
                 emitted++;
             }
             if (emitted != 0 && limit != Long.MAX_VALUE) {
