@@ -1,4 +1,0 @@
-package example
-
-interface SearchResult {
-}
