@@ -132,7 +132,9 @@ tasks.named<Test>("test") {
     exclude("**/KotlinErrorReferenceSpec*")
     exclude("**/KotlinClientCorpusSpec*")
     exclude("**/PostCompileCorpusSpec*")
-    if (corpusOnThisLeg) {
+    // -Pcorpus.update rewrites the expected files (read, modify, write per case, and the language units of one case share them), so
+    // the update run keeps one fork; the shards run in parallel only when the corpus compares.
+    if (corpusOnThisLeg && !project.hasProperty("corpus.update")) {
         maxParallelForks = corpusForks
     }
     if (!corpusOnThisLeg && !project.hasProperty("client.corpus.update")) {
