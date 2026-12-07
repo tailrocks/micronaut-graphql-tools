@@ -1,0 +1,7 @@
+{
+  "data": {
+    "orderFirst": "first",
+    "orderSecond": "second",
+    "orderRegistryCalls": ["registry-first", "registry-second", "registry-second-saw-first"]
+  }
+}

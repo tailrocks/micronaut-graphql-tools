@@ -125,6 +125,23 @@ public final class GoldenFiles {
         }
     }
 
+    /**
+     * Compares only some files of a case with its snapshots, the delta golden of an option that changes a few files of a large output.
+     * The files the option does not change are checked by an invariant or by the compiler instead of a copy of the full output.
+     *
+     * @param caseName the name of the directory under the snapshot root
+     * @param files    the generated files
+     * @param paths    the paths of the files the snapshots hold
+     */
+    public void assertMatchesOnly(String caseName, List<GeneratedFile> files, String... paths) {
+        List<String> wanted = List.of(paths);
+        List<GeneratedFile> selected = files.stream().filter(file -> wanted.contains(file.path())).toList();
+        if (selected.size() != wanted.size()) {
+            throw new AssertionError("The case " + caseName + " did not generate all of " + wanted);
+        }
+        assertMatches(caseName, selected);
+    }
+
     private Path caseDirectory(String caseName) {
         Path directory = root.resolve(caseName).normalize();
         if (directory.equals(root) || !directory.startsWith(root)) {

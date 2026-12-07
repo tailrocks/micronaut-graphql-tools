@@ -17,8 +17,10 @@ package example.witness;
 
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -92,6 +95,18 @@ class RawHttpWitnessTest {
         assertNull(data.get("unreliable"));
         List<Map<String, Object>> errors = (List<Map<String, Object>>) response.get("errors");
         assertEquals(List.of("unreliable"), errors.getFirst().get("path"));
+    }
+
+    @Test
+    void aJsonArrayBodyIsRejectedWithAGraphQLErrorAndTheResponseVariesOnAccept() {
+        HttpClientResponseException thrown = assertThrows(HttpClientResponseException.class, () -> http.toBlocking().exchange(
+                HttpRequest.POST("/graphql", List.of(Map.of("query", "{ allBooks { id } }"), Map.of("query", "{ allBooks { id } }")))));
+
+        assertEquals(HttpStatus.BAD_REQUEST, thrown.getStatus());
+        assertEquals("Accept", thrown.getResponse().getHeaders().get("Vary"));
+        Map<?, ?> body = thrown.getResponse().getBody(Map.class).orElseThrow();
+        assertNull(body.get("data"));
+        assertEquals(1, ((List<?>) body.get("errors")).size());
     }
 
 }
