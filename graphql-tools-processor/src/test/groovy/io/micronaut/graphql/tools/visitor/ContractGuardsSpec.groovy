@@ -150,6 +150,55 @@ class ContractGuardsSpec extends Specification {
         contracts << ['Other, Contract', 'Contract, Other']
     }
 
+    def "an @Introduction interface that inherits two differently guarded contracts without redeclaring the method fails the compilation, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Other', 'package res; public interface Other { @io.micronaut.security.annotation.Secured("USER") String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { }")
+                .compile()
+
+        then:
+        !result.success
+        result.errors.any {
+            it.contains('are implemented by one method and guarded with different @Secured values') && it.contains('res.Intro')
+        }
+
+        where:
+        contracts << ['Other, Contract', 'Contract, Other']
+    }
+
+    def "an @Introduction interface that inherits an unguarded contract and a guarded one keeps the guard, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Plain', 'package res; public interface Plain { String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Intro') == ['ADMIN']
+
+        where:
+        contracts << ['Plain, Contract', 'Contract, Plain']
+    }
+
+    def "an @Introduction interface that inherits a contract chain without redeclaring the method keeps the nearest guard"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Sub', 'package res; public interface Sub extends Contract { @io.micronaut.security.annotation.Secured("SUB") String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { }")
+                .compile()
+
+        then:
+        result.success
+
+        where:
+        contracts << ['Sub, Contract', 'Contract, Sub']
+    }
+
     def "the guard of the nearest contract wins over the guard of the contract it extends"() {
         when:
         def result = compilation()
