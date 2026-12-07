@@ -205,6 +205,28 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
     }
 
     @Unroll
+    def "merge preflight is not ordered after a test KSP task that depends on processResources on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example" }') + '''
+            tasks.register("kspTestKotlin") {
+                dependsOn("processResources")
+            }
+        '''.stripIndent())
+
+        when:
+        def result = build(gradle, 'kspTestKotlin')
+
+        then:
+        result.task(':kspTestKotlin')?.outcome == TaskOutcome.SUCCESS
+        result.task(':validateMergedGraphQLResources')?.outcome == TaskOutcome.SUCCESS
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
     def "a Java project without codegen specs runs help and registers no GraphQL tasks on Gradle #gradle"() {
         given:
         settings()
