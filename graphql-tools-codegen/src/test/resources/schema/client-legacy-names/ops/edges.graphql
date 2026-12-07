@@ -1,0 +1,91 @@
+query Edges($id: ID!) {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ... on Book {
+      title
+    }
+  }
+  node(id: $id) {
+    ... on SearchResult {
+      __typename
+    }
+    ... on Author {
+      name
+    }
+  }
+  items {
+    ... on Item {
+      owner {
+        name
+      }
+    }
+  }
+}
+
+query NamedSpread {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ...AuthorDetails
+  }
+}
+
+fragment AuthorDetails on Author {
+  name
+}
+
+query Overlap {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ... on Named {
+      name
+    }
+  }
+  items {
+    owner {
+      name
+    }
+    ... on Equipment {
+      __typename
+    }
+  }
+}
+
+query NamedAbstract {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ...NamedDetails
+  }
+}
+
+fragment NamedDetails on Named {
+  name
+}
+
+query NodeUnion($id: ID!) {
+  node(id: $id) {
+    ... on Node {
+      id
+    }
+    ... on SearchResult {
+      __typename
+    }
+  }
+}
+
+query ItemNode {
+  equipment {
+    ... on Item {
+      ... on Node {
+        id
+      }
+    }
+  }
+}
