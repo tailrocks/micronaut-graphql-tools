@@ -139,6 +139,15 @@ tasks.named<Test>("test") {
         // the positions of a syntax error come from the parser of graphql-java, which differs between releases
         exclude("**/ClientCorpusSpec*")
     }
+    // -Pcorpus.skip=true (CI: the JDK 21 job) leaves the corpus family to the JDK 25 and JDK 17 jobs, which bracket it: the verdicts
+    // do not depend on the JDK between them. Nothing is skipped without the property, so a local build runs everything.
+    val corpusSkipped = providers.gradleProperty("corpus.skip").orNull == "true"
+    if (corpusSkipped && !project.hasProperty("corpus.update") && !project.hasProperty("client.corpus.update")) {
+        exclude("**/BindingCorpusSpec*")
+        exclude("**/ClientCorpusSpec*")
+        exclude("**/ErrorReferenceSpec*")
+        exclude("**/DriftMutationSpec*")
+    }
     if (!corpusOnThisLeg && !project.hasProperty("corpus.update")) {
         exclude("**/BindingCorpusSpec*")
         exclude("**/ErrorReferenceSpec*")

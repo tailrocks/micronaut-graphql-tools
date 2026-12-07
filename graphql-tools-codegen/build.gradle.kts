@@ -204,6 +204,16 @@ tasks.named<Test>("test") {
         .withPropertyName("codegenSources")
 }
 
+// The specs that compile generated code with kotlinc or javac per golden do not depend on the graphql-java leg or on the JDK beyond its
+// bounds. -Pcodegen.goldens.skip=true (CI: every job except JDK 25 default and JDK 17) leaves them to those two jobs; the schema, IR and
+// option specs still run everywhere. Without the property every spec runs.
+if (providers.gradleProperty("codegen.goldens.skip").orNull == "true") {
+    tasks.named<Test>("test") {
+        listOf("KotlinEmitterSpec", "ClientIdentifierSpec", "ModelWidthSpec", "ClientScalarWireSpec", "LegacyFragmentNamesSpec",
+            "IdentifierMappingsSpec", "DirectiveAnnotationsSpec", "ClientScalarOptionsSpec").forEach { exclude("**/$it*") }
+    }
+}
+
 // The golden harness (#192) reads the snapshots from the source tree and rewrites them in place with -PupdateGolden.
 val updateGolden = providers.gradleProperty("updateGolden").isPresent
 tasks.named<Test>("test") {
