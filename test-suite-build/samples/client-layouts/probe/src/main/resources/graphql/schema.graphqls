@@ -1,0 +1,5 @@
+scalar ProbeScalar
+
+type Query {
+  value: ProbeScalar!
+}

@@ -82,7 +82,10 @@ public final class ArgumentPlanner {
         for (ArgumentVerdict.Slot slot : verdict.slots()) {
             switch (slot.kind()) {
                 case SOURCE, ENVIRONMENT, CONTEXT, SELECTION_SET, LOCALE -> result.add(ArgumentDefinition.ofKind(slot.kind()));
-                case CONTEXT_VALUE -> result.add(ArgumentDefinition.ofContextValue(slot.argument()));
+                case CONTEXT_VALUE -> result.add(slot.argument() == null
+                        ? ArgumentDefinition.ofContextValueByType(arguments[slot.parameter()].getName(),
+                                arguments[slot.parameter()].getType())
+                        : ArgumentDefinition.ofContextValue(slot.argument()));
                 case DATA_LOADER -> result.add(ArgumentDefinition.ofDataLoaderArgument(dataLoader(arguments[slot.parameter()],
                         executable, mappingContext)));
                 case PRINCIPAL -> {

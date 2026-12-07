@@ -161,7 +161,16 @@ final class TypeClasses {
     // type; matching is by name and does not inspect the permits clause.
     @Nullable
     private Class<?> findPermitted(TypeDefinition<?> objectType, Class<?> sealedClass, MappingContext mappingContext) {
-        List<TypeClassDerivation.Candidate> permitted = registry.getAssignableTypeClassCandidates(sealedClass);
+        Class<?> found = findPermitted(objectType, registry.getAssignableTypeClassCandidates(sealedClass), mappingContext);
+        // an object type that a hand-written class implements has no class of its own: its contract, a permitted interface
+        return found != null ? found : findPermitted(objectType, registry.getContractCandidates().stream()
+                .filter(it -> sealedClass.isAssignableFrom(registry.getCandidateClass(it.className())))
+                .toList(), mappingContext);
+    }
+
+    @Nullable
+    private Class<?> findPermitted(TypeDefinition<?> objectType, List<TypeClassDerivation.Candidate> permitted,
+                                   MappingContext mappingContext) {
         List<String> matches = TypeClassDerivation.matchingPermitted(objectType.getName(), permitted);
         if (matches.size() > 1) {
             throw new AmbiguousTypeClassException(mappingContext, objectType.getName(), matches);

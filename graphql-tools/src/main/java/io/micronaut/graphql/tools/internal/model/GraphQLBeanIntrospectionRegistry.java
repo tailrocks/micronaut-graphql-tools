@@ -55,6 +55,8 @@ public final class GraphQLBeanIntrospectionRegistry {
 
     private final Map<Class<?>, List<TypeClassDerivation.Candidate>> assignableTypeClassCandidates = new HashMap<>();
 
+    private List<TypeClassDerivation.Candidate> contractCandidates;
+
     private final Map<String, Class<?>> candidateClasses = new HashMap<>();
 
     private boolean typeIntrospectionsLoaded = false;
@@ -218,12 +220,33 @@ public final class GraphQLBeanIntrospectionRegistry {
     }
 
     /**
-     * @param className the binary name of a class returned by a type-class candidate lookup
+     * @return the introspected interfaces that are not sealed: the contract of an object type that a hand-written class
+     * implements. Read once, from the introspection metadata
+     */
+    public synchronized List<TypeClassDerivation.Candidate> getContractCandidates() {
+        if (contractCandidates == null) {
+            loadTypeIntrospections();
+            List<Class<?>> contracts = BeanIntrospector.SHARED.findIntrospectedTypes(reference -> true).stream()
+                    .filter(it -> it.isInterface() && !it.isSealed())
+                    .<Class<?>>map(it -> it)
+                    .toList();
+            contracts.forEach(it -> candidateClasses.put(it.getName(), it));
+            contractCandidates = contracts.stream()
+                    .map(it -> new TypeClassDerivation.Candidate(it.getName(), it.getSimpleName(),
+                            declaredNames.getOrDefault(it, "")))
+                    .toList();
+        }
+        return contractCandidates;
+    }
+
+    /**
+     * @param className the binary name of a class returned by a type-class or contract candidate lookup
      * @return the class
      */
     public synchronized Class<?> getCandidateClass(String className) {
         if (!candidateClasses.containsKey(className)) {
             getTypeClassCandidates();
+            getContractCandidates();
         }
         return candidateClasses.get(className);
     }

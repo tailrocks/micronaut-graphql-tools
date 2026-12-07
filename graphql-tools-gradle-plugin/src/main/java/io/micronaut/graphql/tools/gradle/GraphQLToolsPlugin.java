@@ -17,13 +17,22 @@ package io.micronaut.graphql.tools.gradle;
 
 import io.micronaut.graphql.tools.gradle.internal.MergeTypeMappingsTask;
 import io.micronaut.graphql.tools.gradle.internal.PathValidation;
+import io.micronaut.graphql.tools.gradle.internal.TypeMappingsTransform;
 import io.micronaut.graphql.tools.gradle.internal.ValidateGraphQLPathsTask;
 import io.micronaut.graphql.tools.gradle.internal.ValidateMergedGraphQLResourcesTask;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.artifacts.ArtifactCollection;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.ProjectDependency;
+import org.gradle.api.artifacts.component.ComponentIdentifier;
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
+import org.gradle.api.artifacts.result.ResolvedArtifactResult;
+import org.gradle.api.artifacts.result.ResolvedComponentResult;
+import org.gradle.api.artifacts.result.ResolvedVariantResult;
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
 import org.gradle.api.attributes.Attribute;
 import org.gradle.api.attributes.Category;
 import org.gradle.api.attributes.LibraryElements;
@@ -45,12 +54,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -82,6 +93,9 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
      */
     public static final String DEPENDENCY_CLASSPATH_CONFIGURATION = "graphqlToolsDependencyClasspath";
 
+    private static final String DEPENDENCY_RESOURCES_CONFIGURATION = "graphqlToolsDependencyResources";
+    private static final String DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION = "graphqlToolsDependencyResourceProjects";
+
     private static final String GROUP = "io.micronaut.graphql.tools";
     private static final String CODEGEN_ARTIFACT = "micronaut-graphql-tools-codegen";
     private static final String RUNTIME_ARTIFACT = "micronaut-graphql-tools";
@@ -106,6 +120,12 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         project.getConfigurations().resolvable(DEPENDENCY_CLASSPATH_CONFIGURATION, c ->
                 c.setDescription("The compile-time dependencies of the project, as jars, whose type mappings "
                         + "the GraphQL code generator reads."));
+        project.getConfigurations().dependencyScope(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION, c ->
+                c.setDescription("The projects of the compile-time graph, which the resource directories are requested from."));
+        project.getConfigurations().resolvable(DEPENDENCY_RESOURCES_CONFIGURATION, c ->
+                c.setDescription("The compile-time project dependencies of the project, as resource directories, whose type mappings "
+                        + "the GraphQL code generator reads, so that their jars are not built."));
+        registerTypeMappingsTransforms(project);
         project.getDependencies().add(CODEGEN_CONFIGURATION, coordinate(CODEGEN_ARTIFACT, version));
 
         extension.getCodegenSpecs().all(spec -> configure(project, extension, spec));
@@ -324,7 +344,11 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getResolvedToolsArtifacts().set(project.provider(() -> VersionAlignment.resolved(project)));
             task.getGeneratorClasspath().from(project.getConfigurations().named(CODEGEN_CLASSPATH_CONFIGURATION));
             task.getDependencyClasspath().from(spec.getTypeMappingsFromDependencies().map(read ->
-                    read ? (FileCollection) project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION) : project.files()));
+                    read ? dependencyMappings(project).files() : project.files()));
+            task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->
+                    read ? dependencyMappings(project).modules() : project.getObjects().listProperty(String.class)));
+            task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->
+                    read ? dependencyMappings(project).projects() : project.getObjects().listProperty(String.class)));
             task.getOutputDirectory().set(spec.getOutputDirectory());
             task.getResourcesDirectory().set(spec.getResourcesDirectory());
             task.getSpecName().set(spec.getName());
@@ -365,6 +389,131 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
                     project.getObjects().named(LibraryElements.class, LibraryElements.JAR));
         });
+        // A project dependency offers its assembled resources only in the runtime usage, so this configuration asks for it; the view
+        // keeps the projects of the compile-time graph, so that a runtime-only project dependency is not read.
+        project.getConfigurations().named(DEPENDENCY_RESOURCES_CONFIGURATION, c -> {
+            // It does not extend implementation or compileOnly: the runtime usage would then resolve the runtime-only dependencies of every
+            // dependency too, and an unresolvable one would fail a build whose compile-time graph resolves.
+            c.extendsFrom(project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION));
+            for (Attribute attribute : compile.getAttributes().keySet()) {
+                if (!LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE.equals(attribute) && !Usage.USAGE_ATTRIBUTE.equals(attribute)) {
+                    c.getAttributes().attributeProvider(attribute, project.provider(() -> compile.getAttributes().getAttribute(attribute)));
+                }
+            }
+            c.getAttributes().attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
+            c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+                    project.getObjects().named(LibraryElements.class, LibraryElements.RESOURCES));
+            // The resources configuration has only these dependencies: each project of the compile-time graph of this build, as a direct,
+            // non-transitive dependency with the capabilities of the variant that the compile-time graph selected (a feature variant has
+            // its own). They are added when the configuration resolves, as the compile-time graph is not resolved before.
+            project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION).withDependencies(dependencies -> {
+                Configuration compileDependencies = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
+                ComponentIdentifier self = compileDependencies.getIncoming().getResolutionResult().getRoot().getId();
+                compileProjects(compileDependencies).forEach((id, variants) -> {
+                    if (!id.equals(self) && isSameBuild(id, self)) {
+                        for (List<String> capabilities : variants) {
+                            ProjectDependency dependency = (ProjectDependency) project.getDependencies()
+                                    .project(Map.of("path", ((ProjectComponentIdentifier) id).getProjectPath()));
+                            dependency.setTransitive(false);
+                            if (!capabilities.isEmpty()) {
+                                dependency.capabilities(handler -> capabilities.forEach(handler::requireCapability));
+                            }
+                            dependencies.add(dependency);
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    private static boolean isSameBuild(ComponentIdentifier id, ComponentIdentifier self) {
+        return id instanceof ProjectComponentIdentifier project && self instanceof ProjectComponentIdentifier other
+                && project.getBuild().equals(other.getBuild());
+    }
+
+    private static void registerTypeMappingsTransforms(Project project) {
+        // A jar, a class directory or a resource directory, as the dependency of a file collection or a module gives them.
+        for (String type : List.of(ArtifactTypeDefinition.JAR_TYPE, ArtifactTypeDefinition.DIRECTORY_TYPE, "java-classes-directory",
+                "java-resources-directory")) {
+            project.getDependencies().registerTransform(TypeMappingsTransform.class, transform -> {
+                transform.getFrom().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, type);
+                transform.getTo().attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE);
+            });
+        }
+    }
+
+    /**
+     * The type mappings files of the compile-time dependencies, one directory each: from the jar of a module or a file dependency, and
+     * from the resources of a project dependency, whose jar the build then does not make. The views are not lenient, so an
+     * unresolvable dependency, a failed transform or a project dependency without a resources variant fails the task as an
+     * unresolvable class path does.
+     */
+    private static Mappings dependencyMappings(Project project) {
+        Configuration jars = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
+        Configuration resources = project.getConfigurations().getByName(DEPENDENCY_RESOURCES_CONFIGURATION);
+        ArtifactCollection fromJars = jars.getIncoming().artifactView(view -> {
+            view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
+            // A project of an included build has no resources variant in this build, so its jar is read as a module's is.
+            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier)
+                    || !isSameBuild(id, jars.getIncoming().getResolutionResult().getRoot().getId()));
+        }).getArtifacts();
+        AtomicReference<Set<ComponentIdentifier>> compileProjects = new AtomicReference<>();
+        ArtifactCollection fromProjects = resources.getIncoming().artifactView(view -> {
+            view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
+            view.componentFilter(id -> id instanceof ProjectComponentIdentifier
+                    && compileProjects.updateAndGet(known -> known != null ? known : compileProjects(jars).keySet()).contains(id));
+        }).getArtifacts();
+        return new Mappings(project.files(fromJars.getArtifactFiles(), fromProjects.getArtifactFiles()),
+                labels(fromJars), labels(fromProjects));
+    }
+
+    /**
+     * The labels of the components, one entry for each distinct directory of the artifacts and in their order: Gradle reuses one
+     * transform output for artifacts whose mappings file is the same, and the file collection then holds that directory once, so an
+     * entry names every component that has the directory, separated by {@link GenerateGraphQLTask#LABEL_SEPARATOR}.
+     */
+    private static Provider<List<String>> labels(ArtifactCollection artifacts) {
+        return artifacts.getResolvedArtifacts().map(set -> {
+            Map<File, List<String>> labels = new LinkedHashMap<>();
+            for (ResolvedArtifactResult artifact : set) {
+                labels.computeIfAbsent(artifact.getFile(), file -> new ArrayList<>())
+                        .add(artifact.getId().getComponentIdentifier().getDisplayName());
+            }
+            return labels.values().stream().map(names -> String.join(GenerateGraphQLTask.LABEL_SEPARATOR, names)).collect(Collectors.toList());
+        });
+    }
+
+    /**
+     * The projects of the compile-time graph, each with the capabilities of every library variant that the graph selected of it: an empty
+     * list for the default capability, otherwise the {@code group:name} of the capabilities of a feature variant. A platform has no
+     * resources and no variant that matches the request for them, so it is left out.
+     */
+    private static Map<ComponentIdentifier, List<List<String>>> compileProjects(Configuration compileDependencies) {
+        Map<ComponentIdentifier, List<List<String>>> projects = new LinkedHashMap<>();
+        for (ResolvedComponentResult component : compileDependencies.getIncoming().getResolutionResult().getAllComponents()) {
+            if (!(component.getId() instanceof ProjectComponentIdentifier)) {
+                continue;
+            }
+            List<List<String>> variants = new ArrayList<>();
+            for (ResolvedVariantResult variant : component.getVariants()) {
+                Category category = variant.getAttributes().getAttribute(Category.CATEGORY_ATTRIBUTE);
+                if (category != null && !Category.LIBRARY.equals(category.getName())) {
+                    continue;
+                }
+                List<String> capabilities = variant.getCapabilities().stream()
+                        .filter(capability -> !capability.getGroup().equals(component.getModuleVersion().getGroup())
+                                || !capability.getName().equals(component.getModuleVersion().getName()))
+                        .map(capability -> capability.getGroup() + ":" + capability.getName())
+                        .toList();
+                if (!variants.contains(capabilities)) {
+                    variants.add(capabilities);
+                }
+            }
+            if (!variants.isEmpty()) {
+                projects.put(component.getId(), variants);
+            }
+        }
+        return projects;
     }
 
     private static TaskProvider<MergeTypeMappingsTask> registerResourceMergeTask(
@@ -482,5 +631,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             throw new UncheckedIOException(e);
         }
         return properties.getProperty("version");
+    }
+
+    private record Mappings(FileCollection files, Provider<List<String>> modules, Provider<List<String>> projects) {
     }
 }

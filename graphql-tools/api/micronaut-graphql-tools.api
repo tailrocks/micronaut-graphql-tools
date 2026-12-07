@@ -3,6 +3,7 @@ public interface io.micronaut.graphql.tools.annotation.GraphQLArgument extends j
 }
 
 public interface io.micronaut.graphql.tools.annotation.GraphQLContextValue extends java.lang.annotation.Annotation {
+  public abstract boolean byType();
   public abstract java.lang.String value();
 }
 

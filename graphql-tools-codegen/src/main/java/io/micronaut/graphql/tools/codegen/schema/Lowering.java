@@ -1142,7 +1142,32 @@ final class Lowering {
 
     private boolean ownsResolver(MergedType owner, FieldDefinition definition) {
         return definition != null && options.typeContracts() != TypeContracts.NONE
-                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition);
+                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition)
+                && !keptForInterfaceAccessor(owner, definition);
+    }
+
+    // without interface contracts an interface keeps its accessor, so an implementing type keeps the matching component
+    private boolean keptForInterfaceAccessor(MergedType owner, FieldDefinition definition) {
+        return owner.kind == Kind.OBJECT && !options.interfaceContracts() && definition.getInputValueDefinitions().isEmpty()
+                && interfaceAccessor(owner, definition.getName());
+    }
+
+    private boolean interfaceAccessor(MergedType owner, String field) {
+        for (String name : owner.implemented) {
+            MergedType parent = schema.types.get(name);
+            if (parent == null || parent.kind != Kind.INTERFACE || !names.containsKey(parent.name)) {
+                continue;
+            }
+            for (FieldDefinition declared : parent.fields) {
+                if (declared.getName().equals(field) && declared.getInputValueDefinitions().isEmpty()) {
+                    return true;
+                }
+            }
+            if (interfaceAccessor(parent, field)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean inheritsResolver(MergedType owner, String fieldName) {
