@@ -32,9 +32,15 @@ final class RuntimeBinder implements Binder {
 
     private final boolean introspect
     private final boolean executeCaseQuery
+    private final StartupCache startups
 
     RuntimeBinder() {
         this(false, true)
+    }
+
+    /** Answers a startup that an earlier pass already made with the same inputs from {@code startups} (see {@link StartupCache}). */
+    RuntimeBinder(StartupCache startups) {
+        this(false, true, startups)
     }
 
     /** Keeps the original introspection-only mode used by the drift mutation runner. */
@@ -42,9 +48,10 @@ final class RuntimeBinder implements Binder {
         this(introspect, false)
     }
 
-    RuntimeBinder(boolean introspect, boolean executeCaseQuery) {
+    RuntimeBinder(boolean introspect, boolean executeCaseQuery, StartupCache startups = null) {
         this.introspect = introspect
         this.executeCaseQuery = executeCaseQuery
+        this.startups = startups
     }
 
     @Override
@@ -64,7 +71,10 @@ final class RuntimeBinder implements Binder {
         return Verdict.failed(findings, message)
     }
 
-    /** @return what the startup of the case says: the map of {@link CorpusStartup#start}, without a {@code failure} */
+    /**
+     * @return what the startup of the case says: the map of {@link CorpusStartup#start}, without a {@code failure}. With a
+     * {@link StartupCache} it is the result of an earlier startup with the same inputs (a copy of it), or this startup's own.
+     */
     Map<String, Object> start(BindRequest request) {
         CorpusCase corpusCase = request.corpusCase
         List<URL> urls = ([request.unchecked.classes] + request.unchecked.more).collect { it.toUri().toURL() }
@@ -78,6 +88,20 @@ final class RuntimeBinder implements Binder {
         List<String> locations = ["file:${corpusCase.dir.toAbsolutePath()}/*.graphqls".toString()]
         List<Path> jarFiles = corpusCase.jarSchemaFiles()
         if (!jarFiles.empty) {
+            locations.add('classpath*:graphql/**/*.graphqls')
+        }
+        if (startups == null) {
+            return startup(request, urls, locations, jarFiles)
+        }
+        long keyStart = System.nanoTime()
+        String key = startups.timed(keyStart, startups.key(request, introspect, executeCaseQuery, urls, locations))
+        return startups.startup(key) { startup(request, urls, locations, jarFiles) }
+    }
+
+    private Map<String, Object> startup(BindRequest request, List<URL> classpath, List<String> locations, List<Path> jarFiles) {
+        CorpusCase corpusCase = request.corpusCase
+        List<URL> urls = new ArrayList<>(classpath)
+        if (!jarFiles.empty) {
             Files.createDirectories(request.work)
             Path jar = request.work.resolve('schema-dependency.jar')
             new JarOutputStream(Files.newOutputStream(jar)).withCloseable { JarOutputStream out ->
@@ -90,7 +114,6 @@ final class RuntimeBinder implements Binder {
                 }
             }
             urls.add(jar.toUri().toURL())
-            locations.add('classpath*:graphql/**/*.graphqls')
         }
         URLClassLoader loader = new URLClassLoader(urls as URL[], ClassLoader.platformClassLoader)
         Thread thread = Thread.currentThread()

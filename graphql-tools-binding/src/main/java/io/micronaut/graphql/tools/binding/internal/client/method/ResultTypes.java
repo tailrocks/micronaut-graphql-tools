@@ -333,7 +333,8 @@ final class ResultTypes {
         }
         boolean polymorphic = target.kind() == JClass.Kind.INTERFACE || target.kind() == JClass.Kind.ABSTRACT_CLASS;
         if (concreteObject(value, target) && type instanceof GraphQLUnionType && onlyUnaliasedTypename(branches)) {
-            // __typename alone has no result properties that need a subtype mapping
+            // __typename alone has no result properties that need a subtype mapping, but a wrapper inclusion cannot read the plain object
+            wrapperInclusion(value, target, path, at);
             return;
         }
         if (!hasSpecificFields(branches) && !polymorphic && type instanceof GraphQLFieldsContainer common) {
@@ -357,6 +358,20 @@ final class ResultTypes {
     private static boolean onlyUnaliasedTypename(Map<String, List<ClientSelections.SelectedField>> fields) {
         return fields.values().stream().flatMap(List::stream).allMatch(selected -> TYPENAME.equals(selected.field().getName())
                 && TYPENAME.equals(selected.field().getResultKey()));
+    }
+
+    private void wrapperInclusion(TypeRef value, JClass target, String path, @Nullable DocumentLocation at) {
+        AnnotationView annotations = target.annotations();
+        if (!annotations.has(JSON_TYPE_INFO)) {
+            return;
+        }
+        String inclusion = annotations.stringValue(JSON_TYPE_INFO, "include").orElse("PROPERTY");
+        String wrapper = inclusion.substring(inclusion.lastIndexOf('.') + 1);
+        if (wrapper.equals("WRAPPER_OBJECT") || wrapper.equals("WRAPPER_ARRAY")) {
+            add(at, "the type of " + describe(path) + " is " + JavaTypes.simple(value.rawName()) + ", whose @JsonTypeInfo uses the inclusion "
+                    + wrapper + ", and a response object such as {\"__typename\":\"Book\"} is a plain object that a wrapper cannot read",
+                    "remove @JsonTypeInfo from the class, or use include = JsonTypeInfo.As.PROPERTY (or EXISTING_PROPERTY) with property = \"__typename\"");
+        }
     }
 
     private static boolean propertyInclusion(String inclusion) {
