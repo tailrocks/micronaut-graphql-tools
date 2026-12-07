@@ -752,7 +752,7 @@ final class ClientLowering {
         Interface sealed = new Interface(names, keys, fragmentRoot ? fields : List.of());
         List<Names> members = new ArrayList<>();
         String outer = ambient;
-        ambient = fragmentRoot ? pending.typeName() : null;
+        ambient = pending.typeName();
         try {
             for (Member variant : variants) {
                 Names member = nestedType(variant.type(), AS + variant.type());
@@ -828,6 +828,16 @@ final class ClientLowering {
             spread.stream().filter(condition -> schema.types.get(condition) != null && schema.types.get(condition).kind == Kind.OBJECT)
                     .forEach(singled::add);
         }
+        // an object type that two conditions on abstract types name cannot be read as one of them without the fields of the other, so it
+        // keeps a member of its own, which has the fields of both
+        Set<String> overlapped = new HashSet<>();
+        for (String type : possible(pending.typeName())) {
+            if (!singled.contains(type) && all.stream().filter(condition -> !singled.contains(condition))
+                    .filter(condition -> possible(condition).contains(type)).count() > 1) {
+                overlapped.add(type);
+            }
+        }
+        singled.addAll(overlapped);
         List<Member> members = new ArrayList<>();
         Set<String> covered = new HashSet<>();
         for (String condition : all) {
@@ -839,7 +849,8 @@ final class ClientLowering {
             }
             List<String> reads = possible(condition).stream().filter(possible(pending.typeName())::contains)
                     .filter(concrete -> !singled.contains(concrete) && covered.add(concrete)).toList();
-            if (reads.isEmpty() && possible(condition).stream().noneMatch(possible(pending.typeName())::contains)) {
+            if (reads.isEmpty() && (possible(condition).stream().noneMatch(possible(pending.typeName())::contains)
+                    || overlapped.containsAll(possible(condition).stream().filter(possible(pending.typeName())::contains).toList()))) {
                 continue;
             }
             members.add(new Member(condition, reads));

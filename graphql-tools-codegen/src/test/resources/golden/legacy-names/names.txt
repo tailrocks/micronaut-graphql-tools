@@ -8,4 +8,5 @@ ListsQuery: Data, Book, Author, Book1, Edition, Status, Author1, Address
 MatrixQuery: Data, Shelf
 NamedSpreadQuery: Search, Data, AsNode, AsAuthor, AsSearchResult
 NestedQuery: Data, Library, Book, Author, Featured, Author1, Staff, Owner
+OverlapQuery: Search, Item, Data, AsNode, AsAuthor, AsSearchResult, Owner, AsEquipment, Owner1, AsItem, Owner2
 SpreadQuery: Data, Book

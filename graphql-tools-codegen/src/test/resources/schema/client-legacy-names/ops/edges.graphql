@@ -36,3 +36,22 @@ query NamedSpread {
 fragment AuthorDetails on Author {
   name
 }
+
+query Overlap {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ... on Named {
+      name
+    }
+  }
+  items {
+    owner {
+      name
+    }
+    ... on Equipment {
+      __typename
+    }
+  }
+}

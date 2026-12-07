@@ -39,8 +39,9 @@ class LegacyNamesSpec extends Specification {
 
     // the requests that only the golden snapshot covers: a named fragment on an object type, spread beside an inline condition on an
     // interface, is a member of its own here, so that its fields and its accessor are kept, where the legacy generator holds it in
-    // the shared fragments class of the abstract type
-    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery'] as Set
+    // the shared fragments class of the abstract type; likewise an object type that two conditions on abstract types name, which keeps the fields of
+    // both conditions in a member of its own
+    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'OverlapQuery'] as Set
 
     @Shared Map<String, List<String>> generated
     @Shared List<GeneratedFile> files
@@ -84,6 +85,17 @@ class LegacyNamesSpec extends Specification {
         new GoldenFiles().assertMatches('legacy-names', [new GeneratedFile('names.txt', generated.collect { request, names ->
             "$request: ${names.join(', ')}\n"
         }.join(''))])
+    }
+
+    def "a member that groups object types keeps the fields of the enclosing interface and of every condition"() {
+        given:
+        def source = files.find { it.path().endsWith('model/OverlapQuery.java') }.content()
+
+        expect:
+        // the field owner of the interface is a record below the member of the union, and not a string
+        !(source =~ /String owner/)
+        // an object type that two conditions name is a member of its own with the fields of both conditions
+        source =~ /(?s)record AsAuthor\([^)]*String id[^)]*String name/
     }
 
     def "the generated sources of the corpus compile"() {

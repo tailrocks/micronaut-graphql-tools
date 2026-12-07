@@ -34,7 +34,7 @@ type Book implements Node {
   library: Library
 }
 
-type Author implements Node {
+type Author implements Node & Named {
   id: ID!
   name: String!
   books: [Book!]!
@@ -88,6 +88,12 @@ interface Node {
 }
 
 union SearchResult = Book | Author
+
+interface Named {
+  name: String!
+}
+
+union Equipment = Tool | Gadget
 
 enum Genre {
   FICTION
