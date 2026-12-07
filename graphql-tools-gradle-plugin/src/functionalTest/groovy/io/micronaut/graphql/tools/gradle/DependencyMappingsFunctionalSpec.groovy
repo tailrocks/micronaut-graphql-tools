@@ -122,7 +122,8 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         def result = build(gradle, 'generateGraphQL')
 
         then:
-        result.task(':lib:jar').outcome == TaskOutcome.SUCCESS
+        result.task(':lib:jar') == null
+        result.task(':lib:processResources').outcome in [TaskOutcome.SUCCESS, TaskOutcome.NO_SOURCE]
         result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
         Files.readString(project.resolve(RESOURCE)).contains('Money=org.lib.Money')
 

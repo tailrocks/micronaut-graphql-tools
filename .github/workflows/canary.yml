@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The Kotlin cases of the binding corpus under kapt (#143): the same TestKit build as the KSP2 run of `build tools`, for the
+  # The Kotlin cases of the binding corpus under kapt (#143): the same TestKit build as the KSP2 run of `kotlin corpus`, for the
   # cases tagged lang:all. kapt runs Micronaut's processors in a process of its own per compilation (see KotlinBatchCompiler).
   kapt-corpus:
     name: canary (Kotlin corpus under kapt)

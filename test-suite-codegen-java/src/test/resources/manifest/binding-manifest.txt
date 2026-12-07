@@ -29,13 +29,21 @@ Boolean -> scalar ; Boolean ; - ; -
 Citation -> union ; example.generated.model.Citation ; - ; -
 Citation/Book -> resolves ; example.generated.model.Book ; - ; -
 Citation/Review -> resolves ; example.generated.model.Review ; - ; -
+Entry -> object ; example.generated.model.Entry ; - ; -
+Entry.id: ID! -> property ; example.generated.model.Entry#id ; java.lang.String ; java.lang.String
+Entry.pages: Int! -> property ; example.generated.model.Entry#pages ; int ; int
+Entry.title: String! -> property ; example.generated.model.Entry#title ; java.lang.String ; java.lang.String
 Genre -> enum ; example.generated.model.Genre ; - ; -
 Genre.FICTION -> enumValue ; example.generated.model.Genre#FICTION ; - ; -
 Genre.HISTORY -> enumValue ; example.generated.model.Genre#HISTORY ; - ; -
 Genre.SCIENCE -> enumValue ; example.generated.model.Genre#SCIENCE ; - ; -
 ID -> scalar ; ID ; - ; -
+Identified -> interface ; - ; - ; -
+Identified/Entry -> resolves ; example.generated.model.Entry ; - ; -
 Instant -> scalar ; Instant ; - ; -
 Int -> scalar ; Int ; - ; -
+Labelled -> interface ; example.generated.model.Labelled ; - ; -
+Labelled/Tag -> resolves ; example.generated.model.Tag ; - ; -
 Mutation -> object ; - ; - ; -
 Mutation.addBook(input: BookInput!): Book! -> root ; example.library.BookResolvers$AddBook#addBook(example.generated.model.BookInput) ; example.generated.model.Book ; example.generated.model.Book
 Mutation.patchBook(id: ID!, patch: BookPatch!): Book -> root ; example.library.BookResolvers$PatchBook#patchBook(java.lang.String, example.generated.model.BookPatch) ; example.generated.model.Book ; example.generated.model.Book
@@ -43,6 +51,7 @@ Node -> interface ; example.generated.model.Node ; - ; -
 Node/Author -> resolves ; example.generated.model.Author ; - ; -
 Node/Book -> resolves ; example.generated.model.Book ; - ; -
 Node/Review -> resolves ; example.generated.model.Review ; - ; -
+Node/Tag -> resolves ; example.generated.model.Tag ; - ; -
 Note -> object ; example.generated.model.Note ; - ; -
 Note.id: ID! -> property ; example.generated.model.Note#id ; java.lang.String ; java.lang.String
 Note.text: String! -> property ; example.generated.model.Note#text ; java.lang.String ; java.lang.String
@@ -50,11 +59,14 @@ Query -> object ; - ; - ; -
 Query.book(id: ID!): Book -> root ; example.library.QueryResolvers$BookQuery#book(java.lang.String) ; example.generated.model.Book ; example.generated.model.Book
 Query.books(filter: BookFilter): [Book!]! -> root ; example.library.QueryResolvers$BooksQuery#books(example.generated.model.BookFilter) ; java.util.List<example.generated.model.Book> ; java.util.List<example.generated.model.Book>
 Query.citations: [Citation!]! -> root ; example.library.QueryResolvers$CitationsQuery#citations() ; java.util.List<example.generated.model.Citation> ; java.util.List<example.generated.model.Citation>
+Query.class: String! -> root ; example.library.QueryResolvers$ClassValueQuery#classValue() ; java.lang.String ; java.lang.String
+Query.entries: [Entry!]! -> root ; example.library.QueryResolvers$EntriesQuery#entries() ; java.util.List<example.generated.model.Entry> ; java.util.List<example.generated.model.Entry>
 Query.node(id: ID!): Node -> root ; example.library.QueryResolvers$NodeQuery#node(java.lang.String) ; example.generated.model.Node ; example.generated.model.Node
 Query.notes: [Note!]! -> root ; example.library.QueryResolvers$NotesQuery#notes() ; java.util.List<example.generated.model.Note> ; java.util.List<example.generated.model.Note>
 Query.search(text: String!): [SearchResult!]! -> root ; example.library.QueryResolvers$SearchQuery#search(java.lang.String) ; java.util.List<example.generated.model.SearchResult> ; java.util.List<example.generated.model.SearchResult>
 Query.shelf(id: ID!): Shelf -> root ; example.library.QueryResolvers$ShelfQuery#shelf(java.lang.String) ; example.generated.model.Shelf ; example.generated.model.Shelf
 Query.started: Instant! -> root ; example.library.QueryResolvers$StartedQuery#started() ; java.time.Instant ; java.time.Instant
+Query.tags: [Labelled!]! -> root ; example.library.QueryResolvers$TagsQuery#tags() ; java.util.List<example.generated.model.Labelled> ; java.util.List<example.generated.model.Labelled>
 Review -> object ; example.generated.model.Review ; - ; -
 Review.id: ID! -> property ; example.generated.model.Review#id ; java.lang.String ; java.lang.String
 Review.stars: Int! -> property ; example.generated.model.Review#stars ; int ; int
@@ -69,3 +81,8 @@ Shelf.label: String -> property ; example.generated.model.Shelf#label ; java.lan
 String -> scalar ; String ; - ; -
 Subscription -> object ; - ; - ; -
 Subscription.bookAdded: Book! -> root ; example.library.BookResolvers$BookAdded#bookAdded() ; org.reactivestreams.Publisher<example.generated.model.Book> ; example.generated.model.Book
+Tag -> object ; example.generated.model.Tag ; - ; -
+Tag.id: ID! -> property ; example.generated.model.Tag#id ; java.lang.String ; java.lang.String
+Tag.label: String! -> property ; example.generated.model.Tag#label ; java.lang.String ; java.lang.String
+Titled -> interface ; - ; - ; -
+Titled/Entry -> resolves ; example.generated.model.Entry ; - ; -

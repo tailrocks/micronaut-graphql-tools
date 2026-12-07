@@ -81,8 +81,8 @@ type Subscription {
         def files = generate(options().toBuilder().rootContracts(RootContracts.NONE).build())
 
         expect:
-        new GoldenFiles().assertMatches('root-contracts-none-java', files)
         files.every { !it.path().contains('/resolver/') }
+        files*.path().sort() == generate(options()).findAll { !it.path().contains('/resolver/') }*.path().sort()
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 

@@ -42,7 +42,7 @@ compilation is checked on its own and the findings of all of them are the verdic
 not hide the findings of the next one, because the checked compilation of a module sees the unchecked output of the modules before
 it. The startup runs with every module on the classpath. A language directory holds either packages or modules, never both.
 
-Case names are the relative paths. `tags` are free `key:value` words; `lang:all` means the case has a Java, a Groovy and
+A case whose verdict does not depend on the source language (arity, wrapper rejection, option parsing, schema discovery, coordinate lookup) has a `java/` directory only, plus one smoke case per category with all three; a case that exists for a language-specific bug, a fix or an issue keeps every language. A case whose directory or expected output was added or changed by a fix commit, or by any commit whose subject or body references a bug-labelled issue (`type: bug`), keeps every language copy and `lang:all`, whatever its verdict; list the commits with `git log --follow --format=%B -- <file>` over every file of the case and keep the case when a `fix` subject or such a reference appears. Case names are the relative paths. `tags` are free `key:value` words; `lang:all` means the case has a Java, a Groovy and
 a Kotlin directory. `config.<key>` is runtime configuration (`config.micronaut.graphql.tools.strict=false`); the checks-on compilation also gets
 `config.micronaut.graphql.tools.resolver-accessor-prefixes` as the visitor option `micronaut.graphql.tools.processor.resolver.accessor.prefixes`.
 
@@ -147,7 +147,7 @@ compile time silent; `input/class-not-introspected` shows both sides for a class
    exists, even empty) and, for Java and Groovy, `expected/compile.txt` from the checks-on compilation. A Kotlin case writes
    `expected/compile.txt` by hand from the rule set (only per-class checks and failures, `ok` where the finding is whole-program).
 3. Read the diff: it is the review. Check each verdict against what the case is meant to show.
-4. `./gradlew :micronaut-graphql-tools-processor:test --tests '*BindingCorpusSpec'` must pass (the whole corpus runs in one JVM). `-Pcorpus.only='<regex>'` runs
+4. `./gradlew :micronaut-graphql-tools-processor:test --tests '*BindingCorpusSpec*'` must pass (the cases are dealt to four classes, `BindingCorpusSpec` and `BindingCorpusSpec2` to `BindingCorpusSpec4`, that run in parallel forks; a case has the same test name whichever fork runs it, and the compilers share one JVM's system properties, so a case never runs beside another in the same JVM). `-Pcorpus.only` runs the selection in every one of the four classes. `-Pcorpus.only='<regex>'` runs
    only the cases whose name matches it (for example `-Pcorpus.only='input/.*'`), for writing a case; CI runs them all.
 
 Updating after a behaviour change is the same task (`-Pcorpus.update` on `test` does the same). The diff of the expected
@@ -177,7 +177,7 @@ A completeness gap of one language goes in `corpus-divergences.txt` with the lan
 Adding a Kotlin case is adding a `kotlin/` directory (and the tag `lang:all`, with a `java/` and a `groovy/` directory next to it);
 `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` runs it (network needed), and `-Pcorpus.update` with it records what
 the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. In CI, the
-job `build tools` runs `corpusKotlin` on every pull request, and it is a gated check.
+job `kotlin corpus` runs `corpusKotlin` on every pull request, and it is a gated check.
 
 Kotlin compilation is the cost of the corpus. The batch builds `2 x N` subprojects with `--parallel`; the measurements of 23 cases are
 in the pull request that added the checked variant (the Gradle build took 40 s unchecked only and 45 s with the checked variant on a

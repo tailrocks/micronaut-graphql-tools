@@ -26,7 +26,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /**
  * Injects a value of the {@code GraphQLContext} of the execution into a resolver method parameter. The parameter is no
  * argument of the field. The key is the annotation value, or the parameter name when the value is empty; a key that the
- * context does not hold injects {@code null}, so the parameter cannot be a primitive. The annotation is inherited:
+ * context does not hold injects {@code null}, so the parameter cannot be a primitive. With {@link #byType()} the
+ * parameter has no key: it receives the single value of the context that is an instance of the parameter type. The annotation is inherited:
  * declared on a parameter of an interface or superclass method, it applies to the overriding method.
  */
 @Documented
@@ -39,5 +40,15 @@ public @interface GraphQLContextValue {
      * @return the key in the {@code GraphQLContext}, or empty for the name of the parameter
      */
     String value() default "";
+
+    /**
+     * Reads the value by the type of the parameter instead of by a key. The execution scans the context for the values
+     * that are instances of the parameter type: exactly one is injected, and none or several fail the field with an error
+     * that names the parameter and the candidate keys. A key in {@link #value()} is not allowed together with this
+     * attribute.
+     *
+     * @return {@code true} to read the single context value of the parameter type
+     */
+    boolean byType() default false;
 
 }

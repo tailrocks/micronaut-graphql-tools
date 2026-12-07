@@ -15,6 +15,9 @@ This page lists what a resolver method can take as a parameter besides the sourc
 |`@GraphQLContextValue("<key>") T`
 |The value of one key of the context, or `null` when the key is absent. Without a value the parameter name is the key.
 
+|`@GraphQLContextValue(byType = true) T`
+|The single value of the context that is an instance of `T`, whatever its key. See the rules below.
+
 |`DataFetchingFieldSelectionSet`
 |The selection set of the field.
 
@@ -46,6 +49,7 @@ snippet::example.tck.ResolverParametersScenario[project-base="test-suite", sourc
 * The library decides the kind of each parameter once per field, at startup, from its type or annotation. A parameter binds by type and annotation, in any position after the source object. It is not an argument of the field, so it does not count against the arguments of the schema field, and the other parameters still bind by name. The kind of a parameter never depends on its name, so a `Locale locale` parameter and a schema argument named `locale` do not collide.
 * A parameter that is none of the kinds above is an argument of the field and must match one by name, as <<inputs,Inputs>> describes. A parameter of another type with no such argument fails the startup with `[argument-mismatch]`, and the message names the method and the parameter.
 * A @api:io.micronaut.graphql.tools.annotation.GraphQLContextValue[] parameter cannot be a primitive, because an absent key is `null`: it fails with `[argument-mismatch]`. The parameter needs a name from the class file (compile with `-parameters`) or a key in the annotation. A value of another type than the parameter's fails the field when the method is called.
+* A parameter annotated `@GraphQLContextValue(byType = true)` has no key: the call scans the context and injects the one value that is an instance of the parameter type, so two contributors that store a value of one type under different keys need no agreement on the key. Each entry costs one type check, and nothing is looked up by reflection. When the context holds no value of the type, or several, the field fails with an error whose `extensions.code` is `CONTEXT_VALUE_ABSENT` or `CONTEXT_VALUE_AMBIGUOUS`. The message names the parameter, the field and the type, and for several values it lists the candidate keys. A key together with `byType = true`, or a primitive parameter, fails with `[argument-mismatch]`. A keyed parameter behaves as before. The context also holds entries of the library itself, so avoid a very general type such as `Object` for a parameter read by type.
 * The compile-time check applies the same rules as the startup and reports the same errors with the same codes. The facts that only the running application knows (which loader beans exist) are reported by the startup alone.
 * Nothing is looked up by reflection to resolve a parameter: the types and annotations come from the compile-time metadata of Micronaut, so the same rules hold in a native image.
 

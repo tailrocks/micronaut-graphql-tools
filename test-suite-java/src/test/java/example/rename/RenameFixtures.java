@@ -21,6 +21,7 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer;
+import io.micronaut.graphql.tools.annotation.GraphQLArgument;
 import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate;
@@ -41,6 +42,10 @@ public class RenameFixtures {
     public static final String COORDINATES = "rename-coordinates";
     // @GraphQLField(name) on an enum constant, for a value named like a Java keyword
     public static final String ENUM_VALUES = "rename-enum-values";
+    // @GraphQLField(name) on an input field and @GraphQLArgument on an argument, both named like Java keywords
+    public static final String INPUTS = "rename-inputs";
+    // an input field and an argument with ordinary names, bound as before
+    public static final String PLAIN_INPUTS = "rename-plain-inputs";
     // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
     public static final String PREFIXES = "rename-prefixes";
 
@@ -79,6 +84,24 @@ public class RenameFixtures {
         return registry -> registry.merge(new SchemaParser().parse(
                 "enum Kind { FAST class default }\n"
                         + "extend type Query { kind: Kind! echo(kind: Kind!): Kind! }\n"));
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = INPUTS)
+    GraphQLTypeDefinitionRegistryCustomizer inputsSchema() {
+        return registry -> registry.merge(new SchemaParser().parse(
+                "input Rule { case: String! title: String }\n"
+                        + "extend type Query { describe(rule: Rule!, default: Int!): String! }\n"));
+    }
+
+    @Bean
+    @Singleton
+    @Requires(env = PLAIN_INPUTS)
+    GraphQLTypeDefinitionRegistryCustomizer plainInputsSchema() {
+        return registry -> registry.merge(new SchemaParser().parse(
+                "input Label { text: String! note: String }\n"
+                        + "extend type Query { tag(label: Label!, count: Int!): String! }\n"));
     }
 
     @Bean
@@ -281,6 +304,36 @@ public class RenameFixtures {
 
         public boolean isActive(PrefixParcel parcel) {
             return true;
+        }
+
+    }
+
+    @Introspected
+    public record Rule(@GraphQLField("case") String caseValue, String title) {
+    }
+
+    @Requires(env = INPUTS)
+    @Singleton
+    @GraphQLRootResolver
+    public static class RuleQuery {
+
+        public String describe(Rule rule, @GraphQLArgument("default") int defaultValue) {
+            return rule.caseValue() + ":" + rule.title() + ":" + defaultValue;
+        }
+
+    }
+
+    @Introspected
+    public record Label(String text, String note) {
+    }
+
+    @Requires(env = PLAIN_INPUTS)
+    @Singleton
+    @GraphQLRootResolver
+    public static class LabelQuery {
+
+        public String tag(Label label, int count) {
+            return label.text() + ":" + label.note() + ":" + count;
         }
 
     }
