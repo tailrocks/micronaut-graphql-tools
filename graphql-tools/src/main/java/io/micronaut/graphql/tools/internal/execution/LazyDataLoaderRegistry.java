@@ -68,21 +68,42 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         return create(index);
     }
 
+    /**
+     * The loader of a name.
+     *
+     * @param key the name of a loader bean, or of a loader that a contributor registered
+     * @param <K> the key type, chosen by the caller
+     * @param <V> the value type, chosen by the caller
+     * @return the loader, never null
+     * @throws IllegalArgumentException when no loader bean and no registered loader has this name; the message names the
+     *                                  requested name and the names that exist
+     */
     @Override
-    @SuppressWarnings("unchecked")
     public <K, V> DataLoader<K, V> getDataLoader(String key) {
+        DataLoader<K, V> found = find(key);
+        if (found == null) {
+            throw new IllegalArgumentException("No DataLoader is named '" + key + "'. " + table.names(dataLoaders.keySet())
+                    + " Fix: use the name of a batch loader bean, as written in its @Named qualifier or its class name, "
+                    + "or declare a DataLoader parameter instead of looking the loader up by name.");
+        }
+        return found;
+    }
+
+    @Override
+    public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
+        DataLoader<K, V> existing = find(key);
+        return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
+    }
+
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private <K, V> DataLoader<K, V> find(String key) {
         DataLoader<K, V> registered = super.getDataLoader(key);
         if (registered != null) {
             return registered;
         }
         DataLoaderTable.Entry entry = table.entry(key);
         return entry == null ? null : (DataLoader<K, V>) loader(entry.index());
-    }
-
-    @Override
-    public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
-        DataLoader<K, V> existing = getDataLoader(key);
-        return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
     }
 
     private DataLoader<?, ?> create(int index) {

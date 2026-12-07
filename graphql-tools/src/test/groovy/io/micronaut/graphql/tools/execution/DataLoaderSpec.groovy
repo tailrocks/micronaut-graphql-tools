@@ -265,7 +265,24 @@ type Author {
         futures[2].get(5, TimeUnit.SECONDS) == 3d
         futures[3].get(5, TimeUnit.SECONDS) == 4f
         registry.keys.sort() == ['bookLoader', 'contextual', 'nameLoader', 'unusedLoader']
-        registry.getDataLoader('unknown') == null
+    }
+
+    void "a by-name lookup of an unknown loader fails with the requested name and the names that exist"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ contextual }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        registry.getDataLoader('bookLoaders')
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("No DataLoader is named 'bookLoaders'. The loaders that exist are: bookLoader, contextual, nameLoader, unusedLoader.")
+
+        and: 'a known name still returns its loader, and computeIfAbsent still creates a missing one'
+        registry.getDataLoader('bookLoader') != null
+        registry.computeIfAbsent('extra') { DataLoader.newDataLoader({ keys -> java.util.concurrent.CompletableFuture.completedFuture(keys) } as BatchLoader) } != null
     }
 
     void "the registry of a customizer replaces the library's: a DataLoader parameter is a field error that names the customizer"() {
