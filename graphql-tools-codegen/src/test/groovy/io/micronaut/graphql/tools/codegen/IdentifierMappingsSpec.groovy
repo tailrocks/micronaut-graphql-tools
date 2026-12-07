@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -46,6 +46,16 @@ enum Kind { FAST class }
                                                   'Tagged.case': 'caseValue', 'RuleInput.case': 'caseValue', 'Query.lookup.default': 'defaultValue']
 
     @TempDir Path dir
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('record') { batchFiles('k1', ModelStyle.RECORD) }
+            .add('bean') { batchFiles('k2', ModelStyle.BEAN) }
+
+    private static List<GeneratedFile> batchFiles(String packageSuffix, ModelStyle style) {
+        KotlinBatch.generate(SCHEMA, Options.builder().packageName('com.example.' + packageSuffix).language(Language.KOTLIN)
+                .modelStyle(style).identifierMappings(MAPPINGS).build())
+    }
 
     def "Java records name the member and keep the SDL name"() {
         when:
@@ -80,7 +90,7 @@ enum Kind { FAST class }
         content(files, 'model/Rule.kt').contains('@get:GraphQLField("case")')
         content(files, 'model/Rule.kt').contains('caseValue')
         content(files, 'model/Kind.kt').contains('@GraphQLField("class")')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        KOTLIN.assertCompiles(style.name().toLowerCase())
 
         where:
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
@@ -176,7 +186,7 @@ enum Kind { FAST class }
         content(files, 'model/RuleInput.kt').contains('@get:GraphQLField("case")')
         content(files, 'model/RuleInput.kt').contains('caseValue')
         files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('defaultValue')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        KOTLIN.assertCompiles(style.name().toLowerCase())
 
         where:
         style << [ModelStyle.RECORD, ModelStyle.BEAN]

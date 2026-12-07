@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -40,6 +40,19 @@ type Rule { id: ID! case(prefix: String): String! }
 
     @TempDir Path dir
 
+    static final String RENAMED_ROOTS = 'type Query { foo: Int class: Int }\ntype Mutation { foo: Int }\n'
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('renamed') { batchFiles('k1', SCHEMA, MAPPINGS, RootContracts.PER_FIELD) }
+            .add('two-root-types') { batchFiles('k2', RENAMED_ROOTS, ['Query.class': 'classValue'], RootContracts.PER_FIELD) }
+            .add('per-type') { batchFiles('k3', SCHEMA, MAPPINGS, RootContracts.PER_TYPE) }
+
+    private static List<GeneratedFile> batchFiles(String packageSuffix, String sdl, Map<String, String> mappings, RootContracts roots) {
+        KotlinBatch.generate(sdl, Options.builder().packageName('com.example.' + packageSuffix).language(Language.KOTLIN)
+                .identifierMappings(mappings).rootContracts(roots).build())
+    }
+
     @Unroll
     def "#language only the renamed contract methods carry their schema coordinate"() {
         when:
@@ -51,7 +64,7 @@ type Rule { id: ID! case(prefix: String): String! }
         !all.contains('GraphQLSchemaCoordinate("Query.title")')
         all.count('GraphQLSchemaCoordinate("') == 2
         all.contains('GraphQLSchemaCoordinate("Rule.case")')
-        compiles(language, files)
+        compiles(language, files, 'renamed')
 
         where:
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
@@ -72,14 +85,14 @@ type Rule { id: ID! case(prefix: String): String! }
     @Unroll
     def "#language the same field of two root types keeps a coordinate only on the renamed contract"() {
         when:
-        def files = generate(language, ['Query.class': 'classValue'], 'type Query { foo: Int class: Int }\ntype Mutation { foo: Int }\n')
+        def files = generate(language, ['Query.class': 'classValue'], RENAMED_ROOTS)
         def all = files.findAll { it.path().contains('/resolver/') && !it.path().endsWith('package-info.java') }
 
         then:
         all.find { it.path().contains('ClassValueQueryResolver') }.content().contains('GraphQLSchemaCoordinate("Query.class")')
         !all.find { it.path().contains('FooQueryResolver') }.content().contains('GraphQLSchemaCoordinate')
         !all.find { it.path().contains('FooMutationResolver') }.content().contains('GraphQLSchemaCoordinate')
-        compiles(language, files)
+        compiles(language, files, 'two-root-types')
 
         where:
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
@@ -94,16 +107,16 @@ type Rule { id: ID! case(prefix: String): String! }
         then:
         query.contains('GraphQLSchemaCoordinate("Query.class")')
         query.contains('GraphQLSchemaCoordinate("Query.title")')
-        compiles(language, files)
+        compiles(language, files, 'per-type')
 
         where:
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    private static boolean compiles(Language language, List<GeneratedFile> files) {
+    private static boolean compiles(Language language, List<GeneratedFile> files, String kotlinCase) {
         switch (language) {
             case Language.JAVA: new JavaInMemoryCompiler().assertCompiles(files); break
-            case Language.KOTLIN: new KotlinInMemoryCompiler().assertCompiles(files); break
+            case Language.KOTLIN: KOTLIN.assertCompiles(kotlinCase); break
             default: new GroovyInMemoryCompiler().assertCompiles(files)
         }
         true

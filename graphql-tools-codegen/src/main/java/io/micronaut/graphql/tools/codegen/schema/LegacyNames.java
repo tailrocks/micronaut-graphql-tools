@@ -69,9 +69,10 @@ final class LegacyNames {
     }
 
     // the name of the type of a selection: the response key, singularised for a list, with its first letter in upper case; leading
-    // underscores stay in front of the capitalised rest
+    // underscores stay in front of the capitalised rest; a key that singularises to nothing keeps its own name
     static String typeName(String responseKey, boolean list) {
-        String name = list ? singularize(responseKey) : responseKey;
+        String singular = list ? singularize(responseKey) : responseKey;
+        String name = singular.isEmpty() ? responseKey : singular;
         int underscores = 0;
         while (underscores < name.length() && name.charAt(underscores) == '_') {
             underscores++;
