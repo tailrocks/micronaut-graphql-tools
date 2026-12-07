@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package example.client;
+package example.session;
 
 import com.sun.net.httpserver.HttpServer;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
