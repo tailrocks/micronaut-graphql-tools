@@ -404,7 +404,8 @@ class DeclarativeClientSpec extends Specification {
         broken.subscription()
 
         then:
-        def e = thrown(IllegalArgumentException)
-        e.message.contains('subscription transport')
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == 'unsupported-signature'
+        e.message.contains('the method returns a stream of its results')
     }
 }

@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import graphql.ExecutionInput;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import org.dataloader.BatchLoader;
@@ -29,9 +30,12 @@ import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /**
@@ -48,15 +52,62 @@ final class ContextualBatchLoaders {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
-                                   @Nullable BatchCounters.Counter counter) {
+                                   @Nullable BatchCounters.Counter counter, @Nullable SharedLoaderStore<Object, Object> shared) {
         return switch (kind) {
-            case BATCH -> DataLoaderFactory.newDataLoader((BatchLoaderWithContext) new Batch((BatchLoader) bean, state, counter), options);
-            case BATCH_WITH_CONTEXT ->
-                    DataLoaderFactory.newDataLoader((BatchLoaderWithContext) new BatchWithContext((BatchLoaderWithContext) bean, state, counter), options);
-            case MAPPED -> DataLoaderFactory.newMappedDataLoader((MappedBatchLoaderWithContext) new Mapped((MappedBatchLoader) bean, state, counter), options);
+            case BATCH -> DataLoaderFactory.newDataLoader(
+                    list(new Batch((BatchLoader) bean, state, counter), state, shared), options);
+            case BATCH_WITH_CONTEXT -> DataLoaderFactory.newDataLoader(
+                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter), state, shared), options);
+            case MAPPED -> DataLoaderFactory.newMappedDataLoader(
+                    mapped(new Mapped((MappedBatchLoader) bean, state, counter), state, shared), options);
             case MAPPED_WITH_CONTEXT -> DataLoaderFactory.newMappedDataLoader(
-                    (MappedBatchLoaderWithContext) new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter), options);
+                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter), state, shared), options);
         };
+    }
+
+    private static BatchLoaderWithContext<Object, Object> list(BatchLoaderWithContext<Object, Object> inner, ExecutionState state,
+                                                               @Nullable SharedLoaderStore<Object, Object> shared) {
+        return shared == null ? inner : new SharedList(inner, shared, state);
+    }
+
+    private static MappedBatchLoaderWithContext<Object, Object> mapped(MappedBatchLoaderWithContext<Object, Object> inner, ExecutionState state,
+                                                                       @Nullable SharedLoaderStore<Object, Object> shared) {
+        return shared == null ? inner : new SharedMapped(inner, shared, state);
+    }
+
+    /** The environment for the keys that one call loads itself: the key contexts of the other keys are not passed on. */
+    private static BatchLoaderEnvironment ownedEnvironment(BatchLoaderEnvironment environment, List<Object> keys, List<Object> owned) {
+        if (owned.equals(keys)) {
+            return environment;
+        }
+        Map<Object, Object> contexts = environment.getKeyContexts();
+        List<Object> ownedContexts = new ArrayList<>(owned.size());
+        for (Object key : owned) {
+            ownedContexts.add(contexts.get(key));
+        }
+        return BatchLoaderEnvironment.newBatchLoaderEnvironment().context(environment.getContext()).keyContexts(owned, ownedContexts).build();
+    }
+
+    /**
+     * Completes the result of a shared batch call in the propagated context of this execution, not in the one of the thread that
+     * completed the load, which may be another execution's: the continuations of the result run inside this call.
+     */
+    private static <T> void completeIn(PropagatedContext context, CompletableFuture<T> out, @Nullable T value, @Nullable Throwable failure) {
+        if (installed(context)) {
+            complete(out, value, failure);
+            return;
+        }
+        try (PropagatedContext.Scope ignored = context.propagate()) {
+            complete(out, value, failure);
+        }
+    }
+
+    private static <T> void complete(CompletableFuture<T> out, @Nullable T value, @Nullable Throwable failure) {
+        if (failure != null) {
+            out.completeExceptionally(failure);
+        } else {
+            out.complete(value);
+        }
     }
 
     private static boolean installed(PropagatedContext context) {
@@ -154,6 +205,73 @@ final class ContextualBatchLoaders {
             try (PropagatedContext.Scope ignored = context.propagate()) {
                 return delegate.load(keys, seen);
             }
+        }
+    }
+
+    private record SharedList(BatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state)
+            implements BatchLoaderWithContext<Object, Object> {
+
+        @Override
+        public CompletionStage<List<Object>> load(List<Object> keys, BatchLoaderEnvironment environment) {
+            PropagatedContext context = state.propagatedContext();
+            CompletableFuture<List<Object>> out = new CompletableFuture<>();
+            CompletionStage<Map<Object, Object>> resolved;
+            try {
+                resolved = store.resolve(keys, owned -> inner.load(owned, ownedEnvironment(environment, keys, owned)).thenApply(values -> {
+                    if (values == null || values.size() != owned.size()) {
+                        throw new IllegalStateException("The shared batch loader '" + store.name() + "' returned "
+                                + (values == null ? "null" : values.size() + " values") + " for " + owned.size() + " keys");
+                    }
+                    Map<Object, Object> byKey = new HashMap<>();
+                    for (int i = 0; i < owned.size(); i++) {
+                        byKey.put(owned.get(i), values.get(i));
+                    }
+                    return byKey;
+                }));
+            } catch (RuntimeException e) {
+                out.completeExceptionally(e);
+                return out;
+            }
+            resolved.whenComplete((map, failure) -> {
+                List<Object> values = null;
+                if (failure == null) {
+                    values = new ArrayList<>(keys.size());
+                    for (Object key : keys) {
+                        values.add(map.get(key));
+                    }
+                }
+                completeIn(context, out, values, failure);
+            });
+            return out;
+        }
+    }
+
+    private record SharedMapped(MappedBatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state)
+            implements MappedBatchLoaderWithContext<Object, Object> {
+
+        @Override
+        public CompletionStage<Map<Object, Object>> load(Set<Object> keys, BatchLoaderEnvironment environment) {
+            PropagatedContext context = state.propagatedContext();
+            CompletableFuture<Map<Object, Object>> out = new CompletableFuture<>();
+            List<Object> keyList = new ArrayList<>(keys);
+            CompletionStage<Map<Object, Object>> resolved;
+            try {
+                resolved = store.resolve(keyList, owned -> inner.load(new LinkedHashSet<>(owned), ownedEnvironment(environment, keyList, owned)));
+            } catch (RuntimeException e) {
+                out.completeExceptionally(e);
+                return out;
+            }
+            resolved.whenComplete((map, failure) -> {
+                Map<Object, Object> values = null;
+                if (failure == null) {
+                    values = new HashMap<>();
+                    for (Object key : keyList) {
+                        values.put(key, map.get(key));
+                    }
+                }
+                completeIn(context, out, values, failure);
+            });
+            return out;
         }
     }
 
