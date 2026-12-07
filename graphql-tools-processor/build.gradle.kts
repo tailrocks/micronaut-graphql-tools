@@ -178,7 +178,7 @@ tasks.named("check") {
     dependsOn("postCompileCorpusTest")
 }
 // The Kotlin corpus (#143): one batched Gradle TestKit build with the production toolchain, run on the checked and the unchecked
-// variant of every case. Not part of `check` or `build`: it needs the network and builds real projects, so the CI job `build tools`
+// variant of every case. Not part of `check` or `build`: it needs the network and builds real projects, so the CI job `kotlin corpus`
 // runs it (-Pcorpus.kotlin.processor=kapt runs the same cases under kapt, in the canary workflow).
 fun pluginPin(id: String): String =
     Regex("""id\("${Regex.escape(id)}"\) version "([^"]+)"""")
