@@ -27,8 +27,13 @@ import java.nio.file.Path
 import java.util.regex.Pattern
 
 /**
- * The Kotlin emitter on one schema that has every server artifact, with the golden snapshots of each option that changes the shape and
- * kotlinc compiling every snapshot.
+ * The Kotlin emitter on one schema that has every server artifact. The full golden snapshots are kept for the output that is the contract
+ * itself (the server, the interface types, the per-type contracts, the interface diamond and three return option combinations). An option
+ * that changes a few files has a delta golden of those files or an invariant on them instead of a copy of the whole output.
+ *
+ * <p>kotlinc compiles every variant, in one process: each variant is emitted again under a package of its own ({@code com.example.vN}) and
+ * all variants go to one {@link KotlinInMemoryCompiler#compileAll} call, so the compiler JVM starts once. A variant that does not compile
+ * fails its own case with its own errors.</p>
  */
 class KotlinEmitterSpec extends Specification {
 
@@ -130,7 +135,7 @@ type Subscription {
         expect:
         files.every { it.path().endsWith('.kt') }
         files.findAll { it.path().endsWith('package-info.kt') }.empty
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('server')
     }
 
     def "the output is identical for every order of the schema files"() {
@@ -170,6 +175,92 @@ type Subscription {
   ticks: Int!
 }
 '''
+
+    static final String DIAMOND = '''interface Identified {
+  id: ID!
+  label: String!
+}
+
+interface Titled implements Identified {
+  id: ID!
+  title: String!
+  "Documented here, but still a repeat."
+  label: String!
+}
+
+type Entry implements Titled & Identified {
+  id: ID!
+  title: String!
+  label: String!
+  pages: Int!
+}
+
+type Query {
+  entry: Entry
+}
+'''
+
+    /** The variants that kotlinc compiles together: name to the schema and the options for a package. */
+    static final Map<String, List> VARIANTS = [
+            'server'                       : [SCHEMA, { String p -> optionsBuilder(p).build() }],
+            'bean'                         : [SCHEMA, { String p -> optionsBuilder(p).modelStyle(ModelStyle.BEAN).build() }],
+            'input-omission'               : [SCHEMA, { String p -> optionsBuilder(p).inputOmission(InputOmission.ARGUMENT_VALUE).build() }],
+            'interface-types'              : [SCHEMA, { String p -> optionsBuilder(p).interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build() }],
+            'per-type-contracts'           : [SCHEMA, { String p -> optionsBuilder(p).rootContracts(RootContracts.PER_TYPE).typeContracts(TypeContracts.PER_FIELD).build() }],
+            'name-constants-types'         : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.TYPES).build() }],
+            'name-constants-none'          : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.NONE).build() }],
+            'compatibility'                : [SCHEMA, { String p -> optionsBuilder(p).compatibility(Compatibility.THIRD_PARTY_CODEGEN).build() }],
+            'interface-diamond'            : [DIAMOND, { String p -> optionsBuilder(p).interfaceTypes(['Entry']).build() }],
+            'ro-completion-stage'          : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').build() }],
+            'ro-class'                     : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('java.util.concurrent.CompletableFuture').build() }],
+            'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
+            'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
+            'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
+            'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
+            'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],
+            'ro-suspend'                   : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).build() }],
+            'ro-flow'                      : [CONTRACTS, { String p -> contractOptions(p).subscriptionReturnType('kotlinx.coroutines.flow.Flow').build() }],
+            'ro-suspend-flow'              : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow').environmentParameter(true).throwsException(true).build() }],
+            'ro-combined'                  : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').environmentParameter(true).throwsException(true).optionalForNullable(true).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews']).build() }],
+    ]
+
+    private static Map<String, List<String>> batchErrors
+
+    /** Emits every variant under its own package and compiles them in one kotlinc call, once for the spec. */
+    private static synchronized List<String> batchErrors(String variant) {
+        if (batchErrors == null) {
+            def cases = [:]
+            VARIANTS.eachWithIndex { name, spec, index ->
+                cases[name] = emitFiles(spec[0], spec[1].call('com.example.v' + index))
+            }
+            batchErrors = new KotlinInMemoryCompiler().compileAll(cases)
+        }
+        batchErrors.get(variant)
+    }
+
+    private static List<GeneratedFile> emitFiles(String schema, Options options) {
+        def directory = Files.createTempDirectory('kotlin-variant')
+        try {
+            def generator = GraphQLCodeGenerator.builder().withSchemaFiles(Files.writeString(directory.resolve('schema.graphqls'), schema))
+                    .withOutputDirectory(directory.resolve('out')).withOptions(options).build()
+            def result = generator.toIr()
+            assert !result.hasErrors(): result.diagnostics().toString()
+            Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        } finally {
+            directory.toFile().deleteDir()
+        }
+    }
+
+    private static void assertCompiledInBatch(String variant) {
+        def errors = batchErrors(variant)
+        assert errors.empty: 'The variant ' + variant + ' does not compile:\n' + errors.join('\n')
+    }
+
+    private static String file(List<GeneratedFile> files, String path) {
+        def found = files.find { it.path() == path }
+        assert found != null: path + ' is not generated'
+        found.content()
+    }
 
     static final String SCALARS = '''scalar Long
 scalar Instant
@@ -484,18 +575,22 @@ type Query { leaf: Leaf }
 
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {
         given:
-        def files = emit('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build())
+        def files = emitDelta('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build(), SCHEMA,
+                'com/example/model/Empty.kt', 'com/example/model/Folder.kt', 'com/example/model/Product.kt')
 
         expect:
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        file(files, 'com/example/model/Product.kt').contains('var ')
+        compiledInBatch('bean')
     }
 
     def "an input type with omission has an ArgumentValue for each nullable field"() {
         given:
-        def files = emit('kotlin-input-omission', options().toBuilder().inputOmission(InputOmission.ARGUMENT_VALUE).build())
+        def files = emitDelta('kotlin-input-omission', options().toBuilder().inputOmission(InputOmission.ARGUMENT_VALUE).build(), SCHEMA,
+                'com/example/model/ProductInput.kt')
 
         expect:
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        file(files, 'com/example/model/ProductInput.kt').contains('ArgumentValue<')
+        compiledInBatch('input-omission')
     }
 
     def "an object type that interfaceTypes selects is an interface, and NEVER writes plain interfaces"() {
@@ -505,35 +600,12 @@ type Query { leaf: Leaf }
         expect:
         files.find { it.path() == 'com/example/model/Product.kt' }.content().contains('public interface Product')
         !files.any { it.content().contains('sealed') }
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('interface-types')
     }
 
     def "an interface chain drops the inherited supertype and every repeated property, including a repeat that carries its own documentation"() {
         given:
-        def schema = '''interface Identified {
-  id: ID!
-  label: String!
-}
-
-interface Titled implements Identified {
-  id: ID!
-  title: String!
-  "Documented here, but still a repeat."
-  label: String!
-}
-
-type Entry implements Titled & Identified {
-  id: ID!
-  title: String!
-  label: String!
-  pages: Int!
-}
-
-type Query {
-  entry: Entry
-}
-'''
-        def files = emit('kotlin-interface-diamond', options().toBuilder().interfaceTypes(['Entry']).build(), schema)
+        def files = emit('kotlin-interface-diamond', options().toBuilder().interfaceTypes(['Entry']).build(), DIAMOND)
         def titled = files.find { it.path() == 'com/example/model/Titled.kt' }.content()
         def entry = files.find { it.path() == 'com/example/model/Entry.kt' }.content()
 
@@ -542,7 +614,7 @@ type Query {
         !entry.contains('Titled, Identified')
         !titled.contains('override val id')
         !titled.contains('override val label')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('interface-diamond')
     }
 
     def "the per-type root contracts and the per-field type contracts match the golden snapshot and compile"() {
@@ -551,53 +623,88 @@ type Query {
                 .typeContracts(TypeContracts.PER_FIELD).build())
 
         expect:
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('per-type-contracts')
     }
 
     @Unroll
-    def "the name constants of #constants match the golden snapshot and compile"() {
+    def "the name constants of #constants compile; TYPES has the names type and NONE has no names directory"() {
         given:
-        def files = emit('kotlin-name-constants-' + constants.name().toLowerCase(), options().toBuilder().nameConstants(constants).build())
+        def options = options().toBuilder().nameConstants(constants).build()
+        def files = constants == NameConstants.TYPES ? emitDelta('kotlin-name-constants-types', options, SCHEMA, 'com/example/names/GraphQLTypeNames.kt')
+                : emitFiles(SCHEMA, options)
 
         expect:
         (constants == NameConstants.NONE) == files.findAll { it.path().contains('/names/') }.empty
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('name-constants-' + constants.name().toLowerCase())
 
         where:
         constants << [NameConstants.TYPES, NameConstants.NONE]
     }
 
+    // the three combinations that are the contract of the return options keep a full snapshot; the others keep only the file an option
+    // changes in every variant, the Book query contract (the Ticks contract for the subscription return type)
     @Unroll
     def "the return options #name match the golden snapshot and compile"() {
         given:
-        def files = emit('kotlin-return-options-' + name, options, CONTRACTS)
+        def files = emit('kotlin-return-options-' + name, options.call('com.example'), CONTRACTS)
 
         expect:
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('ro-' + name)
 
         where:
-        name                  | options
-        'completion-stage'    | contractOptions().resolverReturnType('COMPLETION_STAGE').build()
-        'class'               | contractOptions().resolverReturnType('java.util.concurrent.CompletableFuture').build()
-        'async-fields'        | contractOptions().asyncResolverFields(['Query.book', '@slow', 'Book']).build()
-        'environment'         | contractOptions().environmentParameter(true).build()
-        'throws'              | contractOptions().throwsException(true).build()
-        'optional'            | contractOptions().optionalForNullable(true).build()
-        'data-fetcher-result' | contractOptions().dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build()
-        'suspend'             | contractOptions().kotlinSuspend(true).build()
-        'flow'                | contractOptions().subscriptionReturnType('kotlinx.coroutines.flow.Flow').build()
-        'suspend-flow'        | contractOptions().kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow')
-                .environmentParameter(true).throwsException(true).build()
-        'combined'            | contractOptions().resolverReturnType('COMPLETION_STAGE').environmentParameter(true).throwsException(true)
-                .optionalForNullable(true).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews']).build()
+        name           | options
+        'class'        | VARIANTS['ro-class'][1]
+        'suspend-flow' | VARIANTS['ro-suspend-flow'][1]
+        'combined'     | VARIANTS['ro-combined'][1]
     }
 
-    def "the third-party compatibility preset writes beans and the asynchronous contracts"() {
+    @Unroll
+    def "the return option #name changes the Book query contract as the delta golden shows and compiles"() {
         given:
-        def files = emit('kotlin-compatibility', options().toBuilder().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build())
+        def path = name == 'flow' ? 'com/example/resolver/TicksSubscriptionResolver.kt' : 'com/example/resolver/BookQueryResolver.kt'
+        def files = emitDelta('kotlin-return-options-' + name, VARIANTS['ro-' + name][1].call('com.example'), CONTRACTS, path)
 
         expect:
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        file(files, path).contains(shape)
+        // an option that wraps or adds only where it is selected leaves the non-null list contract alone
+        name != 'optional' || !file(files, 'com/example/resolver/BooksQueryResolver.kt').contains('Optional')
+        compiledInBatch('ro-' + name)
+
+        where:
+        name                  | shape
+        'completion-stage'    | 'CompletionStage<Book?>'
+        'environment'         | 'book(id: String, environment: DataFetchingEnvironment)'
+        'throws'              | '@Throws(Exception::class)'
+        'optional'            | 'Optional<Book>'
+        'data-fetcher-result' | 'DataFetcherResult<Book?>'
+        'suspend'             | 'public suspend fun book('
+        'flow'                | 'Flow<Int>'
+    }
+
+    def "the asynchronous fields make only the selected contracts asynchronous"() {
+        given:
+        def files = emitFiles(CONTRACTS, VARIANTS['ro-async-fields'][1].call('com.example'))
+
+        expect:
+        file(files, 'com/example/resolver/BookQueryResolver.kt').contains('CompletionStage<Book?>')
+        file(files, 'com/example/resolver/NoteQueryResolver.kt').contains('CompletionStage<String?>')
+        file(files, 'com/example/resolver/BookResolver.kt').contains('CompletionStage<List<Review>>')
+        !file(files, 'com/example/resolver/BooksQueryResolver.kt').contains('CompletionStage')
+        !file(files, 'com/example/resolver/VersionQueryResolver.kt').contains('CompletionStage')
+        compiledInBatch('ro-async-fields')
+    }
+
+    def "the third-party compatibility preset expands to the beans, the completion stage, the environment and the throws of its options"() {
+        given:
+        def preset = emitFiles(SCHEMA, VARIANTS['compatibility'][1].call('com.example'))
+        def explicit = emitFiles(SCHEMA, optionsBuilder('com.example').modelStyle(ModelStyle.BEAN).resolverReturnType('COMPLETION_STAGE')
+                .environmentParameter(true).throwsException(true).build())
+        def plain = emitFiles(SCHEMA, options())
+
+        expect:
+        preset.collectEntries { [(it.path()): it.content()] } == explicit.collectEntries { [(it.path()): it.content()] }
+        preset.collectEntries { [(it.path()): it.content()] } != plain.collectEntries { [(it.path()): it.content()] }
+        compiledInBatch('compatibility')
     }
 
     def "mapped scalars are Kotlin types where the mapping names a java.lang class, and the mapped class otherwise"() {
@@ -745,9 +852,15 @@ type Query {
         new KotlinInMemoryCompiler().assertCompiles(files)
     }
 
-    def "kotlinc rejects a file that does not compile"() {
-        expect:
-        !new KotlinInMemoryCompiler().compile([new GeneratedFile('a/B.kt', 'package a\n\nclass B : Missing\n')]).empty
+    def "a case of a batch that does not compile reports its own errors and no other case does"() {
+        when:
+        def errors = new KotlinInMemoryCompiler().compileAll([
+                good: [new GeneratedFile('good/A.kt', 'package good\n\nclass A\n')],
+                bad : [new GeneratedFile('bad/B.kt', 'package bad\n\nclass B : Missing\n')]])
+
+        then:
+        errors.good.empty
+        errors.bad.any { it.contains('Missing') }
     }
 
     def "a client mode IR is not written by the Kotlin emitter"() {
@@ -758,13 +871,28 @@ type Query {
         thrown(IllegalArgumentException)
     }
 
-    private static Options.Builder contractOptions() {
-        Options.builder().packageName('com.example').language(Language.KOTLIN)
+    private static Options.Builder contractOptions(String packageName = 'com.example') {
+        Options.builder().packageName(packageName).language(Language.KOTLIN)
+    }
+
+    private static Options.Builder optionsBuilder(String packageName) {
+        contractOptions(packageName).resolverFields(['Product.summary'])
     }
 
     private static Options options() {
-        Options.builder().packageName('com.example').language(Language.KOTLIN)
-                .resolverFields(['Product.summary']).build()
+        optionsBuilder('com.example').build()
+    }
+
+    private static boolean compiledInBatch(String variant) {
+        assertCompiledInBatch(variant)
+        true
+    }
+
+    /** Checks only the listed files against their snapshots; the rest of the output is covered by the invariants and the compile. */
+    private List<GeneratedFile> emitDelta(String caseName, Options options, String schema, String... paths) {
+        def files = emitFiles(schema, options)
+        new GoldenFiles().assertMatchesOnly(caseName, files, paths)
+        files
     }
 
     private List<GeneratedFile> emit(String caseName, Options options, String schema = SCHEMA) {
