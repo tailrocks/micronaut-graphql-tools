@@ -1,3 +1,0 @@
-package example
-
-interface SearchResult

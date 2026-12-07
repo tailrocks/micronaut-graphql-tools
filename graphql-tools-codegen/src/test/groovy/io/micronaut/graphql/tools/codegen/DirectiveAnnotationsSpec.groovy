@@ -25,6 +25,7 @@ import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.tools.ToolProvider
 
 class DirectiveAnnotationsSpec extends Specification {
 
@@ -286,6 +287,79 @@ class DirectiveAnnotationsSpec extends Specification {
                 .diagnostics().any { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE }
     }
 
+    static final String ROLE_DIRECTIVE = 'directive @role(name: String) on FIELD_DEFINITION\n'
+
+    @Unroll
+    def "#site is the error conflicting-directive-annotations in Groovy output"() {
+        when:
+        def result = runWith(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n', annotationClasses(), 'com.example.Single')
+        def error = result.diagnostics().find { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+
+        then:
+        error.severity() == Diagnostic.Severity.ERROR
+        error.message().contains('Impl.token') && error.message().contains('@role')
+        error.message().contains(declarer)
+        error.optionName() == 'directiveAnnotations.role'
+        result.hasErrors()
+
+        where:
+        site                           | declarer | schema
+        'two interfaces'               | 'Admin'  | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+        'the field and an interface'   | 'Admin'  | 'interface Admin { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin { token: String @role(name: "B") }\n'
+    }
+
+    @Unroll
+    def "#site gives no conflicting-directive-annotations error"() {
+        when:
+        def result = run(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n',
+                base().language(language).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+
+        then:
+        !result.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+
+        where:
+        site                        | language        | schema
+        'equal arguments'           | Language.GROOVY | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+        'the directive on one side' | Language.GROOVY | 'interface Admin { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin { token: String }\n'
+        'Java output'               | Language.JAVA   | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+    }
+
+    def "a directive that omits a template argument keeps the unknown-annotation-placeholder diagnostic in Groovy output"() {
+        when:
+        def result = run(ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") }\n'
+                + 'type Impl implements Admin { token: String @role }\ntype Plain { id: String @role }\ntype Query { impl: Impl plain: Plain }\n',
+                base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+
+        then:
+        noExceptionThrown()
+        result.diagnostics().any { it.code() == Diagnostic.UNKNOWN_ANNOTATION_PLACEHOLDER }
+        !result.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
+    def "differing values of a repeatable annotation are no conflict, and an annotation class that is not found gives no error"() {
+        given:
+        def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
+
+        when:
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Role')
+        def unresolved = runWith(schema, annotationClasses(), 'com.example.Missing')
+        def noDependencies = run(schema, base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+        def single = runWith(schema, annotationClasses(), 'com.example.Single')
+
+        then:
+        !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !noDependencies.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.hasErrors() && !noDependencies.hasErrors()
+        single.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
     @Unroll
     def "the annotation '#text' is rejected syntactically"() {
         when:
@@ -318,6 +392,20 @@ class DirectiveAnnotationsSpec extends Specification {
         }
     }
 
+    def "an annotation class nested in another class is looked up by its source name"() {
+        given:
+        def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
+
+        when:
+        def nonRepeatable = runWith(schema, annotationClasses(), 'com.example.Security.Single')
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Security.Tag')
+
+        then:
+        nonRepeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
     private GenerationResult run(String schema, Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
@@ -326,6 +414,28 @@ class DirectiveAnnotationsSpec extends Specification {
     private GenerationResult run(Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', SCHEMA)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
+    }
+
+    private Path annotationClasses() {
+        def classes = dir.resolve('deps')
+        Files.createDirectories(classes)
+        def sources = ['Role': '@java.lang.annotation.Repeatable(Roles.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Role { String value(); }',
+                       'Roles': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Roles { Role[] value(); }',
+                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }',
+                       'Security': 'public class Security {'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }'
+                               + ' @java.lang.annotation.Repeatable(Tags.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tag { String value(); }'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tags { Tag[] value(); } }']
+        sources.each { name, body -> Files.writeString(dir.resolve(name + '.java'), "package com.example; ${body}\n") }
+        assert ToolProvider.systemJavaCompiler.run(null, null, null, '-d', classes.toString(),
+                *sources.keySet().collect { dir.resolve(it + '.java').toString() }) == 0
+        classes
+    }
+
+    private GenerationResult runWith(String schema, Path classes, String annotation) {
+        GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
+                .withDependencies([classes])
+                .withOptions(base().language(Language.GROOVY).directiveAnnotations([role: annotation + '("{{name}}")']).build()).build().generate()
     }
 
     private List<GeneratedFile> generate(Options options) {
