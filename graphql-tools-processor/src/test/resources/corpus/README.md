@@ -170,6 +170,13 @@ Each case is two subprojects, as it is two compilations for Java and Groovy:
   `e: [ksp] [code] coordinate` errors and `w: [ksp]` warnings, with the schema location of the message, are compared with
   `compile.txt`, and then with `runtime.txt` by the same soundness and completeness rules.
 
+Each case is judged twice, `[kotlin]` and `[post-compile kotlin]`, and both start the same compiled classes with the same
+configuration. The two passes share the result of that one startup (`StartupCache`): whichever runs first starts the application,
+the other reads a copy of the result. The key is a digest of every input of the startup (the options, the environments, the schema
+files, the content of the compiled classes, the class path), so a case that differs in any of them starts again; a startup that
+throws is never kept; each pass still compares the result with its own expectations, and the post-compile pass still compares its
+own verifier result with it. Each startup keeps its own class loader and context, which are closed when it ends.
+
 The verdict files are shared by the three languages. A file under `expected/<lang>/` says that one language differs; it fails the
 corpus unless `corpus-language-differences.txt` lists it (`<case> <lang> <file> <reason>`). That list is empty and may only shrink.
 A completeness gap of one language goes in `corpus-divergences.txt` with the language in the second column.

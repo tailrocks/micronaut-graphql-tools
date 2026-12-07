@@ -29,7 +29,8 @@ import java.util.concurrent.TimeUnit
  * The Kotlin side of the binding corpus: every case with a {@code kotlin/} directory, compiled in one batched
  * Gradle TestKit build with Kotlin and KSP2 (kapt with {@code -Pcorpus.kotlin.processor=kapt}, for the {@code lang:all} cases),
  * twice per case like the in-process cases: with the checks off, and started; with the checks on, whose findings are compared
- * with {@code compile.txt}. It is the Gradle task {@code corpusKotlin}, not part of {@code test}: it needs the network (plugin
+ * with {@code compile.txt}. Each case is also judged post-compile; the two passes of a case share the one startup of it (see
+ * {@link StartupCache}). It is the Gradle task {@code corpusKotlin}, not part of {@code test}: it needs the network (plugin
  * portal, Maven Central) unless the Gradle user home is warm, and its budget is eight minutes on JDK 25. The CI job
  * {@code build tools} runs it. The wall time of the build is written to {@code build/corpus/kotlin-timings.txt}.
  */
@@ -49,10 +50,14 @@ class KotlinCorpusSpec extends Specification {
     }
     @Shared
     KotlinBatchCompiler kotlin = new KotlinBatchCompiler(corpus, Path.of(System.getProperty('corpus.kotlin.dir', 'build/corpus-kotlin')).toAbsolutePath(), processor)
+    // the [kotlin] pass and the [post-compile kotlin] pass of a case start it with the same inputs: whichever runs first starts it, and
+    // the other reads a copy of the result (the key is a digest of every input, see StartupCache); the loaders and contexts are never shared
     @Shared
-    CorpusRunner runner = new CorpusRunner(corpus, [kotlin], new RuntimeBinder(), new VisitorCompileTimeBinder(), CorpusFixtures.update())
+    StartupCache startups = new StartupCache()
     @Shared
-    CorpusRunner postCompileRunner = new CorpusRunner(corpus, [kotlin], new PostCompileParityBinder(), NoCompileTimeBinder.INSTANCE)
+    CorpusRunner runner = new CorpusRunner(corpus, [kotlin], new RuntimeBinder(startups), new VisitorCompileTimeBinder(), CorpusFixtures.update())
+    @Shared
+    CorpusRunner postCompileRunner = new CorpusRunner(corpus, [kotlin], new PostCompileParityBinder(startups), NoCompileTimeBinder.INSTANCE)
 
     // the one Gradle build of all the cases is a fixture of the spec, not of the first case: the time limit of a test (5 minutes, from the
     // test timeout of the build) is for a hung test, and the build is bounded by the budget below
@@ -116,7 +121,8 @@ class KotlinCorpusSpec extends Specification {
         Path report = CorpusFixtures.reportFile().resolveSibling('kotlin-timings.txt')
         Files.createDirectories(report.parent)
         Files.writeString(report, "gradle build of ${kotlinUnits.size()} kotlin cases: ${kotlin.buildMillis} ms\n" + runner.report()
-                + "\npost-compile parity on ${kotlinUnits.size()} Kotlin cases:\n" + postCompileRunner.report())
+                + "\npost-compile parity on ${kotlinUnits.size()} Kotlin cases:\n" + postCompileRunner.report()
+                + "\n" + startups.report() + "\n")
     }
 
 }
