@@ -16,6 +16,7 @@
 package example.guarded
 
 import example.guarded.model.Both
+import example.guarded.model.Deep
 import example.guarded.model.Direct
 import example.guarded.model.Impl
 import example.guarded.model.Member
@@ -54,6 +55,11 @@ class GuardedInheritanceTest {
     fun theGuardsOfTwoInterfacesReachTheirOwnProperties() {
         assertEquals(listOf("ADMIN"), roles(Both::class.java, "token"))
         assertEquals(listOf("AUDITOR"), roles(Both::class.java, "note"))
+    }
+
+    @Test
+    fun aGuardTwoLevelsUpReaches() {
+        assertEquals(listOf("ADMIN"), roles(Deep::class.java, "secret"))
     }
 
     @Test

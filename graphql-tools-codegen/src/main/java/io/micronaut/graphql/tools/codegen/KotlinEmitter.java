@@ -72,6 +72,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName SUPPRESS_WILDCARDS = new ClassName("kotlin.jvm", "JvmSuppressWildcards");
     private static final ClassName INTROSPECTED = new ClassName("io.micronaut.core.annotation", "Introspected");
     private static final ClassName ARGUMENT_VALUE = new ClassName("io.micronaut.graphql.tools.input", "ArgumentValue");
+    private static final ClassName SCHEMA_COORDINATE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     private static final ClassName GRAPHQL_FIELD = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLField");
     private static final ClassName GRAPHQL_ARGUMENT = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLArgument");
     private static final ClassName GRAPHQL_TYPE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLType");
@@ -400,6 +401,9 @@ final class KotlinEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.KOTLIN_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (ContractCoordinates.required(contract)) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {

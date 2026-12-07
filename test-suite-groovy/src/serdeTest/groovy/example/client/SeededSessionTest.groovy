@@ -116,4 +116,48 @@ class SeededSessionTest extends Specification implements TestPropertyProvider {
         name << ['a b', 'a']
         value << ['v', 'x;y']
     }
+
+    def 'a live session adds and removes single cookies'() {
+        given:
+        setCookie = null
+        def session = client.newSession([GraphQLSession.Cookie.of('sid', 'one'), GraphQLSession.Cookie.of('consent', 'yes')])
+
+        expect:
+        cookieSentBy(session) == 'sid=one; consent=yes'
+
+        when:
+        // tag::mutate[]
+        session.addCookie(GraphQLSession.Cookie.of('sid', 'two'))
+        session.removeCookie('consent')
+
+        then:
+        cookieSentBy(session) == 'sid=two'
+        // end::mutate[]
+
+        when:
+        session.addCookie(GraphQLSession.Cookie.of('scoped', '1', '/graphql'))
+        session.addCookie(GraphQLSession.Cookie.of('scoped', '2', '/other'))
+        session.removeCookie('scoped', '/other')
+        session.removeCookie('absent')
+
+        then:
+        cookieSentBy(session) == 'scoped=1; sid=two'
+        cookieSentBy(client.newSession()) == null
+    }
+
+    def 'an invalid added cookie is rejected and changes nothing'() {
+        given:
+        setCookie = null
+        def session = client.newSession([GraphQLSession.Cookie.of('sid', 'one')])
+
+        when:
+        session.addCookie(cookie)
+
+        then:
+        thrown(IllegalArgumentException)
+        cookieSentBy(session) == 'sid=one'
+
+        where:
+        cookie << [GraphQLSession.Cookie.of('a b', 'v'), GraphQLSession.Cookie.of('a', 'v', 'relative')]
+    }
 }

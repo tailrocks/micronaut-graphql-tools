@@ -102,7 +102,7 @@ class CrossLanguageManifestTest {
     @Test
     void everySuiteRunsAQueryForEachArtifactKind() throws IOException {
         List<String> probes = List.of("book(id:", "summary", "reviews(", "genre: SCIENCE", "patchBook", "subtitle: null", "subscription {",
-                "addBook", "notes {", "entries {", "node(id:", "search(text:", "citations {", "shelf(id:", "started");
+                "addBook", "notes {", "entries {", "node(id:", "search(text:", "citations {", "shelf(id:", "started", "{ class }");
         for (String suite : SUITES) {
             Path tests = ROOT.resolve("test-suite-codegen-" + suite + "/src/test");
             String source;

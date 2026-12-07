@@ -26,6 +26,7 @@ import example.generated.model.Shelf
 import example.generated.resolver.BookQueryResolver
 import example.generated.resolver.BooksQueryResolver
 import example.generated.resolver.CitationsQueryResolver
+import example.generated.resolver.ClassValueQueryResolver
 import example.generated.resolver.NodeQueryResolver
 import example.generated.resolver.EntriesQueryResolver
 import example.generated.resolver.NotesQueryResolver
@@ -148,6 +149,15 @@ class QueryResolvers {
         @Override
         List<Note> notes() {
             [new NoteEntity('n1', 'first'), new NoteEntity('n2', 'second')] as List<Note>
+        }
+    }
+
+    @Singleton
+    static class ClassValueQuery implements ClassValueQueryResolver {
+
+        @Override
+        String classValue() {
+            'keyword'
         }
     }
 
