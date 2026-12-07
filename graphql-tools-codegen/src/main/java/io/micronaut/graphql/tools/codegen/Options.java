@@ -161,8 +161,9 @@ import java.util.Objects;
  *                               them. Default {@code **}{@code /*.graphql}. It applies to a directory only; documents that the caller
  *                               gives as files or as text are used as given.
  * @param operationExcludes      the globs that remove operation documents from the selection. Default empty.
- * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each
- *                               operation, in {@code packageName}. Default {@code false}; it needs mode {@code CLIENT}.
+ * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each query and
+ *                               mutation, in {@code packageName}. A subscription is left out with the warning {@code subscription-not-in-interface}.
+ *                               Default {@code false}; it needs mode {@code CLIENT}.
  * @param clientStyle            the shapes of the generated client: {@code DEFAULT} (the default) writes the record style, and
  *                               {@code APOLLO_LEGACY} writes the request class names, the nested layout and the data envelope of
  *                               the older generated-types client libraries. It needs mode {@code CLIENT}.

@@ -134,4 +134,12 @@ snippet::example.client.SeededSessionTest[project-base="test-suite", source="ser
 
 A seeded cookie follows the rules of every other cookie of the session: it is sent when its path is a prefix of the path of the endpoint, a response that sets the same name and path replaces it, one that expires it removes it, and `clearCookies()` forgets it. Two sessions share nothing, whether they were seeded or not, and `newSession()` on a session starts an empty one. A cookie with an empty name, a name or value that a `Cookie` header cannot carry (a space, a semicolon, a control character) or a path that does not start with `/` makes `newSession` throw `IllegalArgumentException`.
 
+=== Adding and removing a cookie
+
+A live session changes one cookie without a new session: `addCookie(GraphQLSession.Cookie)` stores a cookie that the next call sends, `removeCookie(name)` removes every cookie with that name whatever its path, and `removeCookie(name, path)` removes the one of that name and path. A caller that presents another login cookie, or drops a consent cookie and keeps the rest, needs no second cookie map next to the session.
+
+snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="mutate", indent="0"]
+
+An added cookie follows the rules of every other cookie of the session. It replaces the cookie of the same name and path and keeps its position, a path that is empty means `/`, an expiry set with `expiringAt(instant)` drops it once the instant has passed, and a cookie that has already expired removes the one it would replace. The count and size limits apply as they do to a seeded cookie: the oldest cookie is evicted when the session is full, and a cookie over the byte limit is not stored. A cookie with a name or value that a `Cookie` header cannot carry or a path that does not start with `/` makes `addCookie` throw `IllegalArgumentException` and leaves the session unchanged, and so does a `removeCookie` name that is empty or has a character that a cookie name cannot have. Removing a cookie that is not there does nothing. Both methods are thread safe: a call that is already running sends the cookies that were stored when it started.
+
 The session is also the place for the headers and the cookies that a login sets, see <<clientSecurity,Security>>.

@@ -33,6 +33,8 @@ import java.util.List;
  * <p>A session can start with cookies that the caller gives, see {@link GraphQLHttpClient#newSession(List)}. They are matched, replaced,
  * expired and sent like the cookies of a response, and no other session sees them.</p>
  *
+ * <p>{@link #addCookie(Cookie)} and {@link #removeCookie(String)} change the cookies of a live session with the same rules.</p>
+ *
  * <p>A session is thread safe. Calls that run at the same time each send the cookies that were stored when they started.
  * {@link #newSession()} on a session starts a new, independent session of the same client.</p>
  *
@@ -51,6 +53,36 @@ public interface GraphQLSession extends GraphQLHttpClient {
      * Forgets every cookie of the session; the fixed headers stay.
      */
     void clearCookies();
+
+    /**
+     * Stores a cookie that the next call sends, by the rules of every other cookie of the session. A cookie with the same name and
+     * path is replaced and keeps its position, a cookie that has already expired removes the one it would replace, and the limits
+     * {@code max-session-cookies} and {@code max-session-cookie-bytes} apply as they do to a seeded cookie. An empty or missing path
+     * means {@code /}.
+     *
+     * @param cookie the cookie
+     * @throws IllegalArgumentException if the cookie is {@code null}, has a name or value that a {@code Cookie} header cannot carry,
+     *                                  or has a path that does not start with {@code /}; the session is unchanged
+     */
+    void addCookie(Cookie cookie);
+
+    /**
+     * Removes every cookie with the name, whatever its path. A name that no cookie has changes nothing.
+     *
+     * @param name the name
+     * @throws IllegalArgumentException if the name is {@code null}, empty or has a character that a cookie name cannot have
+     */
+    void removeCookie(String name);
+
+    /**
+     * Removes the cookie with the name and the path. A cookie that is not there changes nothing, and the cookies of the same name
+     * with another path stay. An empty or missing path means {@code /}.
+     *
+     * @param name the name
+     * @param path the path of the cookie
+     * @throws IllegalArgumentException if the name is {@code null}, empty or has a character that a cookie name cannot have
+     */
+    void removeCookie(String name, @Nullable String path);
 
     /**
      * A cookie that a session keeps.

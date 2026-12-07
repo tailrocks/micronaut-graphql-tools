@@ -22,13 +22,13 @@ The rules:
 * The match is made at startup and the field reads its loader by position: no string lookup per call.
 * A resolver with a `DataLoader` parameter needs the library's invocation. When the application provides its own `GraphQLInvocation`, the startup fails with `[execution-context-unavailable]`.
 
-A resolver can still call `DataFetchingEnvironment#getDataLoader(String)` with the name of the loader. It gets the same loader as the typed parameter.
+A resolver can still call `DataFetchingEnvironment#getDataLoader(String)` with the name of the loader. It gets the same loader as the typed parameter. When the application has at least one loader bean or one `GraphQLContextContributor`, a name that no loader bean and no registered loader has is an error at the call: it throws an `IllegalArgumentException` that names the requested name and the names that exist. When the application has neither, the library sets no registry, and `getDataLoader(String)` returns `null` for any name. The name is checked at the call, not at startup or compile time, so prefer the typed parameter, which the startup matches against the loader beans.
 
 == One registry for each execution
 
 The registry of an execution holds no loader when it is created. A loader is created on first use, from its bean, and is registered in the registry then; so `dispatchAll`, the list of loaders and the statistics see only the loaders that the execution used. A loader that is registered as a bean and never used by an operation is never created for it, and costs nothing: the cost of an operation does not grow with the number of loader beans.
 
-An execution is one HTTP request, or one operation on a WebSocket connection. Each has its own registry, so two operations of one connection, and two concurrent requests, never share a loader or its cache.
+An execution is one HTTP request, or one operation on a WebSocket connection. Each has its own registry, so two operations of one connection, and two concurrent requests, never share a loader or its cache, unless you opt a loader in to a shared cache (see <<sharedCache,Sharing a cache across executions>>).
 
 When the application has no loader bean and no api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] bean, the library sets no registry. graphql-java then keeps its empty registry and selects its no-op dispatch strategy, so an application without loaders pays nothing for them. With a contributor and no loader bean the library sets a new empty registry for each execution (see Context contributors), so the contributor can register loaders in it; graphql-java then dispatches the loaders that were registered.
 
@@ -43,6 +43,50 @@ The library does not dispatch loaders itself: graphql-java does, and the library
 * On the floor leg (graphql-java 21.x) the `DataLoaderDispatcherInstrumentation` of graphql-java tracks the registry that the execution input carries, and treats only its own empty registry instance as "no data loaders". The lazy registry is not that instance, so the loaders created during the execution are dispatched, level by level.
 * From graphql-java 22 the execution selects a `DataLoaderDispatchStrategy`: `NO_OP` for the empty registry (an application without loader beans), and the per-level strategy for any other registry. Newer lines of graphql-java can dispatch from a thread that is not the one that fetched the field. The batch function wrapper installs the context there.
 * The tests of the library run these checks on the floor, default and ceiling legs.
+
+[[sharedCache]]
+== Sharing a cache across executions
+
+By default the cache of a loader lives as long as its execution. For reference data that rarely changes and costs a query to load, an entry under `micronaut.graphql.tools.execution.shared-data-loaders` makes all executions share the values that a loader has loaded. The entry is named after the loader (its `@Named` qualifier, or its class name with a lower-case first letter; matching ignores case, `-` and `_`, so `category-loader` names `categoryLoader`, and so does the environment variable form):
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      execution:
+        shared-data-loaders:
+          category-loader:
+            scope: global
+            max-size: 5000
+            time-to-live: 10m
+----
+
+[cols="2,1,3", options="header"]
+|===
+| Key | Default | Meaning
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.scope` | none, required | Who shares the cache. `global`: one cache for the whole application. `partitioned` is reserved and fails the startup.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.max-size` | none, required | The most values the cache keeps, greater than zero. The least recently used value leaves first. Loads in progress are not counted.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.allow-context` | `false` | Accepts a loader that receives the execution context.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.in-subscriptions` | `false` | Lets subscription operations use the shared cache.
+|===
+
+* `scope` and `max-size` have no default: sharing is a decision about who may see whose data, and a shared cache is always bounded. `*` is the name of the loader.
+* The per-execution `DataLoader` stays: it still batches, dispatches and caches inside the execution. The shared cache sits behind its batch function. For each key of a batch call the cache answers with a hit (a value that is cached), a join (another execution is loading the key now, so this call waits for that load and the batch function is not called for it) or a miss (this call loads the key). Only the misses reach the batch function. A batch that is all hits does not call it, and does not count in the batch statistics, which count the keys that reach the batch function (see <<observability,Observability>>).
+* Only a value is cached. A failure, a missing key and a `null` value are not cached: the calls that joined the load get the failure or `null`, and the next call loads again. A call that joined a load that fails fails with the error of the load, and there is no retry.
+* A key that occurs twice in one batch is loaded once.
+* A load is never cancelled by a joiner, and a joiner never runs in the context of the execution that loads: the result of a call that waited completes in its own propagated context. A load that never completes holds every call that joined it, as it holds its own execution today; give the batch function a timeout.
+* The key is the whole identity of the value. It needs a stable `equals` and `hashCode`, which run on every lookup, and must be immutable. Do not use a key that is an array or a mutable object, because it never hits. The value is shared by reference, so it must be immutable or thread-safe. `cacheKeyFunction` is not supported.
+* Beans that the application registers itself, such as a loader that a `GraphQLContextContributor` puts in the registry, are never shared.
+* Subscriptions do not use the shared cache, because the loader of a subscription has no cache by design, so that each event sees fresh data. Set `in-subscriptions: true` on the entry to include them.
+* The cache lives in the application context; there is nothing to close, and it is empty after a restart. Invalidation by the application is not available yet.
+
+CAUTION: A shared value is loaded by one caller and handed to every other caller, under the propagated context and the `GraphQLContext` of the caller that loaded it. The `global` scope is for data that does not depend on who asks: reference data, not data that is filtered by tenant, role or any other property of the caller. A hit also skips the authorization that the batch function does for that caller, and a failure that one caller got (such as an access denied) fans out to the callers that joined its load. Put authorization in front of the loader, in the resolver, not in the batch function. The scope `partitioned` (a cache for each tenant) is reserved and fails the startup until it is available.
+
+A loader that receives the context (`BatchLoaderWithContext`, `MappedBatchLoaderWithContext`) is context dependent by construction, so the startup rejects it as shared with `[shared-data-loader-context]` unless the entry sets `allow-context: true`. The batch function then runs with the context of the execution that started the load, and the key contexts of the calls that hit or joined are not passed.
+
+The startup also fails with `[shared-data-loader-options]` when a `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. To check this the startup calls `customize` once on fresh options, so a customizer must work without an execution. A `GraphQLSharedLoaderListener` bean observes lookups (hits, joins and misses), evictions and expirations, for metrics.
 
 == Options of one loader
 
@@ -92,7 +136,10 @@ snippet::example.tck.ContributorLoaderScenario[project-base="test-suite", source
 | Code | When
 | `data-loader-registry-bean` | The application has a `DataLoaderRegistry` bean. The library's invocation does not use it, because its loaders would be shared across the operations of one WebSocket connection. The message says how to fix it: register the loaders as batch loader beans, add them in a `GraphQLContextContributor` through the registry of the `ExecutionInput`, or provide your own `GraphQLInvocation` with `@Replaces(DefaultGraphQLInvocation.class)`.
 | `duplicate-data-loader` | Two batch loader beans have the same name.
-| `data-loader-not-found` | A `DataLoader<K, V>` parameter matches no loader bean, or several.
+| `data-loader-not-found` | A `DataLoader<K, V>` parameter matches no loader bean, or several. Also an entry of `shared-data-loaders` that names no loader.
+| `shared-data-loader-config` | An entry of `shared-data-loaders` has no `scope` or `max-size`, a size or time to live that is not greater than zero, the reserved scope `partitioned`, or a name that two loaders share.
+| `shared-data-loader-context` | A loader that receives the execution context is shared without `allow-context`.
+| `shared-data-loader-options` | A customizer of a shared loader turns caching off, or sets a cache key function or a cache map.
 | `execution-context-unavailable` | A `DataLoader` parameter, while the application's own `GraphQLInvocation` replaced the library's.
 |===
 

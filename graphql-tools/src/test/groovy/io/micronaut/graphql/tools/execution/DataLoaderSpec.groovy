@@ -265,7 +265,24 @@ type Author {
         futures[2].get(5, TimeUnit.SECONDS) == 3d
         futures[3].get(5, TimeUnit.SECONDS) == 4f
         registry.keys.sort() == ['bookLoader', 'contextual', 'nameLoader', 'unusedLoader']
-        registry.getDataLoader('unknown') == null
+    }
+
+    void "a by-name lookup of an unknown loader fails with the requested name and the names that exist"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ contextual }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        registry.getDataLoader('bookLoaders')
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("No DataLoader is named 'bookLoaders'. The loaders that exist are: bookLoader, contextual, nameLoader, unusedLoader.")
+
+        and: 'a known name still returns its loader, and computeIfAbsent still creates a missing one'
+        registry.getDataLoader('bookLoader') != null
+        registry.computeIfAbsent('extra') { DataLoaderFactory.newDataLoader({ keys -> java.util.concurrent.CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>) } != null
     }
 
     void "the registry of a customizer replaces the library's: a DataLoader parameter is a field error that names the customizer"() {
@@ -295,6 +312,7 @@ type Author {
         REGISTRIES.size() == 1
         REGISTRIES[0].is(expected)
         !(REGISTRIES[0] instanceof LazyDataLoaderRegistry)
+        REGISTRIES[0].getDataLoader('anything') == null
 
         and: 'on graphql-java 22 and later the execution selected NO_OP (21 has no such strategy)'
         !STRATEGIES.isEmpty()
@@ -315,7 +333,13 @@ type Author {
         second.data.hello == 'contributed:b'
         CONTRIBUTED_BATCHES.get() == 2
         registries().size() == 2
-        REGISTRIES.every { !(it instanceof LazyDataLoaderRegistry) }
+
+        when: 'a misspelled name is not found in the registry of an application with a contributor and no loader beans either'
+        REGISTRIES.last().getDataLoader('contributd')
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("No DataLoader is named 'contributd'. The loaders that exist are: contributed.")
     }
 
     void "a DataLoaderRegistry bean fails the startup with data-loader-registry-bean and the fix"() {

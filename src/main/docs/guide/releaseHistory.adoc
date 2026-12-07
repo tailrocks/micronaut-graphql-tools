@@ -12,6 +12,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * WebSocket subscriptions (#1087): the client runs GraphQL subscriptions over a WebSocket connection. See the Client pages.
 * Client observability (#1094): request attributes, span attributes and a Micrometer timer for client calls. See the Client pages.
 * Initial cookies (#1060): a client session can be seeded with initial cookies.
+* Single cookies (#1297): a live client session adds and removes one cookie with `addCookie` and `removeCookie`.
 * Error getters (#1098): GraphQL errors expose JavaBean getters.
 * Schema export (#1097): the build plugins verify the bound GraphQL schema and export it. See the Code Generation page.
 * Data fetcher results on model properties (#1168): the code generator option `dataFetcherResultFields` also selects the properties of generated object types. `Type.field` wraps the property in `DataFetcherResult<T>` and `Type.field[]` wraps each element of a list. It applies in server mode only, and an entry that cannot carry the wrapper is reported as `invalid-option-value`. See the Code Generation page.
