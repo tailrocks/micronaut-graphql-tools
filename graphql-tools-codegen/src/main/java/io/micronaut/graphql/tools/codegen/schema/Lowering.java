@@ -95,6 +95,7 @@ final class Lowering {
     static final String TYPE_NAMES_CLASS = "GraphQLTypeNames";
     static final String NAMES_SUFFIX = "Names";
     static final String TYPE_CONSTANT = "TYPE";
+    static final String FIELD_SUFFIX = "_FIELD";
 
     private static final int MAX_CONSTRUCTOR_SLOTS = 254;
     private static final int MAX_KOTLIN_DEFAULT_METHOD_SLOTS = 255;
@@ -286,6 +287,13 @@ final class Lowering {
 
     private boolean isRoot(MergedType type) {
         return rootTypes.containsKey(type.name);
+    }
+
+    // whether a field of the object type has a mapping of its own, which a member that reads several object types would not apply
+    boolean mapsFieldOf(String typeName) {
+        String prefix = typeName + ".";
+        return options.typeMappings().keySet().stream().anyMatch(key -> key.startsWith(prefix))
+                || inherited.keySet().stream().anyMatch(key -> key.startsWith(prefix));
     }
 
     private String mapping(String name) {
@@ -1760,7 +1768,11 @@ final class Lowering {
     }
 
     private static Pending fieldConstant(MergedType owner, String field, Origin origin) {
-        return new Pending(new NameConstant(constantName(field), field, origin),
+        String constant = constantName(field);
+        if (constant.equals(TYPE_CONSTANT)) {
+            constant += FIELD_SUFFIX;
+        }
+        return new Pending(new NameConstant(constant, field, origin),
                 "the field '" + owner.name + "." + field + "' (" + origin + ")");
     }
 
