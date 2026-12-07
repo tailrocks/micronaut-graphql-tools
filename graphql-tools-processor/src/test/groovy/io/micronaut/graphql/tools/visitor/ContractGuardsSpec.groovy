@@ -241,6 +241,19 @@ class ContractGuardsSpec extends Specification {
         'ZZZ'  | 'YYY'
     }
 
+    def "a guarded private interface method is no contract: it neither fails the compilation nor lends its guard to a class method"() {
+        when:
+        def result = compilation()
+                .source('res.WithHelper', 'package res; public interface WithHelper { @io.micronaut.security.annotation.Secured("ADMIN") String f(); @io.micronaut.security.annotation.Secured("NOBODY") private String h() { return ""; } }')
+                .source('res.Helped', "package res; ${ROOT} public class Helped implements WithHelper { public String f() { return \"\"; } public String h() { return \"\"; } }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Helped') == ['ADMIN']
+        guard(result, 'res.Helped', 'h') == []
+    }
+
     private static List<String> guard(VisitorCompilation.Result result, String type, String method = 'f', String parameter = null) {
         def urls = [result.classOutput.toURI().toURL()]
         System.getProperty('java.class.path').split(File.pathSeparator).each { urls.add(new File(it).toURI().toURL()) }
