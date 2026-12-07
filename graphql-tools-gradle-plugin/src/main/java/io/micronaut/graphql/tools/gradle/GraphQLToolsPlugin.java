@@ -30,6 +30,7 @@ import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.artifacts.component.ComponentIdentifier;
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
 import org.gradle.api.artifacts.result.ResolvedComponentResult;
+import org.gradle.api.artifacts.result.ResolvedVariantResult;
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
 import org.gradle.api.attributes.Attribute;
 import org.gradle.api.attributes.Category;
@@ -439,9 +440,11 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
             view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier));
         }).getArtifacts();
+        AtomicReference<Set<ComponentIdentifier>> compileProjects = new AtomicReference<>();
         ArtifactCollection fromProjects = resources.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
-            view.componentFilter(id -> id instanceof ProjectComponentIdentifier && compileProjects(jars).contains(id));
+            view.componentFilter(id -> id instanceof ProjectComponentIdentifier
+                    && compileProjects.updateAndGet(known -> known != null ? known : compileProjects(jars)).contains(id));
         }).getArtifacts();
         return new Mappings(project.files(fromJars.getArtifactFiles(), fromProjects.getArtifactFiles()),
                 labels(fromJars), labels(fromProjects));
@@ -455,11 +458,25 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
     private static Set<ComponentIdentifier> compileProjects(Configuration compileDependencies) {
         Set<ComponentIdentifier> projects = new HashSet<>();
         for (ResolvedComponentResult component : compileDependencies.getIncoming().getResolutionResult().getAllComponents()) {
-            if (component.getId() instanceof ProjectComponentIdentifier) {
+            if (component.getId() instanceof ProjectComponentIdentifier && !isPlatform(component)) {
                 projects.add(component.getId());
             }
         }
         return projects;
+    }
+
+    /**
+     * Whether the component was selected as a platform (or any other category than a library), as a {@code java-platform} project is: it
+     * has no resources, and a request for the resources of a library has no matching variant of it.
+     */
+    private static boolean isPlatform(ResolvedComponentResult component) {
+        for (ResolvedVariantResult variant : component.getVariants()) {
+            Category category = variant.getAttributes().getAttribute(Category.CATEGORY_ATTRIBUTE);
+            if (category != null && !Category.LIBRARY.equals(category.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static TaskProvider<MergeTypeMappingsTask> registerResourceMergeTask(

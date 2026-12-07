@@ -329,13 +329,16 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
 
         when:
         def dryRun = build(gradle, 'generateGraphQL', '--dry-run')
-        def result = build(gradle, 'generateGraphQL')
+        def result = build(gradle, 'generateGraphQL', CONFIGURATION_CACHE)
+        def reused = build(gradle, 'generateGraphQL', CONFIGURATION_CACHE)
 
         then:
         !dryRun.output.contains(':types:jar')
         result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
         result.task(':types:jar') == null
         Files.readString(project.resolve(RESOURCE)).contains('Money=org.types.Money')
+        reused.output.contains('Reusing configuration cache')
+        reused.task(':generateGraphQL').outcome == TaskOutcome.UP_TO_DATE
 
         where:
         gradle << GRADLE_VERSIONS
@@ -372,6 +375,30 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         then:
         second.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
         second.output.contains('dependency-mappings/org.lib-mid-1.0')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a java-platform project in the compile-time graph does not fail the generation on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('settings.gradle.kts', Files.readString(project.resolve('settings.gradle.kts')) + 'include("bom")\n')
+        write('bom/build.gradle.kts', 'plugins { `java-platform` }\n')
+        write('build.gradle.kts', kotlinBuild() + '''
+            dependencies {
+                implementation(platform(project(":bom")))
+                implementation(project(":lib"))
+            }
+        ''')
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        Files.readString(project.resolve(RESOURCE)).contains('Money=org.lib.Money')
 
         where:
         gradle << GRADLE_VERSIONS
