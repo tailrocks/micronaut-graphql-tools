@@ -23,3 +23,16 @@ query Edges($id: ID!) {
     }
   }
 }
+
+query NamedSpread {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ...AuthorDetails
+  }
+}
+
+fragment AuthorDetails on Author {
+  name
+}

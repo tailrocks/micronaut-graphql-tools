@@ -820,6 +820,14 @@ final class ClientLowering {
             inlineConditions(sub.set(), pending.typeName(), all);
         }
         all.stream().filter(condition -> schema.types.get(condition).kind == Kind.OBJECT).forEach(singled::add);
+        // an object type that a named fragment singles out keeps a member of its own, as conditions() reads it: a condition on an
+        // interface below a named fragment is a part of the fragment, not a member of the selection
+        for (Sub sub : pending.sets()) {
+            Set<String> spread = new LinkedHashSet<>();
+            conditions(sub.set(), pending.typeName(), spread, new HashSet<>());
+            spread.stream().filter(condition -> schema.types.get(condition) != null && schema.types.get(condition).kind == Kind.OBJECT)
+                    .forEach(singled::add);
+        }
         List<Member> members = new ArrayList<>();
         Set<String> covered = new HashSet<>();
         for (String condition : all) {

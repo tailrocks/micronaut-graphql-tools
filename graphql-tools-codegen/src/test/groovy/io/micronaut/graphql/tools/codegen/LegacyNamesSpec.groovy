@@ -37,6 +37,11 @@ class LegacyNamesSpec extends Specification {
     // the types that the shapes of #961 and #966 own: the builder and the response mappers of the legacy classes, the variables and the fragments
     static final Set<String> SHAPES = ['Builder', 'Mapper', 'Variables', 'Fragments'] as Set
 
+    // the requests that only the golden snapshot covers: a named fragment on an object type, spread beside an inline condition on an
+    // interface, is a member of its own here, so that its fields and its accessor are kept, where the legacy generator holds it in
+    // the shared fragments class of the abstract type
+    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery'] as Set
+
     @Shared Map<String, List<String>> generated
     @Shared List<GeneratedFile> files
 
@@ -60,7 +65,7 @@ class LegacyNamesSpec extends Specification {
 
         expect:
         generated.keySet() == legacy.keySet()
-        generated.every { request, names ->
+        generated.findAll { request, names -> !GOLDEN_ONLY.contains(request) }.every { request, names ->
             names.sort(false) == (legacy[request] - request).findAll { !SHAPES.contains(it) }.sort(false)
         }
     }

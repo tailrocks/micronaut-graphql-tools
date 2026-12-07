@@ -6,5 +6,6 @@ EdgesQuery: Search, Node, Data, AsNode, AsBook, AsSearchResult, AsSearchResult1,
 ItemsQuery: Item, Data, Owner, AsTool, Owner1, Sender, Part, Maker, AsGadget, Owner2, Part1, Label, AsItem, Owner3, _Private
 ListsQuery: Data, Book, Author, Book1, Edition, Status, Author1, Address
 MatrixQuery: Data, Shelf
+NamedSpreadQuery: Search, Data, AsNode, AsAuthor, AsSearchResult
 NestedQuery: Data, Library, Book, Author, Featured, Author1, Staff, Owner
 SpreadQuery: Data, Book
