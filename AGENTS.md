@@ -42,6 +42,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Module lists | `python3 .github/scripts/check-modules.py` | Adding or renaming a module, or editing a list of modules (the `actionlint` job runs it) |
 | Test naming guard | `python3 .github/scripts/check-test-names.py` | Adding or renaming a test class or method (Groovy `src/test/groovy` classes are `*Spec` unless included from test sources with `snippet::`; Groovy `serdeTest` retains matching `*Test` names across languages; Java and Kotlin test methods across test source sets have no `test` prefix (the Kotlin fixtures of the shared TCK scenarios excepted); the `actionlint` job runs it) |
 | Gradle DSL guard | `python3 .github/scripts/check-gradle-dsl.py` | Adding or renaming a Gradle script (fails on a tracked `*.gradle` file; the `actionlint` job runs it) |
+| Planning references | `python3 .github/scripts/check-planning-references.py` | Comments, docs or build files that might cite a decision id, a design rule id or a planning path (the `actionlint` job runs it) |
 
 - Leg values are roles (`floor`, `default`, `ceiling`, `latest`). The floor and ceiling versions are in
   `gradle/libs.versions.toml`; the default leg takes the graphql-java that micronaut-graphql manages; `latest` is resolved in `build.gradle.kts`.

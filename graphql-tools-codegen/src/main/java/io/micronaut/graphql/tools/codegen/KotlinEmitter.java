@@ -162,7 +162,7 @@ final class KotlinEmitter implements Emitter {
         generated(spec, options);
         annotateModel(spec, type.directives(), options);
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
-        if (!accessors.isEmpty()) {
+        if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);
         }
         Set<String> inherited = inheritedProperties(type.implemented(), abstractTypes);
