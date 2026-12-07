@@ -93,3 +93,20 @@ An application that calls such an endpoint migrates in one of two ways. The firs
 * `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` is how long a subscription waits for `connection_ack` after it sent `connection_init`. The default is 10 seconds.
 * `micronaut.graphql.tools.client.subscriptions.max-pending-results` is the maximum number of results waiting in each subscription's delivery queue. It must be positive and defaults to 64 per subscription. The client fails the subscription if a result arrives while the queue is already at the limit, even if the subscriber has requested results that the delivery loop has not yet removed from the queue.
 * The handshake, the connect and read timeouts, TLS and the proxy are the settings of `micronaut.http.services.<id>.*` that apply to the HTTP client of the service.
+
+== Declarative subscriptions
+
+A method of a `@GraphQLClient` interface whose operation is a `subscription` is a subscription. It returns a stream of the results, with a connection for each subscription of the stream, on the service id and the `webSocketEndpoint` of the interface:
+
+* `Publisher<R>`, `Flux<R>` of Reactor when `micronaut-reactor` is on the classpath, and Kotlin `Flow<R>`. `R` is the payload of the root field, or the whole `data` when the operation selects several fields, as for a query.
+* A stream of `GraphQLResponse<R>`, such as `Publisher<GraphQLResponse<R>>`, keeps the whole response of each result, so a result with errors is an item, not a failure.
+
+snippet::example.client.TicksClient[project-base="test-suite", source="serdeTest", tags="client", indent="0"]
+
+The processor checks the document against the client schema like the document of a query, and the stream of the method like the result of a query. The stream is cold: nothing is sent before it is subscribed to, and each subscription opens a connection. Cancelling it sends `complete` and closes the connection with 1000, and a `complete` from the server completes it.
+
+snippet::example.client.DeclarativeSubscriptionTest[project-base="test-suite", source="serdeTest", tags="stream", indent="0"]
+
+A stream of payloads fails with a `GraphQLErrorsException` when a result carries errors, and cancels the connection. The failures of the connection are those of the low-level client, in the table above. The `@Header` and `@CookieValue` parameters and the `@Header` annotations of the interface go with the handshake request.
+
+A subscription method that returns anything else, such as a plain value, `Mono`, `CompletableFuture` or a stream of nothing, fails on its first call with `unsupported-signature`. This slice has no parameter for the payload of `connection_init`: a server that needs one is called with the low-level client.

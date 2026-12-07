@@ -26,6 +26,7 @@ The generated tables below list the type and the default of every key. This tabl
 |`execution.executor` |`blocking` |The executor that every operation hops to, or `none`. |<<executionSettings,Execution>>
 |`execution.timeout` |none |How long an operation may take before the client gets an `EXECUTION_TIMEOUT` error. |<<protection,Protection>>
 |`execution.data-loader-statistics` |`false` |Counts the batches of each batch loader bean. |<<observability,Observability>>
+|`execution.shared-data-loaders.<loader>.scope`, `.max-size`, `.time-to-live`, `.allow-context`, `.in-subscriptions` |none (`scope` and `max-size` are required) |Shares the cache of one batch loader between all executions. Without an entry a loader keeps one cache for each execution. |<<sharedCache,Sharing a cache across executions>>
 |`errors.details` |`false` |Sends the message of an unmapped exception to the client. |<<errorSettings,Errors>>
 |`errors.stack-traces` |`false` |Logs the stack trace of an unmapped exception. |<<errorSettings,Errors>>
 |`protection.document-cache-size` |`1000` |The size of the cache of parsed documents; `0` switches it off. |<<protection,Protection>>

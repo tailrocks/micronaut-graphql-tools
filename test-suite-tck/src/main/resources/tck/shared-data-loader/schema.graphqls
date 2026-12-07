@@ -1,0 +1,25 @@
+# Extends the Query of the example schema that every suite serves; the names below must not clash with it.
+extend type Query {
+  # loads each key with the loader whose cache all executions share (max-size 2)
+  sharedGet(keys: [String!]!): [String!]
+  # loads each key with the loader whose shared values expire after 300 ms
+  sharedTtlGet(keys: [String!]!): [String!]
+  # how many times the batch function of sharedGet ran
+  sharedBatches: Int!
+  # how many times the batch function of sharedTtlGet ran
+  sharedTtlBatches: Int!
+  # the keys that reached the batch function of sharedGet, in order
+  sharedSeen: [String!]!
+  # how many batch calls of sharedGet wait to be released
+  sharedPending: Int!
+  # makes the batch function of sharedGet wait for sharedRelease, or answer at once
+  sharedHold(on: Boolean!): Boolean!
+  # makes the next batch call of sharedGet fail
+  sharedFailNext: Boolean!
+  # completes the batch calls that wait, with their values or with a failure; returns how many
+  sharedRelease(fail: Boolean!): Int!
+  # the keys that the shared cache of sharedGet answered, joined to the load of another execution, and sent to the batch function
+  sharedHits: Int!
+  sharedCoalesced: Int!
+  sharedMisses: Int!
+}
