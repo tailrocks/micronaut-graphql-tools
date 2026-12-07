@@ -29,7 +29,7 @@ import jakarta.inject.Inject
 import spock.lang.Specification
 import spock.lang.Stepwise
 
-@MicronautTest
+@MicronautTest(environments = 'rename')
 @Stepwise
 class GraphQLSmokeSpec extends Specification {
 
@@ -150,6 +150,17 @@ class GraphQLSmokeSpec extends Specification {
         data.echoInstant == '2026-12-24T10:16:30Z'
         data.echoJson == [kind: 'x', list: [1, 2]]
         data.echoLocale == 'en-US'
+    }
+
+    def 'a renamed field and a renamed enum constant are read and written'() {
+        when:
+        Map read = execute('{ pallet { id class headline pace } }').pallet
+        Map written = execute('mutation($pace: Pace!) { repack(headline: "Heavy", pace: $pace) { class headline pace } }',
+                [pace: 'default']).repack
+
+        then:
+        read == [id: '1', class: 'pallet', headline: 'Fragile', pace: 'class']
+        written == [class: 'pallet', headline: 'Heavy', pace: 'default']
     }
 
     def 'schema enum values are the Groovy constants'() {
