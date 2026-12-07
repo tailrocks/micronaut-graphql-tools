@@ -37,6 +37,7 @@ public final class SecurityTck {
             "principal-after-async-hop",
             "anonymous-call-rejected",
             "role-required",
+            "contract-guard-copied",
             "root-fields-hook",
             "websocket-upgrade-authentication",
             "disabled-module-runs-no-hook",
@@ -105,6 +106,19 @@ public final class SecurityTck {
                     expect("FORBIDDEN", path(user.body(), "errors", 0, "extensions", "code"), user.body());
                     Wire.Reply admin = Wire.post(client, json, authority, Map.of("X-User", "root", "X-Roles", "ROLE_ADMIN"), "{ secAdmin }");
                     expect("admin", path(admin.body(), "data", "secAdmin"), admin.body());
+                }
+                case "contract-guard-copied" -> {
+                    for (String field : List.of("secContract", "secInherited")) {
+                        String query = "{ " + field + " }";
+                        Wire.Reply anonymous = Wire.post(client, json, authority, Map.of(), query);
+                        expect("UNAUTHENTICATED", path(anonymous.body(), "errors", 0, "extensions", "code"), anonymous.body());
+                        expect(true, path(anonymous.body(), "data", field) == null, anonymous.body());
+                        Wire.Reply user = Wire.post(client, json, authority, alice, query);
+                        expect("FORBIDDEN", path(user.body(), "errors", 0, "extensions", "code"), user.body());
+                        Wire.Reply admin = Wire.post(client, json, authority, Map.of("X-User", "root", "X-Roles", "ROLE_ADMIN"), query);
+                        expect("admin", path(admin.body(), "data", field), admin.body());
+                        expect(true, admin.body().get("errors") == null, admin.body());
+                    }
                 }
                 case "root-fields-hook" -> {
                     Wire.Reply reply = Wire.post(client, json, authority, Map.of(),

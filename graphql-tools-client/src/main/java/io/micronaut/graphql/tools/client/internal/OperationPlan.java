@@ -32,6 +32,8 @@ import io.micronaut.graphql.tools.client.annotation.GraphQLOperation;
 import io.micronaut.graphql.tools.client.annotation.GraphQLVariable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient;
+import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.serde.OperationRequest;
 import io.micronaut.http.HttpMethod;
@@ -41,12 +43,14 @@ import io.micronaut.http.annotation.Header;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.http.cookie.Cookie;
 import io.micronaut.inject.ExecutableMethod;
+import org.reactivestreams.Publisher;
 
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -65,6 +69,8 @@ final class OperationPlan {
 
     private static final String CONTINUATION = "kotlin.coroutines.Continuation";
     private static final String UNIT = "kotlin.Unit";
+    private static final Set<String> STREAMS = Set.of("org.reactivestreams.Publisher", "reactor.core.publisher.Flux",
+            "kotlinx.coroutines.flow.Flow");
     private static final Argument<Object> DYNAMIC = Argument.OBJECT_ARGUMENT;
 
     /**
@@ -80,11 +86,15 @@ final class OperationPlan {
         /** The result is the value of a Kotlin {@code suspend} function. */
         SUSPEND,
         /** The result is a Kotlin {@code suspend} function handled by Micronaut Retryable. */
-        SUSPEND_RETRY
+        SUSPEND_RETRY,
+        /** The operation is a subscription, and the result is a stream with a connection for each subscription of it. */
+        SUBSCRIPTION
     }
 
     private final Shape shape;
     private final DefaultGraphQLHttpClient client;
+    @Nullable
+    private final DefaultGraphQLWebSocketClient socket;
     private final String document;
     @Nullable
     private final String operationName;
@@ -108,6 +118,7 @@ final class OperationPlan {
     private OperationPlan() {
         this.shape = Shape.SYNC;
         this.client = null;
+        this.socket = null;
         this.document = "";
         this.operationName = null;
         this.operationType = OperationType.QUERY;
@@ -129,7 +140,8 @@ final class OperationPlan {
     }
 
     private OperationPlan(MethodInvocationContext<Object, Object> context, DefaultGraphQLHttpClient client, GraphQLCodec codec,
-                          ConversionService conversionService, String document) {
+                          ConversionService conversionService, String document,
+                          @Nullable SubscriptionTransports transports) {
         ExecutableMethod<Object, Object> method = context.getExecutableMethod();
         AnnotationMetadata metadata = context.getAnnotationMetadata();
         String member = method.getDeclaringType().getName() + "#" + method.getMethodName();
@@ -237,12 +249,30 @@ final class OperationPlan {
                 result = intercepted.returnTypeValue();
             }
         }
+        Class<?> returned = method.getReturnType().getType();
+        if (operationType == OperationType.SUBSCRIPTION) {
+            if (this.shape != Shape.PUBLISHER || !STREAMS.contains(returned.getName())) {
+                throw unsupported(member, "the operation is a subscription, so the method returns a stream of its results: "
+                        + "org.reactivestreams.Publisher, reactor.core.publisher.Flux or kotlinx.coroutines.flow.Flow, not "
+                        + returned.getName());
+            }
+            if (transports == null) {
+                throw unsupported(member, "the operation is a subscription, which needs the Micronaut WebSocket client "
+                        + "(io.micronaut:micronaut-websocket) and the Netty HTTP client on the class path");
+            }
+            this.socket = transports.create(metadata);
+        } else {
+            this.socket = null;
+        }
         Class<?> type = result.getType();
         Argument<?> dataType;
         if (type == GraphQLResponse.class) {
             this.outcome = Outcome.RESPONSE;
             dataType = result.getFirstTypeVariable().orElse(DYNAMIC);
         } else if (type == void.class || type == Void.class || UNIT.equals(type.getName())) {
+            if (operationType == OperationType.SUBSCRIPTION) {
+                throw unsupported(member, "a subscription method returns a stream of its payload or of GraphQLResponse, not of nothing");
+            }
             this.outcome = Outcome.NOTHING;
             dataType = DYNAMIC;
         } else {
@@ -253,7 +283,8 @@ final class OperationPlan {
     }
 
     static OperationPlan of(MethodInvocationContext<Object, Object> context, HttpClientRegistry<?> registry, GraphQLCodec codec,
-                            ConversionService conversionService, ClientRequestObserver[] observers) {
+                            ConversionService conversionService, ClientRequestObserver[] observers,
+                            @Nullable SubscriptionTransports transports) {
         AnnotationMetadata metadata = context.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLOperation.class)) {
             return NOT_AN_OPERATION;
@@ -269,11 +300,19 @@ final class OperationPlan {
         DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(metadata), codec,
                 GraphQLHttpClientFactory.endpoint(metadata), GraphQLHttpClientFactory.path(metadata), CookieJar.Limits.DEFAULT, observers,
                 Map.of(), Clock.systemUTC());
-        return new OperationPlan(context, client, codec, conversionService, document);
+        return new OperationPlan(context, client, codec, conversionService, document, transports);
     }
 
     Shape shape() {
-        return shape;
+        return operationType == OperationType.SUBSCRIPTION ? Shape.SUBSCRIPTION : shape;
+    }
+
+    /**
+     * @param values the values of the parameters of the call
+     * @return the stream of the subscription, which opens its connection when it is subscribed to
+     */
+    Publisher<Object> subscribe(Object[] values) {
+        return socket.subscribeOperation(request(values), null, customizer(values), unwrap, outcome);
     }
 
     <R> CompletableFuture<R> send(Object[] values) {

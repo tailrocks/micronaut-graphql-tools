@@ -317,6 +317,9 @@ dependencies {
     "clientSmokeImplementation"(mnSerde.micronaut.serde.jackson)
     "clientSmokeImplementation"(mn.micronaut.http.client)
     "clientSmokeImplementation"(mn.micronaut.retry)
+    // the subscriptions of the client: the WebSocket client and Reactor to collect a stream
+    "clientSmokeImplementation"(mn.micronaut.websocket)
+    "clientSmokeImplementation"(mn.reactor)
     "clientSmokeCompileOnly"(mnSerde.micronaut.serde.processor)
     "clientSmokeRuntimeOnly"(mnLogging.logback.classic)
     // the result classes nested in the specs of `serdeTest` are compiled against Spock, and the image builder parses them

@@ -66,28 +66,55 @@ final class CookieJar {
         Instant now = clock.instant();
         discardExpired(now);
         for (Cookie cookie : initial) {
-            Cookie checked = validated(cookie);
+            Cookie checked = validated(cookie, "seeded cookie");
             admit(checked, now);
         }
     }
 
-    private static Cookie validated(Cookie cookie) {
+    synchronized void add(Cookie cookie) {
+        Cookie checked = validated(cookie, "cookie");
+        Instant now = clock.instant();
+        discardExpired(now);
+        admit(checked, now);
+    }
+
+    synchronized void remove(String name) {
+        requireName(name);
+        cookies.values().removeIf(cookie -> cookie.name().equals(name));
+    }
+
+    synchronized void remove(String name, @Nullable String path) {
+        requireName(name);
+        cookies.remove(key(name, path == null || path.isEmpty() ? "/" : path));
+    }
+
+    private static void requireName(String name) {
+        if (name == null || !NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("A cookie needs a name of token characters, not " + name);
+        }
+    }
+
+    private static Cookie validated(Cookie cookie, String subject) {
         if (cookie == null) {
-            throw new IllegalArgumentException("A seeded cookie must not be null");
+            throw new IllegalArgumentException("A " + subject + " must not be null");
         }
         String name = cookie.name();
         String value = cookie.value();
         if (name == null || !NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("A seeded cookie needs a name of token characters, not " + name);
+            throw new IllegalArgumentException("A " + subject + " needs a name of token characters, not " + name);
         }
         if (value == null || !VALUE.matcher(value).matches()) {
-            throw new IllegalArgumentException("The value of the seeded cookie " + name + " has a character that a Cookie header cannot carry");
+            throw new IllegalArgumentException("The value of the " + subject + " " + name + " has a character that a Cookie header cannot carry");
         }
         String path = cookie.path() == null || cookie.path().isEmpty() ? "/" : cookie.path();
         if (!path.startsWith("/")) {
-            throw new IllegalArgumentException("The path of the seeded cookie " + name + " must start with /");
+            throw new IllegalArgumentException("The path of the " + subject + " " + name + " must start with /");
         }
         return new Cookie(name, value, path, cookie.expires());
+    }
+
+    private static String key(String name, String path) {
+        return name + '\u0000' + path;
     }
 
     synchronized void clear() {
@@ -189,7 +216,7 @@ final class CookieJar {
         if (!expired && oversized(cookie)) {
             return;
         }
-        String key = cookie.name() + '\u0000' + cookie.path();
+        String key = key(cookie.name(), cookie.path());
         if (expired) {
             cookies.remove(key);
             return;

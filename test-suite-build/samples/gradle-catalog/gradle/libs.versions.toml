@@ -1,0 +1,10 @@
+# tag::catalog[]
+[versions]
+graphql-tools = "1.0.0-M6"
+
+[plugins]
+graphql-tools = { id = "io.micronaut.graphql.tools", version.ref = "graphql-tools" }
+
+[libraries]
+graphql-tools-bom = { module = "io.micronaut.graphql.tools:micronaut-graphql-tools-bom", version.ref = "graphql-tools" }
+# end::catalog[]

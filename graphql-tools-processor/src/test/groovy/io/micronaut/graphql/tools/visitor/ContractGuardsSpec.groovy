@@ -150,6 +150,21 @@ class ContractGuardsSpec extends Specification {
         contracts << ['Other, Contract', 'Contract, Other']
     }
 
+    def "the guard of the nearest contract wins over the guard of the contract it extends"() {
+        when:
+        def result = compilation()
+                .source('res.Sub', 'package res; public interface Sub extends Contract { @io.micronaut.security.annotation.Secured("SUB") String f(); }')
+                .source('res.Chain', "package res; ${ROOT} public class Chain implements ${contracts} { public String f() { return \"\"; } }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Chain') == ['SUB']
+
+        where:
+        contracts << ['Sub', 'Sub, Contract', 'Contract, Sub']
+    }
+
     def "two contracts that guard the same method alike give the method that guard"() {
         when:
         def result = compilation()
@@ -224,6 +239,19 @@ class ContractGuardsSpec extends Specification {
         parent | child
         'AAA'  | 'BBB'
         'ZZZ'  | 'YYY'
+    }
+
+    def "a guarded private interface method is no contract: it neither fails the compilation nor lends its guard to a class method"() {
+        when:
+        def result = compilation()
+                .source('res.WithHelper', 'package res; public interface WithHelper { @io.micronaut.security.annotation.Secured("ADMIN") String f(); @io.micronaut.security.annotation.Secured("NOBODY") private String h() { return ""; } }')
+                .source('res.Helped', "package res; ${ROOT} public class Helped implements WithHelper { public String f() { return \"\"; } public String h() { return \"\"; } }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Helped') == ['ADMIN']
+        guard(result, 'res.Helped', 'h') == []
     }
 
     private static List<String> guard(VisitorCompilation.Result result, String type, String method = 'f', String parameter = null) {

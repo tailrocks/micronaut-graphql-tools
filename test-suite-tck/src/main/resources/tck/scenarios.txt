@@ -42,12 +42,14 @@ model-shapes
 contributor-loader
 disconnect
 customizer
+shared-data-loader
 directives
 runtime-wiring
 http-access
 security
 unreturned-interface-resolver
 contract-interfaces
+customizer-order
 protection
 http
 http-conformance

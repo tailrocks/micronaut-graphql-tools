@@ -112,7 +112,10 @@ public final class io.micronaut.graphql.tools.client.GraphQLResponse<D> extends 
 
 public interface io.micronaut.graphql.tools.client.GraphQLSession extends io.micronaut.graphql.tools.client.GraphQLHttpClient {
   public abstract java.util.List<io.micronaut.graphql.tools.client.GraphQLSession$Cookie> getCookies();
+  public abstract void addCookie(io.micronaut.graphql.tools.client.GraphQLSession$Cookie);
   public abstract void clearCookies();
+  public abstract void removeCookie(java.lang.String);
+  public abstract void removeCookie(java.lang.String, java.lang.String);
 }
 
 public static final class io.micronaut.graphql.tools.client.GraphQLSession$Cookie extends java.lang.Record {
