@@ -403,4 +403,78 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "an unresolvable runtime-only dependency of a project dependency does not fail the generation on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('lib/build.gradle.kts', 'plugins { `java-library` }\ndependencies { runtimeOnly("org.lib:missing:1.0") }\n')
+        write('build.gradle.kts', kotlinBuild() + '''
+            repositories { maven { url = uri("repo") } }
+            dependencies { implementation(project(":lib")) }
+        ''')
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        Files.readString(project.resolve(RESOURCE)).contains('Money=org.lib.Money')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "only the resources of the feature variant that the project dependency selects are read on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('lib/build.gradle.kts', '''
+            plugins { `java-library` }
+            group = "org.feature"
+            java {
+                registerFeature("extra") { usingSourceSet(sourceSets.create("extra")) }
+            }
+        ''')
+        write('lib/src/main/resources/' + MAPPINGS, 'Pet=org.main.Pet\n')
+        write('lib/src/extra/resources/' + MAPPINGS, 'Money=org.extra.Money\n')
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; typeMappings.put("Pet", "org.app.Pet") }') + '''
+            dependencies {
+                implementation(project(":lib")) { capabilities { requireCapability("org.feature:lib-extra") } }
+            }
+        ''')
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        result.task(':lib:processExtraResources') != null
+        result.task(':lib:processResources') == null
+        Files.readString(project.resolve(RESOURCE)).contains('Money=org.extra.Money')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a project of an included build is still read on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('settings.gradle.kts', Files.readString(project.resolve('settings.gradle.kts')) + 'includeBuild("inc")\n')
+        write('inc/settings.gradle.kts', 'rootProject.name = "inc"\n')
+        write('inc/build.gradle.kts', 'plugins { `java-library` }\ngroup = "org.inc"\nversion = "1.0"\n')
+        write('inc/src/main/resources/' + MAPPINGS, 'Pet=org.inc.Pet\nMoney=org.inc.Money\n')
+        write('build.gradle.kts', kotlinBuild() + '\ndependencies { implementation("org.inc:inc:1.0") }\n')
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        Files.readString(project.resolve(RESOURCE)).contains('Money=org.inc.Money')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

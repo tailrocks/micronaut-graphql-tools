@@ -81,13 +81,15 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   resolvable configuration `graphqlToolsDependencyResources` asks for the `resources` variant (the assembled resources of the
   project, which the `java` plugin offers in the runtime usage), so the jar of the project is not built; only the projects of the
   compile-time graph take part, including one that only a `compileOnlyApi` of another project reaches: the projects of the
-  compile-time graph are added as non-transitive dependencies of the configuration when it resolves. The input is resolved when the task runs and not when the build is configured, and a dependency
+  compile-time graph are its only dependencies, added as non-transitive project dependencies when it resolves, with the capabilities of
+  the variant that the compile-time graph selected, so a feature variant reads its own resources only and a runtime-only dependency
+  of a project is never resolved. The input is resolved when the task runs and not when the build is configured, and a dependency
   that has no mappings file leaves the cache key unchanged when it changes. The labels of the dependencies that carry a
   mappings file are an input too (`mappingDependencyLabels`, computed when Gradle fingerprints the inputs), because they decide
   which of two duplicate mappings wins, so a new version or another coordinate of a dependency that carries a mappings file reruns the task
   even when the bytes of the file are the same; a dependency without a mappings file does not. A platform project of the compile-time
-  graph is skipped, as it has no resources. A project of an included build that only a `compileOnlyApi` of another project reaches is
-  not read, because the configuration cannot name it by its path. Only compile-time artifacts are read: a
+  graph is skipped, as it has no resources. A project of an included build is read from its jar as a module is, because the
+  configuration cannot name it by its path, so that jar is built. Only compile-time artifacts are read: a
   runtime-only transitive dependency does not take part. With `typeMappingsFromDependencies = false` the input is empty, so the
   dependencies are neither read nor an input of the task. The views are not lenient: an unresolvable dependency fails the task with
   Gradle's message about `graphqlToolsDependencyClasspath`, as an unresolvable class path does, and a project dependency that offers

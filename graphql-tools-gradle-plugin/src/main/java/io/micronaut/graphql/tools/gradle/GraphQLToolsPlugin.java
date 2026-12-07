@@ -53,7 +53,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -386,9 +386,9 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         // A project dependency offers its assembled resources only in the runtime usage, so this configuration asks for it; the view
         // keeps the projects of the compile-time graph, so that a runtime-only project dependency is not read.
         project.getConfigurations().named(DEPENDENCY_RESOURCES_CONFIGURATION, c -> {
-            c.extendsFrom(project.getConfigurations().getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME),
-                    project.getConfigurations().getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME),
-                    project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION));
+            // It does not extend implementation or compileOnly: the runtime usage would then resolve the runtime-only dependencies of every
+            // dependency too, and an unresolvable one would fail a build whose compile-time graph resolves.
+            c.extendsFrom(project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION));
             for (Attribute attribute : compile.getAttributes().keySet()) {
                 if (!LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE.equals(attribute) && !Usage.USAGE_ATTRIBUTE.equals(attribute)) {
                     c.getAttributes().attributeProvider(attribute, project.provider(() -> compile.getAttributes().getAttribute(attribute)));
@@ -397,23 +397,32 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             c.getAttributes().attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
             c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
                     project.getObjects().named(LibraryElements.class, LibraryElements.RESOURCES));
-            // A project that the compile-time graph reaches only through a compileOnlyApi of another project is not in the runtime graph,
-            // so each project of the compile-time graph is also a direct, non-transitive dependency. The dependencies are added when the
-            // configuration resolves, as the compile-time graph is not resolved before.
+            // The resources configuration has only these dependencies: each project of the compile-time graph of this build, as a direct,
+            // non-transitive dependency with the capabilities of the variant that the compile-time graph selected (a feature variant has
+            // its own). They are added when the configuration resolves, as the compile-time graph is not resolved before.
             project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION).withDependencies(dependencies -> {
                 Configuration compileDependencies = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
                 ComponentIdentifier self = compileDependencies.getIncoming().getResolutionResult().getRoot().getId();
-                for (ComponentIdentifier id : compileProjects(compileDependencies)) {
-                    ProjectComponentIdentifier projectId = (ProjectComponentIdentifier) id;
-                    // A project of an included build cannot be named by its path from here; it is a direct dependency, or it is not read.
-                    if (!id.equals(self) && projectId.getBuild().equals(((ProjectComponentIdentifier) self).getBuild())) {
-                        ProjectDependency dependency = (ProjectDependency) project.getDependencies().project(Map.of("path", projectId.getProjectPath()));
-                        dependency.setTransitive(false);
-                        dependencies.add(dependency);
+                compileProjects(compileDependencies).forEach((id, variants) -> {
+                    if (!id.equals(self) && isSameBuild(id, self)) {
+                        for (List<String> capabilities : variants) {
+                            ProjectDependency dependency = (ProjectDependency) project.getDependencies()
+                                    .project(Map.of("path", ((ProjectComponentIdentifier) id).getProjectPath()));
+                            dependency.setTransitive(false);
+                            if (!capabilities.isEmpty()) {
+                                dependency.capabilities(handler -> capabilities.forEach(handler::requireCapability));
+                            }
+                            dependencies.add(dependency);
+                        }
                     }
-                }
+                });
             });
         });
+    }
+
+    private static boolean isSameBuild(ComponentIdentifier id, ComponentIdentifier self) {
+        return id instanceof ProjectComponentIdentifier project && self instanceof ProjectComponentIdentifier other
+                && project.getBuild().equals(other.getBuild());
     }
 
     private static void registerTypeMappingsTransforms(Project project) {
@@ -438,13 +447,15 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         Configuration resources = project.getConfigurations().getByName(DEPENDENCY_RESOURCES_CONFIGURATION);
         ArtifactCollection fromJars = jars.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
-            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier));
+            // A project of an included build has no resources variant in this build, so its jar is read as a module's is.
+            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier)
+                    || !isSameBuild(id, jars.getIncoming().getResolutionResult().getRoot().getId()));
         }).getArtifacts();
         AtomicReference<Set<ComponentIdentifier>> compileProjects = new AtomicReference<>();
         ArtifactCollection fromProjects = resources.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
             view.componentFilter(id -> id instanceof ProjectComponentIdentifier
-                    && compileProjects.updateAndGet(known -> known != null ? known : compileProjects(jars)).contains(id));
+                    && compileProjects.updateAndGet(known -> known != null ? known : compileProjects(jars).keySet()).contains(id));
         }).getArtifacts();
         return new Mappings(project.files(fromJars.getArtifactFiles(), fromProjects.getArtifactFiles()),
                 labels(fromJars), labels(fromProjects));
@@ -455,28 +466,37 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                 .map(artifact -> artifact.getId().getComponentIdentifier().getDisplayName()).collect(Collectors.toList()));
     }
 
-    private static Set<ComponentIdentifier> compileProjects(Configuration compileDependencies) {
-        Set<ComponentIdentifier> projects = new HashSet<>();
+    /**
+     * The projects of the compile-time graph, each with the capabilities of every library variant that the graph selected of it: an empty
+     * list for the default capability, otherwise the {@code group:name} of the capabilities of a feature variant. A platform has no
+     * resources and no variant that matches the request for them, so it is left out.
+     */
+    private static Map<ComponentIdentifier, List<List<String>>> compileProjects(Configuration compileDependencies) {
+        Map<ComponentIdentifier, List<List<String>>> projects = new LinkedHashMap<>();
         for (ResolvedComponentResult component : compileDependencies.getIncoming().getResolutionResult().getAllComponents()) {
-            if (component.getId() instanceof ProjectComponentIdentifier && !isPlatform(component)) {
-                projects.add(component.getId());
+            if (!(component.getId() instanceof ProjectComponentIdentifier)) {
+                continue;
+            }
+            List<List<String>> variants = new ArrayList<>();
+            for (ResolvedVariantResult variant : component.getVariants()) {
+                Category category = variant.getAttributes().getAttribute(Category.CATEGORY_ATTRIBUTE);
+                if (category != null && !Category.LIBRARY.equals(category.getName())) {
+                    continue;
+                }
+                List<String> capabilities = variant.getCapabilities().stream()
+                        .filter(capability -> !capability.getGroup().equals(component.getModuleVersion().getGroup())
+                                || !capability.getName().equals(component.getModuleVersion().getName()))
+                        .map(capability -> capability.getGroup() + ":" + capability.getName())
+                        .toList();
+                if (!variants.contains(capabilities)) {
+                    variants.add(capabilities);
+                }
+            }
+            if (!variants.isEmpty()) {
+                projects.put(component.getId(), variants);
             }
         }
         return projects;
-    }
-
-    /**
-     * Whether the component was selected as a platform (or any other category than a library), as a {@code java-platform} project is: it
-     * has no resources, and a request for the resources of a library has no matching variant of it.
-     */
-    private static boolean isPlatform(ResolvedComponentResult component) {
-        for (ResolvedVariantResult variant : component.getVariants()) {
-            Category category = variant.getAttributes().getAttribute(Category.CATEGORY_ATTRIBUTE);
-            if (category != null && !Category.LIBRARY.equals(category.getName())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static TaskProvider<MergeTypeMappingsTask> registerResourceMergeTask(
