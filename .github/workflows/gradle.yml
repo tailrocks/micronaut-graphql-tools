@@ -487,6 +487,9 @@ jobs:
       - name: Check test names across Java, Kotlin and Groovy
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-test-names.py
+      - name: Check that nothing cites a planning note
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/check-planning-references.py
       - name: Test the download retry wrapper
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/test-retry-on-download-failure.sh
