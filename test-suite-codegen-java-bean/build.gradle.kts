@@ -130,7 +130,7 @@ sourceSets.main {
 }
 sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
-    resources.srcDir(layout.projectDirectory.dir("src/test/schema/capitalized-bean"))
+    resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
 }
 

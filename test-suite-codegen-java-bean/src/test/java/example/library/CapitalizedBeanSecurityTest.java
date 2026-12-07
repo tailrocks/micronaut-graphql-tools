@@ -24,6 +24,7 @@ import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterAll;
@@ -45,7 +46,8 @@ class CapitalizedBeanSecurityTest {
     @BeforeAll
     static void start() {
         context = ApplicationContext.run(Map.of(
-                "micronaut.graphql.tools.schema.locations", "classpath:schema.graphqls",
+                "capitalized-bean.probe", "true",
+                "micronaut.graphql.tools.schema.locations", "classpath:graphql/schema.graphqls,classpath:capitalized-bean/schema.graphqls,classpath:capitalized-bean/query.graphqls",
                 "micronaut.graphql.tools.strict", "false",
                 "micronaut.graphql.tools.manifest.enabled", "false",
                 "micronaut.graphql.tools.allow.inert-directives", "admin"));
@@ -96,6 +98,7 @@ class CapitalizedBeanSecurityTest {
     }
 
     @Singleton
+    @Requires(property = "capitalized-bean.probe", value = "true")
     @GraphQLRootResolver
     static final class Secrets {
         public SecretProbe secretProbe() {
@@ -111,6 +114,7 @@ class CapitalizedBeanSecurityTest {
     }
 
     @Singleton
+    @Requires(property = "capitalized-bean.probe", value = "true")
     @GraphQLRootResolver
     static final class Guarded {
         public GuardedImpl guardedImpl() {
@@ -122,6 +126,7 @@ class CapitalizedBeanSecurityTest {
     }
 
     @Singleton
+    @Requires(property = "capitalized-bean.probe", value = "true")
     @GraphQLRootResolver
     static final class Twice {
         public TwoInterfacesImpl twoInterfacesImpl() {
@@ -132,6 +137,7 @@ class CapitalizedBeanSecurityTest {
     }
 
     @Singleton
+    @Requires(property = "capitalized-bean.probe", value = "true")
     @GraphQLRootResolver
     static final class Deep {
         public DeepImpl deepImpl() {
