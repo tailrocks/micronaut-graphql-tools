@@ -362,8 +362,12 @@ type Parent {
         private static <T> CompletableFuture<T> later(ExecutorService executor, T value) {
             def future = new AttachAwareFuture<T>()
             executor.execute {
-                future.awaitCallerParked()
-                future.complete(value)
+                try {
+                    future.awaitCallerParked()
+                    future.complete(value)
+                } catch (Throwable failure) {
+                    future.completeExceptionally(failure)
+                }
             }
             future
         }
