@@ -70,6 +70,7 @@ final class ResolverContractsWriter {
      */
     static void write(ClassElement element, VisitorContext context) {
         copyContractGuards(element, context);
+        copyContractCoordinates(element);
         // contract binary name -> model class name
         TreeMap<String, String> contracts = new TreeMap<>();
         Deque<ClassElement> types = new ArrayDeque<>(List.of(element));
@@ -197,6 +198,52 @@ final class ResolverContractsWriter {
                         + guarded.method().getName() + " of " + element.getName() + " is guarded with @Secured, but the processor found no method "
                         + "of the class that implements it, so it cannot attach the guard to the method that the field calls. "
                         + "Implement the method in the class or in a superclass with the same parameter types", element);
+            }
+        }
+    }
+
+    /**
+     * Writes the {@code @GraphQLSchemaCoordinate} of a contract method onto the method that overrides it, when the compiler's
+     * own merge of the two did not. Under kapt the stub of a {@code suspend} method that returns a generic type differs from the
+     * stub of its contract in the type arguments of the {@code Continuation} parameter (the generated contracts are marked
+     * {@code @JvmSuppressWildcards}), Micronaut then treats the two as unrelated methods, and the override would bind no field
+     * when the coordinate names a field other than the method. The methods are matched on the name and the erased parameter
+     * types, which the stubs share. The override keeps a coordinate that it declares or inherits, and nothing is written when
+     * the contracts that it implements disagree on the coordinate (the nearest declaration wins): there is no single field to name.
+     */
+    private static void copyContractCoordinates(ClassElement element) {
+        List<GuardedMethod> coordinates = new ArrayList<>();
+        Deque<ClassElement> types = new ArrayDeque<>(element.getInterfaces());
+        element.getSuperType().ifPresent(types::add);
+        Set<String> visited = new HashSet<>();
+        while (!types.isEmpty()) {
+            ClassElement type = types.poll();
+            if (!visited.add(type.getName()) || type.getName().equals("java.lang.Object")) {
+                continue;
+            }
+            if (type.isInterface()) {
+                for (MethodElement method : type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                    if (!method.isPrivate()) {
+                        method.findDeclaredAnnotation(AnnotationNames.SCHEMA_COORDINATE)
+                                .ifPresent(coordinate -> coordinates.add(new GuardedMethod(type, method, coordinate)));
+                    }
+                }
+            }
+            type.getSuperType().ifPresent(types::add);
+            types.addAll(type.getInterfaces());
+        }
+        if (coordinates.isEmpty() || element.isInterface()) {
+            return;
+        }
+        for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
+            if (method.isAbstract() || method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE)) {
+                continue;
+            }
+            List<GuardedMethod> contracts = nearest(coordinates.stream()
+                    .filter(declared -> signature(declared.method()).equals(signature(method)) || method.overrides(declared.method()))
+                    .toList());
+            if (contracts.stream().map(declared -> declared.guard().stringValue("value")).distinct().count() == 1) {
+                method.annotate(contracts.get(0).guard());
             }
         }
     }

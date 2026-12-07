@@ -1,0 +1,13 @@
+schema {
+  query: Query
+}
+
+type Query {
+  class: String!
+  plain: String!
+  names: [String!]!
+  inherited: String!
+  fallback: String!
+  maybe: [String!]
+  search(term: String!): [String!]!
+}
