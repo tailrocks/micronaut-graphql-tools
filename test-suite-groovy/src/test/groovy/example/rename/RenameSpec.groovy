@@ -56,6 +56,17 @@ class RenameSpec extends Specification {
                 [parcel: [id: '1', class: 'parcel', hashCode: 42, headline: 'Fragile', tagline: 'Handle with care', new: 'a parcel']]
     }
 
+    void 'an input field and an argument named like keywords bind to members with other names'() {
+        expect:
+        run([:], RenameFixtures.INPUTS, '{ describe(rule: { case: "x", title: "y" }, default: 7) }') == [describe: 'x:y:7']
+        run([:], RenameFixtures.INPUTS, '{ describe(rule: { case: "x" }, default: 8) }') == [describe: 'x:null:8']
+    }
+
+    void 'a property renamed to a name wins over a property that has that name'() {
+        expect:
+        run([:], RenameFixtures.INPUTS, '{ pair(pair: { b: "x" }) }') == [pair: 'x:null']
+    }
+
     void 'an enum value named like a keyword binds to a constant with another name'() {
         expect:
         run([:], RenameFixtures.ENUM_VALUES, '{ kind echo(kind: default) }') == [kind: 'class', echo: 'default']
