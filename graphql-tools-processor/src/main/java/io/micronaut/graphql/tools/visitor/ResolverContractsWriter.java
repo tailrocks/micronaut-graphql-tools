@@ -178,7 +178,7 @@ final class ResolverContractsWriter {
                         + "that the method needs on the method itself", element);
                 continue;
             }
-            if (inheritedByInterface) {
+            if (inheritedByInterface && method.hasDeclaredAnnotation(SECURED)) {
                 continue;
             }
             method.annotate(first.guard());

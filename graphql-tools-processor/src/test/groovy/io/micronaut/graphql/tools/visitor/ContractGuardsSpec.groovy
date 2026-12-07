@@ -168,6 +168,22 @@ class ContractGuardsSpec extends Specification {
         contracts << ['Other, Contract', 'Contract, Other']
     }
 
+    def "an @Introduction interface that inherits an unguarded contract and a guarded one keeps the guard, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Plain', 'package res; public interface Plain { String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Intro') == ['ADMIN']
+
+        where:
+        contracts << ['Plain, Contract', 'Contract, Plain']
+    }
+
     def "an @Introduction interface that inherits a contract chain without redeclaring the method keeps the nearest guard"() {
         when:
         def result = compilation()
