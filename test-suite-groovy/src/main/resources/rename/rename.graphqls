@@ -1,0 +1,20 @@
+type Pallet {
+  id: ID!
+  class: String!
+  headline: String!
+  pace: Pace!
+}
+
+enum Pace {
+  SLOW
+  class
+  default
+}
+
+extend type Query {
+  pallet: Pallet!
+}
+
+extend type Mutation {
+  repack(headline: String!, pace: Pace!): Pallet!
+}
