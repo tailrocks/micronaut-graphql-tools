@@ -88,8 +88,18 @@ val profilerProjects = layout.buildDirectory.dir("profiler/projects")
 val profilerOutput = layout.buildDirectory.dir("profiler/output")
 val profilerWarmups = providers.gradleProperty("profiler.warmups").orElse("2")
 val profilerIterations = providers.gradleProperty("profiler.iterations").orElse("5")
-val profiledSamples = listOf("java-gradle", "kotlin-ksp", "kotlin-kapt", "groovy-gradle", "multi-module-gradle",
+val allProfiledSamples = listOf("java-gradle", "kotlin-ksp", "kotlin-kapt", "groovy-gradle", "multi-module-gradle",
     "java-client-gradle", "kotlin-ksp-client", "groovy-client-gradle")
+// -Pprofiler.samples=a,b and -Pprofiler.edits=clean,edit narrow a run (the pull request job of CI): `edit` is the schema edit, or the
+// document edit of a client sample. The default is every sample and every edit (clean, body, edit), which the nightly job runs.
+fun listProperty(name: String, known: List<String>): List<String> {
+    val chosen = providers.gradleProperty(name).orNull?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: return known
+    val unknown = chosen - known.toSet()
+    if (unknown.isNotEmpty() || chosen.isEmpty()) throw GradleException("-P$name names $unknown, known: $known")
+    return chosen
+}
+val profiledSamples = listProperty("profiler.samples", allProfiledSamples)
+val profilerEdits = listProperty("profiler.edits", listOf("clean", "body", "edit"))
 
 fun profiledProperties(): String = listOf(
     "graphqlToolsRepository=" + sampleRepository.get().asFile.toURI(),
@@ -120,6 +130,7 @@ val compileTimeProfile by tasks.registering(Exec::class) {
     dependsOn(prepareCompileTimeProfile)
     inputs.dir(profilerDir).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.upToDateWhen { false }
+    environment("PROFILER_EDITS", profilerEdits.joinToString(" "))
     environment("COMPILE_TIME_PROFILE_RETRY_ATTEMPT",
         providers.gradleProperty("compileTimeProfileRetryAttempt").getOrElse(""))
     commandLine(profilerDir.file("run.sh").asFile.absolutePath, providers.gradleProperty("gradleProfiler").getOrElse("gradle-profiler"),
@@ -134,6 +145,9 @@ val compileTimeBudget by tasks.registering(JavaExec::class) {
     mainClass.set("io.micronaut.graphql.tools.buildtools.CompileTimeBudget")
     args(profilerOutput.get().asFile.absolutePath, profilerDir.file("compile-time-budget.properties").asFile.absolutePath,
         layout.buildDirectory.file("reports/compile-time/report.md").get().asFile.absolutePath, profilerIterations.get())
+    if (profiledSamples != allProfiledSamples || profilerEdits != listOf("clean", "body", "edit")) {
+        args(profiledSamples.joinToString(","), profilerEdits.joinToString(","))
+    }
 }
 
 // The generation of a large schema (#130): gradle-profiler scenarios (profiler/generation.scenarios) run against a copy of the

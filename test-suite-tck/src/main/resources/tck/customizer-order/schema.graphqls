@@ -1,0 +1,8 @@
+# Extends the Query of the example schema that every suite serves; the types below must not clash with its names.
+# orderFirst and orderSecond are added by two type definition registry customizers, not by this file.
+extend type Query {
+  orderSchemaCalls: [String]
+  orderRegistryCalls: [String]
+  orderBuilderCalls: [String]
+  orderBoom: String
+}

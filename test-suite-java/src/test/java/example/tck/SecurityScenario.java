@@ -132,6 +132,50 @@ public final class SecurityScenario {
         }
     }
 
+    /** The guard sits on the contract methods only; the beans below carry none. */
+    public interface SecurityContract {
+
+        @Secured("ROLE_ADMIN")
+        String secContract();
+
+        /** A private helper is not part of the contract: its guard is not collected and no bean has to implement it. */
+        @Secured("ROLE_NOBODY")
+        private String helper() {
+            return "helper";
+        }
+    }
+
+    public interface SecurityInheritedContract {
+
+        @Secured("ROLE_ADMIN")
+        String secInherited();
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityContractQueries implements SecurityContract {
+
+        @Override
+        public String secContract() {
+            return "admin";
+        }
+    }
+
+    public abstract static class InheritedImplementation implements SecurityInheritedContract {
+
+        @Override
+        public String secInherited() {
+            return "admin";
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityInheritedQueries extends InheritedImplementation {
+    }
+
     @GraphQLType
     public static class SecMe {
     }
