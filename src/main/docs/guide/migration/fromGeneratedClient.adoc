@@ -108,6 +108,44 @@ And this mutation takes an input and reads an enum:
 
 snippet::example.client.PackageLayoutTest[project-base="test-suite", source="serdeTest", tags="mutation", indent="0"]
 
+[[migrationCustomType]]
+=== The missing `CustomType` enum
+
+An older generated-types client emits an enum named `CustomType` with one constant for each custom scalar, and an adapter registry enumerates it with `CustomType.values()`. The generator does not emit this enum in any style, `APOLLO_LEGACY` included, so an import of `<type package>.CustomType` fails to compile. This is an intended boundary: the package parity of the legacy style leaves `CustomType` out on purpose.
+
+What the enum was used for is covered by explicit settings. Take this schema and operation:
+
+[source,graphql]
+----
+scalar ProbeScalar
+
+type Query {
+  value: ProbeScalar!
+}
+
+query ReadProbe {
+  value
+}
+----
+
+The build sets the mode `CLIENT`, the style `APOLLO_LEGACY`, the package layout `SPLIT` and the type package, and maps the scalar to its class and picks its wire form:
+
+[source,kotlin]
+----
+include::{samples}/client-layouts/probe/build.gradle.kts[tags=imports;probe]
+----
+
+The generator then emits the codec `ProbeScalarWire` in the type package (`example.probe.type`; the layout `FLAT` puts it in the model package), and the model `ReadProbeQuery` in `example.probe`. `ReadProbeQuery` reads the value as a `LocalDate`, as this caller does (the sample build compiles it):
+
+[source,java]
+----
+include::{samples}/client-layouts/probe/src/main/java/example/caller/ProbeCaller.java[tags=caller]
+----
+
+The generated code has no registry to fill, because every record component of the scalar already uses its codec. A caller that registered one adapter for each constant of `CustomType.values()` deletes the registry and the loop.
+
+When the adapter did more than a built-in wire form does, write a `ScalarCodec` subclass and name it with `codec` (the option `scalarCodecs`); it wins over `wireForm`, and the class stays in `type`. <<codegenClientScalars,Custom scalars>> shows the recipe.
+
 [[migrationBeforeAfter]]
 == A test, before and after
 
