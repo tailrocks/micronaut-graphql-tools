@@ -31,7 +31,9 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -208,8 +210,10 @@ final class ResolverContractsWriter {
      * stub of its contract in the type arguments of the {@code Continuation} parameter (the generated contracts are marked
      * {@code @JvmSuppressWildcards}), Micronaut then treats the two as unrelated methods, and the override would bind no field
      * when the coordinate names a field other than the method. The methods are matched on the name and the erased parameter
-     * types, which the stubs share. The override keeps a coordinate that it declares or inherits, and nothing is written when
-     * the contracts that it implements disagree on the coordinate (the nearest declaration wins): there is no single field to name.
+     * types, which the stubs share. The override keeps a coordinate that it declares or inherits. The copy is all or nothing for the
+     * class: when a contract method finds no override (a type variable in a parameter type erases differently in the stubs), or the
+     * contracts of a method disagree on the coordinate (the nearest declaration wins), nothing is written, and every method binds
+     * as it did without the copy.
      */
     private static void copyContractCoordinates(ClassElement element) {
         List<GuardedMethod> coordinates = new ArrayList<>();
@@ -235,15 +239,36 @@ final class ResolverContractsWriter {
         if (coordinates.isEmpty() || element.isInterface()) {
             return;
         }
-        for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
-            if (method.isAbstract() || method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE)) {
+        // Every contract method must find its override, and the contracts of a method must agree, before anything is written: a
+        // class with one coordinate binds only the methods that have one, so a partial copy would unbind a method that binds by name.
+        Set<GuardedMethod> matched = new HashSet<>();
+        Map<MethodElement, AnnotationValue<?>> copies = new LinkedHashMap<>();
+        List<MethodElement> methods = element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance()).stream()
+                .filter(method -> !method.isAbstract()).toList();
+        for (GuardedMethod declared : coordinates) {
+            // a type variable parameter matches by name and arity; two candidates are no match, because one of them is not the override
+            if (hasTypeVariableParameter(declared.method()) && methods.stream().filter(method -> variableMatch(declared.method(), method)).count() > 1) {
+                return;
+            }
+        }
+        for (MethodElement method : methods) {
+            List<GuardedMethod> contracts = coordinates.stream()
+                    .filter(declared -> signature(declared.method()).equals(signature(method)) || method.overrides(declared.method())
+                            || variableMatch(declared.method(), method))
+                    .toList();
+            matched.addAll(contracts);
+            if (contracts.isEmpty() || method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE)) {
                 continue;
             }
-            List<GuardedMethod> contracts = nearest(coordinates.stream()
-                    .filter(declared -> signature(declared.method()).equals(signature(method)) || method.overrides(declared.method()))
-                    .toList());
-            if (contracts.stream().map(declared -> declared.guard().stringValue("value")).distinct().count() == 1) {
-                method.annotate(contracts.get(0).guard());
+            List<GuardedMethod> nearest = nearest(contracts);
+            if (nearest.stream().map(declared -> declared.guard().stringValue("value")).distinct().count() != 1) {
+                return;
+            }
+            copies.put(method, nearest.get(0).guard());
+        }
+        if (matched.size() == coordinates.size()) {
+            for (Map.Entry<MethodElement, AnnotationValue<?>> copy : copies.entrySet()) {
+                copy.getKey().annotate(copy.getValue());
             }
         }
     }
@@ -273,6 +298,34 @@ final class ResolverContractsWriter {
 
     private static List<String> roles(GuardedMethod guarded) {
         return Arrays.stream(guarded.guard().stringValues()).sorted().distinct().toList();
+    }
+
+    private static boolean hasTypeVariableParameter(MethodElement method) {
+        return Arrays.stream(method.getParameters()).anyMatch(parameter -> parameter.getType().isGenericPlaceholder());
+    }
+
+    /**
+     * @param contract a contract method that has a type variable among its parameter types
+     * @param method a method of the bean
+     * @return whether the method has the name and the arity of the contract method, and the parameter types of the contract method
+     * everywhere but at its type variables, which the stub of an override erases differently
+     */
+    private static boolean variableMatch(MethodElement contract, MethodElement method) {
+        ParameterElement[] expected = contract.getParameters();
+        ParameterElement[] actual = method.getParameters();
+        if (!hasTypeVariableParameter(contract) || !contract.getName().equals(method.getName()) || expected.length != actual.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if (!expected[i].getType().isGenericPlaceholder() && !signature(expected[i]).equals(signature(actual[i]))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String signature(ParameterElement parameter) {
+        return parameter.getType().getName() + "[]".repeat(parameter.getType().getArrayDimensions());
     }
 
     private static String signature(MethodElement method) {
