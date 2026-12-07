@@ -91,7 +91,6 @@ final class ClientEmitter implements Emitter {
     private static final ClassName JSON_SUB_TYPE = ClassName.get(JACKSON, "JsonSubTypes", "Type");
     private static final ClassName GRAPHQL_CLIENT = ClassName.get("io.micronaut.graphql.tools.client.annotation", "GraphQLClient");
     private static final ClassName GRAPHQL_OPERATION = ClassName.get("io.micronaut.graphql.tools.client.annotation", "GraphQLOperation");
-    private static final ClassName PUBLISHER = ClassName.get("org.reactivestreams", "Publisher");
     private static final ClassName SINGLETON = ClassName.get("jakarta.inject", "Singleton");
     private static final ClassName DESERIALIZER = ClassName.get("io.micronaut.serde", "Deserializer");
     private static final ClassName DECODER = ClassName.get("io.micronaut.serde", "Decoder");
@@ -730,7 +729,7 @@ final class ClientEmitter implements Emitter {
             add(operation.names(), request);
         }
 
-        // one method for each operation, named like the operation with a lower-case first letter, whose parameters are the variables as the
+        // one method for each query and mutation (the declarative client cannot run a subscription), named like the operation with a lower-case first letter, whose parameters are the variables as the
         // variables record has them and whose result is the payload of the request class
         private void clientInterface() {
             Names names = new Names(options.clientInterface(), options.packageName(), options.clientInterface());
@@ -746,10 +745,11 @@ final class ClientEmitter implements Emitter {
             }
             spec.addAnnotation(client.build());
             for (OperationDocument operation : ir.operations()) {
+                if (operation.kind() == Operation.SUBSCRIPTION) {
+                    continue;
+                }
                 ClassName request = JavaTypes.className(operation.names());
-                TypeName result = operation.kind() == Operation.SUBSCRIPTION
-                        ? ParameterizedTypeName.get(PUBLISHER, types.plain(operation.result()))
-                        : types.component(operation.result(), false);
+                TypeName result = types.component(operation.result(), false);
                 String method = ClientIdentifiers.of(operation.names().sdlName());
                 MethodSpec.Builder builder = MethodSpec.methodBuilder(method).addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .addJavadoc("Runs the $L {@code $L}.\n", operation.kind().name().toLowerCase(java.util.Locale.ROOT), operation.names().sdlName())

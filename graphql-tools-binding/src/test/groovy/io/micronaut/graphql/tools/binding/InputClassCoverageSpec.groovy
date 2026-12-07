@@ -58,6 +58,16 @@ class InputClassCoverageSpec extends Specification {
         coverage.verdicts([OtherBook: ['id']])[0].verdict().unmappedProperties().isEmpty()
     }
 
+    void "a renamed property counts as settable for another input type with that field name"() {
+        given:
+        def renamed = FakeModel.inputClass('a.Rule', [FakeModel.property('id'), FakeModel.renamedProperty('case_', 'case')])
+        def coverage = new InputClassCoverage()
+        coverage.add('CreateRule', ['id'], renamed)
+
+        expect:
+        coverage.verdicts([OtherRule: ['case']])[0].verdict().unmappedProperties().isEmpty()
+    }
+
     void "an input type with a field that the class cannot set does not cover for the class"() {
         given:
         def coverage = new InputClassCoverage()

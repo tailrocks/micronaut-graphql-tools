@@ -154,6 +154,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
     /** The code of a field of an interface that {@code typeMappings} maps to an external class, with a directive that {@code directiveAnnotations} maps to an annotation. A warning. */
     public static final String MAPPED_INTERFACE_DIRECTIVE = "mapped-interface-directive";
 
+    /** The code of a Groovy model that gets two annotations of one mapped directive with different values on a getter, from its own field and the fields of its interfaces. An error. */
+    public static final String CONFLICTING_DIRECTIVE_ANNOTATIONS = "conflicting-directive-annotations";
+
     /** The code of a union or interface whose member is a root operation type without a generated model. A warning. */
     public static final String ROOT_OPERATION_MEMBER = "root-operation-member";
 
@@ -204,6 +207,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
 
     /** The code of a result model that cannot implement the interface of a fragment it spreads, so it does not. A warning. */
     public static final String FRAGMENT_INTERFACE_SKIPPED = "fragment-interface-skipped";
+
+    /** The code of a subscription operation that the generated client interface leaves out, because the declarative client cannot run it. A warning. */
+    public static final String SUBSCRIPTION_NOT_IN_INTERFACE = "subscription-not-in-interface";
 
     /** The code of an operation document whose directory has a segment that is not a Java package name, with {@code operationPackages} {@code SOURCE}. An error. */
     public static final String INVALID_OPERATION_PACKAGE = "invalid-operation-package";

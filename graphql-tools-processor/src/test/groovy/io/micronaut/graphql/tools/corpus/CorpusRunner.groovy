@@ -108,6 +108,21 @@ final class CorpusRunner {
     }
 
     /**
+     * @param shard  the index of a shard, from 0
+     * @param shards how many shards the units are dealt to, one after the other
+     * @return the units of {@link #units()} that fall to the shard: every shard runs in a JVM of its own, so that the cases of a
+     * corpus run in parallel (see {@code CorpusShards}). A selection of cases ({@code -Pcorpus.only}) is
+     * every shard's, which a shard with no case would otherwise fail on (Spock rejects an empty data provider).
+     */
+    List<List<Object>> units(int shard, int shards) {
+        List<List<Object>> all = units()
+        if (CorpusFixtures.only() != null) {
+            return all
+        }
+        return all.indices.findAll { int index -> index % shards == shard }.collect { all.get(it) }
+    }
+
+    /**
      * Runs one case in one language.
      *
      * @throws AssertionError listing every violated assertion

@@ -56,6 +56,34 @@ type Note @open {
   text: String!
 }
 
+interface Identified {
+  id: ID!
+}
+
+interface Titled implements Identified {
+  id: ID!
+  title: String!
+}
+
+"An entry is a hand-written class behind an interface chain that repeats an inherited property."
+type Entry implements Titled & Identified @open {
+  id: ID!
+  title: String!
+  pages: Int!
+}
+
+"An open interface type that itself implements the sealed Node."
+interface Labelled implements Node {
+  id: ID!
+  label: String!
+}
+
+"A tag is a hand-written class that implements both the open interface and the sealed one."
+type Tag implements Labelled & Node @open {
+  id: ID!
+  label: String!
+}
+
 union SearchResult = Book | Author
 
 union Citation = Book | Review
@@ -88,7 +116,11 @@ type Query {
   citations: [Citation!]!
   shelf(id: ID!): Shelf
   notes: [Note!]!
+  entries: [Entry!]!
+  tags: [Labelled!]!
   started: Instant!
+  "A field named like a Java keyword: the generator renames the contract method and declares the schema coordinate on it."
+  class: String!
 }
 
 type Mutation {
