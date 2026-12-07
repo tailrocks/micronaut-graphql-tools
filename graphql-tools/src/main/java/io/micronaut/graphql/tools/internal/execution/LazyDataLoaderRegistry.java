@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
@@ -99,7 +100,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             DataLoader<?, ?> registered = super.getDataLoader(entry.name());
             DataLoader<?, ?> loader = registered != null ? registered
                     : ContextualBatchLoaders.create(entry.kind(), bean, state, options(entry),
-                            counters == null ? null : counters.counter(entry.name()));
+                            counters == null ? null : counters.counter(entry.name()), shared(entry));
             int size = snapshot.indexes.length;
             int[] indexes = Arrays.copyOf(snapshot.indexes, size + 1);
             DataLoader<?, ?>[] loaders = Arrays.copyOf(snapshot.loaders, size + 1);
@@ -111,6 +112,12 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             created = new Created(indexes, loaders);
             return loader;
         }
+    }
+
+    /** The shared cache of the loader, which a subscription uses only when its configuration says so. */
+    @Nullable
+    private SharedLoaderStore<Object, Object> shared(DataLoaderTable.Entry entry) {
+        return state.isSubscription() && !entry.sharedInSubscriptions() ? null : entry.shared();
     }
 
     @Nullable

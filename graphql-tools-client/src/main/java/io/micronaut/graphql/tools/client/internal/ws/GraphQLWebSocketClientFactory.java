@@ -74,7 +74,7 @@ final class GraphQLWebSocketClientFactory {
                 .orElseGet(() -> metadata.stringValue(GraphQLClient.class, "endpoint").filter(path -> !path.isEmpty()).isPresent() ? "" : DEFAULT_ENDPOINT);
     }
 
-    private static AnnotationMetadata registryMetadata(AnnotationMetadata metadata) {
+    static AnnotationMetadata registryMetadata(AnnotationMetadata metadata) {
         boolean explicitWebSocketEndpoint = metadata.stringValue(GraphQLClient.class, "webSocketEndpoint")
                 .filter(path -> !path.isEmpty()).isPresent();
         if (!explicitWebSocketEndpoint) {

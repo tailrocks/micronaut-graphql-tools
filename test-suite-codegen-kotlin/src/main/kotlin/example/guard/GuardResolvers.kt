@@ -17,6 +17,7 @@ package example.guard
 
 import example.guard.resolver.ClassSecuredQueryResolver
 import example.guard.resolver.IntroAdminQueryResolver
+import example.guard.resolver.NearestAdminQueryResolver
 import example.guard.resolver.RootAdminQueryResolver
 import example.guard.resolver.StrictSecuredQueryResolver
 import example.guard.resolver.SuppressedAdminQueryResolver
@@ -122,4 +123,17 @@ class GuardIntroducedInterceptor : MethodInterceptor<Any, Any> {
 @JvmSuppressWildcards
 interface IntroAdminQuery : IntroAdminQueryResolver {
     override suspend fun introAdmin(): String
+}
+
+// A contract extends the generated one and redeclares the method with its own guard: the guard of the nearest contract wins, whichever
+// processor reads the hierarchy
+
+interface SubGuarded : NearestAdminQueryResolver {
+    @Secured("SUB")
+    override suspend fun nearestAdmin(): String
+}
+
+@Singleton
+class NearestAdminQuery : SubGuarded {
+    override suspend fun nearestAdmin(): String = "nearest-admin"
 }
