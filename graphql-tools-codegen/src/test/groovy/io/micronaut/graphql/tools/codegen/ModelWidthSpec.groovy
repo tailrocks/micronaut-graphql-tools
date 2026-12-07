@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -34,10 +34,23 @@ class ModelWidthSpec extends Specification {
 
     @TempDir Path dir
 
+    /** The widest Kotlin classes that must load, compiled and loaded by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('widest-of-strings', {
+                KotlinBatch.generate("\ntype W {\n${fields(245, 'String')}\n}\n", kotlinOptions('com.example.w1'))
+            }, 'com.example.w1.model.W')
+            .add('widest-with-floats', {
+                KotlinBatch.generate("\ntype W {\n${fields(124, 'Float!') + '\n  label: String'}\n}\n", kotlinOptions('com.example.w2'))
+            }, 'com.example.w2.model.W')
+
+    private static Options kotlinOptions(String packageName) {
+        Options.builder().packageName(packageName).language(Language.KOTLIN).modelStyle(ModelStyle.RECORD).build()
+    }
+
     def "a Kotlin data class includes copy masks, receiver and marker in its width"() {
         expect:
-        new KotlinInMemoryCompiler().assertLoads(
-                generate(Language.KOTLIN, ModelStyle.RECORD, fields(245, 'String')).files(), 'com.example.model.W')
+        !generate(Language.KOTLIN, ModelStyle.RECORD, fields(245, 'String')).files().isEmpty()
+        KOTLIN.assertCompiles('widest-of-strings')
         def oversized = generate(Language.KOTLIN, ModelStyle.RECORD, fields(246, 'String'))
         oversized.files().isEmpty()
         oversized.diagnostics()*.code().contains(Diagnostic.MODEL_TOO_WIDE)
@@ -52,9 +65,8 @@ class ModelWidthSpec extends Specification {
         oversized.diagnostics()*.code().contains(Diagnostic.MODEL_TOO_WIDE)
 
         and: "the largest one-slot shape loads"
-        new KotlinInMemoryCompiler().assertLoads(
-                generate(Language.KOTLIN, ModelStyle.RECORD, fields(124, 'Float!') + '\n  label: String').files(),
-                'com.example.model.W')
+        !generate(Language.KOTLIN, ModelStyle.RECORD, fields(124, 'Float!') + '\n  label: String').files().isEmpty()
+        KOTLIN.assertCompiles('widest-with-floats')
         !wide(Language.KOTLIN, ModelStyle.RECORD, fields(125, 'Float'))
     }
 
@@ -81,9 +93,8 @@ class ModelWidthSpec extends Specification {
 
     def "a non-null Float in a Kotlin data class takes two JVM parameter slots"() {
         expect:
-        new KotlinInMemoryCompiler().assertLoads(
-                generate(Language.KOTLIN, ModelStyle.RECORD, fields(124, 'Float!') + '\n  label: String').files(),
-                'com.example.model.W')
+        !generate(Language.KOTLIN, ModelStyle.RECORD, fields(124, 'Float!') + '\n  label: String').files().isEmpty()
+        KOTLIN.assertCompiles('widest-with-floats')
         wide(Language.KOTLIN, ModelStyle.RECORD, fields(125, 'Float!'))
         !wide(Language.KOTLIN, ModelStyle.RECORD, fields(125, 'Float'))
     }

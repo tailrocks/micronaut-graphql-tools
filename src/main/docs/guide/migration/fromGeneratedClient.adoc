@@ -108,6 +108,44 @@ And this mutation takes an input and reads an enum:
 
 snippet::example.client.PackageLayoutTest[project-base="test-suite", source="serdeTest", tags="mutation", indent="0"]
 
+[[migrationCustomType]]
+=== The missing `CustomType` enum
+
+An older generated-types client emits an enum named `CustomType` with one constant for each custom scalar, and an adapter registry enumerates it with `CustomType.values()`. The generator does not emit this enum in any style, `APOLLO_LEGACY` included, so an import of `<type package>.CustomType` fails to compile. This is an intended boundary: the package parity of the legacy style leaves `CustomType` out on purpose.
+
+What the enum was used for is covered by explicit settings. Take this schema and operation:
+
+[source,graphql]
+----
+scalar ProbeScalar
+
+type Query {
+  value: ProbeScalar!
+}
+
+query ReadProbe {
+  value
+}
+----
+
+The build sets the mode `CLIENT`, the style `APOLLO_LEGACY`, the package layout `SPLIT` and the type package, and maps the scalar to its class and picks its wire form:
+
+[source,kotlin]
+----
+include::{samples}/client-layouts/probe/build.gradle.kts[tags=imports;probe]
+----
+
+The generator then emits the codec `ProbeScalarWire` in the type package (`example.probe.type`; the layout `FLAT` puts it in the model package), and the model `ReadProbeQuery` in `example.probe`. `ReadProbeQuery` reads the value as a `LocalDate`, as this caller does (the sample build compiles it):
+
+[source,java]
+----
+include::{samples}/client-layouts/probe/src/main/java/example/caller/ProbeCaller.java[tags=caller]
+----
+
+The generated code has no registry to fill, because every record component of the scalar already uses its codec. A caller that registered one adapter for each constant of `CustomType.values()` deletes the registry and the loop.
+
+When the adapter did more than a built-in wire form does, write a `ScalarCodec` subclass and name it with `codec` (the option `scalarCodecs`); it wins over `wireForm`, and the class stays in `type`. <<codegenClientScalars,Custom scalars>> shows the recipe.
+
 [[migrationBeforeAfter]]
 == A test, before and after
 
@@ -261,7 +299,7 @@ These are open and tracked. Each has a workaround or a narrow trigger.
 * A record that spreads fragments reads the object once for each fragment class.
 * The compile-time check of a generated client interface does not yet carry the `deprecatedRequiredInputs` tolerance, so a deprecated required input reports `client-schema-invalid` there even when the generation passes (#979). Until it does, leave `generateInterface` off for that client and execute its request classes with `GraphQLHttpClient`.
 * An input type or an enum type named `Builder` would clash with the nested `Builder` of the legacy builders, and a field `name` that may be left out (nullable, or with a default value) next to a field `nameInput` would clash with the `Input` setter of the legacy builders (#983 and #984). The generator rejects both with the `client-name-collision` diagnostic: rename the type or the field in the schema of the client, or keep that client in the default style. An input record that has a field named `builder` gets no builder and is therefore not checked.
-* A list selection whose response key singularises to nothing, and an inline fragment whose condition is an interface or a union, can give an empty or a different nested type name in the legacy style (#980). A longer alias avoids the first.
+* A named fragment on an object type that is spread beside an inline condition on an interface or a union (`... on Node { id } ...AuthorDetails`) gets a member of its own, `AsAuthor`, which holds the fields of the fragment and its `fragments()` accessor. The legacy generator emits no `AsAuthor` for it and puts the fragment in a shared `Fragments` class, so the nested names of that selection differ from the legacy ones. The same holds for an object type that two inline conditions on abstract types name (`... on Node { id } ... on Named { name }` for a type that implements both): it gets a member of its own with the fields of both conditions, and so does one of the object types that the condition on an abstract type reads when a named fragment on another abstract type names it, or when `typeMappings` maps a field of that object type. A mapping of a field of an interface (`Node.id`) applies to the members that group object types.
 * With `modelStyle` set to `BEAN`, a server-mode field whose name starts with a capital letter gets accessors that the introspection reads as a lower-case property (#960). It does not affect client models.
 
 [[migrationProcedure]]
