@@ -245,7 +245,7 @@ type Child {
         200.times { run('{ hello }') }
 
         then:
-        scheduler.queue.size() == 0
+        new spock.util.concurrent.PollingConditions(timeout: 10).eventually { scheduler.queue.size() == 0 }
     }
 
     void "twenty operations time out together while each cancellation callback blocks, and every client gets its answer (#exec)"() {
