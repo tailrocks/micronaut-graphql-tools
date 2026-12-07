@@ -49,7 +49,8 @@ class OptionsDocumentationSpec extends Specification {
                 Options.builder().mode(Mode.CLIENT).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                         .operationPackages(OperationPackages.SOURCE).typePackage('a.type').fragmentPackage('a.fragment').build().toMap() +
                 Options.builder().mode(Mode.CLIENT).duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                        .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap()
+                        .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
+                Options.builder().schemaMaxTokens(500000).build().toMap()
         def names = map.keySet().collect { it.replaceFirst('\\..*', '') } as Set
 
         expect:

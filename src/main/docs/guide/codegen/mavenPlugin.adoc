@@ -112,6 +112,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `includes` | `micronaut.graphql.tools.codegen.includes` (comma separated) | `**/*.graphqls`, `**/*.graphql`
 | `excludes` | `micronaut.graphql.tools.codegen.excludes` (comma separated) | empty
 | `commentsAsDescriptions` | `micronaut.graphql.tools.codegen.comments.as.descriptions` | `false`
+| `schemaMaxTokens` | `micronaut.graphql.tools.codegen.schema.max.tokens` | none
 | `operationIncludes` | `micronaut.graphql.tools.codegen.operation.includes` (comma separated) | `**/*.graphql`
 | `operationExcludes` | `micronaut.graphql.tools.codegen.operation.excludes` (comma separated) | empty
 | `generateInterface` | `micronaut.graphql.tools.codegen.generate.interface` | `false`

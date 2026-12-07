@@ -196,6 +196,7 @@ under the same rules):
 | Names | `nameConstants` | enum `NONE`, `TYPES`, `FIELDS` | `FIELDS` |
 | Schema | `includes`, `excludes` | list of globs | `**/*.graphqls`, `**/*.graphql`; none |
 | Schema | `commentsAsDescriptions` | boolean | `false` (must match the runtime setting) |
+| Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |
 | Client | `clientStyle` | enum `DEFAULT`, `APOLLO_LEGACY` | `DEFAULT` |

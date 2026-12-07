@@ -36,6 +36,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
+    public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
+
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
 
@@ -456,6 +459,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private Integer maxTokens;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
@@ -478,6 +482,31 @@ public class GraphQLToolsConfiguration {
         public void setLocations(@NonNull List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
+        }
+
+        /**
+         * @return the most tokens that one schema file may have, or {@code null} for the default limit of the SDL parser of
+         * graphql-java
+         */
+        @Nullable
+        public Integer getMaxTokens() {
+            return maxTokens;
+        }
+
+        /**
+         * Sets the most tokens that one schema file read from {@code locations} may have. A file over the limit fails the
+         * startup with a parse error that names this key. Set it to bound the size of a schema that comes from outside; graphql-java's default SDL limit is the largest {@code int}, so without it no file is refused. A value that is not
+         * positive fails the startup. Unset, the limit is the default of the SDL parser of graphql-java. The compile-time
+         * checks read the processor option {@code micronaut.graphql.tools.processor.schema.max.tokens}, and the code
+         * generator the option {@code schemaMaxTokens}; set them to the same value.
+         *
+         * @param maxTokens the most tokens of one schema file, or {@code null} for the default
+         */
+        public void setMaxTokens(@Nullable Integer maxTokens) {
+            if (maxTokens != null && maxTokens < 1) {
+                throw new IllegalArgumentException(SCHEMA_MAX_TOKENS + " must be positive: " + maxTokens);
+            }
+            this.maxTokens = maxTokens;
         }
 
     }

@@ -189,6 +189,9 @@ import java.util.Objects;
  *                               and still reports one that differs. It needs mode {@code CLIENT}.
  * @param deprecatedRequiredInputs whether a deprecated required input field or argument is an error: {@code ERROR} (the default),
  *                               or {@code ALLOW}, which passes it with a warning. It needs mode {@code CLIENT}.
+ * @param schemaMaxTokens        the most tokens that one schema file may have, or {@code null} (the default) for the default limit of the
+ *                               SDL parser of graphql-java. A file over the limit is a {@code schema-syntax-error} that names this option.
+ *                               A value that is not positive is an {@code invalid-option-value} error.
  */
 public record Options(
         Language language,
@@ -248,7 +251,8 @@ public record Options(
         String clientSchema,
         DuplicateTypes duplicateTypes,
         DuplicateOperations duplicateOperations,
-        DeprecatedRequiredInputs deprecatedRequiredInputs) {
+        DeprecatedRequiredInputs deprecatedRequiredInputs,
+        Integer schemaMaxTokens) {
 
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
@@ -408,7 +412,7 @@ public record Options(
                 .operationPackages(operationPackages).typePackage(typePackage).fragmentPackage(fragmentPackage)
                 .clientInterface(clientInterface).clientId(clientId)
                 .clientSchema(clientSchema).duplicateTypes(duplicateTypes).duplicateOperations(duplicateOperations)
-                .deprecatedRequiredInputs(deprecatedRequiredInputs);
+                .deprecatedRequiredInputs(deprecatedRequiredInputs).schemaMaxTokens(schemaMaxTokens);
     }
 
     /**
@@ -554,6 +558,7 @@ public record Options(
         private DuplicateTypes duplicateTypes = DuplicateTypes.ERROR;
         private DuplicateOperations duplicateOperations = DuplicateOperations.ERROR;
         private DeprecatedRequiredInputs deprecatedRequiredInputs = DeprecatedRequiredInputs.ERROR;
+        private Integer schemaMaxTokens;
         private String clientSchema = "";
 
         Builder() {
@@ -1199,6 +1204,17 @@ public record Options(
         }
 
         /**
+         * Sets {@code schemaMaxTokens}.
+         *
+         * @param value the value, or {@code null} for the default limit of the SDL parser
+         * @return this builder
+         */
+        public Builder schemaMaxTokens(Integer value) {
+            this.schemaMaxTokens = value;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
@@ -1220,7 +1236,7 @@ public record Options(
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs);
+                    deprecatedRequiredInputs, schemaMaxTokens);
         }
     }
 }

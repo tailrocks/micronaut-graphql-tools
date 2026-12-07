@@ -152,6 +152,7 @@ class GenerateMojoSpec extends Specification {
             <duplicateTypes>MERGE</duplicateTypes>
             <duplicateOperations>DEDUPLICATE</duplicateOperations>
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
+            <schemaMaxTokens>250000</schemaMaxTokens>
         ''')
         def optionNames = Options.recordComponents*.name as Set
         def pom = Files.newBufferedReader(dir.resolve('pom.xml')).withCloseable { new MavenXpp3Reader().read(it) }
@@ -182,7 +183,7 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).schemaMaxTokens(250000).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {

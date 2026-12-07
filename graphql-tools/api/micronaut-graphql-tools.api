@@ -66,6 +66,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public static final java.lang.String EXECUTION_EXECUTOR = "micronaut.graphql.tools.execution.executor";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools";
+  public static final java.lang.String SCHEMA_MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens";
   public void setAllow(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$AllowConfiguration);
   public void setChecks(java.util.Map<java.lang.String, io.micronaut.graphql.tools.config.CheckSeverity>);
   public void setEagerInit(boolean);
@@ -144,9 +145,11 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration();
+  public java.lang.Integer getMaxTokens();
   public java.util.List<java.lang.String> getLocations();
   public static final java.lang.String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
   public void setLocations(java.util.List<java.lang.String>);
+  public void setMaxTokens(java.lang.Integer);
 }
 
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {

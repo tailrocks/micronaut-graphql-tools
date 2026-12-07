@@ -39,6 +39,8 @@ import java.util.Optional;
 final class CheckedSchema {
 
     private final List<Path> directories;
+    @Nullable
+    private final Integer maxTokens;
     private boolean loaded;
     @Nullable
     private SchemaModel model;
@@ -47,7 +49,12 @@ final class CheckedSchema {
     private int loads;
 
     CheckedSchema(List<Path> directories) {
+        this(directories, null);
+    }
+
+    CheckedSchema(List<Path> directories, @Nullable Integer maxTokens) {
         this.directories = List.copyOf(directories);
+        this.maxTokens = maxTokens;
     }
 
     /**
@@ -116,7 +123,7 @@ final class CheckedSchema {
                         "correct " + ProcessorOptions.SCHEMA_DIRS);
                 return;
             }
-            SchemaSources.Loaded loaded = SchemaSources.load(sources);
+            SchemaSources.Loaded loaded = SchemaSources.load(sources, maxTokens, ProcessorOptions.SCHEMA_MAX_TOKENS);
             files = loaded.read().size();
             if (loaded.read().isEmpty()) {
                 problem(BindingCode.PROCESSOR_SCHEMA_NOT_FOUND, "no schema in " + directories + ": every file is empty or "

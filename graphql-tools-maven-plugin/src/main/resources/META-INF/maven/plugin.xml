@@ -498,6 +498,13 @@
           <editable>true</editable>
           <description>What to do with a deprecated required input: ERROR or ALLOW.</description>
         </parameter>
+        <parameter>
+          <name>schemaMaxTokens</name>
+          <type>java.lang.Integer</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The most tokens that one schema file may have; unset is the default limit of the SDL parser of graphql-java.</description>
+        </parameter>
       </parameters>
       <configuration>
         <project implementation="org.apache.maven.project.MavenProject" default-value="${project}"/>
@@ -567,6 +574,7 @@
         <duplicateTypes implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.types}</duplicateTypes>
         <duplicateOperations implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.operations}</duplicateOperations>
         <deprecatedRequiredInputs implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.deprecated.required.inputs}</deprecatedRequiredInputs>
+        <schemaMaxTokens implementation="java.lang.Integer">${micronaut.graphql.tools.codegen.schema.max.tokens}</schemaMaxTokens>
       </configuration>
     </mojo>
     <mojo>
