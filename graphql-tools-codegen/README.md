@@ -299,7 +299,9 @@ the type (the `source` of the contract). The method has the name of the field, t
 `PER_FIELD` one for each field, named `{Type}{Field}Resolver`; `NONE` writes none and leaves the fields with arguments out of the model. A
 resolver field without arguments is removed from the record, so the contract binds with strict `precedence`. Only generated object types and
 interface types have contracts; a type that `typeMappings` maps to a class of your own has none. With `interfaceContracts` an interface that
-declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none.
+declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none. Without `interfaceContracts` the interface keeps its accessor, so a type that implements it keeps the
+record component for a field that `resolverFields` selects and the interface also declares without arguments. An object type that
+`interfaceTypes` selects keeps its `@Introspected` annotation even when every field moves into a contract. The selection of such a field is therefore not a contract: it becomes a model property that the runtime reads like any other, so a resolver bean method for it, and any security annotation on that method, is not used; set `interfaceContracts` to `true` or give the field an argument to resolve it in a contract. An interface that `typeMappings` maps to an own class is not generated and adds no accessor, so it does not change this.
 A bean can implement several contracts of one type, but a Java class cannot implement the contracts of two types, because `TypeResolver<T>`
 cannot be inherited with different arguments.
 
@@ -449,7 +451,8 @@ one constant for each field, so that a constant change recompiles only that type
 names of the enums, unions and scalars, and under `TYPES` the names of every type, are constants of the class `GraphQLTypeNames`. A constant
 holds its SDL name; its identifier is the name in upper case with an underscore before each word (`fooBar` gives `FOO_BAR`, and
 `HTTPStatus` gives `HTTP_STATUS`), except the SDL name `_`, which gives `UNDERSCORE`. Two names of one class with the same identifier are a
-`name-collision` error that names both schema locations, and so is a field named `type` in a type, which would clash with `TYPE`.
+`name-collision` error that names both schema locations. A field named `type` would clash with the constant `TYPE`, so its constant is
+`TYPE_FIELD` (a field named `typeField` in the same type then collides with it and is the error).
 Argument names have no constants yet.
 
 ## Client mode and the operation IR

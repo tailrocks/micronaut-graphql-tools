@@ -95,6 +95,7 @@ final class Lowering {
     static final String TYPE_NAMES_CLASS = "GraphQLTypeNames";
     static final String NAMES_SUFFIX = "Names";
     static final String TYPE_CONSTANT = "TYPE";
+    static final String FIELD_SUFFIX = "_FIELD";
 
     private static final int MAX_CONSTRUCTOR_SLOTS = 254;
     private static final int MAX_KOTLIN_DEFAULT_METHOD_SLOTS = 255;
@@ -1138,7 +1139,32 @@ final class Lowering {
 
     private boolean ownsResolver(MergedType owner, FieldDefinition definition) {
         return definition != null && options.typeContracts() != TypeContracts.NONE
-                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition);
+                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition)
+                && !keptForInterfaceAccessor(owner, definition);
+    }
+
+    // without interface contracts an interface keeps its accessor, so an implementing type keeps the matching component
+    private boolean keptForInterfaceAccessor(MergedType owner, FieldDefinition definition) {
+        return owner.kind == Kind.OBJECT && !options.interfaceContracts() && definition.getInputValueDefinitions().isEmpty()
+                && interfaceAccessor(owner, definition.getName());
+    }
+
+    private boolean interfaceAccessor(MergedType owner, String field) {
+        for (String name : owner.implemented) {
+            MergedType parent = schema.types.get(name);
+            if (parent == null || parent.kind != Kind.INTERFACE || !names.containsKey(parent.name)) {
+                continue;
+            }
+            for (FieldDefinition declared : parent.fields) {
+                if (declared.getName().equals(field) && declared.getInputValueDefinitions().isEmpty()) {
+                    return true;
+                }
+            }
+            if (interfaceAccessor(parent, field)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean inheritsResolver(MergedType owner, String fieldName) {
@@ -1731,7 +1757,11 @@ final class Lowering {
     }
 
     private static Pending fieldConstant(MergedType owner, String field, Origin origin) {
-        return new Pending(new NameConstant(constantName(field), field, origin),
+        String constant = constantName(field);
+        if (constant.equals(TYPE_CONSTANT)) {
+            constant += FIELD_SUFFIX;
+        }
+        return new Pending(new NameConstant(constant, field, origin),
                 "the field '" + owner.name + "." + field + "' (" + origin + ")");
     }
 
