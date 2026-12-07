@@ -18,7 +18,9 @@
   "labels": [
     "type: dependency-upgrade"
   ],
-  "prConcurrentLimit": 20,
+  "prConcurrentLimit": 2,
+  "prHourlyLimit": 1,
+  "rebaseWhen": "conflicted",
   "vulnerabilityAlerts": {
     "schedule": [
       "at any time"

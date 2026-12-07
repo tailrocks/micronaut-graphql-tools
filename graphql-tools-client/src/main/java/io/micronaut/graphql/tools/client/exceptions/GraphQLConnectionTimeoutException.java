@@ -29,7 +29,7 @@ public class GraphQLConnectionTimeoutException extends GraphQLSubscriptionExcept
 
     private static final long serialVersionUID = 1L;
 
-    private final transient Duration timeout;
+    private final Duration timeout;
 
     /**
      * Creates an exception.

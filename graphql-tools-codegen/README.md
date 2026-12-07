@@ -99,12 +99,12 @@ reference; this is the summary.
 | `scalarWireForms` | map from an SDL scalar name to `STRING`, `NUMBER`, `NUMBER_OR_STRING`, `EPOCH_MILLIS` or `EPOCH_SECONDS` | empty, plus the wire form presets below; client mode only |
 | `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning |
 | `scalarCodecs` | map from an SDL scalar name to the class of a `ScalarCodec` subclass | empty; client mode only: replaces the generated wire codec of the scalar |
-| `identifierMappings` | map from `Type.name` (an object or interface field, or an enum value) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
+| `identifierMappings` | map from `Type.name` (an object, interface or input field, or an enum value) or `Type.field.argument` (a field argument) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
 | `nameConstants` | `NONE`, `TYPES` or `FIELDS` | `FIELDS` |
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
 | `commentsAsDescriptions` | `true` or `false` | `false`; must match the runtime setting |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
-| `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each operation, in `packageName` |
+| `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
 | `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
 | `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style) |
 | `operationPackages` | `MODEL` or `SOURCE` | `MODEL`; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory |
@@ -119,20 +119,22 @@ An unmapped custom scalar is a diagnostic: there is no silent fallback to `Strin
 
 ## Keyword names
 
-A field or an enum value of the server models whose name is a keyword of the output language (`case`, `default`, `class`, `package`) fails the generation with `reserved-name`, and the message names the option that fixes it. `identifierMappings` maps `Type.name` to the identifier the generated code uses, for a field of an object or interface type and for an enum value:
+A field, an input field, a field argument or an enum value of the server models whose name is a keyword of the output language (`case`, `default`, `class`, `package`) fails the generation with `reserved-name`, and the message names the option that fixes it. `identifierMappings` maps `Type.name` to the identifier the generated code uses, for a field of an object, interface or input type and for an enum value, and `Type.field.argument` for a field argument:
 
 ```
 identifierMappings.Rule.case=caseValue
 identifierMappings.Rule.default=defaultValue
 identifierMappings.Kind.class=CLASS
+identifierMappings.RuleInput.case=caseValue
+identifierMappings.Query.lookup.default=defaultValue
 ```
 
-The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
+The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. An input field is bound the same way on the component or property of the input class, and an argument through `@GraphQLArgument("default")` on the parameter of the contract method. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
 
 * An entry whose value is a Java keyword or is not a Java identifier is `invalid-option-value`; a Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
 * Two members of one type that get the same identifier are the error `name-collision` naming both.
 * An entry may rename a name that is not a keyword.
-* Input fields and arguments are not covered yet: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
+* Two input fields of one type, or two arguments of one field, with the same identifier are the error `name-collision` too. The option needs `mode` `SERVER`.
 
 ## Type mappings
 
@@ -280,7 +282,7 @@ binding when the application is compiled and started.
 (a qualified name, balanced brackets, a value for every member), so a text that is not well formed is `invalid-option-value` on the entry, and
 the class is not looked up: the generated code compiles when the class is on the classpath of the project. `directiveAnnotations` maps a
 directive to one annotation and puts it on what carries the directive in the schema: the contract method of a field, the generated type of a
-type definition (an object, interface, union, enum or input type), and the record component or accessor of a field of a model. In Kotlin the annotation of a field of a data class, an interface or a bean is placed on the property with the `get:` target, and the mapped annotations of the same-named field of every implemented interface are placed on it too (the nearest declaration wins per annotation type; siblings at one level keep their values, so differing values of a non-repeatable annotation fail at compile time). The built-in `deprecated` mapping stays on the constructor parameter of a data class, and the fields of an input type take the same `get:` placement. A Groovy class writes the annotation on an explicit getter of the property, and the property of an object type that implements an interface also gets the annotation that a directive on the same-named interface field maps to (an interface that the interface implements counts too). In its text,
+type definition (an object, interface, union, enum or input type), and the record component or accessor of a field of a model. In Kotlin the annotation of a field of a data class, an interface or a bean is placed on the property with the `get:` target, and the mapped annotations of the same-named field of every implemented interface are placed on it too (the nearest declaration wins per annotation type; siblings at one level keep their values, so differing values of a non-repeatable annotation fail at compile time). The built-in `deprecated` mapping stays on the constructor parameter of a data class, and the fields of an input type take the same `get:` placement. A Kotlin interface leaves out a field that it only repeats from an interface it implements, even when the repeat has a description or a deprecation (the implementing property keeps its own), because a third declaration of one property makes the introspection of the implementing class fail to load. A Groovy class writes the annotation on an explicit getter of the property, and the property of an object type that implements an interface also gets the annotation that a directive on the same-named interface field maps to (an interface that the interface implements counts too). In its text,
 `{{argument}}` is the value of the argument of that use of the directive: written as it is, except inside a string literal of the annotation
 where it is escaped for the literal. A string argument is its content, any other value is written in GraphQL syntax (`3`, `RED`, `[1, 2]`). A
 placeholder that names no argument at a use of the directive, including an optional argument that the use leaves out, is the error
@@ -297,7 +299,9 @@ the type (the `source` of the contract). The method has the name of the field, t
 `PER_FIELD` one for each field, named `{Type}{Field}Resolver`; `NONE` writes none and leaves the fields with arguments out of the model. A
 resolver field without arguments is removed from the record, so the contract binds with strict `precedence`. Only generated object types and
 interface types have contracts; a type that `typeMappings` maps to a class of your own has none. With `interfaceContracts` an interface that
-declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none.
+declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none. Without `interfaceContracts` the interface keeps its accessor, so a type that implements it keeps the
+record component for a field that `resolverFields` selects and the interface also declares without arguments. An object type that
+`interfaceTypes` selects keeps its `@Introspected` annotation even when every field moves into a contract. The selection of such a field is therefore not a contract: it becomes a model property that the runtime reads like any other, so a resolver bean method for it, and any security annotation on that method, is not used; set `interfaceContracts` to `true` or give the field an argument to resolve it in a contract. An interface that `typeMappings` maps to an own class is not generated and adds no accessor, so it does not change this.
 A bean can implement several contracts of one type, but a Java class cannot implement the contracts of two types, because `TypeResolver<T>`
 cannot be inherited with different arguments.
 
@@ -323,6 +327,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `client-schema-invalid` | error | Client mode: the schema cannot be built to validate the operations |
 | `reserved-typename-alias` | error | Client mode: a field is aliased to `__typename`, which the injection of the type name reserves |
 | `document-too-large` | error | Client mode: the assembled document is longer than a string constant of a class file (65,535 bytes) |
+| `subscription-not-in-interface` | warning | Client mode with `generateInterface`: a subscription operation has no method in the generated interface, because the declarative client cannot run it; its request class and result types are still generated |
 | `fragment-interface-skipped` | warning | Client mode: a result model keeps the fields of a fragment it spreads but does not implement the fragment's interface (see below) |
 | `schema-syntax-error` | error | A file is not valid GraphQL |
 | `duplicate-definition` | error | A type, field, argument, enum value or root operation is defined twice; the message names both places |
@@ -340,6 +345,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `field-mapping-not-scalar` | error | A `Type.field` entry of `typeMappings` names a field whose type is an object, interface, union, enum or input type |
 | `mapped-member` | warning | A union has a member, or an interface an implementing type, that `typeMappings` maps to an external class; the union or interface is not sealed (reported with `sealedAbstractTypes` `AUTO` only) |
 | `mapped-interface-directive` | warning | A field of an interface that `typeMappings` maps to an external class has a directive that `directiveAnnotations` maps to an annotation; the generator does not emit the interface, so declare the annotation on the mapped class |
+| `conflicting-directive-annotations` | error | In Groovy output, a model field gets two annotations of one mapped directive with different values, from its own field and the fields of the interfaces it implements; the getter would carry a duplicate annotation; reported only for an annotation class that the dependencies hold and that is not `@Repeatable` |
 | `root-operation-member` | warning | A union member or interface implementer is a root operation type, which has no generated model; the relation is omitted |
 | `selected-member` | warning | A union has a member that `interfaceTypes` generates as an interface; an interface cannot implement the union, so the union is not sealed |
 | `narrowed-list-field` | warning | A field implements an interface field of a list type with a narrower element type; the generated type keeps the element type of the interface, because Java generics are invariant |

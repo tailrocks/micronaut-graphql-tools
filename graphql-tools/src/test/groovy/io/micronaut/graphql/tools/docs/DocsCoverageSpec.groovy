@@ -87,6 +87,34 @@ class DocsCoverageSpec extends Specification {
         types.findAll { !page.contains('`' + it + '`') }.empty
     }
 
+    def "the client surface section of the public API page names members that exist and no client type is experimental"() {
+        given:
+        def page = Files.readString(root.resolve(GUIDE + '/publicApi.adoc'))
+        def section = page.substring(page.indexOf('[[clientSurface]]'))
+        def listed = Pattern.compile('`(\\w+)#(\\w+)`').matcher(section).collect { [it[1], it[2]] }.unique()
+        def classes = new ClassFileImporter().importPath(clientClassesDirectory())
+        def published = classes.findAll { it.packageName.startsWith('io.micronaut.graphql.tools.client') && !it.packageName.contains('.internal') }
+
+        expect:
+        listed.size() >= 20
+        listed.collect { it[0] }.unique().toSorted() == ['GraphQLHttpClient', 'GraphQLSession', 'GraphQLTransportException', 'GraphQLWebSocketClient',
+                                                         'InputValue', 'OperationDescriptor']
+        listed.findAll { type, member ->
+            def match = published.find { it.simpleName == type && it.enclosingClass.empty }
+            match == null || !match.methods.any { it.name == member && it.modifiers.contains(JavaModifier.PUBLIC) }
+        }.empty
+        published.findAll { it.isAnnotatedWith('io.micronaut.core.annotation.Experimental') }.empty
+        section.contains('no type of the client module carries `@Experimental`')
+    }
+
+    private static Path clientClassesDirectory() {
+        def dirs = System.getProperty('published.modules.classes').split(File.pathSeparator)
+                .collect { Paths.get(it) }
+                .findAll { Files.isDirectory(it.resolve('io/micronaut/graphql/tools/client/exceptions')) }
+        assert dirs.size() == 1: "Expected the client package in one published module, found ${dirs}"
+        dirs[0]
+    }
+
     def "the error reference names the base class and the accessor of the code"() {
         given:
         def page = Files.readString(root.resolve(GUIDE + '/exceptions.adoc'))

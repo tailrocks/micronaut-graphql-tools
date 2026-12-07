@@ -142,13 +142,13 @@ public final class InputTypeRules {
         Set<String> unmapped = new TreeSet<>();
         Set<String> ignored = new TreeSet<>();
         for (JProperty property : inputClass.writableProperties()) {
-            if (fields.contains(property.name())) {
+            if (fields.contains(property.fieldName())) {
                 continue;
             }
             if (property.annotations().has(AnnotationNames.IGNORE)) {
                 ignored.add(inputClass.name() + "#" + property.name());
             } else {
-                unmapped.add(property.name());
+                unmapped.add(property.fieldName());
             }
         }
         return new InputVerdict(List.copyOf(unmapped), List.copyOf(ignored));
@@ -187,11 +187,11 @@ public final class InputTypeRules {
 
         private InputFields(JClass inputClass) {
             for (JProperty property : inputClass.readableProperties()) {
-                existing.add(property.name());
+                existing.add(property.fieldName());
             }
             for (JProperty property : inputClass.writableProperties()) {
-                existing.add(property.name());
-                settable.add(property.name());
+                existing.add(property.fieldName());
+                settable.add(property.fieldName());
             }
         }
 
