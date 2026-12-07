@@ -222,4 +222,132 @@ class CookieJarSpec extends Specification {
         jar.snapshot()*.name() == ['b', 'c', 'd']
         jar.snapshot()*.expires() == [null, null, Instant.MAX]
     }
+
+    void "an added cookie replaces the one of its name and path in place"() {
+        given:
+        jar.store(['a=1', 'b=2'], '/graphql')
+
+        when:
+        jar.add(new Cookie('a', 'new', '/', null))
+
+        then:
+        jar.header('/graphql') == 'a=new; b=2'
+    }
+
+    void "an added cookie obeys the count limit and evicts the oldest"() {
+        given:
+        jar = new CookieJar(clock, new CookieJar.Limits(2, 4096))
+        jar.store(['a=1', 'b=2'], '/graphql')
+
+        when:
+        jar.add(new Cookie('c', '3', null, null))
+
+        then:
+        jar.header('/graphql') == 'b=2; c=3'
+    }
+
+    void "an oversized added cookie is ignored without evicting a cookie"() {
+        given:
+        jar = new CookieJar(clock, new CookieJar.Limits(1, 4))
+        jar.add(new Cookie('a', '1', '/', null))
+
+        when:
+        jar.add(new Cookie('b', '1234', '/', null))
+
+        then:
+        jar.header('/graphql') == 'a=1'
+    }
+
+    void "an added cookie that has expired removes the one it replaces"() {
+        given:
+        jar.store(['a=1', 'b=2'], '/graphql')
+
+        when:
+        jar.add(new Cookie('a', 'x', '/', clock.now))
+
+        then:
+        jar.header('/graphql') == 'b=2'
+    }
+
+    void "an added cookie expires at its deadline"() {
+        when:
+        jar.add(new Cookie('a', '1', '/', clock.now.plusSeconds(5)))
+
+        then:
+        jar.header('/graphql') == 'a=1'
+
+        when:
+        clock.now = clock.now.plusSeconds(5)
+
+        then:
+        jar.header('/graphql') == null
+    }
+
+    void "an invalid added cookie throws and changes nothing"() {
+        given:
+        jar.store(['keep=1'], '/graphql')
+
+        when:
+        jar.add(cookie)
+
+        then:
+        thrown(IllegalArgumentException)
+        jar.header('/graphql') == 'keep=1'
+
+        where:
+        cookie << [null, new Cookie('a b', 'v', '/', null), new Cookie('', 'v', '/', null), new Cookie('a', 'x;y', '/', null),
+                   new Cookie('a', 'v', 'nope', null)]
+    }
+
+    void "removing by name removes the cookies of every path, and an absent name changes nothing"() {
+        given:
+        jar.store(['a=1; Path=/', 'a=2; Path=/graphql', 'b=3'], '/graphql')
+
+        when:
+        jar.remove('missing')
+
+        then:
+        jar.snapshot().size() == 3
+
+        when:
+        jar.remove('a')
+
+        then:
+        jar.header('/graphql') == 'b=3'
+    }
+
+    void "removing by name and path removes one cookie, and an absent one changes nothing"() {
+        given:
+        jar.store(['a=1; Path=/', 'a=2; Path=/graphql'], '/graphql')
+
+        when:
+        jar.remove('a', '/other')
+        jar.remove('missing', '/')
+
+        then:
+        jar.snapshot().size() == 2
+
+        when:
+        jar.remove('a', '/graphql')
+
+        then:
+        jar.header('/graphql') == 'a=1'
+
+        when:
+        jar.remove('a', null)
+
+        then:
+        jar.header('/graphql') == null
+    }
+
+    void "removing a cookie by an invalid name throws"() {
+        when:
+        jar.remove(name)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        where:
+        name << [null, '', 'a b']
+    }
 }
