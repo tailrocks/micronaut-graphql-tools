@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs the gradle-profiler scenarios of the compile-time checks (#418) against the prepared copies of the samples.
 # Usage: run.sh <gradle-profiler> <projects-dir> <output-dir> <warmups> <iterations> <gradle-version>
+# PROFILER_EDITS (default "clean body edit") names the scenarios of each sample to run: `edit` is the schema edit, or the document edit
+# of a client sample. The pull request job runs "clean edit"; the nightly job runs all three.
 set -euo pipefail
 
 profiler="$1"
@@ -28,8 +30,13 @@ for project in "$projects"/*/; do
   mkdir -p "$output/$name"
   # the client samples edit their client document, the others their schema (the same rule as CompileTimeBudget.edits)
   case "$name" in *client*) edit=document ;; *) edit=schema ;; esac
+  scenario_names=()
+  for kind in ${PROFILER_EDITS:-clean body edit}; do
+    [ "$kind" = edit ] && kind="$edit"
+    scenario_names+=("$name-$kind-on" "$name-$kind-off")
+  done
   export COMPILE_TIME_LOG="$output/$name/compile-tasks.txt"
   "$profiler" --benchmark --project-dir "$project" --scenario-file "$scenarios" --output-dir "$output/$name" \
     --warmups "$warmups" --iterations "$iterations" --gradle-version "$gradle_version" --gradle-user-home "$gradle_user_home" \
-    "$name-clean-on" "$name-clean-off" "$name-body-on" "$name-body-off" "$name-$edit-on" "$name-$edit-off"
+    "${scenario_names[@]}"
 done
