@@ -13,12 +13,7 @@ graphqlTools {
                 type = 'java.lang.Long'
                 wireForm = ScalarWireForm.STRING
             }
-            Money {
-                type = 'example.Money'
-                codec = 'example.MoneyCodec'
-            }
         }
-        typeMappings.put('Book.price', 'java.math.BigDecimal')
     }
 }
 // end::scalars[]

@@ -187,7 +187,7 @@ public final class InputObjectConverter implements ValueConverter {
         /**
          * Adds an input field.
          *
-         * @param name          the name of the input field, which is the name of the property
+         * @param name          the name of the input field, which is the name of the property unless {@code @GraphQLField} renames it
          * @param property      the property that holds it
          * @param converter     the converter of its value
          * @param argumentValue whether the property is an {@link ArgumentValue}
@@ -196,7 +196,7 @@ public final class InputObjectConverter implements ValueConverter {
                              boolean argumentValue) {
             int index = -1;
             for (int i = 0; i < constructorArguments.length; i++) {
-                if (constructorArguments[i].getName().equals(name)) {
+                if (constructorArguments[i].getName().equals(property.getName())) {
                     index = i;
                 }
             }

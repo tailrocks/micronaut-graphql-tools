@@ -60,6 +60,18 @@ class RenameTest {
     }
 
     @Test
+    fun `an input field and an argument named like keywords bind to members with other names`() {
+        assertEquals(
+            mapOf("describe" to "x:y:7"),
+            run(mapOf(), RENAME_INPUTS, "{ describe(rule: { case: \"x\", title: \"y\" }, default: 7) }")
+        )
+        assertEquals(
+            mapOf("describe" to "x:null:8"),
+            run(mapOf(), RENAME_INPUTS, "{ describe(rule: { case: \"x\" }, default: 8) }")
+        )
+    }
+
+    @Test
     fun `an enum value named like a keyword binds to a constant with another name`() {
         assertEquals(
             mapOf("kind" to "class", "echo" to "default"),

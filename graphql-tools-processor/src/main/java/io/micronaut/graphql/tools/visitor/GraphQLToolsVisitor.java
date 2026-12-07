@@ -27,6 +27,7 @@ import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.membership.MemberClassRules;
 import io.micronaut.graphql.tools.binding.internal.rules.InputBindingFindings;
 import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassFindings;
+import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
 import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.inject.ast.ClassElement;
@@ -41,6 +42,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -146,7 +148,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         if (current != null && current.options.checks()) {
             recordTypeClass(current, element);
-            checkTypeProperties(current, element);
+            recordPropertyInputs(current, element);
         }
         if (current == null || current.failed || !current.options.checks()) {
             return;
@@ -217,9 +219,11 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     }
 
     // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
-    // class to another type, so the report is a warning
+    // class to another type, so the report is a warning. A class without its own introspection waits for a @GraphQLModels that a
+    // later visit can still add, and a coordinate that a resolver declares explicitly wins over the property, so both are
+    // settled when the compilation finishes
     private static void checkTypeProperties(Compilation current, ClassElement element) {
-        if (current.failed || element.isInterface() || element.isAbstract() || !element.hasStereotype(INTROSPECTED)
+        if (current.failed || element.isInterface() || element.isAbstract()
                 || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()) {
             return;
         }
@@ -228,10 +232,61 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             return;
         }
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
+        ModelCoverage.Missed uncovered = element.hasStereotype(INTROSPECTED) ? null
+                : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
         for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
                 current.options.typeClassConvention())) {
-            current.pending.add(new Pending(current.checked, finding, null, true));
+            current.propertyFindings.add(new PropertyFinding(finding, uncovered));
         }
+    }
+
+    // only a warning depends on these reads, so a failure is left to the check of the class, which reports it
+    private static void recordPropertyInputs(Compilation current, ClassElement element) {
+        try {
+            recordDeclaredCoordinates(current, element);
+            checkTypeProperties(current, element);
+        } catch (RuntimeException e) {
+            if (isControlFlow(e)) {
+                throw e;
+            }
+        }
+    }
+
+    private static void recordDeclaredCoordinates(Compilation current, ClassElement element) {
+        if (isFactory(element)) {
+            for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                if (ElementTypeModel.isBeanFactoryMethod(method) && method.getReturnType() != null) {
+                    current.registeredResolvers.add(method.getReturnType().getName());
+                }
+            }
+        }
+        if (!isResolver(element)) {
+            return;
+        }
+        if (ElementTypeModel.isBeanClass(element)) {
+            current.registeredResolvers.add(element.getName());
+        }
+        Map<String, String> declared = ResolverClassRules.declaredCoordinates(current.model.of(element).bindableMethods());
+        if (declared != null) {
+            current.declaredCoordinates.computeIfAbsent(element.getName(), name -> new HashSet<>()).addAll(declared.values());
+        }
+    }
+
+    // only a resolver that the startup registers as a bean makes its explicit coordinate win over the property
+    private static boolean declaredByRegisteredResolver(Compilation current, String coordinate) {
+        return current.declaredCoordinates.entrySet().stream()
+                .anyMatch(it -> current.registeredResolvers.contains(it.getKey()) && it.getValue().contains(coordinate));
+    }
+
+    private static void settlePropertyFindings(Compilation current) {
+        for (PropertyFinding property : current.propertyFindings) {
+            if (declaredByRegisteredResolver(current, property.finding().coordinate())
+                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
+                continue;
+            }
+            current.pending.add(new Pending(current.checked, property.finding(), null, true));
+        }
+        current.propertyFindings.clear();
     }
 
     private static void collectSupertypes(ClassElement element, Set<String> names) {
@@ -348,6 +403,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             return;
         }
         checkTypeClasses(current, context);
+        settlePropertyFindings(current);
         reportDeferred(current, context);
         // the startup stops at the first class of a resolver that nothing introspects, so a class that a later
         // @GraphQLModels covers gives the next one its turn. An input class is reported at every field that uses it; any other class only at
@@ -619,6 +675,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
+    private record PropertyFinding(Finding finding, @Nullable ModelCoverage.Missed uncovered) {
+    }
+
     private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed, boolean mappingUnknown) {
     }
 
@@ -637,6 +696,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         final ElementTypeModel model = new ElementTypeModel(coverage);
         // the warnings that a @GraphQLModels visited later can still remove
         final List<Pending> pending = new ArrayList<>();
+        final List<PropertyFinding> propertyFindings = new ArrayList<>();
+        final Map<String, Set<String>> declaredCoordinates = new HashMap<>();
+        final Set<String> registeredResolvers = new HashSet<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();
         @Nullable Path moduleDir;
         @Nullable Path foreignOutput;

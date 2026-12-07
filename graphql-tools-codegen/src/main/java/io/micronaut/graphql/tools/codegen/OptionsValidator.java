@@ -351,8 +351,12 @@ final class OptionsValidator {
     private void identifierMapping(String key, String value) {
         String option = "identifierMappings." + key;
         String[] parts = key.split("\\.", -1);
-        if (parts.length != 2 || !GRAPHQL_NAME.matcher(parts[0]).matches() || !GRAPHQL_NAME.matcher(parts[1]).matches()) {
-            invalid(option, "The option " + option + " must have Type.name as its key, not '" + key + "'.");
+        boolean named = parts.length == 2 || parts.length == 3;
+        for (String part : parts) {
+            named &= GRAPHQL_NAME.matcher(part).matches();
+        }
+        if (!named) {
+            invalid(option, "The option " + option + " must have Type.name or Type.field.argument as its key, not '" + key + "'.");
         }
         if (!JavaNames.isIdentifier(value)) {
             invalid(option, "The option " + option + " must be a Java identifier that is not a keyword, not '" + value + "'.");
