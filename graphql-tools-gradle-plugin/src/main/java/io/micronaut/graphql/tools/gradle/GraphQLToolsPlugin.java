@@ -252,6 +252,10 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getProjectDirectory().set(PathGuards.path(project.getProjectDir()));
             task.getMergedResourcesDirectory().set(mergedResourcesDirectory(project)
                     .map(directory -> PathGuards.path(directory.getAsFile())));
+            // Ordering only, never a dependency: a KSP task that is in the graph writes under build/generated/ksp, which this
+            // validation resolves physically, so it must not run at the same time or before the directory exists.
+            task.mustRunAfter((Callable<Object>) () -> project.getTasks()
+                    .matching(other -> other.getName().startsWith("ksp") && other.getName().endsWith("Kotlin")));
         });
     }
 
