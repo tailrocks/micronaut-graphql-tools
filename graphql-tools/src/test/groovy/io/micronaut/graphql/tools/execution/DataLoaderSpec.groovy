@@ -312,6 +312,7 @@ type Author {
         REGISTRIES.size() == 1
         REGISTRIES[0].is(expected)
         !(REGISTRIES[0] instanceof LazyDataLoaderRegistry)
+        REGISTRIES[0].getDataLoader('anything') == null
 
         and: 'on graphql-java 22 and later the execution selected NO_OP (21 has no such strategy)'
         !STRATEGIES.isEmpty()
