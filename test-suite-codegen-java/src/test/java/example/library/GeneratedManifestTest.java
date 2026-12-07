@@ -85,9 +85,12 @@ class GeneratedManifestTest {
             assertTrue(bookInput.contains(" ; title,subtitle,genre,authorId,year ; "), bookInput);
             String genre = selected(selected, "Genre", "enum");
             assertTrue(genre.contains(" ; FICTION=FICTION,HISTORY=HISTORY,SCIENCE=SCIENCE ; "), genre);
-            String node = selected(selected, "Node", "interface");
-            assertTrue(node.contains(" ; Author=example.generated.model.Author,Book=example.generated.model.Book,"
-                    + "Review=example.generated.model.Review ; "), node);
+            // the generated Node also permits the open interface Labelled, which no runtime object type names: the
+            // runtime members differ from the generated ones, so Node stays a candidate and binds by the runtime rules
+            assertTrue(actual.stream().anyMatch(it -> it.startsWith("Node -> interface ; ")), "Node candidate");
+            assertTrue(selected.stream().noneMatch(it -> it.startsWith("Node -> ")), () -> "Node must not be selected: " + selected);
+            String labelled = selected(selected, "Labelled", "interface");
+            assertTrue(labelled.contains(" ; Tag=example.generated.model.Tag ; "), labelled);
             String searchResult = selected(selected, "SearchResult", "union");
             assertTrue(searchResult.contains(" ; Author=example.generated.model.Author,Book=example.generated.model.Book ; "),
                     searchResult);
