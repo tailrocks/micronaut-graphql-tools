@@ -37,6 +37,12 @@ class LegacyNamesSpec extends Specification {
     // the types that the shapes of #961 and #966 own: the builder and the response mappers of the legacy classes, the variables and the fragments
     static final Set<String> SHAPES = ['Builder', 'Mapper', 'Variables', 'Fragments'] as Set
 
+    // the requests that only the golden snapshot covers: a named fragment on an object type, spread beside an inline condition on an
+    // interface, is a member of its own here, so that its fields and its accessor are kept, where the legacy generator holds it in
+    // the shared fragments class of the abstract type; likewise an object type that two conditions on abstract types name, which keeps the fields of
+    // both conditions in a member of its own
+    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'NamedAbstractQuery', 'OverlapQuery', 'ItemNodeQuery'] as Set
+
     @Shared Map<String, List<String>> generated
     @Shared List<GeneratedFile> files
 
@@ -60,7 +66,7 @@ class LegacyNamesSpec extends Specification {
 
         expect:
         generated.keySet() == legacy.keySet()
-        generated.every { request, names ->
+        generated.findAll { request, names -> !GOLDEN_ONLY.contains(request) }.every { request, names ->
             names.sort(false) == (legacy[request] - request).findAll { !SHAPES.contains(it) }.sort(false)
         }
     }
@@ -79,6 +85,37 @@ class LegacyNamesSpec extends Specification {
         new GoldenFiles().assertMatches('legacy-names', [new GeneratedFile('names.txt', generated.collect { request, names ->
             "$request: ${names.join(', ')}\n"
         }.join(''))])
+    }
+
+    def "a member that groups object types keeps the fields of the enclosing interface and of every condition"() {
+        given:
+        def source = files.find { it.path().endsWith('model/OverlapQuery.java') }.content()
+
+        expect:
+        // the field owner of the interface is a record below the member of the union, and not a string
+        !(source =~ /String owner/)
+        // an object type that two conditions name is a member of its own with the fields of both conditions
+        source =~ /(?s)record AsAuthor\([^)]*String id[^)]*String name/
+    }
+
+    def "an object type with a mapping for a field of its own keeps a member of its own"() {
+        when:
+        def result = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused'))
+                .withOptions(Options.builder().mode(Mode.CLIENT).packageName('com.example').clientStyle(ClientStyle.APOLLO_LEGACY)
+                        .typeMappings(['Author.id': 'java.util.UUID']).build())
+                .withSchemaDirectory(FIXTURE).build().generate()
+        def source = result.files().find { it.path().endsWith('model/EdgesQuery.java') }.content()
+
+        then:
+        source =~ /(?s)record AsAuthor\([^)]*UUID id/
+    }
+
+    def "a condition inside a condition and a condition on the enclosing type are kept by the members"() {
+        expect:
+        // the field id of ... on Node inside ... on Item is read by the member of the object type that implements both
+        files.find { it.path().endsWith('model/ItemNodeQuery.java') }.content() =~ /(?s)record AsTool\([^)]*id/
+        // the field id of ... on Node is read by the member of the union too
+        files.find { it.path().endsWith('model/NodeUnionQuery.java') }.content() =~ /(?s)record AsSearchResult\([^)]*id/
     }
 
     def "the generated sources of the corpus compile"() {
@@ -106,6 +143,8 @@ class LegacyNamesSpec extends Specification {
         'series'    | true  || 'Series'
         '_private'  | true  || '_Private'
         'first'     | false || 'First'
+        's'         | true  || 'S'
+        's'         | false || 'S'
     }
 
     def "the names do not depend on other operations or on the order of the documents"() {
@@ -125,6 +164,18 @@ class LegacyNamesSpec extends Specification {
         alone.keySet() == ['AliasedQuery', 'CollideQuery', 'AddAuthoredMutation'] as Set
         alone.every { request, names -> withOthers[request] == names }
         withOthers.keySet().containsAll(['AddedQuery', 'ListsQuery'])
+    }
+
+    // the legacy generator fails on such a key, so it has no differential case: the name falls back to the capitalised key and the counter applies
+    def "a list key that singularises to nothing is named after the capitalised key, and the counter applies"() {
+        given:
+        def work = Files.createTempDirectory('legacy-names')
+        Files.writeString(work.resolve('schema.graphqls'), Files.readString(FIXTURE.resolve('schema.graphqls')))
+        Files.writeString(Files.createDirectories(work.resolve('ops')).resolve('empty.graphql'),
+                'query Empty { s: authors { name s: books { title } } }')
+
+        expect:
+        names(work)['EmptyQuery'] == ['Data', 'S', 'S1']
     }
 
     private static Map<String, List<String>> names(Path directory) {
