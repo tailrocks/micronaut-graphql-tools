@@ -127,7 +127,7 @@ A scenario is a directory under `test-suite-tck/src/main/resources/tck/`:
 | `<case>.operation` | Optional: the `operationName`. |
 | `<case>.expected.json` | The complete response body: `data`, `errors` with `message`, `locations`, `path` and `extensions`. Objects are compared by key, arrays by position, numbers by value. The string `"@any"` matches any string: use it for the message of an error whose wording is graphql-java's and changes between its versions, never for the data. |
 
-To add a scenario:
+To add a scenario (a new scenario is justified only when the behavior is language-specific; otherwise use a corpus case, a golden or a property test):
 
 1. Create the directory with the files above and list its id in `tck/scenarios.txt`. `./gradlew :test-suite-tck:test` fails on a missing, unlisted or malformed file.
 2. In each suite add the fixtures (resolvers, types, loaders) in `src/test/{java,kotlin,groovy}/example/tck/<Scenario>Scenario.*`. Every fixture bean carries `@Requires(property = "tck.scenario", value = "<id>")`, so that only the scenario that runs has resolvers; classes of unions and interfaces are mapped by a `TckTypeMappings` bean with the same condition. Names stay unique across scenarios, because the fixtures of all scenarios are on one classpath.
