@@ -477,4 +477,46 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "dependencies with the same mappings file keep their component names and the order of precedence on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('settings.gradle.kts', Files.readString(project.resolve('settings.gradle.kts')) + 'include("middle", "alpha", "beta")\n')
+        ['middle': 'org.middle.Pet', 'alpha': 'org.same.Pet', 'beta': 'org.same.Pet'].each { name, type ->
+            write("$name/build.gradle.kts", 'plugins { `java-library` }\n')
+            write("$name/src/main/resources/" + MAPPINGS, "Pet=$type\n")
+        }
+        write('lib/src/main/resources/' + MAPPINGS, 'Money=org.lib.Money\n')
+        write('build.gradle.kts', kotlinBuild() + '''
+            val withBeta = providers.gradleProperty("withBeta").isPresent
+            dependencies {
+                implementation(project(":lib"))
+                implementation(project(":middle"))
+                implementation(project(":alpha"))
+                if (withBeta) {
+                    implementation(project(":beta"))
+                }
+            }
+        ''')
+
+        when:
+        def first = build(gradle, 'generateGraphQL')
+
+        then:
+        first.output.contains('dependency-mappings/project-alpha')
+        first.output.contains('dependency-mappings/project-middle')
+
+        when:
+        def second = build(gradle, 'generateGraphQL', '-PwithBeta=true')
+
+        then:
+        second.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        second.output.contains('dependency-mappings/project-alpha')
+        second.output.contains('dependency-mappings/project-middle')
+        !second.output.contains('dependency-mappings/main')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

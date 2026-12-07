@@ -62,6 +62,9 @@ import java.util.TreeSet;
 @CacheableTask
 public abstract class GenerateGraphQLTask extends DefaultTask {
 
+    /** Separates the components of an entry of the dependency labels; a component name has no such character. */
+    static final String LABEL_SEPARATOR = "\n";
+
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
 
 
@@ -154,7 +157,9 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
     public abstract ConfigurableFileCollection getDependencyClasspath();
 
     /**
-     * The component of each directory of {@link #getDependencyClasspath()}, in the same order, as its display name. They name the directories that
+     * The components of each directory of {@link #getDependencyClasspath()}, in the same order, as their display names, separated by a
+     * newline: Gradle reuses one transform output for components whose mappings file is the same, and the class path then has that
+     * directory once. They name the directories that
      * the generator reads, so a warning about two dependencies names them and not a path of the Gradle transform cache. They are no
      * input of their own: {@link #getMappingDependencyLabels()} is the input, and it keeps only the dependencies that have a mappings
      * file.
@@ -178,7 +183,7 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         List<String> labels = new ArrayList<>();
         for (Dependency dependency : dependencies()) {
             if (Files.isRegularFile(dependency.directory().toPath().resolve(MAPPINGS_PATH))) {
-                labels.add(dependency.label());
+                labels.addAll(dependency.labels());
             }
         }
         return labels;
@@ -311,11 +316,16 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
     private List<File> stagedDependencyMappings() {
         File root = new File(getTemporaryDir(), "dependency-mappings");
         getFileSystemOperations().delete(spec -> spec.delete(root));
-        List<Dependency> entries = new ArrayList<>(dependencies());
-        entries.sort(Comparator.comparing(Dependency::label).thenComparing(entry -> entry.directory().getName()));
+        List<Labelled> entries = new ArrayList<>();
+        for (Dependency dependency : dependencies()) {
+            for (String label : dependency.labels()) {
+                entries.add(new Labelled(label, dependency.directory()));
+            }
+        }
+        entries.sort(Comparator.comparing(Labelled::label).thenComparing(entry -> entry.directory().getName()));
         Set<String> used = new HashSet<>();
         List<File> staged = new ArrayList<>();
-        for (Dependency entry : entries) {
+        for (Labelled entry : entries) {
             Path source = entry.directory().toPath().resolve(MAPPINGS_PATH);
             if (!Files.isRegularFile(source)) {
                 continue;
@@ -341,8 +351,8 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         List<String> labels = getDependencyLabels().getOrElse(List.of());
         List<Dependency> dependencies = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) {
-            String label = labels.size() == inputs.size() ? labels.get(i) : inputs.get(i).getName();
-            dependencies.add(new Dependency(label(label), inputs.get(i)));
+            List<String> names = labels.size() == inputs.size() ? List.of(labels.get(i).split(LABEL_SEPARATOR)) : List.of(inputs.get(i).getName());
+            dependencies.add(new Dependency(names.stream().map(GenerateGraphQLTask::label).toList(), inputs.get(i)));
         }
         return dependencies;
     }
@@ -351,6 +361,9 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         return displayName.replaceAll("[^A-Za-z0-9._]+", "-").replaceAll("^-+|-+$", "");
     }
 
-    private record Dependency(String label, File directory) {
+    private record Dependency(List<String> labels, File directory) {
+    }
+
+    private record Labelled(String label, File directory) {
     }
 }

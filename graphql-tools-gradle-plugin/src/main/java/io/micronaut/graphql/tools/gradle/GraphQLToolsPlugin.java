@@ -29,6 +29,7 @@ import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.artifacts.component.ComponentIdentifier;
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
+import org.gradle.api.artifacts.result.ResolvedArtifactResult;
 import org.gradle.api.artifacts.result.ResolvedComponentResult;
 import org.gradle.api.artifacts.result.ResolvedVariantResult;
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition;
@@ -461,9 +462,20 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                 labels(fromJars), labels(fromProjects));
     }
 
+    /**
+     * The labels of the components, one entry for each distinct directory of the artifacts and in their order: Gradle reuses one
+     * transform output for artifacts whose mappings file is the same, and the file collection then holds that directory once, so an
+     * entry names every component that has the directory, separated by {@link GenerateGraphQLTask#LABEL_SEPARATOR}.
+     */
     private static Provider<List<String>> labels(ArtifactCollection artifacts) {
-        return artifacts.getResolvedArtifacts().map(set -> set.stream()
-                .map(artifact -> artifact.getId().getComponentIdentifier().getDisplayName()).collect(Collectors.toList()));
+        return artifacts.getResolvedArtifacts().map(set -> {
+            Map<File, List<String>> labels = new LinkedHashMap<>();
+            for (ResolvedArtifactResult artifact : set) {
+                labels.computeIfAbsent(artifact.getFile(), file -> new ArrayList<>())
+                        .add(artifact.getId().getComponentIdentifier().getDisplayName());
+            }
+            return labels.values().stream().map(names -> String.join(GenerateGraphQLTask.LABEL_SEPARATOR, names)).collect(Collectors.toList());
+        });
     }
 
     /**
