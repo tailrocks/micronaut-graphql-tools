@@ -20,6 +20,7 @@ import example.generated.model.Book;
 import example.generated.model.Citation;
 import example.generated.model.Node;
 import example.generated.model.Entry;
+import example.generated.model.Labelled;
 import example.generated.model.Note;
 import example.generated.model.SearchResult;
 import example.generated.model.Shelf;
@@ -30,6 +31,7 @@ import example.generated.resolver.CitationsQueryResolver;
 import example.generated.resolver.ClassValueQueryResolver;
 import example.generated.resolver.NodeQueryResolver;
 import example.generated.resolver.EntriesQueryResolver;
+import example.generated.resolver.TagsQueryResolver;
 import example.generated.resolver.NotesQueryResolver;
 import example.generated.resolver.SearchQueryResolver;
 import example.generated.resolver.ShelfQueryResolver;
@@ -98,6 +100,14 @@ public final class QueryResolvers {
             List<Citation> found = new ArrayList<>(library.books());
             found.addAll(library.allReviews());
             return found;
+        }
+    }
+
+    @Singleton
+    public record TagsQuery() implements TagsQueryResolver {
+        @Override
+        public List<Labelled> tags() {
+            return List.of(new TagEntity("t1", "first"), new TagEntity("t2", "second"));
         }
     }
 
