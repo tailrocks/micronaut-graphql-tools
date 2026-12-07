@@ -137,6 +137,12 @@ public final class SecurityScenario {
 
         @Secured("ROLE_ADMIN")
         String secContract();
+
+        /** A private helper is not part of the contract: its guard is not collected and no bean has to implement it. */
+        @Secured("ROLE_NOBODY")
+        private String helper() {
+            return "helper";
+        }
     }
 
     public interface SecurityInheritedContract {
