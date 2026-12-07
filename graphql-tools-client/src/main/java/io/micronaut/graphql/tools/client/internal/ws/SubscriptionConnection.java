@@ -450,6 +450,28 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         drain();
     }
 
+    private void cancelAfterSubscriberFailure() {
+        WebSocketSession current;
+        Subscription pending;
+        State previous;
+        synchronized (this) {
+            previous = state;
+            state = State.DONE;
+            cancelTimer();
+            queue.clear();
+            current = session;
+            pending = connecting;
+        }
+        if (current != null) {
+            if (previous == State.ACTIVE) {
+                send(current, COMPLETE);
+            }
+            close(current, new CloseReason(NORMAL, "Subscription cancelled"));
+        } else if (pending != null) {
+            pending.cancel();
+        }
+    }
+
     private void selectImmediateFailureLocked(Throwable error) {
         state = State.DONE;
         cancelTimer();
@@ -512,7 +534,14 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 if (item == null) {
                     break;
                 }
-                subscriber.onNext(item);
+                try {
+                    subscriber.onNext(item);
+                } catch (Throwable e) {
+                    // Reactive Streams rule 2.13: a subscriber that throws from onNext has cancelled; end the connection
+                    cancelled = true;
+                    cancelAfterSubscriberFailure();
+                    return;
+                }
                 emitted++;
             }
             if (emitted != 0 && limit != Long.MAX_VALUE) {

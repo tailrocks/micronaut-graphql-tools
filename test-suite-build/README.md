@@ -68,9 +68,12 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   placeholder versions of the guide, which the test replaces with the versions of the build.
 - `samples/codegen-application-maven`: the same application with the Maven plugin (`generate` goal and the processor in the compiler plugin), the
   plugin and the library resolved from `build/repo`; `CodegenApplicationMavenSampleTest` runs it with `compile exec:java`.
+- `samples/gradle-dsl`: one build with two projects, `kotlin` and `groovy`, each with every assignment form of the guide's DSL page (`=`, `add`, `addAll`, `put`, `putAll`, `from`), a spec created with `codegenSpecs.register`, a lookup with `named` and a task that reads the output directory of a generation task. `GradleDslSamplesTest` builds it, and appends each form that the guide calls unsupported to a copy to check that it fails.
+- `samples/gradle-catalog`: a build whose plugin and BOM versions come from `gradle/libs.versions.toml` (`[plugins]` and `[libraries]`), with `pluginManagement` that holds no version, in the Kotlin DSL and (`modes/groovy-dsl`) the Groovy DSL. `GradleDslSamplesTest` builds both with the version of the build under test.
 - `samples/client-layouts`: a Gradle build with the client layouts of the code generation guide, each written as the guide shows it: two modules
   (`client-a`, `client-b`) that generate from one canonical schema and set of operations, a module with three generation units (`units`), a module with
   one client in each style (`styles`), a module with a flat and a split package layout of one legacy client (`packages`) and a module that maps a custom scalar (`scalars`). `ClientLayoutsSampleTest` compiles all of them.
+- `groovy-dsl` of `samples/client-layouts` and `modes/groovy-dsl` of `samples/gradle-plugin-client`: the Groovy DSL scripts of the same builds. `GradleDslSamplesTest` replaces the Kotlin DSL scripts of a copy with them and builds it, so the Groovy variants of the client, styles, packages, units, canonical and scalar snippets of the guide are built too.
 - `samples/<name>-maven` (`java-maven`, `kotlin-kapt-maven`, `groovy-maven`): Maven projects with a Micronaut 4 parent.
   Java passes the option as a `-A` compiler argument and puts the processor on `annotationProcessorPaths`; Kotlin passes
   `annotationProcessorArgs` to the `kapt` execution of `kotlin-maven-plugin`; Groovy puts the processor on the `provided`
