@@ -490,6 +490,9 @@ record Variable(String name, TypeRef type, String defaultValue, Presence presenc
 - The JSpecify decision (#671): the client module exposes `org.jspecify:jspecify` as an API dependency, so the default `nullableAnnotation` of
   client mode compiles with the client module and `micronaut-serde-jackson` only (which brings the Jackson annotations); a test compiles the
   output against exactly that class path.
+- With `generateInterface` the generated `@GraphQLClient` interface has one method for each query and mutation. A subscription is left out
+  with the warning `subscription-not-in-interface`, because the declarative client runs operations over the HTTP path, which rejects
+  subscriptions; its request class and result types are still generated (#938).
 - Client models are emitted as Java only in 1.0. Kotlin callers read the JSpecify nullability and Groovy compiles jointly.
   The emitter interface leaves room for Kotlin and Groovy client emitters later without an IR change.
 

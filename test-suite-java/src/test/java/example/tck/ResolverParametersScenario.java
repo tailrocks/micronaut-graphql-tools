@@ -78,6 +78,9 @@ public final class ResolverParametersScenario {
         @Override
         public void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
             context.put("tck.tenant", "acme");
+            context.put("tck.timeout", java.time.Duration.ofSeconds(30));
+            context.put("tck.periodA", java.time.Period.ofDays(1));
+            context.put("tck.periodB", java.time.Period.ofDays(2));
         }
     }
 
@@ -107,6 +110,18 @@ public final class ResolverParametersScenario {
 
         public String paramMissingValue(@GraphQLContextValue String absent) {
             return absent;
+        }
+
+        public String paramByType(@GraphQLContextValue(byType = true) java.time.Duration timeout) {
+            return timeout.toString();
+        }
+
+        public String paramByTypeAmbiguous(@GraphQLContextValue(byType = true) java.time.Period period) {
+            return period.toString();
+        }
+
+        public String paramByTypeAbsent(@GraphQLContextValue(byType = true) java.time.LocalDate date) {
+            return date.toString();
         }
 
         public String paramEnvironment(DataFetchingEnvironment environment) {
