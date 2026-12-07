@@ -50,7 +50,8 @@ class RegenerationTest {
                 Map.entry("packageName", "example.generated"),
                 Map.entry("interfaceTypes.size", "1"), Map.entry("interfaceTypes.0", "@open"),
                 Map.entry("inputOmission", "ARGUMENT_VALUE"),
-                Map.entry("resolverFields.size", "1"), Map.entry("resolverFields.0", "Book.summary")));
+                Map.entry("resolverFields.size", "1"), Map.entry("resolverFields.0", "Book.summary"),
+                Map.entry("identifierMappings.Query.class", "classValue")));
         GenerationResult result = GraphQLCodeGenerator.builder().withSchemaDirectory(dir)
                 .withOutputDirectory(directory.resolve("out")).withOptions(parsed.options()).build().generate();
         assertFalse(result.hasErrors(), result.diagnostics().toString());

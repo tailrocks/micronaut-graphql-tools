@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  describe(rule: Rule!, default: Int!): String!
+}
+
+input Rule {
+  case: String!
+  title: String
+}
