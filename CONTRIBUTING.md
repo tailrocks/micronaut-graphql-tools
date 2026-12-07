@@ -94,6 +94,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Schema discovery by index | `example.discovery.SchemaDiscoveryTest` | | Java, Kotlin |
 | Execution thread (not an event-loop thread) | `example.tck.EventLoopMarkerTest` | `execution-thread`, `execution-thread-none` | Java, Kotlin |
 | Context propagation | `example.tck.GraphQLToolsTckTest` | `per-execution-context`, `async-context` | Java, Kotlin |
+| Resolver parameters, context values | `example.tck.ResolverParametersTest` | `resolver-parameters` | Java, Kotlin |
 | Async returns | `example.tck.GraphQLToolsTckTest` | `return-types` | Java, Kotlin |
 | Kotlin `suspend` | `example.suspend.SuspendTest` | | Kotlin |
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
