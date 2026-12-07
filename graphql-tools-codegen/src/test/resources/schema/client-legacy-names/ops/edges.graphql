@@ -68,3 +68,24 @@ query NamedAbstract {
 fragment NamedDetails on Named {
   name
 }
+
+query NodeUnion($id: ID!) {
+  node(id: $id) {
+    ... on Node {
+      id
+    }
+    ... on SearchResult {
+      __typename
+    }
+  }
+}
+
+query ItemNode {
+  equipment {
+    ... on Item {
+      ... on Node {
+        id
+      }
+    }
+  }
+}

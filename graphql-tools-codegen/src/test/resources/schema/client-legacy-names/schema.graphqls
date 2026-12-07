@@ -8,6 +8,7 @@ type Query {
   data: Library
   inbox: Inbox
   items: [Item!]!
+  equipment: [Equipment!]!
   _private: [Book!]!
 }
 
@@ -109,7 +110,8 @@ interface Item {
   owner: Person!
 }
 
-type Tool implements Item {
+type Tool implements Item & Node {
+  id: ID!
   owner: Person!
   parts: [Part!]!
 }

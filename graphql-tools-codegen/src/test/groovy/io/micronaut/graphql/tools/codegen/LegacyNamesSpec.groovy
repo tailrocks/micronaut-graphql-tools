@@ -41,7 +41,7 @@ class LegacyNamesSpec extends Specification {
     // interface, is a member of its own here, so that its fields and its accessor are kept, where the legacy generator holds it in
     // the shared fragments class of the abstract type; likewise an object type that two conditions on abstract types name, which keeps the fields of
     // both conditions in a member of its own
-    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'NamedAbstractQuery', 'OverlapQuery'] as Set
+    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'NamedAbstractQuery', 'OverlapQuery', 'ItemNodeQuery'] as Set
 
     @Shared Map<String, List<String>> generated
     @Shared List<GeneratedFile> files
@@ -108,6 +108,14 @@ class LegacyNamesSpec extends Specification {
 
         then:
         source =~ /(?s)record AsAuthor\([^)]*UUID id/
+    }
+
+    def "a condition inside a condition and a condition on the enclosing type are kept by the members"() {
+        expect:
+        // the field id of ... on Node inside ... on Item is read by the member of the object type that implements both
+        files.find { it.path().endsWith('model/ItemNodeQuery.java') }.content() =~ /(?s)record AsTool\([^)]*id/
+        // the field id of ... on Node is read by the member of the union too
+        files.find { it.path().endsWith('model/NodeUnionQuery.java') }.content() =~ /(?s)record AsSearchResult\([^)]*id/
     }
 
     def "the generated sources of the corpus compile"() {

@@ -761,7 +761,7 @@ final class ClientLowering {
                 if (variant.concrete().isEmpty()) {
                     members.add(member);
                 }
-                Flat memberFlat = flatten(pending.sets(), variant.type(), fragmentRoot ? pending.typeName() : null);
+                Flat memberFlat = flatten(pending.sets(), variant.type(), pending.typeName());
                 record(path + variant.type(), path + variant.type(), variant.type(), memberFlat, member, sealed, names, union, pending.origin());
             }
             Names other = nestedType(pending.typeName(), AS + pending.typeName());
