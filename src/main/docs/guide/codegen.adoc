@@ -100,7 +100,7 @@ Names come from these options, and each acts on a fixed set of generated types:
 | The package of the models, of the contracts and of the name constants.
 
 | `nameConstants`
-| Whether the name constants are written.
+| Whether the name constants are written. A field named `type` has the constant `TYPE_FIELD`, since `TYPE` holds the name of the type.
 |===
 
 After all names are computed, two generated types with the same simple name in the same package fail the generation with the error `name-collision`, which names both schema elements. Types in different packages never collide.
