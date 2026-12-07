@@ -26,6 +26,7 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.ArtifactCollection;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.artifacts.component.ComponentIdentifier;
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
 import org.gradle.api.artifacts.result.ResolvedComponentResult;
@@ -91,6 +92,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
     public static final String DEPENDENCY_CLASSPATH_CONFIGURATION = "graphqlToolsDependencyClasspath";
 
     private static final String DEPENDENCY_RESOURCES_CONFIGURATION = "graphqlToolsDependencyResources";
+    private static final String DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION = "graphqlToolsDependencyResourceProjects";
 
     private static final String GROUP = "io.micronaut.graphql.tools";
     private static final String CODEGEN_ARTIFACT = "micronaut-graphql-tools-codegen";
@@ -116,6 +118,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         project.getConfigurations().resolvable(DEPENDENCY_CLASSPATH_CONFIGURATION, c ->
                 c.setDescription("The compile-time dependencies of the project, as jars, whose type mappings "
                         + "the GraphQL code generator reads."));
+        project.getConfigurations().dependencyScope(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION, c ->
+                c.setDescription("The projects of the compile-time graph, which the resource directories are requested from."));
         project.getConfigurations().resolvable(DEPENDENCY_RESOURCES_CONFIGURATION, c ->
                 c.setDescription("The compile-time project dependencies of the project, as resource directories, whose type mappings "
                         + "the GraphQL code generator reads, so that their jars are not built."));
@@ -382,7 +386,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         // keeps the projects of the compile-time graph, so that a runtime-only project dependency is not read.
         project.getConfigurations().named(DEPENDENCY_RESOURCES_CONFIGURATION, c -> {
             c.extendsFrom(project.getConfigurations().getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME),
-                    project.getConfigurations().getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME));
+                    project.getConfigurations().getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME),
+                    project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION));
             for (Attribute attribute : compile.getAttributes().keySet()) {
                 if (!LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE.equals(attribute) && !Usage.USAGE_ATTRIBUTE.equals(attribute)) {
                     c.getAttributes().attributeProvider(attribute, project.provider(() -> compile.getAttributes().getAttribute(attribute)));
@@ -391,6 +396,22 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             c.getAttributes().attribute(Usage.USAGE_ATTRIBUTE, project.getObjects().named(Usage.class, Usage.JAVA_RUNTIME));
             c.getAttributes().attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
                     project.getObjects().named(LibraryElements.class, LibraryElements.RESOURCES));
+            // A project that the compile-time graph reaches only through a compileOnlyApi of another project is not in the runtime graph,
+            // so each project of the compile-time graph is also a direct, non-transitive dependency. The dependencies are added when the
+            // configuration resolves, as the compile-time graph is not resolved before.
+            project.getConfigurations().getByName(DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION).withDependencies(dependencies -> {
+                Configuration compileDependencies = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
+                ComponentIdentifier self = compileDependencies.getIncoming().getResolutionResult().getRoot().getId();
+                for (ComponentIdentifier id : compileProjects(compileDependencies)) {
+                    ProjectComponentIdentifier projectId = (ProjectComponentIdentifier) id;
+                    // A project of an included build cannot be named by its path from here; it is a direct dependency, or it is not read.
+                    if (!id.equals(self) && projectId.getBuild().equals(((ProjectComponentIdentifier) self).getBuild())) {
+                        ProjectDependency dependency = (ProjectDependency) project.getDependencies().project(Map.of("path", projectId.getProjectPath()));
+                        dependency.setTransitive(false);
+                        dependencies.add(dependency);
+                    }
+                }
+            });
         });
     }
 

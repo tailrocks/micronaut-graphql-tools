@@ -316,4 +316,64 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "a project reached only through a compileOnlyApi of another project is still read, without its jar, on Gradle #gradle"() {
+        given:
+        twoProjects()
+        write('settings.gradle.kts', Files.readString(project.resolve('settings.gradle.kts')) + 'include("types")\n')
+        write('types/build.gradle.kts', 'plugins { `java-library` }\n')
+        write('types/src/main/resources/' + MAPPINGS, 'Pet=org.types.Pet\nMoney=org.types.Money\n')
+        write('lib/build.gradle.kts', 'plugins { `java-library` }\ndependencies { compileOnlyApi(project(":types")) }\n')
+        write('lib/src/main/resources/' + MAPPINGS, 'Gadget=org.lib.Gadget\n')
+
+        when:
+        def dryRun = build(gradle, 'generateGraphQL', '--dry-run')
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        !dryRun.output.contains(':types:jar')
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        result.task(':types:jar') == null
+        Files.readString(project.resolve(RESOURCE)).contains('Money=org.types.Money')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "swapping a dependency for one with the same mappings file but another position in the order reruns the task on Gradle #gradle"() {
+        given:
+        twoProjects()
+        module('aaa', '1.0', [(MAPPINGS): 'Pet=org.swap.Pet\n', 'org/lib/Marker.txt': 'aaa'])
+        module('zzz', '1.0', [(MAPPINGS): 'Pet=org.swap.Pet\n', 'org/lib/Marker.txt': 'zzz'])
+        module('mid', '1.0', [(MAPPINGS): 'Pet=org.mid.Pet\n'])
+        write('lib/src/main/resources/' + MAPPINGS, 'Money=org.lib.Money\n')
+        write('build.gradle.kts', kotlinBuild() + '''
+            repositories { maven { url = uri("repo") } }
+            val swapped = providers.gradleProperty("swapped").orElse("aaa")
+            dependencies {
+                implementation(project(":lib"))
+                implementation("org.lib:mid:1.0")
+                implementation(swapped.map { "org.lib:$it:1.0" })
+            }
+        ''')
+
+        when:
+        def first = build(gradle, 'generateGraphQL')
+
+        then:
+        first.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        first.output.contains('dependency-mappings/org.lib-aaa-1.0')
+
+        when:
+        def second = build(gradle, 'generateGraphQL', '-Pswapped=zzz')
+
+        then:
+        second.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        second.output.contains('dependency-mappings/org.lib-mid-1.0')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

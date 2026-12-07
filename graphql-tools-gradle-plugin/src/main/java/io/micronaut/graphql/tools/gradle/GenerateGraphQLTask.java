@@ -155,13 +155,34 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
 
     /**
      * The component of each directory of {@link #getDependencyClasspath()}, in the same order, as its display name. They name the directories that
-     * the generator reads, so a warning about two dependencies names them and not a path of the Gradle transform cache; they are no
-     * input of their own.
+     * the generator reads, so a warning about two dependencies names them and not a path of the Gradle transform cache. They are no
+     * input of their own: {@link #getMappingDependencyLabels()} is the input, and it keeps only the dependencies that have a mappings
+     * file.
      *
      * @return the artifacts
      */
     @Internal
     public abstract ListProperty<String> getDependencyLabels();
+
+    /**
+     * The labels of the dependencies that carry a type mappings file, in the order of {@link #getDependencyClasspath()}. The generator
+     * reads the files in the order of these labels and the first mapping wins, while the fingerprint of the class path ignores the name
+     * of a directory, so the labels are an input: replacing a dependency by another one with the same mappings file changes the winner
+     * of a duplicate mapping and so must change the cache key. A dependency without a mappings file is left out, so an unrelated
+     * dependency does not invalidate the task. The value is computed when Gradle fingerprints the inputs, after the transforms ran.
+     *
+     * @return the labels
+     */
+    @Input
+    public List<String> getMappingDependencyLabels() {
+        List<String> labels = new ArrayList<>();
+        for (Dependency dependency : dependencies()) {
+            if (Files.isRegularFile(dependency.directory().toPath().resolve(MAPPINGS_PATH))) {
+                labels.add(dependency.label());
+            }
+        }
+        return labels;
+    }
 
     /**
      * The version of the plugin, which every GraphQL tools artifact of the build must resolve to.
@@ -290,25 +311,18 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
     private List<File> stagedDependencyMappings() {
         File root = new File(getTemporaryDir(), "dependency-mappings");
         getFileSystemOperations().delete(spec -> spec.delete(root));
-        List<File> inputs = new ArrayList<>(getDependencyClasspath().getFiles());
-        List<String> labels = getDependencyLabels().getOrElse(List.of());
-        List<String[]> entries = new ArrayList<>();
-        for (int i = 0; i < inputs.size(); i++) {
-            String label = labels.size() == inputs.size() ? labels.get(i) : inputs.get(i).getName();
-            entries.add(new String[] {label(label), inputs.get(i).getName(), String.valueOf(i)});
-        }
-        entries.sort(Comparator.<String[], String>comparing(e -> e[0]).thenComparing(e -> e[1]));
+        List<Dependency> entries = new ArrayList<>(dependencies());
+        entries.sort(Comparator.comparing(Dependency::label).thenComparing(entry -> entry.directory().getName()));
         Set<String> used = new HashSet<>();
         List<File> staged = new ArrayList<>();
-        for (String[] entry : entries) {
-            File input = inputs.get(Integer.parseInt(entry[2]));
-            Path source = input.toPath().resolve(MAPPINGS_PATH);
+        for (Dependency entry : entries) {
+            Path source = entry.directory().toPath().resolve(MAPPINGS_PATH);
             if (!Files.isRegularFile(source)) {
                 continue;
             }
-            String name = entry[0];
+            String name = entry.label();
             for (int n = 2; !used.add(name); n++) {
-                name = entry[0] + "-" + n;
+                name = entry.label() + "-" + n;
             }
             Path target = new File(root, name).toPath().resolve(MAPPINGS_PATH);
             try {
@@ -322,7 +336,21 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         return staged;
     }
 
+    private List<Dependency> dependencies() {
+        List<File> inputs = new ArrayList<>(getDependencyClasspath().getFiles());
+        List<String> labels = getDependencyLabels().getOrElse(List.of());
+        List<Dependency> dependencies = new ArrayList<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            String label = labels.size() == inputs.size() ? labels.get(i) : inputs.get(i).getName();
+            dependencies.add(new Dependency(label(label), inputs.get(i)));
+        }
+        return dependencies;
+    }
+
     private static String label(String displayName) {
         return displayName.replaceAll("[^A-Za-z0-9._]+", "-").replaceAll("^-+|-+$", "");
+    }
+
+    private record Dependency(String label, File directory) {
     }
 }

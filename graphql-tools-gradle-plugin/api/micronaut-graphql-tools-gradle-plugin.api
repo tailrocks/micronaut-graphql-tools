@@ -99,6 +99,7 @@ public abstract class io.micronaut.graphql.tools.gradle.GenerateGraphQLTask exte
   public abstract org.gradle.api.provider.Property<java.lang.String> getSpecName();
   public abstract org.gradle.api.provider.SetProperty<java.lang.String> getTypeMappingKeys();
   public io.micronaut.graphql.tools.gradle.GenerateGraphQLTask();
+  public java.util.List<java.lang.String> getMappingDependencyLabels();
   public java.util.List<java.lang.String> getMissingOperationDirectories();
   public void generate();
 }

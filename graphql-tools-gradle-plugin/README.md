@@ -80,8 +80,11 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   with the compile class path attributes and supplies the jars of modules and file dependencies. For a project dependency the
   resolvable configuration `graphqlToolsDependencyResources` asks for the `resources` variant (the assembled resources of the
   project, which the `java` plugin offers in the runtime usage), so the jar of the project is not built; only the projects of the
-  compile-time graph take part. The input is resolved when the task runs and not when the build is configured, and a dependency
-  that changes without changing its mappings file leaves the cache key unchanged. Only compile-time artifacts are read: a
+  compile-time graph take part, including one that only a `compileOnlyApi` of another project reaches: the projects of the
+  compile-time graph are added as non-transitive dependencies of the configuration when it resolves. The input is resolved when the task runs and not when the build is configured, and a dependency
+  that changes without changing its mappings file leaves the cache key unchanged. The labels of the dependencies that carry a
+  mappings file are an input too (`mappingDependencyLabels`, computed when Gradle fingerprints the inputs), because they decide
+  which of two duplicate mappings wins. Only compile-time artifacts are read: a
   runtime-only transitive dependency does not take part. With `typeMappingsFromDependencies = false` the input is empty, so the
   dependencies are neither read nor an input of the task. The views are not lenient: an unresolvable dependency fails the task with
   Gradle's message about `graphqlToolsDependencyClasspath`, as an unresolvable class path does, and a project dependency that offers
