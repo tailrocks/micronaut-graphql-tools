@@ -282,7 +282,7 @@ type Author {
 
         and: 'a known name still returns its loader, and computeIfAbsent still creates a missing one'
         registry.getDataLoader('bookLoader') != null
-        registry.computeIfAbsent('extra') { DataLoader.newDataLoader({ keys -> java.util.concurrent.CompletableFuture.completedFuture(keys) } as BatchLoader) } != null
+        registry.computeIfAbsent('extra') { DataLoaderFactory.newDataLoader({ keys -> java.util.concurrent.CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>) } != null
     }
 
     void "the registry of a customizer replaces the library's: a DataLoader parameter is a field error that names the customizer"() {
