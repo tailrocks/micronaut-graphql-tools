@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -59,12 +60,15 @@ public final class CompileTimeBudget {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length != 4) {
-            throw new IllegalArgumentException("usage: <output-dir> <budget-file> <report-file> <iterations>");
+        if (args.length != 4 && args.length != 6) {
+            throw new IllegalArgumentException("usage: <output-dir> <budget-file> <report-file> <iterations> [<samples> <edits>]");
         }
         Properties budget = new Properties();
         budget.load(java.nio.file.Files.newBufferedReader(Path.of(args[1])));
-        Outcome outcome = check(Path.of(args[0]), budget, Integer.parseInt(args[3]));
+        // the pull request run measures a subset (samples and edits, comma separated; an edit is clean, body or edit), the nightly run all
+        Set<String> samples = args.length == 6 ? Set.of(args[4].split(",")) : null;
+        Set<String> edits = args.length == 6 ? Set.of(args[5].split(",")) : null;
+        Outcome outcome = check(Path.of(args[0]), budget, Integer.parseInt(args[3]), samples, edits);
         Path report = Path.of(args[2]);
         java.nio.file.Files.createDirectories(report.getParent());
         java.nio.file.Files.writeString(report, outcome.report());
@@ -77,9 +81,21 @@ public final class CompileTimeBudget {
     }
 
     static Outcome check(Path output, Properties budget, int iterations) throws IOException {
+        return check(output, budget, iterations, null, null);
+    }
+
+    /**
+     * Judges only {@code onlySamples} and {@code onlyEdits} when they are given (null is every one). A selected scenario that was not
+     * measured is a violation, as in the full run; the budgets of the others are not judged.
+     */
+    static Outcome check(Path output, Properties budget, int iterations, Set<String> onlySamples, Set<String> onlyEdits)
+            throws IOException {
         Map<String, Map<String, Long>> medians = new TreeMap<>();
         Map<String, Map<String, Long>> modules = new TreeMap<>();
         for (String sample : samples(budget)) {
+            if (onlySamples != null && !onlySamples.contains(sample)) {
+                continue;
+            }
             Path dir = output.resolve(sample);
             Path csv = dir.resolve("benchmark.csv");
             medians.put(sample, java.nio.file.Files.exists(csv)
@@ -94,6 +110,9 @@ public final class CompileTimeBudget {
         report.append("| sample | scenario | checks on | checks off | cost of the checks | budget |\n| --- | --- | ---: | ---: | ---: | ---: |\n");
         for (String sample : medians.keySet()) {
             for (String edit : edits(sample)) {
+                if (onlyEdits != null && !onlyEdits.contains(edit.equals("clean") || edit.equals("body") ? edit : "edit")) {
+                    continue;
+                }
                 String kind = edit.equals("clean") ? "clean" : "incremental";
                 Long on = medians.get(sample).get(sample + "-" + edit + "-on");
                 Long off = medians.get(sample).get(sample + "-" + edit + "-off");
