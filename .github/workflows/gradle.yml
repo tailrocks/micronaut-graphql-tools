@@ -189,6 +189,8 @@ jobs:
   # Main code is compiled on the default leg and tested on the ceiling: the published jar is compiled against what
   # micronaut-graphql manages, so a graphql-java change that breaks its binary linkage (a changed return type, a removed
   # method) fails here as NoSuchMethodError, which a build that recompiles main on the ceiling would not show.
+  # The Kotlin and Groovy serdeTestJdk runs are left out: they run the compiled classes of serdeTest, which stay here, and change only
+  # the HTTP client of the test application, so they add no call into graphql-java. The build job still runs them.
   graphql-java-compat:
     runs-on: ubuntu-latest
     strategy:
@@ -207,7 +209,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
