@@ -28,11 +28,12 @@ import jakarta.inject.Singleton;
 
 /**
  * Makes the subscription transport of a declarative client method, from the {@code @GraphQLClient} metadata of its interface. It exists
- * only with the Micronaut WebSocket client on the class path, so the introduction advice asks for it as an optional bean.
+ * only with the Micronaut WebSocket client on the class path and a WebSocket client registry bean (the Netty HTTP client provides it; the
+ * JDK HTTP client does not), so the introduction advice asks for it as an optional bean.
  */
 @Internal
 @Singleton
-@Requires(classes = WebSocketClientRegistry.class)
+@Requires(classes = WebSocketClientRegistry.class, beans = WebSocketClientRegistry.class)
 public final class SubscriptionTransports {
 
     private final WebSocketClientRegistry<?> registry;

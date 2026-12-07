@@ -169,7 +169,7 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
         private final Subscriber<? super Object> downstream;
         private final Function<GraphQLResponse<Object>, Object> mapping;
         private Subscription upstream;
-        private boolean done;
+        private volatile boolean done;
 
         MappingSubscriber(Subscriber<? super Object> downstream, Function<GraphQLResponse<Object>, Object> mapping) {
             this.downstream = downstream;
