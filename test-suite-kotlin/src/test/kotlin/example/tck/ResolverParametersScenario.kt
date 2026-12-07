@@ -48,6 +48,9 @@ class TenantContributor : GraphQLContextContributor {
 
     override fun contribute(context: GraphQLContext, request: GraphQLExecutionRequest) {
         context.put("tck.tenant", "acme")
+        context.put("tck.timeout", java.time.Duration.ofSeconds(30))
+        context.put("tck.periodA", java.time.Period.ofDays(1))
+        context.put("tck.periodB", java.time.Period.ofDays(2))
     }
 }
 
@@ -72,6 +75,12 @@ class ParameterQueries {
     fun paramContextValue(@GraphQLContextValue("tck.tenant") tenant: String): String = tenant
 
     fun paramMissingValue(@GraphQLContextValue absent: String?): String? = absent
+
+    fun paramByType(@GraphQLContextValue(byType = true) timeout: java.time.Duration): String = timeout.toString()
+
+    fun paramByTypeAmbiguous(@GraphQLContextValue(byType = true) period: java.time.Period?): String? = period?.toString()
+
+    fun paramByTypeAbsent(@GraphQLContextValue(byType = true) date: java.time.LocalDate?): String? = date?.toString()
 
     fun paramEnvironment(environment: DataFetchingEnvironment): String =
         (environment.parentType as GraphQLNamedType).name + "." + environment.fieldDefinition.name
