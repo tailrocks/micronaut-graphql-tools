@@ -146,6 +146,20 @@ type Product implements Node { id: ID! name: String! }
         product.getRecordComponents()*.name == ['id', 'name']
     }
 
+    def "an interface mapped through typeMappings is no accessor obligation, so the resolver contract is still generated"() {
+        given:
+        def result = generate('''
+interface Node { name: String! }
+type Product implements Node { name: String! }
+''', Options.builder().packageName('com.example').resolverFields(['Product.name'])
+                .typeMappings([Node: 'com.example.ExternalNode']).build())
+
+        expect:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
+        !result.files().find { it.path() == 'com/example/model/Product.java' }.content().contains('String name')
+        result.files().any { it.path().contains('Product') && it.path() != 'com/example/model/Product.java' && it.content().contains('name(') }
+    }
+
     private GenerationResult generate(String schema,
                                       Options options = Options.builder().packageName('com.example').build()) {
         def schemaFile = dir.resolve('schema.graphqls')

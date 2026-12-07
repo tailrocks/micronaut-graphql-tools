@@ -1151,7 +1151,7 @@ final class Lowering {
     private boolean interfaceAccessor(MergedType owner, String field) {
         for (String name : owner.implemented) {
             MergedType parent = schema.types.get(name);
-            if (parent == null || parent.kind != Kind.INTERFACE) {
+            if (parent == null || parent.kind != Kind.INTERFACE || !names.containsKey(parent.name)) {
                 continue;
             }
             for (FieldDefinition declared : parent.fields) {
