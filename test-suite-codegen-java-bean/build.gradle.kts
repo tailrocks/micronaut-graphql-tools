@@ -25,6 +25,8 @@ dependencies {
     annotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnSecurity.micronaut.security)
+    // Test scope: the request tests of the protected capitalized fields run the security module over the generated probe models.
+    testImplementation(projects.micronautGraphqlToolsSecurity)
     runtimeOnly(mnLogging.logback.classic)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -128,6 +130,7 @@ sourceSets.main {
 }
 sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
+    resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
 }
 
