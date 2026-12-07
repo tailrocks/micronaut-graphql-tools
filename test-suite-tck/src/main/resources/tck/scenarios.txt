@@ -48,6 +48,7 @@ http-access
 security
 unreturned-interface-resolver
 contract-interfaces
+customizer-order
 protection
 http
 http-conformance
