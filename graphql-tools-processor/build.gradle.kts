@@ -114,7 +114,7 @@ tasks.register<Test>("corpusUpdate") {
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    filter.includeTestsMatching("*BindingCorpusSpec")
+    filter.includeTestsMatching("*BindingCorpusSpec*")
     systemProperty("corpus.update", "true")
     outputs.upToDateWhen { false }
 }
@@ -123,11 +123,18 @@ tasks.register<Test>("corpusUpdate") {
 // (the floor and ceiling runs record the same verdicts as the default leg), so it runs on the default leg only, on JDK 21 and 25;
 // the floor and ceiling legs run every other test of this module unchanged. CorpusRunnerSpec (the runner's own tests, 3 s) runs on every leg.
 val corpusOnThisLeg = providers.gradleProperty("graphqlJavaLeg").orElse("default").get() == "default"
+// A case compiles and starts in process, and the compilers keep their state in system properties and thread locals, so the cases of one
+// JVM run one after the other. The binding corpus and the post-compile corpus are split into CorpusShards.COUNT classes each (the spec and
+// its numbered subclasses, see CorpusShards), which Gradle runs in parallel forks of the task.
+val corpusForks = 4
 tasks.named<Test>("test") {
     exclude("**/KotlinCorpusSpec*")
     exclude("**/KotlinErrorReferenceSpec*")
     exclude("**/KotlinClientCorpusSpec*")
     exclude("**/PostCompileCorpusSpec*")
+    if (corpusOnThisLeg) {
+        maxParallelForks = corpusForks
+    }
     if (!corpusOnThisLeg && !project.hasProperty("client.corpus.update")) {
         // the positions of a syntax error come from the parser of graphql-java, which differs between releases
         exclude("**/ClientCorpusSpec*")
@@ -150,7 +157,8 @@ tasks.register<Test>("postCompileCorpusTest") {
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    filter.includeTestsMatching("*PostCompileCorpusSpec")
+    filter.includeTestsMatching("*PostCompileCorpusSpec*")
+    maxParallelForks = corpusForks
     if (!corpusOnThisLeg) {
         enabled = false
     }

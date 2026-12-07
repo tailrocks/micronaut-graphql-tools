@@ -47,6 +47,12 @@ final class CorpusFixtures {
         return Path.of(System.getProperty('corpus.report', 'build/corpus/timings.txt')).toAbsolutePath()
     }
 
+    /** the timings of one shard of a corpus run: the first shard writes {@link #reportFile()}, the others a file of their own beside it */
+    static Path reportFile(int shard) {
+        Path report = reportFile()
+        return shard == 0 ? report : report.resolveSibling(report.fileName.toString().replace('.txt', "-${shard + 1}.txt".toString()))
+    }
+
     static CorpusRunner runner() {
         return new CorpusRunner(new Corpus(root()), [new JavaCaseCompiler(), new GroovyCaseCompiler()],
                 new RuntimeBinder(), new VisitorCompileTimeBinder(), update())
