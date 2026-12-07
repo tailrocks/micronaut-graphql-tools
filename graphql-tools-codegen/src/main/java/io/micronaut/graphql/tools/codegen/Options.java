@@ -146,8 +146,8 @@ import java.util.Objects;
  *                               qualified name of a public, non-final {@code ScalarCodec} subclass that has a public constructor without parameters
  *                               as the value. The generated codec bean of the scalar extends the class instead of using a wire form, and wins over {@code scalarWireForms}. Default
  *                               empty. The class that {@code typeMappings} gives the scalar is still needed. Setting it needs the mode {@code CLIENT}.
- * @param identifierMappings     the identifier that a field, an input field or an enum value gets in mode {@code SERVER}, keyed by
- *                               {@code Type.name} (the SDL name of the type and of the member), with the identifier as the value. It is how a
+ * @param identifierMappings     the identifier that a field, an input field, a field argument or an enum value gets in mode {@code SERVER}, keyed by
+ *                               {@code Type.name} (the SDL name of the type and of the member) or {@code Type.field.argument} for an argument, with the identifier as the value. It is how a
  *                               member named like a keyword of the output language is generated: the member keeps its SDL name on the wire
  *                               through {@code @GraphQLField}. A keyword name without an entry fails with {@code reserved-name}. Default
  *                               empty. Setting it needs the mode {@code SERVER}.
@@ -161,8 +161,9 @@ import java.util.Objects;
  *                               them. Default {@code **}{@code /*.graphql}. It applies to a directory only; documents that the caller
  *                               gives as files or as text are used as given.
  * @param operationExcludes      the globs that remove operation documents from the selection. Default empty.
- * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each
- *                               operation, in {@code packageName}. Default {@code false}; it needs mode {@code CLIENT}.
+ * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each query and
+ *                               mutation, in {@code packageName}. A subscription is left out with the warning {@code subscription-not-in-interface}.
+ *                               Default {@code false}; it needs mode {@code CLIENT}.
  * @param clientStyle            the shapes of the generated client: {@code DEFAULT} (the default) writes the record style, and
  *                               {@code APOLLO_LEGACY} writes the request class names, the nested layout and the data envelope of
  *                               the older generated-types client libraries. It needs mode {@code CLIENT}.

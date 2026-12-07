@@ -19,6 +19,8 @@ import example.generated.model.Author;
 import example.generated.model.Book;
 import example.generated.model.Citation;
 import example.generated.model.Node;
+import example.generated.model.Entry;
+import example.generated.model.Labelled;
 import example.generated.model.Note;
 import example.generated.model.SearchResult;
 import example.generated.model.Shelf;
@@ -79,6 +81,16 @@ public final class QueryResolvers {
         }
 
         @Override
+        public List<Entry> entries() {
+            return List.of(new EntryEntity("e1", "Dune", 412), new EntryEntity("e2", "Emma", 474));
+        }
+
+        @Override
+        public List<Labelled> tags() {
+            return List.of(new TagEntity("t1", "first"), new TagEntity("t2", "second"));
+        }
+
+        @Override
         public List<Note> notes() {
             return List.of(new NoteEntity("n1", "first"), new NoteEntity("n2", "second"));
         }
@@ -86,6 +98,11 @@ public final class QueryResolvers {
         @Override
         public Instant started() {
             return Library.STARTED;
+        }
+
+        @Override
+        public String classValue() {
+            return "keyword";
         }
 
         @Override

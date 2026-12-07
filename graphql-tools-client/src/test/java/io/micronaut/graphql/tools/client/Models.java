@@ -19,8 +19,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.annotation.NonNull;
+import io.micronaut.graphql.tools.client.scalar.MillisCodec;
 import io.micronaut.serde.annotation.Serdeable;
 
+import java.time.Instant;
 import java.util.List;
 
 final class Models {
@@ -46,6 +48,19 @@ final class Models {
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Readable(@NonNull InputValue<String> title, @NonNull InputValue<Integer> pages, @NonNull InputValue<List<String>> tags,
                     @NonNull InputValue<Readable> nested, @NonNull InputValue<List<Readable>> children) {
+    }
+
+    enum Shelf {
+        FICTION, REFERENCE
+    }
+
+    @Serdeable
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Typed(@NonNull InputValue<Shelf> shelf, @NonNull InputValue<List<Shelf>> shelves,
+                 @Serdeable.Serializable(using = MillisCodec.class) @Serdeable.Deserializable(using = MillisCodec.class)
+                 @NonNull InputValue<Instant> moment,
+                 @Serdeable.Serializable(using = MillisCodec.class) @Serdeable.Deserializable(using = MillisCodec.class)
+                 @NonNull InputValue<List<Instant>> moments) {
     }
 
     @Serdeable

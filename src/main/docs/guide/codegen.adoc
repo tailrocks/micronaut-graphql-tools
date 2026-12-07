@@ -114,7 +114,7 @@ In server mode the generator writes the resolver contracts of the root types in 
 * The generator emits `@GraphQLSchemaCoordinate` on a method only when the method name differs from the field name, which the default naming never produces. The same field name on `Query` and `Subscription` therefore gives two contracts, each bound by its marker.
 * One bean can implement several contracts. Only the methods that implement a contract method are candidates for binding, so a public helper method of the bean does not trip strict mode.
 * A contract method has no injected parameter by default (the context, a data loader or the request): an implementation that adds a parameter would no longer override the method and would count as a helper. The `environmentParameter` option adds the `DataFetchingEnvironment` to every method (see below). A field that needs another injected parameter is resolved by a hand-written method, as <<resolverParameters,Resolver Parameters>> describes, with the same argument names.
-* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, and for a field the message names the option `identifierMappings` that renames it, see <<codegenKeywordNames,Keyword names>>. An argument has no such option yet.
+* A field or an argument whose name is a keyword of the output language fails the generation with the error `reserved-name`, and the message names the option `identifierMappings` that renames it, see <<codegenKeywordNames,Keyword names>>.
 
 == Type resolver contracts
 
@@ -144,21 +144,27 @@ The defaults suit the hot path: a method returns the value itself, without a `Co
 [[codegenKeywordNames]]
 == Keyword names
 
-A field of an object or interface type, or an enum value, whose name is a keyword of the output language (`case`, `default`, `class`) fails the generation with `reserved-name`, and the message names the option `identifierMappings`. The option maps `Type.name` to the identifier of the generated code:
+A field of an object or interface type, an input field, a field argument or an enum value, whose name is a keyword of the output language (`case`, `default`, `class`) fails the generation with `reserved-name`, and the message names the option `identifierMappings`. The option maps `Type.name` (an input field is `InputType.name`) or, for an argument, `Type.field.argument` to the identifier of the generated code:
 
 [source]
 ----
 identifierMappings.Rule.case=caseValue
 identifierMappings.Rule.default=defaultValue
 identifierMappings.Kind.class=CLASS
+identifierMappings.RuleInput.case=caseValue
+identifierMappings.Query.lookup.default=defaultValue
 ----
 
-The member keeps its SDL name. The generator writes `@GraphQLField("case")` on the record component, on the field of a bean, on the Kotlin or Groovy property, on the accessor of an interface and on the enum constant, and the runtime binds the schema field or value to that member, so requests and responses use `case`. A bean accessor takes the identifier: `caseValue` gives `getCaseValue` and `setCaseValue`.
+The member keeps its SDL name. The generator writes `@GraphQLField("case")` on the record component, on the field of a bean, on the Kotlin or Groovy property, on the accessor of an interface and on the enum constant, and the runtime binds the schema field or value to that member, so requests and responses use `case`. For an input field the annotation is on the component or property of the input class, and the input binder sets the property from the input field of that name. An argument keeps its SDL name through `@GraphQLArgument("default")` on the parameter of the resolver contract method. A bean accessor takes the identifier: `caseValue` gives `getCaseValue` and `setCaseValue`.
 
+* `@GraphQLField` on a property of a hand-written input class renames that property for input binding as well, as it does for output (input binding ignored it before). A class may be both an output model and an input class and binds the same way in both. When one property is renamed to a name and another property has that name, the renamed one binds, in the startup and in the compile-time checks.
 * A value that is a Java keyword, or is not a Java identifier, is `invalid-option-value`. A Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
+* A resolver contract method whose name differs from its field, such as a root field mapped with `identifierMappings.Query.class=classValue`, carries `@GraphQLSchemaCoordinate("Query.class")`, so an implementation that overrides it binds the field with no annotation of its own. Only a contract that has a renamed method carries coordinates, and a contract of several fields (for example `rootContracts` `PER_TYPE`) then declares one on each of its methods, because a class that has one method with a coordinate binds only the methods that have one. Every other contract binds by name as before. A hand-written class that implements a renamed method and other contract methods declares `@GraphQLSchemaCoordinate` on those itself. Under kapt, a Kotlin `suspend` override does not inherit the coordinate (issue #1275), so such an implementation declares it itself; KSP and Java need no annotation.
+* In Groovy, a field whose name starts with an upper-case letter is bound by the property of its getter, whose first letter is lower-cased. When that property name is a keyword (`Return`, `Class`, `Static`), the generation fails with `reserved-name`, and the message names the field and the property; map the field to another identifier with the option.
 * Two members of one type with the same identifier are `name-collision`, naming both.
 * An interface field needs the same entry on each implementing type.
-* Input fields and arguments are not covered: a keyword name there is still `reserved-name`. The option needs `mode` `SERVER`.
+* Two arguments of one field, or two input fields of one type, with the same identifier are `name-collision` as well.
+* The option needs `mode` `SERVER`.
 
 [[codegenAnnotations]]
 == Annotation options
@@ -167,6 +173,7 @@ Generated code often needs annotations of other libraries (validation, security,
 
 * `directiveAnnotations` maps a directive name (without `@`) to one annotation text. The annotation goes on what carries the directive in the schema: the method of a field in a resolver contract, the generated type of an object, interface, union, enum or input type, and the record component or accessor of a field of a model. In the text, `{{argument}}` is the value of the argument of that use of the directive. A string argument is its content, and any other value is written in GraphQL syntax (`3`, `RED`). Inside a string literal of the annotation the value is escaped for the literal, elsewhere it is written as it is.
 
+* A mapped directive on a field of an interface applies to the same field of every type that implements it, in every model style (Java record, Java bean, Kotlin and Groovy), so a security annotation that an interface field carries guards the field of each implementing type, and a type that repeats the directive gets the annotation once.
 * `contractAnnotations` is a list of annotation texts that every generated resolver contract gets.
 * `modelAnnotations` is a list of annotation texts that every generated enum, interface, union, record and input type gets.
 * The two lists take no placeholders. The three options apply to mode `SERVER` only.
@@ -174,6 +181,10 @@ Generated code often needs annotations of other libraries (validation, security,
 * Input object fields are not guarded at runtime: input fields have no field resolver, so an annotation that a directive puts on an input field is never checked when the input is bound. A directive that maps to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and sits on an input field is the warning `unenforced-input-guard`, which names the input type, the field and the directive. A custom or other guard annotation is not recognised, so no warning is reported for it either. Guard the field that takes the input, or check the value in the resolver.
 
 A directive on a field of an interface that `typeMappings` maps to an external class gets no annotation, because the generator does not emit that interface, and the generated types that implement it do not inherit one. The warning `mapped-interface-directive` names the interface, the field and the directive; declare the annotation on the mapped class itself.
+
+A directive on a field of an emitted interface applies to the types that implement it, so that a security guard declared once on the interface protects the field on every implementer, also when the implementing type declares no directive itself. The annotation of the interface field is written on the interface accessor, and the introspection of the implementing Java record, Java bean, Kotlin data class or Groovy class reads it as the metadata of its property of the same name. For Groovy the annotations of the same-named field of every implemented interface, also those of an interface that an implemented interface extends, are written on the getter of the property. A directive that the implementing type declares on its own field is kept.
+
+In Groovy output a model property takes the mapped annotations of the same field of every interface it implements, so a field that applies one directive with different arguments in two interfaces, or in the type and an interface, would carry two annotations of one class on the getter. The error `conflicting-directive-annotations` names the type, the field, the directive and the declaring types; apply the directive with the same arguments everywhere, or only on the field of the type. The error is reported only when the mapped annotation class is found in the dependencies passed to the generator and is not declared `@Repeatable`; an annotation declared `@Repeatable`, or one that the dependencies do not hold, such as a class of the module that is being built, gives no error, and the Groovy compiler checks it.
 
 For the built-in `deprecated` directive, its mapping also annotates enum values and emitted resolver parameters. The `{{reason}}` placeholder uses the explicit non-null reason or `No longer supported` when omitted or null. Generated Javadoc and Groovydoc keep the reason. In Kotlin, a custom mapping keeps the reason in the annotation and adds no KDoc to resolver methods or enum values. When `directiveAnnotations.deprecated` maps to the platform annotation for the generated language (`java.lang.Deprecated` for Java and Groovy, or `kotlin.Deprecated` for Kotlin), it replaces the automatic deprecation annotation on the same declaration. Other mappings are added alongside the automatic annotation. `kotlin.Deprecated` cannot target value parameters. For Kotlin resolver arguments, the generator omits that annotation and writes the reason in the resolver method's KDoc `@param` entry.
 
@@ -256,10 +267,10 @@ With `language` set to `KOTLIN` the generator writes the same artifacts as for J
 * A union and an interface are a `sealed interface` under the conditions of the Java output (`sealedAbstractTypes`, mapped members), and a plain `interface` otherwise. A property that an implemented interface declares is `override`, and a non-null scalar may strengthen a nullable one of the interface (`val count: Int` overrides `val count: Int?`). An object type that `interfaceTypes` selects is an `interface`.
 * An input type is a `data class` in every case. A nullable field has the default `null`, and with `inputOmission` an `ArgumentValue<T>` field has the default `ArgumentValue.omitted()`. The properties are `val`, because the library builds an input through its constructor.
 * With `modelStyle` `BEAN` an object type is a `class` with `var` properties instead: a nullable one starts as `null`, a `Int`, `Float` or `Boolean` as `0`, `0.0` or `false`, and any other non-null one is `lateinit`, so reading it before it is set fails. `equals`, `hashCode` and `toString` cover the properties. This is the Kotlin form of the Java bean, and `compatibility` `THIRD_PARTY_CODEGEN` selects it as well.
-* A resolver contract is an `interface` of `fun` members with the parameters in schema order. With `kotlinSuspend` every method of a query, mutation or type contract is `suspend`. With `subscriptionReturnType` `kotlinx.coroutines.flow.Flow` a subscription method returns `Flow<T>`; both options are opt-in and need `kotlinx-coroutines-core` (and `kotlinx-coroutines-reactive` for a `Flow`) on the class path of the application, which the binding checks at startup. `Flow` with another language than Kotlin is the error `invalid-option-combination` on `subscriptionReturnType`. The other return options write the wrappers as for Java: `CompletionStage<T>`, `DataFetcherResult<T>` and `java.util.Optional<T>`, a `DataFetchingEnvironment` last parameter, and `@Throws(Exception::class)` for `throwsException`. A contract carries `@JvmSuppressWildcards`, so the signatures that the binding reads are those of the Java output (`List<Book>` and not `List<? extends Book>`). A `suspend` method carries `@JvmSuppressWildcards(suppress = false)`, so that its `Continuation` parameter has the wildcard form that the compiler writes for the method of the class that implements the contract, and the annotations of the contract (such as a mapped `@Secured`) reach that method under kapt. The processor also copies the `@Secured` of a contract method to the method that implements it, declared in the bean class or inherited from a superclass, when the compiler did not merge the two (an implementation or a base class that carries `@JvmSuppressWildcards` under kapt), unless that method declares a `@Secured` of its own, which then stays the guard of the method, as when the two are merged. The class-level annotations of the implementation do not count as such a guard. A guarded contract method for which the processor finds no implementing method fails the compilation, except on an `@Introduction` interface, whose methods the advice implements. Two contract methods with different `@Secured` values that one method implements fail the compilation as well: declare the `@Secured` that the method needs on the method itself.
+* A resolver contract is an `interface` of `fun` members with the parameters in schema order. With `kotlinSuspend` every method of a query, mutation or type contract is `suspend`. With `subscriptionReturnType` `kotlinx.coroutines.flow.Flow` a subscription method returns `Flow<T>`; both options are opt-in and need `kotlinx-coroutines-core` (and `kotlinx-coroutines-reactive` for a `Flow`) on the class path of the application, which the binding checks at startup. `Flow` with another language than Kotlin is the error `invalid-option-combination` on `subscriptionReturnType`. The other return options write the wrappers as for Java: `CompletionStage<T>`, `DataFetcherResult<T>` and `java.util.Optional<T>`, a `DataFetchingEnvironment` last parameter, and `@Throws(Exception::class)` for `throwsException`. A contract carries `@JvmSuppressWildcards`, so the signatures that the binding reads are those of the Java output (`List<Book>` and not `List<? extends Book>`). A `suspend` method carries `@JvmSuppressWildcards(suppress = false)`, so that its `Continuation` parameter has the wildcard form that the compiler writes for the method of the class that implements the contract, and the annotations of the contract (such as a mapped `@Secured`) reach that method under kapt. The processor also copies the `@Secured` of a contract method to the method that implements it, declared in the bean class or inherited from a superclass, when the compiler did not merge the two (an implementation or a base class that carries `@JvmSuppressWildcards` under kapt), unless that method declares a `@Secured` of its own, which then stays the guard of the method, as when the two are merged. The class-level annotations of the implementation do not count as such a guard. A guarded contract method for which the processor finds no implementing method fails the compilation, except on an `@Introduction` interface, whose methods the advice implements. A contract that extends another one and re-declares the method overrides the guard of the parent: the nearest declaration in the contract hierarchy wins. Two contract methods with different `@Secured` values that one method implements fail the compilation as well, when their contracts are unrelated by inheritance: declare the `@Secured` that the method needs on the method itself.
 * The name constants are one `object` of `const val` for each type, `{Type}Names`, and `GraphQLTypeNames` for the rest, under the same `nameConstants` rule.
 * Nullability is the Kotlin `T?`, so `nullableAnnotation` is not written. A mapped class that is a `java.lang` type is the Kotlin type (`java.lang.Long` is `Long`), and a list is a `List`. A `data class` is the model whether the application uses KSP or kapt; the processors of Micronaut run on the generated sources like on any other source file of the module.
-* The annotation options take the Java syntax of the annotation text and write it as Kotlin: the braces of an array become brackets, `X.class` becomes `X::class`, and an annotation with an array or class member names it (`value = [...]`). On a data class, an interface, a bean property and an input field the annotation of a directive is written with the `@get:` target, on the property, which is where the Java output puts it. The built-in `deprecated` mapping is the exception: its `@Deprecated` stays on the constructor parameter of a data class. So an annotation that targets only a method, such as a security guard, is applied to the property. Upgrade note: an annotation that targets only a constructor parameter, mapped for a directive used on an input field, no longer compiles, because input fields take the `get:` placement; such a mapping has to name an annotation that a method can carry. An annotation whose target does not allow the place it goes to fails the compilation of the generated source, as a Java annotation does.
+* The annotation options take the Java syntax of the annotation text and write it as Kotlin: the braces of an array become brackets, `X.class` becomes `X::class`, and an annotation with an array or class member names it (`value = [...]`). On a data class, an interface, a bean property and an input field the annotation of a directive is written with the `@get:` target, on the property, which is where the Java output puts it. The built-in `deprecated` mapping is the exception: its `@Deprecated` stays on the constructor parameter of a data class. So an annotation that targets only a method, such as a security guard, is applied to the property. A constraint annotation of Micronaut Validation that a directive maps therefore takes effect on a generated Kotlin input, whatever the Kotlin version, because the validation reads the getter of the property. Upgrade note: an annotation that targets only a constructor parameter, mapped for a directive used on an input field, no longer compiles, because input fields take the `get:` placement; such a mapping has to name an annotation that a method can carry. An annotation whose target does not allow the place it goes to fails the compilation of the generated source, as a Java annotation does.
 * A property of an object type, a bean or an interface also carries the annotations of the same-named field of every interface it implements, walked through the levels of the interface chain, so a guard that an interface field declares reaches the implementing type. Across the levels the nearest declaration wins for each annotation type, and an annotation of the field itself wins over all of them. Sibling interfaces at one level never hide each other: two of them that declare a non-repeatable annotation with different values make the generated source fail to compile, as a Java annotation with two values does, rather than one of the values being dropped.
 * A description is a KDoc comment, and a deprecation is `@Deprecated("reason")`, with the reason as the message.
 * A name that is a Kotlin keyword fails the generation with `reserved-name`, as a Java keyword does.
@@ -334,7 +345,7 @@ With `mode` set to `CLIENT` the generator reads the operation documents of the c
 * An input or variables record can also be read from JSON. A missing property becomes `InputValue.omitted()`, JSON `null` becomes `InputValue.nullValue()`, and a value becomes `InputValue.of(value)`. This applies to nested inputs, lists and scalar wire forms in both client styles. A missing non-null position with an SDL default stays omitted; decoding does not apply the GraphQL default.
 * All the types are `@Serdeable`, and a nullable position carries the `nullableAnnotation` option. The generated records pass the compile-time checks of the declarative client.
 
-* *A generated client interface.* With `generateInterface` on, the generator also writes a `@GraphQLClient` interface, `Client` in `packageName` (the name is `clientInterface`), with one method for each operation, named like the operation with a lower-case first letter. A method has `@GraphQLOperation(GetUser.DOCUMENT)`, a parameter for each variable with the type that the variables record has, and the payload of the request class as its result; a subscription returns a `Publisher` of it. The annotation carries `clientId`, the service id or the URL of the server, and `clientSchema`, the name of the client schema that the compile-time checks use, when they are not empty. It is compiled in your module and the processor visits it like a hand-written interface, so it is checked against the schema and introduced by Micronaut.
+* *A generated client interface.* With `generateInterface` on, the generator also writes a `@GraphQLClient` interface, `Client` in `packageName` (the name is `clientInterface`), with one method for each query and mutation, named like the operation with a lower-case first letter. A method has `@GraphQLOperation(GetUser.DOCUMENT)`, a parameter for each variable with the type that the variables record has, and the payload of the request class as its result; a subscription has no method and gets the warning `subscription-not-in-interface`. The annotation carries `clientId`, the service id or the URL of the server, and `clientSchema`, the name of the client schema that the compile-time checks use, when they are not empty. It is compiled in your module and the processor visits it like a hand-written interface, so it is checked against the schema and introduced by Micronaut.
 
 The generator reports an error naming the operation when its derived method name is a Java keyword, matches a method signature of `java.lang.Object`, or repeats another operation's derived method name.
 
@@ -423,7 +434,12 @@ The page <<fromGeneratedClient,Migrating from a generated-types client>> maps th
 
 It combines with `generateInterface`, `scalarWireForms`, `typeMappings` and `nullableAnnotation`.
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/styles/build.gradle.groovy[tags=imports;styles]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/styles/build.gradle.kts[tags=imports;styles]
 ----
@@ -460,7 +476,12 @@ For the documents `query/FindBook.graphql`, `mutation/CreateBook.graphql` and `q
 
 The check of the generated names runs for each package and names it, so an operation and a fragment of one simple name are two classes in `SPLIT`, and `FLAT` fails with `name-collision`; two fragments whose names have one capitalised form still collide in the fragment package. Every generated package has a `package-info.java`. One project can keep two clients of one schema in two units, one `FLAT` and one `SPLIT`, as long as their packages differ:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/packages/build.gradle.groovy[tags=imports;packages]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/packages/build.gradle.kts[tags=imports;packages]
 ----
@@ -531,16 +552,16 @@ The test is in the `serdeTest` source set of the Java, the Kotlin and the Groovy
 
 In the Gradle plugin the settings of one scalar are one block, `scalars { register("Big") { } }`, with the class (`type`), the wire form (`wireForm`, a `ScalarWireForm`) and the codec class (`codec`); a scalar may set only some of them, for example only `wireForm` when the mappings file of a dependency gives the class. The block stands for the generator options `typeMappings.Big`, `scalarWireForms.Big` and `scalarCodecs.Big`, so the options and the cache key are the same as for the string form that the Maven plugin takes. `typeMappings` of the plugin keeps the field coordinates (`Type.field`), and a key that is a scalar name fails the build with a message that names `scalars`.
 
-[source,kotlin]
-----
-include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars]
-----
-
 The Groovy DSL has the same block, and the shorthand `Big { }` for `register('Big') { }`:
 
-[source,groovy]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/client-layouts/scalars/scalars.gradle.groovy[tags=imports;scalars]
+include::{samples}/client-layouts/groovy-dsl/scalars/build.gradle.groovy[tags=imports;scalars]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars]
 ----
 
 [[codegenClientBuild]]
@@ -563,14 +584,24 @@ A consumer chooses between two layouts with the options that exist already.
 
 *Canonical sources* are one schema and one set of operations, in one place, that every client module generates from. Each module sets its own package and points at the shared directories; a change to a canonical document regenerates every module, and a module restores its generation from the build cache:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/client-a/build.gradle.groovy[tags=imports;canonical]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/client-a/build.gradle.kts[tags=imports;canonical]
 ----
 
 *Separate generation units* are one spec for each client in one module, each with its own schema or operations, package, task and output directory. The spec `main` exists only when the build calls `codegen { }` or `codegen("main") { }`, so a build with named specs needs no setting for it; `enabled = false` is for switching a spec off, for example by a project property. The Gradle plugin merges the type mappings of all units whose `publishTypeMappings` is `true` into one module resource. Identical mappings are coalesced; a different class for the same type fails with both spec names:
 
-[source,kotlin]
+[source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
+----
+include::{samples}/client-layouts/groovy-dsl/units/build.gradle.groovy[tags=imports;units]
+----
+
+[source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
 include::{samples}/client-layouts/units/build.gradle.kts[tags=imports;units]
 ----

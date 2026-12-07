@@ -54,7 +54,7 @@ A caller always receives generated records, sealed interfaces and enums, never a
 | <<clientSecurity,Security>>
 
 | The call that executes a request
-| `executeBlocking`, `executeAsync` and `execute` take the request class and return a `GraphQLResponse` of its data. A generated `@GraphQLClient` interface has one method for each operation.
+| `executeBlocking`, `executeAsync` and `execute` take the request class and return a `GraphQLResponse` of its data. A generated `@GraphQLClient` interface has one method for each query and mutation; a subscription is left out.
 | <<clientLowLevel,Low-level client>>
 
 | The response with `data` and `errors`
@@ -256,7 +256,7 @@ Locations have `getLine()` and `getColumn()` alongside `line()` and `column()`.
 
 snippet::example.client.LegacyEnvelopeTest[project-base="test-suite", source="serdeTest", tags="envelope", indent="0"]
 
-The library keeps no cookies and no state of an application in its client, because one client is shared by every caller. What an application adds on top, such as the headers of a tenant, the cookies of a login and the mapping of GraphQL errors to its own exceptions, is a wrapper that the application owns. It holds a `GraphQLSession`, which sends its fixed headers on every call and stores the cookies that the responses set, and it decides what an error becomes:
+The library keeps no cookies and no state of an application in its client, because one client is shared by every caller. What an application adds on top, such as the headers of a tenant, the cookies of a login and the mapping of GraphQL errors to its own exceptions, is a wrapper that the application owns. It holds a `GraphQLSession`, which sends its fixed headers on every call and stores the cookies that the responses set, and it decides what an error becomes. A wrapper that must set or drop one cookie between calls, for example to present another login cookie, calls `addCookie` or `removeCookie` on the session instead of keeping its own cookie map, see <<clientLowLevel,the low-level client>>:
 
 snippet::example.client.LibraryApi[project-base="test-suite", source="serdeTest", tags="wrapper", indent="0"]
 

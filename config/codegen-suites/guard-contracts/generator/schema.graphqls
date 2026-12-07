@@ -10,4 +10,5 @@ type Query {
   viaDeepBase: String @admin
   unionAdmin: String @admin
   introAdmin: String @admin
+  nearestAdmin: String @admin
 }

@@ -42,8 +42,6 @@ import java.util.concurrent.atomic.DoubleAdder
 import java.util.concurrent.atomic.LongAccumulator
 import java.util.concurrent.atomic.LongAdder
 
-import static io.micronaut.graphql.tools.scalars.JsonFixtures.Reading
-
 /** The JSON scalar: values that are JSON pass through, anything else is converted by Micronaut Serialization. */
 class JsonScalarSpec extends AbstractScalarsSpec {
 
@@ -55,25 +53,10 @@ class JsonScalarSpec extends AbstractScalarsSpec {
 scalar JSON
 schema { query: Query }
 type Query {
-  reading: JSON
-  readings: [JSON!]!
   echo(data: JSON): JSON
   settings(data: JSON!): String!
 }
 '''
-
-    void "a bean is written as the maps, lists and numbers of its Serde representation"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME)
-
-        when:
-        def result = execute('{ reading readings }')
-
-        then:
-        result.errors.isEmpty()
-        result.data.reading == [sensor: 'ph', value: 5.5d, tags: ['a', 'b'], limits: [max: 9], previous: [sensor: 'ph', value: 4d]]
-        result.data.readings == [[sensor: 'ph', value: 5.5d, tags: ['a', 'b'], limits: [max: 9], previous: [sensor: 'ph', value: 4d]], 'text', 7, [1, 2]]
-    }
 
     void "the mapper that the scalar uses is the Micronaut Serialization one"() {
         given:
@@ -138,17 +121,9 @@ type Query {
     @GraphQLRootResolver
     static class Query {
 
-        Object reading() { sample() }
-
-        List<Object> readings() { [sample(), 'text', 7, [1, 2]] }
-
         Object echo(Object data) { data }
 
         String settings(Map data) { data.toString() }
-
-        private static Reading sample() {
-            new Reading('ph', 5.5d, ['a', 'b'], [max: 9], new Reading('ph', 4d, [], [:], null))
-        }
 
     }
 

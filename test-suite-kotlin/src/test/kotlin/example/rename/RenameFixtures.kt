@@ -21,6 +21,7 @@ import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
+import io.micronaut.graphql.tools.annotation.GraphQLArgument
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
@@ -42,6 +43,9 @@ const val RENAME_COORDINATES = "rename-coordinates"
 
 // @GraphQLField(name) on an enum constant, for a value named like a keyword
 const val RENAME_ENUM_VALUES = "rename-enum-values"
+
+// @GraphQLField(name) on an input property and @GraphQLArgument on an argument, both named like keywords
+const val RENAME_INPUTS = "rename-inputs"
 
 // getX and isX resolver methods (micronaut.graphql.tools.resolver-accessor-prefixes)
 const val RENAME_PREFIXES = "rename-prefixes"
@@ -241,4 +245,35 @@ open class KindQuery {
     open fun kind(): Kind = Kind.CLASS_VALUE
 
     open fun echo(kind: Kind): Kind = kind
+}
+
+@Requires(env = [RENAME_INPUTS])
+@Factory
+class InputNamesSchema {
+
+    @Bean
+    @Singleton
+    fun inputsSchema() = GraphQLTypeDefinitionRegistryCustomizer { registry ->
+        registry.merge(
+            SchemaParser().parse(
+                "input Rule { case: String! title: String }\n" +
+                    "extend type Query { describe(rule: Rule!, default: Int!): String! }\n"
+            )
+        )
+    }
+}
+
+@Introspected
+data class Rule(
+    @get:GraphQLField("case") val caseValue: String,
+    val title: String? = null
+)
+
+@Requires(env = [RENAME_INPUTS])
+@Singleton
+@GraphQLRootResolver
+open class RuleQuery {
+
+    open fun describe(rule: Rule, @GraphQLArgument("default") defaultValue: Int): String =
+        "${rule.caseValue}:${rule.title}:$defaultValue"
 }

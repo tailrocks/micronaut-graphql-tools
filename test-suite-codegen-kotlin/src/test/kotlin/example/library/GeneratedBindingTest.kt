@@ -89,6 +89,11 @@ class GeneratedBindingTest {
     }
 
     @Test
+    fun aFieldNamedLikeAKeywordBindsThroughTheCoordinateOfItsContract() {
+        assertEquals(mapOf("class" to "keyword"), data("{ class }"))
+    }
+
+    @Test
     fun anInputThatTracksOmissionTellsOmittedFromNull() {
         assertEquals(
             mapOf("patchBook" to mapOf("title" to "Engines II", "subtitle" to "A history", "year" to 1843)),
@@ -128,10 +133,31 @@ class GeneratedBindingTest {
     }
 
     @Test
+    fun anOpenInterfaceTypeThatImplementsASealedInterfaceIsServedByAHandWrittenClass() {
+        assertEquals(
+            mapOf(
+                "tags" to listOf(
+                    mapOf("__typename" to "Tag", "id" to "t1", "label" to "first"),
+                    mapOf("__typename" to "Tag", "id" to "t2", "label" to "second")
+                )
+            ),
+            data("{ tags { __typename id label } }")
+        )
+    }
+
+    @Test
     fun aGeneratedInterfaceTypeIsServedByAHandWrittenClass() {
         assertEquals(
             mapOf("notes" to listOf(mapOf("id" to "n1", "text" to "first"), mapOf("id" to "n2", "text" to "second"))),
             data("{ notes { id text } }")
+        )
+    }
+
+    @Test
+    fun anInterfaceChainThatRepeatsAnInheritedPropertyIsServedByAHandWrittenClass() {
+        assertEquals(
+            mapOf("entries" to listOf(mapOf("id" to "e1", "title" to "Dune", "pages" to 412), mapOf("id" to "e2", "title" to "Emma", "pages" to 474))),
+            data("{ entries { id title pages } }")
         )
     }
 
