@@ -332,7 +332,13 @@ type Author {
         second.data.hello == 'contributed:b'
         CONTRIBUTED_BATCHES.get() == 2
         registries().size() == 2
-        REGISTRIES.every { !(it instanceof LazyDataLoaderRegistry) }
+
+        when: 'a misspelled name is not found in the registry of an application with a contributor and no loader beans either'
+        REGISTRIES.last().getDataLoader('contributd')
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("No DataLoader is named 'contributd'. The loaders that exist are: contributed.")
     }
 
     void "a DataLoaderRegistry bean fails the startup with data-loader-registry-bean and the fix"() {
