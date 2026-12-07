@@ -7,6 +7,10 @@ extend type Query {
   secAdmin: String
   # @Secured(denyAll())
   secNobody: String
+  # guarded only by @Secured("ROLE_ADMIN") on the contract method that the root resolver bean implements
+  secContract: String
+  # the same guard, with the implementation inherited from a superclass of the bean
+  secInherited: String
   # @Secured with an expression when the application sets tck.security.expression, a plain field otherwise
   secGated: String
   # the identity of the caller, resolved in a child field after an async parent
