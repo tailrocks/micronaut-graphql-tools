@@ -1,0 +1,5 @@
+query WrapperArray {
+  search {
+    __typename
+  }
+}

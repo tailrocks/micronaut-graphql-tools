@@ -171,16 +171,57 @@ scalar Date
         diagnostic.message().contains("the field 'Pet.foo_bar'")
     }
 
-    def "a field named type collides with the type constant of its class"() {
+    @Unroll
+    def "a field named type gets TYPE_FIELD, so that it does not clash with the type constant, in #language"() {
+        when:
+        def files = generate(Options.builder().packageName('com.example').language(language).build(),
+                write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'))
+        def pet = files.find { it.path() == "com/example/names/PetNames.${extension}" }.content()
+        def film = files.find { it.path() == "com/example/names/FilmNames.${extension}" }.content()
+
+        then:
+        pet.contains(type)
+        pet.contains(field)
+        film.contains(field)
+        assertCompiles(language, files)
+
+        where:
+        language        | extension | type                                     | field
+        Language.JAVA   | 'java'    | 'String TYPE = "Pet";'                   | 'String TYPE_FIELD = "type";'
+        Language.KOTLIN | 'kt'      | 'const val TYPE: String = "Pet"'         | 'const val TYPE_FIELD: String = "type"'
+        Language.GROOVY | 'groovy'  | 'String TYPE = "Pet";'                   | 'String TYPE_FIELD = "type";'
+    }
+
+    def "the name classes of types with a field named type match the golden snapshot"() {
         given:
-        def schema = write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }')
+        def files = generate(Options.builder().packageName('com.example').build(),
+                write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String, name: String }\ntype Film { type: String }'))
+
+        expect:
+        new GoldenFiles().assertMatches('name-constants-type-field', files.findAll { it.path().contains('/names/') })
+    }
+
+    def "the constant of a field named type is the same for every order of the schema files"() {
+        given:
+        def files = [write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }'), write('b.graphqls', 'type Film { type: String }')]
+
+        expect:
+        Determinism.assertDeterministic(files) { order -> generate(Options.builder().packageName('com.example').build(), *order) }
+    }
+
+    def "a field named type and a field named typeField both generate TYPE_FIELD and the diagnostic names both"() {
+        given:
+        def schema = write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String, typeField: String }')
 
         when:
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out'))
                 .withOptions(Options.builder().packageName('com.example').build()).build().generate()
 
         then:
-        result.diagnostics().find { it.code() == Diagnostic.NAME_COLLISION }.message().contains("the type 'Pet'")
+        def message = result.diagnostics().find { it.code() == Diagnostic.NAME_COLLISION }.message()
+        message.contains('TYPE_FIELD')
+        message.contains("the field 'Pet.type'")
+        message.contains("the field 'Pet.typeField'")
     }
 
     def "two shared names with one identifier collide in GraphQLTypeNames"() {
