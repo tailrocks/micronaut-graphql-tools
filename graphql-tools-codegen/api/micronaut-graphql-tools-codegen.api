@@ -59,6 +59,7 @@ public final class io.micronaut.graphql.tools.codegen.Diagnostic extends java.la
   public static final java.lang.String CLIENT_NAME_COLLISION = "client-name-collision";
   public static final java.lang.String CLIENT_SCALAR_CONFLICT = "client-scalar-conflict";
   public static final java.lang.String CLIENT_SCHEMA_INVALID = "client-schema-invalid";
+  public static final java.lang.String CONFLICTING_DIRECTIVE_ANNOTATIONS = "conflicting-directive-annotations";
   public static final java.lang.String DEPENDENCY_TYPE_MAPPINGS = "dependency-type-mappings";
   public static final java.lang.String DEPRECATED_REQUIRED_INPUT = "deprecated-required-input";
   public static final java.lang.String DOCUMENT_TOO_LARGE = "document-too-large";
