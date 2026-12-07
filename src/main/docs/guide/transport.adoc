@@ -18,7 +18,7 @@ graphql:
 [[media-types]]
 === Media types and status
 
-`GET` and `POST` answer `application/graphql-response+json` or `application/json`, chosen by the `Accept` header with its quality values. A request without `Accept`, or with `*/*`, gets `application/json`; a range with a parameter other than `q` and `charset` matches neither type; at an equal quality the more specific range wins, then the one listed first, then `application/json`. An `Accept` that lists neither type, or refuses both with `q=0`, gets `406`. Every negotiated response, a `406` included, carries `Vary: Accept`, so a shared cache keeps the two representations apart. `Accept` lines that repeat are read as one list, and when a media range repeats the higher quality value counts. The multipart route of the upload module (see the File Upload guide) negotiates the same way, with or without the upload module on the classpath.
+`GET` and `POST` answer `application/graphql-response+json` or `application/json`, chosen by the `Accept` header with its quality values. A request without `Accept`, or with `*/*`, gets `application/json`; a range with a parameter other than `q` and `charset` matches neither type; at an equal quality the more specific range wins, then the one listed first, then `application/json`. An `Accept` that lists neither type, or refuses both with `q=0`, gets `406`. Every negotiated response, a `406` included, carries `Vary: Accept`, so a shared cache keeps the two representations apart; an application that checks the exact set of response headers sees it on every response of the endpoint. `Accept` lines that repeat are read as one list, and when a media range repeats the higher quality value counts. The multipart route of the upload module (see the File Upload guide) negotiates the same way, with or without the upload module on the classpath.
 
 [cols="2,2,1"]
 |===
@@ -38,6 +38,9 @@ graphql:
 |===
 
 A request that cannot be parsed is a client error and gets `400`, under both media types: a `POST` with `Content-Type: application/json` and an empty body or a body that is not valid JSON (or whose `variables` is not a JSON object), and a `GET` or `POST` whose `variables` query parameter is not a valid JSON object. The body is a GraphQL response with one error that has a `message` and no `data`; the message does not name the cause. A `POST` that carries no GraphQL request at all gets `422`, and an `Accept` that lists neither type gets `406`.
+
+[[array-body]]
+A `POST` whose JSON body is an array of operations, such as `[{"query":"{ ping }"},{"query":"{ pong }"}]`, is a body that is not a GraphQL request: it gets `400` with a GraphQL response that has one error and no `data`, under both media types. The library executes no batches and has no batch size limit, so an application that sent an array to another endpoint sends one request per operation.
 
 Under `application/graphql-response+json` the library changes only a `200` to `400`: a status that a `GraphQLExecutionInputCustomizer` sets on the response is kept.
 
