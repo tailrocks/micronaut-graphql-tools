@@ -60,7 +60,7 @@ A caller that uses builders and accessor-style results ports a test class by cha
 [[otherClientsErrors]]
 == Errors and status codes
 
-A reply of any status that carries a GraphQL body is a response, and a failure below GraphQL is a `GraphQLTransportException` with the status (`-1` when no reply came), the headers, the start of the body and `isTimeout()`. The matrix by status is on the <<clientErrorHandling,Errors>> page, and it is the one to compare with the exceptions that the old tests assert. An application that must throw its own exception type catches the transport exception in the wrapper and rethrows.
+A reply with a 2xx status, or with a 4xx or 5xx status other than 404, that carries a GraphQL body is a response. Any other reply, such as a 404 or an unfollowed 3xx, is a failure below GraphQL, and so is a body that is not a GraphQL response: each is a `GraphQLTransportException` with the status (`-1` when no reply came), the headers, the start of the body and `isTimeout()`. The matrix by status is on the <<clientErrorHandling,Errors>> page, and it is the one to compare with the exceptions that the old tests assert. An application that must throw its own exception type catches the transport exception in the wrapper and rethrows.
 
 [[otherClientsHeaders]]
 == Headers, authentication, cookies, timeouts and logging
