@@ -55,4 +55,12 @@ public interface BrokenClient {
     @GraphQLOperation("subscription S { tick }")
     @GraphQLOperationMetadata(document = "subscription S { tick }", operationName = "S", operationType = "subscription", payload = "field")
     Integer subscription();
+
+    @GraphQLOperation("subscription S { tick }")
+    @GraphQLOperationMetadata(document = "subscription S { tick }", operationName = "S", operationType = "subscription", payload = "field")
+    reactor.core.publisher.Mono<Integer> monoSubscription();
+
+    @GraphQLOperation("subscription S { tick }")
+    @GraphQLOperationMetadata(document = "subscription S { tick }", operationName = "S", operationType = "subscription", payload = "field")
+    org.reactivestreams.Publisher<Void> voidSubscription();
 }

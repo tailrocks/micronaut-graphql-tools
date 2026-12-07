@@ -133,6 +133,19 @@ class GeneratedBindingTest {
     }
 
     @Test
+    fun anOpenInterfaceTypeThatImplementsASealedInterfaceIsServedByAHandWrittenClass() {
+        assertEquals(
+            mapOf(
+                "tags" to listOf(
+                    mapOf("__typename" to "Tag", "id" to "t1", "label" to "first"),
+                    mapOf("__typename" to "Tag", "id" to "t2", "label" to "second")
+                )
+            ),
+            data("{ tags { __typename id label } }")
+        )
+    }
+
+    @Test
     fun aGeneratedInterfaceTypeIsServedByAHandWrittenClass() {
         assertEquals(
             mapOf("notes" to listOf(mapOf("id" to "n1", "text" to "first"), mapOf("id" to "n2", "text" to "second"))),

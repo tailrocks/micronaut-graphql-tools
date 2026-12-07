@@ -20,12 +20,24 @@ import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.Unroll
 
-/** Compares post-compile verification directly with the startup result for corpus cases. */
+/**
+ * Compares post-compile verification directly with the startup result for corpus cases. The cases are dealt to
+ * {@link CorpusShards#COUNT} classes (this one and {@code PostCompileCorpusSpec2} to {@code PostCompileCorpusSpec4}) that run in
+ * parallel forks.
+ */
 class PostCompileCorpusSpec extends Specification {
 
     @Shared
     CorpusRunner runner = new CorpusRunner(new Corpus(CorpusFixtures.root()),
             [new JavaCaseCompiler(), new GroovyCaseCompiler()], new PostCompileParityBinder(), NoCompileTimeBinder.INSTANCE)
+
+    @Shared
+    int shard = shardIndex()
+
+    /** @return which of the {@link CorpusShards#COUNT} shards of the corpus this class runs */
+    protected int shardIndex() {
+        return 0
+    }
 
     @IgnoreIf({ CorpusFixtures.update() })
     void 'the corpus is well formed for post-compile verification'() {
@@ -41,6 +53,6 @@ class PostCompileCorpusSpec extends Specification {
         runner.run(corpusCase, language)
 
         where:
-        [corpusCase, language] << runner.units()
+        [corpusCase, language] << runner.units(shard, CorpusShards.COUNT)
     }
 }

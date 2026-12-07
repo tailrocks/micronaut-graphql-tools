@@ -123,10 +123,11 @@ final class ResolverContractsWriter {
      * A contract method with a guard for which no implementation can be found fails the compilation: a guard is never
      * left off silently, unless the class is an {@code @Introduction} interface, whose abstract methods are implemented by the
      * advice: a redeclaration of a contract method is matched like an implementation, and a method that is not redeclared is the
-     * contract method itself. Two contract methods with different guards that one method
+     * contract method itself, and two inherited contract methods with different guards fail the compilation like the ones of a class. Two contract methods with different guards that one method
      * implements fail the compilation as well, unless that method declares its own {@code @Secured}: the processor cannot keep
      * both guards (one would be dropped) and cannot merge them (the roles are alternatives, so the union admits more than either
-     * contract).
+     * contract). A contract that another one extends and re-declares the method of is overridden: the guard of the nearest
+     * declaration wins, so the different guards of such a chain are no conflict.
      */
     private static void copyContractGuards(ClassElement element, VisitorContext context) {
         List<GuardedMethod> guards = new ArrayList<>();
@@ -140,6 +141,9 @@ final class ResolverContractsWriter {
             }
             if (type.isInterface()) {
                 for (MethodElement method : type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                    if (method.isPrivate()) {
+                        continue;
+                    }
                     method.findDeclaredAnnotation(SECURED).ifPresent(guard -> guards.add(new GuardedMethod(type, method, guard)));
                 }
             }
@@ -159,9 +163,13 @@ final class ResolverContractsWriter {
                     .filter(guarded -> signature(guarded.method()).equals(signature(method)) || method.overrides(guarded.method()))
                     .toList();
             implemented.addAll(contracts);
-            if (contracts.isEmpty() || method.hasDeclaredAnnotation(SECURED)) {
+            // the method that an @Introduction interface inherits without a redeclaration is a contract method itself, whose own
+            // guard is one of the contracts to compare, not a guard that the interface chose
+            boolean inheritedByInterface = element.isInterface() && !method.getDeclaringType().getName().equals(element.getName());
+            if (contracts.isEmpty() || (!inheritedByInterface && method.hasDeclaredAnnotation(SECURED))) {
                 continue;
             }
+            contracts = nearest(contracts);
             GuardedMethod first = contracts.get(0);
             Optional<GuardedMethod> other = contracts.stream().filter(guarded -> !roles(guarded).equals(roles(first))).findFirst();
             if (other.isPresent()) {
@@ -171,6 +179,9 @@ final class ResolverContractsWriter {
                         + roles(other.get()) + "). The processor keeps neither of them and does not merge them, because the roles of a "
                         + "@Secured are alternatives and the merge would admit more than either contract does. Declare the @Secured "
                         + "that the method needs on the method itself", element);
+                continue;
+            }
+            if (inheritedByInterface && method.hasDeclaredAnnotation(SECURED)) {
                 continue;
             }
             method.annotate(first.guard());
@@ -188,6 +199,29 @@ final class ResolverContractsWriter {
                         + "Implement the method in the class or in a superclass with the same parameter types", element);
             }
         }
+    }
+
+    private static List<GuardedMethod> nearest(List<GuardedMethod> contracts) {
+        return contracts.stream()
+                .filter(guarded -> contracts.stream().noneMatch(other -> inherits(other.owner(), guarded.owner().getName())))
+                .toList();
+    }
+
+    private static boolean inherits(ClassElement type, String ancestor) {
+        Deque<ClassElement> pending = new ArrayDeque<>(type.getInterfaces());
+        type.getSuperType().ifPresent(pending::add);
+        Set<String> visited = new HashSet<>();
+        while (!pending.isEmpty()) {
+            ClassElement next = pending.poll();
+            if (next.getName().equals(ancestor)) {
+                return true;
+            }
+            if (visited.add(next.getName())) {
+                next.getSuperType().ifPresent(pending::add);
+                pending.addAll(next.getInterfaces());
+            }
+        }
+        return false;
     }
 
     private static List<String> roles(GuardedMethod guarded) {

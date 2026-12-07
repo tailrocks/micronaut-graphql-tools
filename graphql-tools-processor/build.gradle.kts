@@ -114,7 +114,7 @@ tasks.register<Test>("corpusUpdate") {
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    filter.includeTestsMatching("*BindingCorpusSpec")
+    filter.includeTestsMatching("*BindingCorpusSpec*")
     systemProperty("corpus.update", "true")
     outputs.upToDateWhen { false }
 }
@@ -123,14 +123,32 @@ tasks.register<Test>("corpusUpdate") {
 // (the floor and ceiling runs record the same verdicts as the default leg), so it runs on the default leg only, on JDK 21 and 25;
 // the floor and ceiling legs run every other test of this module unchanged. CorpusRunnerSpec (the runner's own tests, 3 s) runs on every leg.
 val corpusOnThisLeg = providers.gradleProperty("graphqlJavaLeg").orElse("default").get() == "default"
+// A case compiles and starts in process, and the compilers keep their state in system properties and thread locals, so the cases of one
+// JVM run one after the other. The binding corpus and the post-compile corpus are split into CorpusShards.COUNT classes each (the spec and
+// its numbered subclasses, see CorpusShards), which Gradle runs in parallel forks of the task.
+val corpusForks = 4
 tasks.named<Test>("test") {
     exclude("**/KotlinCorpusSpec*")
     exclude("**/KotlinErrorReferenceSpec*")
     exclude("**/KotlinClientCorpusSpec*")
     exclude("**/PostCompileCorpusSpec*")
+    // -Pcorpus.update rewrites the expected files (read, modify, write per case, and the language units of one case share them), so
+    // the update run keeps one fork; the shards run in parallel only when the corpus compares.
+    if (corpusOnThisLeg && !project.hasProperty("corpus.update")) {
+        maxParallelForks = corpusForks
+    }
     if (!corpusOnThisLeg && !project.hasProperty("client.corpus.update")) {
         // the positions of a syntax error come from the parser of graphql-java, which differs between releases
         exclude("**/ClientCorpusSpec*")
+    }
+    // -Pcorpus.skip=true (CI: the JDK 21 job) leaves the corpus family to the JDK 25 and JDK 17 jobs, which bracket it: the verdicts
+    // do not depend on the JDK between them. Nothing is skipped without the property, so a local build runs everything.
+    val corpusSkipped = providers.gradleProperty("corpus.skip").orNull == "true"
+    if (corpusSkipped && !project.hasProperty("corpus.update") && !project.hasProperty("client.corpus.update")) {
+        exclude("**/BindingCorpusSpec*")
+        exclude("**/ClientCorpusSpec*")
+        exclude("**/ErrorReferenceSpec*")
+        exclude("**/DriftMutationSpec*")
     }
     if (!corpusOnThisLeg && !project.hasProperty("corpus.update")) {
         exclude("**/BindingCorpusSpec*")
@@ -150,7 +168,8 @@ tasks.register<Test>("postCompileCorpusTest") {
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    filter.includeTestsMatching("*PostCompileCorpusSpec")
+    filter.includeTestsMatching("*PostCompileCorpusSpec*")
+    maxParallelForks = corpusForks
     if (!corpusOnThisLeg) {
         enabled = false
     }
@@ -159,7 +178,7 @@ tasks.named("check") {
     dependsOn("postCompileCorpusTest")
 }
 // The Kotlin corpus (#143): one batched Gradle TestKit build with the production toolchain, run on the checked and the unchecked
-// variant of every case. Not part of `check` or `build`: it needs the network and builds real projects, so the CI job `build tools`
+// variant of every case. Not part of `check` or `build`: it needs the network and builds real projects, so the CI job `kotlin corpus`
 // runs it (-Pcorpus.kotlin.processor=kapt runs the same cases under kapt, in the canary workflow).
 fun pluginPin(id: String): String =
     Regex("""id\("${Regex.escape(id)}"\) version "([^"]+)"""")

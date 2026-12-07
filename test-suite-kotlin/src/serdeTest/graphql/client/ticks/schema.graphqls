@@ -1,0 +1,7 @@
+type Query {
+  ticks: Int
+}
+
+type Subscription {
+  ticks(count: Int): Int!
+}

@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
@@ -68,21 +69,42 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         return create(index);
     }
 
+    /**
+     * The loader of a name.
+     *
+     * @param key the name of a loader bean, or of a loader that a contributor registered
+     * @param <K> the key type, chosen by the caller
+     * @param <V> the value type, chosen by the caller
+     * @return the loader, never null
+     * @throws IllegalArgumentException when no loader bean and no registered loader has this name; the message names the
+     *                                  requested name and the names that exist
+     */
     @Override
-    @SuppressWarnings("unchecked")
     public <K, V> DataLoader<K, V> getDataLoader(String key) {
+        DataLoader<K, V> found = find(key);
+        if (found == null) {
+            throw new IllegalArgumentException("No DataLoader is named '" + key + "'. " + table.names(dataLoaders.keySet())
+                    + " Fix: use the name of a batch loader bean, as written in its @Named qualifier or its class name, "
+                    + "or declare a DataLoader parameter instead of looking the loader up by name.");
+        }
+        return found;
+    }
+
+    @Override
+    public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
+        DataLoader<K, V> existing = find(key);
+        return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
+    }
+
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private <K, V> DataLoader<K, V> find(String key) {
         DataLoader<K, V> registered = super.getDataLoader(key);
         if (registered != null) {
             return registered;
         }
         DataLoaderTable.Entry entry = table.entry(key);
         return entry == null ? null : (DataLoader<K, V>) loader(entry.index());
-    }
-
-    @Override
-    public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
-        DataLoader<K, V> existing = getDataLoader(key);
-        return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
     }
 
     private DataLoader<?, ?> create(int index) {
@@ -99,7 +121,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             DataLoader<?, ?> registered = super.getDataLoader(entry.name());
             DataLoader<?, ?> loader = registered != null ? registered
                     : ContextualBatchLoaders.create(entry.kind(), bean, state, options(entry),
-                            counters == null ? null : counters.counter(entry.name()));
+                            counters == null ? null : counters.counter(entry.name()), shared(entry));
             int size = snapshot.indexes.length;
             int[] indexes = Arrays.copyOf(snapshot.indexes, size + 1);
             DataLoader<?, ?>[] loaders = Arrays.copyOf(snapshot.loaders, size + 1);
@@ -111,6 +133,12 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             created = new Created(indexes, loaders);
             return loader;
         }
+    }
+
+    /** The shared cache of the loader, which a subscription uses only when its configuration says so. */
+    @Nullable
+    private SharedLoaderStore<Object, Object> shared(DataLoaderTable.Entry entry) {
+        return state.isSubscription() && !entry.sharedInSubscriptions() ? null : entry.shared();
     }
 
     @Nullable

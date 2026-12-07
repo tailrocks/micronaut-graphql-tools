@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -145,11 +146,13 @@ final class Lowering {
     private final Map<String, List<Field>> contracted = new HashMap<>();
 
     private final OperationDocuments.Parsed operations;
+    private final Predicate<String> nonRepeatable;
     private Map<ClientLowering.FragmentModel, String> fragmentModelRenames = Map.of();
 
     private Lowering(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                     List<Diagnostic> diagnostics) {
+                     Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
+        this.nonRepeatable = nonRepeatable;
         this.operations = operations;
         this.inherited = inherited;
         this.schema = schema;
@@ -177,16 +180,16 @@ final class Lowering {
     }
 
     static Ir lower(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                    List<Diagnostic> diagnostics) {
+                    Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         int firstDiagnostic = diagnostics.size();
-        Lowering first = new Lowering(options, schema, inherited, operations, diagnostics);
+        Lowering first = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         Ir ir = first.lower();
         if (first.fragmentModelRenames.isEmpty()) {
             return ir;
         }
         // Lower again with the final names so references and emitted types agree. Only the diagnostics from this pass are final.
         diagnostics.subList(firstDiagnostic, diagnostics.size()).clear();
-        Lowering renamed = new Lowering(options, schema, inherited, operations, diagnostics);
+        Lowering renamed = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         renamed.fragmentModelRenames = first.fragmentModelRenames;
         return renamed.lower();
     }
@@ -221,7 +224,7 @@ final class Lowering {
         contracts.addAll(typeContracts());
         List<NameClass> nameClasses = nameClasses();
         collisions();
-        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, diagnostics);
+        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
         checkOptionEntries();
         return new Ir(enums, inputs, models, abstractTypes, scalars, contracts, nameClasses, List.of(), List.of());
     }
@@ -1135,7 +1138,32 @@ final class Lowering {
 
     private boolean ownsResolver(MergedType owner, FieldDefinition definition) {
         return definition != null && options.typeContracts() != TypeContracts.NONE
-                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition);
+                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition)
+                && !keptForInterfaceAccessor(owner, definition);
+    }
+
+    // without interface contracts an interface keeps its accessor, so an implementing type keeps the matching component
+    private boolean keptForInterfaceAccessor(MergedType owner, FieldDefinition definition) {
+        return owner.kind == Kind.OBJECT && !options.interfaceContracts() && definition.getInputValueDefinitions().isEmpty()
+                && interfaceAccessor(owner, definition.getName());
+    }
+
+    private boolean interfaceAccessor(MergedType owner, String field) {
+        for (String name : owner.implemented) {
+            MergedType parent = schema.types.get(name);
+            if (parent == null || parent.kind != Kind.INTERFACE || !names.containsKey(parent.name)) {
+                continue;
+            }
+            for (FieldDefinition declared : parent.fields) {
+                if (declared.getName().equals(field) && declared.getInputValueDefinitions().isEmpty()) {
+                    return true;
+                }
+            }
+            if (interfaceAccessor(parent, field)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean inheritsResolver(MergedType owner, String fieldName) {
