@@ -237,7 +237,7 @@ final class JavaEmitter implements Emitter {
         annotateModel(spec, type.directives(), options);
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         boolean bean = options.modelStyle() == ModelStyle.BEAN || groovy;
-        if (!accessors.isEmpty()) {
+        if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);
             if (!bean) {
                 spec.addAnnotation(AnnotationSpec.builder(ACCESSORS_STYLE).addMember("readPrefixes", "$S", "").build());

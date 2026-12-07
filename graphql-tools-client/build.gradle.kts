@@ -90,3 +90,22 @@ val checkNoGraphQLJava by tasks.registering {
 tasks.named("check") {
     dependsOn(checkNoGraphQLJava)
 }
+
+// The subscription client exists only with the Micronaut WebSocket module (#1073): the same test classes run on a class path without it,
+// and only the spec that expects its absence runs there. The default test task leaves that spec out.
+val absentWebSocketSpec = "*GraphQLWebSocketClientAbsentSpec"
+tasks.test {
+    filter.excludeTestsMatching(absentWebSocketSpec)
+}
+val testWithoutWebSocket by tasks.registering(Test::class) {
+    description = "Runs the spec that expects no GraphQLWebSocketClient bean on a class path without the Micronaut WebSocket module."
+    group = "verification"
+    val test = sourceSets.test.get()
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath.filter { !it.name.startsWith("micronaut-websocket") }
+    filter.includeTestsMatching(absentWebSocketSpec)
+    shouldRunAfter(tasks.test)
+}
+tasks.named("check") {
+    dependsOn(testWithoutWebSocket)
+}

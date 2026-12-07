@@ -38,7 +38,7 @@ class GeneratedManifestTest {
         }
         assertFalse(all.any { it.startsWith("!") }, "a finding in the manifest: $all")
         val lines = all.filterNot { GUARD_FIXTURE in it }
-        assertEquals(9, all.size - lines.size, "the rows of the guard fixture: $all")
+        assertEquals(10, all.size - lines.size, "the rows of the guard fixture: $all")
         val actual = lines.joinToString("\n") + "\n"
         val update = System.getProperty("manifest.update")
         if (update != null) {

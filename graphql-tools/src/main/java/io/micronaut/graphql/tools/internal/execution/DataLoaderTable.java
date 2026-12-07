@@ -45,6 +45,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The batch loader beans of the application, found once at startup from the bean definitions (compile-time metadata, no
@@ -204,6 +206,19 @@ public final class DataLoaderTable {
                     + String.join("; ", several) + ". Fix: name the loader with @Named(\"<name>\") on the parameter.");
         }
         return found.index();
+    }
+
+    /**
+     * The names that a by-name lookup can use.
+     *
+     * @param registered the names of the loaders that a contributor registered in the registry
+     * @return a sentence that lists the names, sorted
+     */
+    String names(Set<String> registered) {
+        TreeSet<String> names = new TreeSet<>(byName.keySet());
+        names.addAll(registered);
+        return names.isEmpty() ? "The application has no batch loader bean and no registered loader."
+                : "The loaders that exist are: " + String.join(", ", names) + ".";
     }
 
     private String known() {

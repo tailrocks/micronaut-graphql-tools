@@ -75,6 +75,21 @@ public final class DefaultGraphQLSession implements GraphQLSession {
     }
 
     @Override
+    public void addCookie(Cookie cookie) {
+        jar.add(cookie);
+    }
+
+    @Override
+    public void removeCookie(String name) {
+        jar.remove(name);
+    }
+
+    @Override
+    public void removeCookie(String name, @Nullable String path) {
+        jar.remove(name, path);
+    }
+
+    @Override
     public GraphQLSession newSession() {
         return client.newSession(Map.of());
     }

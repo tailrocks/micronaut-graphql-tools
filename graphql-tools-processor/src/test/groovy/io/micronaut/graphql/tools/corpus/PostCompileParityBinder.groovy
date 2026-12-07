@@ -24,8 +24,20 @@ import java.nio.file.Path
 @CompileStatic
 final class PostCompileParityBinder implements Binder {
 
-    private final RuntimeBinder runtimeBinder = new RuntimeBinder()
+    private final RuntimeBinder runtimeBinder
     private final PostCompileBinder postCompileBinder = new PostCompileBinder()
+
+    PostCompileParityBinder() {
+        this(null)
+    }
+
+    /**
+     * @param startups where the startup of a case is shared with the other pass that starts the same case with the same inputs (the
+     *                 {@code [kotlin]} pass of the Kotlin corpus), or {@code null} to start it every time
+     */
+    PostCompileParityBinder(StartupCache startups) {
+        this.runtimeBinder = startups == null ? new RuntimeBinder() : new RuntimeBinder(startups)
+    }
 
     @Override
     String getName() {
