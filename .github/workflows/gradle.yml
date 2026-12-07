@@ -221,9 +221,9 @@ jobs:
           retention-days: 7
 
   # The compile-time checks in real builds, by Gradle TestKit, with the processor and the library published to build/repo:
-  # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven), and the Kotlin cases of the binding
-  # corpus (#143), each compiled with the checks on under KSP2 and judged against the same expected files as the Java and
-  # Groovy cases. The job needs the network (plugin portal, Maven Central); the graphql-java legs do not change what it proves,
+  # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven) and the Gradle
+  # plugin scenarios. The Kotlin cases of the binding corpus run in `kotlin-corpus` below, so that the two do not share one
+  # 4-vCPU runner. The job needs the network (plugin portal, Maven Central); the graphql-java legs do not change what it proves,
   # so it runs on the default leg only.
   build-tools:
     runs-on: ubuntu-latest
@@ -237,9 +237,9 @@ jobs:
         with:
           jdk: '25'
           tools: java maven
-      - name: Build the samples, the Gradle plugin scenarios and the Kotlin corpus
+      - name: Build the samples and the Gradle plugin scenarios
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
@@ -253,6 +253,37 @@ jobs:
             test-suite-build/build/reports/build-tools/
             graphql-tools-gradle-plugin/build/test-results/functionalTest/TEST-*.xml
             graphql-tools-gradle-plugin/build/reports/tests/functionalTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The Kotlin cases of the binding corpus (#143) and of the client corpus (#666), each compiled with the checks on under KSP2
+  # and judged against the same expected files as the Java and Groovy cases: one Gradle TestKit build with a time budget
+  # (`corpus.kotlin.budget-seconds`). It has its own job because it shares no work with the samples and the plugin scenarios,
+  # and on one runner the three tasks slowed each other until the samples hit their timeout. The job needs the network
+  # (plugin portal, Maven Central); it runs on the default graphql-java leg only.
+  kotlin-corpus:
+    runs-on: ubuntu-latest
+    name: kotlin corpus (Java 25, graphql-java default)
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          jdk: '25'
+          tools: java maven
+      - name: Run the Kotlin corpus
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
+        env:
+          PREDICTIVE_TEST_SELECTION: 'false'
+      - name: Upload test reports
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-kotlin-corpus
+          path: |
             graphql-tools-processor/build/test-results/corpusKotlin/TEST-*.xml
             graphql-tools-processor/build/reports/tests/corpusKotlin/
             graphql-tools-processor/build/corpus/kotlin-timings.txt
@@ -584,7 +615,7 @@ jobs:
   required:
     name: required checks
     if: always()
-    needs: [actionlint, build, check-library, graphql-java-compat, build-tools, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
