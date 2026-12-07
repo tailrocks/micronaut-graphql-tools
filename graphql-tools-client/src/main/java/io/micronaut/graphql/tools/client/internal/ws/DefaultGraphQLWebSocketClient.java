@@ -22,13 +22,16 @@ import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
+import io.micronaut.graphql.tools.client.internal.Outcome;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.graphql.tools.client.internal.serde.OperationRequest;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.websocket.WebSocketClient;
 import org.reactivestreams.Publisher;
+import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
 import java.nio.charset.StandardCharsets;
@@ -106,6 +109,32 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
                 node -> codec.decodePayload(operation, node));
     }
 
+    /**
+     * Subscribes to the operation of a declarative client method.
+     *
+     * @param request           the call
+     * @param connectionPayload the payload of {@code connection_init}, or {@code null} for none
+     * @param customizer        changes the handshake request, or {@code null} for none
+     * @param unwrap            whether the {@code data} is an object with one root field and the result is the value of that field
+     * @param outcome           {@link Outcome#RESPONSE} for each {@link GraphQLResponse}, {@link Outcome#DATA} for each {@code data}, which
+     *                          fails the stream when a result carries errors
+     * @return a cold publisher: each subscription of it opens a connection
+     */
+    public Publisher<Object> subscribeOperation(OperationRequest request, @Nullable Object connectionPayload,
+                                                @Nullable Consumer<MutableHttpRequest<?>> customizer, boolean unwrap, Outcome outcome) {
+        Function<JsonNode, GraphQLResponse<Object>> decoder = node -> {
+            @SuppressWarnings("unchecked")
+            GraphQLResponse<Object> response = (GraphQLResponse<Object>) codec.decode(node, request.responseType(), unwrap);
+            return response;
+        };
+        Publisher<GraphQLResponse<Object>> responses = publisher(() -> new String(codec.encode(request), StandardCharsets.UTF_8),
+                connectionPayload, customizer, decoder);
+        if (outcome == Outcome.RESPONSE) {
+            return subscriber -> responses.subscribe(new MappingSubscriber(subscriber, response -> response));
+        }
+        return subscriber -> responses.subscribe(new MappingSubscriber(subscriber, GraphQLResponse::dataOrThrow));
+    }
+
     private <R> Publisher<GraphQLResponse<R>> publisher(java.util.function.Supplier<String> body, @Nullable Object connectionPayload,
                                                         @Nullable Consumer<MutableHttpRequest<?>> customizer,
                                                         Function<JsonNode, GraphQLResponse<R>> decoder) {
@@ -129,6 +158,77 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
             subscriber.onSubscribe(connection);
             connection.start();
         };
+    }
+
+    /**
+     * Maps each result and ends the stream with the failure of the mapping, which cancels the connection. A result that maps to
+     * {@code null} is skipped, because a Reactive Streams signal is never null.
+     */
+    private static final class MappingSubscriber implements Subscriber<GraphQLResponse<Object>>, Subscription {
+
+        private final Subscriber<? super Object> downstream;
+        private final Function<GraphQLResponse<Object>, Object> mapping;
+        private Subscription upstream;
+        private volatile boolean done;
+
+        MappingSubscriber(Subscriber<? super Object> downstream, Function<GraphQLResponse<Object>, Object> mapping) {
+            this.downstream = downstream;
+            this.mapping = mapping;
+        }
+
+        @Override
+        public void onSubscribe(Subscription subscription) {
+            upstream = subscription;
+            downstream.onSubscribe(this);
+        }
+
+        @Override
+        public void onNext(GraphQLResponse<Object> response) {
+            if (done) {
+                return;
+            }
+            Object mapped;
+            try {
+                mapped = mapping.apply(response);
+            } catch (RuntimeException e) {
+                done = true;
+                upstream.cancel();
+                downstream.onError(e);
+                return;
+            }
+            if (mapped == null) {
+                upstream.request(1);
+            } else {
+                downstream.onNext(mapped);
+            }
+        }
+
+        @Override
+        public void onError(Throwable failure) {
+            if (!done) {
+                done = true;
+                downstream.onError(failure);
+            }
+        }
+
+        @Override
+        public void onComplete() {
+            if (!done) {
+                done = true;
+                downstream.onComplete();
+            }
+        }
+
+        @Override
+        public void request(long n) {
+            upstream.request(n);
+        }
+
+        @Override
+        public void cancel() {
+            done = true;
+            upstream.cancel();
+        }
     }
 
     private enum NoSubscription implements Subscription {

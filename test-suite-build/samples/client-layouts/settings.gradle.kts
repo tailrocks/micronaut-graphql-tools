@@ -27,4 +27,4 @@ rootProject.name = "client-layouts"
 
 // The two layouts of the guide: client-a and client-b generate from one canonical schema and set of operations; units and styles each
 // hold several generation units in one module.
-include("client-a", "client-b", "units", "styles", "scalars", "packages")
+include("client-a", "client-b", "units", "styles", "scalars", "packages", "probe")

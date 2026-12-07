@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
  * twice per case like the in-process cases: with the checks off, and started; with the checks on, whose findings are compared
  * with {@code compile.txt}. It is the Gradle task {@code corpusKotlin}, not part of {@code test}: it needs the network (plugin
  * portal, Maven Central) unless the Gradle user home is warm, and its budget is eight minutes on JDK 25. The CI job
- * {@code build tools} runs it. The wall time of the build is written to {@code build/corpus/kotlin-timings.txt}.
+ * {@code kotlin corpus} runs it. The wall time of the build is written to {@code build/corpus/kotlin-timings.txt}.
  */
 @Timeout(value = 10, unit = TimeUnit.MINUTES)
 class KotlinCorpusSpec extends Specification {

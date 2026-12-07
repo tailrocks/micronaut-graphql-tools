@@ -22,7 +22,7 @@ The rules:
 * The match is made at startup and the field reads its loader by position: no string lookup per call.
 * A resolver with a `DataLoader` parameter needs the library's invocation. When the application provides its own `GraphQLInvocation`, the startup fails with `[execution-context-unavailable]`.
 
-A resolver can still call `DataFetchingEnvironment#getDataLoader(String)` with the name of the loader. It gets the same loader as the typed parameter.
+A resolver can still call `DataFetchingEnvironment#getDataLoader(String)` with the name of the loader. It gets the same loader as the typed parameter. When the application has at least one loader bean or one `GraphQLContextContributor`, a name that no loader bean and no registered loader has is an error at the call: it throws an `IllegalArgumentException` that names the requested name and the names that exist. When the application has neither, the library sets no registry, and `getDataLoader(String)` returns `null` for any name. The name is checked at the call, not at startup or compile time, so prefer the typed parameter, which the startup matches against the loader beans.
 
 == One registry for each execution
 

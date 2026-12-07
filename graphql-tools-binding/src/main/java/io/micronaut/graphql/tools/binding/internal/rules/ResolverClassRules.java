@@ -146,6 +146,20 @@ public final class ResolverClassRules {
             if (kind == SlotKind.CONTEXT_VALUE) {
                 String declared = parameter.annotations().stringValue(AnnotationNames.CONTEXT_VALUE, "value")
                         .filter(it -> !it.isEmpty()).orElse(null);
+                boolean byType = parameter.annotations().stringValue(AnnotationNames.CONTEXT_VALUE, "byType")
+                        .map(Boolean::parseBoolean).orElse(false);
+                if (byType) {
+                    if (declared != null) {
+                        return new ArgumentVerdict(slots, new UnsatisfiableParameter(i, "a key in @GraphQLContextValue "
+                                + "cannot be combined with byType = true: drop one of them"));
+                    }
+                    if (parameter.type().primitive() && !parameter.type().array()) {
+                        return new ArgumentVerdict(slots, new UnsatisfiableParameter(i, "a primitive cannot hold a context "
+                                + "value that is absent: declare the wrapper type"));
+                    }
+                    slots.add(new Slot(kind, i, null));
+                    continue;
+                }
                 if (declared == null && parameter.nameIsSynthetic()) {
                     return new ArgumentVerdict(slots, new UnsatisfiableParameter(i, "the class file has no parameter "
                             + "names: compile it with -parameters, or give the name in @GraphQLContextValue(\"<name>\")"));
