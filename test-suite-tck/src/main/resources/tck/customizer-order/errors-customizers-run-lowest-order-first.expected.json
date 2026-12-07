@@ -1,0 +1,17 @@
+{
+  "data": {
+    "orderBoom": null
+  },
+  "errors": [
+    {
+      "message": "Internal server error",
+      "locations": [{ "line": 2, "column": 3 }],
+      "path": ["orderBoom"],
+      "extensions": {
+        "code": "INTERNAL_ERROR",
+        "trace": "low,middle,high",
+        "classification": "DataFetchingException"
+      }
+    }
+  ]
+}

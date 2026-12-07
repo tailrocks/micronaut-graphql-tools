@@ -148,6 +148,24 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setLocations(java.util.List<java.lang.String>);
 }
 
+public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
+  public boolean isAllowContext();
+  public boolean isInSubscriptions();
+  public io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration(java.lang.String);
+  public java.lang.Integer getMaxSize();
+  public java.lang.String getName();
+  public java.lang.String getScope();
+  public java.time.Duration getTimeToLive();
+  public static final java.lang.String PREFIX = "micronaut.graphql.tools.execution.shared-data-loaders";
+  public static final java.lang.String SCOPE_GLOBAL = "global";
+  public static final java.lang.String SCOPE_PARTITIONED = "partitioned";
+  public void setAllowContext(boolean);
+  public void setInSubscriptions(boolean);
+  public void setMaxSize(java.lang.Integer);
+  public void setScope(java.lang.String);
+  public void setTimeToLive(java.time.Duration);
+}
+
 public interface io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer {
   public abstract void customize(graphql.GraphQL$Builder);
 }
@@ -267,6 +285,12 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public abstract graphql.schema.DataFetcher<java.lang.Object> decorate(io.micronaut.graphql.tools.execution.FieldDescriptor, graphql.schema.DataFetcher<java.lang.Object>);
   public default boolean decoratesFieldsWithoutArguments();
   public default boolean decoratesTrivialFields();
+}
+
+public interface io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener {
+  public default void evicted(java.lang.String, int);
+  public default void expired(java.lang.String, int);
+  public default void lookup(java.lang.String, int, int, int);
 }
 
 public final class io.micronaut.graphql.tools.execution.GraphQLTransport extends java.lang.Enum<io.micronaut.graphql.tools.execution.GraphQLTransport> {
