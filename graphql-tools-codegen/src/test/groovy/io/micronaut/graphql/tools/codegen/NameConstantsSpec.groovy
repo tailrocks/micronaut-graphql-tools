@@ -19,7 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -57,6 +57,20 @@ scalar Date
 '''
 
     static final Map<String, String> MAPPINGS = [Date: 'java.time.LocalDate']
+
+    static final String EXTERNAL_SCHEMA = 'type Query { external: External }\ntype External { value: String }'
+    static final String UNDERSCORE_SCHEMA = 'type Query { value: _ }\nscalar _'
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('external') {
+                KotlinBatch.generate(EXTERNAL_SCHEMA, Options.builder().packageName('com.example.k1').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings([External: 'java.lang.Object']).build())
+            }
+            .add('underscore') {
+                KotlinBatch.generate(UNDERSCORE_SCHEMA, Options.builder().packageName('com.example.k2').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings(['_': 'java.lang.String']).build())
+            }
 
     def "the name classes of a schema compile in memory and match the golden snapshot"() {
         given:
@@ -114,13 +128,13 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings([External: 'java.lang.Object']).build(),
-                write('mapped.graphqls', 'type Query { external: External }\ntype External { value: String }'))
+                write('mapped.graphqls', EXTERNAL_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
         !files*.path().any { it.startsWith('com/example/model/External.') }
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'external')
 
         where:
         language        | extension | declaration
@@ -134,12 +148,12 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings(['_': 'java.lang.String']).build(),
-                write('underscore.graphqls', 'type Query { value: _ }\nscalar _'))
+                write('underscore.graphqls', UNDERSCORE_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'underscore')
 
         where:
         language        | extension | declaration
@@ -210,11 +224,11 @@ scalar Date
         Files.writeString(dir.resolve(name), text)
     }
 
-    private static void assertCompiles(Language language, List<GeneratedFile> files) {
+    private static void assertCompiles(Language language, List<GeneratedFile> files, String kotlinCase) {
         if (language == Language.JAVA) {
             new JavaInMemoryCompiler().assertCompiles(files)
         } else if (language == Language.KOTLIN) {
-            new KotlinInMemoryCompiler().assertCompiles(files)
+            KOTLIN.assertCompiles(kotlinCase)
         } else {
             new GroovyInMemoryCompiler().assertCompiles(files)
         }
