@@ -17,6 +17,7 @@ package example.library
 
 import example.guard.ClassSecuredQuery
 import example.guard.IntroAdminQuery
+import example.guard.NearestAdminQuery
 import example.guard.RootAdminQuery
 import example.guard.StrictSecuredQuery
 import example.guard.SuppressedAdminQuery
@@ -86,6 +87,11 @@ class SecuredSuspendRootTest {
     @Test
     fun theGuardValuesOfAnIntroductionInterfaceWithSuppressedWildcardsAreThoseOfKsp() =
         assertGuard(IntroAdminQuery::class.java, "introAdmin", "ADMIN")
+
+    // The contract that extends the generated one redeclares the method with its own guard: the nearest guard wins, not a union or a conflict
+    @Test
+    fun theGuardValuesOfAMethodThatANearerContractRedeclaresAreThoseOfTheNearestContract() =
+        assertGuard(NearestAdminQuery::class.java, "nearestAdmin", "SUB")
 
     @Test
     fun theGuardValuesOfTheEarlierCasesAreThoseOfKsp() {

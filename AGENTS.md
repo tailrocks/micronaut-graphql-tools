@@ -40,6 +40,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Workflow lint | `mise exec -- jactionlint` and `python3 .github/scripts/check-gate.py` | Any change under `.github/` |
 | Vulnerability audit | `.github/scripts/vulnerability-audit.sh` (needs `osv-scanner` from mise, the network and JDK 25) | Dependency changes; the canary workflow runs it weekly and on demand (job `vulnerability audit`); accepted findings go in `osv-scanner.toml` with a reason |
 | Module lists | `python3 .github/scripts/check-modules.py` | Adding or renaming a module, or editing a list of modules (the `actionlint` job runs it) |
+| Test naming guard | `python3 .github/scripts/check-test-names.py` | Adding or renaming a test class or method (Groovy `src/test/groovy` classes are `*Spec` unless included from test sources with `snippet::`; Groovy `serdeTest` retains matching `*Test` names across languages; Java and Kotlin test methods across test source sets have no `test` prefix (the Kotlin fixtures of the shared TCK scenarios excepted); the `actionlint` job runs it) |
 | Gradle DSL guard | `python3 .github/scripts/check-gradle-dsl.py` | Adding or renaming a Gradle script (fails on a tracked `*.gradle` file; the `actionlint` job runs it) |
 
 - Leg values are roles (`floor`, `default`, `ceiling`, `latest`). The floor and ceiling versions are in
@@ -86,6 +87,16 @@ Run the checks that cover what you changed, and before you push run the full bui
   Commits, Checkstyle).
 - **Java 17 target.** Library modules (`graphql-tools`, `graphql-tools-binding`, `graphql-tools-processor`, `graphql-tools-scalars`, `graphql-tools-micrometer`, `graphql-tools-opentelemetry`, `graphql-tools-upload`, `graphql-tools-security`, `graphql-tools-testing`, `graphql-tools-client`, `graphql-tools-codegen`, `graphql-tools-maven-plugin`, `graphql-tools-gradle-plugin`) compile with `--release 17` (set in `buildSrc`). Do not use newer Java language or API features in library code.
 - **Gradle build logic is Kotlin DSL only.** Build scripts are `*.gradle.kts` files, Kotlin precompiled script plugins in `buildSrc`, and `*.init.gradle.kts` files. Do not add or edit a Groovy DSL Gradle file (`*.gradle`), except to migrate it to the Kotlin DSL. The rule covers build scripts only: Groovy stays a test language (the Spock specs and the Groovy example suite). `.github/scripts/check-gradle-dsl.py` enforces it.
+
+## Testing rules
+
+- Never write unit tests after writing the code.
+- Highly prefer E2E (or property-based, expect or real-DB) tests as the primary mechanism. Use them to verify complex features. At the end of an E2E test, produce a verifiable and repeatable artifact.
+- If you must test a system in isolation, first write down all the ways it could fail, then write the code.
+- Prefer tests that protect observable behavior, invariants, or independent contracts over implementation details.
+- Turn recurring mistakes into architecture changes, types, or lints first; tests second.
+- For critical paths (auth, permissions, secrets, money, data loss, races, migrations, security, legal, protocol boundaries, performance budgets), keep strong coverage. Prefer human-defined oracles or property tests where practical.
+- When converting past bugs, turn them into property tests, expect tests, or formal models that replay the original defect.
 
 ## Pull requests
 

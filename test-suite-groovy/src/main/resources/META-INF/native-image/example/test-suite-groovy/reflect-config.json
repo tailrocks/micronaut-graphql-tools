@@ -26,5 +26,9 @@
   {
     "name": "example.graphql.type.SecurityErrorCode",
     "allDeclaredConstructors": true
+  },
+  {
+    "name": "example.graphql.type.Pace",
+    "allDeclaredConstructors": true
   }
 ]
