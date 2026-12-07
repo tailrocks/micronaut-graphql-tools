@@ -28,9 +28,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-// The fixtures of the TCK scenario `shared-data-loader`: two batch loaders whose cache the executions share (see the
-// `config.properties` of the scenario), counters of their batch calls and of the lookups of the shared cache, and switches
-// that make the batch function of one of them wait for a release, or fail.
+// The fixtures of the TCK scenario `shared-data-loader`: a batch loader whose cache the executions share (see the
+// `config.properties` of the scenario), counters of its batch calls and of the lookups of the shared cache, and switches
+// that make its batch function wait for a release, or fail.
 
 class HeldBatch(val future: CompletableFuture<Map<String, String>>, val keys: Set<String>)
 
@@ -38,7 +38,6 @@ class HeldBatch(val future: CompletableFuture<Map<String, String>>, val keys: Se
 @Requires(property = "tck.scenario", value = "shared-data-loader")
 class SharedProbe : GraphQLSharedLoaderListener {
     val batches = AtomicInteger()
-    val ttlBatches = AtomicInteger()
     val seen: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     val hold = AtomicBoolean()
     val failNext = AtomicBoolean()
@@ -78,16 +77,6 @@ class SharedValueLoader(private val probe: SharedProbe) : MappedBatchLoader<Stri
 }
 
 @Singleton
-@Requires(property = "tck.scenario", value = "shared-data-loader")
-class SharedTtlValueLoader(private val probe: SharedProbe) : MappedBatchLoader<String, String> {
-
-    override fun load(keys: Set<String>): CompletionStage<Map<String, String>> {
-        probe.ttlBatches.incrementAndGet()
-        return CompletableFuture.completedFuture(sharedValues(keys))
-    }
-}
-
-@Singleton
 @GraphQLRootResolver
 @Requires(property = "tck.scenario", value = "shared-data-loader")
 class SharedDataLoaderQueries(private val probe: SharedProbe) {
@@ -95,12 +84,7 @@ class SharedDataLoaderQueries(private val probe: SharedProbe) {
     fun sharedGet(keys: List<String>, @Named("sharedValueLoader") loader: DataLoader<String, String>): CompletionStage<List<String>> =
         loader.loadMany(keys)
 
-    fun sharedTtlGet(keys: List<String>, @Named("sharedTtlValueLoader") loader: DataLoader<String, String>): CompletionStage<List<String>> =
-        loader.loadMany(keys)
-
     fun sharedBatches(): Int = probe.batches.get()
-
-    fun sharedTtlBatches(): Int = probe.ttlBatches.get()
 
     fun sharedSeen(): List<String> = synchronized(probe.seen) { ArrayList(probe.seen) }
 

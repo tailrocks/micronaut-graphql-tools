@@ -1063,7 +1063,7 @@ An entry of `shared-data-loaders` for a loader that does not exist fails with th
 [[example-shared-data-loader-config]]
 === `shared-data-loader-config`
 
-*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero, the scope `partitioned` (reserved, not available yet), an unknown scope, and an entry name that matches two loaders.
+*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, the scope `partitioned` (reserved, not available yet), an unknown scope, and an entry name that matches two loaders.
 
 // corpus: startup/shared-data-loader-scope-missing
 [source,text]
@@ -1085,6 +1085,14 @@ A `max-size` that is zero or negative:
 [source,text]
 ----
 [shared-data-loader-config] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.max-size is 0 for the loader 'nameLoader'; a shared cache is bounded. Fix: set micronaut.graphql.tools.execution.shared-data-loaders.name-loader.max-size to a number greater than zero.
+----
+
+A `time-to-live` longer than the cache can hold (about 292 years) names the property and its value:
+
+// corpus: startup/shared-data-loader-oversized-time-to-live
+[source,text]
+----
+[shared-data-loader-config] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.time-to-live is PT4800000H, which is more than the longest duration a cache can keep a value (106751 days). Fix: set a shorter duration such as 5m, or remove it to keep a value until the size evicts it.
 ----
 
 *Fix.* Set `scope=global` for values that do not depend on the caller, and a `max-size` greater than zero.

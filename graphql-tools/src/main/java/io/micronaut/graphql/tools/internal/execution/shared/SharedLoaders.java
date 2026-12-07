@@ -38,6 +38,9 @@ public final class SharedLoaders {
 
     public static final String PREFIX = SharedDataLoaderConfiguration.PREFIX;
 
+    /** The longest time to live: it is converted to nanoseconds, which holds about 292 years. */
+    private static final Duration MAX_TIME_TO_LIVE = Duration.ofNanos(Long.MAX_VALUE);
+
     private static final Logger LOG = LoggerFactory.getLogger(SharedLoaders.class);
 
     private SharedLoaders() {
@@ -132,6 +135,11 @@ public final class SharedLoaders {
         if (ttl != null && (ttl.isNegative() || ttl.isZero())) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".time-to-live is " + ttl + ", and must be greater than zero. "
                     + "Fix: set a duration such as 5m, or remove it to keep a value until the size evicts it.");
+        }
+        if (ttl != null && ttl.compareTo(MAX_TIME_TO_LIVE) > 0) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".time-to-live is " + ttl + ", which is more than the longest "
+                    + "duration a cache can keep a value (" + MAX_TIME_TO_LIVE.toDays() + " days). Fix: set a shorter duration such as 5m, or "
+                    + "remove it to keep a value until the size evicts it.");
         }
         if (contextual && !configuration.isAllowContext()) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONTEXT, "The loader '" + loader + "' ("

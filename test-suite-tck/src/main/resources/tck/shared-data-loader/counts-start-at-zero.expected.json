@@ -1,7 +1,6 @@
 {
   "data": {
     "sharedBatches": 0,
-    "sharedTtlBatches": 0,
     "sharedSeen": [],
     "sharedPending": 0,
     "sharedHits": 0,

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * The checks of the cache that executions share for a batch loader, run by each example suite against its own fixtures of the
- * scenario {@code shared-data-loader}: a second request is answered from the cache, the size and the time to live bound it, a
+ * scenario {@code shared-data-loader}: a second request is answered from the cache, the size bounds it, a
  * failure is not cached, two executions that load the same key share one batch call, a joiner is not stranded when the
  * execution that loads is cancelled, and a failure of the load reaches the joiner. The checks call the {@code GraphQLInvocation}
  * bean directly, so that an execution can be started, held and cancelled. Each check starts the application of its own. The batch
@@ -41,26 +41,40 @@ import java.util.concurrent.TimeoutException;
  */
 public final class SharedDataLoaderTck {
 
-    private static final String COUNTS = "{ sharedBatches sharedTtlBatches sharedSeen sharedPending sharedHits sharedCoalesced sharedMisses }";
+    private static final String COUNTS = "{ sharedBatches sharedSeen sharedPending sharedHits sharedCoalesced sharedMisses }";
     private static final long SECONDS = 10;
 
     private static final List<String> CHECKS = List.of(
             "second-request-skips-the-batch-function",
             "size-bound-evicts-the-least-recently-used",
-            "time-to-live-expires-a-value",
             "failure-is-not-cached",
             "concurrent-executions-share-one-batch-call",
             "cancelled-owner-does-not-strand-the-joiner",
             "failed-load-fails-the-joiner");
 
+    // The checks that prove the loader beans and the DataLoader parameters bind from the language of a suite: the rest test the
+    // store, which does not depend on the language, and run in the Java suite only. The time to live is not checked here: the unit
+    // specification of the store proves it with a fake clock.
+    private static final List<String> BINDING_CHECKS = List.of(
+            "second-request-skips-the-batch-function",
+            "concurrent-executions-share-one-batch-call");
+
     private SharedDataLoaderTck() {
     }
 
     /**
-     * @return the names of the checks
+     * @return the names of all the checks, which the Java suite runs
      */
     public static List<String> checks() {
         return CHECKS;
+    }
+
+    /**
+     * @return the names of the checks that prove that loader beans and {@code DataLoader} parameters bind from the language of a
+     * suite, which the Kotlin and Groovy suites run
+     */
+    public static List<String> bindingChecks() {
+        return BINDING_CHECKS;
     }
 
     /**
@@ -77,7 +91,6 @@ public final class SharedDataLoaderTck {
             switch (check) {
                 case "second-request-skips-the-batch-function" -> secondRequestSkipsTheBatchFunction(invocation);
                 case "size-bound-evicts-the-least-recently-used" -> sizeBoundEvicts(invocation);
-                case "time-to-live-expires-a-value" -> timeToLiveExpires(invocation);
                 case "failure-is-not-cached" -> failureIsNotCached(invocation);
                 case "concurrent-executions-share-one-batch-call" -> concurrentExecutionsShare(invocation);
                 case "cancelled-owner-does-not-strand-the-joiner" -> cancelledOwner(invocation);
@@ -111,17 +124,6 @@ public final class SharedDataLoaderTck {
         get(invocation, "c");
         expect(4, count(invocation, "sharedBatches"), "c is still cached");
         expect(List.of("a", "b", "c", "a"), data(invocation).get("sharedSeen"), "the keys the batch function saw");
-    }
-
-    private static void timeToLiveExpires(GraphQLInvocation invocation) throws InterruptedException {
-        expect(List.of("v:x"), run(invocation, "{ sharedTtlGet(keys: [\"x\"]) }").get("sharedTtlGet"), "the first request");
-        expect(1, count(invocation, "sharedTtlBatches"), "batch calls after the first request");
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        while (count(invocation, "sharedTtlBatches") < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(100);
-            run(invocation, "{ sharedTtlGet(keys: [\"x\"]) }");
-        }
-        expect(2, count(invocation, "sharedTtlBatches"), "the value expired and was loaded again");
     }
 
     private static void failureIsNotCached(GraphQLInvocation invocation) {
