@@ -662,10 +662,16 @@ type Query { leaf: Leaf }
     def "the return option #name changes the Book query contract as the delta golden shows and compiles"() {
         given:
         def path = name == 'flow' ? 'com/example/resolver/TicksSubscriptionResolver.kt' : 'com/example/resolver/BookQueryResolver.kt'
-        def files = emitDelta('kotlin-return-options-' + name, VARIANTS['ro-' + name][1].call('com.example'), CONTRACTS, path)
+        // the element wrapping of a list on a type resolver (a nullable list included) is only visible in the Book type contract
+        def paths = name == 'data-fetcher-result' ? [path, 'com/example/resolver/BookResolver.kt'] : [path]
+        def files = emitDelta('kotlin-return-options-' + name, VARIANTS['ro-' + name][1].call('com.example'), CONTRACTS, *paths)
 
         expect:
         file(files, path).contains(shape)
+        name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<Review>>')
+        name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<String?>>?')
+        // suspend alone leaves the subscription at its default type, which is not suspend
+        name != 'suspend' || !file(files, 'com/example/resolver/TicksSubscriptionResolver.kt').contains('suspend')
         // an option that wraps or adds only where it is selected leaves the non-null list contract alone
         name != 'optional' || !file(files, 'com/example/resolver/BooksQueryResolver.kt').contains('Optional')
         compiledInBatch('ro-' + name)
