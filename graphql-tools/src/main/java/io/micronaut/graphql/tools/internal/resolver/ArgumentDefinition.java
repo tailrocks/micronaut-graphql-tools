@@ -40,6 +40,7 @@ public final class ArgumentDefinition {
     private final ValueConverter converter;
     private final int dataLoaderIndex;
     private final Class<? extends Principal> principalType;
+    private Class<?> contextValueType;
 
     private ArgumentDefinition(SlotKind kind, String name, @Nullable Argument<?> inputValueArgument,
                                @Nullable ValueConverter converter, int dataLoaderIndex, @Nullable Class<? extends Principal> principalType) {
@@ -81,6 +82,26 @@ public final class ArgumentDefinition {
      */
     static ArgumentDefinition ofContextValue(String key) {
         return new ArgumentDefinition(SlotKind.CONTEXT_VALUE, key, null, null, -1, null);
+    }
+
+    /**
+     * @param parameter the name of the parameter, for the error of a lookup that finds none or several values
+     * @param type      the declared type of the parameter
+     * @return the definition of a context value parameter that is read by its type, without a key
+     */
+    static ArgumentDefinition ofContextValueByType(String parameter, Class<?> type) {
+        ArgumentDefinition definition = new ArgumentDefinition(SlotKind.CONTEXT_VALUE, parameter, null,
+                null, -1, null);
+        definition.contextValueType = type;
+        return definition;
+    }
+
+    /**
+     * @return the declared type of a context value parameter that is read by its type, else {@code null}
+     */
+    @Nullable
+    public Class<?> getContextValueType() {
+        return contextValueType;
     }
 
     /**

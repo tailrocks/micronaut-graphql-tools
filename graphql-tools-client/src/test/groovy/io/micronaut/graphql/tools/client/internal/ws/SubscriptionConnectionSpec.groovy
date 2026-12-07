@@ -186,4 +186,52 @@ class SubscriptionConnectionSpec extends Specification {
         0 * subscriber.onComplete()
         0 * session.close(_)
     }
+
+    void "pings that the peer never reads fail and close at the pong backlog limit"() {
+        given:
+        def subscriber = Mock(Subscriber)
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync('{"type":"pong"}') >> new CompletableFuture()
+            sendAsync({ it != '{"type":"pong"}' }) >> CompletableFuture.completedFuture(null)
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        SubscriptionConnection.MAX_PENDING_PONGS.times { connection.onMessage('{"type":"ping"}') }
+
+        then:
+        0 * subscriber.onError(_)
+        0 * session.close(_)
+
+        when:
+        connection.onMessage('{"type":"ping"}')
+
+        then:
+        1 * subscriber.onError({ it instanceof GraphQLSubscriptionException && it.closeCode == 1008 && it.message.contains('pong') })
+        1 * session.close({ it.code == 1008 && it.reason == 'Pending pong limit exceeded' })
+    }
+
+    void "pings that the peer reads never reach the pong backlog limit"() {
+        given:
+        def subscriber = Mock(Subscriber)
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> CompletableFuture.completedFuture(null)
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        (SubscriptionConnection.MAX_PENDING_PONGS * 3).times { connection.onMessage('{"type":"ping"}') }
+
+        then:
+        0 * subscriber.onError(_)
+        0 * session.close(_)
+    }
 }

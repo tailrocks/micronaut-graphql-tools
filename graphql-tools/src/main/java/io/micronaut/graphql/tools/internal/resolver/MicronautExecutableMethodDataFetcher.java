@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.resolver;
 
+import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.execution.DataFetcherResult;
@@ -37,6 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,6 +81,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
     private final ValueConverter[] converters;
     private final int[] loaders;
     private final Class<? extends Principal>[] principalTypes;
+    private final Class<?>[] contextTypes;
     private final boolean needsState;
     private final Object instance;
     private final PerCallResolver perCall;
@@ -114,6 +117,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         this.converters = new ValueConverter[size];
         this.loaders = new int[size];
         this.principalTypes = principalTypes(size);
+        this.contextTypes = new Class<?>[size];
         boolean state = false;
         for (int i = 0; i < size; i++) {
             ArgumentDefinition argumentDefinition = argumentDefinitions.get(i);
@@ -137,6 +141,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
                     default -> OPTIONAL_RESPONSE;
                 };
                 principalTypes[i] = argumentDefinition.getPrincipalType();
+                contextTypes[i] = argumentDefinition.getContextValueType();
                 state |= kinds[i] >= PRINCIPAL;
             } else {
                 Argument<?> argument = argumentDefinition.getInputValueArgument().orElseThrow();
@@ -166,6 +171,8 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
             }
         } catch (DataLoaderUnavailableException e) {
             return dataLoaderUnavailable(environment, e);
+        } catch (ContextValueException e) {
+            return contextValueFailure(environment, e);
         } catch (ResponseUnavailableException e) {
             return responseUnavailable(environment, state);
         } catch (RuntimeException e) {
@@ -184,7 +191,8 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
             case SOURCE -> environment.getSource();
             case DATA_FETCHING_ENVIRONMENT -> environment;
             case CONTEXT -> environment.getGraphQlContext();
-            case CONTEXT_VALUE -> environment.getGraphQlContext().get(names[index]);
+            case CONTEXT_VALUE -> contextTypes[index] == null ? environment.getGraphQlContext().get(names[index])
+                    : contextValueByType(environment.getGraphQlContext(), contextTypes[index], names[index]);
             case SELECTION_SET -> environment.getSelectionSet();
             case LOCALE -> environment.getLocale();
             case PRINCIPAL -> principal(state, principalTypes[index]);
@@ -242,6 +250,39 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
                 .message("The HTTP response of " + coordinate + " is unavailable: " + transport
                         + " has none. Declare the parameter as Optional<MutableHttpResponse<?>> to run over both HTTP and WebSocket.")
                 .extensions(Map.of("code", "HTTP_RESPONSE_UNAVAILABLE"))
+                .build();
+        return DataFetcherResult.newResult().error(error).build();
+    }
+
+    /**
+     * Finds the single value of the context that is an instance of the type: a type check per entry, no reflection.
+     */
+    private static Object contextValueByType(GraphQLContext context, Class<?> type, String parameter) {
+        List<String> keys = new ArrayList<>(2);
+        Object found = null;
+        for (Map.Entry<Object, Object> entry : (Iterable<Map.Entry<Object, Object>>) context.stream()::iterator) {
+            if (type.isInstance(entry.getValue())) {
+                keys.add(String.valueOf(entry.getKey()));
+                found = entry.getValue();
+            }
+        }
+        if (keys.size() != 1) {
+            keys.sort(null);
+            throw new ContextValueException(parameter, type, keys);
+        }
+        return found;
+    }
+
+    private static DataFetcherResult<Object> contextValueFailure(DataFetchingEnvironment environment,
+                                                                 ContextValueException failure) {
+        String coordinate = ((GraphQLNamedType) environment.getParentType()).getName() + "."
+                + environment.getFieldDefinition().getName();
+        boolean absent = failure.keys.isEmpty();
+        GraphQLError error = GraphqlErrorBuilder.newError(environment)
+                .message("The context value of parameter " + failure.parameter + " of " + coordinate + " cannot be read by its type "
+                        + failure.type.getName() + ": " + (absent ? "the GraphQL context holds no value of that type."
+                        : "the GraphQL context holds several values of that type, under the keys " + failure.keys + "."))
+                .extensions(Map.of("code", absent ? "CONTEXT_VALUE_ABSENT" : "CONTEXT_VALUE_AMBIGUOUS"))
                 .build();
         return DataFetcherResult.newResult().error(error).build();
     }
@@ -322,4 +363,19 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         }
     }
 
+    private static final class ContextValueException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient String parameter;
+        private final transient Class<?> type;
+        private final transient List<String> keys;
+
+        ContextValueException(String parameter, Class<?> type, List<String> keys) {
+            super(null, null, false, false);
+            this.parameter = parameter;
+            this.type = type;
+            this.keys = keys;
+        }
+    }
 }

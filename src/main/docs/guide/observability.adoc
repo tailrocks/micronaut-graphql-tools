@@ -58,6 +58,8 @@ A subscription is timed until its stream is set up, not until it completes.
 
 `graphql.dataloader.batches` counts the batches that the `DataLoader` of a batch loader bean dispatched, and `graphql.dataloader.batch.keys` the keys those batches loaded. Each is tagged with `loader`, the name of the batch loader bean. They are recorded when the request ends, from the counts that the library keeps for the execution (api:io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics[] in the GraphQL context, an experimental type; see <<experimentalTypes>>). Counting adds two atomic increments to each batch, so the library counts nothing by default: set `micronaut.graphql.tools.execution.data-loader-statistics` to `true` to get these meters. Without it no DataLoader meter exists.
 
+A loader with a cache shared between executions (see <<sharedCache,Sharing a cache across executions>>) counts only the keys that reach its batch function: a hit, or a join of a load that another execution runs, is not a batch key. A `GraphQLSharedLoaderListener` bean receives the hits, joins, misses, evictions and expirations of each shared cache, to feed a meter of your own. The Micrometer module does not bind meters for the shared cache yet.
+
 [[resolverTimers]]
 === Timers for your own resolvers
 

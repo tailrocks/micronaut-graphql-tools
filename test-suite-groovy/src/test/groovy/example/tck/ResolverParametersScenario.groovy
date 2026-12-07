@@ -61,6 +61,9 @@ class TenantContributor implements GraphQLContextContributor {
     @Override
     void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
         context.put('tck.tenant', 'acme')
+        context.put('tck.timeout', java.time.Duration.ofSeconds(30))
+        context.put('tck.periodA', java.time.Period.ofDays(1))
+        context.put('tck.periodB', java.time.Period.ofDays(2))
     }
 }
 
@@ -92,6 +95,18 @@ class ParameterQueries {
 
     String paramMissingValue(@GraphQLContextValue String absent) {
         absent
+    }
+
+    String paramByType(@GraphQLContextValue(byType = true) java.time.Duration timeout) {
+        timeout.toString()
+    }
+
+    String paramByTypeAmbiguous(@GraphQLContextValue(byType = true) java.time.Period period) {
+        period?.toString()
+    }
+
+    String paramByTypeAbsent(@GraphQLContextValue(byType = true) java.time.LocalDate date) {
+        date?.toString()
     }
 
     String paramEnvironment(DataFetchingEnvironment environment) {

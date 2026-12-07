@@ -41,7 +41,7 @@ import java.util.function.BiConsumer;
  * first, so that the error handling sees its real type.
  *
  * <p>A future that is already done, without a failure, on a thread that holds the context is returned as it is: it
- * allocates nothing. Otherwise a call allocates one object, which is both the returned future and the callback of the
+ * allocates nothing, unless the execution is cancelled: then the boundary aborts it. Otherwise a call allocates one object, which is both the returned future and the callback of the
  * source. A result that is not a stage (null, or a {@code DataFetcherResult} of an argument that did not convert) and an
  * execution that the library's invocation did not start pass through.</p>
  */
@@ -68,7 +68,7 @@ public final class AsyncBoundaryDataFetcher implements DataFetcher<Object> {
             return result;
         }
         if (result instanceof CompletableFuture<?> future && doneWithoutFailure(future)
-                && PropagatedContext.getOrEmpty() == state.propagatedContext()) {
+                && !state.isCancelled() && PropagatedContext.getOrEmpty() == state.propagatedContext()) {
             return result;
         }
         Boundary boundary = new Boundary(state, stage);
