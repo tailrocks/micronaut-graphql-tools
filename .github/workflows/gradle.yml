@@ -453,7 +453,7 @@ jobs:
       - name: Check that no Groovy DSL Gradle file is tracked
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-gradle-dsl.py
-      - name: Check the names of the Spock specs and the Java test methods
+      - name: Check test names across Java, Kotlin and Groovy
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-test-names.py
       - name: Test the download retry wrapper

@@ -21,7 +21,7 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.runtime.server.EmbeddedServer
 import spock.lang.Specification
 
-class QuickStartTest extends Specification {
+class QuickStartSpec extends Specification {
 
     // tag::query[]
     def 'the first query returns the books'() {
