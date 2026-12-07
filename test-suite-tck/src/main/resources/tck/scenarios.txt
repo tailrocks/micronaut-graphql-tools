@@ -42,6 +42,7 @@ model-shapes
 contributor-loader
 disconnect
 customizer
+shared-data-loader
 directives
 runtime-wiring
 http-access
