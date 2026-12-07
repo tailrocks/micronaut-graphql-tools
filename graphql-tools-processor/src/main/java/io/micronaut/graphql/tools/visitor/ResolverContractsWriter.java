@@ -141,6 +141,9 @@ final class ResolverContractsWriter {
             }
             if (type.isInterface()) {
                 for (MethodElement method : type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                    if (method.isPrivate()) {
+                        continue;
+                    }
                     method.findDeclaredAnnotation(SECURED).ifPresent(guard -> guards.add(new GuardedMethod(type, method, guard)));
                 }
             }
