@@ -19,13 +19,16 @@ import example.generated.model.Book
 import example.generated.model.BookFilter
 import example.generated.model.Citation
 import example.generated.model.Node
+import example.generated.model.Entry
 import example.generated.model.Note
 import example.generated.model.SearchResult
 import example.generated.model.Shelf
 import example.generated.resolver.BookQueryResolver
 import example.generated.resolver.BooksQueryResolver
 import example.generated.resolver.CitationsQueryResolver
+import example.generated.resolver.ClassValueQueryResolver
 import example.generated.resolver.NodeQueryResolver
+import example.generated.resolver.EntriesQueryResolver
 import example.generated.resolver.NotesQueryResolver
 import example.generated.resolver.SearchQueryResolver
 import example.generated.resolver.ShelfQueryResolver
@@ -132,11 +135,29 @@ class QueryResolvers {
     }
 
     @Singleton
+    static class EntriesQuery implements EntriesQueryResolver {
+
+        @Override
+        List<Entry> entries() {
+            [new EntryEntity('e1', 'Dune', 412), new EntryEntity('e2', 'Emma', 474)] as List<Entry>
+        }
+    }
+
+    @Singleton
     static class NotesQuery implements NotesQueryResolver {
 
         @Override
         List<Note> notes() {
             [new NoteEntity('n1', 'first'), new NoteEntity('n2', 'second')] as List<Note>
+        }
+    }
+
+    @Singleton
+    static class ClassValueQuery implements ClassValueQueryResolver {
+
+        @Override
+        String classValue() {
+            'keyword'
         }
     }
 
