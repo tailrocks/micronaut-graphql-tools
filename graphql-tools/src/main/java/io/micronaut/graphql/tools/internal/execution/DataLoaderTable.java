@@ -19,12 +19,17 @@ import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.order.OrderUtil;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
+import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaders;
 import io.micronaut.inject.AdvisedBeanType;
 import io.micronaut.inject.BeanDefinition;
 import jakarta.inject.Singleton;
@@ -59,7 +64,8 @@ public final class DataLoaderTable {
     private final Map<String, Entry> byName;
     private final boolean statistics;
 
-    DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers) {
+    DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers,
+                    List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners) {
         this.beanContext = beanContext;
         this.statistics = configuration.getExecution().isDataLoaderStatistics();
         Map<BeanDefinition<?>, Kind> kinds = new LinkedHashMap<>();
@@ -75,6 +81,8 @@ public final class DataLoaderTable {
         for (GraphQLDataLoaderOptionsCustomizer customizer : sorted) {
             customizersByName.computeIfAbsent(String.valueOf(customizer.getLoaderName()), name -> new ArrayList<>()).add(customizer);
         }
+        Map<String, SharedDataLoaderConfiguration> shared = SharedLoaders.byName(sharedConfigurations);
+        SharedLoaders.rejectAmbiguous(kinds.keySet().stream().map(DataLoaderTable::nameOf).toList(), shared);
         List<Entry> list = new ArrayList<>(kinds.size());
         Map<String, Entry> names = new HashMap<>();
         for (Map.Entry<BeanDefinition<?>, Kind> found : kinds.entrySet()) {
@@ -85,8 +93,13 @@ public final class DataLoaderTable {
             Argument<?> value = arguments.size() == 2 ? arguments.get(1) : Argument.OBJECT_ARGUMENT;
             String name = nameOf(definition);
             List<GraphQLDataLoaderOptionsCustomizer> own = customizersByName.remove(name);
-            Entry entry = new Entry(list.size(), name, kind, definition, key, value,
-                    own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS));
+            GraphQLDataLoaderOptionsCustomizer[] customizerArray = own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS);
+            SharedDataLoaderConfiguration sharedConfiguration = shared.remove(SharedLoaders.normalized(name));
+            SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
+                    : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
+                            definition.getBeanType().getName(), customizerArray, listeners);
+            Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
+                    sharedConfiguration != null && sharedConfiguration.isInSubscriptions());
             Entry other = names.putIfAbsent(entry.name(), entry);
             if (other != null) {
                 throw new ExecutionSetupException(BindingCode.DUPLICATE_DATA_LOADER, "Two batch loader beans are named '" + entry.name()
@@ -96,6 +109,12 @@ public final class DataLoaderTable {
             }
             list.add(entry);
         }
+        if (!shared.isEmpty()) {
+            SharedDataLoaderConfiguration unknown = shared.values().iterator().next();
+            throw new ExecutionSetupException(BindingCode.DATA_LOADER_NOT_FOUND, SharedLoaders.PREFIX + "." + unknown.getName()
+                    + " is for a loader that no batch loader bean is named. " + known(list)
+                    + " Fix: use the name of a loader, as written in its @Named qualifier or its class name, as the key.");
+        }
         if (!customizersByName.isEmpty()) {
             String unknown = customizersByName.keySet().iterator().next();
             throw new ExecutionSetupException(BindingCode.DATA_LOADER_NOT_FOUND, "A GraphQLDataLoaderOptionsCustomizer ("
@@ -103,6 +122,7 @@ public final class DataLoaderTable {
                     + "', and no batch loader bean has that name. " + known(list) + " Fix: return the name of a loader from getLoaderName().");
         }
         this.entries = list.toArray(new Entry[0]);
+        SharedLoaders.log(list.stream().filter(entry -> entry.shared() != null).map(Entry::name).toList());
         this.byName = Map.copyOf(names);
     }
 
@@ -254,9 +274,12 @@ public final class DataLoaderTable {
      * @param key        the key type
      * @param value      the value type
      * @param customizers the options customizers of this loader, in order
+     * @param shared      the cache that the executions share for this loader, or null
+     * @param sharedInSubscriptions whether a subscription operation uses the shared cache
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
-                 GraphQLDataLoaderOptionsCustomizer[] customizers) {
+                 GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
+                 boolean sharedInSubscriptions) {
 
         /** @return the loader as a description for a message: its name and types */
         String describe() {
