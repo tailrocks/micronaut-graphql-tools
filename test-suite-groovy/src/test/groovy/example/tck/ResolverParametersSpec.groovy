@@ -36,6 +36,14 @@ class ResolverParametersSpec extends Specification {
         noExceptionThrown()
     }
 
+    void 'a context value read by its type fails its field when none or several match'() {
+        when:
+        ResolverParametersTck.contextValueByTypeFailures()
+
+        then:
+        noExceptionThrown()
+    }
+
     void 'an unavailable response fails only its own field on a direct call'() {
         when:
         ResolverParametersTck.absentResponse()

@@ -1,6 +1,7 @@
 context
 context-value
 missing-value
+by-type
 environment
 root-environment
 selection-set

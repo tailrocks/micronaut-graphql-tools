@@ -27,12 +27,21 @@ import java.nio.file.Path
  * The binding corpus (#142): every case of {@code src/test/resources/corpus} in every language the runner compiles in
  * process (Java and Groovy; the default graphql-java leg on JDK 21 and 25, see build.gradle.kts), with the verdicts recorded next to it. Adding a case is adding
  * a directory: this class does not change. See {@code CorpusRunner} for the assertions and
- * {@code src/test/resources/corpus/README.md} for how to add and update a case.
+ * {@code src/test/resources/corpus/README.md} for how to add and update a case. The cases are dealt to {@link CorpusShards#COUNT}
+ * classes (this one and {@code BindingCorpusSpec2} to {@code BindingCorpusSpec4}) that run in parallel forks.
  */
 class BindingCorpusSpec extends Specification {
 
     @Shared
     CorpusRunner runner = CorpusFixtures.runner()
+
+    @Shared
+    int shard = shardIndex()
+
+    /** @return which of the {@link CorpusShards#COUNT} shards of the corpus this class runs */
+    protected int shardIndex() {
+        return 0
+    }
 
     @IgnoreIf({ CorpusFixtures.update() })
     void "the corpus is well formed: no orphan or stale file, parity of the recorded verdicts, the divergence ceiling holds"() {
@@ -47,11 +56,11 @@ class BindingCorpusSpec extends Specification {
         runner.run(corpusCase, language)
 
         where:
-        [corpusCase, language] << runner.units()
+        [corpusCase, language] << runner.units(shard, CorpusShards.COUNT)
     }
 
     void cleanupSpec() {
-        Path report = CorpusFixtures.reportFile()
+        Path report = CorpusFixtures.reportFile(shard)
         Files.createDirectories(report.parent)
         Files.writeString(report, runner.report())
     }

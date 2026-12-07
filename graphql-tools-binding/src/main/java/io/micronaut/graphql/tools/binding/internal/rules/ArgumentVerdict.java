@@ -69,7 +69,7 @@ public record ArgumentVerdict(List<Slot> slots, @Nullable Failure failure) {
      * @param kind      what the parameter binds
      * @param parameter the index of the parameter in the method
      * @param argument  the name of the schema argument for {@link SlotKind#ARGUMENT}, the context key for
-     *                  {@link SlotKind#CONTEXT_VALUE}, otherwise {@code null}
+     *                  {@link SlotKind#CONTEXT_VALUE} ({@code null} when it is read by type), otherwise {@code null}
      */
     public record Slot(SlotKind kind, int parameter, @Nullable String argument) {
     }

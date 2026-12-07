@@ -59,6 +59,8 @@ The result of a method is one of these. Its type is the type of the payload: for
 | The same results as the future and the publisher. A `suspend` function resumes with the payload, the response or the exception; `Flow` emits one item.
 |===
 
+A method whose operation is a subscription returns a stream and is described on the <<clientSubscriptions,subscriptions page>>.
+
 A method that returns a list, such as `List<Book>`, returns the payload, which is the list: the publisher variants emit it as one item, as `Publisher<List<Book>>`. The type of the payload is decoded with Micronaut Serialization, so `@Serdeable` types and the types that it supports work, and no Jackson type is used.
 
 == Parameters

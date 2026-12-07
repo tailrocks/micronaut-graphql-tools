@@ -74,7 +74,8 @@ Run from the repository root. JDK 21 or 25.
 - `test` runs the Spock specs on the JVM (Jackson databind stack); `serdeTest` runs the client examples (Micronaut Serialization stack). Both are part of `check`.
 - `nativeSmokeTest` builds the native executable with `:test-suite-groovy:nativeCompile` and smoke-tests it, then builds the native
   executable of the client smoke test (`:test-suite-groovy:nativeClientSmokeCompile`, the source set `clientSmoke`) and runs it against the first:
-  query, mutation, union, error and scalar cases on the declarative and the low-level client. It needs
+  query, mutation, union, error and scalar cases on the declarative and the low-level client, and a subscription over
+  graphql-transport-ws against the synthetic endpoint `/smoke-subscriptions` of the application. It needs
   Oracle GraalVM 25, about 5 minutes and 5 GB of memory for each executable. It is the native check for this suite in CI.
 - Add `-PgraphqlJavaLeg=floor|ceiling` to run on another graphql-java leg.
 

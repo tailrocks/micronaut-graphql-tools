@@ -20,6 +20,7 @@ import example.generated.model.BookFilter
 import example.generated.model.Citation
 import example.generated.model.Node
 import example.generated.model.Entry
+import example.generated.model.Labelled
 import example.generated.model.Note
 import example.generated.model.SearchResult
 import example.generated.model.Shelf
@@ -29,6 +30,7 @@ import example.generated.resolver.CitationsQueryResolver
 import example.generated.resolver.ClassValueQueryResolver
 import example.generated.resolver.NodeQueryResolver
 import example.generated.resolver.EntriesQueryResolver
+import example.generated.resolver.TagsQueryResolver
 import example.generated.resolver.NotesQueryResolver
 import example.generated.resolver.SearchQueryResolver
 import example.generated.resolver.ShelfQueryResolver
@@ -131,6 +133,15 @@ class QueryResolvers {
             found.addAll(library.books())
             found.addAll(library.allReviews())
             found
+        }
+    }
+
+    @Singleton
+    static class TagsQuery implements TagsQueryResolver {
+
+        @Override
+        List<Labelled> tags() {
+            [new TagEntity('t1', 'first'), new TagEntity('t2', 'second')] as List<Labelled>
         }
     }
 

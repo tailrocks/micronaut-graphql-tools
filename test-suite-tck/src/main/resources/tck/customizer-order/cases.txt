@@ -1,0 +1,4 @@
+schema-customizers-run-lowest-order-first
+errors-customizers-run-lowest-order-first
+registry-customizers-run-lowest-order-first
+builder-customizers-run-lowest-order-first

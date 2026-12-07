@@ -20,12 +20,15 @@ import io.micronaut.aop.InterceptorBean;
 import io.micronaut.aop.MethodInterceptor;
 import io.micronaut.aop.MethodInvocationContext;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.ExecutableMethod;
 import jakarta.inject.Singleton;
@@ -53,10 +56,13 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
     private final GraphQLCodec codec;
     private final ConversionService conversionService;
     private final ClientRequestObserver[] observers;
+    @Nullable
+    private final SubscriptionTransports transports;
     private final ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan> plans = new ConcurrentHashMap<>();
 
     GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, GraphQLCodec codec, ConversionService conversionService,
-                                    List<ClientRequestObserver> observers) {
+                                    List<ClientRequestObserver> observers, @Nullable SubscriptionTransports transports) {
+        this.transports = transports;
         this.registry = registry;
         this.codec = codec;
         this.conversionService = conversionService;
@@ -81,6 +87,16 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
             case PUBLISHER -> {
                 Publisher<?> publisher = Publishers.fromCompletableFuture(() -> plan.send(values));
                 yield InterceptedMethod.of(context, conversionService).handleResult(publisher);
+            }
+            case SUBSCRIPTION -> {
+                // the stream of the subscription is a bare Publisher, so a Flux or a Flow is built from it
+                Publisher<?> stream = plan.subscribe(values);
+                Class<?> returned = context.getReturnType().getType();
+                yield returned.isInstance(stream) ? stream : conversionService.convert(stream, returned)
+                        .orElseThrow(() -> new GraphQLClientException(GraphQLClientException.UNSUPPORTED_SIGNATURE,
+                                context.getExecutableMethod().getDeclaringType().getName() + "#" + context.getMethodName()
+                                        + ": no converter builds " + returned.getName() + " from a Publisher; add io.micronaut.reactor:micronaut-reactor "
+                                        + "for Flux, or the Micronaut Kotlin runtime for Flow, or return a Publisher"));
             }
             case SUSPEND -> InterceptedMethod.of(context, conversionService).handleResult(plan.send(values));
             case SUSPEND_RETRY -> {
@@ -107,7 +123,7 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
         ExecutableMethod<Object, Object> method = context.getExecutableMethod();
         OperationPlan plan = plans.get(method);
         if (plan == null) {
-            plan = OperationPlan.of(context, registry, codec, conversionService, observers);
+            plan = OperationPlan.of(context, registry, codec, conversionService, observers, transports);
             OperationPlan existing = plans.putIfAbsent(method, plan);
             if (existing != null) {
                 plan = existing;
