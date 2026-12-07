@@ -105,6 +105,11 @@ class GeneratedBindingTest {
     }
 
     @Test
+    void aFieldNamedLikeAKeywordBindsThroughTheCoordinateOfItsContract() {
+        assertEquals(Map.of("class", "keyword"), data("{ class }"));
+    }
+
+    @Test
     void anInputThatTracksOmissionTellsOmittedFromNull() {
         assertEquals(Map.of("patchBook", Map.of("title", "Engines II", "subtitle", "A history", "year", 1843)),
                 data("mutation { patchBook(id: \"b1\", patch: { title: \"Engines II\" }) { title subtitle year } }"));
@@ -133,6 +138,12 @@ class GeneratedBindingTest {
     void aGeneratedInterfaceTypeIsServedByAHandWrittenClass() {
         assertEquals(Map.of("notes", List.of(Map.of("id", "n1", "text", "first"), Map.of("id", "n2", "text", "second"))),
                 data("{ notes { id text } }"));
+    }
+
+    @Test
+    void anInterfaceChainThatRepeatsAnInheritedPropertyIsServedByAHandWrittenClass() {
+        assertEquals(Map.of("entries", List.of(Map.of("id", "e1", "title", "Dune", "pages", 412), Map.of("id", "e2", "title", "Emma", "pages", 474))),
+                data("{ entries { id title pages } }"));
     }
 
     @Test
