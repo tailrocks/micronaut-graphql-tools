@@ -41,7 +41,7 @@ class LegacyNamesSpec extends Specification {
     // interface, is a member of its own here, so that its fields and its accessor are kept, where the legacy generator holds it in
     // the shared fragments class of the abstract type; likewise an object type that two conditions on abstract types name, which keeps the fields of
     // both conditions in a member of its own
-    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'OverlapQuery'] as Set
+    static final Set<String> GOLDEN_ONLY = ['NamedSpreadQuery', 'NamedAbstractQuery', 'OverlapQuery'] as Set
 
     @Shared Map<String, List<String>> generated
     @Shared List<GeneratedFile> files
@@ -96,6 +96,18 @@ class LegacyNamesSpec extends Specification {
         !(source =~ /String owner/)
         // an object type that two conditions name is a member of its own with the fields of both conditions
         source =~ /(?s)record AsAuthor\([^)]*String id[^)]*String name/
+    }
+
+    def "an object type with a mapping for a field of its own keeps a member of its own"() {
+        when:
+        def result = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused'))
+                .withOptions(Options.builder().mode(Mode.CLIENT).packageName('com.example').clientStyle(ClientStyle.APOLLO_LEGACY)
+                        .typeMappings(['Author.id': 'java.util.UUID']).build())
+                .withSchemaDirectory(FIXTURE).build().generate()
+        def source = result.files().find { it.path().endsWith('model/EdgesQuery.java') }.content()
+
+        then:
+        source =~ /(?s)record AsAuthor\([^)]*UUID id/
     }
 
     def "the generated sources of the corpus compile"() {

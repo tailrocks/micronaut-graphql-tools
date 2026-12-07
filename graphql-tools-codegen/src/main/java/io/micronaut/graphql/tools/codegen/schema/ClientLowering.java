@@ -822,18 +822,25 @@ final class ClientLowering {
         all.stream().filter(condition -> schema.types.get(condition).kind == Kind.OBJECT).forEach(singled::add);
         // an object type that a named fragment singles out keeps a member of its own, as conditions() reads it: a condition on an
         // interface below a named fragment is a part of the fragment, not a member of the selection
+        Set<String> abstractConditions = new LinkedHashSet<>(all);
         for (Sub sub : pending.sets()) {
             Set<String> spread = new LinkedHashSet<>();
             conditions(sub.set(), pending.typeName(), spread, new HashSet<>());
-            spread.stream().filter(condition -> schema.types.get(condition) != null && schema.types.get(condition).kind == Kind.OBJECT)
-                    .forEach(singled::add);
+            spread.stream().filter(condition -> schema.types.get(condition) != null).forEach(condition -> {
+                if (schema.types.get(condition).kind == Kind.OBJECT) {
+                    singled.add(condition);
+                } else {
+                    abstractConditions.add(condition);
+                }
+            });
         }
-        // an object type that two conditions on abstract types name cannot be read as one of them without the fields of the other, so it
-        // keeps a member of its own, which has the fields of both
+        // an object type that two conditions on abstract types name, inline or in a named fragment, cannot be read as one of them
+        // without the fields of the other, and one that has a mapping for a field of its own would lose it: it keeps a member of its
+        // own, which has the fields of both
         Set<String> overlapped = new HashSet<>();
         for (String type : possible(pending.typeName())) {
-            if (!singled.contains(type) && all.stream().filter(condition -> !singled.contains(condition))
-                    .filter(condition -> possible(condition).contains(type)).count() > 1) {
+            if (!singled.contains(type) && (lowering.mapsFieldOf(type) || abstractConditions.stream()
+                    .filter(condition -> !singled.contains(condition)).filter(condition -> possible(condition).contains(type)).count() > 1)) {
                 overlapped.add(type);
             }
         }

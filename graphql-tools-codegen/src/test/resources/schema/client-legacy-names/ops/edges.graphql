@@ -55,3 +55,16 @@ query Overlap {
     }
   }
 }
+
+query NamedAbstract {
+  search(text: "x") {
+    ... on Node {
+      id
+    }
+    ...NamedDetails
+  }
+}
+
+fragment NamedDetails on Named {
+  name
+}
