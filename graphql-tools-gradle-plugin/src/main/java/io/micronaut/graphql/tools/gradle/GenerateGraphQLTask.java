@@ -43,6 +43,12 @@ import javax.inject.Inject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -55,6 +61,12 @@ import java.util.TreeSet;
  */
 @CacheableTask
 public abstract class GenerateGraphQLTask extends DefaultTask {
+
+    /** Separates the components of an entry of the dependency labels; a component name has no such character. */
+    static final String LABEL_SEPARATOR = "\n";
+
+    private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
+
 
     /**
      * The schema directories. The worker selects the schema files in them with the options {@code includes} and {@code excludes},
@@ -143,6 +155,39 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
      */
     @Classpath
     public abstract ConfigurableFileCollection getDependencyClasspath();
+
+    /**
+     * The components of each directory of {@link #getDependencyClasspath()}, in the same order, as their display names, separated by a
+     * newline: Gradle reuses one transform output for components whose mappings file is the same, and the class path then has that
+     * directory once. They name the directories that
+     * the generator reads, so a warning about two dependencies names them and not a path of the Gradle transform cache. They are no
+     * input of their own: {@link #getMappingDependencyLabels()} is the input, and it keeps only the dependencies that have a mappings
+     * file.
+     *
+     * @return the artifacts
+     */
+    @Internal
+    public abstract ListProperty<String> getDependencyLabels();
+
+    /**
+     * The labels of the dependencies that carry a type mappings file, in the order of {@link #getDependencyClasspath()}. The generator
+     * reads the files in the order of these labels and the first mapping wins, while the fingerprint of the class path ignores the name
+     * of a directory, so the labels are an input: replacing a dependency by another one with the same mappings file changes the winner
+     * of a duplicate mapping and so must change the cache key. A dependency without a mappings file is left out, so an unrelated
+     * dependency does not invalidate the task. The value is computed when Gradle fingerprints the inputs, after the transforms ran.
+     *
+     * @return the labels
+     */
+    @Input
+    public List<String> getMappingDependencyLabels() {
+        List<String> labels = new ArrayList<>();
+        for (Dependency dependency : dependencies()) {
+            if (Files.isRegularFile(dependency.directory().toPath().resolve(MAPPINGS_PATH))) {
+                labels.addAll(dependency.labels());
+            }
+        }
+        return labels;
+    }
 
     /**
      * The version of the plugin, which every GraphQL tools artifact of the build must resolve to.
@@ -255,10 +300,70 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             parameters.getProjectDirectory().set(getProjectLayout().getProjectDirectory());
             parameters.getOutputDirectory().set(getOutputDirectory());
             parameters.getResourcesDirectory().set(getResourcesDirectory());
-            parameters.getDependencies().setFrom(getDependencyClasspath());
+            parameters.getDependencies().setFrom(stagedDependencyMappings());
             parameters.getOptions().set(getOptions());
             parameters.getTypeMappingKeys().set(getTypeMappingKeys());
         });
         queue.await();
+    }
+
+    /**
+     * Copies the type mappings file of each dependency into a directory that is named after the component, as in
+     * {@code org.lib-types-1.0} or {@code project-lib}. The generator reads the directories in the order of their paths and names
+     * them in a warning, so the first mapping that wins and the text do not depend on the hash that names a directory of the
+     * transform cache.
+     */
+    private List<File> stagedDependencyMappings() {
+        File root = new File(getTemporaryDir(), "dependency-mappings");
+        getFileSystemOperations().delete(spec -> spec.delete(root));
+        List<Labelled> entries = new ArrayList<>();
+        for (Dependency dependency : dependencies()) {
+            for (String label : dependency.labels()) {
+                entries.add(new Labelled(label, dependency.directory()));
+            }
+        }
+        entries.sort(Comparator.comparing(Labelled::label).thenComparing(entry -> entry.directory().getName()));
+        Set<String> used = new HashSet<>();
+        List<File> staged = new ArrayList<>();
+        for (Labelled entry : entries) {
+            Path source = entry.directory().toPath().resolve(MAPPINGS_PATH);
+            if (!Files.isRegularFile(source)) {
+                continue;
+            }
+            String name = entry.label();
+            for (int n = 2; !used.add(name); n++) {
+                name = entry.label() + "-" + n;
+            }
+            Path target = new File(root, name).toPath().resolve(MAPPINGS_PATH);
+            try {
+                Files.createDirectories(target.getParent());
+                Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new GradleException("Cannot copy the type mappings of " + name + " from " + source, e);
+            }
+            staged.add(new File(root, name));
+        }
+        return staged;
+    }
+
+    private List<Dependency> dependencies() {
+        List<File> inputs = new ArrayList<>(getDependencyClasspath().getFiles());
+        List<String> labels = getDependencyLabels().getOrElse(List.of());
+        List<Dependency> dependencies = new ArrayList<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            List<String> names = labels.size() == inputs.size() ? List.of(labels.get(i).split(LABEL_SEPARATOR)) : List.of(inputs.get(i).getName());
+            dependencies.add(new Dependency(names.stream().map(GenerateGraphQLTask::label).toList(), inputs.get(i)));
+        }
+        return dependencies;
+    }
+
+    private static String label(String displayName) {
+        return displayName.replaceAll("[^A-Za-z0-9._]+", "-").replaceAll("^-+|-+$", "");
+    }
+
+    private record Dependency(List<String> labels, File directory) {
+    }
+
+    private record Labelled(String label, File directory) {
     }
 }

@@ -27,5 +27,8 @@ class ResolverParametersTest {
     fun absentRequest() = ResolverParametersTck.absentRequest()
 
     @Test
+    fun contextValueByTypeFailures() = ResolverParametersTck.contextValueByTypeFailures()
+
+    @Test
     fun absentResponse() = ResolverParametersTck.absentResponse()
 }

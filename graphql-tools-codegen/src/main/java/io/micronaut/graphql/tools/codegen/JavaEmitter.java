@@ -68,6 +68,7 @@ final class JavaEmitter implements Emitter {
 
     static final ClassName DEPRECATED = ClassName.get(Deprecated.class);
     static final ClassName INTROSPECTED = ClassName.get("io.micronaut.core.annotation", "Introspected");
+    static final ClassName SCHEMA_COORDINATE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLSchemaCoordinate");
     static final ClassName GRAPHQL_FIELD = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLField");
     static final ClassName GRAPHQL_ARGUMENT = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLArgument");
     static final ClassName GRAPHQL_TYPE = ClassName.get("io.micronaut.graphql.tools.annotation", "GraphQLType");
@@ -236,7 +237,7 @@ final class JavaEmitter implements Emitter {
         annotateModel(spec, type.directives(), options);
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         boolean bean = options.modelStyle() == ModelStyle.BEAN || groovy;
-        if (!accessors.isEmpty()) {
+        if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);
             if (!bean) {
                 spec.addAnnotation(AnnotationSpec.builder(ACCESSORS_STYLE).addMember("readPrefixes", "$S", "").build());
@@ -529,6 +530,10 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(method.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(builder, method.docs(), mappedDeprecated);
+            if (ContractCoordinates.required(contract)) {
+                builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE)
+                        .addMember("value", "$S", method.coordinate().toString()).build());
+            }
             directiveAnnotations(method.directives(), options).forEach(builder::addAnnotation);
             String sourceName = source == null ? null : parameterName("source", method, null);
             if (source != null) {

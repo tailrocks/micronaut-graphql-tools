@@ -114,6 +114,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final GraphQLExecutionInputCustomizer customizer;
     @Nullable
     private final DataLoaderTable loaders;
+    private final DataLoaderTable table;
     @Nullable
     private final GraphQLContextContributor[] contributors;
     @Nullable
@@ -149,6 +150,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
         // no loader bean and no contributor, no registry: graphql-java keeps its empty registry and selects its no-op dispatch strategy
         this.loaders = loaders.isEmpty() ? null : loaders;
+        this.table = loaders;
         this.contributors = contributors.isEmpty() ? null : contributors.toArray(new GraphQLContextContributor[0]);
         this.executorName = configuration.getExecution().getExecutor();
         this.executor = selected ? resolveExecutor(executorName, executorSelector, beanContext) : null;
@@ -504,8 +506,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 counters = loaders.statistics() ? new BatchCounters() : null;
                 builder.dataLoaderRegistry(new LazyDataLoaderRegistry(loaders, state, counters));
             } else if (contributors != null) {
-                // graphql-java's own empty registry is immutable, so a contributor could not register a loader in it
-                builder.dataLoaderRegistry(new DataLoaderRegistry());
+                // graphql-java's own empty registry is immutable, so a contributor could not register a loader in it; the
+                // lazy registry over the empty table is mutable and checks a by-name lookup like the registry of an application with loader beans
+                builder.dataLoaderRegistry(new LazyDataLoaderRegistry(table, state, null));
             }
             ExecutionInput input = builder.build();
             state.storeIn(input.getGraphQLContext());

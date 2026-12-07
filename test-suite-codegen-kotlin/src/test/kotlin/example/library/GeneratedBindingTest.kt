@@ -89,6 +89,11 @@ class GeneratedBindingTest {
     }
 
     @Test
+    fun aFieldNamedLikeAKeywordBindsThroughTheCoordinateOfItsContract() {
+        assertEquals(mapOf("class" to "keyword"), data("{ class }"))
+    }
+
+    @Test
     fun anInputThatTracksOmissionTellsOmittedFromNull() {
         assertEquals(
             mapOf("patchBook" to mapOf("title" to "Engines II", "subtitle" to "A history", "year" to 1843)),
@@ -125,6 +130,19 @@ class GeneratedBindingTest {
     @Test
     fun aSuspendContractServesAQuery() {
         assertEquals("Engines", data("{ book(id: \"b1\") { title } }").let { (it["book"] as Map<*, *>)["title"] })
+    }
+
+    @Test
+    fun anOpenInterfaceTypeThatImplementsASealedInterfaceIsServedByAHandWrittenClass() {
+        assertEquals(
+            mapOf(
+                "tags" to listOf(
+                    mapOf("__typename" to "Tag", "id" to "t1", "label" to "first"),
+                    mapOf("__typename" to "Tag", "id" to "t2", "label" to "second")
+                )
+            ),
+            data("{ tags { __typename id label } }")
+        )
     }
 
     @Test

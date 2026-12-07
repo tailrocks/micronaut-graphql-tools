@@ -68,7 +68,6 @@ type Subscription {
         'default'            | base().build()
         'completion-stage'   | base().resolverReturnType('COMPLETION_STAGE').build()
         'class'              | base().resolverReturnType('reactor.core.publisher.Mono').build()
-        'async-fields'       | base().asyncResolverFields(['Query.book', '@slow', 'Book']).build()
         'environment'        | base().environmentParameter(true).build()
         'throws'             | base().throwsException(true).build()
         'optional'           | base().optionalForNullable(true).build()

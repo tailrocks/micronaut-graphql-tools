@@ -67,10 +67,11 @@ class ResolverClassRulesSpec extends Specification {
     }
 
     private static JParameter contextValue(String name, String type, String key = '', boolean primitive = false,
-                                           boolean synthetic = false) {
+                                           boolean synthetic = false, boolean byType = false) {
         def view = [has: { String it -> it == AnnotationNames.CONTEXT_VALUE },
                     stringValue: { String a, String m ->
-                        a == AnnotationNames.CONTEXT_VALUE && m == 'value' ? Optional.of(key) : Optional.empty()
+                        a != AnnotationNames.CONTEXT_VALUE ? Optional.empty()
+                                : m == 'value' ? Optional.of(key) : m == 'byType' ? Optional.of(String.valueOf(byType)) : Optional.empty()
                     },
                     classValues: { String a, String m -> [] }] as AnnotationView
         def ref = new TypeRef(type, [], Nullability.UNKNOWN, primitive, false)
@@ -125,6 +126,29 @@ class ResolverClassRulesSpec extends Specification {
         verdict.failure() == null
         verdict.slots()*.kind() == [SlotKind.CONTEXT_VALUE, SlotKind.CONTEXT_VALUE, SlotKind.ARGUMENT]
         verdict.slots()*.argument() == ['tenant', 'region', 'id']
+    }
+
+    void "a context value read by its type has no key and needs no parameter name"() {
+        when:
+        def verdict = ResolverClassRules.arguments(null,
+                [contextValue('arg0', 'java.time.Duration', '', false, true, true), FakeModel.parameter('id', 'java.lang.String')],
+                schema('id'))
+
+        then:
+        verdict.failure() == null
+        verdict.slots()*.kind() == [SlotKind.CONTEXT_VALUE, SlotKind.ARGUMENT]
+        verdict.slots()*.argument() == [null, 'id']
+    }
+
+    void "a key together with byType, or a primitive read by type, cannot be satisfied"() {
+        when:
+        def both = ResolverClassRules.arguments(null, [contextValue('d', 'java.time.Duration', 'k', false, false, true)], schema())
+        def primitive = ResolverClassRules.arguments(null, [contextValue('n', 'int', '', true, false, true)], schema())
+
+        then:
+        both.failure() instanceof ArgumentVerdict.UnsatisfiableParameter
+        both.failure().reason().contains('byType')
+        primitive.failure() instanceof ArgumentVerdict.UnsatisfiableParameter
     }
 
     void "a context value of a primitive type, or without a name in the class file, cannot be satisfied"() {

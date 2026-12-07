@@ -63,7 +63,7 @@ class ClientInterfaceSpec extends Specification {
         result.errors.empty
         type.isInterface()
         type.declaredMethods*.name.sort() == ['addBook', 'bookCount', 'books', 'createPost', 'findNode', 'getBook', 'getUser', 'matrix',
-                                              'nullableTitles', 'postAdded', 'search', 'shelfView', 'titles', 'topStatus', 'updated', 'viewer']
+                                              'nullableTitles', 'search', 'shelfView', 'titles', 'topStatus', 'updated', 'viewer']
         result.classes.resolve('com/example/Client$Intercepted.class').toFile().exists()
     }
 
@@ -84,6 +84,40 @@ class ClientInterfaceSpec extends Specification {
         Options.builder().packageName('p').generateInterface(true).build().validate()*.optionName() == ['generateInterface']
         Options.builder().packageName('p').mode(Mode.CLIENT).clientInterface('1x').build().validate()*.optionName() == ['clientInterface']
         Options.builder().packageName('p').mode(Mode.CLIENT).generateInterface(true).build().validate().empty
+    }
+
+    def "a subscription has no method in the generated interface and is reported, while its request class is still generated"() {
+        when:
+        def result = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused')).withOptions(options())
+                .withSchemaDirectory(FIXTURE).build().generate()
+        def source = result.files().find { it.path() == PATH }.content()
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.SUBSCRIPTION_NOT_IN_INTERFACE]
+        result.diagnostics()[0].severity() == Diagnostic.Severity.WARNING
+        result.diagnostics()[0].message().contains('PostAdded')
+        !source.contains('postAdded') && !source.contains('Publisher')
+        result.files().any { it.path() == 'com/example/model/PostAdded.java' }
+    }
+
+    def "a subscription is not reported without the interface, and a lone subscription leaves an empty interface"() {
+        given:
+        def schema = dir.resolve('sub-schema.graphqls')
+        Files.writeString(schema, 'type Query { value: String } type Subscription { ticked: Int }')
+        def documents = dir.resolve('sub.graphql')
+        Files.writeString(documents, 'subscription Ticks { ticked }')
+
+        when:
+        def with = GraphQLCodeGenerator.builder().withOutputDirectory(dir.resolve('out-with')).withSchemaFiles(schema)
+                .withOperationFiles(documents).withOptions(options().toBuilder().typeMappings([:]).build()).build().generate()
+        def without = GraphQLCodeGenerator.builder().withOutputDirectory(dir.resolve('out-without')).withSchemaFiles(schema)
+                .withOperationFiles(documents).withOptions(ClientEmitterSpec.options().toBuilder().typeMappings([:]).build()).build().generate()
+        def source = with.files().find { it.path() == PATH }.content()
+
+        then:
+        with.diagnostics()*.code() == [Diagnostic.SUBSCRIPTION_NOT_IN_INTERFACE]
+        !source.contains('@GraphQLOperation')
+        without.diagnostics().empty
     }
 
     def "a generated interface rejects an operation whose method name is a Java keyword"() {

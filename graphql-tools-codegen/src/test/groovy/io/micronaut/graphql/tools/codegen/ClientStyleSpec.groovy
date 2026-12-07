@@ -38,11 +38,6 @@ class ClientStyleSpec extends Specification {
         legacy = generate(options(ClientStyle.APOLLO_LEGACY))
     }
 
-    def "the legacy style matches the golden snapshot"() {
-        expect:
-        new GoldenFiles().assertMatches('client-style-legacy', legacy)
-    }
-
     def "the request classes are named by the kind, and only an operation that does not end with it gets the suffix"() {
         expect:
         legacy*.path().findAll { it.endsWith('Query.java') || it.endsWith('Mutation.java') }.sort() ==

@@ -314,6 +314,21 @@ type First {
         e.cause instanceof AbortExecutionException
     }
 
+    void "a field that returns an already completed future after the cancel completes with an abort"() {
+        given:
+        ExecutionState state = state()
+        def source = CompletableFuture.completedFuture('value' as Object)
+        state.cancel()
+
+        when:
+        boundary(state, source).get(5, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(ExecutionException)
+        e.cause instanceof AbortExecutionException
+        state.pendingStages() == 0
+    }
+
     void "an execution that is not cancelled keeps its stages and their result"() {
         given:
         ExecutionState state = state()

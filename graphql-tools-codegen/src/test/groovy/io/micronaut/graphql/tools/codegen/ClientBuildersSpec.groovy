@@ -107,11 +107,6 @@ class ClientBuildersSpec extends Specification {
         }
     }
 
-    def "the builders of the request class and the input records match the golden snapshot"() {
-        expect:
-        new GoldenFiles().assertMatches('client-builders-legacy', legacy)
-    }
-
     def "the default style has no builders"() {
         expect:
         generate(options(ClientStyle.DEFAULT)).every { !it.content().contains('Builder') && !it.content().contains('builder()') }

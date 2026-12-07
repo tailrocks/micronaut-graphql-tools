@@ -119,4 +119,39 @@ public class SubscriptionServer {
         public void onMessage(String message) {
         }
     }
+
+    /**
+     * A server of the graphql-transport-ws protocol that accepts every connection and streams the number of ticks in the {@code count}
+     * variable of a subscription (three by default) before it completes.
+     */
+    @ServerWebSocket(value = "/open-subscriptions", subprotocols = "graphql-transport-ws")
+    public static class Open {
+
+        private final ObjectMapper mapper;
+
+        public Open(ObjectMapper mapper) {
+            this.mapper = mapper;
+        }
+
+        @OnMessage
+        @SuppressWarnings("unchecked")
+        public void onMessage(String message, WebSocketSession session) throws IOException {
+            Map<String, Object> root = mapper.readValue(message, Map.class);
+            switch ((String) root.get("type")) {
+                case "connection_init" -> session.sendSync("{\"type\":\"connection_ack\"}");
+                case "subscribe" -> {
+                    Map<String, Object> payload = (Map<String, Object>) root.get("payload");
+                    Map<String, Object> variables = (Map<String, Object>) payload.get("variables");
+                    Object requestedCount = variables == null ? null : variables.get("count");
+                    int count = requestedCount instanceof Number number ? number.intValue() : 3;
+                    for (int i = 1; i <= count; i++) {
+                        session.sendSync("{\"id\":\"" + root.get("id") + "\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":" + i + "}}}");
+                    }
+                    session.sendSync("{\"id\":\"" + root.get("id") + "\",\"type\":\"complete\"}");
+                }
+                default -> {
+                }
+            }
+        }
+    }
 }
