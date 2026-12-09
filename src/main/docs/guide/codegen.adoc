@@ -133,7 +133,7 @@ The JVM limits generated model call signatures. Java records and Groovy classes 
 [[codegenOneOf]]
 === The @oneOf input objects
 
-The generator has no handling of `@oneOf` of its own. An input object type that carries the directive is written as any other input type, from the members and the nullability that the SDL declares, and the directive is not copied into the class. A member of a `@oneOf` input is nullable in the SDL, so each member is a nullable component:
+The generator has no handling of `@oneOf` of its own. An input object type that carries the directive is written as any other input type, from the members and the nullability that the SDL declares, and by default the directive is not copied to the generated class; `directiveAnnotations` can add an annotation. A member of a `@oneOf` input is nullable in the SDL, so each member is a nullable component:
 
 [source,graphql]
 ----
@@ -144,7 +144,7 @@ input Lookup @oneOf { id: ID, email: String }
 * Kotlin is a data class with `val id: String? = null` and `val email: String? = null`.
 * Groovy is a class with the properties `@Nullable String id` and `@Nullable String email`.
 
-The generated class does not check that exactly one member is set, and the generator reports no diagnostic for an invalid `@oneOf` input: a schema whose `@oneOf` input has a non-null member generates a class with that member non-null, with no error or warning. The rule that exactly one member is set belongs to the schema, not to the generated class.
+The generated class does not check that exactly one member is set, and the validation of an invalid `@oneOf` input depends on the mode. In server mode the generator only parses the SDL and does not validate `@oneOf`: a schema whose `@oneOf` input has a non-null member generates a class with that member non-null, with no error or warning. In client mode the generator builds the client schema with graphql-java, which rejects a non-null member of a `@oneOf` input, and the generator reports that rejection as `client-schema-invalid`. The rule that exactly one member is set belongs to the schema, not to the generated class.
 
 == Unions and interfaces
 
