@@ -15,52 +15,14 @@
  */
 package example.quickstart
 
-import graphql.ExecutionResult
-import graphql.GraphQL
-import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.runtime.server.EmbeddedServer
-import spock.lang.Specification
 
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-class QuickStartTest extends Specification {
-
-    // tag::query[]
-    def 'the first query returns the books'() {
-        given:
-        ApplicationContext context = ApplicationContext.run()
-        GraphQL graphQL = context.getBean(GraphQL)
-
-        when:
-        ExecutionResult result = graphQL.execute('{ allBooks { id title } }')
-
-        then:
-        result.errors.empty
-        result.<Map<String, List<Map>>> getData().allBooks.first().title == 'The Fractured Sage'
-
-        cleanup:
-        context?.close()
-    }
-    // end::query[]
-
-    // tag::schema-build[]
-    def 'the schema builds'() {
-        given:
-        ApplicationContext context = ApplicationContext.run()
-
-        when:
-        GraphQLSchema schema = context.getBean(GraphQLSchema) // getting it builds the schema
-
-        then:
-        schema.queryType.getFieldDefinition('allBooks') != null
-
-        cleanup:
-        context?.close()
-    }
-    // end::schema-build[]
+class QuickStartSpec extends QuickStartExampleSpec {
 
     def 'the same query over HTTP returns the response of the guide'() {
         given:

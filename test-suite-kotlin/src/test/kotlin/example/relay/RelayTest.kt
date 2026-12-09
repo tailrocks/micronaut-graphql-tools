@@ -22,50 +22,11 @@ import io.micronaut.context.ApplicationContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // Runs on the JVM and as a native binary (nativeTest): a Relay connection that is bound to own data classes, with strict mode
 // at its default.
-class RelayTest {
-
-    private val page = "query (\$first: Int!, \$after: String) {" +
-        " articles(first: \$first, after: \$after) {" +
-        " totalCount edges { cursor node { id title } }" +
-        " pageInfo { hasNextPage hasPreviousPage startCursor endCursor } } }"
-
-    @Suppress("UNCHECKED_CAST")
-    private fun page(context: ApplicationContext, first: Int, after: String?): Map<String, Any?> {
-        val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
-            .execute(ExecutionInput.newExecutionInput().query(page).variables(mapOf("first" to first, "after" to after)).build())
-        assertTrue(result.errors.isEmpty(), result.errors.toString())
-        return result.getData<Map<String, Any?>>()!!["articles"] as Map<String, Any?>
-    }
-
-    // tag::paging[]
-    @Test
-    @Suppress("UNCHECKED_CAST")
-    fun `first and after page through the connection`() {
-        ApplicationContext.run(mapOf(), RELAY).use { context ->
-            val titles = mutableListOf<String>()
-            var after: String? = null
-            var pages = 0
-            do {
-                val connection = page(context, 2, after)
-                assertEquals(5, connection["totalCount"])
-                (connection["edges"] as List<Map<String, Any?>>).forEach {
-                    titles.add((it["node"] as Map<String, Any?>)["title"] as String)
-                }
-                val pageInfo = connection["pageInfo"] as Map<String, Any?>
-                assertEquals(pages > 0, pageInfo["hasPreviousPage"])
-                after = pageInfo["endCursor"] as String?
-                pages++
-            } while (pageInfo["hasNextPage"] == true)
-            assertEquals(3, pages)
-            assertEquals(listOf("Article 1", "Article 2", "Article 3", "Article 4", "Article 5"), titles)
-        }
-    }
-    // end::paging[]
+class RelayTest : RelayPagingSpec() {
 
     @Test
     fun `a negative first and a huge first are handled`() {

@@ -25,9 +25,7 @@ import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.authentication.Authentication
 import spock.lang.Specification
 
-// The Groovy suite runs on the JVM: a subgraph that serves _service and _entities, with strict mode at its default.
-// The caller of these tests is an operator that the guards of the recipe let through; FederationSecurityTest has the other callers.
-class FederationTest extends Specification {
+abstract class FederationRecipeSpec extends Specification {
 
     private static final String PREFIX = 'micronaut.graphql.tools.'
 
@@ -40,27 +38,14 @@ class FederationTest extends Specification {
 
     private static final Authentication OPERATOR = Authentication.build('operator', ['ROLE_ADMIN', 'ROLE_BILLING'])
 
-    private static ExecutionResult execute(ApplicationContext context, String query, Map<String, Object> variables = [:]) {
+    protected static ExecutionResult execute(ApplicationContext context, String query, Map<String, Object> variables = [:]) {
         GraphQL.newGraphQL(context.getBean(GraphQLSchema)).build()
                 .execute(ExecutionInput.newExecutionInput().query(query).variables(variables)
                         .graphQLContext([(GraphQLSecurity.AUTHENTICATION_KEY): OPERATOR] as Map<Object, Object>).build())
     }
 
-    void 'the service field returns the sdl of the subgraph'() {
-        given:
-        ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)
-
-        when:
-        def result = execute(context, '{ _service { sdl } }')
-        String sdl = ((result.getData() as Map<String, Object>)._service as Map<String, Object>).sdl
-
-        then:
-        result.errors.isEmpty()
-        sdl.contains('type Product @key(fields : "id")')
-        sdl.contains('type Order @key(fields : "id")')
-
-        cleanup:
-        context?.close()
+    protected static Map<String, Object> suiteSettings() {
+        return SETTINGS
     }
 
     // tag::entities-query[]
@@ -83,40 +68,6 @@ class FederationTest extends Specification {
         context?.close()
     }
     // end::entities-query[]
-
-    void 'the regular fields still work'() {
-        given:
-        ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)
-
-        when:
-        def result = execute(context, '{ product(id: "p2") { id name } }')
-
-        then:
-        result.errors.isEmpty()
-        result.getData() == [product: [id: 'p2', name: 'Product p2']]
-
-        cleanup:
-        context?.close()
-    }
-
-    void 'invalid representations are errors'() {
-        given:
-        ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)
-        String query = 'query ($r: [_Any!]!) { _entities(representations: $r) { __typename } }'
-        List<Object> invalid = [
-                ['Product'],
-                [[id: 'p1']],
-                [[__typename: 7, id: 'p1']],
-                [[__typename: 'Unknown', id: 'p1']],
-                (0..100).collect { [__typename: 'Product', id: "p${it}".toString()] }
-        ]
-
-        expect:
-        invalid.every { !execute(context, query, [r: it] as Map<String, Object>).errors.isEmpty() }
-
-        cleanup:
-        context?.close()
-    }
 
     // tag::strict[]
     void 'strict mode needs the two allow settings'() {

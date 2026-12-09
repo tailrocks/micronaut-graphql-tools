@@ -28,7 +28,7 @@ import io.micronaut.runtime.server.EmbeddedServer
 import spock.lang.Specification
 
 // The Groovy suite runs on the JVM: a real multipart request, from the client to the resolver.
-class UploadTest extends Specification {
+abstract class UploadHandlingSpec extends Specification {
 
     static final Map<String, Object> SERVER = [
             'micronaut.server.host'   : '127.0.0.1',

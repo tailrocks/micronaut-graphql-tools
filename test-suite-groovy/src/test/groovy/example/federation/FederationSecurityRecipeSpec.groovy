@@ -25,8 +25,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-// The Groovy suite runs on the JVM: the callers of a subgraph over HTTP, with Micronaut Security and the security module.
-class FederationSecurityTest extends Specification {
+abstract class FederationSecurityRecipeSpec extends Specification {
 
     private static final String SERVICE = '{ _service { sdl } }'
 
