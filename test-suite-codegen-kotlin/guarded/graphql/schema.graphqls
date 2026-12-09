@@ -38,6 +38,26 @@ type Both implements Guarded & Audited {
   note: String
 }
 
+type Twice implements Guarded {
+  token: String @admin
+}
+
+interface Staged {
+  level: Int
+}
+
+type Stage implements Staged {
+  level: Int @admin
+}
+
+interface Phased implements Staged {
+  level: Int @admin
+}
+
+type Phase implements Phased & Staged {
+  level: Int
+}
+
 interface Ranked {
   rank: Int
 }

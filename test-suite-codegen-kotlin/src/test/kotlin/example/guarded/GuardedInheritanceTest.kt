@@ -20,8 +20,11 @@ import example.guarded.model.Deep
 import example.guarded.model.Direct
 import example.guarded.model.Impl
 import example.guarded.model.Member
+import example.guarded.model.Phase
 import example.guarded.model.Placed
 import example.guarded.model.ProbeInput
+import example.guarded.model.Stage
+import example.guarded.model.Twice
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -55,6 +58,26 @@ class GuardedInheritanceTest {
     fun theGuardsOfTwoInterfacesReachTheirOwnProperties() {
         assertEquals(listOf("ADMIN"), roles(Both::class.java, "token"))
         assertEquals(listOf("AUDITOR"), roles(Both::class.java, "note"))
+    }
+
+    @Test
+    fun aGuardOnBothTheInterfaceAndTheTypeIsNotDuplicated() {
+        assertEquals(listOf("ADMIN"), roles(Twice::class.java, "token"))
+    }
+
+    // #1236: a guard added to an inherited property, by the implementing type or by a re-declaring interface, still introspects.
+    @Test
+    fun aGuardAddedByTheImplementingTypeToAnInheritedPropertyIntrospects() {
+        val introspection = BeanIntrospection.getIntrospection(Stage::class.java)
+        assertEquals(1, introspection.beanProperties.count { it.name == "level" })
+        assertEquals(listOf("ADMIN"), roles(Stage::class.java, "level"))
+    }
+
+    @Test
+    fun aGuardAddedByAnInterfaceRedeclarationIntrospects() {
+        val introspection = BeanIntrospection.getIntrospection(Phase::class.java)
+        assertEquals(1, introspection.beanProperties.count { it.name == "level" })
+        assertEquals(listOf("ADMIN"), roles(Phase::class.java, "level"))
     }
 
     @Test
