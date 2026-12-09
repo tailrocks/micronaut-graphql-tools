@@ -22,63 +22,16 @@ import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): a Relay connection that is bound to own record types, with strict mode
 // at its default.
-class RelayTest {
-
-    private static final String PAGE = "query ($first: Int!, $after: String) {"
-            + " articles(first: $first, after: $after) {"
-            + " totalCount edges { cursor node { id title } }"
-            + " pageInfo { hasNextPage hasPreviousPage startCursor endCursor } } }";
-
-    private static Map<String, Object> page(ApplicationContext context, int first, String after) {
-        Map<String, Object> variables = new HashMap<>();
-        variables.put("first", first);
-        variables.put("after", after);
-        ExecutionResult result = GraphQL.newGraphQL(context.getBean(GraphQLSchema.class)).build()
-                .execute(ExecutionInput.newExecutionInput().query(PAGE).variables(variables).build());
-        assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-        Map<String, Object> data = result.getData();
-        @SuppressWarnings("unchecked")
-        Map<String, Object> connection = (Map<String, Object>) data.get("articles");
-        return connection;
-    }
-
-    // tag::paging[]
-    @Test
-    @SuppressWarnings("unchecked")
-    void firstAndAfterPageThroughTheConnection() {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), RelayFixtures.RELAY)) {
-            List<String> titles = new ArrayList<>();
-            String after = null;
-            int pages = 0;
-            Map<String, Object> pageInfo;
-            do {
-                Map<String, Object> connection = page(context, 2, after);
-                assertEquals(5, connection.get("totalCount"));
-                for (Map<String, Object> edge : (List<Map<String, Object>>) connection.get("edges")) {
-                    titles.add((String) ((Map<String, Object>) edge.get("node")).get("title"));
-                }
-                pageInfo = (Map<String, Object>) connection.get("pageInfo");
-                assertEquals(pages > 0, pageInfo.get("hasPreviousPage"));
-                after = (String) pageInfo.get("endCursor");
-                pages++;
-            } while ((Boolean) pageInfo.get("hasNextPage"));
-            assertEquals(3, pages);
-            assertEquals(List.of("Article 1", "Article 2", "Article 3", "Article 4", "Article 5"), titles);
-        }
-    }
-    // end::paging[]
+class RelayTest extends RelayPagingSpec {
 
     @Test
     void aNegativeFirstAndAHugeFirstAreHandled() {

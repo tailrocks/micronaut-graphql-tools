@@ -35,6 +35,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * A synthetic server of the graphql-transport-ws protocol. The {@code mode} of the connection_init payload and the {@code end} of the
  * subscribe variables decide how it behaves. It records what each connection sent and how it closed, by connection: a test finds its
  * connection by the {@code label} that it puts in the connection_init payload, so tests share no state.
+ *
+ * <p>A connection that never sent a message has no entry here and nobody closes it on its behalf: a test that expects the client to close
+ * such a session must wait on the connection of a label that was sent, otherwise it would time out instead of failing clearly.
  */
 @ServerWebSocket(value = "/subscriptions", subprotocols = "graphql-transport-ws")
 public class StubSocket {

@@ -16,11 +16,6 @@
 package example.migration;
 
 import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
-import io.micronaut.context.ApplicationContext;
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
-import io.micronaut.graphql.tools.manifest.BindingManifest;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -28,34 +23,16 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): the mappings that the migration page lists for resolvers written
 // for graphql-java-tools.
-class MigrationTest {
-
-    private static ExecutionResult execute(Map<String, Object> properties, String environment, String query) {
-        try (ApplicationContext context = ApplicationContext.run(properties, environment)) {
-            GraphQLSchema schema = context.getBean(GraphQLSchema.class);
-            return GraphQL.newGraphQL(schema).build().execute(query);
-        }
-    }
+class MigrationTest extends MigrationRecipeSpec {
 
     private static Map<String, Object> data(Map<String, Object> properties, String environment, String query) {
         ExecutionResult result = execute(properties, environment, query);
         assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
         return result.getData();
-    }
-
-    private static String failureCode(Map<String, Object> properties, String environment) {
-        Throwable e = assertThrows(Exception.class, () -> execute(properties, environment, "{ __typename }"));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
-        String message = e.getMessage();
-        return message.substring(1, message.indexOf(']'));
     }
 
     @Test
@@ -105,25 +82,5 @@ class MigrationTest {
     void aMapIsNotTheSourceOfAnObjectType() {
         assertEquals("implementation-not-found", failureCode(Map.of(), MigrationFixtures.MAP));
     }
-
-    // tag::recipe[]
-    @Test
-    void theMigrationSettingsTurnAFailureIntoAFindingInTheManifest() {
-        assertEquals("unreachable-type", failureCode(Map.of(), MigrationFixtures.FINDINGS));
-
-        Map<String, Object> settings = Map.of(
-                "micronaut.graphql.tools.strict", false,
-                "micronaut.graphql.tools.checks.unwired-directive", "fail",
-                "micronaut.graphql.tools.checks.root-method-several-operations", "fail",
-                "micronaut.graphql.tools.precedence", "resolver-first",
-                "micronaut.graphql.tools.manifest.enabled", true);
-        try (ApplicationContext context = ApplicationContext.run(settings, MigrationFixtures.FINDINGS)) {
-            context.getBean(GraphQLSchema.class);
-
-            List<String> lines = context.getBean(BindingManifest.class).getLines();
-            assertTrue(lines.stream().anyMatch(line -> line.startsWith("!unreachable-type ")), lines.toString());
-        }
-    }
-    // end::recipe[]
 
 }

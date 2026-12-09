@@ -29,7 +29,7 @@ micronaut:
 
 The test below runs the same schema with the defaults and with these settings:
 
-snippet::example.migration.MigrationTest[project-base="test-suite", source="test", tags="recipe", indent="0"]
+snippet::example.migration.MigrationRecipeSpec[project-base="test-suite", source="test", tags="recipe", indent="0"]
 
 Then take each `!` line of the manifest and do one of three things: fix the code, annotate the member (`@GraphQLIgnore` for a member that binds no field on purpose), or accept the line with `allow.findings` (see <<strictMode,Strict Mode>>). A line that concerns an authorization directive is a line to fix, not to accept, and a `!precedence-ambiguity` line cannot be accepted: resolve the field instead. The processor ignores `allow.*`, so fix or annotate a finding of a check that runs at compile time (the strict mode page marks them) before you add the processor. When the manifest has no `!` line left, remove `strict: false` and `precedence: resolver-first`, and add `micronaut-graphql-tools-processor` to the build (see <<compileTimeSetup,Set up the build>>).
 
@@ -183,7 +183,7 @@ These are the places where a resolver of the old setup does not carry over as it
 |A class that nothing introspects |`[class-not-introspected]` |Add `@GraphQLType`, or list the class in `@GraphQLModels`.
 |===
 
-The tests of the first four rows are in `MigrationTest` of the three example suites. The migration page of the snapshot line lists the other breaking changes by number.
+The tests of the first four rows are in `MigrationTest` (Java and Kotlin) and `MigrationSpec` (Groovy). The migration page of the snapshot line lists the other breaking changes by number.
 
 == Checklist of what the checks report
 

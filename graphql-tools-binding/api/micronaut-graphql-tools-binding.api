@@ -65,6 +65,7 @@ public final class io.micronaut.graphql.tools.binding.BindingCode extends java.l
   public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_CONFIG;
   public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_CONTEXT;
   public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_OPTIONS;
+  public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_PARTITIONER;
   public static final io.micronaut.graphql.tools.binding.BindingCode SUSPEND_WITHOUT_COROUTINES;
   public static final io.micronaut.graphql.tools.binding.BindingCode FLOW_WITHOUT_REACTIVE_COROUTINES;
   public static final io.micronaut.graphql.tools.binding.BindingCode UNEXPECTED_BINDING_ERROR;
