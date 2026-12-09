@@ -51,6 +51,7 @@ unreturned-interface-resolver
 contract-interfaces
 customizer-order
 protection
+protection-observe-only
 http
 http-conformance
 suffixed-models
