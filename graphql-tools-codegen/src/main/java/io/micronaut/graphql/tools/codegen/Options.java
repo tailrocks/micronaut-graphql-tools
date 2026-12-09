@@ -379,7 +379,7 @@ public record Options(
                 typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes,
                 commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
                 operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
-                duplicateOperations, deprecatedRequiredInputs, false);
+                duplicateOperations, deprecatedRequiredInputs, false, null);
     }
 
     /**
