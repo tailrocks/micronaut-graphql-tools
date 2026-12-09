@@ -174,6 +174,11 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "deprecatedRequiredInputs",
                     "The option deprecatedRequiredInputs applies to the schema check of a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        if (options.generateBindingIndex() && options.mode() != Mode.SERVER) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateBindingIndex",
+                    "The option generateBindingIndex emits a runtime index for a server, so it needs mode SERVER, not "
+                            + options.mode() + "."));
+        }
         if (options.mode() == Mode.CLIENT && options.compatibility() != Compatibility.NONE) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "compatibility",
                     "The option compatibility " + options.compatibility() + " is a preset of the code of a server, so it needs mode SERVER, not CLIENT."));

@@ -64,6 +64,10 @@ public enum BindingCode {
     UNWIRED_DIRECTIVE("unwired-directive", true, false,
             "The schema applies a directive that has no wiring."),
 
+    /** Failure: a generated binding index was produced from a different schema. */
+    GENERATED_SCHEMA_MISMATCH("generated-schema-mismatch", false, false,
+            "The schema fingerprint of generated bindings does not match the runtime schema."),
+
     /** Failure: one field can be bound by a property and by a type resolver method, and the precedence is fail. */
     PRECEDENCE_AMBIGUITY("precedence-ambiguity", false, false,
             "A property and a resolver method can both bind one field, and the precedence is fail."),

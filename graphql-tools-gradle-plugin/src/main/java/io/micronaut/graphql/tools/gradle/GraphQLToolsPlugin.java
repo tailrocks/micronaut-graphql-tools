@@ -546,6 +546,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         MergeTypeMappingsTask.SpecResources resources = project.getObjects().newInstance(MergeTypeMappingsTask.SpecResources.class);
         resources.getName().set(spec.getName());
         resources.getPublishes().set(publishing);
+        Provider<Boolean> indexing = spec.getEnabled().zip(spec.getGenerateBindingIndex(), (enabled, generate) -> enabled && generate);
+        resources.getGeneratesBindingIndex().set(indexing);
         resources.getResourcesDirectory().set(spec.getResourcesDirectory());
         resources.getOutputDirectory().set(spec.getOutputDirectory());
         resources.getGeneratedResourcesDirectory().set(
@@ -558,7 +560,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                         || overlaps(new File(mergedResourcesPath.get()), new File(generatedResourcesPath.get()))));
         mergeTask.configure(task -> {
             task.getSpecs().put(spec.getName(), resources);
-            Callable<Object> dependency = () -> publishing.get() ? generationTask : List.of();
+            Callable<Object> dependency = () -> publishing.get() || indexing.get() ? generationTask : List.of();
             task.dependsOn(dependency);
         });
     }

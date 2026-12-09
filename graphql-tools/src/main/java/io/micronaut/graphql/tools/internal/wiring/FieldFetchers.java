@@ -37,6 +37,7 @@ import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
 import io.micronaut.graphql.tools.internal.resolver.ArgumentDefinition;
 import io.micronaut.graphql.tools.internal.resolver.FlowAdapter;
 import io.micronaut.graphql.tools.internal.resolver.FlowDataFetcher;
+import io.micronaut.graphql.tools.internal.resolver.GeneratedResolverDataFetcher;
 import io.micronaut.graphql.tools.internal.resolver.MicronautExecutableMethodDataFetcher;
 import io.micronaut.graphql.tools.internal.resolver.ReturnTypes;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
@@ -62,6 +63,15 @@ public final class FieldFetchers {
                                  @Nullable Class<?> sourceClass, @Nullable Object instance,
                                  TypeRuntimeWiring.Builder typeRuntimeWiringBuilder,
                                  TypeMappingContext mappingContext, @Nullable AnnotationMetadata owner) {
+        processExecutableMethod(executable, returnType, sourceClass, instance, typeRuntimeWiringBuilder, mappingContext,
+                owner, null);
+    }
+
+    void processExecutableMethod(Executable<Object, ?> executable, ReturnType<?> returnType,
+                                 @Nullable Class<?> sourceClass, @Nullable Object instance,
+                                 TypeRuntimeWiring.Builder typeRuntimeWiringBuilder,
+                                 TypeMappingContext mappingContext, @Nullable AnnotationMetadata owner,
+                                 @Nullable GeneratedBindingsIndex.ResolverBinding generatedBinding) {
         mappingContext = TypeMappingContext.forField(
                 mappingContext,
                 executable.getDeclaringType(),
@@ -72,6 +82,12 @@ public final class FieldFetchers {
 
         List<ArgumentDefinition> argumentDefinitions = s.argumentPlanner.plan(executable, sourceClass,
                 mappingContext);
+        GeneratedBindingsIndex.ResolverBinding selectedGeneratedBinding = null;
+        if (generatedBinding != null && executable instanceof ExecutableMethod<Object, ?> method
+                && generatedBinding.matches(method, argumentDefinitions)) {
+            selectedGeneratedBinding = generatedBinding;
+            s.generatedBindings.selected(generatedBinding);
+        }
 
         ReturnVerdict verdict = types.processFieldReturnType(returnType.asArgument(),
                 mappingContext.getFieldDefinition().getType(), mappingContext, true, isSingleResult(executable),
@@ -79,8 +95,9 @@ public final class FieldFetchers {
 
         // decided once per field here: a field that is not async and has no @ExecuteOn keeps the plain method fetcher and allocates nothing more
         Executor fieldExecutor = s.fieldExecutors.forMethod(executable.getAnnotationMetadata(), owner, mappingContext);
-        DataFetcher<Object> fetcher = new MicronautExecutableMethodDataFetcher(executable, argumentDefinitions, instance,
-                suspendInvoker);
+        DataFetcher<Object> fetcher = selectedGeneratedBinding == null
+                ? new MicronautExecutableMethodDataFetcher(executable, argumentDefinitions, instance, suspendInvoker)
+                : new GeneratedResolverDataFetcher(executable, argumentDefinitions, instance, selectedGeneratedBinding);
         boolean subscriptionField = mappingContext.getGraphQlObjectType().equals(s.subscriptionTypeName);
         if (subscriptionField && ReturnTypes.isFlow(returnType.getType())) {
             TypeMappingContext field = mappingContext;

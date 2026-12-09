@@ -36,6 +36,7 @@ import io.micronaut.graphql.tools.internal.checks.DirectiveWiringCheck;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestHolder;
 import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry;
 import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator;
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
 import io.micronaut.graphql.tools.internal.wiring.SchemaDirectiveWirings;
 import io.micronaut.graphql.tools.internal.wiring.WiringComponents;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
@@ -104,6 +105,8 @@ final class SchemaBinder {
         typeDefinitionRegistryCustomizers.forEach(customizer -> customizer.customize(registry));
         SchemaSources.addImplicitRoots(registry);
 
+        GeneratedBindingsIndex generatedBindings = GeneratedBindingsIndex.select(applicationContext, registry,
+                configuration.isStrict());
         TypeDefinitionRegistry merged = TypeExtensions.merge(registry);
         Set<String> extensionFields = TypeExtensions.objectExtensionFields(registry);
         WiringComponents components = WiringComponents.of(applicationContext, configuration, fieldFetcherDecorators);
@@ -114,7 +117,8 @@ final class SchemaBinder {
                 merged,
                 schemaMappingDictionary,
                 configuration,
-                extensionFields
+                extensionFields,
+                generatedBindings
         );
 
         List<GraphQLRuntimeWiringCustomizer> customizers = new ArrayList<>();
@@ -138,7 +142,8 @@ final class SchemaBinder {
                             + " returned null instead of a schema");
         }
 
-        bindingManifestHolder.set(components.manifestRecorder().build(registry));
+        bindingManifestHolder.set(components.manifestRecorder().build(registry, generatedBindings::renderProjection,
+                generatedBindings::renderSelectedProjection));
         return graphQLSchema;
     }
 }

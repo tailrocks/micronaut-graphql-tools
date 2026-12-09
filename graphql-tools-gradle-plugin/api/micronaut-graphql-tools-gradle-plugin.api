@@ -47,6 +47,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getCommentsAsDescriptions();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getEnabled();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getEnvironmentParameter();
+  public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateBindingIndex();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getInterfaceContracts();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getKotlinSuspend();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getOptionalForNullable();

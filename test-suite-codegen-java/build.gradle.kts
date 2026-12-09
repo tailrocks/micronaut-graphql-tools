@@ -28,6 +28,7 @@ dependencies {
     implementation(mnSecurity.micronaut.security.annotations)
     runtimeOnly(mn.micronaut.jackson.databind)
     annotationProcessor(projects.micronautGraphqlToolsProcessor)
+    testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnSecurity.micronaut.security)
     runtimeOnly(mnLogging.logback.classic)
@@ -73,6 +74,7 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     generatorOptions.set(listOf(
         "packageName=example.generated",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
+        "generateBindingIndex=true",
         "inputOmission=ARGUMENT_VALUE",
         "resolverFields.size=1", "resolverFields.0=Book.summary",
         "identifierMappings.Query.class=classValue"))
@@ -161,6 +163,13 @@ abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {
 }
 
 tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
+        dirs.from(files(sharedSchema))
+        moduleDir.set(layout.projectDirectory)
+    })
+}
+
+tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
         dirs.from(files(sharedSchema))
         moduleDir.set(layout.projectDirectory)

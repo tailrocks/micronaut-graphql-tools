@@ -72,6 +72,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |===
 |Code |Kind |Compile time |Meaning
 // begin generated: failures
+|`generated-schema-mismatch` |failure |no |The schema fingerprint of generated bindings does not match the runtime schema.
 |`precedence-ambiguity` |failure |no |A property and a resolver method can both bind one field, and the precedence is fail.
 |`unknown-schema-coordinate` |failure |yes |A @GraphQLSchemaCoordinate value does not match the schema or the method.
 |`coordinate-on-non-resolver` |failure |yes |A @GraphQLSchemaCoordinate is declared on a class that is not a resolver.
@@ -156,6 +157,8 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |===
 
 The message of `precedence-ambiguity` names the field coordinate, both members, and the ways out: a resolver directive, `@GraphQLSchemaCoordinate`, @api:io.micronaut.graphql.tools.annotation.GraphQLIgnore[] or the `precedence` setting.
+
+`generated-schema-mismatch` means the generated binding index was compiled from a different schema than the application loaded after its registry customizers. Strict mode fails startup; with strict mode off, the runtime logs the mismatch and uses ordinary binding. Regenerate the index from the customized schema or disable `generateBindingIndex`.
 
 The codes that run at compile time and have no startup form (`processor-option-unknown`, `processor-option-invalid`, `processor-option-removed`, `processor-schema-not-configured`, `processor-schema-not-found`, `processor-internal-error`) are errors of the compile-time check itself. The `client-*` codes are raised by the compile-time check of the operations of a declarative client and have no startup form either; the <<clientCompileTime,client page>> describes the check. `schema-invalid` is a compile-time code: the compile-time check reports a schema that cannot be parsed or merged. The startup emits it for a schema file that the discovery cannot parse or merge; a schema that graphql-java rejects later still fails with graphql-java's own `SchemaProblem`. `schema-definition-not-provided` is reported by both: a schema with no `schema` block and no object type named `Query` fails the compile-time check and the startup with the same code and no coordinate. `schema-not-found` is a startup code: no file at `micronaut.graphql.tools.schema.locations`, a missing literal file, or an invalid location.
 

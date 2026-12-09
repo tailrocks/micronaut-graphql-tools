@@ -27,12 +27,14 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.type.Executable;
 import io.micronaut.graphql.tools.binding.internal.rules.ArgumentVerdict.SlotKind;
+import io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.graphql.tools.input.ArgumentValue;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.LazyDataLoaderRegistry;
 import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
 import io.micronaut.graphql.tools.binding.BindingCode;
 
@@ -52,7 +54,7 @@ import io.micronaut.graphql.tools.internal.input.ValueConverters;
  * @author Alexey Zhokhov
  */
 @Internal
-public final class MicronautExecutableMethodDataFetcher implements DataFetcher<Object> {
+public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>, GraphQLGeneratedBindings.ArgumentReader {
 
     /**
      * The {@code extensions.code} of the error that a value which does not convert becomes.
@@ -159,7 +161,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
     }
 
     @Override
-    public Object get(DataFetchingEnvironment environment) {
+    public Object get(DataFetchingEnvironment environment) throws Exception {
         int size = kinds.length;
         // a suspend method has one more parameter than the field has arguments: the continuation, which the invoker fills
         Object[] arguments = suspendInvoker != null ? new Object[size + 1] : size == 0 ? NO_ARGUMENTS : new Object[size];
@@ -188,6 +190,53 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
             target = perCall != null ? perCall.supplier().get() : environment.getSource();
         }
         return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
+    }
+
+    /**
+     * Invokes the generated resolver call after startup accepted its method and argument plan.
+     *
+     * @param environment the field environment
+     * @param generatedBinding the accepted generated call
+     * @return the resolver result
+     * @throws Exception when the resolver throws
+     */
+    protected final Object invokeGenerated(DataFetchingEnvironment environment,
+                                           GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
+        Object target = instance;
+        if (target == null) {
+            target = perCall != null ? perCall.supplier().get() : environment.getSource();
+        }
+        try {
+            return resolverCall(generatedBinding).invoke(target, environment, this);
+        } catch (DataLoaderUnavailableException e) {
+            return dataLoaderUnavailable(environment, e);
+        } catch (ResponseUnavailableException e) {
+            return responseUnavailable(environment, ExecutionState.of(environment.getGraphQlContext()));
+        } catch (ArgumentReadFailure e) {
+            return inputConversionFailure(environment, names[e.index()], (RuntimeException) e.getCause());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private GraphQLGeneratedBindings.ResolverCall<Object> resolverCall(
+            GeneratedBindingsIndex.ResolverBinding generatedBinding) {
+        return (GraphQLGeneratedBindings.ResolverCall<Object>) generatedBinding.call();
+    }
+
+    @Override
+    public Object read(DataFetchingEnvironment environment, int slot) {
+        if (slot < 0 || slot >= kinds.length) {
+            throw new IndexOutOfBoundsException("Generated resolver parameter slot " + slot + " is outside 0.."
+                    + (kinds.length - 1));
+        }
+        try {
+            ExecutionState state = needsState ? ExecutionState.of(environment.getGraphQlContext()) : null;
+            return argument(environment, state, slot);
+        } catch (DataLoaderUnavailableException | ResponseUnavailableException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ArgumentReadFailure(slot, e);
+        }
     }
 
     private Object argument(DataFetchingEnvironment environment, @Nullable ExecutionState state, int index) {
@@ -367,6 +416,22 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
 
         ResponseUnavailableException() {
             super(null, null, false, false);
+        }
+    }
+
+    private static final class ArgumentReadFailure extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final int index;
+
+        ArgumentReadFailure(int index, RuntimeException cause) {
+            super(cause);
+            this.index = index;
+        }
+
+        int index() {
+            return index;
         }
     }
 
