@@ -135,7 +135,7 @@ final class BindingIndexEmitter {
         }
         for (var scalar : ir.scalars()) {
             register.addStatement("registrar.scalar($S, $T.class, $S)", scalar.names().sdlName(),
-                    ClassName.bestGuess(scalar.className()), scalar.origin().toString());
+                    JavaTypes.className(scalar.className()), scalar.origin().toString());
         }
         type.addMethod(register.build());
         String content = JavaFile.builder(packageName, type.build()).indent("    ").skipJavaLangImports(true).build().toString();
@@ -162,7 +162,7 @@ final class BindingIndexEmitter {
         int slot = 0;
         boolean first = true;
         if (contract.source() != null) {
-            invocation.add("($T) arguments.read(environment, $L)", ClassName.bestGuess(contract.source()), slot++);
+            invocation.add("($T) arguments.read(environment, $L)", JavaTypes.className(contract.source()), slot++);
             first = false;
         }
         for (Argument argument : method.arguments()) {
@@ -198,7 +198,7 @@ final class BindingIndexEmitter {
         JavaTypes types = new JavaTypes("");
         boolean first = true;
         if (contract.source() != null) {
-            values.add("$T.class", ClassName.bestGuess(contract.source()));
+            values.add("$T.class", JavaTypes.className(contract.source()));
             first = false;
         }
         for (Argument argument : method.arguments()) {
@@ -323,7 +323,7 @@ final class BindingIndexEmitter {
                     kotlinAbstractMembers(abstractType), abstractType.origin().toString());
         }
         for (var scalar : ir.scalars()) {
-            register.addStatement("registrar.scalar(%S, %T::class.java, %S)", scalar.names().sdlName(),
+            register.addStatement("registrar.scalar(%S, %T::class.javaObjectType, %S)", scalar.names().sdlName(),
                     KotlinTypes.of(scalar.className()), scalar.origin().toString());
         }
         type.addFunction(register.build());

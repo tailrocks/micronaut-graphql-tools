@@ -261,6 +261,66 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
         result.data.results*.__typename == ['Sigma']
     }
 
+    void "a class and a contract that name the same permitted type resolve to the class"() {
+        given:
+        startContext("""
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Upsilon implements OrderedNode {
+  title: String!
+  extra: String!
+}
+""", SPEC_NAME, ['spec.scenario': 'ordered-both'])
+
+        when:
+        def result = executeQuery("{ results { __typename title ... on Upsilon { extra } } }")
+
+        then:
+        result.errors.isEmpty()
+        result.data.results*.__typename == ['Upsilon']
+        result.data.results*.title == ['upsilon']
+        result.data.results*.extra == ['only on the class']
+    }
+
+    void "a contract that no class names still resolves for a permitted type"() {
+        given:
+        startContext("""
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Phi implements OrderedNode {
+  title: String!
+}
+""", SPEC_NAME, ['spec.scenario': 'ordered-contract'])
+
+        when:
+        def result = executeQuery("{ results { __typename title } }")
+
+        then:
+        result.errors.isEmpty()
+        result.data.results*.__typename == ['Phi']
+        result.data.results*.title == ['phi']
+    }
+
     void "a union whose Java type is not sealed is not derived from its subclasses"() {
         given:
         startContext(schema('OpenResult', 'Xi', 'Omicron'), SPEC_NAME, ['spec.scenario': 'open'])
@@ -419,6 +479,24 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
     @GraphQLType
     static final class Sigma implements OpenLayerEntity {
         String title = 'sigma'
+    }
+
+    @Requires(property = 'spec.scenario', value = 'ordered-both')
+    @Singleton
+    @GraphQLRootResolver
+    static class OrderedBothQuery {
+        List<OrderedPermittedTypes.OrderedNode> results() {
+            [new OrderedPermittedTypes.Classes.Upsilon()]
+        }
+    }
+
+    @Requires(property = 'spec.scenario', value = 'ordered-contract')
+    @Singleton
+    @GraphQLRootResolver
+    static class OrderedContractQuery {
+        List<OrderedPermittedTypes.OrderedNode> results() {
+            [new OrderedPermittedTypes.PhiHandWritten()]
+        }
     }
 
     @Requires(property = 'spec.scenario', value = 'open-layer')

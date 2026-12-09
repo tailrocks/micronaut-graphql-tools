@@ -88,4 +88,35 @@ type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instan
         collision.message().contains('resolver contract')
         result.files().empty
     }
+
+    def "a mapped scalar class with a lowercase simple name is emitted without guessing a nested type"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('lower.graphqls'), 'scalar Money\ntype Query { price: Money }')
+        def options = Options.builder().packageName('example.generated').language(Language.JAVA)
+                .typeMappings([Money: 'example.types.money']).generateBindingIndex(true).build()
+
+        when:
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('lower-out'))
+                .withOptions(options).build().generate().files()
+        def index = files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.java') }
+
+        then:
+        index.content().contains('import example.types.money;')
+        index.content().contains('money.class')
+    }
+
+    def "a Kotlin index registers a boxed mapped scalar as its wrapper class"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('boxed.graphqls'), 'scalar Count\ntype Query { total: Count }')
+        def options = Options.builder().packageName('example.generated').language(Language.KOTLIN)
+                .typeMappings([Count: 'java.lang.Integer']).generateBindingIndex(true).build()
+
+        when:
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('boxed-out'))
+                .withOptions(options).build().generate().files()
+        def index = files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.kt') }
+
+        then:
+        index.content().contains('Int::class.javaObjectType')
+    }
 }
