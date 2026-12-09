@@ -27,13 +27,14 @@ import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
 import jakarta.inject.Singleton;
 
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
 /**
  * Starts a span named after the loader for each batch, a child of the span that is current when the batch runs (the request
  * span). The span is current, on the thread and in the propagated context, while the batch function runs, and ends when its
- * result is ready. A failure is recorded on the span and passed on unchanged.
+ * result is ready. A failure is recorded on the span, without the {@code CompletionException} wrapper of an asynchronous stage, and passed on unchanged.
  */
 @Internal
 @Singleton
@@ -77,8 +78,16 @@ final class BatchSpanObserver implements BatchObserver {
         }
 
         private static void fail(Span span, Throwable failure) {
-            span.recordException(failure);
+            span.recordException(unwrap(failure));
             span.setStatus(StatusCode.ERROR);
+        }
+
+        private static Throwable unwrap(Throwable failure) {
+            Throwable result = failure;
+            while (result instanceof CompletionException && result.getCause() != null) {
+                result = result.getCause();
+            }
+            return result;
         }
     }
 

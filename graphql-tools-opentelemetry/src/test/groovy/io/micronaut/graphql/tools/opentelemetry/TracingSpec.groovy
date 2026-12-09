@@ -343,6 +343,20 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         finished().find { it.name.endsWith('#loader.batch') }.parentSpanId == batch.spanId
     }
 
+    void "a batch span records the failure of an asynchronous batch as the cause, not as a CompletionException"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        run('query L { loadedFailing }')
+
+        then:
+        def batch = finished().find { it.name == 'failingTitles' }
+        batch.status.statusCode == io.opentelemetry.api.trace.StatusCode.ERROR
+        def event = batch.events.find { it.name == 'exception' }
+        event.attributes.get(io.opentelemetry.api.common.AttributeKey.stringKey('exception.type')) == 'java.lang.IllegalStateException'
+    }
+
     void "no batch span exists when the timing is off"() {
         given:
         start('OpenTelemetryTracing')

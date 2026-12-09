@@ -22,6 +22,14 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import io.micronaut.tracing.annotation.NewSpan;
 import io.micronaut.tracing.annotation.SpanTag;
 import jakarta.inject.Singleton;
+import org.dataloader.DataLoader;
+import org.dataloader.MappedBatchLoader;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.stream.Collectors;
 
 @Requires(env = ObservabilityFixtures.OBSERVED)
 @Singleton
@@ -54,6 +62,21 @@ public class ObservedQuery {
         return "timed";
     }
     // end::timed[]
+
+    public CompletionStage<String> observedLoaded(DataLoader<Long, String> loader) {
+        return loader.load(1L);
+    }
+
+    // the batch function of observedLoaded: the observers of the data loader timing wrap it
+    @Requires(env = ObservabilityFixtures.OBSERVED)
+    @Singleton
+    public static class ObservedTitles implements MappedBatchLoader<Long, String> {
+
+        @Override
+        public CompletionStage<Map<Long, String>> load(Set<Long> keys) {
+            return CompletableFuture.completedFuture(keys.stream().collect(Collectors.toMap(key -> key, key -> "title-" + key)));
+        }
+    }
 
     @Introspected
     public record ObservedBook(String title) {

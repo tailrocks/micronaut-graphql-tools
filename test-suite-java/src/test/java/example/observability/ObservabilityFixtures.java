@@ -68,6 +68,7 @@ public class ObservabilityFixtures {
                         + "  observedTraced: String!\n"
                         + "  observedTagged(value: String!): String!\n"
                         + "  observedTimed: String!\n"
+                        + "  observedLoaded: String!\n"
                         + "}\n"
                         + "type ObservedBook {\n"
                         + "  title: String!\n"
