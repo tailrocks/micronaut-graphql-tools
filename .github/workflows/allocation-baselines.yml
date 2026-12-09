@@ -1,7 +1,8 @@
 name: Allocation baselines
 # Records the allocation baselines on a Linux runner. Dispatch only: never on pull_request, never on a push and never in
-# the `required checks` gate of gradle.yml. It commits and pushes nothing: each job archives the diff of
-# test-suite-benchmarks/allocation-baselines.properties and prints it in the job summary, and a maintainer applies it
+# the `required checks` gate of gradle.yml. It commits and pushes nothing: each job archives the keys it added or changed in
+# test-suite-benchmarks/allocation-baselines.properties (the diffs of the six jobs insert at the same lines, so they do not
+# apply one after the other) and prints the diff in the job summary, and a maintainer merges the keys
 # (see the Linux bullet under "Build and test" in test-suite-benchmarks/README.md).
 on:
   workflow_dispatch:
@@ -33,6 +34,7 @@ jobs:
       - name: Write the diff
         run: |
           git diff -- test-suite-benchmarks/allocation-baselines.properties > allocation-baselines.diff
+          git diff -U0 -- test-suite-benchmarks/allocation-baselines.properties | grep '^+[^+]' | cut -c2- > allocation-baselines.keys || true
           if [ ! -s allocation-baselines.diff ]; then echo "No change: the baselines already match this runner." > allocation-baselines.diff; fi
           {
             echo "### Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }}"
@@ -44,6 +46,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: allocation-baselines-java${{ matrix.java }}-${{ matrix.graphql-java }}
-          path: allocation-baselines.diff
+          path: |
+            allocation-baselines.diff
+            allocation-baselines.keys
           retention-days: 30
           if-no-files-found: error
