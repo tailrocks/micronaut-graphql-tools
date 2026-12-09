@@ -496,6 +496,7 @@ public class GraphQLToolsConfiguration {
 
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
+        private boolean dataLoaderTiming;
         @Nullable
         private Duration timeout;
 
@@ -541,6 +542,24 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderStatistics(boolean dataLoaderStatistics) {
             this.dataLoaderStatistics = dataLoaderStatistics;
+        }
+
+        /**
+         * @return whether each batch of a batch loader bean is timed and traced
+         */
+        public boolean isDataLoaderTiming() {
+            return dataLoaderTiming;
+        }
+
+        /**
+         * Sets whether the library observes each batch that a batch loader bean runs: the Micrometer module records its
+         * duration and the OpenTelemetry module gives it a span. Each observer is asked for one handle per loader at startup;
+         * with the default no handle exists and a batch runs as it does without the feature. Default: {@code false}.
+         *
+         * @param dataLoaderTiming whether to observe the batches
+         */
+        public void setDataLoaderTiming(boolean dataLoaderTiming) {
+            this.dataLoaderTiming = dataLoaderTiming;
         }
 
         /**
