@@ -18,8 +18,12 @@ package io.micronaut.graphql.tools.visitor;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.inject.BeanDefinition;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Reads, from the bean definition of a compiled class, the {@code @Secured} values of its executable method of a name, as
@@ -55,5 +59,32 @@ public final class ContractGuardsReader {
                     .map(it -> Arrays.stream(it.getAnnotationMetadata().stringValues(SECURED)).sorted().toList())
                     .orElseThrow(() -> new IllegalStateException("no executable method " + method + " on " + type));
         }
+    }
+
+    /**
+     * Reads the guards of many beans with one application context.
+     *
+     * @param types the names of the bean classes
+     * @return for each bean class, for each executable method as {@code name(simple parameter types)}, one entry per method of
+     * that signature: its {@code @Secured} roles, sorted
+     * @throws ClassNotFoundException if a bean class cannot be loaded
+     */
+    public static Map<String, Map<String, List<List<String>>>> readAll(List<String> types) throws ClassNotFoundException {
+        Map<String, Map<String, List<List<String>>>> out = new LinkedHashMap<>();
+        try (ApplicationContext context = ApplicationContext.builder(Map.of("micronaut.graphql.tools.eager-init", false)).start()) {
+            for (String type : types) {
+                Map<String, List<List<String>>> methods = new LinkedHashMap<>();
+                out.put(type, methods);
+                BeanDefinition<?> definition = context.getBeanDefinition(Class.forName(type, true,
+                        Thread.currentThread().getContextClassLoader()));
+                definition.getExecutableMethods().forEach(it -> {
+                    String key = it.getMethodName() + "(" + Arrays.stream(it.getArguments()).map(a -> a.getType().getSimpleName())
+                            .collect(Collectors.joining(",")) + ")";
+                    methods.computeIfAbsent(key, k -> new ArrayList<>())
+                            .add(Arrays.stream(it.getAnnotationMetadata().stringValues(SECURED)).sorted().toList());
+                });
+            }
+        }
+        return out;
     }
 }

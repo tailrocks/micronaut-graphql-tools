@@ -101,6 +101,18 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
      * @return the compiler errors by case name, with an empty list for a case that compiles
      */
     public Map<String, List<String>> compileAll(Map<String, List<GeneratedFile>> cases) {
+        return compileAll(cases, Map.of());
+    }
+
+    /**
+     * Like {@link #compileAll(Map)}, and a case that compiles also has its class loaded, which is how the JVM rejects a constructor
+     * that is too wide: a failure to load is reported as an error of that case.
+     *
+     * @param cases the generated sources by case name
+     * @param loads the fully qualified class to load by case name; a case that is not in the map is only compiled
+     * @return the errors by case name, with an empty list for a case that compiles and loads
+     */
+    public Map<String, List<String>> compileAll(Map<String, List<GeneratedFile>> cases, Map<String, String> loads) {
         Path work = null;
         try {
             work = Files.createTempDirectory("kotlin-golden-batch");
@@ -157,6 +169,23 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
                 if (errors.values().stream().allMatch(List::isEmpty)) {
                     // a failure that names no file of a case, such as a missing class path entry, fails every case
                     cases.keySet().forEach(name -> errors.get(name).addAll(unattributed.isEmpty() ? List.of("kotlinc failed") : unattributed));
+                }
+            }
+            if (!loads.isEmpty()) {
+                try (URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, getClass().getClassLoader())) {
+                    loads.forEach((name, className) -> {
+                        if (errors.containsKey(name) && errors.get(name).isEmpty()) {
+                            try {
+                                Class<?> loaded = loader.loadClass(className);
+                                loaded.getDeclaredConstructors();
+                                loaded.getDeclaredMethods();
+                            } catch (ClassNotFoundException e) {
+                                errors.get(name).add("The Kotlin compiler did not produce " + className);
+                            } catch (LinkageError e) {
+                                errors.get(name).add(className + " does not load: " + e);
+                            }
+                        }
+                    });
                 }
             }
             return errors;
