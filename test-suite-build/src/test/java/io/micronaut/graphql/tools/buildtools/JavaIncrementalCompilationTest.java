@@ -16,6 +16,8 @@
 package io.micronaut.graphql.tools.buildtools;
 
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.Set;
 
 class JavaIncrementalCompilationTest extends IncrementalCompilationContract {
 
@@ -59,5 +61,14 @@ class JavaIncrementalCompilationTest extends IncrementalCompilationContract {
     @Override
     boolean rewritesOnlyTheEditedSourceClass() {
         return true;
+    }
+
+    // the edited class, its bean definition and the service entry of the definition
+    @Override
+    Optional<Set<String>> pinnedBodyEditRewrites() {
+        return Optional.of(Set.of(
+                "build/classes/java/main/example/Filler3.class",
+                "build/classes/java/main/example/$Filler3$Definition.class",
+                "build/classes/java/main/META-INF/micronaut/io.micronaut.inject.BeanDefinitionReference/example.$Filler3$Definition"));
     }
 }

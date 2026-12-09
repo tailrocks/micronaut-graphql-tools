@@ -97,7 +97,12 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   the sample with 22 classes twice, with the processor and as a control without it, applies the same edits to both (the body of a
   bean, the body of the resolver, the binary interface of `Book`, a new class with a stereotype the visitor does not claim, a
   deleted class) and asserts that the set of class files an incremental build rewrote (modification time, size or presence) is
-  the same in both. Each state is also built from scratch in a copy, and must pass: an incremental build never fails where a clean
+  the same in both. The contract prints the rewritten set after every edit, on a pass too (`build-tools: <sample>: rewritten after an edit of ...`).
+  A body edit of a leaf class also rewrites a pinned, named set where the build tool is fine-grained: javac rewrites exactly the edited class,
+  its `$...$Definition` class and the `BeanDefinitionReference` entry of that definition (3 files, and no other source class, #149);
+  KSP and kapt rewrite exactly the edited class and the module file of the compiler (2 files). Groovy, and the kapt interface, new class and
+  deleted class edits, are non-incremental in Gradle by default (Groovy rewrites 72 to 75 files for every edit): those rows assert equality with
+  the control build and pin no count. A failure lists the actual and the expected sets. Each state is also built from scratch in a copy, and must pass: an incremental build never fails where a clean
   build passes. A schema edit that drifts the resolver fails the incremental build with the code and the coordinate, and the repair
   passes. The specs record the clean and incremental times, with the JDK and the machine load, in `outcomes.txt`; they assert no time.
   `KotlinKspLooseNullabilityTest` and `JavaMavenLooseNullabilityTest` cover the processor option `loose.nullability`: the `kotlin-ksp`
