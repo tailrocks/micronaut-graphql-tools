@@ -24,6 +24,7 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.Set;
@@ -44,6 +45,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>Every edit is also built from scratch, in a copy of the sources: an incremental build never fails where a clean build
  * passes. A schema edit that drifts a resolver fails the incremental build with the code and the coordinate, and the repair
  * passes again.</p>
+ *
+ * <p>The build prints the rewritten set after every edit, on a pass too. Where the build tool is fine-grained for a body edit
+ * (javac, KSP, kapt) the set is also pinned by name, so a processor that makes the compiler rewrite one more file fails. The
+ * Groovy compile and the kapt compile after an interface, new class or deleted class edit are not incremental in Gradle by
+ * default (the module is recompiled with or without the processor): those rows assert equality with the control build only.</p>
  */
 abstract class IncrementalCompilationContract {
 
@@ -89,6 +95,16 @@ abstract class IncrementalCompilationContract {
      */
     boolean rewritesOnlyTheEditedSourceClass() {
         return false;
+    }
+
+    /**
+     * The exact set of files that a body-only edit of {@code Filler3} rewrites (paths relative to the project, sorted by the
+     * comparison), pinned where the build tool is fine-grained for that edit: the edited class and the files the compiler and the
+     * processors write for it. Empty where Gradle recompiles the module by default (Groovy): there the build with the processor
+     * only has to rewrite what the control build rewrites, which is asserted for every edit.
+     */
+    Optional<Set<String>> pinnedBodyEditRewrites() {
+        return Optional.empty();
     }
 
     @Test
@@ -163,8 +179,18 @@ abstract class IncrementalCompilationContract {
         Report.record(sample() + ": incremental compile after an edit of " + what + ": " + rewritten.size()
                 + " class files rewritten with the processor, " + controlRewritten.size() + " by the control; "
                 + withMillis + " ms with, " + controlMillis + " ms without");
-        assertEquals(controlRewritten, rewritten, "the edit of " + what + " rewrites what the control rewrites");
+        Report.record(sample() + ": rewritten after an edit of " + what + ": " + rewritten);
+        assertEquals(controlRewritten, rewritten, "the edit of " + what + " rewrites what the control rewrites;\n  with the processor ("
+                + rewritten.size() + "): " + rewritten + "\n  control ("
+                + controlRewritten.size() + "): " + controlRewritten);
         assertFalse(rewritten.isEmpty(), "the edit of " + what + " is compiled");
+        if (bodyOfNonResolver && pinnedBodyEditRewrites().isPresent()) {
+            Set<String> expected = new TreeSet<>(pinnedBodyEditRewrites().get());
+            assertEquals(expected, rewritten, "the edit of " + what + " rewrites the pinned set;\n  expected ("
+                    + expected.size() + "): " + expected + "\n  actual ("
+                    + rewritten.size() + "): " + rewritten + "\n  control ("
+                    + controlRewritten.size() + "): " + controlRewritten);
+        }
         if (bodyOfNonResolver) {
             Set<String> sourceClasses = rewrittenSourceClasses(rewritten);
             assertTrue(sourceClasses.contains("Filler3"),
