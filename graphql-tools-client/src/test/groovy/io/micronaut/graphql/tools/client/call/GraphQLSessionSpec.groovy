@@ -372,4 +372,53 @@ class GraphQLSessionSpec extends Specification {
         stop.set(true)
         writer.join()
     }
+
+    void "a call sends the cookies stored when its header snapshot was taken, not those stored later"() {
+        given: 'a call held after its snapshot by a customizer, which runs after the session wrote the Cookie header'
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('b', '2')])
+        def snapshotTaken = new java.util.concurrent.CountDownLatch(1)
+        def release = new java.util.concurrent.CountDownLatch(1)
+        Consumer hold = { req ->
+            snapshotTaken.countDown()
+            assert release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+        } as Consumer
+        def failure = new java.util.concurrent.atomic.AtomicReference<Throwable>()
+        def call = Thread.start {
+            try {
+                session.executeBlocking(query(), hold)
+            } catch (Throwable e) {
+                failure.set(e)
+            }
+        }
+        assert snapshotTaken.await(30, java.util.concurrent.TimeUnit.SECONDS)
+
+        when: 'another thread adds one cookie and removes another between the snapshot and the send'
+        Thread.start {
+            session.addCookie(Cookie.of('c', '3'))
+            session.removeCookie('a')
+        }.join()
+        release.countDown()
+        call.join()
+
+        then: 'the call sent the set stored at its snapshot'
+        failure.get() == null
+        server.last().headers().get('cookie')?.join('|') == 'a=1; b=2'
+
+        and: 'the session holds the later set and the next call sends it'
+        cookieSent(session) == 'b=2; c=3'
+    }
+
+    void "a call that starts after a mutation sends the mutated set"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('b', '2')])
+
+        when:
+        Thread.start {
+            session.addCookie(Cookie.of('c', '3'))
+            session.removeCookie('a')
+        }.join()
+
+        then:
+        cookieSent(session) == 'b=2; c=3'
+    }
 }

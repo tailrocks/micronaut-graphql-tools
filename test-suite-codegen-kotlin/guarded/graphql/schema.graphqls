@@ -1,4 +1,5 @@
 directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @open on OBJECT
 directive @auditor on FIELD_DEFINITION
 directive @notBlank on INPUT_FIELD_DEFINITION
 directive @size(min: Int, max: Int) on INPUT_FIELD_DEFINITION
@@ -36,6 +37,38 @@ type Direct {
 type Both implements Guarded & Audited {
   token: String
   note: String
+}
+
+type Twice implements Guarded {
+  token: String @admin
+}
+
+interface Staged {
+  level: Int
+}
+
+type Stage implements Staged {
+  level: Int @admin
+}
+
+interface Phased implements Staged {
+  level: Int @admin
+}
+
+type Phase implements Phased & Staged {
+  level: Int
+}
+
+type OpenStage implements Staged @open {
+  level: Int @admin
+}
+
+interface OpenPhased implements Staged {
+  level: Int @admin
+}
+
+type OpenPhase implements OpenPhased & Staged @open {
+  level: Int
 }
 
 interface Ranked {
