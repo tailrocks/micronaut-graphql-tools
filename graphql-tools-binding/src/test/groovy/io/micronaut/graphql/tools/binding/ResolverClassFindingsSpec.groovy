@@ -174,6 +174,28 @@ type Book {
         check(resolver(methods, [TYPE], ['a.Book', 'a.Other'])) == []
     }
 
+    void "a method of the resolver of an interface is unbound when only an implementing type has a field of its name: the startup binds through the fields that the interface declares"() {
+        given:
+        SchemaModel interfaces = SchemaModel.load(new SchemaParser().parse('''\
+type Query {
+  book: Book
+}
+interface Book {
+  title: String
+}
+type Page implements Book {
+  title: String
+  extra: String
+}
+''')).get()
+        def methods = [method('title', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#title(Book)'),
+                       method('extra', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#extra(Book)')]
+
+        expect:
+        ResolverClassFindings.check(interfaces, model(), resolver(methods, [TYPE], ['a.Book']))
+                .collect { it.code() + ' ' + it.coordinate() } == ['unbound-resolver-method a.R#extra(Book)']
+    }
+
     void "a method of a type resolver that carries the name of a root field only is unbound: a type resolver cannot bind a root field"() {
         given:
         def methods = [method('ping', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#ping(Book)')]

@@ -198,10 +198,13 @@ public final class ResolverClassFindings {
                 boolean unbound;
                 List<String> names = FieldNames.ofResolverMethod(method.name(), true);
                 if (type) {
-                    if (objectFields == null) {
+                    // a resolver of an interface binds a field of an implementing type only through a field that the interface declares
+                    Set<String> interfaceFields = contracts.size() == 1 ? interfaceFieldNames(schema, model, method, sourceType) : null;
+                    if (interfaceFields == null && objectFields == null) {
                         objectFields = objectFieldNames(schema);
                     }
-                    unbound = contracts.size() == 1 && names.stream().noneMatch(objectFields::contains);
+                    Set<String> candidates = interfaceFields != null ? interfaceFields : objectFields;
+                    unbound = contracts.size() == 1 && names.stream().noneMatch(candidates::contains);
                 } else {
                     Set<String> operationTypes = ResolverClassRules.operationTypes(schema, resolver, method);
                     unbound = names.stream().noneMatch(name -> operationTypes.stream()
@@ -465,6 +468,21 @@ public final class ResolverClassFindings {
                         : it instanceof InterfaceTypeDefinition iface ? iface.getFieldDefinitions()
                         : List.<FieldDefinition>of())
                 .orElse(List.of()).stream().filter(it -> it.getName().equals(fieldName)).findFirst().orElse(null);
+    }
+
+    /**
+     * @return the names of the fields of the schema interface that the source type of the method names, or {@code null} when
+     * that name is not an interface of the schema, where any object or interface field may be the one the method binds
+     */
+    @Nullable
+    private static Set<String> interfaceFieldNames(SchemaModel schema, TypeModel model, JMethod method, @Nullable String sourceType) {
+        String typeName = sourceType == null ? null : ResolverClassRules.sourceTypeName(model, method, sourceType);
+        if (typeName == null || !(schema.registry().getType(typeName).orElse(null) instanceof InterfaceTypeDefinition iface)) {
+            return null;
+        }
+        Set<String> names = new HashSet<>();
+        iface.getFieldDefinitions().forEach(field -> names.add(field.getName()));
+        return names;
     }
 
     private static Set<String> objectFieldNames(SchemaModel schema) {
