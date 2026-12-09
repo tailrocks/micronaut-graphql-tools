@@ -30,7 +30,7 @@ The generated tables below list the type and the default of every key. This tabl
 |`errors.details` |`false` |Sends the message of an unmapped exception to the client. |<<errorSettings,Errors>>
 |`errors.stack-traces` |`false` |Logs the stack trace of an unmapped exception. |<<errorSettings,Errors>>
 |`protection.document-cache-size` |`1000` |The size of the cache of parsed documents; `0` switches it off. |<<protection,Protection>>
-|`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. |<<protection,Protection>>
+|`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. `protection.max-depth-observe-only` and `protection.max-complexity-observe-only` (default `false`) log instead of reject. |<<protection,Protection>>
 |`protection.introspection` |`true` |Whether `+__schema+` and `+__type+` answer. |<<protection,Protection>>
 |`client.version-check` |`WARN` |What the GraphQL client does at startup when the generator that wrote the code is of another line than the client: `OFF`, `WARN` or `FAIL`. |<<clientVersionCheck,Version check>>
 |===
@@ -70,7 +70,7 @@ include::{includedir}/configurationProperties/io.micronaut.graphql.tools.config.
 
 == Protection
 
-`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation. See <<protection,Protection>>.
+`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation. See <<protection,Protection>>.
 
 [[renaming]]
 == Binding a field to a differently named member

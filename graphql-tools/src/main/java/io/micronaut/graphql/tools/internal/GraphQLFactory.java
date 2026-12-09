@@ -32,6 +32,7 @@ import io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
+import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
 import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHandler;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestHolder;
 import jakarta.inject.Singleton;
@@ -111,10 +112,12 @@ public final class GraphQLFactory {
         }
         List<Instrumentation> chain = new ArrayList<>(instrumentations);
         if (protection.getMaxDepth() > 0) {
-            chain.add(new MaxQueryDepthInstrumentation(protection.getMaxDepth()));
+            chain.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(protection.getMaxDepth())
+                    : new MaxQueryDepthInstrumentation(protection.getMaxDepth()));
         }
         if (protection.getMaxComplexity() > 0) {
-            chain.add(new MaxQueryComplexityInstrumentation(protection.getMaxComplexity()));
+            chain.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(protection.getMaxComplexity())
+                    : new MaxQueryComplexityInstrumentation(protection.getMaxComplexity()));
         }
         if (chain.size() == 1) {
             builder.instrumentation(chain.get(0));

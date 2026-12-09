@@ -9,6 +9,8 @@ micronaut:
         document-cache-size: 1000
         max-depth: 15
         max-complexity: 500
+        max-depth-observe-only: false
+        max-complexity-observe-only: false
         introspection: false
       execution:
         timeout: 10s
@@ -29,6 +31,14 @@ micronaut:
 |`protection.max-complexity`
 |`0` (no limit)
 |The highest complexity that an operation may have. Every selected field counts 1.
+
+|`protection.max-depth-observe-only`
+|`false`
+|Measure and log the depth limit without rejecting. See <<observe-only,Observe-only limits>>.
+
+|`protection.max-complexity-observe-only`
+|`false`
+|Measure and log the complexity limit without rejecting. See <<observe-only,Observe-only limits>>.
 
 |`protection.introspection`
 |`true`
@@ -56,6 +66,11 @@ Clients that send the same text with different literals fill the cache with dist
 == Depth and complexity
 
 An operation over `max-depth` or `max-complexity` is rejected before any resolver runs. The response has no `data` and one error, with `extensions.classification` `ExecutionAborted`, and its message says the limit and the measured value. Nesting counts one per selected field level, so `{ a { b { c } } }` has depth 3 and complexity 3. Fragments and inline fragments are expanded. An introspection query nests about a dozen levels, so a low `max-depth` rejects the introspection query of a client tool.
+
+[[observe-only]]
+=== Observe-only limits
+
+To choose a limit from real traffic, set `max-depth-observe-only` or `max-complexity-observe-only` to `true`. The limit is still measured with the same rules, but an operation over it runs and returns its data. The library logs one INFO line per operation over the limit, from the logger `io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits`, with the operation name (`<anonymous>` when there is none), the measured value and the limit. The line never contains the text of the document. Each flag applies to its own limit and does nothing while that limit is `0`. With the flag `false`, the default, the limit rejects as described above.
 
 == Introspection
 

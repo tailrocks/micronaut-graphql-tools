@@ -42,7 +42,7 @@ class ProtectedNode {
 @CompileStatic
 @Singleton
 @GraphQLRootResolver
-@Requires(property = 'tck.scenario', value = 'protection')
+@Requires(property = 'tck.scenario', pattern = 'protection(-observe-only)?')
 class ProtectionQueries {
 
     ProtectedNode protectedChain() {

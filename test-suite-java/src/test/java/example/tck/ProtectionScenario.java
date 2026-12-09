@@ -24,12 +24,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /**
- * The fixtures of the TCK scenario {@code protection}: a chain of nodes that the depth and complexity limits judge, and a
+ * The fixtures of the TCK scenarios {@code protection} and {@code protection-observe-only}: a chain of nodes that the depth and complexity limits judge, and a
  * field whose stage never completes, so that only the timeout ends the operation.
  */
 public final class ProtectionScenario {
 
-    static final String SCENARIO = "protection";
+    static final String SCENARIO = "protection(-observe-only)?";
 
     private ProtectionScenario() {
     }
@@ -56,7 +56,7 @@ public final class ProtectionScenario {
 
     @Singleton
     @GraphQLRootResolver
-    @Requires(property = "tck.scenario", value = SCENARIO)
+    @Requires(property = "tck.scenario", pattern = SCENARIO)
     public static class Queries {
 
         public ProtectedNode protectedChain() {
