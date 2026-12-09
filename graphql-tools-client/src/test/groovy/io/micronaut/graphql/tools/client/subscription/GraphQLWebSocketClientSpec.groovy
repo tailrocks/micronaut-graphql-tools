@@ -317,7 +317,8 @@ class GraphQLWebSocketClientSpec extends Specification {
         collect(clients.stub.subscribe(ticks(), new Object()))
 
         then:
-        thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == io.micronaut.graphql.tools.client.exceptions.GraphQLClientException.DECODE_ERROR
     }
 
     void "a subscriber whose onNext throws is cancelled: the connection is closed with 1000 and nothing more is signalled"() {

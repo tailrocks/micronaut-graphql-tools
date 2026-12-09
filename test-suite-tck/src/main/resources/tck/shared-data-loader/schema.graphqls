@@ -18,4 +18,11 @@ extend type Query {
   sharedHits: Int!
   sharedCoalesced: Int!
   sharedMisses: Int!
+  # loads each key with the loader whose shared cache is split by partition; the partitioner of the scenario names the partition
+  # from the operation variable p, and an execution without that variable has no partition and fails (the argument only uses the variable)
+  sharedPartGet(partition: String, keys: [String!]!): [String!]
+  # how many times the batch function of sharedPartGet ran
+  sharedPartBatches: Int!
+  # the keys that reached the batch function of sharedPartGet, in order
+  sharedPartSeen: [String!]!
 }

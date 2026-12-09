@@ -15,10 +15,7 @@
  */
 package example.tester
 
-import io.micronaut.graphql.tools.testing.GraphQLTester
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
-import jakarta.inject.Inject
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -27,50 +24,12 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage
 // The tester is test-time code, so this test runs on the JVM only.
 @DisabledInNativeImage
 @MicronautTest(environments = [TESTER])
-class TesterTest {
-
-    @Inject
-    lateinit var tester: GraphQLTester
-
-    // tag::data[]
-    @Test
-    fun `a query returns its data`() {
-        val response = tester.execute("{ testerBook(id: \"b1\") { id title } }")
-
-        response.assertNoErrors()
-            .assertPath("testerBook.title", "Book b1")
-            .assertPath("testerBook", mapOf("id" to "b1", "title" to "Book b1"))
-        assertEquals("b1", response.path("testerBook.id", String::class.java).orElseThrow())
-    }
-    // end::data[]
+class TesterTest : TesterHandlingSpec() {
 
     @Test
     fun `a null field is null in the data`() {
         tester.execute("{ testerBook(id: \"none\") { id } }").assertNoErrors().assertPathNull("testerBook")
     }
-
-    // tag::variables[]
-    @Test
-    fun `variables and the operation name are sent`() {
-        tester.request("query Pages(\$count: Int!) { testerPages(count: \$count) } query Other { testerPages(count: 1) }")
-            .operationName("Pages")
-            .variable("count", 21)
-            .execute()
-            .assertNoErrors()
-            .assertPath("testerPages", 42)
-    }
-    // end::variables[]
-
-    // tag::errors[]
-    @Test
-    fun `an exception of a resolver is an error of its field`() {
-        val response = tester.execute("{ testerFailing }")
-
-        response.assertErrorCount(1).assertErrorPath("testerFailing").assertErrorExtension("code", "INTERNAL_ERROR")
-            .assertPathNull("testerFailing")
-        assertEquals(1, response.errors.size)
-    }
-    // end::errors[]
 
     @Test
     fun `a variable that does not bind is an error of the response`() {
@@ -87,15 +46,6 @@ class TesterTest {
         tester.execute("query(\$count: Int!) { testerPages(count: \$count) }").assertErrorCount(1).assertErrorMessage("count")
         tester.execute("{ nothing }").assertErrorCount(1).assertErrorMessage("nothing")
     }
-
-    // tag::context[]
-    @Test
-    fun `a context value reaches the resolver`() {
-        tester.request("{ testerWhoAmI }").context("tester.user", "alice").execute()
-            .assertNoErrors()
-            .assertPath("testerWhoAmI", "alice")
-    }
-    // end::context[]
 
     @Test
     fun `a missing context value is an error of the field`() {

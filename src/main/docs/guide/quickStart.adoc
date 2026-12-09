@@ -69,7 +69,7 @@ snippet::example.quickstart.AllBooksQuery[project-base="docs-examples", source="
 
 5. Run the first query. The test starts the application, takes the `GraphQL` bean and executes a query against the schema above. The query reads the `allBooks` field of the example; use a field of your schema:
 +
-snippet::example.quickstart.QuickStartTest[project-base="docs-examples", source="test", tags="query", indent="0"]
+snippet::example.quickstart.QuickStartExampleSpec[project-base="docs-examples", source="test", tags="query", indent="0"]
 +
 To send the same query over HTTP, start the application (`./gradlew run` in Gradle) and post it to the endpoint, `/graphql` by default (see <<transport,Transports>>):
 +
@@ -80,7 +80,7 @@ curl -X POST http://localhost:8080/graphql \
   -d '{"query":"{ allBooks { id title } }"}'
 ----
 +
-The response is `{"data":{"allBooks":[{"id":"ab","title":"The Fractured Sage"},{"id":"ax","title":"Considered for Duty"}]}}`. The `QuickStartTest` of each language also sends this request to a started server and asserts this exact response.
+The response is `{"data":{"allBooks":[{"id":"ab","title":"The Fractured Sage"},{"id":"ax","title":"Considered for Duty"}]}}`. The test in each language also sends this request to a started server and asserts this exact response.
 
 6. The compile-time checks are optional. Without them, the startup binds the schema when the application context starts (`eager-init`, see <<configuration,Configuration>>) and fails with a code such as `[field-not-bound]` when a field has no resolver. With the processor on the compiler path, the build reports many of the same failures first. See <<compileTimeSetup,Set up the build>> for each build tool and <<exceptions,Exceptions>> for the codes.
 

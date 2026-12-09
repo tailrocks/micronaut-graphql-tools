@@ -288,6 +288,10 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public default boolean decoratesTrivialFields();
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
+  public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener {
   public default void evicted(java.lang.String, int);
   public default void expired(java.lang.String, int);

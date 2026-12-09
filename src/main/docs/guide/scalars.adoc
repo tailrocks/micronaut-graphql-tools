@@ -21,7 +21,7 @@ The schema of the example application declares `scalar JSON`, which the field `p
 
 snippet::example.scalars.ScalarsQuery[project-base="test-suite", source="test", tags="resolver", indent="0"]
 
-snippet::example.scalars.ScalarsTest[project-base="test-suite", source="test", tags="round-trip", indent="0"]
+snippet::example.scalars.ScalarHandlingSpec[project-base="test-suite", source="test", tags="round-trip", indent="0"]
 
 == The scalars and their formats
 
@@ -81,11 +81,11 @@ All keys are under `micronaut.graphql.tools.scalars`.
 | `<id>.format` | `iso` | The wire format of a `java.time` scalar: `iso`, a keyword of the scalar (`epoch-seconds`, `epoch-millis`, `seconds`, `millis`), or a `java.time.format.DateTimeFormatter` pattern. The pattern is read with `Locale.ROOT`.
 |===
 
-snippet::example.scalars.ScalarsTest[project-base="test-suite", source="test", tags="renamed", indent="0"]
+snippet::example.scalars.ScalarHandlingSpec[project-base="test-suite", source="test", tags="renamed", indent="0"]
 
 The keys bind to api:io.micronaut.graphql.tools.scalars.ScalarsConfiguration[] (`@ConfigurationProperties` under `micronaut.graphql.tools.scalars`, `Toggleable`, with `PREFIX` and `ENABLED_CONFIG` constants) and, for each scalar, to a api:io.micronaut.graphql.tools.scalars.ScalarConfiguration[] (`enabled`, `name` and `format`), which `ScalarsConfiguration#getScalars()` returns by id. The generated reference is on the configuration page. The same properties enable, rename and disable scalars:
 
-snippet::example.scalars.ScalarsTest[project-base="test-suite", source="test", tags="configured", indent="0"]
+snippet::example.scalars.ScalarHandlingSpec[project-base="test-suite", source="test", tags="configured", indent="0"]
 
 A value that a scalar cannot use fails the startup with a message that names the key: a name that is not a GraphQL name, a pattern that `DateTimeFormatter` rejects, a `format` for a scalar that has one format only (`period`, `json` and the extended scalars), or an empty value. A key under `micronaut.graphql.tools.scalars` that is not the id of a scalar, such as the typo `local-dat.enabled`, fails the startup with a message that names the key and lists the valid ids. A key under the id of a scalar that is not one of its three properties, a typo such as `local-date.nmae`, fails the startup the same way: the message names the whole key and lists `enabled`, `name` and `format`. Without that check a misspelled property would be ignored and the setting would never take effect.
 

@@ -18,6 +18,8 @@ package example.tck
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
 import jakarta.inject.Named
 import jakarta.inject.Singleton
@@ -30,9 +32,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-// The fixtures of the TCK scenario `shared-data-loader`: a batch loader whose cache the executions share (see the
-// `config.properties` of the scenario), counters of its batch calls and of the lookups of the shared cache, and switches
-// that make its batch function wait for a release, or fail.
+// The fixtures of the TCK scenario `shared-data-loader`: two batch loaders whose cache the executions share (see the
+// `config.properties` of the scenario), counters of their batch calls and of the lookups of the shared cache, and switches
+// that make the batch function of one of them wait for a release, or fail.
 
 @CompileStatic
 class HeldBatch {
@@ -50,6 +52,8 @@ class HeldBatch {
 @Requires(property = 'tck.scenario', value = 'shared-data-loader')
 class SharedProbe implements GraphQLSharedLoaderListener {
     final AtomicInteger batches = new AtomicInteger()
+    final AtomicInteger partBatches = new AtomicInteger()
+    final List<String> partSeen = Collections.synchronizedList(new ArrayList<String>())
     final List<String> seen = Collections.synchronizedList(new ArrayList<String>())
     final AtomicBoolean hold = new AtomicBoolean()
     final AtomicBoolean failNext = new AtomicBoolean()
@@ -105,6 +109,37 @@ class SharedValueLoader implements MappedBatchLoader<String, String> {
 
 @CompileStatic
 @Singleton
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedPartLoader implements MappedBatchLoader<String, String> {
+
+    private final SharedProbe probe
+
+    SharedPartLoader(SharedProbe probe) {
+        this.probe = probe
+    }
+
+    @Override
+    CompletionStage<Map<String, String>> load(Set<String> keys) {
+        probe.partBatches.incrementAndGet()
+        probe.partSeen.addAll(keys)
+        return CompletableFuture.completedFuture(SharedProbe.values(keys))
+    }
+}
+
+// Names the partition from the operation variable `p`; a real application derives it from the authenticated principal.
+@CompileStatic
+@Singleton
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedVariablePartitioner implements GraphQLSharedCachePartitioner {
+
+    @Override
+    Object partition(GraphQLExecutionRequest request) {
+        return request.executionInput.variables.get('p')
+    }
+}
+
+@CompileStatic
+@Singleton
 @GraphQLRootResolver
 @Requires(property = 'tck.scenario', value = 'shared-data-loader')
 class SharedDataLoaderQueries {
@@ -117,6 +152,20 @@ class SharedDataLoaderQueries {
 
     CompletionStage<List<String>> sharedGet(List<String> keys, @Named('sharedValueLoader') DataLoader<String, String> loader) {
         return loader.loadMany(keys)
+    }
+
+    CompletionStage<List<String>> sharedPartGet(String partition, List<String> keys, @Named('sharedPartLoader') DataLoader<String, String> loader) {
+        return loader.loadMany(keys)
+    }
+
+    int sharedPartBatches() {
+        return probe.partBatches.get()
+    }
+
+    List<String> sharedPartSeen() {
+        synchronized (probe.partSeen) {
+            return new ArrayList<String>(probe.partSeen)
+        }
     }
 
     int sharedBatches() {

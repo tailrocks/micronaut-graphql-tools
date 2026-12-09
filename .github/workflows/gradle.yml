@@ -15,16 +15,23 @@ on:
   # Ready for a merge queue: the queue tests the pull request on top of the current master and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
+  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref master`: the one green full run of a commit (a milestone tag)
+  # while merges keep arriving. It has its own concurrency group (below), so no push or pull request run cancels it.
+  workflow_dispatch:
 permissions:
   contents: read
 # The run name tells the edit-only runs apart from the real ones: `required checks` of an edit run reads the real run by it.
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  # master gets one group per commit: under a shared group a newer push replaces a queued run before it starts,
-  # so master would rarely get a completed verdict. Pull requests and the merge queue keep one group per ref.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One group per ref: a newer push to a pull request or to master (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
+  # A superseded master run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
+  # per-commit group finished (all were cancelled), and their jobs queued ahead of the pull requests. The newest commit keeps its run, and every pull
+  # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
+  # own and is never cancelled: it is how a commit that keeps being superseded gets its one green full run.
+  # `check-gate.py` fails a per-commit group, a push that does not cancel and a missing `workflow_dispatch`.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
@@ -404,21 +411,42 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          fetch-depth: 2
+      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
+      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
+      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      - name: Decide whether the native images apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+            else
+              echo "Could not diff against the base: building the native images."
+            fi
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         with:
           tools: java
       # The default leg builds every native image. The ceiling leg exists for the graphql-java linkage of the reflection-free binding
       # and the client, which the Java suite images prove; the Kotlin, Groovy, serde and codegen images do not touch another graphql-java
       # version, so they run on the default leg only.
       - name: Run native tests
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Run the Java native tests on the ceiling
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java != 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java != 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
@@ -447,16 +475,38 @@ jobs:
         graphql-java: [default, ceiling]
     name: native Groovy smoke (GraalVM ${{ matrix.graalvm }}, graphql-java ${{ matrix.graphql-java }})
     steps:
+      # Groovy has no graphql-java linkage of its own: the ceiling leg of this job passes without building its images (the job and its
+      # name stay, so the required checks do not change); the Java images prove the ceiling. It also skips the checkout and the GraalVM install,
+      # a minute of a runner (several when the cache restore is slow) for no build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        with:
+          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          fetch-depth: 2
+      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
+      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
+      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      - name: Decide whether the native images apply
+        id: gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+            else
+              echo "Could not diff against the base: building the native images."
+            fi
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default' && steps.gate.outputs.native == 'true'
         with:
           tools: java
-      # Groovy has no graphql-java linkage of its own: the ceiling leg of this job passes without building its images (the job and its
-      # name stay, so the required checks do not change); the Java images prove the ceiling.
       - name: Run the native smoke test
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-groovy:nativeSmokeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
@@ -504,6 +554,9 @@ jobs:
       - name: Test the title or body edit mirror
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-mirror-real-run.py
+      - name: Test which changes skip the native images
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-classify-changes.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
