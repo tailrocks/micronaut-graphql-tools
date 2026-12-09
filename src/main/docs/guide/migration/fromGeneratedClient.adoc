@@ -170,7 +170,7 @@ The legacy style starts every such position omitted. `limit(2)` sends a value, `
 
 snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="presence", indent="0"]
 
-A required position, a non-null type without a default, has the plain setter only. `build()` throws `IllegalStateException` that names `<Type>.<field>` when it was never set, and the constructor is the form that the compiler checks.
+A required position, a non-null type without a default, has the plain setter only. `build()` throws `IllegalStateException` that names `<Type>.<field>` when it was never set, and the constructor is the form that the compiler checks. A generator that sent a default for a required field that was never set behaves differently: with `input ToggleInput { enabled: Boolean! }`, a caller that left `enabled` unset sent `false` before, and the generated client's `build()` throws `IllegalStateException` that names `ToggleInput.enabled`. Set every required field.
 
 [[migrationUnions]]
 === Unions, fragments and enums
