@@ -44,6 +44,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -415,6 +416,10 @@ public class GenerateMojo extends AbstractMojo {
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
                     .filter(root -> !root.getValue().toFile().isDirectory()).map(Map.Entry::getKey).toList().toString());
+            if (!options.modelInterfaces().isEmpty()) {
+                // the generated output and the diagnostic depend on the resolved kind of each name, which an in-place rebuild can change
+                fingerprinted.put("modelInterfaceKinds", modelInterfaceKinds(options.modelInterfaces(), interfaceClasspath));
+            }
             fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles,
                     interfaceClasspath.isEmpty() ? dependencies : interfaceClasspath,
                     operationDocuments(operationRoots, options));
@@ -504,6 +509,34 @@ public class GenerateMojo extends AbstractMojo {
         } catch (IllegalArgumentException e) {
             return root.toString().replace('\\', '/');
         }
+    }
+
+    /** The resolved kind of each name, as {@code name=interface|class|unresolved} in the order of the option, with the lookup of the generator. */
+    private static String modelInterfaceKinds(List<String> names, List<Path> classpath) {
+        List<String> kinds = new ArrayList<>();
+        try (URLClassLoader classes = new URLClassLoader(classpath.stream().map(GenerateMojo::url).toArray(URL[]::new),
+                ClassLoader.getPlatformClassLoader())) {
+            for (String name : names) {
+                String kind = "unresolved";
+                String binary = name;
+                while (true) {
+                    try {
+                        kind = Class.forName(binary, false, classes).isInterface() ? "interface" : "class";
+                        break;
+                    } catch (ClassNotFoundException | LinkageError e) {
+                        int dot = binary.lastIndexOf('.');
+                        if (dot < 1) {
+                            break;
+                        }
+                        binary = binary.substring(0, dot) + '$' + binary.substring(dot + 1);
+                    }
+                }
+                kinds.add(name + "=" + kind);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return String.join(",", kinds);
     }
 
     /** The documents that the generator reads, by their path as it shows it, for the fingerprint; a missing directory has none. */

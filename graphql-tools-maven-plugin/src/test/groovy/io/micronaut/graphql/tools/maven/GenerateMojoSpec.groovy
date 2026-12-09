@@ -527,6 +527,23 @@ class GenerateMojoSpec extends Specification {
         messages.any { it.contains('is a class') } && !messages.any { it.contains('up to date') }
     }
 
+    def "an in-place change of a class on an unchanged class-path entry invalidates the up-to-date check when modelInterfaces is set"() {
+        given:
+        def messages = []
+        def configuration = '<packageName>example.api</packageName><typeMappingsFromDependencies>false</typeMappingsFromDependencies>' +
+                '<modelInterfaces><modelInterface>example.Marker</modelInterface></modelInterfaces>'
+        withClassDirectory(configuration, 'libs/same', 'public interface Marker {}', messages).mojo.execute()
+        messages.clear()
+        def again = withClassDirectory(configuration, 'libs/same', 'public class Marker {}', messages)
+
+        when:
+        again.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        messages.any { it.contains('is a class') } && !messages.any { it.contains('up to date') }
+    }
+
     private MojoProject withClassDirectory(String configuration, String directory, String source, List<String> messages) {
         def root = Files.createDirectories(dir.resolve(directory))
         def file = root.resolve('example/Marker.java')
