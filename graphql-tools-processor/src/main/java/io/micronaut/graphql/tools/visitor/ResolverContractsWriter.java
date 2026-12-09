@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers;
+import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.MethodElement;
@@ -220,9 +221,15 @@ final class ResolverContractsWriter {
      * {@code @JvmSuppressWildcards}), Micronaut then treats the two as unrelated methods, and the override would bind no field
      * when the coordinate names a field other than the method. The methods are matched on the name and the erased parameter
      * types, which the stubs share. The override keeps a coordinate that it declares or inherits. The copy is all or nothing for the
-     * class: when a contract method finds no override (a type variable in a parameter type erases differently in the stubs), or the
-     * contracts of a method disagree on the coordinate (the nearest declaration wins), nothing is written, and every method binds
-     * as it did without the copy.
+     * class, because a class with one coordinate binds only the methods that have one. Nothing is written, and every method binds
+     * as it did without the copy, when
+     * <ul>
+     * <li>a contract method finds no override (a type variable in a parameter type erases differently in the stubs),</li>
+     * <li>the contracts of a method disagree on the coordinate (the nearest declaration wins), or</li>
+     * <li>a method of the class, of a contract or not, would be left without a coordinate: it binds the field of its own name, and
+     * the copy would switch the class to coordinates, where it binds nothing. A method whose name a contract gives to other fields
+     * only (it names no field itself) is no such method.</li>
+     * </ul>
      */
     private static void copyContractCoordinates(ClassElement element) {
         List<GuardedMethod> coordinates = new ArrayList<>();
@@ -260,12 +267,23 @@ final class ResolverContractsWriter {
                 return;
             }
         }
+        // the names that a contract gives to other fields, so that a method of that name binds no field of its own name
+        Set<String> renamed = new HashSet<>();
+        for (GuardedMethod declared : coordinates) {
+            if (!namesOwnField(declared)) {
+                renamed.add(declared.method().getName());
+            }
+        }
+        List<MethodElement> uncovered = new ArrayList<>();
         for (MethodElement method : methods) {
             List<GuardedMethod> contracts = coordinates.stream()
                     .filter(declared -> signature(declared.method()).equals(signature(method)) || method.overrides(declared.method())
                             || variableMatch(declared.method(), method))
                     .toList();
             matched.addAll(contracts);
+            if (contracts.isEmpty() && bindsByName(method, renamed)) {
+                uncovered.add(method);
+            }
             if (contracts.isEmpty() || method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE)) {
                 continue;
             }
@@ -275,7 +293,7 @@ final class ResolverContractsWriter {
             }
             copies.put(method, nearest.get(0).guard());
         }
-        if (matched.size() == coordinates.size()) {
+        if (matched.size() == coordinates.size() && uncovered.isEmpty()) {
             for (Map.Entry<MethodElement, AnnotationValue<?>> copy : copies.entrySet()) {
                 copy.getKey().annotate(copy.getValue());
             }
@@ -311,6 +329,23 @@ final class ResolverContractsWriter {
 
     private static List<String> roles(GuardedMethod guarded) {
         return Arrays.stream(guarded.guard().stringValues()).sorted().distinct().toList();
+    }
+
+    private static boolean namesOwnField(GuardedMethod contract) {
+        String coordinate = contract.guard().stringValue("value").orElse("");
+        return coordinate.substring(coordinate.indexOf('.') + 1).equals(contract.method().getName());
+    }
+
+    /**
+     * @param method a method of a bean that no contract coordinate covers
+     * @param renamed the names that a contract gives to fields of other names
+     * @return whether the method binds the field of its own name when the class binds by name: it has no coordinate of its own, is not
+     * ignored, is no lifecycle callback and no method of {@code Object}, and no contract renames its name
+     */
+    private static boolean bindsByName(MethodElement method, Set<String> renamed) {
+        return !method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE) && !method.hasAnnotation(AnnotationNames.IGNORE)
+                && !method.getDeclaringType().getName().equals("java.lang.Object") && !method.isPrivate() && !renamed.contains(method.getName())
+                && !ResolverClassRules.isLifecycle(method::hasAnnotation);
     }
 
     private static boolean hasTypeVariableParameter(MethodElement method) {
