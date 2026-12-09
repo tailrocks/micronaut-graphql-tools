@@ -59,6 +59,7 @@ scalar Date
     static final Map<String, String> MAPPINGS = [Date: 'java.time.LocalDate']
 
     static final String EXTERNAL_SCHEMA = 'type Query { external: External }\ntype External { value: String }'
+    static final String TYPE_FIELD_SCHEMA = 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'
     static final String UNDERSCORE_SCHEMA = 'type Query { value: _ }\nscalar _'
 
     /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
@@ -70,6 +71,9 @@ scalar Date
             .add('underscore') {
                 KotlinBatch.generate(UNDERSCORE_SCHEMA, Options.builder().packageName('com.example.k2').language(Language.KOTLIN)
                         .nameConstants(NameConstants.TYPES).typeMappings(['_': 'java.lang.String']).build())
+            }
+            .add('type-field') {
+                KotlinBatch.generate(TYPE_FIELD_SCHEMA, Options.builder().packageName('com.example.k3').language(Language.KOTLIN).build())
             }
 
     def "the name classes of a schema compile in memory and match the golden snapshot"() {
@@ -189,7 +193,7 @@ scalar Date
     def "a field named type gets TYPE_FIELD, so that it does not clash with the type constant, in #language"() {
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).build(),
-                write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'))
+                write('a.graphqls', TYPE_FIELD_SCHEMA))
         def pet = files.find { it.path() == "com/example/names/PetNames.${extension}" }.content()
         def film = files.find { it.path() == "com/example/names/FilmNames.${extension}" }.content()
 
@@ -197,7 +201,7 @@ scalar Date
         pet.contains(type)
         pet.contains(field)
         film.contains(field)
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'type-field')
 
         where:
         language        | extension | type                                     | field
