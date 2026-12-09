@@ -421,6 +421,23 @@ class OptionsSpec extends Specification {
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
+    def "an interface whose simple name is lowercase is added to every model of every language"() {
+        when:
+        def result = generateWith(modelInterfaceOptions(['example.marker']).language(language).modelStyle(style).build())
+        def sources = result.files().findAll { it.path().endsWith('Pet' + extension) || it.path().endsWith('PetFilter' + extension) }*.content()
+
+        then:
+        !result.hasErrors()
+        sources.size() == 2
+        sources.every { it.contains('marker') }
+
+        where:
+        language        | style            | extension
+        Language.JAVA   | ModelStyle.RECORD | '.java'
+        Language.JAVA   | ModelStyle.BEAN   | '.java'
+        Language.KOTLIN | ModelStyle.RECORD | '.kt'
+    }
+
     def "modelInterfaces round-trips through the map form"() {
         given:
         def options = modelInterfaceOptions(['java.io.Serializable', 'com.example.Marker']).build()

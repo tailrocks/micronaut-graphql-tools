@@ -454,7 +454,7 @@ final class KotlinEmitter implements Emitter {
     }
 
     private static void addModelInterfaces(TypeSpec.Builder spec, Options options) {
-        options.modelInterfaces().forEach(name -> extend(spec, ClassName.bestGuess(name)));
+        options.modelInterfaces().forEach(name -> extend(spec, KotlinTypes.className(name)));
     }
 
     private static void extend(TypeSpec.Builder spec, TypeName supertype) {

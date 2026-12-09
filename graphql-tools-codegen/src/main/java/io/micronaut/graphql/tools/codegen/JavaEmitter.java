@@ -570,7 +570,7 @@ final class JavaEmitter implements Emitter {
      * @param options the options
      */
     static void addModelInterfaces(TypeSpec.Builder spec, Options options) {
-        options.modelInterfaces().forEach(name -> spec.addSuperinterface(ClassName.bestGuess(name)));
+        options.modelInterfaces().forEach(name -> spec.addSuperinterface(JavaTypes.className(name)));
     }
 
     static void annotateModel(TypeSpec.Builder spec, List<AppliedDirective> directives, Options options) {
