@@ -10,6 +10,7 @@ dependencies {
     api(mn.micronaut.core)
 
     testImplementation(mnTest.micronaut.test.spock)
+    testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly(mnLogging.logback.classic)
 }
 
