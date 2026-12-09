@@ -19,6 +19,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import org.dataloader.DataLoaderOptions;
@@ -102,11 +103,13 @@ public final class SharedLoaders {
      * @param beanType      the class name of the loader bean, for the message
      * @param customizers   the options customizers of the loader
      * @param listeners     the observers of the cache
+     * @param partitioners  the partitioner beans of the application
      * @return the cache
      */
     public static SharedLoaderStore<Object, Object> store(SharedDataLoaderConfiguration configuration, String loader, boolean contextual,
                                                           String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
-                                                          List<GraphQLSharedLoaderListener> listeners) {
+                                                          List<GraphQLSharedLoaderListener> listeners,
+                                                          List<GraphQLSharedCachePartitioner> partitioners) {
         String key = PREFIX + "." + configuration.getName();
         String scope = configuration.getScope();
         if (scope == null) {
@@ -114,14 +117,9 @@ public final class SharedLoaders {
                     + "'. Sharing hands the value that one caller loaded to the others, so the scope has no default. Fix: set "
                     + key + ".scope=global for values that do not depend on the caller.");
         }
-        if (SharedDataLoaderConfiguration.SCOPE_PARTITIONED.equalsIgnoreCase(scope)) {
-            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".scope is 'partitioned', which is not available yet: a cache for each "
-                    + "partition needs a way to name the partition of a caller. Fix: use '" + SharedDataLoaderConfiguration.SCOPE_GLOBAL
-                    + "' for values that do not depend on the caller, or leave the loader unshared.");
-        }
-        if (!SharedDataLoaderConfiguration.SCOPE_GLOBAL.equalsIgnoreCase(scope)) {
+        if (!SharedDataLoaderConfiguration.SCOPE_GLOBAL.equalsIgnoreCase(scope) && !partitioned(configuration)) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".scope is '" + scope + "', which is not a scope. Fix: use '"
-                    + SharedDataLoaderConfiguration.SCOPE_GLOBAL + "'.");
+                    + SharedDataLoaderConfiguration.SCOPE_GLOBAL + "' or '" + SharedDataLoaderConfiguration.SCOPE_PARTITIONED + "'.");
         }
         Integer maxSize = configuration.getMaxSize();
         if (maxSize == null || maxSize <= 0) {
@@ -139,8 +137,24 @@ public final class SharedLoaders {
                     + "and a shared cache would hand them to every caller. Fix: use a loader that does not take the context, or set "
                     + key + ".allow-context=true if the values do not depend on it.");
         }
+        if (partitioned(configuration) && partitioners.size() != 1) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_PARTITIONER, key + ".scope is 'partitioned' for the loader '" + loader
+                    + "', which needs exactly one GraphQLSharedCachePartitioner bean to name the partition of each execution, and the application has "
+                    + (partitioners.isEmpty() ? "none" : partitioners.size() + ": "
+                    + String.join(", ", partitioners.stream().map(partitioner -> partitioner.getClass().getName()).sorted().toList()))
+                    + ". Fix: register " + (partitioners.isEmpty() ? "a bean that implements" : "only one bean of")
+                    + " GraphQLSharedCachePartitioner, or use scope=global for values that do not depend on the caller.");
+        }
         probe(key, loader, customizers);
         return new SharedLoaderStore<>(loader, maxSize, ttl, System::nanoTime, listeners);
+    }
+
+    /**
+     * @param configuration an entry
+     * @return whether the entry names the partitioned scope
+     */
+    public static boolean partitioned(SharedDataLoaderConfiguration configuration) {
+        return SharedDataLoaderConfiguration.SCOPE_PARTITIONED.equalsIgnoreCase(configuration.getScope());
     }
 
     /** Applies the customizers to fresh options once; this calls the code of the customizers at startup. */
