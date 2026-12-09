@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers;
+import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.MethodElement;
@@ -31,7 +32,9 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -70,6 +73,7 @@ final class ResolverContractsWriter {
      */
     static void write(ClassElement element, VisitorContext context) {
         copyContractGuards(element, context);
+        copyContractCoordinates(element);
         // contract binary name -> model class name
         TreeMap<String, String> contracts = new TreeMap<>();
         Deque<ClassElement> types = new ArrayDeque<>(List.of(element));
@@ -127,7 +131,9 @@ final class ResolverContractsWriter {
      * implements fail the compilation as well, unless that method declares its own {@code @Secured}: the processor cannot keep
      * both guards (one would be dropped) and cannot merge them (the roles are alternatives, so the union admits more than either
      * contract). A contract that another one extends and re-declares the method of is overridden: the guard of the nearest
-     * declaration wins, so the different guards of such a chain are no conflict.
+     * declaration wins, so the different guards of such a chain are no conflict. An {@code @Introduction} interface that
+     * redeclares the method with a {@code @Secured} of its own resolves the conflict of the contracts it inherits, as the
+     * guard on the implementing method of a class does.
      */
     private static void copyContractGuards(ClassElement element, VisitorContext context) {
         List<GuardedMethod> guards = new ArrayList<>();
@@ -154,6 +160,12 @@ final class ResolverContractsWriter {
             return;
         }
         Set<GuardedMethod> implemented = new HashSet<>();
+        // the methods that an @Introduction interface redeclares with a @Secured of its own: the guard of the interface settles the
+        // contracts of such a method, so the contract methods it inherits are not compared with each other
+        List<MethodElement> ownGuarded = element.isInterface()
+                ? element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared()).stream()
+                        .filter(method -> !method.isPrivate() && method.hasDeclaredAnnotation(SECURED)).toList()
+                : List.of();
         for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
             // the abstract methods of an @Introduction interface are the advised ones, which implement the contracts
             if (method.isAbstract() && !element.isInterface()) {
@@ -166,7 +178,8 @@ final class ResolverContractsWriter {
             // the method that an @Introduction interface inherits without a redeclaration is a contract method itself, whose own
             // guard is one of the contracts to compare, not a guard that the interface chose
             boolean inheritedByInterface = element.isInterface() && !method.getDeclaringType().getName().equals(element.getName());
-            if (contracts.isEmpty() || (!inheritedByInterface && method.hasDeclaredAnnotation(SECURED))) {
+            if (contracts.isEmpty() || (!inheritedByInterface && method.hasDeclaredAnnotation(SECURED))
+                    || (inheritedByInterface && redeclaredWithGuard(ownGuarded, method))) {
                 continue;
             }
             contracts = nearest(contracts);
@@ -201,6 +214,96 @@ final class ResolverContractsWriter {
         }
     }
 
+    /**
+     * Writes the {@code @GraphQLSchemaCoordinate} of a contract method onto the method that overrides it, when the compiler's
+     * own merge of the two did not. Under kapt the stub of a {@code suspend} method that returns a generic type differs from the
+     * stub of its contract in the type arguments of the {@code Continuation} parameter (the generated contracts are marked
+     * {@code @JvmSuppressWildcards}), Micronaut then treats the two as unrelated methods, and the override would bind no field
+     * when the coordinate names a field other than the method. The methods are matched on the name and the erased parameter
+     * types, which the stubs share. The override keeps a coordinate that it declares or inherits. The copy is all or nothing for the
+     * class, because a class with one coordinate binds only the methods that have one. Nothing is written, and every method binds
+     * as it did without the copy, when
+     * <ul>
+     * <li>a contract method finds no override (a type variable in a parameter type erases differently in the stubs),</li>
+     * <li>the contracts of a method disagree on the coordinate (the nearest declaration wins), or</li>
+     * <li>a method of the class, of a contract or not, would be left without a coordinate: it binds the field of its own name, and
+     * the copy would switch the class to coordinates, where it binds nothing. A method whose name a contract gives to other fields
+     * only (it names no field itself) is no such method.</li>
+     * </ul>
+     */
+    private static void copyContractCoordinates(ClassElement element) {
+        List<GuardedMethod> coordinates = new ArrayList<>();
+        Deque<ClassElement> types = new ArrayDeque<>(element.getInterfaces());
+        element.getSuperType().ifPresent(types::add);
+        Set<String> visited = new HashSet<>();
+        while (!types.isEmpty()) {
+            ClassElement type = types.poll();
+            if (!visited.add(type.getName()) || type.getName().equals("java.lang.Object")) {
+                continue;
+            }
+            if (type.isInterface()) {
+                for (MethodElement method : type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared())) {
+                    if (!method.isPrivate()) {
+                        method.findDeclaredAnnotation(AnnotationNames.SCHEMA_COORDINATE)
+                                .ifPresent(coordinate -> coordinates.add(new GuardedMethod(type, method, coordinate)));
+                    }
+                }
+            }
+            type.getSuperType().ifPresent(types::add);
+            types.addAll(type.getInterfaces());
+        }
+        if (coordinates.isEmpty() || element.isInterface()) {
+            return;
+        }
+        // Every contract method must find its override, and the contracts of a method must agree, before anything is written: a
+        // class with one coordinate binds only the methods that have one, so a partial copy would unbind a method that binds by name.
+        Set<GuardedMethod> matched = new HashSet<>();
+        Map<MethodElement, AnnotationValue<?>> copies = new LinkedHashMap<>();
+        List<MethodElement> methods = element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance()).stream()
+                .filter(method -> !method.isAbstract()).toList();
+        for (GuardedMethod declared : coordinates) {
+            // a type variable parameter matches by name and arity; two candidates are no match, because one of them is not the override
+            if (hasTypeVariableParameter(declared.method()) && methods.stream().filter(method -> variableMatch(declared.method(), method)).count() > 1) {
+                return;
+            }
+        }
+        // the names that a contract gives to other fields, so that a method of that name binds no field of its own name
+        Set<String> renamed = new HashSet<>();
+        for (GuardedMethod declared : coordinates) {
+            if (!namesOwnField(declared)) {
+                renamed.add(declared.method().getName());
+            }
+        }
+        List<MethodElement> uncovered = new ArrayList<>();
+        for (MethodElement method : methods) {
+            List<GuardedMethod> contracts = coordinates.stream()
+                    .filter(declared -> signature(declared.method()).equals(signature(method)) || method.overrides(declared.method())
+                            || variableMatch(declared.method(), method))
+                    .toList();
+            matched.addAll(contracts);
+            if (contracts.isEmpty() && bindsByName(method, renamed)) {
+                uncovered.add(method);
+            }
+            if (contracts.isEmpty() || method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE)) {
+                continue;
+            }
+            List<GuardedMethod> nearest = nearest(contracts);
+            if (nearest.stream().map(declared -> declared.guard().stringValue("value")).distinct().count() != 1) {
+                return;
+            }
+            copies.put(method, nearest.get(0).guard());
+        }
+        if (matched.size() == coordinates.size() && uncovered.isEmpty()) {
+            for (Map.Entry<MethodElement, AnnotationValue<?>> copy : copies.entrySet()) {
+                copy.getKey().annotate(copy.getValue());
+            }
+        }
+    }
+
+    private static boolean redeclaredWithGuard(List<MethodElement> ownGuarded, MethodElement inherited) {
+        return ownGuarded.stream().anyMatch(own -> signature(own).equals(signature(inherited)) || own.overrides(inherited));
+    }
+
     private static List<GuardedMethod> nearest(List<GuardedMethod> contracts) {
         return contracts.stream()
                 .filter(guarded -> contracts.stream().noneMatch(other -> inherits(other.owner(), guarded.owner().getName())))
@@ -226,6 +329,51 @@ final class ResolverContractsWriter {
 
     private static List<String> roles(GuardedMethod guarded) {
         return Arrays.stream(guarded.guard().stringValues()).sorted().distinct().toList();
+    }
+
+    private static boolean namesOwnField(GuardedMethod contract) {
+        String coordinate = contract.guard().stringValue("value").orElse("");
+        return coordinate.substring(coordinate.indexOf('.') + 1).equals(contract.method().getName());
+    }
+
+    /**
+     * @param method a method of a bean that no contract coordinate covers
+     * @param renamed the names that a contract gives to fields of other names
+     * @return whether the method binds the field of its own name when the class binds by name: it has no coordinate of its own, is not
+     * ignored, is no lifecycle callback and no method of {@code Object}, and no contract renames its name
+     */
+    private static boolean bindsByName(MethodElement method, Set<String> renamed) {
+        return !method.hasAnnotation(AnnotationNames.SCHEMA_COORDINATE) && !method.hasAnnotation(AnnotationNames.IGNORE)
+                && !method.getDeclaringType().getName().equals("java.lang.Object") && !method.isPrivate() && !renamed.contains(method.getName())
+                && !ResolverClassRules.isLifecycle(method::hasAnnotation);
+    }
+
+    private static boolean hasTypeVariableParameter(MethodElement method) {
+        return Arrays.stream(method.getParameters()).anyMatch(parameter -> parameter.getType().isGenericPlaceholder());
+    }
+
+    /**
+     * @param contract a contract method that has a type variable among its parameter types
+     * @param method a method of the bean
+     * @return whether the method has the name and the arity of the contract method, and the parameter types of the contract method
+     * everywhere but at its type variables, which the stub of an override erases differently
+     */
+    private static boolean variableMatch(MethodElement contract, MethodElement method) {
+        ParameterElement[] expected = contract.getParameters();
+        ParameterElement[] actual = method.getParameters();
+        if (!hasTypeVariableParameter(contract) || !contract.getName().equals(method.getName()) || expected.length != actual.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if (!expected[i].getType().isGenericPlaceholder() && !signature(expected[i]).equals(signature(actual[i]))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String signature(ParameterElement parameter) {
+        return parameter.getType().getName() + "[]".repeat(parameter.getType().getArrayDimensions());
     }
 
     private static String signature(MethodElement method) {

@@ -172,6 +172,28 @@ public final class BindingManifestRecorder {
 
     @Nullable
     public BindingManifest build(TypeDefinitionRegistry registry) {
+        return build(registry, List::of);
+    }
+
+    /**
+     * @param registry the customized schema
+     * @param generatedBindingsProjection the matching generated candidate projection
+     * @return the startup manifest, or {@code null} when recording is disabled
+     */
+    @Nullable
+    public BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection) {
+        return build(registry, generatedBindingsProjection, List::of);
+    }
+
+    /**
+     * @param registry the customized schema
+     * @param generatedBindingsProjection the matching generated candidate projection
+     * @param selectedGeneratedBindingsProjection the candidates accepted by the runtime binders
+     * @return the startup manifest, or {@code null} when recording is disabled
+     */
+    @Nullable
+    public BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection,
+                                 Supplier<List<String>> selectedGeneratedBindingsProjection) {
         if (!recording) {
             return null;
         }
@@ -187,7 +209,7 @@ public final class BindingManifestRecorder {
                     SchemaHash.sha256(registry, GraphQLSpecifiedDirectives::isProvided));
             ManifestRenderer.Rendered rendered = ManifestRenderer.render(plan, header);
             return Map.entry(rendered.header(), rendered.lines());
-        });
+        }, generatedBindingsProjection, selectedGeneratedBindingsProjection);
     }
 
     public static String methodMember(Executable<?, ?> executable, Class<?> ownerType) {

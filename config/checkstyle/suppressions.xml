@@ -8,6 +8,9 @@
     <!-- <suppress checks="FileLength" -->
               <!-- files="DefaultBeanContext.java|BeanDefinitionWriter.java|DefaultHttpClient.java"/> -->
 
+    <!-- Options keeps a constructor with the components of the first release next to the record header. -->
+    <suppress checks="ParameterNumber" files="codegen[\\/]Options\.java" />
+
     <suppress checks="MissingJavadocType" files=".*doc-examples.*" />
 
     <!-- Test sources only: fixture fields are public on purpose, so VisibilityModifier does not apply. -->

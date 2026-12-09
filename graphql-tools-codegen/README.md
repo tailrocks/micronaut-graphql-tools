@@ -66,6 +66,7 @@ reference; this is the summary.
 | `language` | `JAVA`, `KOTLIN` or `GROOVY` | `JAVA` |
 | `compatibility` | `NONE` or `THIRD_PARTY_CODEGEN` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`); an explicit option wins; mode `SERVER` |
 | `mode` | `SERVER` or `CLIENT` | `SERVER`; `CLIENT` generates Java only |
+| `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.` |
 | `packageName` | string | required (empty, and `validate()` reports it) |
 | `modelPackage`, `resolverPackage`, `namesPackage` | string | empty: `<packageName>.model`, `.resolver` and `.names` |
 | `generatedAnnotation` | class name, empty for none | `javax.annotation.processing.Generated` |

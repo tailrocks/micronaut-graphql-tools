@@ -1,5 +1,5 @@
 [[clientConfiguration]]
-The client adds configuration keys of its own: `micronaut.graphql.tools.client.version-check` (see <<clientVersionCheck,Version check>>), and `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` and `micronaut.graphql.tools.client.subscriptions.max-pending-results` (see <<clientSubscriptions,Subscriptions>>). It is otherwise configured with the keys of the Micronaut HTTP client for the service id, and with two options of the annotation processor at build time. This page lists where each setting lives.
+The client adds configuration keys of its own: `micronaut.graphql.tools.client.version-check` (see <<clientVersionCheck,Version check>>), and `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` and `micronaut.graphql.tools.client.subscriptions.max-pending-results` (see <<clientSubscriptions,Subscriptions>>), and `micronaut.graphql.tools.client.max-session-cookies` and `micronaut.graphql.tools.client.max-session-cookie-bytes` (see <<clientLowLevel,The low-level client>>). It is otherwise configured with the keys of the Micronaut HTTP client for the service id, and with two options of the annotation processor at build time. This page lists where each setting lives.
 
 [[clientServer]]
 == The server

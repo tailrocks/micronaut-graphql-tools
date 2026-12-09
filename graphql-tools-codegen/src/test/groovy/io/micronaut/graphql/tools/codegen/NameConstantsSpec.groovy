@@ -19,7 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -57,6 +57,24 @@ scalar Date
 '''
 
     static final Map<String, String> MAPPINGS = [Date: 'java.time.LocalDate']
+
+    static final String EXTERNAL_SCHEMA = 'type Query { external: External }\ntype External { value: String }'
+    static final String TYPE_FIELD_SCHEMA = 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'
+    static final String UNDERSCORE_SCHEMA = 'type Query { value: _ }\nscalar _'
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('external') {
+                KotlinBatch.generate(EXTERNAL_SCHEMA, Options.builder().packageName('com.example.k1').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings([External: 'java.lang.Object']).build())
+            }
+            .add('underscore') {
+                KotlinBatch.generate(UNDERSCORE_SCHEMA, Options.builder().packageName('com.example.k2').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings(['_': 'java.lang.String']).build())
+            }
+            .add('type-field') {
+                KotlinBatch.generate(TYPE_FIELD_SCHEMA, Options.builder().packageName('com.example.k3').language(Language.KOTLIN).build())
+            }
 
     def "the name classes of a schema compile in memory and match the golden snapshot"() {
         given:
@@ -114,13 +132,13 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings([External: 'java.lang.Object']).build(),
-                write('mapped.graphqls', 'type Query { external: External }\ntype External { value: String }'))
+                write('mapped.graphqls', EXTERNAL_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
         !files*.path().any { it.startsWith('com/example/model/External.') }
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'external')
 
         where:
         language        | extension | declaration
@@ -134,12 +152,12 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings(['_': 'java.lang.String']).build(),
-                write('underscore.graphqls', 'type Query { value: _ }\nscalar _'))
+                write('underscore.graphqls', UNDERSCORE_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'underscore')
 
         where:
         language        | extension | declaration
@@ -175,7 +193,7 @@ scalar Date
     def "a field named type gets TYPE_FIELD, so that it does not clash with the type constant, in #language"() {
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).build(),
-                write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'))
+                write('a.graphqls', TYPE_FIELD_SCHEMA))
         def pet = files.find { it.path() == "com/example/names/PetNames.${extension}" }.content()
         def film = files.find { it.path() == "com/example/names/FilmNames.${extension}" }.content()
 
@@ -183,7 +201,7 @@ scalar Date
         pet.contains(type)
         pet.contains(field)
         film.contains(field)
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'type-field')
 
         where:
         language        | extension | type                                     | field
@@ -251,11 +269,11 @@ scalar Date
         Files.writeString(dir.resolve(name), text)
     }
 
-    private static void assertCompiles(Language language, List<GeneratedFile> files) {
+    private static void assertCompiles(Language language, List<GeneratedFile> files, String kotlinCase) {
         if (language == Language.JAVA) {
             new JavaInMemoryCompiler().assertCompiles(files)
         } else if (language == Language.KOTLIN) {
-            new KotlinInMemoryCompiler().assertCompiles(files)
+            KOTLIN.assertCompiles(kotlinCase)
         } else {
             new GroovyInMemoryCompiler().assertCompiles(files)
         }

@@ -41,7 +41,7 @@ public class SharedDataLoaderConfiguration {
     /** The value of {@link #getScope()} for a cache that every caller shares: {@value}. */
     public static final String SCOPE_GLOBAL = "global";
 
-    /** The value of {@link #getScope()} for a cache that is split by a partition of the caller; not available yet: {@value}. */
+    /** The value of {@link #getScope()} for a cache that is split by a partition of the caller, such as a tenant: {@value}. */
     public static final String SCOPE_PARTITIONED = "partitioned";
 
     private final String name;
@@ -78,9 +78,12 @@ public class SharedDataLoaderConfiguration {
      * Sets who shares the cache. Required, no default. {@code global}: one cache for every execution of the application,
      * for values that do not depend on the caller (reference data). The cache hands the value that one caller loaded to every other
      * caller, so the loader must not return data that depends on who asks, and its key must be the whole identity of the value.
-     * {@code partitioned} (one cache for each partition, such as a tenant) is reserved and fails the startup until it is available.
+     * {@code partitioned}: one cache for each partition of the caller, such as a tenant, named by the one
+     * {@code GraphQLSharedCachePartitioner} bean, which the application must have or the startup fails. A value is then shared
+     * only between executions of one partition. Both scopes share a value between callers of the same cache, so neither suits data
+     * that depends on who asks within a partition.
      *
-     * @param scope {@code global}
+     * @param scope {@code global} or {@code partitioned}
      */
     public void setScope(@Nullable String scope) {
         this.scope = scope;

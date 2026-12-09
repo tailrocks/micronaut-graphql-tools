@@ -33,34 +33,50 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * The checks of the cache that executions share for a batch loader, run by each example suite against its own fixtures of the
- * scenario {@code shared-data-loader}: a second request is answered from the cache, the size and the time to live bound it, a
+ * scenario {@code shared-data-loader}: a second request is answered from the cache, the size bounds it, a
  * failure is not cached, two executions that load the same key share one batch call, a joiner is not stranded when the
- * execution that loads is cancelled, and a failure of the load reaches the joiner. The checks call the {@code GraphQLInvocation}
+ * execution that loads is cancelled, a failure of the load reaches the joiner and a loader with the partitioned scope keeps one cache
+ * for each partition. The other behavior of the partitioned scope (fail closed, startup codes) is covered by a unit spec and corpus cases. The checks call the {@code GraphQLInvocation}
  * bean directly, so that an execution can be started, held and cancelled. Each check starts the application of its own. The batch
  * function of the fixtures can be held until {@code sharedRelease}, which makes the overlap of two executions deterministic.
  */
 public final class SharedDataLoaderTck {
 
-    private static final String COUNTS = "{ sharedBatches sharedTtlBatches sharedSeen sharedPending sharedHits sharedCoalesced sharedMisses }";
+    private static final String COUNTS = "{ sharedBatches sharedSeen sharedPending sharedHits sharedCoalesced sharedMisses sharedPartBatches sharedPartSeen }";
     private static final long SECONDS = 10;
 
     private static final List<String> CHECKS = List.of(
             "second-request-skips-the-batch-function",
             "size-bound-evicts-the-least-recently-used",
-            "time-to-live-expires-a-value",
             "failure-is-not-cached",
             "concurrent-executions-share-one-batch-call",
             "cancelled-owner-does-not-strand-the-joiner",
-            "failed-load-fails-the-joiner");
+            "failed-load-fails-the-joiner",
+            "partitions-do-not-share-values");
+
+    // The checks that prove the loader beans and the DataLoader parameters bind from the language of a suite: the rest test the
+    // store, which does not depend on the language, and run in the Java suite only. The time to live is not checked here: the unit
+    // specification of the store proves it with a fake clock.
+    private static final List<String> BINDING_CHECKS = List.of(
+            "second-request-skips-the-batch-function",
+            "concurrent-executions-share-one-batch-call");
 
     private SharedDataLoaderTck() {
     }
 
     /**
-     * @return the names of the checks
+     * @return the names of all the checks, which the Java suite runs
      */
     public static List<String> checks() {
         return CHECKS;
+    }
+
+    /**
+     * @return the names of the checks that prove that loader beans and {@code DataLoader} parameters bind from the language of a
+     * suite, which the Kotlin and Groovy suites run
+     */
+    public static List<String> bindingChecks() {
+        return BINDING_CHECKS;
     }
 
     /**
@@ -77,11 +93,11 @@ public final class SharedDataLoaderTck {
             switch (check) {
                 case "second-request-skips-the-batch-function" -> secondRequestSkipsTheBatchFunction(invocation);
                 case "size-bound-evicts-the-least-recently-used" -> sizeBoundEvicts(invocation);
-                case "time-to-live-expires-a-value" -> timeToLiveExpires(invocation);
                 case "failure-is-not-cached" -> failureIsNotCached(invocation);
                 case "concurrent-executions-share-one-batch-call" -> concurrentExecutionsShare(invocation);
                 case "cancelled-owner-does-not-strand-the-joiner" -> cancelledOwner(invocation);
-                default -> failedLoad(invocation);
+                case "failed-load-fails-the-joiner" -> failedLoad(invocation);
+                default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -111,17 +127,6 @@ public final class SharedDataLoaderTck {
         get(invocation, "c");
         expect(4, count(invocation, "sharedBatches"), "c is still cached");
         expect(List.of("a", "b", "c", "a"), data(invocation).get("sharedSeen"), "the keys the batch function saw");
-    }
-
-    private static void timeToLiveExpires(GraphQLInvocation invocation) throws InterruptedException {
-        expect(List.of("v:x"), run(invocation, "{ sharedTtlGet(keys: [\"x\"]) }").get("sharedTtlGet"), "the first request");
-        expect(1, count(invocation, "sharedTtlBatches"), "batch calls after the first request");
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        while (count(invocation, "sharedTtlBatches") < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(100);
-            run(invocation, "{ sharedTtlGet(keys: [\"x\"]) }");
-        }
-        expect(2, count(invocation, "sharedTtlBatches"), "the value expired and was loaded again");
     }
 
     private static void failureIsNotCached(GraphQLInvocation invocation) {
@@ -176,6 +181,27 @@ public final class SharedDataLoaderTck {
         run(invocation, "{ sharedHold(on: false) }");
         expect(List.of("v:k"), get(invocation, "k"), "nothing was cached, so the next request loads again");
         expect(2, count(invocation, "sharedBatches"), "batch calls");
+    }
+
+    private static void partitionsDoNotShare(GraphQLInvocation invocation) {
+        expect(List.of("v:a"), part(invocation, "one", "a"), "the first load, in partition one");
+        expect(1, count(invocation, "sharedPartBatches"), "batch calls after the first load");
+        expect(List.of("v:a"), part(invocation, "two", "a"), "the same key in partition two");
+        expect(2, count(invocation, "sharedPartBatches"), "partition two does not see the value of partition one");
+        expect(List.of("v:a"), part(invocation, "one", "a"), "partition one again");
+        expect(List.of("v:a"), part(invocation, "two", "a"), "partition two again");
+        expect(2, count(invocation, "sharedPartBatches"), "each partition shares the value between its executions");
+        expect(List.of("a", "a"), data(invocation).get("sharedPartSeen"), "the batch function sees the plain keys, not the partition");
+    }
+
+    private static Object part(GraphQLInvocation invocation, String partition, String key) {
+        ExecutionResult result = Mono.from(invoke(invocation, "query($p: String) { sharedPartGet(partition: $p, keys: [\"" + key + "\"]) }",
+                Map.of("p", partition))).block(Duration.ofSeconds(SECONDS));
+        if (result == null || !result.getErrors().isEmpty()) {
+            throw new AssertionError("the operation failed: " + (result == null ? "no result" : result.getErrors()));
+        }
+        Map<String, Object> data = result.getData();
+        return data.get("sharedPartGet");
     }
 
     private static CompletableFuture<ExecutionResult> start(GraphQLInvocation invocation, String key) {

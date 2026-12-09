@@ -232,6 +232,7 @@ public final class io.micronaut.graphql.tools.codegen.OperationPackages extends 
 public final class io.micronaut.graphql.tools.codegen.Options extends java.lang.Record {
   public boolean commentsAsDescriptions();
   public boolean environmentParameter();
+  public boolean generateBindingIndex();
   public boolean generateInterface();
   public boolean interfaceContracts();
   public boolean kotlinSuspend();
@@ -256,6 +257,7 @@ public final class io.micronaut.graphql.tools.codegen.Options extends java.lang.
   public io.micronaut.graphql.tools.codegen.OperationPackages operationPackages();
   public io.micronaut.graphql.tools.codegen.Options$Builder toBuilder();
   public io.micronaut.graphql.tools.codegen.Options(io.micronaut.graphql.tools.codegen.Language, io.micronaut.graphql.tools.codegen.Mode, io.micronaut.graphql.tools.codegen.Compatibility, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.ModelStyle, java.util.List<java.lang.String>, io.micronaut.graphql.tools.codegen.SealedAbstractTypes, io.micronaut.graphql.tools.codegen.InputOmission, java.util.List<java.lang.String>, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.RootContracts, java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, java.util.List<java.lang.String>, boolean, boolean, boolean, java.util.List<java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, io.micronaut.graphql.tools.codegen.TypeContracts, java.util.List<java.lang.String>, boolean, boolean, java.util.Map<java.lang.String, java.lang.String>, boolean, java.util.Map<java.lang.String, java.lang.String>, io.micronaut.graphql.tools.codegen.UnmappedScalars, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, io.micronaut.graphql.tools.codegen.NameConstants, java.util.List<java.lang.String>, java.util.List<java.lang.String>, boolean, java.util.List<java.lang.String>, java.util.List<java.lang.String>, boolean, io.micronaut.graphql.tools.codegen.ClientStyle, io.micronaut.graphql.tools.codegen.ClientPackageLayout, io.micronaut.graphql.tools.codegen.OperationPackages, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.DuplicateTypes, io.micronaut.graphql.tools.codegen.DuplicateOperations, io.micronaut.graphql.tools.codegen.DeprecatedRequiredInputs);
+  public io.micronaut.graphql.tools.codegen.Options(io.micronaut.graphql.tools.codegen.Language, io.micronaut.graphql.tools.codegen.Mode, io.micronaut.graphql.tools.codegen.Compatibility, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.ModelStyle, java.util.List<java.lang.String>, io.micronaut.graphql.tools.codegen.SealedAbstractTypes, io.micronaut.graphql.tools.codegen.InputOmission, java.util.List<java.lang.String>, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.RootContracts, java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, java.util.List<java.lang.String>, boolean, boolean, boolean, java.util.List<java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, io.micronaut.graphql.tools.codegen.TypeContracts, java.util.List<java.lang.String>, boolean, boolean, java.util.Map<java.lang.String, java.lang.String>, boolean, java.util.Map<java.lang.String, java.lang.String>, io.micronaut.graphql.tools.codegen.UnmappedScalars, java.util.Map<java.lang.String, java.lang.String>, java.util.Map<java.lang.String, java.lang.String>, io.micronaut.graphql.tools.codegen.NameConstants, java.util.List<java.lang.String>, java.util.List<java.lang.String>, boolean, java.util.List<java.lang.String>, java.util.List<java.lang.String>, boolean, io.micronaut.graphql.tools.codegen.ClientStyle, io.micronaut.graphql.tools.codegen.ClientPackageLayout, io.micronaut.graphql.tools.codegen.OperationPackages, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.micronaut.graphql.tools.codegen.DuplicateTypes, io.micronaut.graphql.tools.codegen.DuplicateOperations, io.micronaut.graphql.tools.codegen.DeprecatedRequiredInputs, boolean);
   public io.micronaut.graphql.tools.codegen.RootContracts rootContracts();
   public io.micronaut.graphql.tools.codegen.SealedAbstractTypes sealedAbstractTypes();
   public io.micronaut.graphql.tools.codegen.TypeContracts typeContracts();
@@ -335,6 +337,7 @@ public static final class io.micronaut.graphql.tools.codegen.Options$Builder {
   public io.micronaut.graphql.tools.codegen.Options$Builder environmentParameter(boolean);
   public io.micronaut.graphql.tools.codegen.Options$Builder excludes(java.util.List<java.lang.String>);
   public io.micronaut.graphql.tools.codegen.Options$Builder fragmentPackage(java.lang.String);
+  public io.micronaut.graphql.tools.codegen.Options$Builder generateBindingIndex(boolean);
   public io.micronaut.graphql.tools.codegen.Options$Builder generateInterface(boolean);
   public io.micronaut.graphql.tools.codegen.Options$Builder generatedAnnotation(java.lang.String);
   public io.micronaut.graphql.tools.codegen.Options$Builder identifierMappings(java.util.Map<java.lang.String, java.lang.String>);
@@ -934,6 +937,8 @@ public final class io.micronaut.graphql.tools.codegen.schema.IrResult extends ja
   public final java.lang.String toString();
   public io.micronaut.graphql.tools.codegen.ir.Ir ir();
   public io.micronaut.graphql.tools.codegen.schema.IrResult(io.micronaut.graphql.tools.codegen.ir.Ir, java.util.List<io.micronaut.graphql.tools.codegen.Diagnostic>, java.util.List<java.lang.String>);
+  public io.micronaut.graphql.tools.codegen.schema.IrResult(io.micronaut.graphql.tools.codegen.ir.Ir, java.util.List<io.micronaut.graphql.tools.codegen.Diagnostic>, java.util.List<java.lang.String>, java.lang.String);
+  public java.lang.String schemaSha256();
   public java.util.List<io.micronaut.graphql.tools.codegen.Diagnostic> diagnostics();
   public java.util.List<java.lang.String> skippedFiles();
 }

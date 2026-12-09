@@ -82,6 +82,7 @@ final class WiringState {
     final AbstractTypeWiring abstractTypeWiring;
     final AmbiguityLog ambiguityLog;
     final Set<String> extensionFields;
+    final GeneratedBindingsIndex generatedBindings;
 
     final Map<String, Class<?>> processedTypes = new HashMap<>();
     final Map<String, Class<?>> contractTypes = new HashMap<>();
@@ -109,6 +110,7 @@ final class WiringState {
     WiringState(BeanContext context, WiringComponents components, GraphQLResolversRegistry graphQLResolversRegistry,
                 TypeDefinitionRegistry typeDefinitionRegistry, SchemaMappingDictionary schemaMappingDictionary,
                 GraphQLToolsConfiguration configuration, Set<String> extensionFields,
+                GeneratedBindingsIndex generatedBindings,
                 InputTypeBinder.Callbacks inputCallbacks) {
         this.context = context;
         this.graphQLBeanIntrospectionRegistry = components.introspections();
@@ -120,6 +122,7 @@ final class WiringState {
         this.manifestRecorder = components.manifestRecorder();
         this.scalarMappings = components.scalarMappings();
         this.extensionFields = extensionFields;
+        this.generatedBindings = generatedBindings;
         this.interfaceIndex = new DeclaringInterfaces(typeDefinitionRegistry);
         this.rootRuntimeWiringBuilder = RuntimeWiring.newRuntimeWiring()
                 .scalar(ExtendedScalars.GraphQLLong)
@@ -128,14 +131,14 @@ final class WiringState {
                 .scalar(ExtendedScalars.GraphQLBigInteger);
         scalarMappings.all().forEach(it -> rootRuntimeWiringBuilder.scalar(it.getScalarType()));
         this.inputTypeBinder = new InputTypeBinder(typeDefinitionRegistry, scalarMappings, configuration,
-                checkPolicy, manifestRecorder, typeModel, context, inputCallbacks);
+                checkPolicy, manifestRecorder, typeModel, context, generatedBindings, inputCallbacks);
         this.argumentPlanner = new ArgumentPlanner(inputTypeBinder, typeModel, context);
         this.fieldExecutors = components.fieldExecutors();
         this.fieldDecorators = components.fieldDecorators();
         this.ambiguityLog = new AmbiguityLog(configuration.getPrecedence(), manifestRecorder);
         this.abstractTypeWiring = new AbstractTypeWiring(typeDefinitionRegistry, schemaMappingDictionary,
                 graphQLBeanIntrospectionRegistry, manifestRecorder, rootRuntimeWiringBuilder,
-                configuration.getTypeClassConvention());
+                configuration.getTypeClassConvention(), generatedBindings);
     }
 
     static <K, V> Map<K, V> snapshot(Map<K, V> map) {

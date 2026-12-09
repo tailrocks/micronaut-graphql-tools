@@ -16,6 +16,8 @@
 package io.micronaut.graphql.tools.buildtools;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 class KotlinKaptIncrementalCompilationTest extends KotlinIncrementalCompilation {
 
@@ -37,5 +39,14 @@ class KotlinKaptIncrementalCompilationTest extends KotlinIncrementalCompilation 
     @Override
     boolean zeroVisitsOnBodyEdit() {
         return true;
+    }
+
+    // the edited class and the module file of the compiler; the interface, new class and deleted class edits rewrite the
+    // module in Gradle by default, with or without the processor, so they only have to equal the control build
+    @Override
+    Optional<Set<String>> pinnedBodyEditRewrites() {
+        return Optional.of(Set.of(
+                "build/classes/kotlin/main/example/Filler3.class",
+                "build/classes/kotlin/main/META-INF/kotlin-kapt.kotlin_module"));
     }
 }

@@ -15,17 +15,26 @@
  */
 package io.micronaut.graphql.tools.mapping.typeclass
 
+import graphql.schema.idl.SchemaParser
+import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.BeanInstantiationException
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.binding.BindingCode
+import io.micronaut.graphql.tools.binding.internal.manifest.SchemaHash
 import io.micronaut.graphql.tools.customizer.GraphQLSchemaMappingDictionaryCustomizer
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
+import io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings
+import io.micronaut.graphql.tools.internal.wiring.GraphQLSpecifiedDirectives
+import io.micronaut.graphql.tools.manifest.BindingManifest
 import jakarta.inject.Singleton
+
+import java.util.function.Predicate
 
 class TypeClassDerivationSpec extends AbstractSpec {
 
@@ -72,15 +81,32 @@ type $second {
     }
 
     void "a union whose members declare their name needs no dictionary entry and no convention"() {
-        given:
-        startContext(schema('NamedResult', 'Gamma', 'Delta'), SPEC_NAME, ['spec.scenario': 'named'])
-
         when:
-        def result = executeQuery(query('Gamma', 'Delta'))
+        def ordinary = queryData(schema('NamedResult', 'Gamma', 'Delta'), 'named', query('Gamma', 'Delta'))
+        def indexed = queryData(schema('NamedResult', 'Gamma', 'Delta'), 'named', query('Gamma', 'Delta'), 'named')
 
         then:
-        result.errors.isEmpty()
-        result.data.results*.__typename == ['Gamma', 'Delta']
+        ordinary.data.results*.__typename == ['Gamma', 'Delta']
+        ordinary.data.results*.title == ['gamma', 'delta']
+        indexed.generatedBindings.any { it.startsWith('NamedResult -> union ;') }
+        !indexed.selectedBindings.any { it.startsWith('NamedResult -> union ;') }
+        indexed.data == ordinary.data
+    }
+
+    void "a matching generated union index preserves an ambiguous named member"() {
+        given:
+        String indexedSchema = schema('IndexedConflictUnion', 'ConflictAlpha', 'ConflictBeta')
+
+        when:
+        SchemaBindingException ordinary = bindingFailure(indexedSchema, 'indexed-conflict')
+        SchemaBindingException indexed = bindingFailure(indexedSchema, 'indexed-conflict', 'ambiguous')
+
+        then:
+        ordinary.getCode() == BindingCode.AMBIGUOUS_TYPE_CLASS
+        indexed.getCode() == BindingCode.AMBIGUOUS_TYPE_CLASS
+        indexed.message == ordinary.message
+        indexed.message.contains(ConflictAlphaOne.name)
+        indexed.message.contains(ConflictAlphaTwo.name)
     }
 
     void "two classes that match one member fail the startup and name both"() {
@@ -235,6 +261,66 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
         result.data.results*.__typename == ['Sigma']
     }
 
+    void "a class and a contract that name the same permitted type resolve to the class"() {
+        given:
+        startContext("""
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Upsilon implements OrderedNode {
+  title: String!
+  extra: String!
+}
+""", SPEC_NAME, ['spec.scenario': 'ordered-both'])
+
+        when:
+        def result = executeQuery("{ results { __typename title ... on Upsilon { extra } } }")
+
+        then:
+        result.errors.isEmpty()
+        result.data.results*.__typename == ['Upsilon']
+        result.data.results*.title == ['upsilon']
+        result.data.results*.extra == ['only on the class']
+    }
+
+    void "a contract that no class names still resolves for a permitted type"() {
+        given:
+        startContext("""
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Phi implements OrderedNode {
+  title: String!
+}
+""", SPEC_NAME, ['spec.scenario': 'ordered-contract'])
+
+        when:
+        def result = executeQuery("{ results { __typename title } }")
+
+        then:
+        result.errors.isEmpty()
+        result.data.results*.__typename == ['Phi']
+        result.data.results*.title == ['phi']
+    }
+
     void "a union whose Java type is not sealed is not derived from its subclasses"() {
         given:
         startContext(schema('OpenResult', 'Xi', 'Omicron'), SPEC_NAME, ['spec.scenario': 'open'])
@@ -264,6 +350,59 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
     static String schema3(String union, String first, String second, String third) {
         schema(union, first, second).replace("union $union = $first | $second", "union $union = $first | $second | $third") +
                 "\ntype $third {\n  title: String!\n}\n"
+    }
+
+    private Map queryData(String schema, String scenario, String query, String index = null) {
+        Map config = ['spec.scenario': scenario]
+        if (index != null) {
+            config['test.generated-bindings.index'] = index
+            config['micronaut.graphql.tools.strict'] = true
+        }
+        startContext(schema, SPEC_NAME, config)
+        try {
+            assert applicationContext.getBeansOfType(GraphQLGeneratedBindings).size() == (index == null ? 0 : 1)
+            def result = executeQuery(query)
+            return [
+                    data: result.data,
+                    generatedBindings: applicationContext.getBean(BindingManifest).generatedBindingsProjection,
+                    selectedBindings: applicationContext.getBean(BindingManifest).selectedGeneratedBindingsProjection
+            ]
+        } finally {
+            applicationContext.close()
+            applicationContext = null
+        }
+    }
+
+    private SchemaBindingException bindingFailure(String schema, String scenario, String index = null) {
+        Map config = ['spec.scenario': scenario]
+        if (index != null) {
+            config['test.generated-bindings.index'] = index
+            config['micronaut.graphql.tools.strict'] = true
+        }
+        startContext(schema, SPEC_NAME, config)
+        try {
+            assert applicationContext.getBeansOfType(GraphQLGeneratedBindings).size() == (index == null ? 0 : 1)
+            try {
+                getGraphQLBean()
+            } catch (BeanInstantiationException failure) {
+                Throwable cause = failure
+                while (!(cause instanceof SchemaBindingException) && cause.cause != null && cause.cause != cause) {
+                    cause = cause.cause
+                }
+                assert cause instanceof SchemaBindingException
+                return (SchemaBindingException) cause
+            }
+            throw new AssertionError('Expected schema binding to fail')
+        } finally {
+            applicationContext.close()
+            applicationContext = null
+        }
+    }
+
+    private static String schemaHash(String schema) {
+        TypeDefinitionRegistry registry = new SchemaParser().parse(schema)
+        return SchemaHash.sha256(registry,
+                { String directive -> GraphQLSpecifiedDirectives.isProvided(directive) } as Predicate<String>)
     }
 
     sealed interface SealedResult permits Iota, Kappa, Lambda {
@@ -342,6 +481,24 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
         String title = 'sigma'
     }
 
+    @Requires(property = 'spec.scenario', value = 'ordered-both')
+    @Singleton
+    @GraphQLRootResolver
+    static class OrderedBothQuery {
+        List<OrderedPermittedTypes.OrderedNode> results() {
+            [new OrderedPermittedTypes.Classes.Upsilon()]
+        }
+    }
+
+    @Requires(property = 'spec.scenario', value = 'ordered-contract')
+    @Singleton
+    @GraphQLRootResolver
+    static class OrderedContractQuery {
+        List<OrderedPermittedTypes.OrderedNode> results() {
+            [new OrderedPermittedTypes.PhiHandWritten()]
+        }
+    }
+
     @Requires(property = 'spec.scenario', value = 'open-layer')
     @Singleton
     @GraphQLRootResolver
@@ -418,6 +575,9 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
     interface OverrideResult {
     }
 
+    interface IndexedConflictResult {
+    }
+
     @GraphQLType
     static class AlphaGraph implements ConventionResult {
         String title = 'alpha'
@@ -436,6 +596,68 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
     @GraphQLType(name = 'Delta')
     static class DeltaModel implements NamedResult {
         String title = 'delta'
+    }
+
+    @GraphQLType(name = 'ConflictAlpha')
+    static class ConflictAlphaOne implements IndexedConflictResult {
+        String title = 'alpha-one'
+    }
+
+    @GraphQLType(name = 'ConflictAlpha')
+    static class ConflictAlphaTwo implements IndexedConflictResult {
+        String title = 'alpha-two'
+    }
+
+    @GraphQLType(name = 'ConflictBeta')
+    static class ConflictBetaModel implements IndexedConflictResult {
+        String title = 'beta'
+    }
+
+    @Introspected
+    static class IndexedGammaCandidate implements NamedResult {
+        String title = 'indexed gamma'
+    }
+
+    @Introspected
+    static class IndexedConflictAlphaCandidate implements IndexedConflictResult {
+        String title = 'indexed alpha'
+    }
+
+    @Introspected
+    static class IndexedConflictBetaCandidate implements IndexedConflictResult {
+        String title = 'indexed beta'
+    }
+
+    @Requires(property = 'test.generated-bindings.index', value = 'named')
+    @Singleton
+    static class NamedGeneratedBindings implements GraphQLGeneratedBindings {
+        @Override
+        String getSchemaSha256() {
+            TypeClassDerivationSpec.schemaHash(TypeClassDerivationSpec.schema('NamedResult', 'Gamma', 'Delta'))
+        }
+
+        @Override
+        void register(GraphQLGeneratedBindings.Registrar registrar) {
+            registrar.typeResolver('NamedResult', 'union', NamedResult,
+                    [Gamma: IndexedGammaCandidate, Delta: DeltaModel], 'TypeClassDerivationSpec')
+        }
+    }
+
+    @Requires(property = 'test.generated-bindings.index', value = 'ambiguous')
+    @Singleton
+    static class AmbiguousGeneratedBindings implements GraphQLGeneratedBindings {
+        @Override
+        String getSchemaSha256() {
+            TypeClassDerivationSpec.schemaHash(
+                    TypeClassDerivationSpec.schema('IndexedConflictUnion', 'ConflictAlpha', 'ConflictBeta'))
+        }
+
+        @Override
+        void register(GraphQLGeneratedBindings.Registrar registrar) {
+            registrar.typeResolver('IndexedConflictUnion', 'union', IndexedConflictResult,
+                    [ConflictAlpha: IndexedConflictAlphaCandidate, ConflictBeta: IndexedConflictBetaCandidate],
+                    'TypeClassDerivationSpec')
+        }
     }
 
     @GraphQLType
@@ -483,6 +705,15 @@ type Sigma implements OpenLayerEntity & OpenLayerNode {
     static class NamedQuery {
         List<NamedResult> results() {
             [new GammaModel(), new DeltaModel()]
+        }
+    }
+
+    @Requires(property = 'spec.scenario', value = 'indexed-conflict')
+    @Singleton
+    @GraphQLRootResolver
+    static class IndexedConflictQuery {
+        List<IndexedConflictResult> results() {
+            [new ConflictAlphaOne(), new ConflictBetaModel()]
         }
     }
 

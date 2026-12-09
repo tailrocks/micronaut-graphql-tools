@@ -48,6 +48,11 @@ type Both implements Guarded & Audited {
   owner: String
 }
 
+type Twice implements Guarded {
+  token: String @admin
+  Shout: String @admin
+}
+
 type Deep implements Mid & Base {
   secret: String
 }

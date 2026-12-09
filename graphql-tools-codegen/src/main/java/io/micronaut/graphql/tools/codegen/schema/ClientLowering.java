@@ -740,7 +740,7 @@ final class ClientLowering {
         int slot = abstractTypes.size();
         abstractTypes.add(null);
         Flat abstractFlat = flatten(pending.sets(), pending.typeName());
-        List<Member> variants = fragmentRoot ? conditionMembers(pending) : objectMembers(inDocumentOrder(variants(pending.typeName(), pending.sets()), pending));
+        List<Member> variants = fragmentRoot ? conditionMembers(pending) : selectionMembers(pending);
         Map<String, Entry> keys = new LinkedHashMap<>();
         List<io.micronaut.graphql.tools.codegen.ir.Field> fields = new ArrayList<>();
         for (Group group : abstractFlat.groups.values()) {
@@ -758,7 +758,7 @@ final class ClientLowering {
         Interface sealed = new Interface(names, keys, fragmentRoot ? fields : List.of());
         List<Names> members = new ArrayList<>();
         String outer = ambient;
-        ambient = fragmentRoot ? pending.typeName() : null;
+        ambient = pending.typeName();
         try {
             for (Member variant : variants) {
                 Names member = nestedType(variant.type(), AS + variant.type());
@@ -767,7 +767,7 @@ final class ClientLowering {
                 if (variant.concrete().isEmpty()) {
                     members.add(member);
                 }
-                Flat memberFlat = flatten(pending.sets(), variant.type(), fragmentRoot ? pending.typeName() : null);
+                Flat memberFlat = flatten(pending.sets(), variant.type(), pending.typeName());
                 record(path + variant.type(), path + variant.type(), variant.type(), memberFlat, member, sealed, names, union, pending.origin());
             }
             Names other = nestedType(pending.typeName(), AS + pending.typeName());
@@ -805,6 +805,87 @@ final class ClientLowering {
             }
         }
         return assigned.entrySet().stream().map(entry -> new Member(entry.getKey(), entry.getValue())).toList();
+    }
+
+    // the members of an abstract selection: one for each object type that a condition singles out, as before, and one for each inline
+    // condition on an interface or a union, which reads the object types that no condition of theirs singles out, as the legacy generator
+    // names them
+    private List<Member> selectionMembers(Pending pending) {
+        List<Member> objects = objectMembers(inDocumentOrder(variants(pending.typeName(), pending.sets()), pending));
+        Set<String> inline = new LinkedHashSet<>();
+        for (Sub sub : pending.sets()) {
+            inlineConditions(sub.set(), pending.typeName(), inline);
+        }
+        inline.removeIf(condition -> schema.types.get(condition).kind == Kind.OBJECT);
+        if (inline.isEmpty()) {
+            return objects;
+        }
+        Set<String> singled = new LinkedHashSet<>();
+        Set<String> all = new LinkedHashSet<>();
+        for (Sub sub : pending.sets()) {
+            inlineConditions(sub.set(), pending.typeName(), all);
+        }
+        all.stream().filter(condition -> schema.types.get(condition).kind == Kind.OBJECT).forEach(singled::add);
+        // an object type that a named fragment singles out keeps a member of its own, as conditions() reads it: a condition on an
+        // interface below a named fragment is a part of the fragment, not a member of the selection
+        Set<String> abstractConditions = new LinkedHashSet<>(all);
+        for (Sub sub : pending.sets()) {
+            Set<String> spread = new LinkedHashSet<>();
+            conditions(sub.set(), pending.typeName(), spread, new HashSet<>());
+            spread.stream().filter(condition -> schema.types.get(condition) != null).forEach(condition -> {
+                if (schema.types.get(condition).kind == Kind.OBJECT) {
+                    singled.add(condition);
+                } else {
+                    abstractConditions.add(condition);
+                }
+            });
+        }
+        // an object type that two conditions on abstract types name, inline or in a named fragment, cannot be read as one of them
+        // without the fields of the other, and one that has a mapping for a field of its own would lose it: it keeps a member of its
+        // own, which has the fields of both
+        Set<String> overlapped = new HashSet<>();
+        for (String type : possible(pending.typeName())) {
+            if (!singled.contains(type) && (lowering.mapsFieldOf(type) || abstractConditions.stream()
+                    .filter(condition -> !singled.contains(condition)).filter(condition -> possible(condition).contains(type)).count() > 1)) {
+                overlapped.add(type);
+            }
+        }
+        singled.addAll(overlapped);
+        List<Member> members = new ArrayList<>();
+        Set<String> covered = new HashSet<>();
+        for (String condition : all) {
+            if (singled.contains(condition)) {
+                if (covered.add(condition)) {
+                    members.add(new Member(condition, List.of(condition)));
+                }
+                continue;
+            }
+            List<String> reads = possible(condition).stream().filter(possible(pending.typeName())::contains)
+                    .filter(concrete -> !singled.contains(concrete) && covered.add(concrete)).toList();
+            if (reads.isEmpty() && (possible(condition).stream().noneMatch(possible(pending.typeName())::contains)
+                    || overlapped.containsAll(possible(condition).stream().filter(possible(pending.typeName())::contains).toList()))) {
+                continue;
+            }
+            members.add(new Member(condition, reads));
+        }
+        for (Member object : objects) {
+            if (covered.add(object.type())) {
+                members.add(object);
+            }
+        }
+        return members;
+    }
+
+    private void inlineConditions(SelectionSet set, String scope, Set<String> found) {
+        for (Selection<?> selection : set.getSelections()) {
+            if (selection instanceof InlineFragment fragment) {
+                if (fragment.getTypeCondition() != null && !applies(fragment.getTypeCondition().getName(), scope)
+                        && schema.types.get(fragment.getTypeCondition().getName()) != null) {
+                    found.add(fragment.getTypeCondition().getName());
+                }
+                inlineConditions(fragment.getSelectionSet(), scope, found);
+            }
+        }
     }
 
     // the object types of an abstract selection in the order of the first type condition that singles them out

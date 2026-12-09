@@ -21,6 +21,7 @@ import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.input.ArgumentValue;
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,6 +48,7 @@ public final class InputObjectConverter implements ValueConverter {
     private final Slot[] constructorSlots;
     private final Slot[] propertySlots;
     private final Slot[] nullableConstructorSlots;
+    private final GeneratedBindingsIndex.InputBinding generatedConstructor;
 
     private InputObjectConverter(Builder builder) {
         this.introspection = builder.introspection;
@@ -59,6 +61,7 @@ public final class InputObjectConverter implements ValueConverter {
         this.constructorSlots = builder.pending.stream().filter(it -> it.index >= 0).toArray(Slot[]::new);
         this.nullableConstructorSlots = Arrays.stream(constructorSlots).filter(Slot::nullable).toArray(Slot[]::new);
         this.propertySlots = builder.pending.stream().filter(it -> it.index < 0).toArray(Slot[]::new);
+        this.generatedConstructor = builder.generatedConstructor;
     }
 
     /**
@@ -66,7 +69,17 @@ public final class InputObjectConverter implements ValueConverter {
      * @return a builder that collects the input fields; {@link Builder#build()} produces the immutable converter
      */
     public static Builder builder(BeanIntrospection<Object> introspection) {
-        return new Builder(introspection);
+        return new Builder(introspection, null);
+    }
+
+    /**
+     * @param introspection the introspection of the input class
+     * @param generatedConstructor a generated constructor candidate, or null when no candidate is available
+     * @return a builder that collects the fields
+     */
+    public static Builder builder(BeanIntrospection<Object> introspection,
+                                  @Nullable GeneratedBindingsIndex.InputBinding generatedConstructor) {
+        return new Builder(introspection, generatedConstructor);
     }
 
     @Override
@@ -81,7 +94,7 @@ public final class InputObjectConverter implements ValueConverter {
         }
         Object bean;
         if (constructorDefaults.length == 0) {
-            bean = introspection.instantiate();
+            bean = generatedConstructor == null ? introspection.instantiate() : generatedConstructor.construct(new Object[0]);
         } else {
             Object[] arguments = constructorDefaults.clone();
             boolean explicitNull = false;
@@ -92,8 +105,10 @@ public final class InputObjectConverter implements ValueConverter {
                     explicitNull |= converted == null && slot.nullable;
                 }
             }
-            bean = introspection.instantiate(false, arguments);
-            if (explicitNull) {
+            bean = generatedConstructor == null ? introspection.instantiate(false, arguments)
+                    : generatedConstructor.construct(arguments);
+            // A generated constructor is only used for exact generated Java classes, which apply no default for a null
+            if (explicitNull && generatedConstructor == null) {
                 bean = restoreExplicitNulls(bean, map);
             }
         }
@@ -157,10 +172,16 @@ public final class InputObjectConverter implements ValueConverter {
         private final BeanIntrospection<Object> introspection;
         private final Argument<?>[] constructorArguments;
         private final List<Slot> pending = new ArrayList<>();
+        @Nullable
+        private final GeneratedBindingsIndex.InputBinding generatedConstructor;
 
-        private Builder(BeanIntrospection<Object> introspection) {
+        private Builder(BeanIntrospection<Object> introspection,
+                        @Nullable GeneratedBindingsIndex.InputBinding generatedConstructor) {
             this.introspection = introspection;
             this.constructorArguments = introspection.getConstructorArguments();
+            List<String> argumentNames = Arrays.stream(constructorArguments).map(Argument::getName).toList();
+            this.generatedConstructor = generatedConstructor != null
+                    && generatedConstructor.fieldOrder().equals(argumentNames) ? generatedConstructor : null;
         }
 
         /**
@@ -191,6 +212,13 @@ public final class InputObjectConverter implements ValueConverter {
          */
         public InputObjectConverter build() {
             return new InputObjectConverter(this);
+        }
+
+        /**
+         * @return whether the generated constructor candidate has the exact introspected argument order
+         */
+        public boolean usesGeneratedConstructor() {
+            return generatedConstructor != null;
         }
     }
 

@@ -17,6 +17,8 @@ package example.tck
 
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
 import jakarta.inject.Named
 import jakarta.inject.Singleton
@@ -38,7 +40,8 @@ class HeldBatch(val future: CompletableFuture<Map<String, String>>, val keys: Se
 @Requires(property = "tck.scenario", value = "shared-data-loader")
 class SharedProbe : GraphQLSharedLoaderListener {
     val batches = AtomicInteger()
-    val ttlBatches = AtomicInteger()
+    val partBatches = AtomicInteger()
+    val partSeen: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     val seen: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     val hold = AtomicBoolean()
     val failNext = AtomicBoolean()
@@ -79,12 +82,21 @@ class SharedValueLoader(private val probe: SharedProbe) : MappedBatchLoader<Stri
 
 @Singleton
 @Requires(property = "tck.scenario", value = "shared-data-loader")
-class SharedTtlValueLoader(private val probe: SharedProbe) : MappedBatchLoader<String, String> {
+class SharedPartLoader(private val probe: SharedProbe) : MappedBatchLoader<String, String> {
 
     override fun load(keys: Set<String>): CompletionStage<Map<String, String>> {
-        probe.ttlBatches.incrementAndGet()
+        probe.partBatches.incrementAndGet()
+        probe.partSeen.addAll(keys)
         return CompletableFuture.completedFuture(sharedValues(keys))
     }
+}
+
+// Names the partition from the operation variable `p`; a real application derives it from the authenticated principal.
+@Singleton
+@Requires(property = "tck.scenario", value = "shared-data-loader")
+class SharedVariablePartitioner : GraphQLSharedCachePartitioner {
+
+    override fun partition(request: GraphQLExecutionRequest): Any? = request.executionInput.variables["p"]
 }
 
 @Singleton
@@ -95,12 +107,14 @@ class SharedDataLoaderQueries(private val probe: SharedProbe) {
     fun sharedGet(keys: List<String>, @Named("sharedValueLoader") loader: DataLoader<String, String>): CompletionStage<List<String>> =
         loader.loadMany(keys)
 
-    fun sharedTtlGet(keys: List<String>, @Named("sharedTtlValueLoader") loader: DataLoader<String, String>): CompletionStage<List<String>> =
+    fun sharedPartGet(partition: String?, keys: List<String>, @Named("sharedPartLoader") loader: DataLoader<String, String>): CompletionStage<List<String>> =
         loader.loadMany(keys)
 
-    fun sharedBatches(): Int = probe.batches.get()
+    fun sharedPartBatches(): Int = probe.partBatches.get()
 
-    fun sharedTtlBatches(): Int = probe.ttlBatches.get()
+    fun sharedPartSeen(): List<String> = synchronized(probe.partSeen) { ArrayList(probe.partSeen) }
+
+    fun sharedBatches(): Int = probe.batches.get()
 
     fun sharedSeen(): List<String> = synchronized(probe.seen) { ArrayList(probe.seen) }
 

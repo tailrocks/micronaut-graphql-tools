@@ -28,6 +28,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources
 import io.micronaut.graphql.tools.binding.internal.schema.TypeExtensions
 import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex
 import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator
 import io.micronaut.graphql.tools.internal.wiring.WiringComponents
 
@@ -65,7 +66,8 @@ class DeepTypeChainSpec extends AbstractSpec {
                 WiringComponents.of(applicationContext, applicationContext.getBean(GraphQLToolsConfiguration), []),
                 applicationContext.getBean(GraphQLResolversRegistry), TypeExtensions.merge(registry),
                 new SchemaMappingDictionary(), applicationContext.getBean(GraphQLToolsConfiguration),
-                TypeExtensions.objectExtensionFields(registry))
+                TypeExtensions.objectExtensionFields(registry),
+                GeneratedBindingsIndex.select(applicationContext, registry, false))
 
         when:
         generator.generate([])

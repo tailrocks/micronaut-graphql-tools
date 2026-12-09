@@ -64,6 +64,10 @@ public enum BindingCode {
     UNWIRED_DIRECTIVE("unwired-directive", true, false,
             "The schema applies a directive that has no wiring."),
 
+    /** Failure: a generated binding index was produced from a different schema. */
+    GENERATED_SCHEMA_MISMATCH("generated-schema-mismatch", false, false,
+            "The schema fingerprint of generated bindings does not match the runtime schema."),
+
     /** Failure: one field can be bound by a property and by a type resolver method, and the precedence is fail. */
     PRECEDENCE_AMBIGUITY("precedence-ambiguity", false, false,
             "A property and a resolver method can both bind one field, and the precedence is fail."),
@@ -237,6 +241,9 @@ public enum BindingCode {
     /** Failure: the options customizers of a shared batch loader turn off or replace its caching. */
     SHARED_DATA_LOADER_OPTIONS("shared-data-loader-options", false, false,
             "A GraphQLDataLoaderOptionsCustomizer of a shared batch loader disables the cache or sets a cache key function or a cache map."),
+    /** Failure: a batch loader has a partitioned shared cache and the application has no single partitioner bean. */
+    SHARED_DATA_LOADER_PARTITIONER("shared-data-loader-partitioner", false, false,
+            "A shared batch loader with the partitioned scope needs exactly one GraphQLSharedCachePartitioner bean, and the application has none or several."),
     /** Failure: a Kotlin suspend resolver is bound and kotlinx-coroutines-core is not on the classpath. */
     SUSPEND_WITHOUT_COROUTINES("suspend-without-coroutines", false, false,
             "A Kotlin suspend resolver is bound and kotlinx-coroutines-core is not on the classpath."),

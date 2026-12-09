@@ -28,7 +28,7 @@ The method returns the whole connection, so the edges, the page info and the tot
 
 A client asks for the first page with `first` alone, and takes `endCursor` of the page info for the next one. `hasNextPage` says when to stop:
 
-snippet::example.relay.RelayTest[project-base="test-suite", source="test", tags="paging", indent="0"]
+snippet::example.relay.RelayPagingSpec[project-base="test-suite", source="test", tags="paging", indent="0"]
 
 == Strict mode
 
