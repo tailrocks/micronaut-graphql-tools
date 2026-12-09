@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
+import graphql.schema.DataFetchingEnvironment
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
@@ -56,6 +57,7 @@ type Query {
   mapped(p: String, keys: [String!]!): [String]
   list(p: String, keys: [String!]!): [String]
   global(p: String, keys: [String!]!): [String]
+  named(p: String, keys: [String!]!): [String]
 }
 """
 
@@ -168,6 +170,8 @@ type Query {
         !missing.errors.isEmpty()
         missing.errors[0].message.contains('[shared-data-loader-partitioner]')
         missing.errors[0].extensions.code == 'SHARED_CACHE_PARTITION_UNAVAILABLE'
+        missing.errors[0].message.contains('Query.mapped')
+        !leaks(missing.errors[0].message)
         MAPPED_BATCHES.get() == 0
 
         when: 'the same key under a partition loads, and is not served to a caller without one'
@@ -191,8 +195,85 @@ type Query {
         !result.errors.isEmpty()
         result.errors[0].message.contains('[shared-data-loader-partitioner]')
         result.errors[0].extensions.code == 'SHARED_CACHE_PARTITION_UNAVAILABLE'
-        !result.errors[0].message.contains('no tenant')
+        result.errors[0].message.contains('Query.mapped')
+        !leaks(result.errors[0].message)
         MAPPED_BATCHES.get() == 0
+    }
+
+    void "a partitioner that throws is asked once for the execution, and every partitioned loader of it fails the same way"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', 'boom')
+
+        then:
+        result.errors.size() == 3
+        result.errors.every { it.extensions.code == 'SHARED_CACHE_PARTITION_UNAVAILABLE' && !leaks(it.message) }
+        result.errors*.path*.get(0).toSet() == ['a', 'b', 'c'] as Set
+        PARTITIONER_CALLS.get() == 1
+        MAPPED_BATCHES.get() == 0
+        LIST_BATCHES.get() == 0
+    }
+
+    void "a partitioner that returns null is asked once for the execution, and every partitioned loader of it fails"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', null)
+
+        then:
+        result.errors.size() == 3
+        result.errors.every { it.extensions.code == 'SHARED_CACHE_PARTITION_UNAVAILABLE' }
+        PARTITIONER_CALLS.get() == 1
+        MAPPED_BATCHES.get() == 0
+        LIST_BATCHES.get() == 0
+    }
+
+    void "a partitioner that fails and then would answer is not asked again, so one execution has one answer"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) }', 'flaky')
+
+        then:
+        result.errors.size() == 2
+        result.data.a == null
+        result.data.b == null
+        PARTITIONER_CALLS.get() == 1
+        LIST_BATCHES.get() == 0
+    }
+
+    void "a loader that is looked up by name fails with the code too, and the client sees no partitioner internals"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        def result = get('named', 'boom', 'a')
+
+        then:
+        result.errors.size() == 1
+        result.errors[0].extensions.code == 'SHARED_CACHE_PARTITION_UNAVAILABLE'
+        result.errors[0].message.contains('[shared-data-loader-partitioner]')
+        result.errors[0].path == ['named']
+        !leaks(result.errors[0].message)
+        !leaks(result.errors[0].toString())
+        MAPPED_BATCHES.get() == 0
+
+        when: 'a partition that is named loads through the same lookup'
+        def named = get('named', 'one', 'a')
+
+        then:
+        named.errors.isEmpty()
+        named.data.named == ['a#1']
+    }
+
+    /** True when a client-visible text names the partitioner or the cause of its failure. */
+    private static boolean leaks(String text) {
+        text.contains('VariablePartitioner') || text.contains('no tenant') || text.contains('IllegalStateException') ||
+                text.contains('threw') || text.contains('returned null')
     }
 
     void "a partitioned loader without a partitioner bean fails the startup with the code and the fix"() {
@@ -268,6 +349,13 @@ type Query {
             if (partition == 'boom') {
                 throw new IllegalStateException('no tenant')
             }
+            if (partition == 'flaky') {
+                // fails for the first caller of an execution, and would answer for a second one
+                if (PARTITIONER_CALLS.get() == 1) {
+                    throw new IllegalStateException('no tenant')
+                }
+                return 'late'
+            }
             partition
         }
     }
@@ -326,6 +414,10 @@ type Query {
 
         CompletionStage<List<String>> list(String p, List<String> keys, @Named('listLoader') DataLoader<String, String> loader) {
             loader.loadMany(keys)
+        }
+
+        CompletionStage<List<String>> named(String p, List<String> keys, DataFetchingEnvironment environment) {
+            environment.<DataLoader<String, String>> getDataLoader('mappedLoader').loadMany(keys)
         }
 
         CompletionStage<List<String>> global(String p, List<String> keys, @Named('globalLoader') DataLoader<String, String> loader) {

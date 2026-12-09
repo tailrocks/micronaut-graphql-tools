@@ -178,7 +178,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         } catch (ResponseUnavailableException e) {
             return responseUnavailable(environment, state);
         } catch (SharedPartitionException e) {
-            return sharedPartitionUnavailable(environment, e);
+            return sharedPartitionUnavailable(environment);
         } catch (RuntimeException e) {
             return inputConversionFailure(environment, names[i], e);
         }
@@ -292,10 +292,10 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
     }
 
     /** The partitioner failed: the detail goes to the log, the client gets the code and no partitioner internals. */
-    private static DataFetcherResult<Object> sharedPartitionUnavailable(DataFetchingEnvironment environment, SharedPartitionException failure) {
+    private static DataFetcherResult<Object> sharedPartitionUnavailable(DataFetchingEnvironment environment) {
         String coordinate = ((GraphQLNamedType) environment.getParentType()).getName() + "."
                 + environment.getFieldDefinition().getName();
-        LOG.error("{} needs a DataLoader with a shared cache that is split by partition: {}", coordinate, failure.getMessage(), failure);
+        LOG.error("{} needs a DataLoader with a shared cache that is split by partition, and the partition of this execution is unavailable (see the partitioner failure above)", coordinate);
         GraphQLError error = GraphqlErrorBuilder.newError(environment)
                 .message(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The shared DataLoader cache of " + coordinate
                         + " is unavailable: the partition of this execution could not be named."))

@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
@@ -25,6 +24,8 @@ import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
 import org.dataloader.DataLoaderRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.function.Function;
@@ -41,6 +42,7 @@ import java.util.function.Function;
 @Internal
 public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
 
+    private static final Logger LOG = LoggerFactory.getLogger(LazyDataLoaderRegistry.class);
     private static final Created NONE = new Created(new int[0], new DataLoader<?, ?>[0]);
 
     private final DataLoaderTable table;
@@ -51,6 +53,8 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
     private final Object partitionLock = new Object();
     @Nullable
     private volatile Object partition;
+    @Nullable
+    private volatile SharedPartitionException partitionFailure;
 
     LazyDataLoaderRegistry(DataLoaderTable table, ExecutionState state, @Nullable BatchCounters counters) {
         this.table = table;
@@ -144,9 +148,10 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
     }
 
     /**
-     * The partition of this execution, named by the application's partitioner on the first call and kept for the execution.
-     * A partitioner that throws or returns null fails the loader: the execution never falls back to a cache of another partition
-     * or to one that every caller shares.
+     * The partition of this execution, named by the application's partitioner on the first call and kept for the execution,
+     * and so is its failure. A partitioner that throws or returns null fails the loader, on the first call and on every later
+     * one with the same exception, and is not asked again: the execution never falls back to a cache of another partition or
+     * to one that every caller shares, and a flaky partitioner cannot name a partition for one field after it failed another.
      */
     private Object partition() {
         Object known = partition;
@@ -154,23 +159,36 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             return known;
         }
         synchronized (partitionLock) {
-            if (partition == null) {
-                GraphQLSharedCachePartitioner partitioner = table.partitioner();
-                Object named;
-                try {
-                    named = partitioner.partition(state);
-                } catch (RuntimeException e) {
-                    throw new SharedPartitionException(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The GraphQLSharedCachePartitioner "
-                            + partitioner.getClass().getName() + " threw " + e + ", so the shared batch loaders of this execution cannot be used"), e);
-                }
-                if (named == null) {
-                    throw new SharedPartitionException(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The GraphQLSharedCachePartitioner "
-                            + partitioner.getClass().getName() + " returned null, so the shared batch loaders of this execution cannot be used"));
-                }
-                partition = named;
+            if (partition == null && partitionFailure == null) {
+                name();
+            }
+            if (partitionFailure != null) {
+                throw partitionFailure;
             }
             return partition;
         }
+    }
+
+    /** Asks the partitioner, once for the execution, and keeps the partition or the failure. The caller holds the partition lock. */
+    private void name() {
+        GraphQLSharedCachePartitioner partitioner = table.partitioner();
+        String detail;
+        Throwable cause = null;
+        try {
+            Object named = partitioner.partition(state);
+            if (named != null) {
+                partition = named;
+                return;
+            }
+            detail = "returned null";
+        } catch (RuntimeException e) {
+            detail = "threw " + e;
+            cause = e;
+        }
+        // the detail goes to the log, once for the execution; the exception is the generic error that the client gets
+        LOG.error("The GraphQLSharedCachePartitioner {} {}, so the shared batch loaders of this execution cannot be used",
+                partitioner.getClass().getName(), detail, cause);
+        partitionFailure = new SharedPartitionException(cause);
     }
 
     /** The shared cache of the loader, which a subscription uses only when its configuration says so. */
