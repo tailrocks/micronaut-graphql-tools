@@ -10,12 +10,12 @@ micronaut-graphql = "4.8.0"
 micronaut-micrometer = "5.13.3"
 micronaut-tracing = "7.2.0"
 micronaut-security = "4.18.3"
-micronaut-serde = "2.16.2"
+micronaut-serde = "3.2.6"
 micronaut-validation = "4.12.0"
 micronaut-rxjava2 = "2.9.0"
-micronaut-rxjava3 = "3.9.0"
+micronaut-rxjava3 = "4.1.0"
 micronaut-kotlin = "4.7.0"
-micronaut-logging = "1.7.5"
+micronaut-logging = "2.1.0"
 
 # Override of the BOM-managed Groovy 4.0.28, which cannot read JDK 27 class files: until the Micronaut BOM catches up. Applied
 # by resolutionStrategy (buildSrc convention plugin and the test-suite builds); the only override of a managed version.
@@ -24,7 +24,7 @@ groovy = "4.0.33"
 # Not managed by the Micronaut BOMs or catalogs
 # micronaut-reactor, test scope of the client module (Mono and Flux conversion), at the version that micronaut-platform 4.10.25 manages. The `mn` catalog
 # has reactor-core only, and the module's own catalog is not imported because every job fetches an imported catalog at settings time and Maven Central answered 429
-micronaut-reactor = "3.9.1"
+micronaut-reactor = "4.3.0"
 jmh = "1.37"
 jetbrains-annotations = "26.1.0"
 # architecture rules (ArchitectureRulesSpec); the Micronaut catalogs do not manage it
