@@ -171,7 +171,7 @@ final class KotlinEmitter implements Emitter {
         }
         Map<String, TypeName> inheritedTypes = inheritedPropertyTypes(type.implemented(), abstractTypes);
         for (Field field : accessors) {
-            if (redundant(field, inheritedTypes, options)) {
+            if (redundant(field, inheritedTypes)) {
                 continue;
             }
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field));
@@ -194,14 +194,14 @@ final class KotlinEmitter implements Emitter {
     }
 
     /**
-     * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
-     * carries no mapped directive annotation of its own. A description or a deprecation does not keep it: repeating the property
-     * gives an implementing class several overridden declarations of one property, which Micronaut's introspection of a
-     * hand-written class writes twice and fails to load with a duplicate metadata method.
+     * Whether an interface property only repeats a property that a super-interface already declares with the same type. A
+     * description, a deprecation or a mapped directive annotation does not keep it: repeating the property gives an implementing
+     * class several overridden declarations of one property, which Micronaut's introspection of a hand-written class writes twice
+     * and fails to load with a duplicate metadata method. A mapped annotation of the repeated property still reaches every
+     * implementing property, because {@code getterAnnotations} collects it from the whole interface chain.
      */
-    private boolean redundant(Field field, Map<String, TypeName> inheritedTypes, Options options) {
-        return types.component(field).equals(inheritedTypes.get(field.name()))
-                && directiveAnnotations(field.directives(), options, "get").isEmpty();
+    private boolean redundant(Field field, Map<String, TypeName> inheritedTypes) {
+        return types.component(field).equals(inheritedTypes.get(field.name()));
     }
 
     private Map<String, TypeName> inheritedPropertyTypes(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {
