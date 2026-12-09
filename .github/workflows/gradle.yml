@@ -539,6 +539,9 @@ jobs:
       - name: Check test names across Java, Kotlin and Groovy
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-test-names.py
+      - name: Test the test-name guard
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-check-test-names.py
       - name: Check that nothing cites a planning note
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-planning-references.py
