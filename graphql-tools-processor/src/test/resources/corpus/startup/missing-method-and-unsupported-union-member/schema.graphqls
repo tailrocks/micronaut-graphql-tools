@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+scalar Stamp
+
+union Mixed = Stamp
+
+type Query {
+  a: String
+  b: Mixed
+}

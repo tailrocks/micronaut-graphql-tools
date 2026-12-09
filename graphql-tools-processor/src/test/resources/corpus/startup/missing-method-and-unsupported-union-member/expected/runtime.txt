@@ -1,0 +1,2 @@
+field-not-bound Query.a schema.graphqls:10:3
+unexpected-binding-error Query.b schema.graphqls:11:3
