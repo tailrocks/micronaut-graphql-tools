@@ -22,6 +22,7 @@ import example.guards.model.Impl
 import example.guards.model.Member
 import example.guards.model.ProbeInput
 import example.guards.model.Plain
+import example.guards.model.Twice
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.internal.model.ModelMemberIndex
 import io.micronaut.security.annotation.Secured
@@ -59,6 +60,8 @@ class InterfaceGuardsSpec extends Specification {
         Both   | 'token'  | ['ADMIN']
         Both   | 'Shout'  | ['ADMIN']
         Both   | 'owner'  | ['STAFF']
+        Twice  | 'token'  | ['ADMIN']
+        Twice  | 'Shout'  | ['ADMIN']
         Deep   | 'secret' | ['ADMIN']
         Member | 'secret' | ['ADMIN']
         ProbeInput | 'secret' | ['ADMIN']

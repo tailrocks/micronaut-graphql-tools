@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.buildtools;
 
+import java.util.Optional;
+import java.util.Set;
+
 class KotlinKspIncrementalCompilationTest extends KotlinIncrementalCompilation {
 
     @Override
@@ -25,5 +28,13 @@ class KotlinKspIncrementalCompilationTest extends KotlinIncrementalCompilation {
     @Override
     String processorDependency() {
         return "ksp(\"io.micronaut.graphql.tools:micronaut-graphql-tools-processor\")";
+    }
+
+    // the edited class and the module file of the compiler
+    @Override
+    Optional<Set<String>> pinnedBodyEditRewrites() {
+        return Optional.of(Set.of(
+                "build/classes/kotlin/main/example/Filler3.class",
+                "build/classes/kotlin/main/META-INF/kotlin-ksp.kotlin_module"));
     }
 }
