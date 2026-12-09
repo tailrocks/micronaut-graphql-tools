@@ -8,6 +8,7 @@ type Query {
   data: Library
   inbox: Inbox
   items: [Item!]!
+  equipment: [Equipment!]!
   _private: [Book!]!
 }
 
@@ -34,7 +35,7 @@ type Book implements Node {
   library: Library
 }
 
-type Author implements Node {
+type Author implements Node & Named {
   id: ID!
   name: String!
   books: [Book!]!
@@ -89,6 +90,12 @@ interface Node {
 
 union SearchResult = Book | Author
 
+interface Named {
+  name: String!
+}
+
+union Equipment = Tool | Gadget
+
 enum Genre {
   FICTION
   SCIENCE
@@ -103,7 +110,8 @@ interface Item {
   owner: Person!
 }
 
-type Tool implements Item {
+type Tool implements Item & Node {
+  id: ID!
   owner: Person!
   parts: [Part!]!
 }
