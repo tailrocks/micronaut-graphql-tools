@@ -109,6 +109,7 @@ public abstract class CodegenSpec implements Named {
         getParameterizedFieldResolvers().convention(true);
         getInterfaceContracts().convention(false);
         getTypeMappingsFromDependencies().convention(true);
+        getGenerateBindingIndex().convention(false);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
@@ -481,6 +482,13 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getTypeMappingsFromDependencies();
 
     /**
+     * Whether server code generation emits a schema-bound runtime binding index. The default is {@code false}.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getGenerateBindingIndex();
+
+    /**
      * The globs that select the schema files, relative to a schema directory.
      *
      * @return the property
@@ -595,6 +603,7 @@ public abstract class CodegenSpec implements Named {
             }
         }
         put(map, "typeMappingsFromDependencies", getTypeMappingsFromDependencies(), true);
+        put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
         put(map, "nameConstants", getNameConstants(), NameConstants.FIELDS);
         putList(map, "includes", getIncludes(), DEFAULT_INCLUDES);
         putList(map, "excludes", getExcludes());

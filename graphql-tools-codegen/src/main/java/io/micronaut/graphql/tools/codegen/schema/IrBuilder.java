@@ -191,6 +191,8 @@ public final class IrBuilder {
                 ir = Ir.EMPTY;
             }
         }
-        return new IrResult(ir, diagnostics, loaded.skipped());
+        String schemaSha256 = options.generateBindingIndex() && options.mode() == Mode.SERVER && schemaUsable
+                ? SchemaFingerprint.sha256(loaded.schema()) : "";
+        return new IrResult(ir, diagnostics, loaded.skipped(), schemaSha256);
     }
 }

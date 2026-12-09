@@ -19,9 +19,9 @@ import io.micronaut.graphql.tools.tck.SharedDataLoaderTck
 import spock.lang.Specification
 
 /**
- * The checks of the cache that executions share for a batch loader, in the Groovy suite (JVM only): hit, eviction, expiry,
- * failure, joining a load of another execution and cancelling the execution that loads. The same checks run in the Java and
- * Kotlin suites.
+ * The checks of the cache that executions share for a batch loader that prove the loader bean and the DataLoader parameter bind
+ * from Groovy (JVM only): a second request is answered from the cache and two concurrent executions share one batch call. The
+ * Java suite runs all the checks.
  */
 class SharedDataLoaderSpec extends Specification {
 
@@ -30,6 +30,6 @@ class SharedDataLoaderSpec extends Specification {
         SharedDataLoaderTck.run(check)
 
         where:
-        check << SharedDataLoaderTck.checks()
+        check << SharedDataLoaderTck.bindingChecks()
     }
 }

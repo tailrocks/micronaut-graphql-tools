@@ -8,7 +8,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
      before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
-  6. the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: without it an edit run skips every other step and reports green unchecked.
+  6. the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: without it an edit run skips every other step and reports green unchecked;
+  7. gradle.yml has no `workflow_dispatch` trigger: a commit that keeps being superseded on master could not get its one green full run on demand;
+  8. the `concurrency:` group names the commit (`github.sha`), or `cancel-in-progress` does not cover `push`: every superseded master run would stay in the runner queue.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -143,6 +145,31 @@ for event in ("push", "pull_request", "merge_group"):
                     break
                 if re.match(r"^    (paths|paths-ignore|branches-ignore):", m) or (event == "merge_group" and re.match(r"^    branches:", m)):
                     problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches`, and `merge_group` not at all, so that every event runs for the same changes")
+if not any(re.match(r"^  workflow_dispatch:", l) for l in block):
+    problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on master can still get its one green full run")
+
+
+def top_level_block(lines, key):
+    start = next((i for i, l in enumerate(lines) if re.match(rf"^{key}:\s*$", l)), None)
+    if start is None:
+        return []
+    body = []
+    for l in lines[start + 1:]:
+        if l.strip() and not l.startswith(" "):
+            break
+        body.append(l)
+    return body
+
+
+concurrency = [l for l in top_level_block(gradle, "concurrency") if not l.lstrip().startswith("#")]
+group_line = next((l for l in concurrency if re.match(r"^  group:", l)), "")
+cancel_line = next((l for l in concurrency if re.match(r"^  cancel-in-progress:", l)), "")
+if not group_line:
+    problems.append("gradle.yml has no `concurrency: group:`")
+elif "github.sha" in group_line:
+    problems.append("the `concurrency:` group of gradle.yml names the commit (`github.sha`): a group per commit cancels nothing, so every superseded master run keeps its place in the runner queue; group by `github.ref`")
+if "github.event_name == 'push'" not in cancel_line:
+    problems.append("`cancel-in-progress:` of gradle.yml does not cover `push` (`github.event_name == 'push'`): a newer push to master must cancel the run of the commit it supersedes")
 push, pr = branches(block, "push"), branches(block, "pull_request")
 if push != pr:
     problems.append(f"gradle.yml: `push` branches {push} differ from `pull_request` branches {pr}")

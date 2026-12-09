@@ -94,6 +94,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Schema discovery by index | `example.discovery.SchemaDiscoveryTest` | | Java, Kotlin |
 | Execution thread (not an event-loop thread) | `example.tck.EventLoopMarkerTest` | `execution-thread`, `execution-thread-none` | Java, Kotlin |
 | Context propagation | `example.tck.GraphQLToolsTckTest` | `per-execution-context`, `async-context` | Java, Kotlin |
+| Resolver parameters, context values | `example.tck.ResolverParametersTest` | `resolver-parameters` | Java, Kotlin |
 | Async returns | `example.tck.GraphQLToolsTckTest` | `return-types` | Java, Kotlin |
 | Kotlin `suspend` | `example.suspend.SuspendTest` | | Kotlin |
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
@@ -256,7 +257,7 @@ This section tells you which package holds what, which packages you may import f
 ### The rules
 
 * A package has one responsibility. A package with more than 15 types is a smell: the build lists the ones that are over the limit, each with a reason, and a package that is no longer over the limit leaves the list.
-* The public API is what you import from application code: the annotations, the customizer, mapping and directive interfaces and mapping contexts, the context contributor interface and the request view it receives, the configuration class, `ArgumentValue`, `BindingManifest`, `BindingCode` and the one exception, `SchemaBindingException`. The table below lists where each one is. Everything else is implementation and can change in any release.
+* The public API is what you import from application code: the annotations, the customizer, mapping and directive interfaces and mapping contexts, the context contributor interface and the request view it receives, the configuration class, `ArgumentValue`, `BindingManifest`, `BindingCode`, the experimental generated binding SPI, and the one exception, `SchemaBindingException`. The table below lists where each one is. Everything else is implementation and can change in any release.
 * Implementation is marked in two ways. A type is annotated `@Internal` (`io.micronaut.core.annotation.Internal`, the same marker Micronaut uses), and a package of implementation types carries the `internal` segment in its name and an `@Internal` on the package in its `package-info.java`. Micronaut itself follows this convention.
 * A public type never lives in an `internal` package, and an internal type belongs in an `internal` package. The code follows both halves; see [Planned layout](#planned-layout) for what is still to be split.
 * If a package holds both, the Javadoc of its `package-info.java` says so, and an `@Internal` type is not API even when it is `public`.
@@ -283,6 +284,7 @@ This section tells you which package holds what, which packages you may import f
 | Accept or reject a `graphql-transport-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
 | Wire a directive | `io.micronaut.graphql.tools.directive` (`SchemaDirective`) |
 | Read what the schema is bound to | `io.micronaut.graphql.tools.manifest` (`BindingManifest`) |
+| Consume the generated server binding index | `io.micronaut.graphql.tools.generated` (`GraphQLGeneratedBindings`, experimental; normally used by generated code) |
 | Add values to the GraphQL context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLContextContributor`, `GraphQLExecutionRequest`, `GraphQLTransport`, `DataLoaderBatchStatistics`, `GraphQLDataLoaderOptionsCustomizer`) |
 | Wrap the data fetchers of selected fields | `io.micronaut.graphql.tools.execution` (`GraphQLFieldFetcherDecorator`, `FieldDescriptor`, `FieldExecutionKind`) |
 
@@ -310,6 +312,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.directive` | graphql-tools | Public API | `SchemaDirective` |
 | `io.micronaut.graphql.tools.input` | graphql-tools | Public API | `ArgumentValue` |
 | `io.micronaut.graphql.tools.manifest` | graphql-tools | Public API | `BindingManifest` |
+| `io.micronaut.graphql.tools.generated` | graphql-tools | Public API | Experimental SPI implemented by generated server code; consumed by startup binding |
 | `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the read-only `GraphQLExecutionRequest` that it receives, the `GraphQLTransport` kinds, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
 | `io.micronaut.graphql.tools.annotation` | graphql-tools | Public API | The annotations of resolver classes, methods, parameters and input classes |
 | `io.micronaut.graphql.tools.resolver` | graphql-tools | Public API | The marker interfaces of resolver contracts: `QueryResolver`, `MutationResolver`, `SubscriptionResolver` and `TypeResolver<T>` |

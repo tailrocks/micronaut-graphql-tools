@@ -4,6 +4,8 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === What this release changes
 
+* Compiled bindings (#111): server codegen can emit direct resolver calls and generated model candidates through `GraphQLGeneratedBindings`, an experimental API added after the API freeze. The runtime checks its schema fingerprint and falls back to ordinary binding on a non-strict mismatch. See the Code Generation page.
+
 ==== Features
 
 * Programmatic client (#1124): `GraphQLHttpClient.builder()` builds a GraphQL HTTP client in code, for applications that do not configure it through beans. See the Client pages.
@@ -18,6 +20,11 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * Client property names (#1195): the Micronaut Serialization naming strategy, such as snake case, applies to the properties of client results and variables, so the checks read the serialized name. See the Client checks page.
 * Client selection conditions (#1191): each occurrence of a client selection keeps its own `@skip` or `@include` condition, so a field that only a conditional occurrence selects is no longer treated as always present. See the Client checks page.
 * Mapped interface directives (#1231): the code generator warns with `mapped-interface-directive` when an interface mapped to an external class carries directives that map to annotations, because those annotations are applied nowhere.
+* Shared DataLoader caches (#1308, #1357): an entry under `micronaut.graphql.tools.execution.shared-data-loaders` lets executions share the cache of a batch loader, bounded by `max-size`, with the scope `global` or `partitioned` (one cache for each partition that a `GraphQLSharedCachePartitioner` bean names, such as a tenant). A loader without an entry keeps one cache for each execution. See the DataLoader page.
+* Keyword names (#1167, #1269): a field, input field, argument or enum value whose GraphQL name is a keyword of the output language gets the identifier that the code generator option `identifierMappings` gives it, and keeps its SDL name through `@GraphQLField` or `@GraphQLArgument`. Without a mapping such a name fails the generation with `reserved-name`, which names the option. See the Code Generation page.
+* Declarative subscriptions (#1314): a method of a `@GraphQLClient` interface whose operation is a subscription returns a stream of its results (`Publisher`, `Flux` or Kotlin `Flow`) over the WebSocket client, with one connection for each subscription of the stream. Before, the method failed on its first call. See the Client pages.
+* Context values by type (#1333, #1117): `@GraphQLContextValue(byType = true)` reads the single context value of the parameter type, without a key. When there is none or several, the field fails with `CONTEXT_VALUE_ABSENT` or `CONTEXT_VALUE_AMBIGUOUS`. See the Resolver Parameters page.
+* Unenforced input guards (#1241): the code generator warns with `unenforced-input-guard` when a directive mapped to a security annotation sits on an input field, which is not guarded at runtime.
 
 ==== Fixes
 
@@ -105,19 +112,29 @@ Gradle and Maven:
 
 * Client results (#1141, BC-55): a Groovy `GString` result or result property for a GraphQL `String` field is rejected at compile time. Before, the check accepted it. Use `String`; a `GString` variable is still accepted.
 * Malformed requests (#1173, BC-56): a request with an unparseable JSON body or unparseable variables is answered with `400` and a GraphQL error. Before, it was answered with `500`.
-* Client result shapes (#1191, #1240, BC-57): a client result type that compiled before can fail the build with `client-result-shape` for a `Map` at a scalar, enum or list position, an `Object[]` at a single-value position, a selected introspection root that does not fit its declared type, or a required property of a field that only a conditional occurrence selects. Declare the position as `Object`, or make the property optional.
+* Client result shapes (#1191, #1240, #1341, BC-57): a client result type that compiled before can fail the build with `client-result-shape` for a `Map` at a scalar, enum or list position, an `Object[]` at a single-value position, a selected introspection root that does not fit its declared type, a required property of a field that only a conditional occurrence selects, or a class for a typename-only union selection that carries a wrapper `@JsonTypeInfo` inclusion. Declare the position as `Object`, or make the property optional; for the wrapper inclusion, use `PROPERTY` or `EXISTING_PROPERTY` with the property `__typename`.
 * Client property names (#1195, BC-58): a class with a naming strategy, such as snake case, is checked by its serialized names, so `bookTitle` is rejected where the deserializer expects `book_title`.
-* Legacy builder names (#1215, BC-59): an input or enum type named `Builder` fails the generation with `client-name-collision` in the legacy client style. Rename the type in the schema.
+* Legacy builder names (#1215, #1216, BC-59): an input or enum type named `Builder` fails the generation with `client-name-collision` in the legacy client style. Rename the type in the schema. A field or variable that may be left out next to a sibling named like it plus `Input` fails the same way; rename one of the two clashing fields or variables.
 * Kotlin directive annotations (#1224, BC-60): on a generated Kotlin data class, bean or interface, the annotation of a mapped directive is written with the `@get:` target on the property instead of on the constructor parameter. An annotation that only targets a parameter is no longer applied there; the built-in `@Deprecated` stays on the parameter. Put such an annotation on the property in your own code, or map the directive to a method-targeted annotation.
 * Kotlin input annotations (#1250, #1220, BC-61): on a generated Kotlin input type, the annotation of a mapped directive is written with the `@get:` target on the property instead of on the constructor parameter. An annotation that only targets a parameter now fails the compilation instead of being dropped silently. Map the directive to a method- or property-targeted annotation, or add the parameter-only annotation to the property in your own code.
 
+* Startup return shapes (#1102, BC-62): a JDK collection or iterator (a `java.*` `Iterable` or `Iterator`) returned for a single-valued field (an object, interface, union or enum type) fails the startup with `incorrect-class-mapping`, which names the field. Before, the startup accepted it. A class of your own that implements `Iterable` still binds. Return the element type, or make the field a list in the schema.
+* Groovy interface guards (#1229, BC-63): in the generated Groovy output, the annotations of directives mapped on an interface field are written on an explicit getter of each implementing property, together with the field's own. A field that implements a guarded interface field is now guarded; before, it was served without the guard. Grant the role to the callers that need the field, or remove the directive from the interface field.
+* Unknown DataLoader names (#1318, BC-64): when the application has a loader bean or a `GraphQLContextContributor`, `DataFetchingEnvironment#getDataLoader(String)` with a name that no loader has throws `IllegalArgumentException`, which names the requested name and the names that exist. Before, it returned `null`. Fix the name, or declare the typed loader parameter, which the startup checks.
+
+=== Other behaviour changes
+
+* A sub-contract that re-declares a contract method with another guard: the guard of the nearest declaration is copied to the implementing method (#1288). Before, the compilation failed; the differing-guards error now applies only to contracts that are not related by inheritance. Check that the sub-contract's guard is the one you intend.
+* With `generateInterface`, the generated client interface leaves out subscription operations and reports the warning `subscription-not-in-interface` (#1321). Before, the method was generated and failed when called. The request class and the result types are still generated; a class that implements the interface drops its override.
+* A type that reaches an interface through two paths extends only the nearest one, and a sealed interface permits only its nearest implementers (#1196). Regenerate, and check code that names the generated supertypes or the permitted subtypes.
+* With Java `modelStyle` `BEAN`, a field whose name starts with a capital letter (`Name`, `URL`) is introspected under its SDL name instead of the name its getter gives (#1194). Code that reads such a bean through its introspection uses the SDL name. Kotlin and Groovy beans are unchanged.
+
 === Known limitations
 
-* The inheritance of an interface directive is not yet tested for Java record and Java bean models, and the code generation guide does not yet state it for every model style (#1210, #1211).
-* A guard directive on an input object field is mapped or dropped but not enforced (#1217).
-* A directive on an object type guards the generated class and none of its fields, and no diagnostic is reported (#1218).
-* Kotlin kapt drops the `@Secured` guard of a suspend root resolver method (#1219).
-* A field directive that maps to a method-only annotation, such as `@Secured`, does not compile on Kotlin input types and Kotlin union members (#1220).
+* A guard directive on an input object field is not enforced at runtime. The code generator reports the warning `unenforced-input-guard` for the security annotations it recognises, and a build cannot turn that warning into an error yet (#1217, #1360).
+* A declarative subscription method sends no `connection_init` payload (#1062, #1314). Use `GraphQLWebSocketClient` for a server that needs one.
+* A directive on an object type guards the generated class and none of its fields, and no diagnostic reports it yet (#1218). Put the directive on each field to guard, or on the fields of an interface that the type implements.
+* A client whose service URL has a path and whose `@GraphQLClient` `endpoint` member is empty may request `<path>/graphql` (#1361); this is not verified yet. Set `endpoint` explicitly if the path is doubled. Use a service URL without a path and set `endpoint`.
 
 == 1.0.0-M6
 

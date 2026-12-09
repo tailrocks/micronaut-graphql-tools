@@ -1,0 +1,2 @@
+BookClient#existing type=query name=Existing payload=field variables=- document=queryExisting{search{__typename}}
+BookClient#property type=query name=Property payload=field variables=- document=queryProperty{search{__typename}}

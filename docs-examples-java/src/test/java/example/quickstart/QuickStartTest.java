@@ -15,9 +15,6 @@
  */
 package example.quickstart;
 
-import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.runtime.server.EmbeddedServer;
 import org.junit.jupiter.api.Test;
@@ -26,40 +23,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class QuickStartTest {
-
-    // tag::query[]
-    @Test
-    void theFirstQueryReturnsTheBooks() {
-        try (ApplicationContext context = ApplicationContext.run()) {
-            GraphQL graphQL = context.getBean(GraphQL.class);
-
-            ExecutionResult result = graphQL.execute("{ allBooks { id title } }");
-
-            assertTrue(result.getErrors().isEmpty());
-            Map<String, List<Map<String, Object>>> data = result.getData();
-            assertEquals("The Fractured Sage", data.get("allBooks").getFirst().get("title"));
-        }
-    }
-    // end::query[]
-
-    // tag::schema-build[]
-    @Test
-    void theSchemaBuilds() {
-        try (ApplicationContext context = ApplicationContext.run()) {
-            GraphQLSchema schema = context.getBean(GraphQLSchema.class); // getting it builds the schema
-
-            assertNotNull(schema.getQueryType().getFieldDefinition("allBooks"));
-        }
-    }
-    // end::schema-build[]
+class QuickStartTest extends QuickStartExampleSpec {
 
     @Test
     void theSameQueryOverHttpReturnsTheResponseOfTheGuide() throws Exception {

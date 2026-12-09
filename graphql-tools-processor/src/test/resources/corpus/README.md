@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  config.<key>=<value>  compile.processor=absent
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -52,7 +52,9 @@ A case that says `compile.processor=absent` is compiled without the processor on
 
 `message-contains` checks a startup failure message. Each nonblank line in its value must appear literally in that message; leading and trailing spaces are significant. Use the Java properties escape `\ ` to include a leading or trailing space, and `\n` to require multiple fragments. Blank or whitespace-only lines are ignored. Cases without the property skip this check.
 
-`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains` is an input assertion and must match during an update; it is never regenerated.
+`message-once` has the same syntax, but each fragment must occur exactly once in the startup failure message. Use it to guard against a duplicated line.
+
+`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains` and `message-once` are input assertions and must match during an update; it is never regenerated.
 
 ## What the runner asserts
 
@@ -74,7 +76,7 @@ file without parameter names, is `ParameterNamesSpec` (a class file cannot be a 
 2. The startup verdict equals `expected/runtime.txt`.
 3. The binding manifest of a bound startup equals `expected/manifest.txt`, where there is one.
 4. When `execution.graphql` is present, the GraphQL result equals `expected/execution.json`.
-5. When `message-contains` is present, every configured fragment occurs in the startup failure message.
+5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once.
 6. Where the compile-time backend exists (Java, Groovy and Kotlin under KSP2): the findings of the checks-on compilation equal `expected/compile.txt`.
 7. Soundness: every compile **error** is a startup finding with the same code and coordinate. A false compile error is a
    bug. Only the documented exceptions below excuse one.
@@ -170,13 +172,20 @@ Each case is two subprojects, as it is two compilations for Java and Groovy:
   `e: [ksp] [code] coordinate` errors and `w: [ksp]` warnings, with the schema location of the message, are compared with
   `compile.txt`, and then with `runtime.txt` by the same soundness and completeness rules.
 
+Each case is judged twice, `[kotlin]` and `[post-compile kotlin]`, and both start the same compiled classes with the same
+configuration. The two passes share the result of that one startup (`StartupCache`): whichever runs first starts the application,
+the other reads a copy of the result. The key is a digest of every input of the startup (the options, the environments, the schema
+files, the content of the compiled classes, the class path), so a case that differs in any of them starts again; a startup that
+throws is never kept; each pass still compares the result with its own expectations, and the post-compile pass still compares its
+own verifier result with it. Each startup keeps its own class loader and context, which are closed when it ends.
+
 The verdict files are shared by the three languages. A file under `expected/<lang>/` says that one language differs; it fails the
 corpus unless `corpus-language-differences.txt` lists it (`<case> <lang> <file> <reason>`). That list is empty and may only shrink.
 A completeness gap of one language goes in `corpus-divergences.txt` with the language in the second column.
 
 Adding a Kotlin case is adding a `kotlin/` directory (and the tag `lang:all`, with a `java/` and a `groovy/` directory next to it);
 `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` runs it (network needed), and `-Pcorpus.update` with it records what
-the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. In CI, the
+the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. A case tagged `kapt:only` runs under kapt alone: it holds a behavior of the kapt stubs that KSP does not have, so KSP does not build it. In CI, the
 job `kotlin corpus` runs `corpusKotlin` on every pull request, and it is a gated check.
 
 Kotlin compilation is the cost of the corpus. The batch builds `2 x N` subprojects with `--parallel`; the measurements of 23 cases are

@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * The rule bodies for one resolver method. Both adapters call them.
@@ -258,7 +259,16 @@ public final class ResolverClassRules {
      * method), which never binds a field
      */
     public static boolean isLifecycle(JMethod method) {
-        return LIFECYCLE_ANNOTATIONS.stream().anyMatch(method.annotations()::has);
+        return isLifecycle(method.annotations()::has);
+    }
+
+    /**
+     * @param hasAnnotation whether the method has the annotation of the given name
+     * @return whether the method is a lifecycle callback, as {@link #isLifecycle(JMethod)} says it, for a method that the
+     * compile-time visitor reads from its own model
+     */
+    public static boolean isLifecycle(Predicate<String> hasAnnotation) {
+        return LIFECYCLE_ANNOTATIONS.stream().anyMatch(hasAnnotation);
     }
 
     /**

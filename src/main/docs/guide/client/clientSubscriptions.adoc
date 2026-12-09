@@ -30,7 +30,7 @@ The `Publisher` that `subscribe` returns is cold: each subscription of it opens 
 
 == Authentication
 
-The credentials of a connection travel in the payload of `connection_init`. Pass a bean that Micronaut Serialization can write (a `@Serdeable` type) or a map as the second argument. An overload takes a customizer that changes the HTTP request of the handshake, for example to add a header.
+The credentials of a connection travel in the payload of `connection_init`. Pass a bean that Micronaut Serialization can write (a `@Serdeable` type) or a map as the second argument. A payload that cannot be encoded fails the stream with a `GraphQLClientException` with the code `decode-error`. An overload takes a customizer that changes the HTTP request of the handshake, for example to add a header.
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="authenticated", indent="0"]
 

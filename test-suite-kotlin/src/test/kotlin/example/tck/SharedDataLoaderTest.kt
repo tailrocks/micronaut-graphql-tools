@@ -21,12 +21,13 @@ import org.junit.jupiter.api.TestFactory
 import java.util.stream.Stream
 
 /**
- * The checks of the cache that executions share for a batch loader, in the Kotlin suite: hit, eviction, expiry, failure, joining
- * a load of another execution and cancelling the execution that loads. The same checks run in the Java and Groovy suites.
+ * The checks of the cache that executions share for a batch loader that prove the loader bean and the DataLoader parameter bind
+ * from Kotlin: a second request is answered from the cache and two concurrent executions share one batch call. The Java suite runs
+ * all the checks.
  */
 class SharedDataLoaderTest {
 
     @TestFactory
     fun checks(): Stream<DynamicTest> =
-        SharedDataLoaderTck.checks().stream().map { check -> DynamicTest.dynamicTest(check) { SharedDataLoaderTck.run(check) } }
+        SharedDataLoaderTck.bindingChecks().stream().map { check -> DynamicTest.dynamicTest(check) { SharedDataLoaderTck.run(check) } }
 }

@@ -111,6 +111,8 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it
 
+| `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.`
+
 |===
 
 The Gradle plugin sets the options that only client mode reads inside the block `client { }` of the spec, with names that drop the prefix:
@@ -140,3 +142,5 @@ The option `identifierMappings` is described under <<codegenKeywordNames,Keyword
 An unmapped custom scalar is a diagnostic: there is no silent fallback to `String`. Client mode alone has the explicit choice `unmappedScalars` set to `OBJECT`.
 
 The option `packageName` is the only one without a usable default, and a build that leaves it out fails with `[missing-option]`. See <<codegenModelStyle,Bean models>> for `modelStyle` and `compatibility`, <<codegenGroovy,Groovy output>> for `language`, and <<codegenClientModels,Client models>> for the options of client mode.
+
+With `generateBindingIndex = true`, server codegen emits direct resolver calls and generated property, input, enum and abstract-type candidates, plus descriptive scalar assumptions. At startup, runtime binding considers the candidates only when their schema fingerprint matches; strict mode fails on a mismatch, while non-strict mode warns and uses the ordinary binder. Kotlin `suspend` resolver methods keep using the coroutine adapter. The runtime `GraphQLScalarMapping` remains authoritative and checks the actual input and output classes. The expected candidate manifest records generated coordinates, candidate classes, argument and input-field order, enum values, abstract-type members and scalar assumptions so the generated candidates and those accepted by startup binding can be compared.

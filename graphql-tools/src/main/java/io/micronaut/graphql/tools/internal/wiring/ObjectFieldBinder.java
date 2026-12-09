@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.internal.wiring.interfaces.InterfaceField;
 import graphql.language.FieldDefinition;
 import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
+import graphql.schema.DataFetcher;
 import graphql.schema.idl.TypeRuntimeWiring;
 import io.micronaut.core.annotation.AnnotationMetadataProvider;
 import io.micronaut.core.annotation.Internal;
@@ -42,6 +43,7 @@ import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.model.BeanDefinitionAndMethod;
 import io.micronaut.graphql.tools.internal.model.ModelMember;
 import io.micronaut.graphql.tools.internal.model.ModelMemberIndex;
+import io.micronaut.graphql.tools.internal.resolver.GeneratedPropertyDataFetcher;
 import io.micronaut.graphql.tools.internal.resolver.MicronautPropertyDataFetcher;
 import io.micronaut.graphql.tools.internal.resolver.ResolverInstances;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
@@ -233,11 +235,22 @@ final class ObjectFieldBinder {
                         + "method, or move the field to a type resolver, and put @ExecuteOn there.", mappingContext);
             }
 
+            GeneratedBindingsIndex.PropertyBinding generatedProperty = s.generatedBindings.property(coordinate,
+                    beanIntrospection.getBeanType())
+                    .filter(it -> it.trivial() && it.memberName().equals(beanProperty.getName()))
+                    .orElse(null);
+            if (generatedProperty != null) {
+                s.generatedBindings.selected(generatedProperty);
+            }
+            DataFetcher<Object> propertyFetcher = generatedProperty == null
+                    ? new MicronautPropertyDataFetcher(beanProperty)
+                    : new GeneratedPropertyDataFetcher(generatedProperty);
+
             typeRuntimeWiringBuilder.dataFetcher(fieldDefinition.getName(), s.fieldDecorators.apply(
                     new FieldDescriptor(FieldFetchers.coordinates(mappingContext), FieldExecutionKind.TRIVIAL, FieldFetchers.hasArguments(mappingContext), null,
                             beanProperty.getAnnotationMetadata(),
                             beanIntrospection.getBeanType().getName() + " " + getPropertyMethodName(beanProperty)),
-                    new MicronautPropertyDataFetcher(beanProperty)));
+                    propertyFetcher));
 
             types.processFieldReturnType(beanProperty.asArgument(), fieldDefinition.getType(), mappingContext);
 
@@ -290,6 +303,9 @@ final class ObjectFieldBinder {
         s.recordResolverBinding(mappingContext, beanDefinitionAndMethod);
 
         ExecutableMethod<Object, ?> executable = beanDefinitionAndMethod.getExecutableMethod();
+        GeneratedBindingsIndex.ResolverBinding generatedBinding = s.generatedBindings.typeResolver(
+                objectTypeDefinition.getName() + "." + fieldDefinition.getName(),
+                beanDefinitionAndMethod.getBeanDefinition().getBeanType()).orElse(null);
 
         fetchers.processExecutableMethod(
                 executable,
@@ -298,7 +314,8 @@ final class ObjectFieldBinder {
                 ResolverInstances.of(s.context, beanDefinitionAndMethod.getBeanDefinition()),
                 typeRuntimeWiringBuilder,
                 mappingContext,
-                null
+                null,
+                generatedBinding
         );
 
         if (s.manifestRecorder.isRecording()) {

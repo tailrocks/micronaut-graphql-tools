@@ -131,6 +131,7 @@ class GenerateMojoSpec extends Specification {
             <interfaceContracts>true</interfaceContracts>
             <typeMappings><Date>java.time.LocalDate</Date><Book.title>example.Title</Book.title></typeMappings>
             <typeMappingsFromDependencies>false</typeMappingsFromDependencies>
+            <generateBindingIndex>true</generateBindingIndex>
             <scalarWireForms><Moment>EPOCH_MILLIS</Moment></scalarWireForms>
             <unmappedScalars>OBJECT</unmappedScalars>
             <scalarCodecs><Color>example.ColorCodec</Color></scalarCodecs>
@@ -183,7 +184,7 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).schemaMaxTokens(250000).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {
@@ -444,6 +445,27 @@ class GenerateMojoSpec extends Specification {
         def resources = dir.resolve('target/generated-sources/graphql-tools/resources')
         built.project.resources*.directory.contains(resources.toString())
         Files.readString(resources.resolve('META-INF/micronaut-graphql-tools/type-mappings.properties')).contains('Money=org.lib.Money')
+    }
+
+    def "the expected binding manifest remains a filtered resource when type mappings are not published"() {
+        given:
+        def built = MojoProject.create(rule, dir,
+                '<packageName>example.api</packageName><publishTypeMappings>false</publishTypeMappings><generateBindingIndex>true</generateBindingIndex>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { ping: String }'])
+
+        when:
+        built.mojo.execute()
+
+        then:
+        def resources = dir.resolve('target/generated-sources/graphql-tools/resources')
+        def candidatePath = 'META-INF/micronaut-graphql-tools/binding-index/example/api/resolver/binding-index.expected'
+        def resource = built.project.resources.find { it.directory == resources.toString() }
+        resource != null
+        resource.includes == ['META-INF/micronaut-graphql-tools/binding-index/**/*.expected']
+        Files.isRegularFile(resources.resolve(candidatePath))
+        Files.readString(resources.resolve(candidatePath)).contains('# schema-sha256: ')
+        !Files.exists(resources.resolve('META-INF/micronaut-graphql-tools/type-mappings.properties'))
+        !Files.exists(resources.resolve('META-INF/micronaut-graphql-tools/codegen.properties'))
     }
 
     def "with typeMappingsFromDependencies off the dependencies are not read"() {

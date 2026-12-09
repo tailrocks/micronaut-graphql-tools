@@ -11,7 +11,7 @@ first query.
 
 - `src/main`: the quickstart classes and `schema.graphqls`, which the guide includes with the `snippet::` macro
   (`project-base="docs-examples"`).
-- `src/test`: `QuickStartTest`, which starts an application context and executes the first query.
+- `src/test`: `QuickStartSpec`, which starts an application context and executes the first query.
 
 Not in this module: the behavioural tests, which stay in the `test-suite-*` modules.
 

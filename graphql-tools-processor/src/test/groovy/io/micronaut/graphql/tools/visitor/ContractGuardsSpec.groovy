@@ -168,6 +168,40 @@ class ContractGuardsSpec extends Specification {
         contracts << ['Other, Contract', 'Contract, Other']
     }
 
+    def "an @Introduction interface that redeclares the method with its own guard over two differently guarded contracts keeps its own guard, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Other', 'package res; public interface Other { @io.micronaut.security.annotation.Secured("USER") String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { @io.micronaut.security.annotation.Secured(\"SUPER\") String f(); }")
+                .compile()
+
+        then:
+        result.success
+        guard(result, 'res.Intro') == ['SUPER']
+
+        where:
+        contracts << ['Other, Contract', 'Contract, Other']
+    }
+
+    def "an @Introduction interface that redeclares the method without a guard over two differently guarded contracts fails the compilation, whatever the order"() {
+        when:
+        def result = compilation()
+                .source('res.Answering', 'package res; import java.lang.annotation.*; @io.micronaut.aop.Introduction @Retention(RetentionPolicy.RUNTIME) public @interface Answering { }')
+                .source('res.Other', 'package res; public interface Other { @io.micronaut.security.annotation.Secured("USER") String f(); }')
+                .source('res.Intro', "package res; ${ROOT} @Answering public interface Intro extends ${contracts} { String f(); }")
+                .compile()
+
+        then:
+        !result.success
+        result.errors.any {
+            it.contains('are implemented by one method and guarded with different @Secured values') && it.contains('res.Intro')
+        }
+
+        where:
+        contracts << ['Other, Contract', 'Contract, Other']
+    }
+
     def "an @Introduction interface that inherits an unguarded contract and a guarded one keeps the guard, whatever the order"() {
         when:
         def result = compilation()

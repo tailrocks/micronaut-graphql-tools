@@ -36,6 +36,7 @@ class OptionsSpec extends Specification {
         o.nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
         o.rootContracts()
         !o.generateInterface()
+        !o.generateBindingIndex()
         o.clientInterface() == 'Client'
         o.clientId() == ''
         o.clientSchema() == ''
@@ -66,10 +67,18 @@ class OptionsSpec extends Specification {
         Options.builder().packageName('p').mode(Mode.CLIENT).nullableAnnotation('a.B').build().nullableAnnotation() == 'a.B'
     }
 
+    def "a generated binding index is a server-only opt-in"() {
+        expect:
+        Options.builder().packageName('com.example').generateBindingIndex(true).build().validate().empty
+        Options.builder().packageName('com.example').mode(Mode.CLIENT).generateBindingIndex(true).build().validate()*.optionName() ==
+                ['generateBindingIndex']
+    }
+
     def "the string form of the defaults lists only the package name"() {
         expect:
         Options.builder().packageName('com.example').build().toMap() == [packageName: 'com.example']
         Options.builder().build().toMap() == [:]
+        Options.builder().packageName('com.example').generateBindingIndex(true).build().toMap().generateBindingIndex == 'true'
     }
 
     def "the string form lists only non-default values, in key order"() {
