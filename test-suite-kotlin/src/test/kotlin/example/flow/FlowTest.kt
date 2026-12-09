@@ -112,12 +112,12 @@ class FlowTest {
     @Timeout(60)
     fun `the events of a Flow are resolved off the event loop with the context of the connection`() {
         session(mapOf("X-Flow" to "hello")) { socket, messages ->
-            subscribe(socket, "1", "subscription { readings(count: 2) { sourceNonBlocking onEventLoop requestHeader } }")
+            subscribe(socket, "1", "subscription { readings(count: 2) { sourceNonBlocking sourceThread onEventLoop requestHeader } }")
             for (i in 0..1) {
                 val next = messages.next()
                 assertTrue(next.contains("\"sourceNonBlocking\":true"), "the source emits on a non-blocking thread: $next")
-                assertTrue(next.contains("\"onEventLoop\":false"), next)
-                assertTrue(next.contains("\"requestHeader\":\"hello\""), next)
+                assertTrue(next.contains("\"onEventLoop\":false"), "the event is resolved off the event loop: $next")
+                assertTrue(next.contains("\"requestHeader\":\"hello\""), "the context of the connection is propagated: $next")
             }
             assertTrue(messages.next().contains("\"type\":\"complete\""))
         }
