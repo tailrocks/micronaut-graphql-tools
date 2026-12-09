@@ -25,6 +25,8 @@ dependencies {
     // the visitor records the contracts that a type resolver bean inherits (#34), see below
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(mnTest.micronaut.test.spock)
+    // The Java unit tests of the module (JUnit 5); the version comes from the Micronaut platform BOM.
+    testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation(libs.jetbrains.annotations)
     // ErrorHandlingSpec: the mapping of ConstraintViolationException (#32)
     testImplementation(mnValidation.validation)

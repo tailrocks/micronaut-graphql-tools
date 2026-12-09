@@ -11,6 +11,8 @@ dependencies {
     api(mn.micronaut.json.core)
 
     testImplementation(mnTest.micronaut.test.spock)
+    // The Java unit tests of the module (JUnit 5); the version comes from the Micronaut platform BOM.
+    testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
     testImplementation(libs.jetbrains.annotations)
