@@ -131,6 +131,8 @@ public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfigur
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration {
   public boolean isIntrospection();
+  public boolean isMaxComplexityObserveOnly();
+  public boolean isMaxDepthObserveOnly();
   public int getDocumentCacheSize();
   public int getMaxComplexity();
   public int getMaxDepth();
@@ -139,7 +141,9 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setDocumentCacheSize(int);
   public void setIntrospection(boolean);
   public void setMaxComplexity(int);
+  public void setMaxComplexityObserveOnly(boolean);
   public void setMaxDepth(int);
+  public void setMaxDepthObserveOnly(boolean);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {
