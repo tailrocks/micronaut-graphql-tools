@@ -185,7 +185,7 @@ A completeness gap of one language goes in `corpus-divergences.txt` with the lan
 
 Adding a Kotlin case is adding a `kotlin/` directory (and the tag `lang:all`, with a `java/` and a `groovy/` directory next to it);
 `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` runs it (network needed), and `-Pcorpus.update` with it records what
-the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. In CI, the
+the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. A case tagged `kapt:only` runs under kapt alone: it holds a behavior of the kapt stubs that KSP does not have, so KSP does not build it. In CI, the
 job `kotlin corpus` runs `corpusKotlin` on every pull request, and it is a gated check.
 
 Kotlin compilation is the cost of the corpus. The batch builds `2 x N` subprojects with `--parallel`; the measurements of 23 cases are
