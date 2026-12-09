@@ -17,9 +17,9 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import graphql.ExecutionInput;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderEnvironment;
 import org.dataloader.BatchLoaderWithContext;
@@ -30,6 +30,7 @@ import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,27 +53,28 @@ final class ContextualBatchLoaders {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
-                                   @Nullable BatchCounters.Counter counter, @Nullable SharedLoaderStore<Object, Object> shared) {
+                                   @Nullable BatchCounters.Counter counter, @Nullable SharedLoaderStore<Object, Object> shared,
+                                   @Nullable Object partition) {
         return switch (kind) {
             case BATCH -> DataLoaderFactory.newDataLoader(
-                    list(new Batch((BatchLoader) bean, state, counter), state, shared), options);
+                    list(new Batch((BatchLoader) bean, state, counter), state, shared, partition), options);
             case BATCH_WITH_CONTEXT -> DataLoaderFactory.newDataLoader(
-                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter), state, shared), options);
+                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter), state, shared, partition), options);
             case MAPPED -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new Mapped((MappedBatchLoader) bean, state, counter), state, shared), options);
+                    mapped(new Mapped((MappedBatchLoader) bean, state, counter), state, shared, partition), options);
             case MAPPED_WITH_CONTEXT -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter), state, shared), options);
+                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter), state, shared, partition), options);
         };
     }
 
     private static BatchLoaderWithContext<Object, Object> list(BatchLoaderWithContext<Object, Object> inner, ExecutionState state,
-                                                               @Nullable SharedLoaderStore<Object, Object> shared) {
-        return shared == null ? inner : new SharedList(inner, shared, state);
+                                                               @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
+        return shared == null ? inner : new SharedList(inner, shared, state, partition);
     }
 
     private static MappedBatchLoaderWithContext<Object, Object> mapped(MappedBatchLoaderWithContext<Object, Object> inner, ExecutionState state,
-                                                                       @Nullable SharedLoaderStore<Object, Object> shared) {
-        return shared == null ? inner : new SharedMapped(inner, shared, state);
+                                                                       @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
+        return shared == null ? inner : new SharedMapped(inner, shared, state, partition);
     }
 
     /** The environment for the keys that one call loads itself: the key contexts of the other keys are not passed on. */
@@ -108,6 +110,30 @@ final class ContextualBatchLoaders {
         } else {
             out.complete(value);
         }
+    }
+
+    private static Object wrap(@Nullable Object partition, Object key) {
+        return partition == null ? key : new PartitionKey(partition, key);
+    }
+
+    private static Object unwrap(Object key) {
+        return key instanceof PartitionKey partitioned ? partitioned.key() : key;
+    }
+
+    private static List<Object> wrapAll(@Nullable Object partition, Collection<Object> keys) {
+        List<Object> wrapped = new ArrayList<>(keys.size());
+        for (Object key : keys) {
+            wrapped.add(wrap(partition, key));
+        }
+        return wrapped;
+    }
+
+    private static List<Object> unwrapAll(List<Object> keys) {
+        List<Object> unwrapped = new ArrayList<>(keys.size());
+        for (Object key : keys) {
+            unwrapped.add(unwrap(key));
+        }
+        return unwrapped;
     }
 
     private static boolean installed(PropagatedContext context) {
@@ -208,8 +234,18 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record SharedList(BatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state)
-            implements BatchLoaderWithContext<Object, Object> {
+    /**
+     * The key of a value in the cache of a partitioned loader: the partition and the loader key, as one value, so that no two
+     * partitions meet. A loader with the global scope uses the loader key itself.
+     *
+     * @param partition the partition of the execution
+     * @param key       the key of the loader
+     */
+    private record PartitionKey(Object partition, Object key) {
+    }
+
+    private record SharedList(BatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state,
+                              @Nullable Object partition) implements BatchLoaderWithContext<Object, Object> {
 
         @Override
         public CompletionStage<List<Object>> load(List<Object> keys, BatchLoaderEnvironment environment) {
@@ -217,17 +253,20 @@ final class ContextualBatchLoaders {
             CompletableFuture<List<Object>> out = new CompletableFuture<>();
             CompletionStage<Map<Object, Object>> resolved;
             try {
-                resolved = store.resolve(keys, owned -> inner.load(owned, ownedEnvironment(environment, keys, owned)).thenApply(values -> {
-                    if (values == null || values.size() != owned.size()) {
-                        throw new IllegalStateException("The shared batch loader '" + store.name() + "' returned "
-                                + (values == null ? "null" : values.size() + " values") + " for " + owned.size() + " keys");
-                    }
-                    Map<Object, Object> byKey = new HashMap<>();
-                    for (int i = 0; i < owned.size(); i++) {
-                        byKey.put(owned.get(i), values.get(i));
-                    }
-                    return byKey;
-                }));
+                resolved = store.resolve(wrapAll(partition, keys), ownedKeys -> {
+                    List<Object> owned = unwrapAll(ownedKeys);
+                    return inner.load(owned, ownedEnvironment(environment, keys, owned)).thenApply(values -> {
+                        if (values == null || values.size() != owned.size()) {
+                            throw new IllegalStateException("The shared batch loader '" + store.name() + "' returned "
+                                    + (values == null ? "null" : values.size() + " values") + " for " + owned.size() + " keys");
+                        }
+                        Map<Object, Object> byKey = new HashMap<>();
+                        for (int i = 0; i < owned.size(); i++) {
+                            byKey.put(ownedKeys.get(i), values.get(i));
+                        }
+                        return byKey;
+                    });
+                });
             } catch (RuntimeException e) {
                 out.completeExceptionally(e);
                 return out;
@@ -237,7 +276,7 @@ final class ContextualBatchLoaders {
                 if (failure == null) {
                     values = new ArrayList<>(keys.size());
                     for (Object key : keys) {
-                        values.add(map.get(key));
+                        values.add(map.get(wrap(partition, key)));
                     }
                 }
                 completeIn(context, out, values, failure);
@@ -246,8 +285,8 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record SharedMapped(MappedBatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state)
-            implements MappedBatchLoaderWithContext<Object, Object> {
+    private record SharedMapped(MappedBatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state,
+                                @Nullable Object partition) implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
         public CompletionStage<Map<Object, Object>> load(Set<Object> keys, BatchLoaderEnvironment environment) {
@@ -256,7 +295,17 @@ final class ContextualBatchLoaders {
             List<Object> keyList = new ArrayList<>(keys);
             CompletionStage<Map<Object, Object>> resolved;
             try {
-                resolved = store.resolve(keyList, owned -> inner.load(new LinkedHashSet<>(owned), ownedEnvironment(environment, keyList, owned)));
+                resolved = store.resolve(wrapAll(partition, keyList), ownedKeys -> {
+                    List<Object> owned = unwrapAll(ownedKeys);
+                    return inner.load(new LinkedHashSet<>(owned), ownedEnvironment(environment, keyList, owned)).thenApply(loaded -> {
+                        if (partition == null || loaded == null) {
+                            return loaded;
+                        }
+                        Map<Object, Object> byKey = new HashMap<>();
+                        loaded.forEach((key, value) -> byKey.put(wrap(partition, key), value));
+                        return byKey;
+                    });
+                });
             } catch (RuntimeException e) {
                 out.completeExceptionally(e);
                 return out;
@@ -266,7 +315,7 @@ final class ContextualBatchLoaders {
                 if (failure == null) {
                     values = new HashMap<>();
                     for (Object key : keyList) {
-                        values.put(key, map.get(key));
+                        values.put(key, map.get(wrap(partition, key)));
                     }
                 }
                 completeIn(context, out, values, failure);

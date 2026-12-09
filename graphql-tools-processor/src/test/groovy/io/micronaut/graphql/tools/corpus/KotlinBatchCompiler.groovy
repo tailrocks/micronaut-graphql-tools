@@ -102,9 +102,17 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
         return Language.KOTLIN
     }
 
-    /** The cases this backend builds: every case with Kotlin sources under KSP, the {@code lang:all} cases and the cases tagged {@code kapt:yes} under kapt (the nightly run). */
+    /**
+     * The cases this backend builds: every case with Kotlin sources under KSP but the cases tagged {@code kapt:only} (a behavior of the
+     * kapt stubs that KSP does not have), and the {@code lang:all} cases and the cases tagged {@code kapt:yes} or {@code kapt:only} under kapt
+     * (the nightly run).
+     */
     static boolean covers(Processor processor, CorpusCase corpusCase) {
-        return corpusCase.languages().contains(Language.KOTLIN) && (processor == Processor.KSP || corpusCase.hasTag('lang:all') || corpusCase.hasTag('kapt:yes'))
+        if (!corpusCase.languages().contains(Language.KOTLIN)) {
+            return false
+        }
+        return processor == Processor.KSP ? !corpusCase.hasTag('kapt:only')
+                : corpusCase.hasTag('lang:all') || corpusCase.hasTag('kapt:yes') || corpusCase.hasTag('kapt:only')
     }
 
     /** Under kapt, {@code compile.kapt.txt} is what the case reports where the stubs hold less than KSP reads, when the case has it. */

@@ -89,6 +89,9 @@ final class RootFieldBinder {
         s.recordResolverBinding(mappingContext, beanDefinitionAndMethod);
 
         ExecutableMethod<Object, ?> executable = beanDefinitionAndMethod.getExecutableMethod();
+        GeneratedBindingsIndex.ResolverBinding generatedBinding = s.generatedBindings.root(
+                objectTypeDefinition.getName() + "." + fieldDefinition.getName(),
+                beanDefinitionAndMethod.getBeanDefinition().getBeanType()).orElse(null);
 
         fetchers.processExecutableMethod(
                 executable,
@@ -97,7 +100,8 @@ final class RootFieldBinder {
                 ResolverInstances.of(s.context, beanDefinitionAndMethod.getBeanDefinition()),
                 typeRuntimeWiringBuilder,
                 mappingContext,
-                null
+                null,
+                generatedBinding
         );
 
         s.rootMethodBindings.computeIfAbsent(executable, it -> new TreeSet<>())

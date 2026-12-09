@@ -15,15 +15,8 @@
  */
 package example.federation;
 
-import graphql.ExecutionInput;
 import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
-import io.micronaut.graphql.tools.binding.BindingCode;
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
-import io.micronaut.graphql.tools.security.GraphQLSecurity;
-import io.micronaut.security.authentication.Authentication;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -32,31 +25,14 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // Runs on the JVM and as a native binary (nativeTest): a subgraph that serves _service and _entities, with strict mode at its default.
 // The caller of these tests is an operator that the guards of the recipe let through; FederationSecurityTest has the other callers.
-class FederationTest {
-
-    private static final String PREFIX = "micronaut.graphql.tools.";
-
-    // tag::settings[]
-    private static final Map<String, Object> SETTINGS = Map.of(
-            PREFIX + "allow.inert-directives", List.of("key"),
-            PREFIX + "allow.unreachable", List.of("Order"));
-    // end::settings[]
-
-    private static final Authentication OPERATOR = Authentication.build("operator", List.of("ROLE_ADMIN", "ROLE_BILLING"));
-
-    private static ExecutionResult execute(ApplicationContext context, String query, Map<String, Object> variables) {
-        return GraphQL.newGraphQL(context.getBean(GraphQLSchema.class)).build()
-                .execute(ExecutionInput.newExecutionInput().query(query).variables(variables)
-                        .graphQLContext(Map.of(GraphQLSecurity.AUTHENTICATION_KEY, OPERATOR)).build());
-    }
+class FederationTest extends FederationRecipeSpec {
 
     @Test
     void theServiceFieldReturnsTheSdlOfTheSubgraph() {
-        try (ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)) {
+        try (ApplicationContext context = ApplicationContext.run(suiteSettings(), FederationFixtures.FEDERATION)) {
             ExecutionResult result = execute(context, "{ _service { sdl } }", Map.of());
             assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
             String sdl = (String) ((Map<?, ?>) ((Map<?, ?>) result.getData()).get("_service")).get("sdl");
@@ -65,26 +41,9 @@ class FederationTest {
         }
     }
 
-    // tag::entities-query[]
-    @Test
-    void entitiesResolvesRepresentationsInOrder() {
-        try (ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)) {
-            ExecutionResult result = execute(context, "query ($representations: [_Any!]!) { _entities(representations: $representations) {"
-                            + " __typename ... on Product { id name } ... on Order { id total } } }",
-                    Map.of("representations", List.of(
-                            Map.of("__typename", "Order", "id", "o1"),
-                            Map.of("__typename", "Product", "id", "p1"))));
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-            assertEquals(Map.of("_entities", List.of(
-                    Map.of("__typename", "Order", "id", "o1", "total", 42),
-                    Map.of("__typename", "Product", "id", "p1", "name", "Product p1"))), result.getData());
-        }
-    }
-    // end::entities-query[]
-
     @Test
     void theRegularFieldsStillWork() {
-        try (ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)) {
+        try (ApplicationContext context = ApplicationContext.run(suiteSettings(), FederationFixtures.FEDERATION)) {
             ExecutionResult result = execute(context, "{ product(id: \"p2\") { id name } }", Map.of());
             assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
             assertEquals(Map.of("product", Map.of("id", "p2", "name", "Product p2")), result.getData());
@@ -93,7 +52,7 @@ class FederationTest {
 
     @Test
     void invalidRepresentationsAreErrors() {
-        try (ApplicationContext context = ApplicationContext.run(SETTINGS, FederationFixtures.FEDERATION)) {
+        try (ApplicationContext context = ApplicationContext.run(suiteSettings(), FederationFixtures.FEDERATION)) {
             String query = "query ($r: [_Any!]!) { _entities(representations: $r) { __typename } }";
             List<Object> huge = new java.util.ArrayList<>();
             for (int i = 0; i < 101; i++) {
@@ -109,24 +68,6 @@ class FederationTest {
                 assertFalse(result.getErrors().isEmpty(), representations.toString());
             }
         }
-    }
-
-    // tag::strict[]
-    @Test
-    void strictModeNeedsTheTwoAllowSettings() {
-        assertFindings(Map.of(PREFIX + "allow.unreachable", List.of("Order")), "unwired-directive");
-        assertFindings(Map.of(PREFIX + "allow.inert-directives", List.of("key")), "unreachable-type");
-    }
-    // end::strict[]
-
-    private static void assertFindings(Map<String, Object> properties, String code) {
-        Throwable e = assertThrows(Exception.class,
-                () -> ApplicationContext.run(properties, FederationFixtures.FEDERATION).close());
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
-        assertTrue(e.getMessage().contains(code), e.getMessage());
     }
 
 }

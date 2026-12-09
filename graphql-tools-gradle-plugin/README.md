@@ -55,7 +55,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   directories of the operation documents, which may be outside the project; empty means `schemaDirs`; the property is no option), `outputDirectory`
   (default `build/generated/sources/graphqlTools/<name>`), `resourcesDirectory`, `enabled` (default `true`; a disabled spec skips its task and
   adds no source directory or dependency, for switching a spec off, not for an unused `main`, which is not there) and
-  `publishTypeMappings` (default `true`; `false` keeps this spec's type mappings file and codegen version stamp out of the module resources).
+  `publishTypeMappings` (default `true`; `false` keeps this spec's type mappings file and codegen version stamp out of the module resources. When `generateBindingIndex` is enabled, its expected manifest is still merged into the module resources).
 - Client mode: the task has `operationDirectories` as a second input (relative path sensitivity, empty directories ignored; empty in server mode,
   so a server spec has the inputs it had) and the worker gives them to the generator with `withOperationDirectories`, labelled by the path relative to the
   project directory (a diagnostic of two operations of one name shows `src/main/graphql/Books.graphql` and `../shared-operations/Books.graphql`).
@@ -105,6 +105,8 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   `publishTypeMappings` is `true` into one module resource directory, so `processResources` puts one type mappings file and one codegen
   version stamp in the jar. The mappings file exists only when at least one spec generates or maps a type. Identical mappings for one
   type are coalesced; different mappings fail with both spec names.
+  An enabled `generateBindingIndex` also writes its expected candidate manifest under
+  `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where `/` replaces `.` in the effective resolver package. `mergeGraphQLResources` copies it into the module resources even when the spec has `publishTypeMappings = false`; two specs that write the same path fail the build with their names.
 - Micronaut's processors run on the generated Java through the processor of the project's language: `annotationProcessor("io.micronaut:micronaut-inject-java")`
   (Java), `ksp("io.micronaut:micronaut-inject-kotlin")` or `kapt("io.micronaut:micronaut-inject-java")` (Kotlin; both read the generated
   Java, so `annotationProcessor` next to them writes each introspection twice), and `compileOnly("io.micronaut:micronaut-inject-groovy")`

@@ -224,6 +224,10 @@ final class Lowering {
         List<ResolverContract> contracts = contracts();
         contracts.addAll(typeContracts());
         List<NameClass> nameClasses = nameClasses();
+        if (options.generateBindingIndex()) {
+            units.add(new Unit(options.effectiveResolverPackage(), "GraphQLGeneratedBindingsIndex",
+                    "the generated binding index", null));
+        }
         collisions();
         DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
         checkOptionEntries();

@@ -22,8 +22,9 @@ import org.junit.jupiter.api.TestFactory;
 import java.util.stream.Stream;
 
 /**
- * The checks of the cache that executions share for a batch loader, in the Java suite: hit, eviction, expiry, failure, joining
- * a load of another execution and cancelling the execution that loads. The same checks run in the Kotlin and Groovy suites.
+ * The checks of the cache that executions share for a batch loader, in the Java suite: hit, eviction, failure, joining a load of
+ * another execution and cancelling the execution that loads. The Kotlin and Groovy suites run the two checks that prove the
+ * loader beans bind from their language.
  */
 class SharedDataLoaderTest {
 

@@ -253,6 +253,35 @@ class GraphQLToolsPluginSpec extends Specification {
         project.tasks.getByName('mergeGraphQLResources').specs.get().values()*.publishes*.get() == [true, false]
     }
 
+    def "binding index resources are merged for specs that do not publish type mappings"() {
+        given:
+        def project = ProjectBuilder.builder().build()
+        project.pluginManager.apply('java')
+        project.pluginManager.apply('io.micronaut.graphql.tools')
+        def extension = project.extensions.getByType(GraphQLToolsExtension)
+        extension.codegen('first') {
+            it.packageName.set('example.first')
+            it.publishTypeMappings.set(false)
+            it.generateBindingIndex.set(true)
+        }
+        extension.codegen('second') {
+            it.packageName.set('example.second')
+            it.publishTypeMappings.set(false)
+        }
+        project.evaluate()
+
+        when:
+        def merge = project.tasks.getByName('mergeGraphQLResources')
+        def specs = merge.specs.get()
+
+        then:
+        specs.first.publishes.get() == false
+        specs.first.generatesBindingIndex.get()
+        !specs.second.generatesBindingIndex.get()
+        merge.taskDependencies.getDependencies(merge).contains(project.tasks.getByName('generateFirstGraphQL'))
+        !merge.taskDependencies.getDependencies(merge).contains(project.tasks.getByName('generateSecondGraphQL'))
+    }
+
     def "the Java source set has the output directory, and the compile and sources tasks depend on the generation without mustRunAfter"() {
         given:
         def project = ProjectBuilder.builder().build()

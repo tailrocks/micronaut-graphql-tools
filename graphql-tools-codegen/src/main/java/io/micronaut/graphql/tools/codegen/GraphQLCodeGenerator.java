@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.codegen.schema.TypeMappingsFile;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,7 +113,13 @@ public final class GraphQLCodeGenerator {
         if (!result.hasErrors()) {
             Emitter emitter = Emitters.forLanguage(options.language(), collisions);
             if (emitter != null) {
-                files.addAll(emitter.emit(result.ir(), options));
+                List<GeneratedFile> generated = new ArrayList<>(emitter.emit(result.ir(), options));
+                if (options.generateBindingIndex()) {
+                    generated.add(BindingIndexEmitter.emit(result.ir(), options, result.schemaSha256()));
+                    generated.add(BindingIndexManifestEmitter.emit(result.ir(), result.schemaSha256(), options.effectiveResolverPackage()));
+                }
+                generated.sort(Comparator.comparing(GeneratedFile::path));
+                files.addAll(generated);
             }
             GeneratedFile mappings = TypeMappingsFile.of(result.ir());
             if (mappings != null) {
