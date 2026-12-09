@@ -541,7 +541,7 @@ type Query { probe(filter: Filter): String pick: Pick }
     }
 
     @Unroll
-    def "a guard declared only on an intermediate interface survives the redundancy rule and reaches the #style property of the implementer"() {
+    def "a guard declared only on an intermediate interface is left off the repeated interface property and reaches the #style property of the implementer"() {
         given:
         def schema = '''directive @admin on FIELD_DEFINITION
 
@@ -562,8 +562,8 @@ type Query { leaf: Leaf }
 
         expect:
         !result.hasErrors()
-        mid =~ /(?s)@get:Secured\("ADMIN"\)\s+override val f/
-        !(mid =~ /\bg\b/)
+        !(mid =~ /\b(f|g)\b/)
+        !mid.contains('Secured')
         !(top =~ /\b(f|g)\b/)
         leaf.count('@get:Secured("ADMIN")') == 1
         leaf =~ /(?s)@get:Secured\("ADMIN"\)\s+override (val|var) f/
@@ -571,6 +571,33 @@ type Query { leaf: Leaf }
 
         where:
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "a guard on a repeated property survives on every bound interface and implementing class and is not repeated on a pure interface"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+
+interface Staged { level: Int }
+interface Phased implements Staged { level: Int @admin }
+type Stage implements Staged { level: Int @admin }
+type Phase implements Phased & Staged { level: Int }
+type Leaf implements Phased & Staged { level: Int }
+type Query { stage: Stage phase: Phase leaf: Leaf }
+'''
+        def options = contractOptions().interfaceTypes(['Stage', 'Phase']).directiveAnnotations([admin: 'com.example.Secured("ADMIN")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def content = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        ['Stage', 'Phase', 'Leaf'].every { content(it) =~ /(?s)@get:Secured\("ADMIN"\)\s+override (val|var) level/ }
+        !content('Phased').contains('level')
+        !content('Staged').contains('Secured')
+        content('Stage').count('override') == 1
+        content('Phase').count('override') == 1
     }
 
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {

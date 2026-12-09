@@ -55,4 +55,9 @@ class JavaIncrementalCompilationTest extends IncrementalCompilationContract {
     boolean zeroVisitsOnBodyEdit() {
         return true;
     }
+
+    @Override
+    boolean rewritesOnlyTheEditedSourceClass() {
+        return true;
+    }
 }
