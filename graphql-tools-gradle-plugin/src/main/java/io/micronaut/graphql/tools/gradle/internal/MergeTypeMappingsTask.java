@@ -46,12 +46,13 @@ import java.util.Properties;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/** Merges the generated resources of every enabled GraphQL codegen spec that publishes module type mappings. */
+/** Merges the generated resources of every enabled GraphQL codegen spec that publishes module type mappings or a binding index. */
 @CacheableTask
 public abstract class MergeTypeMappingsTask extends DefaultTask {
 
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
     private static final String VERSION_PATH = "META-INF/micronaut-graphql-tools/codegen.properties";
+    private static final String INDEX_PATH = "META-INF/micronaut-graphql-tools/binding-index";
     private static final String MAPPINGS_COMMENT = "# The GraphQL types of this module and the classes they map to.\n";
 
     /**
@@ -101,6 +102,13 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
                 Files.deleteIfExists(mappingsFile);
                 Files.deleteIfExists(versionFile);
             }
+            deleteTree(output.resolve(INDEX_PATH));
+            Map<String, String> indexOwners = new TreeMap<>();
+            for (SpecResources spec : specs.values()) {
+                if (spec.getGeneratesBindingIndex().get()) {
+                    copyIndex(spec.getName().get(), spec.getGeneratedResourcesDirectory().get().getAsFile().toPath(), output, indexOwners);
+                }
+            }
 
             for (SpecResources spec : specs.values()) {
                 if (!spec.getPublishes().get()) {
@@ -135,6 +143,37 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot merge the generated GraphQL resources into " + output, e);
+        }
+    }
+
+    private static void copyIndex(String specName, Path resources, Path output, Map<String, String> owners) throws IOException {
+        Path source = resources.resolve(INDEX_PATH);
+        if (!Files.isDirectory(source)) {
+            return;
+        }
+        try (var files = Files.walk(source)) {
+            for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile).sorted()::iterator) {
+                String relative = source.relativize(file).toString().replace('\\', '/');
+                String previous = owners.putIfAbsent(relative, specName);
+                if (previous != null) {
+                    throw new GradleException("The specs '" + previous + "' and '" + specName
+                            + "' both write the binding index resource '" + relative + "'. Give them different resolver packages.");
+                }
+                Path target = output.resolve(INDEX_PATH).resolve(relative);
+                Files.createDirectories(target.getParent());
+                Files.copy(file, target);
+            }
+        }
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (var files = Files.walk(root)) {
+            for (Path path : (Iterable<Path>) files.sorted(java.util.Comparator.reverseOrder())::iterator) {
+                Files.delete(path);
+            }
         }
     }
 
@@ -199,6 +238,10 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
         @Input
         public abstract Property<Boolean> getPublishes();
 
+        /** @return whether this spec writes expected binding index manifests */
+        @Input
+        public abstract Property<Boolean> getGeneratesBindingIndex();
+
         /** @return whether this spec's sources directory overlaps the merged resource directory */
         @Input
         public abstract Property<Boolean> getOutputDirectoryOverlaps();
@@ -224,7 +267,7 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
         @Optional
         @PathSensitive(PathSensitivity.RELATIVE)
         public Directory getInputDirectory() {
-            return getPublishes().get() ? getGeneratedResourcesDirectory().get() : null;
+            return getPublishes().get() || getGeneratesBindingIndex().get() ? getGeneratedResourcesDirectory().get() : null;
         }
     }
 }

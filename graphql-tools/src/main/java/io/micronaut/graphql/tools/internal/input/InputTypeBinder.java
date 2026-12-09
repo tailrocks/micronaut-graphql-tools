@@ -41,6 +41,7 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.mapping.InputMappingContext;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.annotation.GraphQLInput;
+import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.rules.InputTypeRules;
@@ -53,6 +54,7 @@ import io.micronaut.graphql.tools.internal.exceptions.resolver.MethodNotFoundExc
 import io.micronaut.graphql.tools.internal.exceptions.input.UnsupportedInputTypeException;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.model.RuntimeTypeModel;
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
 import io.micronaut.inject.BeanDefinition;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -91,6 +93,7 @@ public final class InputTypeBinder {
     private final InputClassChecks.Builder inputClassChecks = new InputClassChecks.Builder();
     private final RuntimeTypeModel typeModel;
     private final BeanContext beanContext;
+    private final GeneratedBindingsIndex generatedBindings;
     private final Callbacks callbacks;
     // the converter of each input type, by the name of the type, registered before its fields are bound so that a type
     // that refers to itself finds it
@@ -107,7 +110,7 @@ public final class InputTypeBinder {
                            GraphQLToolsConfiguration configuration, CheckPolicy policy,
                            BindingManifestRecorder manifestRecorder,
                            RuntimeTypeModel typeModel,
-                           BeanContext beanContext, Callbacks callbacks) {
+                           BeanContext beanContext, GeneratedBindingsIndex generatedBindings, Callbacks callbacks) {
         this.typeDefinitionRegistry = typeDefinitionRegistry;
         this.scalarMappings = scalarMappings;
         this.configuration = configuration;
@@ -115,6 +118,7 @@ public final class InputTypeBinder {
         this.manifestRecorder = manifestRecorder;
         this.typeModel = typeModel;
         this.beanContext = beanContext;
+        this.generatedBindings = generatedBindings;
         this.callbacks = callbacks;
     }
 
@@ -165,7 +169,12 @@ public final class InputTypeBinder {
         BeanIntrospection<Object> beanIntrospection = BeanIntrospector.SHARED
                 .findIntrospection((Class<Object>) targetClass).orElseThrow();
 
-        InputObjectConverter.Builder converter = InputObjectConverter.builder(beanIntrospection);
+        List<String> schemaFieldOrder = inputObjectTypeDefinition.getInputValueDefinitions().stream()
+                .map(InputValueDefinition::getName).toList();
+        GeneratedBindingsIndex.InputBinding generatedConstructor = generatedBindings.input(
+                inputObjectTypeDefinition.getName(), targetClass)
+                .filter(it -> it.fieldOrder().equals(schemaFieldOrder)).orElse(null);
+        InputObjectConverter.Builder converter = InputObjectConverter.builder(beanIntrospection, generatedConstructor);
         ValueConverter custom = typeConverter(targetClass);
         Forward forward = new Forward();
         inputConverters.put(inputObjectTypeDefinition.getName(), forward);
@@ -176,8 +185,26 @@ public final class InputTypeBinder {
 
         TypeFrame frame = new TypeFrame(inputObjectTypeDefinition.getName(), parent);
         Binding binding = new Binding(frame, inputObjectTypeDefinition, targetClass, beanIntrospection, converter,
-                forward, custom, mapped, constructorArguments, InputTypeRules.fields(inputClass));
+                generatedConstructor, forward, custom, mapped, constructorArguments, InputTypeRules.fields(inputClass));
         steps.push(new Step(frame, () -> bindField(binding, 0)));
+    }
+
+    private static String declaredName(BeanProperty<Object, Object> property) {
+        return property.getAnnotationMetadata().stringValue(GraphQLField.class).filter(it -> !it.isEmpty()).orElse(property.getName());
+    }
+
+    // the property of the input field: the one that @GraphQLField names after it, else the one of that name that is not renamed
+    private static Optional<BeanProperty<Object, Object>> property(BeanIntrospection<Object> introspection, String field) {
+        BeanProperty<Object, Object> plain = null;
+        for (BeanProperty<Object, Object> property : introspection.getBeanProperties()) {
+            if (declaredName(property).equals(field)) {
+                if (!property.getName().equals(field)) {
+                    return Optional.of(property);
+                }
+                plain = property;
+            }
+        }
+        return Optional.ofNullable(plain);
     }
 
     private void bindField(Binding binding, int index) {
@@ -190,7 +217,7 @@ public final class InputTypeBinder {
         InputValueDefinition inputValueDefinition = inputValueDefinitions.get(index);
         Class<?> targetClass = binding.targetClass();
         BeanIntrospection<Object> beanIntrospection = binding.beanIntrospection();
-        Optional<BeanProperty<Object, Object>> property = beanIntrospection.getProperty(inputValueDefinition.getName());
+        Optional<BeanProperty<Object, Object>> property = property(beanIntrospection, inputValueDefinition.getName());
 
         if (binding.inputFields().binding(inputValueDefinition.getName()) == InputTypeRules.FieldBinding.MISSING) {
             throw MethodNotFoundException.forInput(
@@ -250,10 +277,13 @@ public final class InputTypeBinder {
         for (BeanProperty<Object, Object> property : beanIntrospection.getBeanProperties()) {
             if (ArgumentValue.class.equals(property.getType()) && !binding.mapped().contains(property.getName())
                     && (!property.isReadOnly() || binding.constructorArguments().contains(property.getName()))) {
-                binding.converter().addField(property.getName(), property, ValueConverters.IDENTITY, true);
+                binding.converter().addField(declaredName(property), property, ValueConverters.IDENTITY, true);
             }
         }
         ValueConverter built = binding.custom() != null ? binding.custom() : binding.converter().build();
+        if (binding.custom() == null && binding.converter().usesGeneratedConstructor()) {
+            generatedBindings.selected(binding.generatedConstructor());
+        }
         binding.forward().target = built;
         inputConverters.put(inputObjectTypeDefinition.getName(), built);
 
@@ -350,6 +380,7 @@ public final class InputTypeBinder {
             return () -> builtIn;
         } else if (typeDefinition instanceof ScalarTypeDefinition scalarTypeDefinition) {
             GraphQLScalarMapping scalarMapping = scalarMappings.require(scalarTypeDefinition, mappingContext);
+            generatedBindings.selectScalarAssumptions(typeName.getName(), scalarMapping, true);
 
             if (scalarMapping.getInputClasses().isEmpty()) {
                 throw IncorrectClassMappingException.forScalarWithoutClasses(mappingContext, returnType,
@@ -473,6 +504,7 @@ public final class InputTypeBinder {
 
     private record Binding(TypeFrame frame, InputObjectTypeDefinition definition, Class<?> targetClass,
                            BeanIntrospection<Object> beanIntrospection, InputObjectConverter.Builder converter,
+                           GeneratedBindingsIndex.InputBinding generatedConstructor,
                            Forward forward, ValueConverter custom, Set<String> mapped,
                            Set<String> constructorArguments, InputTypeRules.InputFields inputFields) {
     }

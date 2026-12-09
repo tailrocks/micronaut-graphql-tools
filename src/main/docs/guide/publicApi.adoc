@@ -28,12 +28,13 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
-|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`
+|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
 |`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
@@ -109,5 +110,16 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
 |===
+
+[[clientSurface]]
+==== The client surface of the freeze review
+
+The review of the client module keeps every type in the table above as stable: no type of the client module carries `@Experimental`, and every other `public` type of the module is internal. The table is the list of the 1.0 client API. The members below are the ones that applications and generated code call, and the signature snapshot pins each of them:
+
+* The operation descriptor contract: `OperationDescriptor#getDocument`, `OperationDescriptor#getVariables`, `OperationDescriptor#getResultType`, `OperationDescriptor#getKind`, `OperationDescriptor#encodeRequest`, `OperationDescriptor#decodeResponse`.
+* The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
+* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`.
+* The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
+* The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
 
 The client exceptions are described in the <<clientErrors,client errors>> section of the <<exceptions,Exceptions>> page, and the types of the client in the pages of the <<client,Client>> section.

@@ -31,6 +31,11 @@ class ResolverParametersTest {
     }
 
     @Test
+    void contextValueByTypeFailures() {
+        ResolverParametersTck.contextValueByTypeFailures();
+    }
+
+    @Test
     void absentResponse() {
         ResolverParametersTck.absentResponse();
     }

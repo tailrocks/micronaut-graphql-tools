@@ -1,0 +1,5 @@
+query Existing {
+  search {
+    __typename
+  }
+}

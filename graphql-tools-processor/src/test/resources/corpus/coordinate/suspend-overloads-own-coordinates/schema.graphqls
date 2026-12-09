@@ -1,0 +1,5 @@
+schema { query: Query }
+type Query {
+  a(s: String!): [String!]!
+  b(i: Int!): [String!]!
+}

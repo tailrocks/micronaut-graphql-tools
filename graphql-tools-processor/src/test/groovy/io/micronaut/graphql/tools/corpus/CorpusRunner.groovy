@@ -39,7 +39,8 @@ import java.util.stream.Stream
  *   <li>the compilation with {@code checks=false} succeeds, whatever the case: the escape hatch compiles a failing case clean;</li>
  *   <li>the startup verdict equals {@code expected/runtime.txt} (code, coordinate and schema location);</li>
  *   <li>an optional {@code execution.graphql} result equals {@code expected/execution.json};</li>
- *   <li>each optional {@code message-contains} fragment occurs in the startup failure message;</li>
+ *   <li>each optional {@code message-contains} fragment occurs in the startup failure message, and each optional
+ *   {@code message-once} fragment occurs exactly once;</li>
  *   <li>the binding manifest of a bound startup equals {@code expected/manifest.txt}, where there is one;</li>
  *   <li>where the {@link CompileTimeBinder} is available (Java and Groovy): the compilation with the checks on reports exactly the
  *   findings of {@code expected/compile.txt}, as errors that fail it and warnings that do not;</li>
@@ -105,6 +106,21 @@ final class CorpusRunner {
         return corpus.units().findAll {
             compilers.containsKey((Language) it[1]) && (only == null || ((CorpusCase) it[0]).name ==~ only)
         }
+    }
+
+    /**
+     * @param shard  the index of a shard, from 0
+     * @param shards how many shards the units are dealt to, one after the other
+     * @return the units of {@link #units()} that fall to the shard: every shard runs in a JVM of its own, so that the cases of a
+     * corpus run in parallel (see {@code CorpusShards}). A selection of cases ({@code -Pcorpus.only}) is
+     * every shard's, which a shard with no case would otherwise fail on (Spock rejects an empty data provider).
+     */
+    List<List<Object>> units(int shard, int shards) {
+        List<List<Object>> all = units()
+        if (CorpusFixtures.only() != null) {
+            return all
+        }
+        return all.indices.findAll { int index -> index % shards == shard }.collect { all.get(it) }
     }
 
     /**
@@ -177,7 +193,7 @@ final class CorpusRunner {
         if (expectedRuntime.lines() != runtime.lines()) {
             failures.add("${runtimeBinder.name} verdict differs from expected/runtime.txt:\n${diff(expectedRuntime.lines(), runtime.lines())}".toString())
         }
-        if (corpusCase.messageContains != null) {
+        if (corpusCase.messageContains != null || corpusCase.messageOnce != null) {
             List<String> missingMessage = missingMessageFragments(corpusCase, runtime)
             if (!missingMessage.empty) {
                 String actual = runtime.startupMessage == null ? '(no startup message)' : runtime.startupMessage
@@ -236,17 +252,22 @@ final class CorpusRunner {
     }
 
     private static List<String> missingMessageFragments(CorpusCase corpusCase, Verdict runtime) {
-        if (corpusCase.messageContains == null) {
-            return []
+        String message = runtime.startupMessage
+        List<String> missing = (corpusCase.messageContains ?: []).findAll { String fragment ->
+            message == null || !message.contains(fragment)
         }
-        return corpusCase.messageContains.findAll { String fragment ->
-            runtime.startupMessage == null || !runtime.startupMessage.contains(fragment)
-        }
+        missing.addAll((corpusCase.messageOnce ?: []).findAll { String fragment ->
+            message == null || message.count(fragment) != 1
+        }.collect { String fragment -> "${fragment} (exactly once)".toString() })
+        return missing
     }
 
     private static void validateUpdateInputs(CorpusCase corpusCase, Language language) {
         if (corpusCase.messageContains != null && corpusCase.messageContains.empty) {
             throw new AssertionError("${label(corpusCase, language)}: ${CorpusCase.PROPERTIES}: ${CorpusCase.MESSAGE_CONTAINS} must contain at least one nonempty line".toString())
+        }
+        if (corpusCase.messageOnce != null && corpusCase.messageOnce.empty) {
+            throw new AssertionError("${label(corpusCase, language)}: ${CorpusCase.PROPERTIES}: ${CorpusCase.MESSAGE_ONCE} must contain at least one nonempty line".toString())
         }
         boolean hasExecutionQuery = corpusCase.executionQueryPresent
         boolean hasExecutionResult = corpusCase.hasBaseExpected(CorpusCase.EXECUTION_RESULT) ||

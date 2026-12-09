@@ -39,8 +39,8 @@ executable when a compiler-local toolchain chooses a different JDK.
 - `GenerateMojo`: `@Mojo(name = "generate", defaultPhase = GENERATE_SOURCES, threadSafe = true)`. Every component of `Options` is a
   parameter of the same name and default, and its value is the string form of the option (`Options.fromMap`). `schemaDirectory`
   (default `src/main/resources/graphql`), `operationDirectories` (client mode: the directories of the operation documents, which may be
-  outside the project; default the schema directory), `publishTypeMappings` (default `true`; `false` writes no mappings file and no version stamp and adds
-  no resource root, for all but one execution of a module that generates several clients), `outputDirectory` (default
+  outside the project; default the schema directory), `publishTypeMappings` (default `true`; `false` writes no mappings file or version stamp and adds
+  no resource root unless `generateBindingIndex` is enabled, in which case only its manifest is added; disable it for all but one execution that publishes mappings), `outputDirectory` (default
   `target/generated-sources/graphql-tools`) and `skip` belong to the plugin. The property of a parameter is the dotted lowercase name under `micronaut.graphql.tools.codegen.`, for example
   `micronaut.graphql.tools.codegen.package.name`. A list or a map has no property.
 - The generated files are written under `<outputDirectory>/<language>` (`java`, `kotlin` or `groovy`) and that directory is added
@@ -52,7 +52,8 @@ executable when a compiler-local toolchain chooses a different JDK.
   then. Run `mvn clean` after removing a mapping because Maven's resources goal can leave a stale copy in `target/classes`. With
   `typeMappingsFromDependencies` off the generator reads none of
   them. The mappings file of the module is written to
-  `<outputDirectory>/resources` (a file of the manifest), together with the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` and that directory is added with `project.addResource`.
+  `<outputDirectory>/resources` (a file of the manifest), together with the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` and that directory is added with `project.addResource`. Server mode with `generateBindingIndex` also writes its expected candidate manifest there under
+  `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where `/` replaces `.` in the effective resolver package. The manifest remains publishable when `publishTypeMappings` is false, using a resource include for only that file pattern.
 - The fingerprint of a run also holds the path of each dependency on the class path and the bytes of its mappings file (none when the
   option is off), so a dependency whose mappings change regenerates and one whose other content changes does not.
 - `ExportSchemaMojo`: `@Mojo(name = "export-schema", defaultPhase = PROCESS_CLASSES, requiresDependencyResolution = RUNTIME)`. It starts a

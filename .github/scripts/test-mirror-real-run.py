@@ -14,7 +14,7 @@ SHA = "a" * 40
 GATED = [
     "actionlint", "build (Java 25, graphql-java floor)", "build (Java 25, graphql-java default)", "build (Java 25, graphql-java ceiling)",
     "build (Java 21, graphql-java default)", "check library (Java 17, graphql-java default)", "graphql-java compat (Java 25, graphql-java ceiling)",
-    "build tools (Java 25, graphql-java default)", "post-compile corpus (Java 21, graphql-java default)",
+    "build tools (Java 25, graphql-java default)", "kotlin corpus (Java 25, graphql-java default)", "post-compile corpus (Java 21, graphql-java default)",
     "compile-time budget (Java 25, graphql-java default)", "native (GraalVM 25, graphql-java default)",
     "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)",
 ]

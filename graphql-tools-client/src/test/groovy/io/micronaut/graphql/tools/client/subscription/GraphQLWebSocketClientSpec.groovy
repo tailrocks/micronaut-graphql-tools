@@ -317,6 +317,45 @@ class GraphQLWebSocketClientSpec extends Specification {
         collect(clients.stub.subscribe(ticks(), new Object()))
 
         then:
-        thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == io.micronaut.graphql.tools.client.exceptions.GraphQLClientException.DECODE_ERROR
+    }
+
+    void "a subscriber whose onNext throws is cancelled: the connection is closed with 1000 and nothing more is signalled"() {
+        given:
+        def label = label()
+        def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        when:
+        clients.stub.subscribe(ticks(end: 'hang', count: 3), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { s.request(Long.MAX_VALUE) }
+            void onNext(GraphQLResponse<Tick> t) { signals << 'next'; throw new IllegalStateException('subscriber failed') }
+            void onError(Throwable t) { signals << 'error' }
+            void onComplete() { signals << 'complete' }
+        })
+        def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (StubSocket.connections(label).isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+        }
+        def connection = StubSocket.connection(label)
+
+        then:
+        connection.closed.get(5, TimeUnit.SECONDS) == 1000
+        connection.received.last() == '{"id":"1","type":"complete"}'
+        signals == ['next']
+    }
+
+    void "the timeout of a GraphQLConnectionTimeoutException survives Java serialization"() {
+        given:
+        def bytes = new ByteArrayOutputStream()
+        new ObjectOutputStream(bytes).withCloseable { it.writeObject(new GraphQLConnectionTimeoutException(Duration.ofMillis(400))) }
+
+        when:
+        def copy = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())).withCloseable { it.readObject() }
+
+        then:
+        copy instanceof GraphQLConnectionTimeoutException
+        copy.timeout == Duration.ofMillis(400)
+        copy.code == 'connection-ack-timeout'
     }
 }

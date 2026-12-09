@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -31,7 +31,8 @@ import java.nio.file.Path
  */
 class IdentifierMappingsSpec extends Specification {
 
-    static final String SCHEMA = '''type Query { rule: Rule! kind: Kind! }
+    static final String SCHEMA = '''type Query { rule: Rule! kind: Kind! lookup(input: RuleInput!, default: Int): Rule! }
+input RuleInput { case: String! title: String }
 interface Tagged { case: String! }
 type Rule implements Tagged {
   case: String!
@@ -42,9 +43,19 @@ enum Kind { FAST class }
 '''
 
     static final Map<String, String> MAPPINGS = ['Rule.case': 'caseValue', 'Rule.default': 'defaultValue', 'Kind.class': 'CLASS_VALUE',
-                                                  'Tagged.case': 'caseValue']
+                                                  'Tagged.case': 'caseValue', 'RuleInput.case': 'caseValue', 'Query.lookup.default': 'defaultValue']
 
     @TempDir Path dir
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('record') { batchFiles('k1', ModelStyle.RECORD) }
+            .add('bean') { batchFiles('k2', ModelStyle.BEAN) }
+
+    private static List<GeneratedFile> batchFiles(String packageSuffix, ModelStyle style) {
+        KotlinBatch.generate(SCHEMA, Options.builder().packageName('com.example.' + packageSuffix).language(Language.KOTLIN)
+                .modelStyle(style).identifierMappings(MAPPINGS).build())
+    }
 
     def "Java records name the member and keep the SDL name"() {
         when:
@@ -79,7 +90,7 @@ enum Kind { FAST class }
         content(files, 'model/Rule.kt').contains('@get:GraphQLField("case")')
         content(files, 'model/Rule.kt').contains('caseValue')
         content(files, 'model/Kind.kt').contains('@GraphQLField("class")')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        KOTLIN.assertCompiles(style.name().toLowerCase())
 
         where:
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
@@ -106,9 +117,24 @@ enum Kind { FAST class }
         result.diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains('property name case') }
     }
 
-    private GenerationResult guarded(Map<String, String> mappings) {
+    @Unroll
+    def "a guarded Groovy field named #field whose lower-cased name is a keyword fails with a diagnostic that names the field"() {
+        when:
+        def result = guarded([:], field)
+        def errors = result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        errors.any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains("'Pet.${field}'") && it.message().contains("property name ${field.uncapitalize()} ") }
+        result.hasErrors()
+        result.files().isEmpty()
+
+        where:
+        field << ['Return', 'Class', 'Static']
+    }
+
+    private GenerationResult guarded(Map<String, String> mappings, String field = 'case') {
         Path schema = Files.writeString(dir.resolve("guarded-${System.nanoTime()}.graphqls"),
-                'directive @admin on FIELD_DEFINITION\ntype Pet { case: String @admin }\ntype Query { pet: Pet }\n')
+                "directive @admin on FIELD_DEFINITION\ntype Pet { ${field}: String @admin }\ntype Query { pet: Pet }\n")
         def options = Options.builder().packageName('com.example').language(Language.GROOVY).modelStyle(ModelStyle.BEAN)
                 .identifierMappings(mappings).directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
         GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("guarded-out-${System.nanoTime()}"))
@@ -134,9 +160,60 @@ enum Kind { FAST class }
         def result = run(Language.JAVA, ModelStyle.RECORD, ['Rule.case': 'caseValue', 'Tagged.case': 'caseValue'])
 
         then:
-        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME]
+        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME, Diagnostic.RESERVED_NAME]
         result.diagnostics()*.message().every { it.contains('identifierMappings.') }
-        result.diagnostics()[0].message().contains('identifierMappings.Rule.default')
+        result.diagnostics().any { it.message().contains('identifierMappings.Rule.default') }
+        result.diagnostics().any { it.message().contains('identifierMappings.RuleInput.case') }
+        result.diagnostics().any { it.message().contains('identifierMappings.Query.lookup.default') }
+    }
+
+    def "Java input records and resolver contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.JAVA, ModelStyle.RECORD)
+
+        then:
+        content(files, 'model/RuleInput.java').contains('@GraphQLField("case") String caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('Integer defaultValue')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    @Unroll
+    def "Kotlin #style input classes and contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.KOTLIN, style)
+
+        then:
+        content(files, 'model/RuleInput.kt').contains('@get:GraphQLField("case")')
+        content(files, 'model/RuleInput.kt').contains('caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('defaultValue')
+        KOTLIN.assertCompiles(style.name().toLowerCase())
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    @Unroll
+    def "Groovy #style input classes and contracts keep the SDL names of an input field and an argument"() {
+        when:
+        def files = generate(Language.GROOVY, style)
+
+        then:
+        content(files, 'model/RuleInput.groovy').contains('@GraphQLField("case")')
+        content(files, 'model/RuleInput.groovy').contains('caseValue')
+        files.find { it.content().contains('@GraphQLArgument("default")') }.content().contains('defaultValue')
+        new GroovyInMemoryCompiler().assertCompiles(files)
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "two arguments of one field with one identifier fail with name-collision naming both"() {
+        when:
+        def result = run(Language.JAVA, ModelStyle.RECORD, MAPPINGS + ['Query.lookup.default': 'input'])
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        result.diagnostics()[0].message().contains("names 'input' and 'default' of 'Query.lookup'")
     }
 
     def "an entry whose value is a keyword fails and names the entry"() {
@@ -182,6 +259,7 @@ enum Kind { FAST class }
         'Rule.case'   | 'class'
         'Rule.case'   | 'a-b'
         'Rule.case'   | ''
+        'Rule.a.b.c'  | 'caseValue'
     }
 
     def "the option needs the mode SERVER"() {
@@ -190,6 +268,22 @@ enum Kind { FAST class }
 
         then:
         found*.code() == [Diagnostic.INVALID_OPTION_COMBINATION]
+    }
+
+    @Unroll
+    def "a Groovy #style argument whose lower-cased form is a keyword generates and compiles"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("argument-${System.nanoTime()}.graphqls"), 'type Query { lookup(Default: Int, Class: String): String }\n')
+        def options = Options.builder().packageName('com.example').language(Language.GROOVY).modelStyle(style).build()
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("argument-out-${System.nanoTime()}"))
+                .withOptions(options).build().generate()
+
+        then:
+        result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
+        new GroovyInMemoryCompiler().assertCompiles(result.files())
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
     private static String content(List<GeneratedFile> files, String suffix) {

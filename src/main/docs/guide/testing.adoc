@@ -15,7 +15,7 @@ api:io.micronaut.graphql.tools.testing.GraphQLTester[] is a bean of the applicat
 
 The call goes through the same invocation as an HTTP request: the executor hop, the api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] beans, the customizers, the instrumentations and the error handling all run. The invocation gets a synthetic `POST /graphql` request, so the request scope works and a header is visible to a contributor or a resolver that reads the `HttpRequest`.
 
-snippet::example.tester.TesterTest[project-base="test-suite", source="test", tags="data", indent="0"]
+snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="test", tags="data", indent="0"]
 
 The example is in the three example suites, with the same class name and the same tags; the guide shows it in Java, Kotlin and Groovy. The fixtures that it runs against, a schema extension and one root resolver, are the same in each:
 
@@ -31,7 +31,7 @@ api:io.micronaut.graphql.tools.testing.GraphQLTestResponse[] has `getData()` (a 
 
 The assertions return the response, so they chain: `assertNoErrors`, `assertPath` (the value of a path), `assertPathNull`, `assertPathPresent`, `assertErrorCount`, `assertErrorMessage` (an error whose message contains the text), `assertErrorPath`, `assertErrorExtension` and `assertExtension`. A failure prints the expectation and the whole response.
 
-snippet::example.tester.TesterTest[project-base="test-suite", source="test", tags="errors", indent="0"]
+snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="test", tags="errors", indent="0"]
 
 An error that the resolver causes, a validation error and a variable of the wrong type are all errors of the response; the call never throws for them.
 
@@ -39,13 +39,13 @@ An error that the resolver causes, a validation error and a variable of the wron
 
 `variable(name, value)` takes a scalar, a `Map` for an input object or a `List`. The values go through the same coercion as the variables of an HTTP request, so a value of the wrong type is an error of the response.
 
-snippet::example.tester.TesterTest[project-base="test-suite", source="test", tags="variables", indent="0"]
+snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="test", tags="variables", indent="0"]
 
 == Context and headers
 
 `context(key, value)` puts a value into the `GraphQLContext` of the execution, where a resolver reads it from the `DataFetchingEnvironment`; the module registers one `GraphQLContextContributor` that copies the values. `header(name, value)` sets a header of the synthetic request, for an application whose contributor reads a header (for example a user or a tenant). The tester assumes no security or tenancy setup: it only carries what the call gives it.
 
-snippet::example.tester.TesterTest[project-base="test-suite", source="test", tags="context", indent="0"]
+snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="test", tags="context", indent="0"]
 
 == What it does not do
 

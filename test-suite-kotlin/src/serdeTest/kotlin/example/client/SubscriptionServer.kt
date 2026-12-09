@@ -80,6 +80,31 @@ class SubscriptionServer(private val mapper: ObjectMapper) {
     }
 
     /**
+     * A server of the graphql-transport-ws protocol that accepts every connection and streams the number of ticks in the `count`
+     * variable of a subscription (three by default) before it completes.
+     */
+    @ServerWebSocket(value = "/open-subscriptions", subprotocols = "graphql-transport-ws")
+    class Open(private val mapper: ObjectMapper) {
+
+        @OnMessage
+        @Suppress("UNCHECKED_CAST")
+        fun onMessage(message: String, session: WebSocketSession) {
+            val root = mapper.readValue(message, Map::class.java) as Map<String, Any?>
+            when (root["type"]) {
+                "connection_init" -> session.sendSync("{\"type\":\"connection_ack\"}")
+                "subscribe" -> {
+                    val variables = (root["payload"] as Map<String, Any?>)["variables"] as Map<String, Any?>?
+                    val count = (variables?.get("count") as? Number)?.toInt() ?: 3
+                    for (i in 1..count) {
+                        session.sendSync("{\"id\":\"${root["id"]}\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":$i}}}")
+                    }
+                    session.sendSync("{\"id\":\"${root["id"]}\",\"type\":\"complete\"}")
+                }
+            }
+        }
+    }
+
+    /**
      * What one connection sent and how it ended.
      */
     class Connection {

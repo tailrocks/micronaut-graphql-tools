@@ -19,7 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -57,6 +57,24 @@ scalar Date
 '''
 
     static final Map<String, String> MAPPINGS = [Date: 'java.time.LocalDate']
+
+    static final String EXTERNAL_SCHEMA = 'type Query { external: External }\ntype External { value: String }'
+    static final String TYPE_FIELD_SCHEMA = 'type Query { hello: String }\ntype Pet { type: String }\ntype Film { type: String }'
+    static final String UNDERSCORE_SCHEMA = 'type Query { value: _ }\nscalar _'
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('external') {
+                KotlinBatch.generate(EXTERNAL_SCHEMA, Options.builder().packageName('com.example.k1').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings([External: 'java.lang.Object']).build())
+            }
+            .add('underscore') {
+                KotlinBatch.generate(UNDERSCORE_SCHEMA, Options.builder().packageName('com.example.k2').language(Language.KOTLIN)
+                        .nameConstants(NameConstants.TYPES).typeMappings(['_': 'java.lang.String']).build())
+            }
+            .add('type-field') {
+                KotlinBatch.generate(TYPE_FIELD_SCHEMA, Options.builder().packageName('com.example.k3').language(Language.KOTLIN).build())
+            }
 
     def "the name classes of a schema compile in memory and match the golden snapshot"() {
         given:
@@ -114,13 +132,13 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings([External: 'java.lang.Object']).build(),
-                write('mapped.graphqls', 'type Query { external: External }\ntype External { value: String }'))
+                write('mapped.graphqls', EXTERNAL_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
         !files*.path().any { it.startsWith('com/example/model/External.') }
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'external')
 
         where:
         language        | extension | declaration
@@ -134,12 +152,12 @@ scalar Date
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
                 .typeMappings(['_': 'java.lang.String']).build(),
-                write('underscore.graphqls', 'type Query { value: _ }\nscalar _'))
+                write('underscore.graphqls', UNDERSCORE_SCHEMA))
         def names = files.find { it.path() == "com/example/names/GraphQLTypeNames.${extension}" }.content()
 
         then:
         names.contains(declaration)
-        assertCompiles(language, files)
+        assertCompiles(language, files, 'underscore')
 
         where:
         language        | extension | declaration
@@ -171,16 +189,57 @@ scalar Date
         diagnostic.message().contains("the field 'Pet.foo_bar'")
     }
 
-    def "a field named type collides with the type constant of its class"() {
+    @Unroll
+    def "a field named type gets TYPE_FIELD, so that it does not clash with the type constant, in #language"() {
+        when:
+        def files = generate(Options.builder().packageName('com.example').language(language).build(),
+                write('a.graphqls', TYPE_FIELD_SCHEMA))
+        def pet = files.find { it.path() == "com/example/names/PetNames.${extension}" }.content()
+        def film = files.find { it.path() == "com/example/names/FilmNames.${extension}" }.content()
+
+        then:
+        pet.contains(type)
+        pet.contains(field)
+        film.contains(field)
+        assertCompiles(language, files, 'type-field')
+
+        where:
+        language        | extension | type                                     | field
+        Language.JAVA   | 'java'    | 'String TYPE = "Pet";'                   | 'String TYPE_FIELD = "type";'
+        Language.KOTLIN | 'kt'      | 'const val TYPE: String = "Pet"'         | 'const val TYPE_FIELD: String = "type"'
+        Language.GROOVY | 'groovy'  | 'String TYPE = "Pet";'                   | 'String TYPE_FIELD = "type";'
+    }
+
+    def "the name classes of types with a field named type match the golden snapshot"() {
         given:
-        def schema = write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }')
+        def files = generate(Options.builder().packageName('com.example').build(),
+                write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String, name: String }\ntype Film { type: String }'))
+
+        expect:
+        new GoldenFiles().assertMatches('name-constants-type-field', files.findAll { it.path().contains('/names/') })
+    }
+
+    def "the constant of a field named type is the same for every order of the schema files"() {
+        given:
+        def files = [write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String }'), write('b.graphqls', 'type Film { type: String }')]
+
+        expect:
+        Determinism.assertDeterministic(files) { order -> generate(Options.builder().packageName('com.example').build(), *order) }
+    }
+
+    def "a field named type and a field named typeField both generate TYPE_FIELD and the diagnostic names both"() {
+        given:
+        def schema = write('a.graphqls', 'type Query { hello: String }\ntype Pet { type: String, typeField: String }')
 
         when:
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out'))
                 .withOptions(Options.builder().packageName('com.example').build()).build().generate()
 
         then:
-        result.diagnostics().find { it.code() == Diagnostic.NAME_COLLISION }.message().contains("the type 'Pet'")
+        def message = result.diagnostics().find { it.code() == Diagnostic.NAME_COLLISION }.message()
+        message.contains('TYPE_FIELD')
+        message.contains("the field 'Pet.type'")
+        message.contains("the field 'Pet.typeField'")
     }
 
     def "two shared names with one identifier collide in GraphQLTypeNames"() {
@@ -210,11 +269,11 @@ scalar Date
         Files.writeString(dir.resolve(name), text)
     }
 
-    private static void assertCompiles(Language language, List<GeneratedFile> files) {
+    private static void assertCompiles(Language language, List<GeneratedFile> files, String kotlinCase) {
         if (language == Language.JAVA) {
             new JavaInMemoryCompiler().assertCompiles(files)
         } else if (language == Language.KOTLIN) {
-            new KotlinInMemoryCompiler().assertCompiles(files)
+            KOTLIN.assertCompiles(kotlinCase)
         } else {
             new GroovyInMemoryCompiler().assertCompiles(files)
         }

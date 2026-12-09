@@ -153,6 +153,7 @@ final class TypeBinder {
                 walk.nested(() -> processInterfaceTypeDefinition(interfaceTypeDefinition, returnClass, mappingContext));
             } else if (typeDefinition instanceof ScalarTypeDefinition scalarTypeDefinition) {
                 GraphQLScalarMapping scalarMapping = s.scalarMappings.require(scalarTypeDefinition, mappingContext);
+                s.generatedBindings.selectScalarAssumptions(typeName.getName(), scalarMapping, false);
 
                 if (scalarMapping.getOutputClasses().isEmpty()) {
                     throw IncorrectClassMappingException.forScalarWithoutClasses(mappingContext, returnClass,
@@ -203,16 +204,31 @@ final class TypeBinder {
                     .sorted()
                     .toList();
 
-            EnumBeanIntrospection<?> introspection = EnumIntrospections.find(targetClass).orElseThrow(
-                    () -> new ClassNotIntrospectedException(new TypeDefinitionMappingContext(enumTypeDefinition, targetClass, mappingContext),
-                            targetClass, Introspected.class));
-            Map<String, Object> constants = EnumIntrospections.constantsByName(introspection);
+            GeneratedBindingsIndex.EnumBinding generatedEnum = s.generatedBindings.enumValues(
+                    enumTypeDefinition.getName(), targetClass)
+                    .filter(it -> it.values().keySet().equals(Set.copyOf(expectedValues)))
+                    .filter(it -> it.values().entrySet().stream().allMatch(entry ->
+                            entry.getValue() instanceof Enum<?> value
+                                    && value.getDeclaringClass() == targetClass
+                                    && value.name().equals(entry.getKey())))
+                    .orElse(null);
+            Map<String, Object> constants;
+            if (generatedEnum != null) {
+                s.generatedBindings.selected(generatedEnum);
+                constants = new HashMap<>(generatedEnum.values());
+            } else {
+                EnumBeanIntrospection<?> introspection = EnumIntrospections.find(targetClass).orElseThrow(
+                        () -> new ClassNotIntrospectedException(
+                                new TypeDefinitionMappingContext(enumTypeDefinition, targetClass, mappingContext),
+                                targetClass, Introspected.class));
+                constants = EnumIntrospections.constantsByName(introspection);
 
-            List<String> missingValues = EnumTypeRules.check(expectedValues, s.typeModel.of(targetClass))
-                    .missingSchemaValues();
+                List<String> missingValues = EnumTypeRules.check(expectedValues, s.typeModel.of(targetClass))
+                        .missingSchemaValues();
 
-            if (!missingValues.isEmpty()) {
-                throw new MissingEnumValuesException(mappingContext, targetClass, missingValues);
+                if (!missingValues.isEmpty()) {
+                    throw new MissingEnumValuesException(mappingContext, targetClass, missingValues);
+                }
             }
 
             Map<String, Object> values = new HashMap<>();
@@ -267,7 +283,8 @@ final class TypeBinder {
                     : s.abstractTypeWiring.getImplementations(interfaceTypeDefinition)) {
                 members.add(() -> {
                     Class<?> clazz = Optional
-                            .ofNullable(s.abstractTypeWiring.findClass(implementation, targetClass, mappingContext))
+                            .ofNullable(s.abstractTypeWiring.findClass(interfaceTypeDefinition.getName(), implementation,
+                                    targetClass, mappingContext))
                             .orElseThrow(() -> new InterfaceTypeMappingNotProvidedException(
                                     mappingContext, implementation.getName(), interfaceTypeDefinition.getName()
                             ));

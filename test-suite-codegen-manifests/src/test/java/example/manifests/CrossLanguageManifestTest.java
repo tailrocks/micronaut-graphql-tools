@@ -44,6 +44,8 @@ class CrossLanguageManifestTest {
     private static final Set<String> KINDS_WITH_LANGUAGE_CLASS = Set.of("root", "resolver");
     private static final Pattern IMPLEMENTATION = Pattern.compile("^(?:[\\w.]+[.$])?(?:\\w+)#(.+)$");
 
+    private static final Pattern BINDING_TEST = Pattern.compile("^GeneratedBinding(?:Test|Spec)\\.(?:java|kt|groovy)$");
+
     private static final Pattern ROW = Pattern.compile("^(.+?) -> (\\w+) ; (.*)$");
 
     @Test
@@ -102,12 +104,13 @@ class CrossLanguageManifestTest {
     @Test
     void everySuiteRunsAQueryForEachArtifactKind() throws IOException {
         List<String> probes = List.of("book(id:", "summary", "reviews(", "genre: SCIENCE", "patchBook", "subtitle: null", "subscription {",
-                "addBook", "notes {", "node(id:", "search(text:", "citations {", "shelf(id:", "started");
+                "addBook", "notes {", "entries {", "node(id:", "search(text:", "citations {", "shelf(id:", "started", "{ class }");
         for (String suite : SUITES) {
             Path tests = ROOT.resolve("test-suite-codegen-" + suite + "/src/test");
             String source;
             try (Stream<Path> files = Files.walk(tests)) {
-                List<Path> binding = files.filter(p -> p.getFileName().toString().startsWith("GeneratedBinding")).toList();
+                // Only the shared binding test: other tests of a suite may start with the same words (GeneratedBindingsBehaviorTest).
+                List<Path> binding = files.filter(p -> BINDING_TEST.matcher(p.getFileName().toString()).matches()).toList();
                 assertEquals(1, binding.size(), suite + ": the binding test");
                 source = Files.readString(binding.get(0));
             }

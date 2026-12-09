@@ -9,6 +9,7 @@ public final class io.micronaut.graphql.tools.binding.BindingCode extends java.l
   public static final io.micronaut.graphql.tools.binding.BindingCode UNUSED_DICTIONARY_ENTRY;
   public static final io.micronaut.graphql.tools.binding.BindingCode INTERFACE_READ_THROUGH_IMPLEMENTATION;
   public static final io.micronaut.graphql.tools.binding.BindingCode UNWIRED_DIRECTIVE;
+  public static final io.micronaut.graphql.tools.binding.BindingCode GENERATED_SCHEMA_MISMATCH;
   public static final io.micronaut.graphql.tools.binding.BindingCode PRECEDENCE_AMBIGUITY;
   public static final io.micronaut.graphql.tools.binding.BindingCode UNKNOWN_SCHEMA_COORDINATE;
   public static final io.micronaut.graphql.tools.binding.BindingCode COORDINATE_ON_NON_RESOLVER;
@@ -61,6 +62,10 @@ public final class io.micronaut.graphql.tools.binding.BindingCode extends java.l
   public static final io.micronaut.graphql.tools.binding.BindingCode DATA_LOADER_REGISTRY_BEAN;
   public static final io.micronaut.graphql.tools.binding.BindingCode DUPLICATE_DATA_LOADER;
   public static final io.micronaut.graphql.tools.binding.BindingCode DATA_LOADER_NOT_FOUND;
+  public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_CONFIG;
+  public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_CONTEXT;
+  public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_OPTIONS;
+  public static final io.micronaut.graphql.tools.binding.BindingCode SHARED_DATA_LOADER_PARTITIONER;
   public static final io.micronaut.graphql.tools.binding.BindingCode SUSPEND_WITHOUT_COROUTINES;
   public static final io.micronaut.graphql.tools.binding.BindingCode FLOW_WITHOUT_REACTIVE_COROUTINES;
   public static final io.micronaut.graphql.tools.binding.BindingCode UNEXPECTED_BINDING_ERROR;

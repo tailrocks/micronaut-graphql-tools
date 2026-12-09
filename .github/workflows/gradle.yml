@@ -15,14 +15,23 @@ on:
   # Ready for a merge queue: the queue tests the pull request on top of the current master and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
+  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref master`: the one green full run of a commit (a milestone tag)
+  # while merges keep arriving. It has its own concurrency group (below), so no push or pull request run cancels it.
+  workflow_dispatch:
 permissions:
   contents: read
 # The run name tells the edit-only runs apart from the real ones: `required checks` of an edit run reads the real run by it.
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One group per ref: a newer push to a pull request or to master (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
+  # A superseded master run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
+  # per-commit group finished (all were cancelled), and their jobs queued ahead of the pull requests. The newest commit keeps its run, and every pull
+  # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
+  # own and is never cancelled: it is how a commit that keeps being superseded gets its one green full run.
+  # `check-gate.py` fails a per-commit group, a push that does not cancel and a missing `workflow_dispatch`.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
@@ -53,7 +62,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true' || '' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
@@ -180,6 +189,8 @@ jobs:
   # Main code is compiled on the default leg and tested on the ceiling: the published jar is compiled against what
   # micronaut-graphql manages, so a graphql-java change that breaks its binary linkage (a changed return type, a removed
   # method) fails here as NoSuchMethodError, which a build that recompiles main on the ceiling would not show.
+  # The Kotlin and Groovy serdeTestJdk runs are left out: they run the compiled classes of serdeTest, which stay here, and change only
+  # the HTTP client of the test application, so they add no call into graphql-java. The build job still runs them.
   graphql-java-compat:
     runs-on: ubuntu-latest
     strategy:
@@ -198,7 +209,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
@@ -219,9 +230,9 @@ jobs:
           retention-days: 7
 
   # The compile-time checks in real builds, by Gradle TestKit, with the processor and the library published to build/repo:
-  # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven), and the Kotlin cases of the binding
-  # corpus (#143), each compiled with the checks on under KSP2 and judged against the same expected files as the Java and
-  # Groovy cases. The job needs the network (plugin portal, Maven Central); the graphql-java legs do not change what it proves,
+  # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven) and the Gradle
+  # plugin scenarios. The Kotlin cases of the binding corpus run in `kotlin-corpus` below, so that the two do not share one
+  # 4-vCPU runner. The job needs the network (plugin portal, Maven Central); the graphql-java legs do not change what it proves,
   # so it runs on the default leg only.
   build-tools:
     runs-on: ubuntu-latest
@@ -235,9 +246,9 @@ jobs:
         with:
           jdk: '25'
           tools: java maven
-      - name: Build the samples, the Gradle plugin scenarios and the Kotlin corpus
+      - name: Build the samples and the Gradle plugin scenarios
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
@@ -251,6 +262,37 @@ jobs:
             test-suite-build/build/reports/build-tools/
             graphql-tools-gradle-plugin/build/test-results/functionalTest/TEST-*.xml
             graphql-tools-gradle-plugin/build/reports/tests/functionalTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The Kotlin cases of the binding corpus (#143) and of the client corpus (#666), each compiled with the checks on under KSP2
+  # and judged against the same expected files as the Java and Groovy cases: one Gradle TestKit build with a time budget
+  # (`corpus.kotlin.budget-seconds`). It has its own job because it shares no work with the samples and the plugin scenarios,
+  # and on one runner the three tasks slowed each other until the samples hit their timeout. The job needs the network
+  # (plugin portal, Maven Central); it runs on the default graphql-java leg only.
+  kotlin-corpus:
+    runs-on: ubuntu-latest
+    name: kotlin corpus (Java 25, graphql-java default)
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          jdk: '25'
+          tools: java maven
+      - name: Run the Kotlin corpus
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
+        env:
+          PREDICTIVE_TEST_SELECTION: 'false'
+      - name: Upload test reports
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-kotlin-corpus
+          path: |
             graphql-tools-processor/build/test-results/corpusKotlin/TEST-*.xml
             graphql-tools-processor/build/reports/tests/corpusKotlin/
             graphql-tools-processor/build/corpus/kotlin-timings.txt
@@ -296,20 +338,49 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          fetch-depth: 2
+      # The job always runs (a skipped job would fail `required checks`); this step decides whether the profile does. A pull request that
+      # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. Every other event
+      # (merge queue, push) profiles, and the nightly run profiles every scenario.
+      - name: Decide whether the compile-time budget applies
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only HEAD^1 HEAD); then
+              if echo "$changed" | grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$'; then
+                echo "A path that can move the compile time changed: profiling."
+              else
+                run=false
+                echo "No path that can move the compile time changed: the profile is skipped (the nightly run covers it)."
+              fi
+            else
+              echo "Could not diff against the base: profiling."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true'
         with:
           jdk: '25'
           tools: java
       - name: Install gradle-profiler
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
+      # The pull request profile: four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
+      # document edit, one warm-up and three measured builds, against the same budgets and the same checks-on versus checks-off ratio.
+      # The nightly run (perf-nightly.yml) measures all eight samples, the body edit and five builds, and fails on a budget miss.
       - name: Profile and check the budget
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:compileTimeBudget --no-daemon -PgradleProfiler="$RUNNER_TEMP/gradle-profiler-0.26.0/bin/gradle-profiler"
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true'
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:compileTimeBudget --no-daemon -Pprofiler.warmups=1 -Pprofiler.iterations=3 -Pprofiler.samples=java-gradle,kotlin-ksp,multi-module-gradle,java-client-gradle -Pprofiler.edits=clean,edit -PgradleProfiler="$RUNNER_TEMP/gradle-profiler-0.26.0/bin/gradle-profiler"
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Report the compile time of the checks
@@ -340,13 +411,43 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          fetch-depth: 2
+      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
+      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
+      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      - name: Decide whether the native images apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+            else
+              echo "Could not diff against the base: building the native images."
+            fi
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         with:
           tools: java
+      # The default leg builds every native image. The ceiling leg exists for the graphql-java linkage of the reflection-free binding
+      # and the client, which the Java suite images prove; the Kotlin, Groovy, serde and codegen images do not touch another graphql-java
+      # version, so they run on the default leg only.
       - name: Run native tests
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
+        env:
+          GRAALVM_QUICK_BUILD: 'true'
+          PREDICTIVE_TEST_SELECTION: 'false'
+      - name: Run the Java native tests on the ceiling
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java != 'default'
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
@@ -374,14 +475,38 @@ jobs:
         graphql-java: [default, ceiling]
     name: native Groovy smoke (GraalVM ${{ matrix.graalvm }}, graphql-java ${{ matrix.graphql-java }})
     steps:
+      # Groovy has no graphql-java linkage of its own: the ceiling leg of this job passes without building its images (the job and its
+      # name stay, so the required checks do not change); the Java images prove the ceiling. It also skips the checkout and the GraalVM install,
+      # a minute of a runner (several when the cache restore is slow) for no build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        with:
+          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          fetch-depth: 2
+      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
+      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
+      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      - name: Decide whether the native images apply
+        id: gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+            else
+              echo "Could not diff against the base: building the native images."
+            fi
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default' && steps.gate.outputs.native == 'true'
         with:
           tools: java
       - name: Run the native smoke test
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-groovy:nativeSmokeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
@@ -411,9 +536,12 @@ jobs:
       - name: Check that no Groovy DSL Gradle file is tracked
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-gradle-dsl.py
-      - name: Check the names of the Spock specs and the Java test methods
+      - name: Check test names across Java, Kotlin and Groovy
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/check-test-names.py
+      - name: Check that nothing cites a planning note
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/check-planning-references.py
       - name: Test the download retry wrapper
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/test-retry-on-download-failure.sh
@@ -426,6 +554,9 @@ jobs:
       - name: Test the title or body edit mirror
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-mirror-real-run.py
+      - name: Test which changes skip the native images
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-classify-changes.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
@@ -542,7 +673,7 @@ jobs:
   required:
     name: required checks
     if: always()
-    needs: [actionlint, build, check-library, graphql-java-compat, build-tools, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:

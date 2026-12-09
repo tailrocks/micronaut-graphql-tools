@@ -184,11 +184,15 @@ public final class IrBuilder {
             documents = OperationDocuments.parse(operations.read(options, diagnostics), options.duplicateOperations(), diagnostics);
         }
         if (schemaUsable) {
-            ir = Lowering.lower(options, loaded.schema(), inherited, documents, diagnostics);
+            try (NonRepeatableAnnotations nonRepeatable = NonRepeatableAnnotations.of(dependencies)) {
+                ir = Lowering.lower(options, loaded.schema(), inherited, documents, nonRepeatable, diagnostics);
+            }
             if (diagnostics.stream().anyMatch(Diagnostic::isError)) {
                 ir = Ir.EMPTY;
             }
         }
-        return new IrResult(ir, diagnostics, loaded.skipped());
+        String schemaSha256 = options.generateBindingIndex() && options.mode() == Mode.SERVER && schemaUsable
+                ? SchemaFingerprint.sha256(loaded.schema()) : "";
+        return new IrResult(ir, diagnostics, loaded.skipped(), schemaSha256);
     }
 }

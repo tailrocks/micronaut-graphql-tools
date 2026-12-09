@@ -98,6 +98,37 @@ class RecordingHook : GraphQLRootFieldsHook {
 }
 // end::root-fields-hook[]
 
+// The guard sits on the contract methods only; the beans below carry none.
+interface SecurityContract {
+
+    @Secured("ROLE_ADMIN")
+    fun secContract(): String
+}
+
+interface SecurityInheritedContract {
+
+    @Secured("ROLE_ADMIN")
+    fun secInherited(): String
+}
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "security")
+class SecurityContractQueries : SecurityContract {
+
+    override fun secContract(): String = "admin"
+}
+
+abstract class InheritedImplementation : SecurityInheritedContract {
+
+    override fun secInherited(): String = "admin"
+}
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "security")
+class SecurityInheritedQueries : InheritedImplementation()
+
 @GraphQLType
 class SecMe
 

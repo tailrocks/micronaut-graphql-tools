@@ -18,13 +18,14 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.tools.ToolProvider
 
 class DirectiveAnnotationsSpec extends Specification {
 
@@ -37,6 +38,30 @@ class DirectiveAnnotationsSpec extends Specification {
     static final String DEPRECATED_ANNOTATION = 'com.example.Legacy("{{reason}}")'
     static final String JAVA_DEPRECATED_ANNOTATION = 'java.lang.Deprecated(since = "schema")'
     static final String KOTLIN_DEPRECATED_ANNOTATION = 'kotlin.Deprecated("Mapped: {{reason}}")'
+
+    static final String RESOLVER_METHOD_SCHEMA = 'type Query { old: String @deprecated }\n'
+    static final String ENUM_VALUE_SCHEMA = 'enum State { OLD @deprecated }\ntype Query { state: State }\n'
+    static final String ARGUMENT_SCHEMA = 'type Query { lookup(value: String @deprecated(reason: "Use another value")): String }\n'
+    static final String OUTPUT_MODEL_SCHEMA = 'type Item { oldName: String @deprecated(reason: "Use another value") } type Query { item: Item }\n'
+    static final String INPUT_MODEL_SCHEMA = 'input Filter { oldName: String @deprecated(reason: "Use another value") } type Query { search(filter: Filter): String }\n'
+
+    /**
+     * The Kotlin compiles of the spec, in one kotlinc call: each case has a package of its own, and the annotation stub that the
+     * mapped annotation names is a case of its own, because it is written in the package {@code com.example}.
+     */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('legacy-stub') { [deprecatedAnnotationStub(Language.KOTLIN)] }
+            .add('deprecated-schema') { batchFiles('k1', DEPRECATED_SCHEMA, DEPRECATED_ANNOTATION) }
+            .add('platform-resolver-method') { batchFiles('k2', RESOLVER_METHOD_SCHEMA, KOTLIN_DEPRECATED_ANNOTATION) }
+            .add('platform-enum-value') { batchFiles('k3', ENUM_VALUE_SCHEMA, KOTLIN_DEPRECATED_ANNOTATION) }
+            .add('resolver-argument') { batchFiles('k4', ARGUMENT_SCHEMA, KOTLIN_DEPRECATED_ANNOTATION) }
+            .add('output-model') { batchFiles('k5', OUTPUT_MODEL_SCHEMA, KOTLIN_DEPRECATED_ANNOTATION) }
+            .add('input-model') { batchFiles('k6', INPUT_MODEL_SCHEMA, KOTLIN_DEPRECATED_ANNOTATION) }
+
+    private static List<GeneratedFile> batchFiles(String packageSuffix, String schema, String annotation) {
+        KotlinBatch.generate(schema, Options.builder().packageName('com.example.' + packageSuffix).language(Language.KOTLIN)
+                .directiveAnnotations([deprecated: annotation]).build())
+    }
 
     @Unroll
     def "#name matches the golden snapshot and compiles with the annotations on the classpath"() {
@@ -92,14 +117,15 @@ class DirectiveAnnotationsSpec extends Specification {
     @Unroll
     def "the deprecated mapping can use the #name platform annotation on a #target"() {
         given:
-        def schema = target == 'resolver method'
-                ? 'type Query { old: String @deprecated }\n'
-                : 'enum State { OLD @deprecated }\ntype Query { state: State }\n'
+        def schema = target == 'resolver method' ? RESOLVER_METHOD_SCHEMA : ENUM_VALUE_SCHEMA
         def result = run(schema, base().language(language).directiveAnnotations([deprecated: annotation]).build())
 
         when:
-        def compiler = language == Language.JAVA ? new JavaInMemoryCompiler() : new KotlinInMemoryCompiler()
-        compiler.assertCompiles(result.files())
+        if (language == Language.JAVA) {
+            new JavaInMemoryCompiler().assertCompiles(result.files())
+        } else {
+            KOTLIN.assertCompiles(target == 'resolver method' ? 'platform-resolver-method' : 'platform-enum-value')
+        }
 
         then:
         !result.diagnostics().any { it.severity() == Diagnostic.Severity.ERROR }
@@ -151,11 +177,10 @@ class DirectiveAnnotationsSpec extends Specification {
 
     def "the built-in Kotlin deprecation mapping compiles on a resolver argument"() {
         given:
-        def schema = 'type Query { lookup(value: String @deprecated(reason: "Use another value")): String }\n'
-        def result = run(schema, base().language(Language.KOTLIN).directiveAnnotations([deprecated: KOTLIN_DEPRECATED_ANNOTATION]).build())
+        def result = run(ARGUMENT_SCHEMA, base().language(Language.KOTLIN).directiveAnnotations([deprecated: KOTLIN_DEPRECATED_ANNOTATION]).build())
 
         when:
-        new KotlinInMemoryCompiler().assertCompiles(result.files())
+        KOTLIN.assertCompiles('resolver-argument')
 
         then:
         !result.diagnostics().any { it.severity() == Diagnostic.Severity.ERROR }
@@ -173,15 +198,15 @@ class DirectiveAnnotationsSpec extends Specification {
         assert model?.content()?.contains('@Deprecated("Mapped: Use another value")')
 
         when:
-        new KotlinInMemoryCompiler().assertCompiles(result.files())
+        KOTLIN.assertCompiles(batchCase)
 
         then:
         !result.diagnostics().any { it.severity() == Diagnostic.Severity.ERROR }
 
         where:
-        target          | schema                                                                                                                             | modelFile
-        'output model'  | 'type Item { oldName: String @deprecated(reason: "Use another value") } type Query { item: Item }\n'                            | 'Item.kt'
-        'input model'   | 'input Filter { oldName: String @deprecated(reason: "Use another value") } type Query { search(filter: Filter): String }\n' | 'Filter.kt'
+        target          | schema            | modelFile  | batchCase
+        'output model'  | OUTPUT_MODEL_SCHEMA | 'Item.kt'   | 'output-model'
+        'input model'   | INPUT_MODEL_SCHEMA  | 'Filter.kt' | 'input-model'
     }
 
     def "an unknown placeholder fails with a diagnostic that names the option and the schema location"() {
@@ -286,6 +311,79 @@ class DirectiveAnnotationsSpec extends Specification {
                 .diagnostics().any { it.code() == Diagnostic.MAPPED_INTERFACE_DIRECTIVE }
     }
 
+    static final String ROLE_DIRECTIVE = 'directive @role(name: String) on FIELD_DEFINITION\n'
+
+    @Unroll
+    def "#site is the error conflicting-directive-annotations in Groovy output"() {
+        when:
+        def result = runWith(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n', annotationClasses(), 'com.example.Single')
+        def error = result.diagnostics().find { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+
+        then:
+        error.severity() == Diagnostic.Severity.ERROR
+        error.message().contains('Impl.token') && error.message().contains('@role')
+        error.message().contains(declarer)
+        error.optionName() == 'directiveAnnotations.role'
+        result.hasErrors()
+
+        where:
+        site                           | declarer | schema
+        'two interfaces'               | 'Admin'  | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+        'the field and an interface'   | 'Admin'  | 'interface Admin { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin { token: String @role(name: "B") }\n'
+    }
+
+    @Unroll
+    def "#site gives no conflicting-directive-annotations error"() {
+        when:
+        def result = run(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n',
+                base().language(language).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+
+        then:
+        !result.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+
+        where:
+        site                        | language        | schema
+        'equal arguments'           | Language.GROOVY | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+        'the directive on one side' | Language.GROOVY | 'interface Admin { token: String @role(name: "A") }\n' +
+                'type Impl implements Admin { token: String }\n'
+        'Java output'               | Language.JAVA   | 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\n'
+    }
+
+    def "a directive that omits a template argument keeps the unknown-annotation-placeholder diagnostic in Groovy output"() {
+        when:
+        def result = run(ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") }\n'
+                + 'type Impl implements Admin { token: String @role }\ntype Plain { id: String @role }\ntype Query { impl: Impl plain: Plain }\n',
+                base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+
+        then:
+        noExceptionThrown()
+        result.diagnostics().any { it.code() == Diagnostic.UNKNOWN_ANNOTATION_PLACEHOLDER }
+        !result.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
+    def "differing values of a repeatable annotation are no conflict, and an annotation class that is not found gives no error"() {
+        given:
+        def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
+
+        when:
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Role')
+        def unresolved = runWith(schema, annotationClasses(), 'com.example.Missing')
+        def noDependencies = run(schema, base().language(Language.GROOVY).directiveAnnotations([role: 'com.example.Role("{{name}}")']).build())
+        def single = runWith(schema, annotationClasses(), 'com.example.Single')
+
+        then:
+        !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !noDependencies.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !unresolved.hasErrors() && !noDependencies.hasErrors()
+        single.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
     @Unroll
     def "the annotation '#text' is rejected syntactically"() {
         when:
@@ -318,6 +416,20 @@ class DirectiveAnnotationsSpec extends Specification {
         }
     }
 
+    def "an annotation class nested in another class is looked up by its source name"() {
+        given:
+        def schema = ROLE_DIRECTIVE + 'interface Admin { token: String @role(name: "A") } interface Staff { token: String @role(name: "B") }\n' +
+                'type Impl implements Admin & Staff { token: String }\ntype Query { impl: Impl }\n'
+
+        when:
+        def nonRepeatable = runWith(schema, annotationClasses(), 'com.example.Security.Single')
+        def repeatable = runWith(schema, annotationClasses(), 'com.example.Security.Tag')
+
+        then:
+        nonRepeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+        !repeatable.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
+    }
+
     private GenerationResult run(String schema, Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
@@ -326,6 +438,28 @@ class DirectiveAnnotationsSpec extends Specification {
     private GenerationResult run(Options options) {
         GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', SCHEMA)).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
+    }
+
+    private Path annotationClasses() {
+        def classes = dir.resolve('deps')
+        Files.createDirectories(classes)
+        def sources = ['Role': '@java.lang.annotation.Repeatable(Roles.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Role { String value(); }',
+                       'Roles': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Roles { Role[] value(); }',
+                       'Single': '@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }',
+                       'Security': 'public class Security {'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Single { String value(); }'
+                               + ' @java.lang.annotation.Repeatable(Tags.class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tag { String value(); }'
+                               + ' @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Tags { Tag[] value(); } }']
+        sources.each { name, body -> Files.writeString(dir.resolve(name + '.java'), "package com.example; ${body}\n") }
+        assert ToolProvider.systemJavaCompiler.run(null, null, null, '-d', classes.toString(),
+                *sources.keySet().collect { dir.resolve(it + '.java').toString() }) == 0
+        classes
+    }
+
+    private GenerationResult runWith(String schema, Path classes, String annotation) {
+        GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
+                .withDependencies([classes])
+                .withOptions(base().language(Language.GROOVY).directiveAnnotations([role: annotation + '("{{name}}")']).build()).build().generate()
     }
 
     private List<GeneratedFile> generate(Options options) {
@@ -343,7 +477,7 @@ class DirectiveAnnotationsSpec extends Specification {
         if (language == Language.JAVA) {
             new JavaInMemoryCompiler().assertCompiles(sources)
         } else if (language == Language.KOTLIN) {
-            new KotlinInMemoryCompiler().assertCompiles(sources)
+            KOTLIN.assertCompiles('deprecated-schema')
         } else {
             new GroovyInMemoryCompiler().assertCompiles(sources)
         }

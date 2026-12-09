@@ -30,7 +30,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Drift fixtures of the suites | `./gradlew :test-suite-java:driftFixtureTest :test-suite-kotlin:driftFixtureTest :test-suite-groovy:driftFixtureTest` | Changes to the processor or its registration (part of `check`; each runs a build of its own, `--no-daemon`) |
 | Native image tests | `./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-parallel` | Runtime features (Oracle GraalVM 25, about 5 GB each) |
 | Build wiring of the compile-time checks | `./gradlew :test-suite-build:buildToolsTest` | Changes to the processor's options, registration or documented build snippets (JDK 25 and `mvn`, needs the network; CI job `build tools`) |
-| Kotlin cases of the binding corpus and the client corpus | `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` | Changes to a visitor or to a corpus case (binding or client) with a `kotlin/` directory (JDK 25, needs the network; CI job `build tools`; `-Pcorpus.kotlin.processor=kapt` is the nightly variant) |
+| Kotlin cases of the binding corpus and the client corpus | `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` | Changes to a visitor or to a corpus case (binding or client) with a `kotlin/` directory (JDK 25, needs the network; CI job `kotlin corpus`; `-Pcorpus.kotlin.processor=kapt` is the nightly variant) |
 | Compile-time budget | `./gradlew :test-suite-build:compileTimeBudget -PgradleProfiler=<path to gradle-profiler>` | Changes to the compile-time checks or to `test-suite-build/profiler` (JDK 25, needs a gradle-profiler install; CI job `compile-time budget`, gated) |
 | Generation performance | `./gradlew :test-suite-build:generationPerf -PgradleProfiler=<path to gradle-profiler>` | Changes to the generator, the Gradle plugin's generation task or `test-suite-build/profiler/generation.*` (JDK 25, needs a gradle-profiler install; prints the table of cold, warm, unchanged and edit times; nightly in the `compile-time` job) |
 | Guide | `./gradlew docs` (as the bullet below says) | Docs or `snippet::` changes; then check the log (below) |
@@ -40,7 +40,9 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Workflow lint | `mise exec -- jactionlint` and `python3 .github/scripts/check-gate.py` | Any change under `.github/` |
 | Vulnerability audit | `.github/scripts/vulnerability-audit.sh` (needs `osv-scanner` from mise, the network and JDK 25) | Dependency changes; the canary workflow runs it weekly and on demand (job `vulnerability audit`); accepted findings go in `osv-scanner.toml` with a reason |
 | Module lists | `python3 .github/scripts/check-modules.py` | Adding or renaming a module, or editing a list of modules (the `actionlint` job runs it) |
+| Test naming guard | `python3 .github/scripts/check-test-names.py` | Adding or renaming a test class or method (Groovy `src/test/groovy` classes are `*Spec` unless included from test sources with `snippet::`; Groovy `serdeTest` retains matching `*Test` names across languages; Java and Kotlin test methods across test source sets have no `test` prefix (the Kotlin fixtures of the shared TCK scenarios excepted); the `actionlint` job runs it) |
 | Gradle DSL guard | `python3 .github/scripts/check-gradle-dsl.py` | Adding or renaming a Gradle script (fails on a tracked `*.gradle` file; the `actionlint` job runs it) |
+| Planning references | `python3 .github/scripts/check-planning-references.py` | Comments, docs or build files that might cite a decision id, a design rule id or a planning path (the `actionlint` job runs it) |
 
 - Leg values are roles (`floor`, `default`, `ceiling`, `latest`). The floor and ceiling versions are in
   `gradle/libs.versions.toml`; the default leg takes the graphql-java that micronaut-graphql manages; `latest` is resolved in `build.gradle.kts`.
@@ -65,9 +67,9 @@ Run the checks that cover what you changed, and before you push run the full bui
   branch names, and PR and issue text. On repository branches, CI scans the tree and the PR title and body for forbidden
   names and fails on a match. Fork pull requests get no secrets, so that guard does not run for them. Do not write such names, even to explain a change. Every feature has a generic motivation, a generic
   API, generic tests and docs, and no assumption about one application.
-- **Java, Kotlin and Groovy are first class.** A runtime feature has tests in `test-suite-java`, `test-suite-kotlin` and
-  `test-suite-groovy`. A processor-only change is tested in `graphql-tools-processor` and the three suites
-  (`test-suite-java`, `-kotlin` and `-groovy` apply the processor and have a `src/driftFixture` source set). A guide example exists in all three suites with the same class name and tags, and is included
+- **Java, Kotlin and Groovy are first class.** A TCK scenario runs in all three suites by design; the TCK rules (`scenarios.txt`, `cases.txt`, `tck-exemptions.txt`, shrink-only) are
+  unchanged (`CONTRIBUTING.md`). Outside the TCK, a new scenario in all three suites (`test-suite-java`, `-kotlin`, `-groovy`) is justified
+  only when the behavior is language-specific; otherwise use a corpus case, a golden or a property test (see "Testing rules"). A processor-only change is tested in `graphql-tools-processor`; the three suites apply the processor and have a `src/driftFixture` source set for drift fixtures. A guide example exists in all three suites with the same class name and tags, and is included
   with `snippet::` (`checkClientExampleParity` compares the client examples of the three `serdeTest` source sets).
 - **Native.** Each runtime feature has a native test in `test-suite-java` and `test-suite-kotlin`; the Groovy example has the native smoke test. The generated-code suites (`test-suite-codegen-java`, `-java-bean`, `-kotlin`) run as `nativeTest` too; generated Groovy is JVM only. The client's native tests are the `serdeTest` source sets of those suites (`nativeSerdeTest`); the Groovy client has the client smoke test of `nativeSmokeTest`.
 - **Client.** `graphql-tools-client` is a runtime library for applications that call a server. Its API names no graphql-java, graphql-tools, Jackson or Reactor type, and its main classpaths hold no graphql-java or graphql-tools runtime (`checkNoGraphQLJava`, part of `check`).
@@ -86,6 +88,16 @@ Run the checks that cover what you changed, and before you push run the full bui
   Commits, Checkstyle).
 - **Java 17 target.** Library modules (`graphql-tools`, `graphql-tools-binding`, `graphql-tools-processor`, `graphql-tools-scalars`, `graphql-tools-micrometer`, `graphql-tools-opentelemetry`, `graphql-tools-upload`, `graphql-tools-security`, `graphql-tools-testing`, `graphql-tools-client`, `graphql-tools-codegen`, `graphql-tools-maven-plugin`, `graphql-tools-gradle-plugin`) compile with `--release 17` (set in `buildSrc`). Do not use newer Java language or API features in library code.
 - **Gradle build logic is Kotlin DSL only.** Build scripts are `*.gradle.kts` files, Kotlin precompiled script plugins in `buildSrc`, and `*.init.gradle.kts` files. Do not add or edit a Groovy DSL Gradle file (`*.gradle`), except to migrate it to the Kotlin DSL. The rule covers build scripts only: Groovy stays a test language (the Spock specs and the Groovy example suite). `.github/scripts/check-gradle-dsl.py` enforces it.
+
+## Testing rules
+
+- Never write unit tests after writing the code.
+- Highly prefer E2E (or property-based, expect or real-DB) tests as the primary mechanism. Use them to verify complex features. At the end of an E2E test, produce a verifiable and repeatable artifact.
+- If you must test a system in isolation, first write down all the ways it could fail, then write the code.
+- Prefer tests that protect observable behavior, invariants, or independent contracts over implementation details.
+- Turn recurring mistakes into architecture changes, types, or lints first; tests second.
+- For critical paths (auth, permissions, secrets, money, data loss, races, migrations, security, legal, protocol boundaries, performance budgets), keep strong coverage. Prefer human-defined oracles or property tests where practical.
+- When converting past bugs, turn them into property tests, expect tests, or formal models that replay the original defect.
 
 ## Pull requests
 

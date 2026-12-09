@@ -86,6 +86,27 @@ public final class ResolverParametersTck {
         expect(expected, result.getData(), result.toSpecification());
     }
 
+    /**
+     * Checks that a context value read by its type fails its own field, with the code and the keys, when the context
+     * holds several values of the type or none.
+     */
+    public static void contextValueByTypeFailures() {
+        ExecutionResult result = invoke("{ paramByTypeAmbiguous paramByTypeAbsent }", null, null);
+        List<GraphQLError> errors = result.getErrors();
+        expect(2, errors.size(), result.toSpecification());
+        GraphQLError ambiguous = errors.get(0);
+        expect("CONTEXT_VALUE_AMBIGUOUS", ambiguous.getExtensions().get("code"), ambiguous);
+        expect(List.of("paramByTypeAmbiguous"), ambiguous.getPath(), ambiguous);
+        expect("The context value of parameter period of Query.paramByTypeAmbiguous cannot be read by its type "
+                + "java.time.Period: the GraphQL context holds several values of that type, under the keys "
+                + "[tck.periodA, tck.periodB].", ambiguous.getMessage(), ambiguous);
+        GraphQLError absent = errors.get(1);
+        expect("CONTEXT_VALUE_ABSENT", absent.getExtensions().get("code"), absent);
+        expect(List.of("paramByTypeAbsent"), absent.getPath(), absent);
+        expect("The context value of parameter date of Query.paramByTypeAbsent cannot be read by its type "
+                + "java.time.LocalDate: the GraphQL context holds no value of that type.", absent.getMessage(), absent);
+    }
+
     private static ExecutionResult invoke(String query, HttpRequest<?> request, MutableHttpResponse<String> response) {
         try (ApplicationContext context = ApplicationContext.builder().properties(Tck.applicationProperties("resolver-parameters")).start()) {
             GraphQLInvocation invocation = context.getBean(GraphQLInvocation.class);

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests check-gate.py against copies of the real workflows with one mutation each. Run by the actionlint job; needs no network and no Gradle."""
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +57,43 @@ def drop_mirror_step(text):
 
 
 expect("removing the mirror step from required fails", drop_mirror_step, False, "mirror-real-run.sh")
+
+expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
+expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
+expect("a push that does not cancel fails", lambda t: t.replace("github.event_name == 'pull_request' || github.event_name == 'push' }}", "github.event_name == 'pull_request' }}"), False, "does not cover `push`")
+expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.workflow }}", "  # group by github.sha is wrong\n  group: ${{ github.workflow }}", 1), True)
+expect("a workflow without a concurrency group fails", lambda t: t.replace("  group: ${{", "  grp: ${{", 1), False, "no `concurrency: group:`")
+
+
+def concurrency(event, ref, action=None, base=None, run_id=1):
+    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, == and string contexts)."""
+    text = (workflows / "gradle.yml").read_text()
+    contexts = [("github.workflow", "Java CI"), ("github.event_name", event), ("github.run_id", run_id), ("github.ref", ref),
+                ("github.event.action", action), ("github.event.changes.base", base)]
+
+    def evaluate(expression):
+        def one(match):
+            e = match.group(1)
+            for name, value in contexts:
+                e = e.replace(name, repr(value))
+            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None")))
+        return re.sub(r"\$\{\{(.+?)\}\}", one, expression)
+
+    return (evaluate(re.search(r"^  group: (.+)$", text, re.M).group(1)),
+            evaluate(re.search(r"^  cancel-in-progress: (.+)$", text, re.M).group(1)) == "True")
+
+
+def expect_concurrency(name, got, group, cancel):
+    if got != (group, cancel):
+        failures.append(f"{name}: got {got}, expected {(group, cancel)}")
+
+
+expect_concurrency("a pull request push cancels its predecessor", concurrency("pull_request", "refs/pull/9/merge", "synchronize"), "Java CI-refs/pull/9/merge-code", True)
+expect_concurrency("a title edit has its own group", concurrency("pull_request", "refs/pull/9/merge", "edited"), "Java CI-refs/pull/9/merge-edited", True)
+expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
+expect_concurrency("a master push shares one group and cancels", concurrency("push", "refs/heads/master"), "Java CI-refs/heads/master-code", True)
+expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/master", run_id=4242), "Java CI-4242-code", False)
+expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/master/pr-1"), "Java CI-refs/heads/gh-readonly-queue/master/pr-1-code", False)
 
 if failures:
     for f in failures:
