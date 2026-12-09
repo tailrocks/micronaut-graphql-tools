@@ -133,7 +133,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
             DataLoader<?, ?> registered = super.getDataLoader(entry.name());
             DataLoader<?, ?> loader = registered != null ? registered
                     : ContextualBatchLoaders.create(entry.kind(), bean, state, options(entry),
-                            counters == null ? null : counters.counter(entry.name()), shared(entry), loaderPartition);
+                            counters == null ? null : counters.counter(entry.name()), entry.timing(), shared(entry), loaderPartition);
             int size = snapshot.indexes.length;
             int[] indexes = Arrays.copyOf(snapshot.indexes, size + 1);
             DataLoader<?, ?>[] loaders = Arrays.copyOf(snapshot.loaders, size + 1);

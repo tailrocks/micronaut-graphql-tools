@@ -360,6 +360,8 @@ public class GraphQLToolsConfiguration {
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
         private int maxDepth;
         private int maxComplexity;
+        private boolean maxDepthObserveOnly;
+        private boolean maxComplexityObserveOnly;
         private boolean introspection = true;
 
         /**
@@ -424,6 +426,42 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".protection.max-complexity must not be negative: " + maxComplexity);
             }
             this.maxComplexity = maxComplexity;
+        }
+
+        /**
+         * @return whether {@link #getMaxDepth()} only observes
+         */
+        public boolean isMaxDepthObserveOnly() {
+            return maxDepthObserveOnly;
+        }
+
+        /**
+         * Sets whether the depth limit only observes: an operation over {@link #getMaxDepth()} runs as if there were no limit,
+         * and the library logs one line with the operation name, the measured depth and the limit, never the document. Use it
+         * to choose a limit from real traffic. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxDepthObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxDepthObserveOnly(boolean maxDepthObserveOnly) {
+            this.maxDepthObserveOnly = maxDepthObserveOnly;
+        }
+
+        /**
+         * @return whether {@link #getMaxComplexity()} only observes
+         */
+        public boolean isMaxComplexityObserveOnly() {
+            return maxComplexityObserveOnly;
+        }
+
+        /**
+         * Sets whether the complexity limit only observes: an operation over {@link #getMaxComplexity()} runs as if there were
+         * no limit, and the library logs one line with the operation name, the measured complexity and the limit, never the
+         * document. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxComplexityObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxComplexityObserveOnly(boolean maxComplexityObserveOnly) {
+            this.maxComplexityObserveOnly = maxComplexityObserveOnly;
         }
 
         /**
@@ -496,6 +534,7 @@ public class GraphQLToolsConfiguration {
 
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
+        private boolean dataLoaderTiming;
         @Nullable
         private Duration timeout;
 
@@ -541,6 +580,24 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderStatistics(boolean dataLoaderStatistics) {
             this.dataLoaderStatistics = dataLoaderStatistics;
+        }
+
+        /**
+         * @return whether each batch of a batch loader bean is timed and traced
+         */
+        public boolean isDataLoaderTiming() {
+            return dataLoaderTiming;
+        }
+
+        /**
+         * Sets whether the library observes each batch that a batch loader bean runs: the Micrometer module records its
+         * duration and the OpenTelemetry module gives it a span. Each observer is asked for one handle per loader at startup;
+         * with the default no handle exists and a batch runs as it does without the feature. Default: {@code false}.
+         *
+         * @param dataLoaderTiming whether to observe the batches
+         */
+        public void setDataLoaderTiming(boolean dataLoaderTiming) {
+            this.dataLoaderTiming = dataLoaderTiming;
         }
 
         /**

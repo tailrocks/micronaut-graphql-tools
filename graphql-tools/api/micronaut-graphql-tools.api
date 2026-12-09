@@ -103,12 +103,14 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration {
   public boolean isDataLoaderStatistics();
+  public boolean isDataLoaderTiming();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
   public java.lang.String getExecutor();
   public java.time.Duration getTimeout();
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
   public void setDataLoaderStatistics(boolean);
+  public void setDataLoaderTiming(boolean);
   public void setExecutor(java.lang.String);
   public void setTimeout(java.time.Duration);
 }
@@ -131,6 +133,8 @@ public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfigur
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration {
   public boolean isIntrospection();
+  public boolean isMaxComplexityObserveOnly();
+  public boolean isMaxDepthObserveOnly();
   public int getDocumentCacheSize();
   public int getMaxComplexity();
   public int getMaxDepth();
@@ -139,7 +143,9 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setDocumentCacheSize(int);
   public void setIntrospection(boolean);
   public void setMaxComplexity(int);
+  public void setMaxComplexityObserveOnly(boolean);
   public void setMaxDepth(int);
+  public void setMaxDepthObserveOnly(boolean);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {

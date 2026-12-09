@@ -328,6 +328,46 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         finished().find { it.name.endsWith('#loader.batch') }.parentSpanId == request.spanId
     }
 
+    void "a batch span named after the loader is a child of the request span and the parent of the spans inside the batch"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('query L { loaded }')
+
+        then:
+        result.data == [loaded: 'title-a']
+        def request = finished().find { it.name == 'query' }
+        def batch = finished().find { it.name == 'titles' }
+        batch.parentSpanId == request.spanId
+        finished().find { it.name.endsWith('#loader.batch') }.parentSpanId == batch.spanId
+    }
+
+    void "a batch span records the failure of an asynchronous batch as the cause, not as a CompletionException"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        run('query L { loadedFailing }')
+
+        then:
+        def batch = finished().find { it.name == 'failingTitles' }
+        batch.status.statusCode == io.opentelemetry.api.trace.StatusCode.ERROR
+        def event = batch.events.find { it.name == 'exception' }
+        event.attributes.get(io.opentelemetry.api.common.AttributeKey.stringKey('exception.type')) == 'java.lang.IllegalStateException'
+    }
+
+    void "no batch span exists when the timing is off"() {
+        given:
+        start('OpenTelemetryTracing')
+
+        when:
+        run('query L { loaded }')
+
+        then:
+        finished().find { it.name == 'titles' } == null
+    }
+
     void "the thread has no span of the request left when the operation returned"() {
         given:
         start('OpenTelemetryTracing')

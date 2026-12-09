@@ -48,6 +48,7 @@ type Query {
   broken: String
   book: Book
   loaded: String
+  loadedFailing: String
   traced: String
   tracedOnExecutor: String
   tagged(value: String): String

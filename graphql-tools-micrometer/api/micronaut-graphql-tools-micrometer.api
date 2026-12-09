@@ -2,6 +2,7 @@ public final class io.micronaut.graphql.tools.micrometer.GraphQLMetrics {
   public static final java.lang.String ANONYMOUS_OPERATION = "anonymous";
   public static final java.lang.String CLIENT_REQUEST_TIMER = "graphql.client.requests";
   public static final java.lang.String DATA_LOADER_BATCHES = "graphql.dataloader.batches";
+  public static final java.lang.String DATA_LOADER_BATCH_DURATION = "graphql.dataloader.batch.duration";
   public static final java.lang.String DATA_LOADER_BATCH_KEYS = "graphql.dataloader.batch.keys";
   public static final java.lang.String ERROR = "error";
   public static final java.lang.String LOADER_TAG = "loader";
