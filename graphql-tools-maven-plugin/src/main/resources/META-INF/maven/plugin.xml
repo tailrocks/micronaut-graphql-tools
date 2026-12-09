@@ -310,6 +310,13 @@
           <description>The annotations that every generated enum, interface, union, record and input type gets.</description>
         </parameter>
         <parameter>
+          <name>modelInterfaces</name>
+          <type>java.util.List</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The fully qualified names of interfaces that every generated record, bean, Kotlin class and input type implements.</description>
+        </parameter>
+        <parameter>
           <name>typeContracts</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -547,6 +554,7 @@
         <identifierMappings implementation="java.util.Map"/>
         <contractAnnotations implementation="java.util.List"/>
         <modelAnnotations implementation="java.util.List"/>
+        <modelInterfaces implementation="java.util.List"/>
         <typeContracts implementation="java.lang.String" default-value="PER_TYPE">${micronaut.graphql.tools.codegen.type.contracts}</typeContracts>
         <resolverFields implementation="java.util.List"/>
         <parameterizedFieldResolvers implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.parameterized.field.resolvers}</parameterizedFieldResolvers>

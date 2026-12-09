@@ -280,6 +280,7 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
+        addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : components) {
             ParameterSpec.Builder component = ParameterSpec.builder(types.component(field), field.name());
@@ -332,6 +333,7 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
+        addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : properties) {
             FieldSpec.Builder property = FieldSpec.builder(types.component(field), field.name());
@@ -483,6 +485,7 @@ final class JavaEmitter implements Emitter {
                     field.origin()));
         }
         recordDocumentation(spec, type.docs(), documented);
+        addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName componentType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
@@ -558,6 +561,16 @@ final class JavaEmitter implements Emitter {
             spec.addMethod(builder.build());
         }
         return source(names.packageName(), spec);
+    }
+
+    /**
+     * Adds the interfaces of the option {@code modelInterfaces}, after the ones that the schema implies.
+     *
+     * @param spec    the model type
+     * @param options the options
+     */
+    static void addModelInterfaces(TypeSpec.Builder spec, Options options) {
+        options.modelInterfaces().forEach(name -> spec.addSuperinterface(ClassName.bestGuess(name)));
     }
 
     static void annotateModel(TypeSpec.Builder spec, List<AppliedDirective> directives, Options options) {

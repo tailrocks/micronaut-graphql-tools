@@ -125,6 +125,7 @@ class GenerateMojoSpec extends Specification {
             <identifierMappings><Book.case>caseValue</Book.case></identifierMappings>
             <contractAnnotations><contractAnnotation>example.Audited</contractAnnotation></contractAnnotations>
             <modelAnnotations><modelAnnotation>example.Documented</modelAnnotation></modelAnnotations>
+            <modelInterfaces><modelInterface>java.io.Serializable</modelInterface></modelInterfaces>
             <typeContracts>PER_FIELD</typeContracts>
             <resolverFields><resolverField>Book.author</resolverField><resolverField>@lazy</resolverField></resolverFields>
             <parameterizedFieldResolvers>false</parameterizedFieldResolvers>
@@ -173,7 +174,7 @@ class GenerateMojoSpec extends Specification {
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
                 .directiveAnnotations([auth: 'example.Secured("{{role}}")']).identifierMappings(['Book.case': 'caseValue'])
                 .contractAnnotations(['example.Audited'])
-                .modelAnnotations(['example.Documented'])
+                .modelAnnotations(['example.Documented']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true)
                 .typeMappings([Date: 'java.time.LocalDate', 'Book.title': 'example.Title']).typeMappingsFromDependencies(false)
@@ -243,6 +244,35 @@ class GenerateMojoSpec extends Specification {
 
         then:
         thrown(MojoFailureException)
+    }
+
+    def "a modelInterfaces name that is a class fails the goal and writes nothing"() {
+        given:
+        def built = MojoProject.create(rule, dir,
+                '<packageName>example.api</packageName><modelInterfaces><modelInterface>java.lang.String</modelInterface></modelInterfaces>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { name: String }'])
+
+        when:
+        built.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        !java.nio.file.Files.exists(dir.resolve('target/generated-sources/graphql-tools/.graphql-tools-generated'))
+    }
+
+    def "a JDK interface and a name that is not on the class path are added to the models"() {
+        given:
+        def built = MojoProject.create(rule, dir,
+                '<packageName>example.api</packageName><modelInterfaces><modelInterface>java.io.Serializable</modelInterface>'
+                        + '<modelInterface>example.Marker</modelInterface></modelInterfaces>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { pet: Pet } type Pet { name: String }'])
+
+        when:
+        built.mojo.execute()
+
+        then:
+        def pet = java.nio.file.Files.readString(dir.resolve('target/generated-sources/graphql-tools/java/example/api/model/Pet.java'))
+        pet.contains('Serializable') && pet.contains('example.Marker')
     }
 
     def "the source root of #language is its directory under the output directory"() {

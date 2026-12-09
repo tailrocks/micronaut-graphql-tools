@@ -16,7 +16,11 @@
 package io.micronaut.graphql.tools.codegen
 
 import spock.lang.Specification
+import spock.lang.TempDir
 import spock.lang.Unroll
+
+import java.nio.file.Files
+import java.nio.file.Path
 
 class OptionsSpec extends Specification {
 
@@ -344,7 +348,7 @@ class OptionsSpec extends Specification {
                 .environmentParameter(true).throwsException(true).optionalForNullable(true)
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
                 .directiveAnnotations([auth: 'com.example.Secured("{{role}}")']).contractAnnotations(['com.example.Audited'])
-                .modelAnnotations(['@com.example.Documented(since = "1")'])
+                .modelAnnotations(['@com.example.Documented(since = "1")']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true)
                 .typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'java.time.Instant', 'DateTime': 'java.time.OffsetDateTime'])
@@ -353,5 +357,76 @@ class OptionsSpec extends Specification {
                 .nameConstants(NameConstants.TYPES).includes(['schema/**/*.graphqls']).excludes(['**/draft/**', '**/old.graphqls'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientInterface('BookClient').clientId('books').clientSchema('books-schema').build()
+    }
+
+    @TempDir Path schemaDirectory
+
+    private GenerationResult generateWith(Options options) {
+        Files.writeString(schemaDirectory.resolve('schema.graphqls'), 'type Query { pet: Pet } type Pet { name: String } input PetFilter { name: String }')
+        GraphQLCodeGenerator.builder().withSchemaDirectory(schemaDirectory).withOutputDirectory(schemaDirectory.resolve('out'))
+                .withOptions(options).build().generate()
+    }
+
+    private static Options.Builder modelInterfaceOptions(List<String> names) {
+        Options.builder().packageName('com.example').modelInterfaces(names)
+    }
+
+    def "modelInterfaces is empty by default and is left out of the map form"() {
+        expect:
+        Options.builder().packageName('com.example').build().modelInterfaces() == []
+        !Options.builder().packageName('com.example').build().toMap().keySet().any { it.startsWith('modelInterfaces') }
+    }
+
+    def "a modelInterfaces name that resolves to a class fails the generation with a message that starts with the option"() {
+        when:
+        def result = generateWith(modelInterfaceOptions(['java.lang.String']).build())
+
+        then:
+        result.hasErrors()
+        result.files().isEmpty()
+        result.diagnostics().find { it.isError() }.message().startsWith("modelInterfaces: 'java.lang.String' is a class")
+    }
+
+    def "a modelInterfaces entry that is empty or not a qualified name fails before any lookup"() {
+        when:
+        def messages = modelInterfaceOptions(names).build().validate()*.message()
+
+        then:
+        messages == [expected]
+
+        where:
+        names                                | expected
+        ['java.io.Serializable', '']         | 'modelInterfaces: entry 2 is empty'
+        ['java.io.Serializable', 'not valid'] | "modelInterfaces: 'not valid' is not a valid qualified name"
+        ['Serializable']                     | "modelInterfaces: 'Serializable' is not a valid qualified name"
+    }
+
+    def "modelInterfaces needs the server mode"() {
+        expect:
+        modelInterfaceOptions(['java.io.Serializable']).mode(Mode.CLIENT).build().validate()*.message()
+                .any { it.startsWith('modelInterfaces: ') && it.contains('mode SERVER') }
+    }
+
+    def "an interface of the JDK and a name that is not on the class path are added to every model"() {
+        when:
+        def result = generateWith(modelInterfaceOptions(['java.io.Serializable', 'com.example.Marker']).modelStyle(style).build())
+        def sources = result.files().findAll { it.path().endsWith('Pet.java') || it.path().endsWith('PetFilter.java') }*.content()
+
+        then:
+        !result.hasErrors()
+        sources.size() == 2
+        sources.every { it.contains('Serializable') && it.contains('com.example.Marker') }
+
+        where:
+        style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "modelInterfaces round-trips through the map form"() {
+        given:
+        def options = modelInterfaceOptions(['java.io.Serializable', 'com.example.Marker']).build()
+
+        expect:
+        options.toMap()['modelInterfaces.size'] == '2'
+        Options.fromMap(options.toMap()).options() == options
     }
 }

@@ -99,6 +99,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `identifierMappings` | none (a map) | empty
 | `contractAnnotations` | none (a list) | empty
 | `modelAnnotations` | none (a list) | empty
+| `modelInterfaces` | none (a list; the elements are `<modelInterface>`) | empty; the names are checked against the compile class path of the project
 | `typeContracts` | `micronaut.graphql.tools.codegen.type.contracts` | `PER_TYPE`
 | `resolverFields` | none (a list) | empty
 | `parameterizedFieldResolvers` | `micronaut.graphql.tools.codegen.parameterized.field.resolvers` | `true`

@@ -36,6 +36,9 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.File;
 import java.io.UncheckedIOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -80,7 +83,12 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
         if (parsed.options().mode() == Mode.CLIENT) {
             builder.withOperationDirectories(operationRoots(parameters));
         }
-        GenerationResult result = builder.build().generate();
+        GenerationResult result;
+        try (URLClassLoader classes = modelInterfaceClasses(parameters)) {
+            result = builder.withModelInterfaceClasses(classes).build().generate();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         report(result.diagnostics().stream().filter(diagnostic -> !validation.contains(diagnostic)).toList());
         fail(result.diagnostics());
         Path sources = parameters.getOutputDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
@@ -95,6 +103,18 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
      * that names two documents of one operation names two paths that the build file also shows. Without an operation directory the
      * schema directories are read, as the generator does.
      */
+    /** A loader of the compile class path whose parent is the platform loader, so only the JDK and that class path resolve. */
+    private static URLClassLoader modelInterfaceClasses(GenerateParameters parameters) {
+        URL[] urls = parameters.getModelInterfaceClasspath().getFiles().stream().map(file -> {
+            try {
+                return file.toURI().toURL();
+            } catch (MalformedURLException e) {
+                throw new UncheckedIOException(e);
+            }
+        }).toArray(URL[]::new);
+        return new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+    }
+
     private static void rejectScalarTypeMappings(Set<String> keys, List<Path> schemaFiles) {
         if (keys.stream().noneMatch(key -> !key.contains("."))) {
             return;

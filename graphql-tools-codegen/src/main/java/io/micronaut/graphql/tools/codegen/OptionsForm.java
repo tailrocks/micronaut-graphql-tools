@@ -74,6 +74,7 @@ final class OptionsForm {
         o.directiveAnnotations().forEach((key, value) -> map.put(DIRECTIVE_ANNOTATIONS + key, value));
         putList(map, "contractAnnotations", o.contractAnnotations(), defaults.contractAnnotations());
         putList(map, "modelAnnotations", o.modelAnnotations(), defaults.modelAnnotations());
+        putList(map, "modelInterfaces", o.modelInterfaces(), defaults.modelInterfaces());
         put(map, "typeContracts", o.typeContracts(), defaults.typeContracts());
         putList(map, "resolverFields", o.resolverFields(), defaults.resolverFields());
         put(map, "parameterizedFieldResolvers", o.parameterizedFieldResolvers(), defaults.parameterizedFieldResolvers());
@@ -155,6 +156,7 @@ final class OptionsForm {
         reader.keyed(DIRECTIVE_ANNOTATIONS, b::directiveAnnotations);
         reader.list("contractAnnotations", b::contractAnnotations);
         reader.list("modelAnnotations", b::modelAnnotations);
+        reader.list("modelInterfaces", b::modelInterfaces);
         reader.enumValue("typeContracts", TypeContracts.values(), b::typeContracts);
         reader.list("resolverFields", b::resolverFields);
         reader.bool("parameterizedFieldResolvers", b::parameterizedFieldResolvers);
