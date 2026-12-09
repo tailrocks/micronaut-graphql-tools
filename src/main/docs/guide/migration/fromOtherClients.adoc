@@ -40,7 +40,7 @@ Add one client build unit with the build plugin and generate. The generator read
 [[otherClientsInputs]]
 == Omitted, null and present inputs
 
-An input that the caller leaves out has no key in the request. A `null` is sent only when the caller asks for it, and a present value is sent as is. In the generated code this is the type `InputValue`, with `omitted()`, `nullValue()` and `of(value)`. If the old client used an optional wrapper or a sentinel for the three states, each use becomes one of these three calls. The worked tests are in <<migrationConcepts,the concept table>> and <<fromGeneratedClient,the generated-types page>>.
+An input that the caller leaves out has no key in the request. A `null` is sent only when the caller asks for it, and a present value is sent as is. In the generated code this is the type `InputValue`, with `omitted()`, `nullValue()` and `of(value)`. If the old client used an optional wrapper or a sentinel for the three states, each use becomes one of these three calls. The worked tests are in <<migrationConcepts,the concept table>> and <<fromGeneratedClient,the generated-types page>>. A required input field, a non-null type without a default, is never filled in for the caller: a client that sent a type default such as `false` or `0` for a field that was never set now fails before the request (in the legacy style `build()` throws `IllegalStateException` that names `<Type>.<field>`). Set the field explicitly.
 
 [[otherClientsScalars]]
 == Scalars
