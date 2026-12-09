@@ -20,6 +20,8 @@ import example.guarded.model.Deep
 import example.guarded.model.Direct
 import example.guarded.model.Impl
 import example.guarded.model.Member
+import example.guarded.model.OpenPhase
+import example.guarded.model.OpenStage
 import example.guarded.model.Phase
 import example.guarded.model.Placed
 import example.guarded.model.ProbeInput
@@ -71,6 +73,16 @@ class GuardedInheritanceTest {
         val introspection = BeanIntrospection.getIntrospection(Stage::class.java)
         assertEquals(1, introspection.beanProperties.count { it.name == "level" })
         assertEquals(listOf("ADMIN"), roles(Stage::class.java, "level"))
+    }
+
+    // An object type that interfaceTypes generates as an interface is bound itself, so its own property carries the guard.
+    @Test
+    fun aGuardOnABoundInterfaceTypeIntrospectsOnceAndIsKept() {
+        for (type in listOf(OpenStage::class.java, OpenPhase::class.java)) {
+            val introspection = BeanIntrospection.getIntrospection(type)
+            assertEquals(1, introspection.beanProperties.count { it.name == "level" })
+            assertEquals(listOf("ADMIN"), roles(type, "level"))
+        }
     }
 
     @Test

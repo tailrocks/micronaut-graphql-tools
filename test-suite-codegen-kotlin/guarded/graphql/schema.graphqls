@@ -1,4 +1,5 @@
 directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @open on OBJECT
 directive @auditor on FIELD_DEFINITION
 directive @notBlank on INPUT_FIELD_DEFINITION
 directive @size(min: Int, max: Int) on INPUT_FIELD_DEFINITION
@@ -55,6 +56,18 @@ interface Phased implements Staged {
 }
 
 type Phase implements Phased & Staged {
+  level: Int
+}
+
+type OpenStage implements Staged @open {
+  level: Int @admin
+}
+
+interface OpenPhased implements Staged {
+  level: Int @admin
+}
+
+type OpenPhase implements OpenPhased & Staged @open {
   level: Int
 }
 
