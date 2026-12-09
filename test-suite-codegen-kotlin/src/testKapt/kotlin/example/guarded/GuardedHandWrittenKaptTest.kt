@@ -17,6 +17,7 @@ package example.guarded
 
 import example.guarded.model.OpenPhase
 import example.guarded.model.OpenStage
+import example.guardedplain.model.Phased
 import example.guardedplain.model.TaggedMid
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
@@ -44,6 +45,19 @@ class HandOpenPhase(override val level: Int?) : OpenPhase
 
 @Introspected
 class TaggedHand(override val x: Int?) : TaggedMid
+
+// A hand-written class of a plain interface declares the guard on its own property: the documented workaround for a guard that the
+// generated plain interface does not carry to a hand-written class. The annotation is the one the generator writes, in the same use-site form.
+@Introspected
+class HandPhased(@get:Secured("ADMIN") override val level: Int?) : Phased
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "handwritten.plain.enabled", value = "true")
+class HandPhasedQueries {
+    @GraphQLSchemaCoordinate("Query.handPhased")
+    fun handPhased(): HandPhased = HandPhased(3)
+}
 
 // The resolvers serve these classes only for the test that sets the property, because no other context of the suite has these fields.
 @Singleton
@@ -91,6 +105,27 @@ class GuardedHandWrittenKaptTest {
                 val result = graphQL.execute("{ $field { level } }")
                 assertEquals(listOf("UNAUTHENTICATED"), result.errors.map { it.extensions?.get("code") }, field)
             }
+        }
+    }
+
+    // The workaround: the property of the hand-written class carries its own guard.
+    @Test
+    fun aHandWrittenClassOfAPlainInterfaceGuardsThePropertyItDeclaresItself() {
+        assertEquals(listOf("ADMIN"), roles(HandPhased::class.java, "level"))
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsRejectedWhenAnonymous() {
+        ApplicationContext.run(
+            mapOf(
+                "micronaut.graphql.tools.schema.locations" to "classpath:handwrittenplain/schema.graphqls",
+                "micronaut.graphql.tools.strict" to "false",
+                "handwritten.plain.enabled" to "true",
+            ),
+        ).use { context ->
+            val graphQL = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+            val result = graphQL.execute("{ handPhased { level } }")
+            assertEquals(listOf("UNAUTHENTICATED"), result.errors.map { it.extensions?.get("code") })
         }
     }
 }
