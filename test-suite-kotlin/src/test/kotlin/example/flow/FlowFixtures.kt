@@ -53,7 +53,7 @@ class FlowFixtures {
             SchemaParser().parse(
                 "extend schema { subscription: Subscription }\n" +
                     "type Subscription { readings(count: Int!): Reading! endless: Reading! }\n" +
-                    "type Reading { number: Int! sourceNonBlocking: Boolean! onEventLoop: Boolean! requestHeader: String }\n"
+                    "type Reading { number: Int! sourceNonBlocking: Boolean! sourceThread: String! onEventLoop: Boolean! requestHeader: String }\n"
             )
         )
     }
@@ -72,7 +72,7 @@ object FlowProbe {
 }
 
 @GraphQLType
-class Reading(val number: Int, val sourceNonBlocking: Boolean)
+class Reading(val number: Int, val sourceNonBlocking: Boolean, val sourceThread: String)
 
 // tag::flow-subscription[]
 @Singleton
@@ -84,15 +84,19 @@ class FlowSubscriptions {
     fun readings(count: Int): Flow<Reading> =
         Flux.interval(Duration.ofMillis(10))
             .take(count.toLong())
+            // recorded inside the reactive source: the thread the collector resumes on is not under test
+            .map { number ->
+                val thread = Thread.currentThread()
+                Reading(number.toInt(), thread is NonBlocking, thread.name)
+            }
             .asFlow()
-            .map { number -> Reading(number.toInt(), Thread.currentThread() is NonBlocking) }
 
     // cancelling the subscription cancels the collection of the flow
     fun endless(): Flow<Reading> = flow {
         try {
             var number = 0
             while (true) {
-                emit(Reading(number++, false))
+                emit(Reading(number++, false, Thread.currentThread().name))
                 delay(20)
             }
         } catch (e: CancellationException) {
