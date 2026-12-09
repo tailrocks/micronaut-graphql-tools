@@ -130,7 +130,9 @@ final class ResolverContractsWriter {
      * implements fail the compilation as well, unless that method declares its own {@code @Secured}: the processor cannot keep
      * both guards (one would be dropped) and cannot merge them (the roles are alternatives, so the union admits more than either
      * contract). A contract that another one extends and re-declares the method of is overridden: the guard of the nearest
-     * declaration wins, so the different guards of such a chain are no conflict.
+     * declaration wins, so the different guards of such a chain are no conflict. An {@code @Introduction} interface that
+     * redeclares the method with a {@code @Secured} of its own resolves the conflict of the contracts it inherits, as the
+     * guard on the implementing method of a class does.
      */
     private static void copyContractGuards(ClassElement element, VisitorContext context) {
         List<GuardedMethod> guards = new ArrayList<>();
@@ -157,6 +159,12 @@ final class ResolverContractsWriter {
             return;
         }
         Set<GuardedMethod> implemented = new HashSet<>();
+        // the methods that an @Introduction interface redeclares with a @Secured of its own: the guard of the interface settles the
+        // contracts of such a method, so the contract methods it inherits are not compared with each other
+        List<MethodElement> ownGuarded = element.isInterface()
+                ? element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared()).stream()
+                        .filter(method -> !method.isPrivate() && method.hasDeclaredAnnotation(SECURED)).toList()
+                : List.of();
         for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance())) {
             // the abstract methods of an @Introduction interface are the advised ones, which implement the contracts
             if (method.isAbstract() && !element.isInterface()) {
@@ -169,7 +177,8 @@ final class ResolverContractsWriter {
             // the method that an @Introduction interface inherits without a redeclaration is a contract method itself, whose own
             // guard is one of the contracts to compare, not a guard that the interface chose
             boolean inheritedByInterface = element.isInterface() && !method.getDeclaringType().getName().equals(element.getName());
-            if (contracts.isEmpty() || (!inheritedByInterface && method.hasDeclaredAnnotation(SECURED))) {
+            if (contracts.isEmpty() || (!inheritedByInterface && method.hasDeclaredAnnotation(SECURED))
+                    || (inheritedByInterface && redeclaredWithGuard(ownGuarded, method))) {
                 continue;
             }
             contracts = nearest(contracts);
@@ -271,6 +280,10 @@ final class ResolverContractsWriter {
                 copy.getKey().annotate(copy.getValue());
             }
         }
+    }
+
+    private static boolean redeclaredWithGuard(List<MethodElement> ownGuarded, MethodElement inherited) {
+        return ownGuarded.stream().anyMatch(own -> signature(own).equals(signature(inherited)) || own.overrides(inherited));
     }
 
     private static List<GuardedMethod> nearest(List<GuardedMethod> contracts) {

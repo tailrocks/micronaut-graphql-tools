@@ -42,6 +42,7 @@ class ClientLayoutsSampleTest {
         assertCompiled(sample, "styles", "example/legacy/model/BooksQuery");
         assertCompiled(sample, "styles", "example/records/model/Books");
         assertCompiled(sample, "scalars", "example/books/model/Total");
+        assertCompiled(sample, "probe", "example/caller/ProbeCaller");
         assertCompiled(sample, "packages", "example/flat/FindBookQuery");
         assertCompiled(sample, "packages", "example/flat/BookInput");
         assertCompiled(sample, "packages", "example/flat/BookParts");

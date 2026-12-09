@@ -1,0 +1,7 @@
+# Makes the probe models reachable: the test runs them next to the library schema of this suite.
+extend type Query {
+  secretProbe: SecretProbe
+  guardedImpl: GuardedImpl
+  twoInterfacesImpl: TwoInterfacesImpl
+  deepImpl: DeepImpl
+}
