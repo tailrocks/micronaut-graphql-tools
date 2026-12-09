@@ -50,6 +50,65 @@ The migration from a third-party generator has its own section on this page (<<c
 
 In server mode the generator annotates each enum with `@Introspected`, because the library binds an enum through its introspection (see <<models,Models>>).
 
+[[codegenEnumNames]]
+=== Enum constant names
+
+An enum constant has the SDL name of its value, character for character. The generator applies no case conversion and no other transformation: `ACTIVE`, `in_progress` and `camelCase` become the constants `ACTIVE`, `in_progress` and `camelCase` in the Java enum, the Kotlin enum class and the Groovy enum alike.
+
+[source,graphql]
+----
+enum Status { ACTIVE, in_progress, camelCase }
+----
+
+The one exception is a value whose name is a keyword of the output language. That is the error `reserved-name`, and the option `identifierMappings` with an `Enum.VALUE` entry gives the constant another identifier while the SDL value keeps its name through `@GraphQLField` (see <<codegenKeywordNames,Keyword names>>).
+
+[[codegenScalars]]
+== Scalars and their generated types
+
+A scalar field, argument or input field has the type of the table below. A custom scalar takes the class of its `typeMappings` entry, or else the class of a preset of the library, and a custom scalar with neither is the error `unmapped-scalar`. Only client mode can choose `unmappedScalars` `OBJECT` instead (see <<codegenClientScalars,Custom scalars and their wire forms>>).
+
+[cols="3,3,3", options="header"]
+|===
+| Scalar | Java and Groovy | Kotlin
+| `ID`, `String` | `java.lang.String` | `kotlin.String`
+| `Int` | `int`, or `java.lang.Integer` when nullable | `kotlin.Int`
+| `Float` | `double`, or `java.lang.Double` when nullable | `kotlin.Double`
+| `Boolean` | `boolean`, or `java.lang.Boolean` when nullable | `kotlin.Boolean`
+| `JSON` | `java.lang.Object` | `kotlin.Any`
+| `Long`, `Short` | `java.lang.Long`, `java.lang.Short` | `kotlin.Long`, `kotlin.Short`
+| `BigDecimal`, `BigInteger` | `java.math.BigDecimal`, `java.math.BigInteger` | the same classes
+| `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, `OffsetDateTime`, `ZonedDateTime`, `YearMonth`, `Year`, `Duration`, `Period` | the class of that name in `java.time` | the same classes
+| `Url`, `UUID`, `Locale`, `Currency` | `java.net.URL`, `java.util.UUID`, `java.util.Locale`, `java.util.Currency` | the same classes
+| `PositiveInt`, `NegativeInt`, `NonPositiveInt`, `NonNegativeInt` | `java.lang.Integer` | `kotlin.Int`
+| `PositiveFloat`, `NegativeFloat`, `NonPositiveFloat`, `NonNegativeFloat` | `java.lang.Double` | `kotlin.Double`
+| `Upload` | `io.micronaut.http.multipart.CompletedFileUpload` | the same class
+|===
+
+The classes from `JSON` down are the presets of the generator. A preset applies to a scalar of that name only, never to an object, enum or input type of the same name, and an entry of `typeMappings` wins over it. The presets that the scalars module registers use the classes of that module (<<scalarSettings,Scalars>>), and a test of the generator fails when the two differ. A non-null `Int`, `Float` or `Boolean` is the primitive in Java and Groovy (see <<codegenInputTypes,Input types>>). `JSON` is `Object` and not `String`, so a schema that moves from a generator that wrote `String` for it changes the type of every such field. An entry `typeMappings.JSON=java.lang.String` keeps `String`.
+
+=== Mapping one scalar to another class
+
+`typeMappings` maps an SDL name to a class. Take a synthetic scalar:
+
+[source,graphql]
+----
+scalar Payload
+type Doc { body: Payload! }
+----
+
+* Without an entry the generation fails with `unmapped-scalar`, and the message names the option.
+* With `typeMappings.Payload=java.lang.String` the field is `String body` in a Java record and a Groovy class, and `val body: String` in a Kotlin data class.
+* With `typeMappings.Payload=com.example.hand.Payload`, a class of your own, the field is `Payload body` in Java and Groovy, and `val body: Payload` in Kotlin. The generator does not write the class that an entry names, so it must be on the classpath of the generated code.
+
+An entry by scalar name maps every position of the scalar: fields, arguments and input fields. An entry `Type.field` (`Doc.body`) maps one field or input field of one type and wins over the entry by name. The same entry replaces a preset, so `typeMappings.JSON=java.lang.String` replaces `Object`. In client mode the class also has a wire form (<<codegenClientScalars,Custom scalars and their wire forms>>). The Gradle plugin sets a scalar in a `register("Payload")` block with its `type`, and the Maven plugin takes the map `typeMappings` (see <<generatorOptions,Options>>).
+
+[[codegenIdScalar]]
+=== The ID scalar
+
+`ID` is generated as `java.lang.String` in Java and Groovy and as `kotlin.String` in Kotlin, for a field, an argument and an input field. The generator fixes this default, and no option of its own sets the type of `ID`. The entry of `typeMappings` by the name `ID` replaces the class at every position of `ID`, and an entry `Type.field` replaces it for one field. With `typeMappings.ID=java.util.UUID`, `key: ID!` of an input is `UUID key` in the Java record, `val key: UUID` in the Kotlin data class and `UUID key` in the Groovy class, and `[ID!]` is a `List<UUID>`. Mapping `ID` changes the generated class only: the generator writes no conversion of the value.
+
+The option `identifierMappings` is not a type mapping: it maps the name of a member (see <<codegenKeywordNames,Keyword names>>).
+
 [[codegenInputTypes]]
 == Input types
 
@@ -70,6 +129,22 @@ Omission needs no runtime setting. The option `micronaut.graphql.tools.input.det
 An input constructor is limited by the JVM's parameter slots. Java input records and Groovy inputs allow at most 254 slots. Kotlin server inputs are data classes: the generated `copy$default` method also needs one default mask per 32 fields, a receiver and a marker, for a total limit of 255 slots. A non-null `Float` takes two slots in Kotlin; a nullable field, list or omission wrapper takes one. Non-null mapped `Long` and `Double` values also take two slots. An input over its language's limit fails generation with `input-too-wide`, which names the type. Split the input type, or map it to a hand-written class with `typeMappings`, which generates nothing for it.
 
 The JVM limits generated model call signatures. Java records and Groovy classes allow at most 254 constructor parameter slots. A Kotlin data class (`modelStyle` `RECORD`) has a generated `copy$default` method with a 255-slot limit, including a default mask per 32 model components, a receiver and a marker. Non-null Kotlin `Float`, and non-null mapped `Long` or `Double`, take two slots; nullable values and lists take one. Argument-bearing fields are not model components. A model over its language's limit fails generation with `model-too-wide`, which names the type. Split the type, map it with `typeMappings`, or, in Java or Kotlin, use `modelStyle` `BEAN`, which has no record-style model constructor.
+
+[[codegenOneOf]]
+=== The @oneOf input objects
+
+The generator has no handling of `@oneOf` of its own. An input object type that carries the directive is written as any other input type, from the members and the nullability that the SDL declares, and the directive is not copied into the class. A member of a `@oneOf` input is nullable in the SDL, so each member is a nullable component:
+
+[source,graphql]
+----
+input Lookup @oneOf { id: ID, email: String }
+----
+
+* Java is a record with `@Nullable String id` and `@Nullable String email` as its components.
+* Kotlin is a data class with `val id: String? = null` and `val email: String? = null`.
+* Groovy is a class with the properties `@Nullable String id` and `@Nullable String email`.
+
+The generated class does not check that exactly one member is set, and the generator reports no diagnostic for an invalid `@oneOf` input: a schema whose `@oneOf` input has a non-null member generates a class with that member non-null, with no error or warning. The rule that exactly one member is set belongs to the schema, not to the generated class.
 
 == Unions and interfaces
 

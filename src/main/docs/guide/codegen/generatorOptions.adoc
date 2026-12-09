@@ -71,7 +71,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `interfaceContracts` | `true` or `false` | `false`; `true` writes the resolver fields of an interface as one contract of the interface
 
-| `typeMappings` | map from an SDL name or `Type.field` to a class | empty, plus the scalar presets below
+| `typeMappings` | map from an SDL name or `Type.field` to a class | empty, plus the scalar presets of <<codegenScalars,Scalars and their generated types>>
 
 | `typeMappingsFromDependencies` | `true` or `false` | `true`; reads the mappings of the dependency jars the caller gives the generator
 
@@ -135,7 +135,7 @@ The Gradle plugin sets the options that only client mode reads inside the block 
 
 Maven names are unchanged. The table above is the string form of the options, which the Maven plugin takes. The Gradle plugin sets `typeMappings` for the field coordinates only, and the scalar options `typeMappings.<Name>`, `scalarWireForms.<Name>` and `scalarCodecs.<Name>` come from one `scalars { register("<Name>") { type; wireForm; codec } }` block, see <<codegenClientScalars,Custom scalars>>.
 
-The option `identifierMappings` is described under <<codegenKeywordNames,Keyword names>>.
+The option `identifierMappings` is described under <<codegenKeywordNames,Keyword names>>. It maps names, not types: the type of a field, including the type of an `ID` field, is set by `typeMappings` (see <<codegenIdScalar,The ID scalar>>). The default generated type of each built-in and preset scalar is in <<codegenScalars,Scalars and their generated types>>, the constant name of an enum value is in <<codegenEnumNames,Enum constant names>> and the shape of a `@oneOf` input is in <<codegenOneOf,The @oneOf input objects>>.
 
 An unmapped custom scalar is a diagnostic: there is no silent fallback to `String`. Client mode alone has the explicit choice `unmappedScalars` set to `OBJECT`.
 
