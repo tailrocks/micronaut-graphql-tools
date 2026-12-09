@@ -81,6 +81,16 @@ abstract class IncrementalCompilationContract {
         return false;
     }
 
+    /**
+     * Whether a body-only edit of a leaf class rewrites the class files of that source class and of no other source class.
+     * The classes that the processors generate for the edited class are not counted. Off where the set that the compiler
+     * rewrites has not been shown to be one class, in which case the build only has to rewrite the edited class and what the
+     * control build rewrites.
+     */
+    boolean rewritesOnlyTheEditedSourceClass() {
+        return false;
+    }
+
     @Test
     void theClassesRewrittenWithTheProcessorAreTheClassesRewrittenWithout() {
         GradleSample with = GradleSample.copyOf(sample(), "incremental-processor");
@@ -155,6 +165,15 @@ abstract class IncrementalCompilationContract {
                 + withMillis + " ms with, " + controlMillis + " ms without");
         assertEquals(controlRewritten, rewritten, "the edit of " + what + " rewrites what the control rewrites");
         assertFalse(rewritten.isEmpty(), "the edit of " + what + " is compiled");
+        if (bodyOfNonResolver) {
+            Set<String> sourceClasses = rewrittenSourceClasses(rewritten);
+            assertTrue(sourceClasses.contains("Filler3"),
+                    "the edit of " + what + " rewrites the class file of Filler3; rewritten: " + rewritten);
+            if (rewritesOnlyTheEditedSourceClass()) {
+                assertEquals(Set.of("Filler3"), sourceClasses,
+                        "the edit of " + what + " rewrites the class files of one source class; rewritten: " + rewritten);
+            }
+        }
         if (bodyOfNonResolver && zeroVisitsOnBodyEdit()) {
             assertFalse(result[0].getOutput().contains("checked "),
                     "an edit of the body of a class that is not a resolver visits no resolver:\n" + result[0].getOutput());
@@ -216,6 +235,21 @@ abstract class IncrementalCompilationContract {
         });
         before.keySet().stream().filter(file -> !after.containsKey(file)).forEach(file -> changed.add(file + " (deleted)"));
         return changed;
+    }
+
+    // the source classes of the example package that have a rewritten class file; a name that starts with $ is generated
+    private static Set<String> rewrittenSourceClasses(Set<String> rewritten) {
+        Set<String> classes = new TreeSet<>();
+        for (String file : rewritten) {
+            if (!file.endsWith(".class") || !file.contains("/example/")) {
+                continue;
+            }
+            String name = file.substring(file.lastIndexOf('/') + 1, file.length() - ".class".length());
+            if (!name.startsWith("$")) {
+                classes.add(name.contains("$") ? name.substring(0, name.indexOf('$')) : name);
+            }
+        }
+        return classes;
     }
 
     private static long timed(Runnable build) {
