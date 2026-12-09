@@ -164,14 +164,14 @@
       "allowedVersions": "< 3"
     },
     {
-      "description": "JVM 17 floor: micronaut-serde 3, rxjava3 4, reactor 4 and logging 2 need JVM 25 (Micronaut 5 line).",
+      "description": "micronaut-serde 3 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
       "matchPackageNames": [
         "/^io\\.micronaut\\.serde/"
       ],
       "allowedVersions": "< 3"
     },
     {
-      "description": "JVM 17 floor: see the serde rule.",
+      "description": "micronaut-rxjava3 4 and micronaut-reactor 4 are Micronaut 5 generation majors and belong to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
       "matchPackageNames": [
         "/^io\\.micronaut\\.rxjava3/",
         "/^io\\.micronaut\\.reactor/"
@@ -179,7 +179,7 @@
       "allowedVersions": "< 4"
     },
     {
-      "description": "JVM 17 floor: see the serde rule.",
+      "description": "micronaut-logging 2 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
       "matchPackageNames": [
         "/^io\\.micronaut\\.logging/"
       ],
