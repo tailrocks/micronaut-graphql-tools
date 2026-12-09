@@ -17,9 +17,9 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import graphql.ExecutionInput;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderEnvironment;
 import org.dataloader.BatchLoaderWithContext;

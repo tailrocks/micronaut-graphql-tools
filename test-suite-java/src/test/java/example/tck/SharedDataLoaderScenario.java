@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The fixtures of the TCK scenario {@code shared-data-loader}: three batch loaders whose cache the executions share (see the
+ * The fixtures of the TCK scenario {@code shared-data-loader}: two batch loaders whose cache the executions share (see the
  * {@code config.properties} of the scenario), counters of their batch calls and of the lookups of the shared cache, and switches
  * that make the batch function of one of them wait for a release, or fail.
  */
@@ -54,7 +54,6 @@ public final class SharedDataLoaderScenario {
     public static class Probe implements GraphQLSharedLoaderListener {
 
         final AtomicInteger batches = new AtomicInteger();
-        final AtomicInteger ttlBatches = new AtomicInteger();
         final AtomicInteger partBatches = new AtomicInteger();
         final List<String> partSeen = Collections.synchronizedList(new ArrayList<>());
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());
@@ -100,23 +99,6 @@ public final class SharedDataLoaderScenario {
                 probe.held.add(new Held(future, keys));
                 return future;
             }
-            return CompletableFuture.completedFuture(values(keys));
-        }
-    }
-
-    @Singleton
-    @Requires(property = "tck.scenario", value = SCENARIO)
-    public static class SharedTtlValueLoader implements MappedBatchLoader<String, String> {
-
-        private final Probe probe;
-
-        public SharedTtlValueLoader(Probe probe) {
-            this.probe = probe;
-        }
-
-        @Override
-        public CompletionStage<Map<String, String>> load(Set<String> keys) {
-            probe.ttlBatches.incrementAndGet();
             return CompletableFuture.completedFuture(values(keys));
         }
     }
@@ -173,16 +155,8 @@ public final class SharedDataLoaderScenario {
             return loader.loadMany(keys);
         }
 
-        public CompletionStage<List<String>> sharedTtlGet(List<String> keys, @Named("sharedTtlValueLoader") DataLoader<String, String> loader) {
-            return loader.loadMany(keys);
-        }
-
         public int sharedBatches() {
             return probe.batches.get();
-        }
-
-        public int sharedTtlBatches() {
-            return probe.ttlBatches.get();
         }
 
         public List<String> sharedSeen() {

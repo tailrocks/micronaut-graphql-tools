@@ -47,7 +47,7 @@ The library does not dispatch loaders itself: graphql-java does, and the library
 [[sharedCache]]
 == Sharing a cache across executions
 
-By default the cache of a loader lives as long as its execution. For reference data that rarely changes and costs a query to load, an entry under `micronaut.graphql.tools.execution.shared-data-loaders` makes all executions share the values that a loader has loaded. The entry is named after the loader (its `@Named` qualifier, or its class name with a lower-case first letter; matching ignores case, `-` and `_`, so `category-loader` names `categoryLoader`, and so does the environment variable form):
+By default the cache of a loader lives as long as its execution. For reference data that rarely changes and costs a query to load, an entry under `micronaut.graphql.tools.execution.shared-data-loaders` makes all executions share the values that a loader has loaded. The entry is named after the loader (its `@Named` qualifier, or its class name with a lower-case first letter; matching ignores case and the characters `-`, `_` and `.`, so `category-loader` names `categoryLoader`, and so does the environment variable form):
 
 [source,yaml]
 ----
@@ -67,7 +67,7 @@ micronaut:
 | Key | Default | Meaning
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.scope` | none, required | Who shares the cache. `global`: one cache for the whole application. `partitioned`: one cache for each partition, such as a tenant, named by the `GraphQLSharedCachePartitioner` bean.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.max-size` | none, required | The most values the cache keeps, greater than zero. The least recently used value leaves first. Loads in progress are not counted.
-| `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero and at most about 292 years; a longer value fails the startup with `shared-data-loader-config`.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.allow-context` | `false` | Accepts a loader that receives the execution context.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.in-subscriptions` | `false` | Lets subscription operations use the shared cache.
 |===
@@ -76,7 +76,7 @@ micronaut:
 * The per-execution `DataLoader` stays: it still batches, dispatches and caches inside the execution. The shared cache sits behind its batch function. For each key of a batch call the cache answers with a hit (a value that is cached), a join (another execution is loading the key now, so this call waits for that load and the batch function is not called for it) or a miss (this call loads the key). Only the misses reach the batch function. A batch that is all hits does not call it, and does not count in the batch statistics, which count the keys that reach the batch function (see <<observability,Observability>>).
 * Only a value is cached. A failure, a missing key and a `null` value are not cached: the calls that joined the load get the failure or `null`, and the next call loads again. A call that joined a load that fails fails with the error of the load, and there is no retry.
 * A key that occurs twice in one batch is loaded once.
-* A load is never cancelled by a joiner, and a joiner never runs in the context of the execution that loads: the result of a call that waited completes in its own propagated context. A load that never completes holds every call that joined it, as it holds its own execution today; give the batch function a timeout.
+* A load is never cancelled by a joiner, and a joiner never runs in the context of the execution that loads: the result of a call that waited completes in its own propagated context. A batch function that never completes keeps its entry in flight for the life of the process, so every later execution that loads that key waits on it, not only the execution that started the load. Give the batch function a timeout (for example, `orTimeout` on the stage it returns), so that the entry fails and the next call loads again.
 * The key is the whole identity of the value. It needs a stable `equals` and `hashCode`, which run on every lookup, and must be immutable. Do not use a key that is an array or a mutable object, because it never hits. The value is shared by reference, so it must be immutable or thread-safe. `cacheKeyFunction` is not supported.
 * Beans that the application registers itself, such as a loader that a `GraphQLContextContributor` puts in the registry, are never shared.
 * Subscriptions do not use the shared cache, because the loader of a subscription has no cache by design, so that each event sees fresh data. Set `in-subscriptions: true` on the entry to include them.

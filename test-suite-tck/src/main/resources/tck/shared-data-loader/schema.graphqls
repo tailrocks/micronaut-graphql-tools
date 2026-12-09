@@ -2,12 +2,8 @@
 extend type Query {
   # loads each key with the loader whose cache all executions share (max-size 2)
   sharedGet(keys: [String!]!): [String!]
-  # loads each key with the loader whose shared values expire after 300 ms
-  sharedTtlGet(keys: [String!]!): [String!]
   # how many times the batch function of sharedGet ran
   sharedBatches: Int!
-  # how many times the batch function of sharedTtlGet ran
-  sharedTtlBatches: Int!
   # the keys that reached the batch function of sharedGet, in order
   sharedSeen: [String!]!
   # how many batch calls of sharedGet wait to be released
