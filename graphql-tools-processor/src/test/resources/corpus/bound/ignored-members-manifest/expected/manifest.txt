@@ -1,0 +1,17 @@
+Filter -> input ; example.Filter ; - ; -
+Filter.text: String! -> inputField ; example.Filter#text ; java.lang.String ; java.lang.String
+Item -> object ; example.Item ; - ; -
+Item.label: String! -> property ; example.Item#label ; java.lang.String ; java.lang.String
+Item.name: String! -> resolver ; example.ItemResolver#name(example.Item) ; java.lang.String ; java.lang.String
+Level -> enum ; example.Level ; - ; -
+Level.HIGH -> enumValue ; example.Level#HIGH ; - ; -
+Level.LOW -> enumValue ; example.Level#LOW ; - ; -
+Query -> object ; - ; - ; -
+Query.describe(filter: Filter!): String -> root ; example.Query#describe(example.Filter) ; java.lang.String ; java.lang.String
+Query.item: Item! -> root ; example.Query#item() ; example.Item ; example.Item
+Query.level: Level -> root ; example.Query#level() ; example.Level ; example.Level
+String -> scalar ; String ; - ; -
+~ignored example.Filter#note
+~ignored example.Item#name
+~ignored example.Level#INTERNAL_ONLY
+~ignored example.Query#helper(java.lang.String)
