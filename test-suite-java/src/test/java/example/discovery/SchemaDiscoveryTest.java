@@ -16,13 +16,18 @@
 package example.discovery;
 
 import graphql.schema.idl.TypeDefinitionRegistry;
+import io.micronaut.context.ApplicationContext;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.discovery.SchemaDiscovery;
+import io.micronaut.graphql.tools.internal.discovery.SchemaDiscoveryFactory;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): the schema files are found from the index
@@ -47,6 +52,57 @@ class SchemaDiscoveryTest {
     void theDefaultStrategyReadsTheSameFilesWhateverTheRuntime() {
         assertEquals(SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader(), true).read(),
                 SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader()).read());
+    }
+
+    private static final String MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens";
+
+    @Test
+    void aRoomyTokenLimitReadsTheSchemaFromTheIndex() {
+        assertEquals(List.of("discovery/query.graphqls", "discovery/types/library.graphqls"),
+                SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader(), true, 1000).read());
+    }
+
+    @Test
+    void aFileOverTheTokenLimitFailsAndNamesTheKeyAndTheLimit() {
+        Exception e = assertThrows(Exception.class,
+                () -> SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader(), true, 5));
+
+        assertTrue(e.getMessage().contains(MAX_TOKENS), e.getMessage());
+        assertTrue(e.getMessage().contains("5 tokens"), e.getMessage());
+    }
+
+    @Test
+    void theConfiguredTokenLimitReachesTheDiscoveryOfTheApplication() {
+        Map<String, Object> locations = Map.of("micronaut.graphql.tools.schema.locations", List.of("classpath:discovery/**/*.graphqls"));
+        try (ApplicationContext roomy = ApplicationContext.run(withLimit(locations, 1000))) {
+            assertTrue(discovered(roomy).getType("Library").isPresent());
+        }
+        Exception e = assertThrows(Exception.class, () -> {
+            try (ApplicationContext tight = ApplicationContext.run(withLimit(locations, 5))) {
+                discovered(tight);
+            }
+        });
+        assertTrue(messages(e).contains(MAX_TOKENS), messages(e));
+        assertTrue(messages(e).contains("5 tokens"), messages(e));
+    }
+
+    // The suite defines its own TypeDefinitionRegistry beans, which make the discovered one a missing bean: call the factory method with the bound configuration.
+    private static TypeDefinitionRegistry discovered(ApplicationContext context) {
+        return new SchemaDiscoveryFactory().discoveredTypeDefinitionRegistry(context, context.getBean(GraphQLToolsConfiguration.class));
+    }
+
+    private static Map<String, Object> withLimit(Map<String, Object> base, int limit) {
+        Map<String, Object> all = new java.util.HashMap<>(base);
+        all.put(MAX_TOKENS, limit);
+        return all;
+    }
+
+    private static String messages(Throwable t) {
+        StringBuilder all = new StringBuilder();
+        for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            all.append(c.getMessage()).append('\n');
+        }
+        return all.toString();
     }
 
 }
