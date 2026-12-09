@@ -451,7 +451,8 @@ one constant for each field, so that a constant change recompiles only that type
 names of the enums, unions and scalars, and under `TYPES` the names of every type, are constants of the class `GraphQLTypeNames`. A constant
 holds its SDL name; its identifier is the name in upper case with an underscore before each word (`fooBar` gives `FOO_BAR`, and
 `HTTPStatus` gives `HTTP_STATUS`), except the SDL name `_`, which gives `UNDERSCORE`. Two names of one class with the same identifier are a
-`name-collision` error that names both schema locations, and so is a field named `type` in a type, which would clash with `TYPE`.
+`name-collision` error that names both schema locations. A field named `type` would clash with the constant `TYPE`, so its constant is
+`TYPE_FIELD` (a field named `typeField` in the same type then collides with it and is the error).
 Argument names have no constants yet.
 
 ## Client mode and the operation IR

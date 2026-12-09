@@ -1,0 +1,40 @@
+type Query {
+  search: [SearchResult!]!
+  node: Node!
+  book: Book!
+}
+
+type Book {
+  id: ID!
+  title: String!
+}
+
+type Magazine {
+  id: ID!
+  issue: Int!
+}
+
+type Other {
+  id: ID!
+  label: String!
+}
+
+type NamesOther {
+  label: String!
+}
+
+interface Node {
+  id: ID!
+}
+
+type BookNode implements Node {
+  id: ID!
+  title: String!
+}
+
+type MagazineNode implements Node {
+  id: ID!
+  issue: Int!
+}
+
+union SearchResult = Book | Magazine | Other | NamesOther
