@@ -509,6 +509,71 @@ class GenerateMojoSpec extends Specification {
         failure.message.contains('code generation failed')
     }
 
+    def "a changed class path entry invalidates the up-to-date check when modelInterfaces is set"() {
+        given:
+        def messages = []
+        def configuration = '<packageName>example.api</packageName><typeMappingsFromDependencies>false</typeMappingsFromDependencies>' +
+                '<modelInterfaces><modelInterface>example.Marker</modelInterface></modelInterfaces>'
+        def first = withClassDirectory(configuration, 'libs/first', 'public interface Marker {}', messages)
+        first.mojo.execute()
+        messages.clear()
+        def second = withClassDirectory(configuration, 'libs/second', 'public class Marker {}', messages)
+
+        when:
+        second.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        messages.any { it.contains('is a class') } && !messages.any { it.contains('up to date') }
+    }
+
+    private MojoProject withClassDirectory(String configuration, String directory, String source, List<String> messages) {
+        def root = Files.createDirectories(dir.resolve(directory))
+        def file = root.resolve('example/Marker.java')
+        Files.createDirectories(file.parent)
+        Files.writeString(file, 'package example; ' + source)
+        assert javax.tools.ToolProvider.systemJavaCompiler.run(null, null, null, file.toString()) == 0
+        Files.delete(file)
+        def built = MojoProject.create(rule, dir, configuration,
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { name: String }'])
+        built.mojo.setLog(new org.apache.maven.plugin.logging.SystemStreamLog() {
+            @Override
+            void info(CharSequence content) {
+                messages << content.toString()
+            }
+
+            @Override
+            void error(CharSequence content) {
+                messages << content.toString()
+            }
+        })
+        def artifact = new DefaultArtifact('org.lib', 'classes', '1.0', 'system', 'jar', null, new DefaultArtifactHandler(type: 'jar', addedToClasspath: true))
+        artifact.file = root.toFile()
+        def dependency = new org.apache.maven.model.Dependency()
+        dependency.groupId = 'org.lib'
+        dependency.artifactId = 'classes'
+        dependency.version = '1.0'
+        dependency.scope = 'system'
+        dependency.systemPath = root.toString()
+        built.project.dependencies = [dependency]
+        built.project.dependencyArtifacts = [artifact] as Set
+        def resolvedArtifact = new org.eclipse.aether.artifact.DefaultArtifact('org.lib', 'classes', '', 'jar', '1.0',
+                [(org.eclipse.aether.artifact.ArtifactProperties.CONSTITUTES_BUILD_PATH): 'true',
+                 (org.eclipse.aether.artifact.ArtifactProperties.LOCAL_PATH): root.toString()], root.toFile())
+        def resolution = Stub(DependencyResolutionResult) {
+            getResolvedDependencies() >> [new org.eclipse.aether.graph.Dependency(resolvedArtifact, 'system')]
+            getDependencyGraph() >> null
+        }
+        built.mojo.@session = Stub(MavenSession) {
+            getProjects() >> [built.project]
+            getRepositorySession() >> null
+        }
+        built.mojo.@projectDependenciesResolver = Stub(ProjectDependenciesResolver) {
+            resolve(_ as DependencyResolutionRequest) >> resolution
+        }
+        built
+    }
+
     def "the classes of the project itself are not given to the generator"() {
         given:
         def built = MojoProject.create(rule, dir, '<packageName>example.api</packageName>',

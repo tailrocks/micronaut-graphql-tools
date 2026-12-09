@@ -415,7 +415,8 @@ public class GenerateMojo extends AbstractMojo {
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
                     .filter(root -> !root.getValue().toFile().isDirectory()).map(Map.Entry::getKey).toList().toString());
-            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles, dependencies,
+            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles,
+                    interfaceClasspath.isEmpty() ? dependencies : interfaceClasspath,
                     operationDocuments(operationRoots, options));
         } catch (UncheckedIOException e) {
             String message = "[" + Diagnostic.SCHEMA_FILE_UNREADABLE + "] A schema file cannot be read: " + e.getCause().getMessage();
