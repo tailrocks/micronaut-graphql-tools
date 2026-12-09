@@ -105,6 +105,22 @@ type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instan
         index.content().contains('money.class')
     }
 
+    def "the expected manifest names a nested mapped scalar by its binary name like the runtime index"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('nested.graphqls'), 'scalar Entry\ntype Query { entry: Entry }')
+        def options = Options.builder().packageName('example.generated').language(Language.JAVA)
+                .resolverPackage('example.bindings').typeMappings([Entry: 'java.util.Map.Entry']).generateBindingIndex(true).build()
+
+        when:
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('nested-out'))
+                .withOptions(options).build().generate().files()
+        def manifest = files.find { it.path().endsWith('binding-index.expected') }.content()
+
+        then:
+        manifest.contains('Entry -> scalar-assumption ; ' + Map.Entry.name + ' ;')
+        !manifest.contains('java.util.Map.Entry')
+    }
+
     def "a Kotlin index registers a boxed mapped scalar as its wrapper class"() {
         given:
         Path schema = Files.writeString(dir.resolve('boxed.graphqls'), 'scalar Count\ntype Query { total: Count }')

@@ -84,7 +84,8 @@ final class BindingIndexManifestEmitter {
                     abstractType.origin().toString());
         }
         for (ScalarType scalar : ir.scalars()) {
-            add(lines, scalar.names().sdlName(), "scalar-assumption", scalar.className(), "runtime-authoritative",
+            add(lines, scalar.names().sdlName(), "scalar-assumption",
+                    JavaTypes.className(scalar.className()).reflectionName(), "runtime-authoritative",
                     scalar.origin().toString());
         }
         lines.sort(Comparator.naturalOrder());
@@ -122,7 +123,7 @@ final class BindingIndexManifestEmitter {
     }
 
     private static String className(Names names) {
-        return names.packageName().isEmpty() ? names.simpleName() : names.packageName() + "." + names.simpleName();
+        return JavaTypes.className(names).reflectionName();
     }
 
     private static void add(List<String> lines, String subject, String kind, String candidate, String plan, String source) {
