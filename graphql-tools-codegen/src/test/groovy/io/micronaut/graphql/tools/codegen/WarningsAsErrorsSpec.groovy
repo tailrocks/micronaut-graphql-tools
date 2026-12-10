@@ -58,6 +58,25 @@ class WarningsAsErrorsSpec extends Specification {
     }
 
     @Unroll
+    def "warningsAsErrors #flag on an object type guard: errors #errors"() {
+        when:
+        def result = server(Options.builder().packageName('com.example').warningsAsErrors(flag)
+                .directiveAnnotations([admin: 'io.micronaut.security.annotation.Secured("ADMIN")']).build(),
+                DirectiveAnnotationsSpec.OBJECT_GUARD_SCHEMA)
+
+        then:
+        result.hasErrors() == errors
+        result.files().empty == errors
+        result.diagnostics()*.code() == [Diagnostic.UNENFORCED_TYPE_GUARD]
+        result.diagnostics()[0].severity() == (errors ? Diagnostic.Severity.ERROR : Diagnostic.Severity.WARNING)
+
+        where:
+        flag  | errors
+        true  | true
+        false | false
+    }
+
+    @Unroll
     def "warningsAsErrors #flag in client mode: errors #errors"() {
         when:
         def result = client(Options.builder().mode(Mode.CLIENT).packageName('com.example')

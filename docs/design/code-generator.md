@@ -187,8 +187,8 @@ under the same rules):
 | Contracts | `resolverReturnType` | `PLAIN`, `COMPLETION_STAGE` or a class name | `PLAIN` |
 | Contracts | `asyncResolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` | empty |
 | Contracts | `environmentParameter`, `throwsException`, `optionalForNullable` | boolean | `false` |
-| Diagnostics | `warningsAsErrors` | boolean | `false`; every warning becomes an error and no file is written |
 | Contracts | `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty |
+| Diagnostics | `warningsAsErrors` | boolean | `false`; every warning becomes an error and no file is written |
 | Annotations | `directiveAnnotations` | map from a directive name to an annotation text with `{{argument}}` placeholders | empty |
 | Annotations | `contractAnnotations`, `modelAnnotations` | list of annotation texts | empty |
 | Models | `modelInterfaces` | list of fully qualified interface names | empty |

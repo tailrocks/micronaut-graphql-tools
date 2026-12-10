@@ -198,7 +198,7 @@ import java.util.Objects;
  * @param schemaMaxTokens        the most tokens that one schema file may have, or {@code null} (the default) for the default limit of the
  *                               SDL parser of graphql-java. A file over the limit is a {@code schema-syntax-error} that names this option.
  *                               A value that is not positive is an {@code invalid-option-value} error.
- * @param warningsAsErrors      default {@code false}; when {@code true}, every warning is promoted to an error, so the generation fails
+ * @param warningsAsErrors       default {@code false}; when {@code true}, every warning is promoted to an error, so the generation fails
  *                               with it and writes no file
  * @param modelFinality          whether a bean model class can be extended: {@code FINAL} (the default) or {@code OPEN}. {@code OPEN} needs
  *                               mode {@code SERVER}, language {@code JAVA} or {@code KOTLIN} and {@code modelStyle} {@code BEAN}.
