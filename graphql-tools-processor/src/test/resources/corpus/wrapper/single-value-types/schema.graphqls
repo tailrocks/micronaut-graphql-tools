@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  rx3Single: String
+  rx3Maybe: String
+  rx3EmptyMaybe: String
+  rx3Completable: String
+  rx2Completable: String
+  rx2Single: String
+  rx2Maybe: String
+  singleResultPublisher: String
+  singleResultFlux: String
+  manyStrings: [String!]!
+}

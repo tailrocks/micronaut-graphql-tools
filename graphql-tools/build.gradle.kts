@@ -40,9 +40,6 @@ dependencies {
     testImplementation(libs.graphql.java.extended.validation)
     // SerdeInputMutationSpec: an input class with Micronaut Serialization, and no Jackson databind on the test classpath (#36).
     testImplementation(mnSerde.micronaut.serde.api)
-    // SingleValuePublisherSpec: the RxJava single-value types are adapted through Micronaut's reactive type converters (#428)
-    testImplementation(mnRxjava3.micronaut.rxjava3)
-    testImplementation(mnRxjava2.micronaut.rxjava2)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
 }
 
