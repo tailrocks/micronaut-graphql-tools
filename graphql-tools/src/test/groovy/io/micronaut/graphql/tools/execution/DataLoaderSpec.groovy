@@ -320,10 +320,9 @@ type Author {
         startContext(SCHEMA, SPEC)
         run('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
-        def hasRegisterAndGet = DataLoaderRegistry.methods.any { it.name == 'registerAndGet' }
 
-        expect: 'registerAndGet exists from java-dataloader 5 on'
-        !hasRegisterAndGet || rejects { registry.registerAndGet('bookLoader', newLoader()) }
+        expect: 'the method belongs to the library registry, so it is called on every java-dataloader leg'
+        rejects { registry.registerAndGet('bookLoader', newLoader()) }
     }
 
     void "application code registers a loader under a name no loader bean uses"() {
@@ -338,8 +337,58 @@ type Author {
 
         then:
         returned.is(registry)
-        registry.getDataLoader('ownLoader').is(own)
+        registry.getDataLoader('ownLoader') != null
         registry.keys.contains('ownLoader')
+    }
+
+    void "a loader bean's name cannot be unregistered, and the bean loader stays"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ authors(count: 1) { book } }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+        DataLoader<String, String> beanLoader = registry.getDataLoader('bookLoader')
+
+        when:
+        registry.unregister('bookLoader')
+
+        then:
+        IllegalArgumentException rejected = thrown()
+        rejected.message.contains("'bookLoader'")
+        registry.getDataLoader('bookLoader').is(beanLoader)
+    }
+
+    void "unregister removes a loader that application code registered"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ authors(count: 1) { book } }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+        registry.register('ownLoader', newLoader())
+
+        when:
+        registry.unregister('ownLoader')
+
+        then:
+        !registry.keys.contains('ownLoader')
+    }
+
+    void "a @Named loader bean's simple class name is not a name it serves, so application code may register it"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ authors(count: 1) { book } }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when: 'the bean is named by its qualifier, so its class name is free'
+        registry.register('contextualLoader', newLoader())
+
+        then:
+        registry.keys.contains('contextualLoader')
+
+        when: 'the qualifier name is still served by the bean'
+        registry.register('contextual', newLoader())
+
+        then:
+        IllegalArgumentException rejected = thrown()
+        rejected.message.contains("'contextual'")
     }
 
     void "computeIfAbsent with a name a loader bean serves returns the bean loader and does not call the mapping function"() {

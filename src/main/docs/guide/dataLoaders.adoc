@@ -148,7 +148,10 @@ Application code reaches the registry of an execution through `request.getExecut
 
 * A lookup by name returns the loader of the bean with that name, the same loader as a typed `DataLoader` parameter.
 * `register` under a name that a loader bean serves is rejected with an `IllegalArgumentException` that names the loader and the bean, whether or not the execution has used that bean loader yet.
+* `register(String, DataLoader)` under a name that a loader bean serves is rejected with an `IllegalArgumentException`, which names the name and the bean. Use this overload to register a named loader: it is guarded on every java-dataloader version that the library supports.
 * `register` under a name that no loader bean uses registers the loader, and a lookup by that name returns it.
+* `unregister` of a name that a loader bean serves is rejected with an `IllegalArgumentException`, which names the name and the bean. `unregister` removes a loader that application code registered.
+* On java-dataloader 5 and later, the one-argument `register(DataLoader)` stores the loader under its own name without this check, so it can shadow a bean loader. The gap is tracked in #1391; until it is closed, use `register(String, DataLoader)`.
 * `computeIfAbsent` with a name that a loader bean serves returns the bean loader and does not call the mapping function.
 * Each execution has its own registry, its own loaders, caches and batches.
 * Using the registry after its execution has ended is not supported.
@@ -161,7 +164,7 @@ A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoad
 
 A `GraphQLContextContributor` bean adds values to the `GraphQLContext` of each execution. The <<context,Context>> page describes contributors and the rules they follow. A contributor can also register loaders:
 
-* `request.getExecutionInput().getDataLoaderRegistry()` is a registry of this execution, and a contributor may register loaders in it: with loader beans it is the library's registry, and without them it is a new, mutable registry for each execution. A loader that a contributor registers lives and caches for that execution only, and a resolver reads it with `DataFetchingEnvironment#getDataLoader(String)`.
+* `request.getExecutionInput().getDataLoaderRegistry()` is a registry of this execution, and a contributor may register loaders in it: with loader beans it is the library's registry, and without them it is a new, mutable registry for each execution. A loader that a contributor registers lives and caches for that execution only, and a resolver reads it with `DataFetchingEnvironment#getDataLoader(String)`. The rules for the names that a contributor may register are in <<registryNames,Names in the registry of an execution>>.
 
 snippet::example.tck.ContributorLoaderScenario[project-base="test-suite", source="test", tags="contributor-loader", indent="0"]
 
