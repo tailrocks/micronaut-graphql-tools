@@ -36,6 +36,8 @@ class DocsCoverageSpec extends Specification {
     static final String GUIDE = 'src/main/docs/guide'
     static final Pattern ENTRY = Pattern.compile('^(exception|annotation|config-key):(\\S+)\\s+#\\s+(.+\\(#\\d+\\))$')
     static final Pattern SNIPPET = Pattern.compile('^snippet::(\\S+?)\\[(.*)]\\s*$')
+    // A snippet class has the same name in the Java, Kotlin and Groovy suites, and no Spec-to-Test mapping: the Groovy
+    // specs are *Spec, and a snippet of a Groovy class names the class as the suite declares it (#800).
     static final Map<String, List<String>> SUITES = [
             java  : ['test-suite-java', 'java', 'java'],
             kotlin: ['test-suite-kotlin', 'kotlin', 'kt'],
