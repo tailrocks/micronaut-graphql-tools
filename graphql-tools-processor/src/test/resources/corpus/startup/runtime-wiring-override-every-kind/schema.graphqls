@@ -1,0 +1,18 @@
+type Query {
+  hello: String
+  item: Item
+  payload: Payload
+  amount: Long
+}
+
+type Item {
+  name: String
+}
+
+union Payload = Item | Other
+
+type Other {
+  code: Int
+}
+
+scalar Long
