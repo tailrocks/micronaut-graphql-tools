@@ -8,9 +8,16 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === What this release changes
 
+* Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
 * Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.
 
+=== Known limitations
+
+* A directive on an object type guards the generated class and none of its fields. The code generator reports the warning `unenforced-type-guard` for the security annotations it recognises. Put the directive on each field to guard, or on the fields of an interface that the type implements (#1218).
+
 == 1.0.0-M7
+
+Released as 1.0.0-M7.
 
 === What this release changes
 

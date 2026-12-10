@@ -96,6 +96,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Context propagation | `example.tck.GraphQLToolsTckTest` | `per-execution-context`, `async-context` | Java, Kotlin |
 | Resolver parameters, context values | `example.tck.ResolverParametersTest` | `resolver-parameters` | Java, Kotlin |
 | Async returns | `example.tck.GraphQLToolsTckTest` | `return-types` | Java, Kotlin |
+| DataLoader batch timing | `example.observability.ObservabilityTest` | | Java, Kotlin |
 | Kotlin `suspend` | `example.suspend.SuspendTest` | | Kotlin |
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
 | Client, service id | `example.client.ServiceClientTest` | | Java, Kotlin |
