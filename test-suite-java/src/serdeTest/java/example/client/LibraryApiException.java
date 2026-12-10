@@ -26,13 +26,26 @@ import java.util.List;
 // tag::exception[]
 public class LibraryApiException extends RuntimeException {
 
+    private final int status;
     private final List<GraphQLError> errors;
     private final transient Object partialData;
 
-    public LibraryApiException(List<GraphQLError> errors, @Nullable Object partialData) {
+    public LibraryApiException(int status, List<GraphQLError> errors, @Nullable Object partialData) {
         super(errors.get(0).message());
+        this.status = status;
         this.errors = errors;
         this.partialData = partialData;
+    }
+
+    public LibraryApiException(int status, String message, Throwable cause) {
+        super(message, cause);
+        this.status = status;
+        this.errors = List.of();
+        this.partialData = null;
+    }
+
+    public int status() {
+        return status;
     }
 
     public List<GraphQLError> errors() {

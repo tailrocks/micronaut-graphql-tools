@@ -44,7 +44,6 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -296,6 +295,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.binding.index", defaultValue = "false")
     private boolean generateBindingIndex;
 
+    /** Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file. */
+    @Parameter(property = PROPERTY + "warnings.as.errors", defaultValue = "false")
+    private boolean warningsAsErrors;
+
     /** Whether a bean object model has an all-args constructor: {@code NONE} or {@code ALL_ARGS}. */
     @Parameter(property = PROPERTY + "bean.constructor", defaultValue = "NONE")
     private String beanConstructor;
@@ -316,7 +319,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "excludes")
     private List<String> excludes;
 
-    /** Whether {@code #} comments before a definition are its description; it must match the runtime setting. */
+    /**
+     * Whether {@code #} comment lines before a definition are its description. The runtime always serves them as its
+     * description (the graphql-java default); set true so that generated docs match introspection.
+     */
     @Parameter(property = PROPERTY + "comments.as.descriptions", defaultValue = "false")
     private boolean commentsAsDescriptions;
 
@@ -428,19 +434,15 @@ public class GenerateMojo extends AbstractMojo {
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
                     .filter(root -> !root.getValue().toFile().isDirectory()).map(Map.Entry::getKey).toList().toString());
-            if (!options.modelInterfaces().isEmpty()) {
-                // the generated output and the diagnostic depend on the resolved kind of each name, which an in-place rebuild can change
-                fingerprinted.put("modelInterfaceKinds", modelInterfaceKinds(options.modelInterfaces(), interfaceClasspath));
-            }
-            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles,
-                    interfaceClasspath.isEmpty() ? dependencies : interfaceClasspath,
+            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles, dependencies,
                     operationDocuments(operationRoots, options));
         } catch (UncheckedIOException e) {
             String message = "[" + Diagnostic.SCHEMA_FILE_UNREADABLE + "] A schema file cannot be read: " + e.getCause().getMessage();
             getLog().error(message);
             throw new MojoFailureException(message, e);
         }
-        if (GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
+        // the names of modelInterfaces are resolved by the generator on every run: an in-place change of a class is not in the fingerprint
+        if (options.modelInterfaces().isEmpty() && GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
             getLog().info("The generated GraphQL sources in " + outputRoot + " are up to date, skipped.");
             registerMappingOutput(outputRoot);
             return;
@@ -521,34 +523,6 @@ public class GenerateMojo extends AbstractMojo {
         } catch (IllegalArgumentException e) {
             return root.toString().replace('\\', '/');
         }
-    }
-
-    /** The resolved kind of each name, as {@code name=interface|class|unresolved} in the order of the option, with the lookup of the generator. */
-    private static String modelInterfaceKinds(List<String> names, List<Path> classpath) {
-        List<String> kinds = new ArrayList<>();
-        try (URLClassLoader classes = new URLClassLoader(classpath.stream().map(GenerateMojo::url).toArray(URL[]::new),
-                ClassLoader.getPlatformClassLoader())) {
-            for (String name : names) {
-                String kind = "unresolved";
-                String binary = name;
-                while (true) {
-                    try {
-                        kind = Class.forName(binary, false, classes).isInterface() ? "interface" : "class";
-                        break;
-                    } catch (ClassNotFoundException | LinkageError e) {
-                        int dot = binary.lastIndexOf('.');
-                        if (dot < 1) {
-                            break;
-                        }
-                        binary = binary.substring(0, dot) + '$' + binary.substring(dot + 1);
-                    }
-                }
-                kinds.add(name + "=" + kind);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return String.join(",", kinds);
     }
 
     /** The documents that the generator reads, by their path as it shows it, for the fingerprint; a missing directory has none. */
@@ -650,6 +624,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         map.put("typeMappingsFromDependencies", Boolean.toString(typeMappingsFromDependencies));
         map.put("generateBindingIndex", Boolean.toString(generateBindingIndex));
+        if (warningsAsErrors) {
+            map.put("warningsAsErrors", "true");
+        }
         put(map, "beanConstructor", beanConstructor);
         put(map, "inputStyle", inputStyle);
         if (scalarWireForms != null) {

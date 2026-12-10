@@ -43,6 +43,14 @@ The client of the `graphql-tools-client` module throws one base exception, api:i
 
 A response with `"data": null` and no errors is not a failure: `GraphQLResponse#hasData()` tells it from a response with no `data` entry, and `dataOrThrow()` returns `null` for it.
 
+[[runtimeErrors]]
+== Execution errors
+
+These errors come from the execution of an operation, not from the binding. They are GraphQL errors of a response, and the code is `extensions.code`.
+
+* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`. The response has no data and this one error, the execution is cancelled and a resolver that is running is not interrupted. See the Protection page.
+* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice. See the Protection page.
+
 == Checks
 
 A check is a strict-mode finding. In the compile-time column, `yes` means the compile-time check reports it too, with the same code and coordinate; the other checks need the whole program and run at startup only.
@@ -1663,6 +1671,7 @@ Map each class to one of them with @GraphQLType(TheJavaInterface.class), or let 
 [invalid-claimed-fields] GraphQLRuntimeWiringCustomizer beans claim fields that the schema does not define:
   Book.price: Book defines no field price (example.StaleClaims)
   Missing.field: the schema defines no type Missing (example.StaleClaims)
+  Node.id: Node is not an object type: claim the field of each object type that implements it (example.StaleClaims)
   Correct or remove the coordinate in GraphQLRuntimeWiringCustomizer#getClaimedFields().
 ----
 

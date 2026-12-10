@@ -30,6 +30,8 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.manifest.BindingManifest;
 import io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
+import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
@@ -62,7 +64,7 @@ import java.util.List;
  * the tracing modules do), however many observers there are.</p>
  *
  * <p>The bean also applies the {@code protection} settings: the parsed-document cache, the depth and complexity limits (two
- * more instrumentations) and the introspection switch.</p>
+ * more instrumentations), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.</p>
  *
  * @author Alexey Zhokhov
  */
@@ -91,6 +93,7 @@ public final class GraphQLFactory {
      * @param exceptionHandler the data fetcher exception handler
      * @param instrumentations the application instrumentations to run during GraphQL execution
      * @param configuration the configuration, including execution protections
+     * @param timeoutScheduler the scheduler of the field timeout timers, used only when a field timeout is configured
      * @return the configured GraphQL executor
      */
     @Singleton
@@ -98,7 +101,7 @@ public final class GraphQLFactory {
     @Requires(condition = LibraryBeanSelection.NoCompetingGraphQL.class)
     public GraphQL graphQL(GraphQLSchema graphQLSchema, List<GraphQLBuilderCustomizer> graphQLBuilderCustomizers,
                            LibraryDataFetcherExceptionHandler exceptionHandler, List<Instrumentation> instrumentations,
-                           GraphQLToolsConfiguration configuration) {
+                           GraphQLToolsConfiguration configuration, TimeoutScheduler timeoutScheduler) {
         GraphQLToolsConfiguration.ProtectionConfiguration protection = configuration.getProtection();
         if (!protection.isIntrospection()) {
             GraphQLSchema bound = graphQLSchema;
@@ -118,6 +121,10 @@ public final class GraphQLFactory {
         if (protection.getMaxComplexity() > 0) {
             chain.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(protection.getMaxComplexity())
                     : new MaxQueryComplexityInstrumentation(protection.getMaxComplexity()));
+        }
+        FieldTimeoutInstrumentation fieldTimeouts = FieldTimeoutInstrumentation.create(graphQLSchema, configuration.getExecution(), timeoutScheduler);
+        if (fieldTimeouts != null) {
+            chain.add(fieldTimeouts);
         }
         if (chain.size() == 1) {
             builder.instrumentation(chain.get(0));

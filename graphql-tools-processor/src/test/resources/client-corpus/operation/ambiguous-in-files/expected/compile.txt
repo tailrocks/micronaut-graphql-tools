@@ -1,1 +1,2 @@
+client-document-invalid - <client>/books/b.graphql:1:1
 client-operation-ambiguous example.BookClient#same() -
