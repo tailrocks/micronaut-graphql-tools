@@ -1,0 +1,1 @@
+{ payloads { __typename ... on Receipt { code } ... on Failure { reason } } }
