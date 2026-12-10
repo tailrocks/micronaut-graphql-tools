@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 /**
- * The scheduler of the operation timeout timers, which drops a cancelled timer from its queue at once.
+ * The scheduler of the operation and field timeout timers, which drops a cancelled timer from its queue at once, and the instrumentation of the per-field timeout.
  *
- * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: TimeoutScheduler.</p>
+ * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: TimeoutScheduler, FieldTimeoutInstrumentation.</p>
  */
 @Internal
 package io.micronaut.graphql.tools.internal.execution.timeout;
