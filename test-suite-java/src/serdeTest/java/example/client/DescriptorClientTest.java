@@ -34,9 +34,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -71,6 +78,10 @@ class DescriptorClientTest {
 
     @Serdeable
     record ProfileAddedVariables() {
+    }
+
+    @Serdeable
+    record TicksVariables(int count) {
     }
 
     /** The request class that the generator writes for the query, with the same members. */
@@ -207,6 +218,52 @@ class DescriptorClientTest {
         }
     }
 
+    /** The request class for a subscription that streams a number of ticks. */
+    static final class Ticks implements OperationDescriptor<TicksVariables, Integer> {
+        static final Argument<Integer> RESULT = Argument.of(Integer.class);
+
+        private final TicksVariables variables;
+
+        Ticks(TicksVariables variables) {
+            this.variables = Objects.requireNonNull(variables, "variables");
+        }
+
+        @Override
+        public TicksVariables getVariables() {
+            return variables;
+        }
+
+        @Override
+        public String getName() {
+            return "Ticks";
+        }
+
+        @Override
+        public String getDocument() {
+            return "subscription Ticks($count:Int){ticks(count:$count)}";
+        }
+
+        @Override
+        public String getHash() {
+            return "3".repeat(64);
+        }
+
+        @Override
+        public OperationType getKind() {
+            return OperationType.SUBSCRIPTION;
+        }
+
+        @Override
+        public Argument<Integer> getResultType() {
+            return RESULT;
+        }
+
+        @Override
+        public @Nullable String getRootField() {
+            return "ticks";
+        }
+    }
+
     @Inject
     @GraphQLClient("/")
     GraphQLHttpClient client;
@@ -270,5 +327,46 @@ class DescriptorClientTest {
         // end::own-transport[]
         assertEquals(200, reply.statusCode());
         assertNull(response.httpResponse());
+    }
+
+    @Test
+    void aWebSocketOfTheConsumerRunsTheSubscriptionDescriptorAndDecodesEachPayload() throws Exception {
+        // tag::own-subscription-transport[]
+        Ticks operation = new Ticks(new TicksVariables(3));
+        BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        StringBuilder text = new StringBuilder();
+        WebSocket socket = HttpClient.newHttpClient().newWebSocketBuilder()
+                .subprotocols("graphql-transport-ws")
+                .buildAsync(URI.create("ws://localhost:" + server.getPort() + "/subscriptions"), new WebSocket.Listener() {
+                    @Override
+                    public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                        text.append(data);
+                        if (last) {
+                            frames.add(text.toString());
+                            text.setLength(0);
+                        }
+                        webSocket.request(1);
+                        return null;
+                    }
+                }).get(10, TimeUnit.SECONDS);
+
+        socket.sendText("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", true).get(10, TimeUnit.SECONDS);
+        assertEquals("connection_ack", mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map.class).get("type"));
+
+        String request = new String(operation.encodeRequest(mapper), StandardCharsets.UTF_8);
+        socket.sendText("{\"id\":\"1\",\"type\":\"subscribe\",\"payload\":" + request + "}", true).get(10, TimeUnit.SECONDS);
+
+        List<Integer> ticks = new ArrayList<>();
+        Map<?, ?> frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map.class);
+        while ("next".equals(frame.get("type"))) {
+            ticks.add(operation.decodePayload(mapper, mapper.writeValueAsString(frame.get("payload"))).data());
+            frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map.class);
+        }
+
+        assertEquals(List.of(1, 2, 3), ticks);
+        assertEquals("complete", frame.get("type"));
+        // end::own-subscription-transport[]
+        socket.sendClose(WebSocket.NORMAL_CLOSURE, "").get(10, TimeUnit.SECONDS);
+        assertThrows(IllegalArgumentException.class, () -> client.executeBlocking(operation));
     }
 }

@@ -19,7 +19,9 @@ import example.codegen.legacy.model.AllBooksQuery
 import example.codegen.legacy.model.PartialQuery
 import io.micronaut.context.annotation.Property
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
+import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
@@ -123,5 +125,49 @@ class LegacyEnvelopeTest extends Specification {
         failure.errors[0].path()[0] == 'unreliable'
         failure.partialData != null
         // end::wrapper-use[]
+    }
+
+    def 'the wrapper returns its own response class with the status and a header of the reply'() {
+        when:
+        // tag::wrapper-status[]
+        def api = new LibraryApi(http, 'books', [GraphQLSession.Cookie.of('lang', 'en')])
+
+        LibraryResult<AllBooksQuery.Data> clean = api.execute(AllBooksQuery.builder().build())
+
+        then:
+        recorder.header('Cookie') == 'lang=en'
+        clean.data.allBooks().size() == 5
+        clean.errors == null
+        !clean.hasErrors()
+        clean.status == 200
+        clean.contentType.contains('json')
+
+        when:
+        LibraryResult<PartialQuery.Data> partial = api.execute(PartialQuery.builder().build())
+
+        then:
+        partial.hasErrors()
+        partial.errors[0].path()[0] == 'unreliable'
+        partial.data.unreliable() == null
+        // end::wrapper-status[]
+    }
+
+    def 'a reply below GraphQL is the exception of the application with the status'() {
+        given:
+        def api = new LibraryApi(http, 'books')
+
+        when:
+        // tag::wrapper-transport-error[]
+        recorder.failNext(1)
+        api.execute(AllBooksQuery.builder().build())
+
+        then:
+        LibraryApiException failure = thrown()
+        failure.status == 503
+        failure.cause instanceof GraphQLTransportException
+        // end::wrapper-transport-error[]
+
+        cleanup:
+        recorder.failNext(0)
     }
 }

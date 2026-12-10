@@ -19,7 +19,9 @@ import example.codegen.legacy.model.AllBooksQuery
 import example.codegen.legacy.model.PartialQuery
 import io.micronaut.context.annotation.Property
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
+import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
@@ -27,6 +29,8 @@ import io.micronaut.http.annotation.ResponseFilter
 import io.micronaut.http.annotation.ServerFilter
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -108,5 +112,41 @@ class LegacyEnvelopeTest(
         assertEquals("unreliable", failure.errors[0].path()[0])
         assertNotNull(failure.partialData)
         // end::wrapper-use[]
+    }
+
+    @Test
+    fun theWrapperReturnsItsOwnResponseClassWithTheStatusAndAHeaderOfTheReply() {
+        // tag::wrapper-status[]
+        val api = LibraryApi(http, "books", listOf(GraphQLSession.Cookie.of("lang", "en")))
+
+        val clean = api.execute(AllBooksQuery.builder().build())
+
+        assertEquals("lang=en", recorder.header("Cookie"))
+        assertEquals(5, clean.data!!.allBooks.size)
+        assertNull(clean.errors)
+        assertFalse(clean.hasErrors())
+        assertEquals(200, clean.status)
+        assertTrue(clean.contentType!!.contains("json"))
+
+        val partial = api.execute(PartialQuery.builder().build())
+
+        assertTrue(partial.hasErrors())
+        assertEquals("unreliable", partial.errors!![0].path()[0])
+        assertNull(partial.data!!.unreliable)
+        // end::wrapper-status[]
+    }
+
+    @Test
+    fun aReplyBelowGraphQLIsTheExceptionOfTheApplicationWithTheStatus() {
+        val api = LibraryApi(http, "books")
+        // tag::wrapper-transport-error[]
+        recorder.failNext(1)
+
+        val failure = assertThrows(LibraryApiException::class.java) { api.execute(AllBooksQuery.builder().build()) }
+
+        assertEquals(503, failure.status)
+        assertInstanceOf(GraphQLTransportException::class.java, failure.cause)
+        // end::wrapper-transport-error[]
+        recorder.failNext(0)
     }
 }

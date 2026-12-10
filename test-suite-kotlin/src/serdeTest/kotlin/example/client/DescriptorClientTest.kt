@@ -32,6 +32,10 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.WebSocket
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 @MicronautTest
 class DescriptorClientTest(
@@ -60,6 +64,9 @@ class DescriptorClientTest(
 
     @Serdeable
     class ProfileAddedVariables
+
+    @Serdeable
+    data class TicksVariables(val count: Int)
 
     /** The request class that the generator writes for the query, with the same members. */
     class SearchProfile(private val variables: SearchProfileVariables) : OperationDescriptor<SearchProfileVariables, List<Profile>> {
@@ -102,6 +109,17 @@ class DescriptorClientTest(
         override fun getKind() = OperationType.SUBSCRIPTION
         override fun getResultType(): Argument<Profile> = Argument.of(Profile::class.java)
         override fun getRootField(): String? = "profileAdded"
+    }
+
+    /** The request class for a subscription that streams a number of ticks. */
+    class Ticks(private val variables: TicksVariables) : OperationDescriptor<TicksVariables, Int> {
+        override fun getVariables() = variables
+        override fun getName() = "Ticks"
+        override fun getDocument() = "subscription Ticks(\$count:Int){ticks(count:\$count)}"
+        override fun getHash() = "3".repeat(64)
+        override fun getKind() = OperationType.SUBSCRIPTION
+        override fun getResultType(): Argument<Int> = Argument.of(Int::class.javaObjectType)
+        override fun getRootField(): String? = "ticks"
     }
 
     @Test
@@ -158,5 +176,45 @@ class DescriptorClientTest(
         // end::own-transport[]
         assertEquals(200, reply.statusCode())
         assertNull(response.httpResponse())
+    }
+
+    @Test
+    fun aWebSocketOfTheConsumerRunsTheSubscriptionDescriptorAndDecodesEachPayload() {
+        // tag::own-subscription-transport[]
+        val operation = Ticks(TicksVariables(3))
+        val frames = LinkedBlockingQueue<String>()
+        val text = StringBuilder()
+        val socket = HttpClient.newHttpClient().newWebSocketBuilder()
+            .subprotocols("graphql-transport-ws")
+            .buildAsync(URI.create("ws://localhost:${server.port}/subscriptions"), object : WebSocket.Listener {
+                override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+                    text.append(data)
+                    if (last) {
+                        frames.add(text.toString())
+                        text.setLength(0)
+                    }
+                    webSocket.request(1)
+                    return null
+                }
+            }).get(10, TimeUnit.SECONDS)
+
+        socket.sendText("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", true).get(10, TimeUnit.SECONDS)
+        assertEquals("connection_ack", mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)["type"])
+
+        val request = String(operation.encodeRequest(mapper), Charsets.UTF_8)
+        socket.sendText("{\"id\":\"1\",\"type\":\"subscribe\",\"payload\":$request}", true).get(10, TimeUnit.SECONDS)
+
+        val ticks = mutableListOf<Int>()
+        var frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)
+        while (frame["type"] == "next") {
+            ticks.add(operation.decodePayload(mapper, mapper.writeValueAsString(frame["payload"])).data())
+            frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)
+        }
+
+        assertEquals(listOf(1, 2, 3), ticks)
+        assertEquals("complete", frame["type"])
+        // end::own-subscription-transport[]
+        socket.sendClose(WebSocket.NORMAL_CLOSURE, "").get(10, TimeUnit.SECONDS)
+        assertThrows(IllegalArgumentException::class.java) { client.executeBlocking(operation) }
     }
 }

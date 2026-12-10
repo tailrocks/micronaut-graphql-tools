@@ -22,6 +22,7 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLSession;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
@@ -31,7 +32,11 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -108,6 +113,42 @@ class LegacyEnvelopeTest {
         assertEquals("unreliable", failure.errors().get(0).path().get(0));
         assertNotNull(failure.partialData());
         // end::wrapper-use[]
+    }
+
+    @Test
+    void theWrapperReturnsItsOwnResponseClassWithTheStatusAndAHeaderOfTheReply() {
+        // tag::wrapper-status[]
+        LibraryApi api = new LibraryApi(http, "books", List.of(GraphQLSession.Cookie.of("lang", "en")));
+
+        LibraryResult<AllBooksQuery.Data> clean = api.execute(AllBooksQuery.builder().build());
+
+        assertEquals("lang=en", recorder.header("Cookie"));
+        assertEquals(5, clean.data().allBooks().size());
+        assertNull(clean.errors());
+        assertFalse(clean.hasErrors());
+        assertEquals(200, clean.status());
+        assertTrue(clean.contentType().contains("json"));
+
+        LibraryResult<PartialQuery.Data> partial = api.execute(PartialQuery.builder().build());
+
+        assertTrue(partial.hasErrors());
+        assertEquals("unreliable", partial.errors().get(0).path().get(0));
+        assertNull(partial.data().unreliable());
+        // end::wrapper-status[]
+    }
+
+    @Test
+    void aReplyBelowGraphQLIsTheExceptionOfTheApplicationWithTheStatus() {
+        LibraryApi api = new LibraryApi(http, "books");
+        // tag::wrapper-transport-error[]
+        recorder.failNext(1);
+
+        LibraryApiException failure = assertThrows(LibraryApiException.class, () -> api.execute(AllBooksQuery.builder().build()));
+
+        assertEquals(503, failure.status());
+        assertInstanceOf(GraphQLTransportException.class, failure.getCause());
+        // end::wrapper-transport-error[]
+        recorder.failNext(0);
     }
 
     @ServerFilter("/graphql")
