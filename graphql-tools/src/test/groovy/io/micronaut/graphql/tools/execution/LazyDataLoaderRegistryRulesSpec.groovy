@@ -35,9 +35,12 @@ import org.dataloader.MappedBatchLoader
 import org.intellij.lang.annotations.Language
 import reactor.core.publisher.Mono
 import spock.lang.IgnoreIf
+import spock.lang.PendingFeature
 
+import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -76,7 +79,8 @@ type Author {
     }
 
     private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
+        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null))
+                .block(Duration.ofSeconds(10))
     }
 
     void "a loader that a contributor registers caches for its execution only: one batch per execution, and a second execution starts with an empty cache"() {
@@ -105,7 +109,8 @@ type Author {
     }
 
     @IgnoreIf({ !DataLoaderRegistry.methods.any { it.name == 'register' && it.parameterCount == 1 } })
-    void "on java-dataloader 5 and later the one-argument register stores a loader under its own name without the bean check, so a by-name lookup returns it"() {
+    @PendingFeature(reason = 'tracked in #1391: the one-argument register(DataLoader) is not guarded on java-dataloader 5+')
+    void "the one-argument register rejects a loader under the name that a loader bean serves, as the two-argument register does"() {
         given:
         startContext(SCHEMA, SPEC)
         run('{ authors(count: 1) { book } }')
@@ -119,16 +124,16 @@ type Author {
         when: 'the loader is registered under the name that the loader bean serves'
         registry.register(named)
 
-        then: 'the one-argument overload does not reject it'
-        noExceptionThrown()
+        then: 'the registration is rejected, as the two-argument register rejects it'
+        thrown(IllegalArgumentException)
 
-        when: 'the name is looked up'
+        when: 'the name is looked up after the rejected registration'
         DataLoader<String, String> byName = registry.getDataLoader('bookLoader')
         def loaded = byName.load('k')
         byName.dispatch()
 
-        then: 'the lookup returns the registered loader, not the bean loader that serves the book field'
-        loaded.join() == 'own:k'
+        then: 'the lookup still returns the bean loader that serves the book field'
+        loaded.get(5, TimeUnit.SECONDS) == 'book-k'
     }
 
     // ---- the resolvers and the beans
