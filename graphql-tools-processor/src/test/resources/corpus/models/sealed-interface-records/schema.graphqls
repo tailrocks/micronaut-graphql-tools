@@ -1,0 +1,21 @@
+schema {
+  query: Query
+}
+
+type Query {
+  shapes: [Shape!]!
+}
+
+interface Shape {
+  name: String!
+}
+
+type Circle implements Shape {
+  name: String!
+  radius: Float!
+}
+
+type Square implements Shape {
+  name: String!
+  side: Float!
+}
