@@ -434,16 +434,7 @@ type Book { id: ID! title: String author: Author }
 type Author { name: String }
 ----
 
-With Gradle the spec sets the directory and the flag:
-
-[source,groovy]
-----
-codegen {
-    packageName = "example.api"
-    referenceDirectory = "reviewed/java"
-    refresh = false
-}
-----
+With Gradle, set `referenceDirectory` to `reviewed/java` and leave `refresh` at `false` in the `codegen` block of the build script.
 
 A check after a refresh passes. A changed reference file, such as a line added to `example/api/model/Book.java`, fails the build with a diff that starts with `--- reference/example/api/model/Book.java`. The reference directory is an input of the Gradle task, so a changed reference file runs the task again. With Maven the fingerprint of the goal includes the content of the reference directory, so a changed file is never skipped as up to date. A refresh writes the reference, so with Gradle the next build runs the task once more and writes the same files.
 
