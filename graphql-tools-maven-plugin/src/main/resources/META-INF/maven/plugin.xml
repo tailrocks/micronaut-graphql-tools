@@ -492,6 +492,13 @@
           <description>The name of the client schema, the schema of the annotation of the generated interface.</description>
         </parameter>
         <parameter>
+          <name>modelFinality</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether a generated bean model class can be extended: FINAL or OPEN. OPEN needs modelStyle BEAN.</description>
+        </parameter>
+        <parameter>
           <name>duplicateTypes</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -587,6 +594,7 @@
         <clientInterface implementation="java.lang.String" default-value="Client">${micronaut.graphql.tools.codegen.client.interface}</clientInterface>
         <clientId implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.id}</clientId>
         <clientSchema implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.schema}</clientSchema>
+        <modelFinality implementation="java.lang.String" default-value="FINAL">${micronaut.graphql.tools.codegen.model.finality}</modelFinality>
         <duplicateTypes implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.types}</duplicateTypes>
         <duplicateOperations implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.operations}</duplicateOperations>
         <deprecatedRequiredInputs implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.deprecated.required.inputs}</deprecatedRequiredInputs>

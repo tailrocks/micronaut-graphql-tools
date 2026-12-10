@@ -135,7 +135,8 @@ final class JavaEmitter implements Emitter {
                 modelPackages.add(names.packageName());
                 continue;
             }
-            String source = options.modelStyle() == ModelStyle.BEAN ? beanFile(type, abstractsByName, options) : recordFile(type, options);
+            String source = options.modelStyle() == ModelStyle.BEAN
+                    ? beanFile(type, abstractsByName, options, permitted.contains(qualified(names))) : recordFile(type, options);
             files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), source));
             packages.add(names.packageName());
             modelPackages.add(names.packageName());
@@ -309,9 +310,15 @@ final class JavaEmitter implements Emitter {
         return "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 
-    private String beanFile(ModelType type, Map<String, AbstractType> abstractsByName, Options options) {
+    private String beanFile(ModelType type, Map<String, AbstractType> abstractsByName, Options options, boolean permitted) {
         Names names = type.names();
-        TypeSpec.Builder spec = TypeSpec.classBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC, Modifier.FINAL);
+        boolean open = options.modelFinality() == ModelFinality.OPEN;
+        TypeSpec.Builder spec = TypeSpec.classBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC);
+        if (!open) {
+            spec.addModifiers(Modifier.FINAL);
+        } else if (permitted) {
+            spec.addModifiers(Modifier.NON_SEALED);
+        }
         generated(spec, options);
         List<Field> properties = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         Set<String> direct = new HashSet<>();
@@ -377,7 +384,12 @@ final class JavaEmitter implements Emitter {
                 .returns(TypeName.BOOLEAN)
                 .addParameter(ClassName.get(Object.class), "other")
                 .beginControlFlow("if (this == other)").addStatement("return true").endControlFlow()
-                .beginControlFlow("if (!(other instanceof $T that))", self).addStatement("return false").endControlFlow();
+                .beginControlFlow(open ? "if (other == null || getClass() != other.getClass())" : "if (!(other instanceof $T that))",
+                        open ? new Object[0] : new Object[] {self})
+                .addStatement("return false").endControlFlow();
+        if (open) {
+            equals.addStatement("$T that = ($T) other", self, self);
+        }
         StringBuilder compared = new StringBuilder("return ");
         for (int i = 0; i < properties.size(); i++) {
             String name = properties.get(i).name();

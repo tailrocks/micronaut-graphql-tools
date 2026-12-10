@@ -20,6 +20,7 @@ import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
+import io.micronaut.graphql.tools.gradle.options.ModelFinality;
 import io.micronaut.graphql.tools.gradle.options.ModelStyle;
 import io.micronaut.graphql.tools.gradle.options.NameConstants;
 import io.micronaut.graphql.tools.gradle.options.RootContracts;
@@ -114,6 +115,7 @@ public abstract class CodegenSpec implements Named {
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
         getDuplicateTypes().convention(DuplicateTypes.ERROR);
+        getModelFinality().convention(ModelFinality.FINAL);
     }
 
     private static boolean presetOf(Compatibility compatibility) {
@@ -536,6 +538,14 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<DuplicateTypes> getDuplicateTypes();
 
     /**
+     * Whether a generated bean model class can be extended: {@code FINAL} (the default) or {@code OPEN}. {@code OPEN} needs server mode,
+     * {@code modelStyle} {@code BEAN} and Java or Kotlin. Dropping the modifier is a one-way change for code that extends the model.
+     *
+     * @return the property
+     */
+    public abstract Property<ModelFinality> getModelFinality();
+
+    /**
      * The options of client mode: the style and the packages of the generated client, its interface, the operation documents and
      * what to do with an unmapped scalar, a duplicate operation or a deprecated required input. They are the generator's options
      * {@code clientStyle}, {@code operationPackages} and the others, which the generator rejects in server mode; {@code mode} stays
@@ -619,6 +629,7 @@ public abstract class CodegenSpec implements Named {
         putList(map, "excludes", getExcludes());
         put(map, "commentsAsDescriptions", getCommentsAsDescriptions(), false);
         put(map, "duplicateTypes", getDuplicateTypes(), DuplicateTypes.ERROR);
+        put(map, "modelFinality", getModelFinality(), ModelFinality.FINAL);
         put(map, "schemaMaxTokens", getSchemaMaxTokens());
         getClient().putInto(map);
         return map;

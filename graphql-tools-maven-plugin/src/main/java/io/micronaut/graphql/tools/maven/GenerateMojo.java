@@ -358,6 +358,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "client.schema")
     private String clientSchema;
 
+    /** Whether a generated bean model class can be extended: {@code FINAL} or {@code OPEN}. {@code OPEN} needs {@code modelStyle} {@code BEAN}. */
+    @Parameter(property = PROPERTY + "model.finality", defaultValue = "FINAL")
+    private String modelFinality;
+
     /** What to do with a type defined in more than one schema file: {@code ERROR} or {@code MERGE}. */
     @Parameter(property = PROPERTY + "duplicate.types", defaultValue = "ERROR")
     private String duplicateTypes;
@@ -635,6 +639,7 @@ public class GenerateMojo extends AbstractMojo {
         put(map, "clientId", clientId);
         put(map, "clientSchema", clientSchema);
         put(map, "duplicateTypes", duplicateTypes);
+        put(map, "modelFinality", modelFinality);
         put(map, "duplicateOperations", duplicateOperations);
         put(map, "deprecatedRequiredInputs", deprecatedRequiredInputs);
         if (schemaMaxTokens != null) {
