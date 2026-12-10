@@ -173,9 +173,9 @@ type Subscription {
 
         where:
         language | lang            | ext      | wrapped
-        'Java'   | Language.JAVA   | 'java'   | 'DataFetcherResult<String> title'
-        'Kotlin' | Language.KOTLIN | 'kt'     | 'DataFetcherResult<String>'
-        'Groovy' | Language.GROOVY | 'groovy' | 'DataFetcherResult<String> title'
+        'Java'   | Language.JAVA   | 'java'   | 'DataFetcherResult<String> title(Book source);'
+        'Kotlin' | Language.KOTLIN | 'kt'     | 'fun title(source: Book): DataFetcherResult<String>'
+        'Groovy' | Language.GROOVY | 'groovy' | 'DataFetcherResult<String> title(Book source);'
     }
 
     def "a generated model with wrapped properties executes against the engine and keeps each element's error"() {
