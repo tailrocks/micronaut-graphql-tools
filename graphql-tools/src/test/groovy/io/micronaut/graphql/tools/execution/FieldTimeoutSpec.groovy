@@ -245,7 +245,7 @@ type Node {
 
         then:
         def e = thrown(Exception)
-        text(e).contains(expected)
+        text(e).toLowerCase().contains(expected.toLowerCase())
 
         where:
         name                         | config                                           | expected

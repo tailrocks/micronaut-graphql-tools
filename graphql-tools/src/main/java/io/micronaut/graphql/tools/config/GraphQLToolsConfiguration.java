@@ -18,11 +18,12 @@ package io.micronaut.graphql.tools.config;
 import io.micronaut.context.annotation.ConfigurationProperties;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.convert.format.MapFormat;
+import io.micronaut.core.naming.conventions.StringConvention;
 import io.micronaut.core.util.ArgumentUtils;
 import io.micronaut.scheduling.TaskExecutors;
 
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -635,7 +636,12 @@ public class GraphQLToolsConfiguration {
 
         /**
          * Sets the timeout of single fields, keyed by schema coordinate {@code Type.field}, for example the YAML entry
-         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}; a coordinate is case-sensitive and written as in the schema. An entry wins
+         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}. A YAML key reaches
+         * the library as written and is matched exactly. Micronaut turns each capital letter and underscore of a key of a
+         * properties source into a hyphen, which loses the case, so a key that is not an exact coordinate is matched to the
+         * schema ignoring case, hyphens and underscores; the match must be unique, and a key that two fields match (for example
+         * {@code getURL} and {@code getUrl}) fails the startup: write it in a YAML file to tell them apart. A key cannot come from
+         * an environment variable, which cannot carry a dot or the case. An entry wins
          * over {@link #getFieldTimeout()}, shorter or longer. The semantics are those of {@link #setFieldTimeout}: the
          * timer bounds the wait of a pending result, not the work. A coordinate that names no object or interface type
          * field of the schema, a root field of a subscription, or a duration that is not positive fails the startup.
@@ -643,38 +649,14 @@ public class GraphQLToolsConfiguration {
          *
          * @param fieldTimeouts the timeout of each field by its coordinate
          */
-        public void setFieldTimeouts(@NonNull Map<String, Duration> fieldTimeouts) {
+        public void setFieldTimeouts(@NonNull @MapFormat(transformation = MapFormat.MapTransformation.FLAT, keyFormat = StringConvention.RAW) Map<String, Duration> fieldTimeouts) {
             ArgumentUtils.requireNonNull("fieldTimeouts", fieldTimeouts);
-            Map<String, Duration> restored = new LinkedHashMap<>();
-            fieldTimeouts.forEach((key, duration) -> {
-                String coordinate = restoreCase(key);
+            fieldTimeouts.forEach((coordinate, duration) -> {
                 if (duration == null || duration.isNegative() || duration.isZero()) {
                     throw new IllegalArgumentException(PREFIX + ".execution.field-timeouts[" + coordinate + "] must be positive: " + duration);
                 }
-                restored.put(coordinate, duration);
             });
-            this.fieldTimeouts = Map.copyOf(restored);
-        }
-
-        /**
-         * Micronaut turns each capital letter of a property map key into a hyphen and a lower-case letter
-         * ({@code Query.slowNonNull} becomes {@code -query.slow-non-null}). A GraphQL name has no hyphen, so the form that
-         * the schema uses is restored without ambiguity; a key without a hyphen is returned as it is.
-         */
-        private static String restoreCase(String key) {
-            if (key.indexOf('-') < 0) {
-                return key;
-            }
-            StringBuilder restored = new StringBuilder(key.length());
-            for (int i = 0; i < key.length(); i++) {
-                char c = key.charAt(i);
-                if (c == '-' && i + 1 < key.length()) {
-                    restored.append(Character.toUpperCase(key.charAt(++i)));
-                } else {
-                    restored.append(c);
-                }
-            }
-            return restored.toString();
+            this.fieldTimeouts = Map.copyOf(fieldTimeouts);
         }
 
         /**

@@ -25,10 +25,12 @@ import graphql.language.OperationDefinition;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.GraphQLFieldDefinition;
+import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInterfaceType;
-import graphql.schema.GraphQLType;
+import graphql.schema.GraphQLNamedType;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
+import graphql.schema.GraphQLType;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -37,7 +39,9 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -64,6 +68,8 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
     /** The code of the error of a field that did not complete in time. */
     public static final String CODE = "FIELD_TIMEOUT";
 
+    private static final String KEY = GraphQLToolsConfiguration.PREFIX + ".execution.field-timeouts";
+
     private final TimeoutScheduler scheduler;
     private final long defaultNanos;
     private final Map<String, Map<String, Long>> byType;
@@ -79,7 +85,8 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
      * @param configuration the execution configuration
      * @param scheduler     the scheduler of the timers
      * @return the instrumentation, or {@code null} when neither key is set
-     * @throws ConfigurationException when a coordinate names no field of an object or interface type, or a root field of a subscription
+     * @throws ConfigurationException when a key names no field of an object or interface type (or several fields, once case, hyphens and
+     *         underscores are ignored), names a field twice, or names a root field of a subscription
      */
     @Nullable
     public static FieldTimeoutInstrumentation create(GraphQLSchema schema, GraphQLToolsConfiguration.ExecutionConfiguration configuration,
@@ -90,17 +97,99 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
             return null;
         }
         Map<String, Map<String, Long>> byType = new HashMap<>();
+        // each key is matched to a coordinate of the schema first, so that two keys for one field are found
+        Map<String, Long> located = new HashMap<>();
+        Map<String, String> keyOf = new HashMap<>();
+        Map<String, List<String>> index = null;
+        for (Map.Entry<String, Duration> entry : entries.entrySet()) {
+            String key = entry.getKey();
+            if (!exists(schema, key)) {
+                if (index == null) {
+                    index = index(schema);
+                }
+                String coordinate = match(key, index);
+                String previous = keyOf.put(coordinate, key);
+                if (previous != null) {
+                    throw duplicate(coordinate, previous, key);
+                }
+                located.put(coordinate, entry.getValue().toNanos());
+            } else {
+                String previous = keyOf.put(key, key);
+                if (previous != null) {
+                    throw duplicate(key, previous, key);
+                }
+                located.put(key, entry.getValue().toNanos());
+            }
+        }
         // an entry of an interface first, so that an entry of an object type wins over it
         for (int pass = 0; pass < 2; pass++) {
-            for (Map.Entry<String, Duration> entry : entries.entrySet()) {
-                resolve(schema, entry.getKey(), entry.getValue().toNanos(), pass == 0, byType);
+            for (Map.Entry<String, Long> entry : located.entrySet()) {
+                resolve(schema, entry.getKey(), entry.getValue(), pass == 0, byType);
             }
         }
         return new FieldTimeoutInstrumentation(scheduler, defaultTimeout == null ? 0 : defaultTimeout.toNanos(), byType);
     }
 
+    private static ConfigurationException duplicate(String coordinate, String first, String second) {
+        return new ConfigurationException(KEY + "[" + first + "] and " + KEY + "[" + second + "] name the same field, " + coordinate
+                + ": set it once");
+    }
+
+    private static boolean exists(GraphQLSchema schema, String key) {
+        int dot = key.indexOf('.');
+        if (dot < 1 || dot == key.length() - 1) {
+            return false;
+        }
+        GraphQLType type = schema.getType(key.substring(0, dot));
+        return type instanceof GraphQLFieldsContainer container && container.getFieldDefinition(key.substring(dot + 1)) != null;
+    }
+
+    /** The coordinates of the object and interface types, by their spelling without case, hyphens and underscores. */
+    private static Map<String, List<String>> index(GraphQLSchema schema) {
+        Map<String, List<String>> index = new HashMap<>();
+        for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+            if (type instanceof GraphQLFieldsContainer container && !type.getName().startsWith("__")) {
+                for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
+                    index.computeIfAbsent(plain(type.getName() + "." + field.getName()), key -> new ArrayList<>())
+                            .add(type.getName() + "." + field.getName());
+                }
+            }
+        }
+        return index;
+    }
+
+    // a properties source delivers a key with each capital letter and underscore turned into a hyphen: the case is lost
+    private static String match(String key, Map<String, List<String>> index) {
+        String full = KEY + "[" + key + "]";
+        int dot = key.indexOf('.');
+        if (dot < 1 || dot == key.length() - 1 || key.indexOf('.', dot + 1) >= 0) {
+            throw new ConfigurationException(full + " is not a schema coordinate: write it as Type.field, for example Query.books");
+        }
+        List<String> matches = index.get(plain(key));
+        if (matches == null) {
+            throw new ConfigurationException(full + " names a field that the schema does not have (a key from a properties file is matched to the"
+                    + " schema ignoring case, hyphens and underscores)");
+        }
+        if (matches.size() > 1) {
+            throw new ConfigurationException(full + " matches more than one field of the schema once case, hyphens and underscores are ignored: "
+                    + String.join(", ", matches) + ". Write the key in a YAML file, where it keeps its case, to tell them apart");
+        }
+        return matches.get(0);
+    }
+
+    private static String plain(String name) {
+        StringBuilder plain = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c != '-' && c != '_') {
+                plain.append(Character.toLowerCase(c));
+            }
+        }
+        return plain.toString();
+    }
+
     private static void resolve(GraphQLSchema schema, String coordinate, long nanos, boolean interfaces, Map<String, Map<String, Long>> byType) {
-        String key = GraphQLToolsConfiguration.PREFIX + ".execution.field-timeouts[" + coordinate + "]";
+        String key = KEY + "[" + coordinate + "]";
         int dot = coordinate.indexOf('.');
         if (dot < 1 || dot == coordinate.length() - 1 || coordinate.indexOf('.', dot + 1) >= 0) {
             throw new ConfigurationException(key + " is not a schema coordinate: write it as Type.field, for example Query.books");
@@ -136,6 +225,17 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
         }
     }
 
+    /**
+     * @param typeName  an object type
+     * @param fieldName a field of the type
+     * @return the timeout of the field in nanoseconds, or 0 for none
+     */
+    public long nanosOf(String typeName, String fieldName) {
+        Map<String, Long> fields = byType.get(typeName);
+        Long own = fields == null ? null : fields.get(fieldName);
+        return own != null ? own : defaultNanos;
+    }
+
     @Override
     public DataFetcher<?> instrumentDataFetcher(DataFetcher<?> dataFetcher, InstrumentationFieldFetchParameters parameters,
                                                 InstrumentationState state) {
@@ -145,9 +245,7 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
         ExecutionStepInfo step = parameters.getExecutionStepInfo();
         String typeName = step.getObjectType().getName();
         String fieldName = step.getFieldDefinition().getName();
-        Map<String, Long> fields = byType.get(typeName);
-        Long own = fields == null ? null : fields.get(fieldName);
-        long nanos = own != null ? own : defaultNanos;
+        long nanos = nanosOf(typeName, fieldName);
         if (nanos <= 0 || parameters.getExecutionContext().getOperationDefinition().getOperation() == OperationDefinition.Operation.SUBSCRIPTION) {
             return dataFetcher;
         }
