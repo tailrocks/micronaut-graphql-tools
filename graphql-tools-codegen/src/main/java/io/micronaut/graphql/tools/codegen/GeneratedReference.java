@@ -40,6 +40,9 @@ public final class GeneratedReference {
 
     private static final int CONTEXT = 3;
 
+    /** Marks a last line that has no line terminator, so that it differs from the same line with one. */
+    private static final String NO_EOL = "\0";
+
     private GeneratedReference() {
     }
 
@@ -99,6 +102,30 @@ public final class GeneratedReference {
         }
     }
 
+    /**
+     * A SHA-256 digest of the files of a reference directory: their paths and their LF content, in path order. A build puts it into
+     * its up-to-date fingerprint, so a changed reference file changes the fingerprint. A missing directory has the digest of no file.
+     *
+     * @param referenceDirectory the directory of the reviewed files
+     * @return the digest in hexadecimal
+     */
+    public static String digest(Path referenceDirectory) {
+        java.security.MessageDigest sha;
+        try {
+            sha = java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        for (Map.Entry<String, String> entry : read(referenceDirectory).entrySet()) {
+            sha.update((entry.getKey() + "\0" + entry.getValue() + "\0").getBytes(StandardCharsets.UTF_8));
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : sha.digest()) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
+    }
+
     private static Map<String, String> generated(List<GeneratedFile> files) {
         Map<String, String> result = new TreeMap<>();
         for (GeneratedFile file : files) {
@@ -135,9 +162,6 @@ public final class GeneratedReference {
     private static String lf(String text) {
         return text.replace("\r\n", "\n");
     }
-
-    /** Marks a last line that has no line terminator, so that it differs from the same line with one. */
-    private static final String NO_EOL = "\0";
 
     private static List<String> lines(String text) {
         if (text.isEmpty()) {
