@@ -145,6 +145,10 @@ public final class GeneratedReference {
         try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter(Files::isRegularFile).toList()) {
                 String path = root.relativize(file).toString().replace('\\', '/');
+                if (CodegenVersionFile.PATH.equals(path)) {
+                    // the stamp is never compared, on either side, so a reference copied from the output still passes
+                    continue;
+                }
                 result.put(path, lf(Files.readString(file, StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
@@ -157,9 +161,23 @@ public final class GeneratedReference {
         return text.replace("\r\n", "\n");
     }
 
+    /**
+     * The lines of a text. A trailing LF ends the last line and adds no empty line to the diff.
+     */
+    private static List<String> lines(String text) {
+        if (text.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>(List.of(text.split("\n", -1)));
+        if (text.endsWith("\n")) {
+            result.remove(result.size() - 1);
+        }
+        return result;
+    }
+
     private static String unifiedDiff(String path, String expected, String actual) {
-        List<String> a = List.of(expected.split("\n", -1));
-        List<String> b = List.of(actual.split("\n", -1));
+        List<String> a = lines(expected);
+        List<String> b = lines(actual);
         int prefix = 0;
         while (prefix < a.size() && prefix < b.size() && a.get(prefix).equals(b.get(prefix))) {
             prefix++;

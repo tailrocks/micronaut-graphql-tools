@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen
 
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -111,6 +112,34 @@ class GeneratedReferenceSpec extends Specification {
         then:
         !Files.exists(reference.resolve('stale/Old.java'))
         GeneratedReference.check(reference, files).passed()
+    }
+
+    def "a reference copied from the output, with the version stamp, passes the check"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'stamp')
+        def reference = dir.resolve('reference-stamp')
+        GeneratedReference.refresh(reference, files)
+        // the copy of the generator output carries the stamp, which holds the version of the build
+        Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'version of another build\n')
+
+        expect:
+        GeneratedReference.check(reference, files).passed()
+    }
+
+    def "a unified diff of a trailing newline has no empty line, so it has no phantom - or + line"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'phantom')
+        def reference = dir.resolve('reference-phantom')
+        GeneratedReference.refresh(reference, files)
+        def target = files.first().path()
+        Files.writeString(reference.resolve(target), Files.readString(reference.resolve(target)) + 'extra\n')
+
+        when:
+        def diff = GeneratedReference.check(reference, files).unifiedDiff()
+
+        then:
+        diff.readLines().contains('-extra')
+        !diff.readLines().any { it == '-' || it == '+' }
     }
 
     private List<GeneratedFile> generate(ClientStyle style, String name) {
