@@ -19,6 +19,7 @@ import example.guarded.model.OpenPhase
 import example.guarded.model.OpenStage
 import example.guardedplain.model.Phased
 import example.guardedplain.model.TaggedMid
+import graphql.ExecutionInput
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
@@ -27,11 +28,13 @@ import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
+import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.http.annotation.Header
 import io.micronaut.security.annotation.Secured
+import io.micronaut.security.authentication.Authentication
 import jakarta.inject.Singleton
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 // Hand-written classes of generated interfaces. This source set is compiled for kapt only: under KSP a hand-written class of a bound
@@ -127,5 +130,38 @@ class GuardedHandWrittenKaptTest {
             val result = graphQL.execute("{ handPhased { level } }")
             assertEquals(listOf("UNAUTHENTICATED"), result.errors.map { it.extensions?.get("code") })
         }
+    }
+
+    // The caller is authenticated through the same context entry the security module reads for a request.
+    private fun handPhasedLevel(roles: List<String>): Pair<Any?, List<Any?>> {
+        ApplicationContext.run(
+            mapOf(
+                "micronaut.graphql.tools.schema.locations" to "classpath:handwrittenplain/schema.graphqls",
+                "micronaut.graphql.tools.strict" to "false",
+                "handwritten.plain.enabled" to "true",
+            ),
+        ).use { context ->
+            val graphQL = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+            val input = ExecutionInput.newExecutionInput("{ handPhased { level } }")
+                .graphQLContext(mapOf(GraphQLSecurity.AUTHENTICATION_KEY to Authentication.build("user", roles)))
+                .build()
+            val result = graphQL.execute(input)
+            val data = result.getData<Map<String, Map<String, Any?>>>()
+            return data["handPhased"]?.get("level") to result.errors.map { it.extensions?.get("code") }
+        }
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsForbiddenForACallerWithoutTheRole() {
+        val (level, codes) = handPhasedLevel(listOf("USER"))
+        assertNull(level)
+        assertEquals(listOf("FORBIDDEN"), codes)
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsServedToACallerWithTheRole() {
+        val (level, codes) = handPhasedLevel(listOf("ADMIN"))
+        assertEquals(3, level)
+        assertEquals(emptyList<Any?>(), codes)
     }
 }
