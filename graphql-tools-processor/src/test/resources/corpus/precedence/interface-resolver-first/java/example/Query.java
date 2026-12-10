@@ -9,7 +9,7 @@ import java.util.List;
 public class Query {
 
     public List<Section> sections() {
-        return List.of();
+        return List.of(new TextSection(), new MediaSection());
     }
 
 }

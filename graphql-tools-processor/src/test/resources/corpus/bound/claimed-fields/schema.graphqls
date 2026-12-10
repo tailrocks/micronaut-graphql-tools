@@ -5,4 +5,10 @@ schema {
 type Query {
   hello: String
   version: String
+  book: Book
+}
+
+type Book {
+  title: String
+  isbn: String
 }
