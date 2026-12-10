@@ -28,13 +28,13 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The scheduler of the operation timeout timers. It is the library's own and removes a cancelled timer from its queue at
+ * The scheduler of the operation and field timeout timers. It is the library's own and removes a cancelled timer from its queue at
  * once ({@code removeOnCancelPolicy}), which the shared {@code scheduled} executor of Micronaut does not: an operation
  * that finishes in time cancels its timer, and a long timeout would otherwise keep every such timer queued until its
  * deadline. The timer thread only submits the work of a timed-out operation. That work goes to the executor of the
  * operations, and to the bounded pool of this class ({@link #blocking}: 2 to 64 daemon threads) when there is none or
  * the executor does not take it. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
- * the first timer is scheduled, which happens only when an execution timeout is configured; its threads are daemon
+ * the first timer is scheduled, which happens only when an execution timeout or a field timeout is configured; its threads are daemon
  * threads that end after a minute without work.
  */
 @Internal
