@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  texts: [Text]!
+}
+
+union Text = Note | LongNote
+
+type Note {
+  body: String!
+}
+
+type LongNote {
+  body: String!
+}
