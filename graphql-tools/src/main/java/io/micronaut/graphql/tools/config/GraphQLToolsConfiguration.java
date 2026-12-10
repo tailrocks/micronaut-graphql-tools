@@ -636,12 +636,13 @@ public class GraphQLToolsConfiguration {
 
         /**
          * Sets the timeout of single fields, keyed by schema coordinate {@code Type.field}, for example the YAML entry
-         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}. A YAML key reaches
-         * the library as written and is matched exactly. Micronaut turns each capital letter and underscore of a key of a
-         * properties source into a hyphen, which loses the case, so a key that is not an exact coordinate is matched to the
-         * schema ignoring case, hyphens and underscores; the match must be unique, and a key that two fields match (for example
-         * {@code getURL} and {@code getUrl}) fails the startup: write it in a YAML file to tell them apart. A key cannot come from
-         * an environment variable, which cannot carry a dot or the case. An entry wins
+         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}. An exact coordinate
+         * is matched exactly first. A key that is not an exact coordinate, such as the hyphenated, lowercased form that a
+         * properties source delivers (Micronaut turns each capital letter and underscore into a hyphen), is matched to the schema
+         * ignoring case, hyphens and underscores, and must match exactly one field; otherwise the startup fails. A key that two
+         * fields match (for example {@code getURL} and {@code getUrl}) fails the startup and names both: write the exact
+         * coordinate in a YAML file to tell them apart. A key cannot come from an environment variable, which cannot carry a dot
+         * or the case. An entry wins
          * over {@link #getFieldTimeout()}, shorter or longer. The semantics are those of {@link #setFieldTimeout}: the
          * timer bounds the wait of a pending result, not the work. A coordinate that names no object or interface type
          * field of the schema, a root field of a subscription, or a duration that is not positive fails the startup.
