@@ -1,0 +1,3 @@
+Query -> object ; - ; - ; -
+Query.greeting: String -> root ; example.Query#greeting() ; graphql.execution.DataFetcherResult<java.lang.String> ; java.lang.String
+String -> scalar ; String ; - ; -
