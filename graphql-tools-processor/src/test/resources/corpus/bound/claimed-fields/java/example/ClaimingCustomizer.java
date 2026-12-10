@@ -12,12 +12,12 @@ public class ClaimingCustomizer implements GraphQLRuntimeWiringCustomizer {
 
     @Override
     public Set<FieldCoordinates> getClaimedFields() {
-        return Set.of(FieldCoordinates.coordinates("Query", "version"));
+        return Set.of(FieldCoordinates.coordinates("Query", "version"), FieldCoordinates.coordinates("Book", "isbn"));
     }
 
     @Override
     public void customize(RuntimeWiring.Builder builder) {
         builder.type("Query", type -> type.dataFetcher("version", new StaticDataFetcher("1.0")));
+        builder.type("Book", type -> type.dataFetcher("isbn", new StaticDataFetcher("978-0")));
     }
-
 }

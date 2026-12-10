@@ -89,7 +89,7 @@ The client does not speak the legacy `graphql-ws` subprotocol, the `subscription
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="subprotocol", indent="0"]
 
-An application that calls such an endpoint migrates in one of two ways. The first is to enable `graphql-transport-ws` on the server; check what it negotiates first, for example from the `Sec-WebSocket-Protocol` header of the handshake response. The second is a transport of your own that runs the generated subscription descriptor: its document, its variables and the decoder of its payloads are public, see <<clientLowLevel,A transport of your own>>. Legacy compatibility inside the library is only added if a later decision chooses it.
+An application that calls such an endpoint migrates in one of two ways. The first is to enable `graphql-transport-ws` on the server; check what it negotiates first, for example from the `Sec-WebSocket-Protocol` header of the handshake response. The second is a transport of your own that runs the generated subscription descriptor: its document, its variables and the decoder of its payloads are public, see <<clientLowLevelOwnTransport,A transport of your own>>, which has a tested example with a WebSocket. Legacy compatibility inside the library is only added if a later decision chooses it.
 
 == Configuration
 

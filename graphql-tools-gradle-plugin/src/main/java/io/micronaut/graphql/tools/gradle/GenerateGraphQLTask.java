@@ -159,8 +159,8 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
 
     /**
      * The compile class path that the generator checks the names of the option {@code modelInterfaces} against. It is empty unless the
-     * option is set, so the inputs of a task without the option do not change. Gradle resolves it when the task runs, not when the build
-     * is configured.
+     * option is set, and its values are then the same as without the option. The property itself is new, so an upgrade that adds it
+     * re-runs the task once, even without the option. Gradle resolves it when the task runs, not when the build is configured.
      *
      * @return the class path
      */

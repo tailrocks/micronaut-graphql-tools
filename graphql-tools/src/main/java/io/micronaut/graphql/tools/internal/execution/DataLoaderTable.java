@@ -65,6 +65,8 @@ public final class DataLoaderTable {
     private final BeanContext beanContext;
     private final Entry[] entries;
     private final Map<String, Entry> byName;
+    private final Map<Class<?>, Entry> byType;
+    private final Set<Class<?>> ambiguousTypes;
     private final boolean statistics;
     @Nullable
     private final GraphQLSharedCachePartitioner partitioner;
@@ -93,6 +95,8 @@ public final class DataLoaderTable {
         SharedLoaders.rejectAmbiguous(kinds.keySet().stream().map(DataLoaderTable::nameOf).toList(), shared);
         List<Entry> list = new ArrayList<>(kinds.size());
         Map<String, Entry> names = new HashMap<>();
+        Map<Class<?>, Entry> types = new HashMap<>();
+        Set<Class<?>> ambiguous = new java.util.HashSet<>();
         for (Map.Entry<BeanDefinition<?>, Kind> found : kinds.entrySet()) {
             BeanDefinition<?> definition = found.getKey();
             Kind kind = found.getValue();
@@ -117,6 +121,11 @@ public final class DataLoaderTable {
                         + ". The name is the @Named qualifier of the bean, or else the simple class name with a lower-case first "
                         + "letter. Fix: give one of them a different @Named qualifier.");
             }
+            for (Class<?> type : new java.util.LinkedHashSet<>(List.of(declaredType(definition), definition.getBeanType()))) {
+                if (types.putIfAbsent(type, entry) != null) {
+                    ambiguous.add(type);
+                }
+            }
             list.add(entry);
         }
         if (!shared.isEmpty()) {
@@ -134,6 +143,8 @@ public final class DataLoaderTable {
         this.entries = list.toArray(new Entry[0]);
         SharedLoaders.log(list.stream().filter(entry -> entry.shared() != null).map(Entry::name).toList());
         this.byName = Map.copyOf(names);
+        this.byType = Map.copyOf(types);
+        this.ambiguousTypes = Set.copyOf(ambiguous);
     }
 
     /** @return whether the batches of each execution are counted ({@code micronaut.graphql.tools.execution.data-loader-statistics}) */
@@ -152,6 +163,27 @@ public final class DataLoaderTable {
 
     Entry entry(String name) {
         return byName.get(name);
+    }
+
+    /**
+     * The entry of the batch loader bean of a class.
+     *
+     * @param type the class as the application wrote it
+     * @return the entry, or null when no batch loader bean has the class
+     */
+    @Nullable
+    Entry entry(Class<?> type) {
+        if (ambiguousTypes.contains(type)) {
+            List<String> several = new ArrayList<>();
+            for (Entry entry : entries) {
+                if (declaredType(entry.definition()) == type || entry.definition().getBeanType() == type) {
+                    several.add(entry.describe());
+                }
+            }
+            throw new IllegalArgumentException("Several batch loader beans have the class " + type.getName() + ", so its DataLoaderKey "
+                    + "cannot pick one: " + String.join("; ", several) + ". Fix: look the loader up by its name.");
+        }
+        return byType.get(type);
     }
 
     /** @return the one partitioner bean, or null when the application has none or several (then no loader is partitioned: the startup failed) */
@@ -225,6 +257,18 @@ public final class DataLoaderTable {
                 : "The loaders that exist are: " + String.join(", ", names) + ".";
     }
 
+    /**
+     * The sentence for a handle whose class is no batch loader bean.
+     *
+     * @param type the class of the handle
+     * @return the message
+     */
+    String unknownType(Class<?> type) {
+        return "No batch loader bean of " + type.getName() + " exists, so its DataLoaderKey has no loader. " + known()
+                + " Fix: declare the class as a bean (for example @Singleton) that implements BatchLoader, BatchLoaderWithContext, "
+                + "MappedBatchLoader or MappedBatchLoaderWithContext.";
+    }
+
     private String known() {
         return known(Arrays.asList(entries));
     }
@@ -278,6 +322,10 @@ public final class DataLoaderTable {
 
         Kind(Class<?> type) {
             this.type = type;
+        }
+
+        Class<?> type() {
+            return type;
         }
 
         boolean mapped() {
