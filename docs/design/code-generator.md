@@ -196,7 +196,7 @@ under the same rules):
 | Mapping | `scalarCodecs` | map from an SDL scalar name to a `ScalarCodec` class | empty; client mode only |
 | Names | `nameConstants` | enum `NONE`, `TYPES`, `FIELDS` | `FIELDS` |
 | Schema | `includes`, `excludes` | list of globs | `**/*.graphqls`, `**/*.graphql`; none |
-| Schema | `commentsAsDescriptions` | boolean | `false` (must match the runtime setting) |
+| Schema | `commentsAsDescriptions` | boolean | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
 | Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |
