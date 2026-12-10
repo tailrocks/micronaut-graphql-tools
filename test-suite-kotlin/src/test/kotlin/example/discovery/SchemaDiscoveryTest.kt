@@ -15,9 +15,14 @@
  */
 package example.discovery
 
+import graphql.schema.idl.TypeDefinitionRegistry
+import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.graphql.tools.internal.discovery.SchemaDiscovery
+import io.micronaut.graphql.tools.internal.discovery.SchemaDiscoveryFactory
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -45,4 +50,47 @@ class SchemaDiscoveryTest {
             SchemaDiscovery.discover(locations, javaClass.classLoader).read(),
         )
     }
+    @Test
+    fun `a roomy token limit reads the schema from the index`() {
+        assertEquals(
+            listOf("discovery/query.graphqls", "discovery/types/library.graphqls"),
+            SchemaDiscovery.discover(locations, javaClass.classLoader, true, 1000).read(),
+        )
+    }
+
+    @Test
+    fun `a file over the token limit fails and names the key and the limit`() {
+        val e = assertThrows(Exception::class.java) {
+            SchemaDiscovery.discover(locations, javaClass.classLoader, true, 5)
+        }
+
+        assertTrue(e.message!!.contains(MAX_TOKENS), e.message)
+        assertTrue(e.message!!.contains("5 tokens"), e.message)
+    }
+
+    @Test
+    fun `the configured token limit reaches the discovery of the application`() {
+        fun properties(limit: Int): Map<String, Any> = mapOf(
+            "micronaut.graphql.tools.schema.locations" to locations,
+            MAX_TOKENS to limit,
+        )
+        ApplicationContext.run(properties(1000)).use {
+            assertTrue(discovered(it).getType("Library").isPresent)
+        }
+        val e = assertThrows(Exception::class.java) {
+            ApplicationContext.run(properties(5)).use { discovered(it) }
+        }
+        val messages = generateSequence<Throwable>(e) { it.cause }.take(20).joinToString("\n") { it.message ?: "" }
+        assertTrue(messages.contains(MAX_TOKENS), messages)
+        assertTrue(messages.contains("5 tokens"), messages)
+    }
+
+    // The suite defines its own TypeDefinitionRegistry beans, which make the discovered one a missing bean: call the factory method with the bound configuration.
+    private fun discovered(context: ApplicationContext): TypeDefinitionRegistry =
+        SchemaDiscoveryFactory().discoveredTypeDefinitionRegistry(context, context.getBean(GraphQLToolsConfiguration::class.java))
+
+    private companion object {
+        const val MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens"
+    }
+
 }

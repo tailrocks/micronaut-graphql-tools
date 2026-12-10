@@ -115,7 +115,7 @@ class CodegenSpecSpec extends Specification {
                 component.name in GROUPED.keySet() || MapProperty.isAssignableFrom(getter.returnType)
             } else {
                 Property.isAssignableFrom(getter.returnType) && getter.genericReturnType.actualTypeArguments[0] ==
-                        (type == boolean ? Boolean : type.enum ? pluginEnum(type) : String)
+                        (type == boolean ? Boolean : type == Integer ? Integer : type.enum ? pluginEnum(type) : String)
             }
         }
     }
@@ -228,6 +228,7 @@ class CodegenSpecSpec extends Specification {
         spec.client.id.set('books')
         spec.client.schema.set('books-schema')
         spec.duplicateTypes.set(PluginDuplicateTypes.MERGE)
+        spec.schemaMaxTokens.set(250000)
         spec.client.duplicateOperations.set(PluginDuplicateOperations.DEDUPLICATE)
         spec.client.deprecatedRequiredInputs.set(PluginDeprecatedRequiredInputs.ALLOW)
 
@@ -261,7 +262,7 @@ class CodegenSpecSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).schemaMaxTokens(250000).build()
     }
 
     def "a scalar wireForm is the wire form of the custom scalars of a client"() {
@@ -467,7 +468,7 @@ class CodegenSpecSpec extends Specification {
     }
 
     private static Set<String> conventionComponents() {
-        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings'])
+        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings', 'schemaMaxTokens'])
     }
 
     private static Object effective(Object value) {

@@ -61,6 +61,13 @@ public final class GraphQLMetrics {
     /** The counter of the keys that those batches loaded. */
     public static final String DATA_LOADER_BATCH_KEYS = "graphql.dataloader.batch.keys";
 
+    /**
+     * The timer of the batches that the DataLoader of a batch loader bean ran, tagged {@link #LOADER_TAG} and
+     * {@link #OUTCOME_TAG} ({@link #SUCCESS} or {@link #ERROR}). A batch is timed until its result is ready. It exists only
+     * when {@code micronaut.graphql.tools.execution.data-loader-timing} is {@code true}.
+     */
+    public static final String DATA_LOADER_BATCH_DURATION = "graphql.dataloader.batch.duration";
+
     /** The tag of the DataLoader meters that holds the name of the batch loader bean. */
     public static final String LOADER_TAG = "loader";
 

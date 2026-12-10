@@ -104,6 +104,9 @@ final class OptionsForm {
         put(map, "duplicateOperations", o.duplicateOperations(), defaults.duplicateOperations());
         put(map, "deprecatedRequiredInputs", o.deprecatedRequiredInputs(), defaults.deprecatedRequiredInputs());
         put(map, "generateBindingIndex", o.generateBindingIndex(), defaults.generateBindingIndex());
+        if (o.schemaMaxTokens() != null) {
+            map.put("schemaMaxTokens", o.schemaMaxTokens().toString());
+        }
         return Collections.unmodifiableMap(new LinkedHashMap<>(map));
     }
 
@@ -186,6 +189,7 @@ final class OptionsForm {
         reader.enumValue("duplicateOperations", DuplicateOperations.values(), b::duplicateOperations);
         reader.enumValue("deprecatedRequiredInputs", DeprecatedRequiredInputs.values(), b::deprecatedRequiredInputs);
         reader.bool("generateBindingIndex", b::generateBindingIndex);
+        reader.integer("schemaMaxTokens", b::schemaMaxTokens);
         reader.rejectUnknown();
         return new OptionsResult(b.build(), reader.diagnostics);
     }
@@ -237,6 +241,18 @@ final class OptionsForm {
                 sink.accept(Boolean.parseBoolean(value));
             } else {
                 invalid(name, "The option " + name + " must be true or false, not '" + value + "'.");
+            }
+        }
+
+        void integer(String name, Consumer<Integer> sink) {
+            String value = take(name);
+            if (value == null) {
+                return;
+            }
+            try {
+                sink.accept(Integer.valueOf(value));
+            } catch (NumberFormatException e) {
+                invalid(name, "The option " + name + " must be a whole number, not '" + value + "'.");
             }
         }
 

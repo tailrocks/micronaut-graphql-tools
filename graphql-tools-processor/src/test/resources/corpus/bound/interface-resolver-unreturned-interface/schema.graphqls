@@ -1,0 +1,22 @@
+schema {
+  query: Query
+}
+
+type Query {
+  pen: Pen
+  cup: Cup
+}
+
+interface Node {
+  label: String
+}
+
+type Pen implements Node {
+  id: String
+  label: String
+}
+
+type Cup implements Node {
+  id: String
+  label: String
+}

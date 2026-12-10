@@ -519,6 +519,15 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getCommentsAsDescriptions();
 
     /**
+     * The most tokens that one schema file may have. Without a value the limit is the default of the SDL parser of graphql-java.
+     * A file over the limit fails the generation with an error that names {@code schemaMaxTokens}, and a value that is not
+     * positive fails it too.
+     *
+     * @return the property
+     */
+    public abstract Property<Integer> getSchemaMaxTokens();
+
+    /**
      * What to do with a type defined in more than one schema file: {@code ERROR} (the default), or {@code MERGE} to merge
      * identical definitions.
      *
@@ -610,6 +619,7 @@ public abstract class CodegenSpec implements Named {
         putList(map, "excludes", getExcludes());
         put(map, "commentsAsDescriptions", getCommentsAsDescriptions(), false);
         put(map, "duplicateTypes", getDuplicateTypes(), DuplicateTypes.ERROR);
+        put(map, "schemaMaxTokens", getSchemaMaxTokens());
         getClient().putInto(map);
         return map;
     }
