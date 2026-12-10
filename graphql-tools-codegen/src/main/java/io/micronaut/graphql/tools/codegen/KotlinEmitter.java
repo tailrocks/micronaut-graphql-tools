@@ -236,6 +236,7 @@ final class KotlinEmitter implements Emitter {
         classDocumentation(spec, type.docs(), components);
         Set<String> inherited = inheritedProperties(supertypes(type), abstractTypes);
         supertypes(type).forEach(supertype -> extend(spec, KotlinTypes.className(supertype.packageName(), supertype.simpleName())));
+        addModelInterfaces(spec, options);
         if (components.isEmpty()) {
             return spec.build();
         }
@@ -271,6 +272,7 @@ final class KotlinEmitter implements Emitter {
         documentation(spec, type.docs());
         Set<String> inherited = inheritedProperties(supertypes(type), abstractTypes);
         supertypes(type).forEach(supertype -> extend(spec, KotlinTypes.className(supertype.packageName(), supertype.simpleName())));
+        addModelInterfaces(spec, options);
         List<Field> properties = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         for (Field field : properties) {
             TypeName propertyType = types.component(field);
@@ -343,6 +345,7 @@ final class KotlinEmitter implements Emitter {
                     field.origin()));
         }
         classDocumentation(spec, type.docs(), documented);
+        addModelInterfaces(spec, options);
         if (type.fields().isEmpty()) {
             return spec.build();
         }
@@ -448,6 +451,10 @@ final class KotlinEmitter implements Emitter {
                     .initializer("%S", constant.value()).build());
         }
         return spec.build();
+    }
+
+    private static void addModelInterfaces(TypeSpec.Builder spec, Options options) {
+        options.modelInterfaces().forEach(name -> extend(spec, KotlinTypes.className(name)));
     }
 
     private static void extend(TypeSpec.Builder spec, TypeName supertype) {
