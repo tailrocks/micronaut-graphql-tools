@@ -49,7 +49,7 @@ class LazyDataLoaderRegistryRulesSpec extends AbstractSpec {
     static final String SPEC = 'LazyDataLoaderRegistryRulesSpec'
 
     static final AtomicInteger CONTRIBUTED_BATCHES = new AtomicInteger()
-    static final List<Set<String>> CONTRIBUTED_KEYS = Collections.synchronizedList([])
+    static final List<List<String>> CONTRIBUTED_KEYS = Collections.synchronizedList([])
     static final List<DataLoaderRegistry> REGISTRIES = Collections.synchronizedList([])
 
     @Language('GraphQL')
@@ -90,7 +90,7 @@ type Author {
         first.errors.isEmpty()
         first.data == [x: 'contributed:a', y: 'contributed:a']
         CONTRIBUTED_BATCHES.get() == 1
-        CONTRIBUTED_KEYS == [['a'] as Set]
+        CONTRIBUTED_KEYS == [['a']]
 
         when: 'the same key is loaded by a second execution'
         def second = run('{ hello(prefix: "a") }')
@@ -178,7 +178,7 @@ type Author {
         void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
             request.executionInput.dataLoaderRegistry.register('contributed', DataLoaderFactory.newDataLoader({ List<String> keys ->
                 CONTRIBUTED_BATCHES.incrementAndGet()
-                CONTRIBUTED_KEYS << keys.toSet()
+                CONTRIBUTED_KEYS << new ArrayList<String>(keys)
                 CompletableFuture.completedFuture(keys.collect { 'contributed:' + it })
             } as BatchLoader<String, String>))
         }
