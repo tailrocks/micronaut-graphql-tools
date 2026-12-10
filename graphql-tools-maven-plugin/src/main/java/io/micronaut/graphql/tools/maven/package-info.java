@@ -21,7 +21,8 @@
  * {@code export-schema} goal ({@link io.micronaut.graphql.tools.maven.ExportSchemaMojo}) starts the application on its runtime
  * class path and writes the bound schema as SDL and introspection JSON.
  *
- * <p><b>Audience.</b> Public for the mojos, which Maven instantiates and whose parameters are the configuration of the plugin. Every
+ * <p><b>Audience.</b> Build-tool surface. The goals generate, verify and export-schema and their parameters are supported; the
+ * mojo classes are build-tool internals, not frozen for 1.0. Every
  * other type of the package is package-private. An application never has the plugin on its class path.</p>
  */
 package io.micronaut.graphql.tools.maven;

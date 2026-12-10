@@ -81,3 +81,9 @@ Not released yet. The changes below follow the previous tagged milestone, 1.0.0-
 * #1229 (BC-63): in the generated Groovy output, a property that implements an interface field carries the annotations of the directives mapped on that field, so a property that implements a guarded interface field is guarded. See the migration page, entries for 1.0.0-M7.
 * #1318 (BC-64): `DataFetchingEnvironment#getDataLoader(String)` with an unknown name throws `IllegalArgumentException` instead of returning `null`, when the application has a loader bean or a `GraphQLContextContributor`. See the migration page, entries for 1.0.0-M7.
 * #1303 (BC-65): registering a `DataLoader` in the registry of an execution under a name that a loader bean serves, with `register(String, DataLoader)`, throws `IllegalArgumentException`, which names the loader and the bean. Before, the registration replaced the bean loader for lookups by name. See the migration page, entries for 1.0.0-M7.
+
+== 1.0.0-RC1
+
+Not released yet, and _pending_: the change is not on `master` yet. The change below follows the previous tagged milestone, 1.0.0-M7, and is numbered `BC-66`. See the migration page, entries for 1.0.0-RC1, for the fix.
+
+* #1395 (BC-66): a client document set that defines one operation name twice fails the build with `client-document-invalid`, also with `client.checks` switched off. A name that two files define also yields `client-operation-ambiguous` for the method that selects it. Rename or remove the duplicate. See the migration page, entries for 1.0.0-RC1.
