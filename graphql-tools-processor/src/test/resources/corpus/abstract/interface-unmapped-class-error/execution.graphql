@@ -1,0 +1,1 @@
+{ book(id: "unknown") { id sections { id } } }

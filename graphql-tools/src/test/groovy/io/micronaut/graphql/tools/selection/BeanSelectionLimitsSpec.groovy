@@ -39,7 +39,10 @@ import reactor.core.publisher.Mono
 /**
  * The limits of the invocation bean selection that the library keeps and reports at startup, with the way out that
  * the message names: an application invocation that is only {@code @Secondary} ties with the library's, and a
- * {@code GraphQLSchema} or {@code GraphQL} template over every {@code GraphQLInvocation} cannot be built.
+ * {@code GraphQLSchema} or {@code GraphQL} template over every {@code GraphQLInvocation} cannot be built. The cases
+ * that only start (a replaced template, an application engine, a primary engine, a qualified invocation, a primary
+ * schema) are the corpus cases {@code startup/*-ok}; the failures (a plain {@code ConfigurationException} outside the
+ * bindings) and the beans that the context resolves stay here.
  */
 class BeanSelectionLimitsSpec extends AbstractSpec {
 
@@ -111,30 +114,6 @@ type Query { hello: String }
         applicationContext.getBean(GraphQLInvocation).getClass().simpleName == 'LibraryGraphQLInvocation'
     }
 
-    void "a replaced schema template over every invocation does not fail the startup"() {
-        when:
-        startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationReplaced')
-
-        then:
-        noExceptionThrown()
-    }
-
-    void "a schema template over every GraphQLInvocation starts when the application provides the engine"() {
-        when:
-        startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationOwnEngine')
-
-        then:
-        noExceptionThrown()
-    }
-
-    void "an engine template over every GraphQLInvocation starts when the application provides a primary engine"() {
-        when:
-        startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationPrimaryEngine')
-
-        then:
-        noExceptionThrown()
-    }
-
     void "a schema template over every GraphQLInvocation fails the startup when the application engine needs the schema"() {
         when:
         startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationEngineNeedsSchema')
@@ -157,22 +136,6 @@ type Query { hello: String }
 
         then:
         templates.isEmpty()
-    }
-
-    void "an engine template starts when the primary engine takes a qualified invocation"() {
-        when:
-        startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationQualifiedEngine')
-
-        then:
-        noExceptionThrown()
-    }
-
-    void "a schema template starts when an independent primary schema serves the engine"() {
-        when:
-        startContext(SCHEMA, 'BeanSelectionLimitsSpec.eachInvocationPrimarySchema')
-
-        then:
-        noExceptionThrown()
     }
 
     void "a qualified invocation that is only @Secondary ties with the library's and fails the startup"() {
@@ -279,41 +242,11 @@ type Query { hello: String }
         }
     }
 
-    @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationReplaced')
-    @Factory
-    static class EachInvocationReplacedFactory {
-        @Bean @EachBean(GraphQLInvocation) @io.micronaut.context.annotation.Replaces(value = GraphQLSchema, factory = io.micronaut.graphql.tools.internal.GraphQLFactory)
-        GraphQLSchema schema(GraphQLInvocation invocation) { null }
-
-        @Bean @Singleton @io.micronaut.context.annotation.Replaces(value = GraphQLSchema, factory = EachInvocationReplacedFactory)
-        GraphQLSchema replacing() { BeanSelectionMatrixSpec.schema('replacing') }
-    }
-
-    @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationOwnEngine')
-    @Factory
-    static class OwnEngineFactory {
-        @Bean @Singleton
-        GraphQL graphQL() { BeanSelectionMatrixSpec.engine('own') }
-
-        @Bean @EachBean(GraphQLInvocation)
-        GraphQLSchema schema(GraphQLInvocation invocation) { BeanSelectionMatrixSpec.schema('eachi') }
-    }
-
     @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.namedSecondary')
     @Factory
     static class NamedSecondaryFactory {
         @Bean @Singleton @Secondary @jakarta.inject.Named('admin')
         GraphQLInvocation invocation() { new Marked('named') }
-    }
-
-    @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationPrimaryEngine')
-    @Factory
-    static class PrimaryEngineFactory {
-        @Bean @Singleton @Primary
-        GraphQL graphQL() { BeanSelectionMatrixSpec.engine('primary') }
-
-        @Bean @EachBean(GraphQLInvocation)
-        GraphQL perInvocation(GraphQLInvocation invocation) { BeanSelectionMatrixSpec.engine('eachi') }
     }
 
     @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationEngineNeedsSchema')
@@ -335,32 +268,6 @@ type Query { hello: String }
         @Bean @Singleton
         @io.micronaut.context.annotation.Replaces(value = GraphQLSchema, qualifier = Secondary)
         GraphQLSchema replacing() { BeanSelectionMatrixSpec.schema('replacing') }
-    }
-
-    @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationQualifiedEngine')
-    @Factory
-    static class QualifiedEngineFactory {
-        @Bean @Singleton @jakarta.inject.Named('custom')
-        GraphQLInvocation custom() { new Marked('custom') }
-
-        @Bean @Singleton @Primary
-        GraphQL graphQL(@jakarta.inject.Named('custom') GraphQLInvocation invocation) { BeanSelectionMatrixSpec.engine('primary') }
-
-        @Bean @EachBean(GraphQLInvocation)
-        GraphQL perInvocation(GraphQLInvocation invocation) { BeanSelectionMatrixSpec.engine('eachi') }
-    }
-
-    @Requires(property = 'spec.name', value = 'BeanSelectionLimitsSpec.eachInvocationPrimarySchema')
-    @Factory
-    static class PrimarySchemaFactory {
-        @Bean @Singleton @Primary
-        GraphQLSchema primary() { BeanSelectionMatrixSpec.schema('primary') }
-
-        @Bean @Singleton
-        GraphQL graphQL(GraphQLSchema schema) { GraphQL.newGraphQL(schema).build() }
-
-        @Bean @EachBean(GraphQLInvocation)
-        GraphQLSchema perInvocation(GraphQLInvocation invocation) { BeanSelectionMatrixSpec.schema('eachi') }
     }
 
 }

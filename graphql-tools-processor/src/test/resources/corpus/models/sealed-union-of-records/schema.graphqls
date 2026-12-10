@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  payloads: [Payload!]!
+}
+
+union Payload = Receipt | Failure
+
+type Receipt {
+  code: String!
+}
+
+type Failure {
+  reason: String!
+}
