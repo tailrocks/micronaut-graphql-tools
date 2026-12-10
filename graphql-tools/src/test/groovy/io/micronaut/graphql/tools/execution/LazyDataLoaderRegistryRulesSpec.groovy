@@ -1,0 +1,186 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.execution
+
+import graphql.ExecutionResult
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
+import io.micronaut.configuration.graphql.GraphQLInvocation
+import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.context.annotation.Requires
+import io.micronaut.graphql.tools.AbstractSpec
+import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.internal.execution.LazyDataLoaderRegistry
+import jakarta.inject.Singleton
+import org.dataloader.BatchLoader
+import org.dataloader.DataLoader
+import org.dataloader.DataLoaderFactory
+import org.dataloader.DataLoaderRegistry
+import org.dataloader.MappedBatchLoader
+import org.intellij.lang.annotations.Language
+import reactor.core.publisher.Mono
+import spock.lang.IgnoreIf
+
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The documented rules of the registry of an execution that DataLoaderSpec does not state: the one-argument
+ * register of java-dataloader 5 and later, and the cache of a loader that a contributor registers.
+ */
+class LazyDataLoaderRegistryRulesSpec extends AbstractSpec {
+
+    static final String SPEC = 'LazyDataLoaderRegistryRulesSpec'
+
+    static final AtomicInteger CONTRIBUTED_BATCHES = new AtomicInteger()
+    static final List<Set<String>> CONTRIBUTED_KEYS = Collections.synchronizedList([])
+    static final List<DataLoaderRegistry> REGISTRIES = Collections.synchronizedList([])
+
+    @Language('GraphQL')
+    static final String SCHEMA = """
+schema {
+  query: Query
+}
+
+type Query {
+  authors(count: Int!): [Author!]!
+  hello(prefix: String!): String
+}
+
+type Author {
+  id: ID!
+  book: String
+}
+"""
+
+    void setup() {
+        CONTRIBUTED_BATCHES.set(0)
+        CONTRIBUTED_KEYS.clear()
+        REGISTRIES.clear()
+    }
+
+    private ExecutionResult run(String query) {
+        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
+    }
+
+    void "a loader that a contributor registers caches for its execution only: one batch per execution, and a second execution starts with an empty cache"() {
+        given:
+        startContext(SCHEMA, SPEC)
+
+        when: 'two fields load the same key in one execution'
+        def first = run('{ x: hello(prefix: "a") y: hello(prefix: "a") }')
+
+        then:
+        first.errors.isEmpty()
+        first.data == [x: 'contributed:a', y: 'contributed:a']
+        CONTRIBUTED_BATCHES.get() == 1
+        CONTRIBUTED_KEYS == [['a'] as Set]
+
+        when: 'the same key is loaded by a second execution'
+        def second = run('{ hello(prefix: "a") }')
+
+        then: 'the second execution batches the key again: it does not read the cache of the first'
+        second.errors.isEmpty()
+        second.data.hello == 'contributed:a'
+        CONTRIBUTED_BATCHES.get() == 2
+        REGISTRIES.size() == 3
+        REGISTRIES.every { it instanceof LazyDataLoaderRegistry }
+        !REGISTRIES[0].is(REGISTRIES[2])
+    }
+
+    @IgnoreIf({ !DataLoaderRegistry.methods.any { it.name == 'register' && it.parameterCount == 1 } })
+    void "on java-dataloader 5 and later the one-argument register stores a loader under its own name without the bean check, so a by-name lookup returns it"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ authors(count: 1) { book } }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+        DataLoaderRegistry own = new DataLoaderRegistry()
+        own.register('bookLoader', DataLoaderFactory.newDataLoader({ List<String> keys ->
+            CompletableFuture.completedFuture(keys.collect { 'own:' + it })
+        } as BatchLoader<String, String>))
+        DataLoader<String, String> named = own.getDataLoader('bookLoader')
+
+        when: 'the loader is registered under the name that the loader bean serves'
+        registry.register(named)
+
+        then: 'the one-argument overload does not reject it'
+        noExceptionThrown()
+
+        when: 'the name is looked up'
+        DataLoader<String, String> byName = registry.getDataLoader('bookLoader')
+        def loaded = byName.load('k')
+        byName.dispatch()
+
+        then: 'the lookup returns the registered loader, not the bean loader that serves the book field'
+        loaded.join() == 'own:k'
+    }
+
+    // ---- the resolvers and the beans
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLRootResolver
+    static class Query {
+        List<Author> authors(int count) {
+            (0..<count).collect { new Author(id: it.toString()) }
+        }
+
+        CompletionStage<String> hello(String prefix, DataFetchingEnvironment environment) {
+            REGISTRIES << environment.dataLoaderRegistry
+            environment.getDataLoader('contributed').load(prefix)
+        }
+    }
+
+    @GraphQLType
+    static class Author {
+        String id
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLTypeResolver(Author)
+    static class AuthorResolver {
+        CompletionStage<String> book(Author author, DataLoader<String, String> loader, DataFetchingEnvironment environment) {
+            REGISTRIES << environment.dataLoaderRegistry
+            loader.load(author.id)
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    static class BookLoader implements MappedBatchLoader<String, String> {
+        @Override
+        CompletionStage<Map<String, String>> load(Set<String> keys) {
+            CompletableFuture.completedFuture(keys.collectEntries { [(it): 'book-' + it] } as Map<String, String>)
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    static class RegisteringContributor implements GraphQLContextContributor {
+        @Override
+        void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            request.executionInput.dataLoaderRegistry.register('contributed', DataLoaderFactory.newDataLoader({ List<String> keys ->
+                CONTRIBUTED_BATCHES.incrementAndGet()
+                CONTRIBUTED_KEYS << keys.toSet()
+                CompletableFuture.completedFuture(keys.collect { 'contributed:' + it })
+            } as BatchLoader<String, String>))
+        }
+    }
+}
