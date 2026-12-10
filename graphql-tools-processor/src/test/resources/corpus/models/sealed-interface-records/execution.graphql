@@ -1,0 +1,1 @@
+{ shapes { __typename name ... on Circle { radius } ... on Square { side } } }

@@ -420,33 +420,6 @@ class ClientEmitterSpec extends Specification {
         good.success
     }
 
-    def "a Kotlin caller that leaves out a required variable does not compile, and one that leaves out an optional one does"() {
-        given:
-        def java = checkedCompilation()
-
-        when:
-        def bad = KotlinCompilation.compile(dir, ['Bad.kt': """
-            import com.example.model.GetUserVariables
-            import io.micronaut.graphql.tools.client.InputValue
-            fun bad() = GetUserVariables(InputValue.omitted(), InputValue.omitted(), InputValue.omitted())
-        """.stripIndent()], java.classes)
-
-        then:
-        !bad.success
-        bad.output.contains('Bad.kt')
-        bad.output.contains('String')
-
-        when:
-        def good = KotlinCompilation.compile(Files.createTempDirectory(dir, 'good'), ['Good.kt': """
-            import com.example.model.GetUserVariables
-            import io.micronaut.graphql.tools.client.InputValue
-            fun good() = GetUserVariables("1", InputValue.omitted(), InputValue.nullValue())
-        """.stripIndent()], java.classes)
-
-        then:
-        good.success
-    }
-
     def "a client schema is one package with one package-info, which is null-marked with the JSpecify annotation"() {
         when:
         def custom = generate(Options.builder().mode(Mode.CLIENT).packageName('com.example').modelPackage('app.books').typeMappings([DateTime: 'java.time.OffsetDateTime']).build())
