@@ -1,0 +1,38 @@
+schema {
+  query: Query
+}
+
+type Query {
+  shelf: Shelf!
+}
+
+type Shelf {
+  blocks: [Block!]!
+  hasNext: Boolean!
+}
+
+interface Block {
+  id: String!
+  kind: BlockKind!
+}
+
+type BookListBlock implements Block {
+  id: String!
+  kind: BlockKind!
+  title: String!
+  subtitle: String
+  books: [Book!]!
+}
+
+type BannerBlock implements Block {
+  id: String!
+  kind: BlockKind!
+  imageUrl: String!
+}
+
+type Book {
+  id: ID!
+  title: String
+}
+
+enum BlockKind { BOOKS, BANNER }

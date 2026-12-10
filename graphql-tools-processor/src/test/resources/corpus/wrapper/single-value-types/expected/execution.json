@@ -1,0 +1,1 @@
+{"data":{"rx3Single":"a","rx3Maybe":"b","rx3EmptyMaybe":null,"rx3Completable":null,"rx2Completable":null,"rx2Single":"c","rx2Maybe":"d","singleResultPublisher":"f","singleResultFlux":"g","manyStrings":["x","y"]}}
