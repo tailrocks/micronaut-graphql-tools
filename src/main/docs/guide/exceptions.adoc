@@ -290,6 +290,9 @@ The compiler reports it as
 // compile-kotlin: guard/hand-written-guard-changed
 [source,text]
 ----
+[hand-written-guard-not-declared] HandPD.x: the Kotlin class example.HandPD serves HandPD.x through a property it inherits from interfaces that carry @RolesAllowed (example.PD, example.PA) and apply @auditor to PD.x in the schema, and does not declare a guard on the property itself; a hand-written class does not reliably inherit an interface guard.
+  schema schema.graphqls:13:3
+  fix: declare the guard on the property, for example @get:Secured(...) override val x
 ----
 
 and the startup as
@@ -297,6 +300,10 @@ and the startup as
 // corpus-kotlin: guard/hand-written-guard-changed
 [source,text]
 ----
+[hand-written-guard-not-declared] the Kotlin class example.HandPD serves HandPD.x through a property it inherits from interfaces that carry @RolesAllowed (example.PD, example.PA) and apply @auditor to PD.x in the schema, and does not declare a guard on the property itself; a hand-written class does not reliably inherit an interface guard. Fix: declare the guard on the property, for example @get:Secured(...) override val x.
+  GraphQL coordinate: HandPD.x (schema.graphqls, line 13, column 3)
+  Mapped class: example.HandPD
+  Mapped method: getX()
 ----
 
 *Fix.* Declare the guard on the property of the hand-written class, with the use-site target for a method-only annotation, for example `@get:Secured("AUDITOR") override val x: Int?`. A class of a bound interface (`interfaceTypes`) under KSP still fails to load when its interface repeats a property above it (a separate limit); use kapt for such a class.
