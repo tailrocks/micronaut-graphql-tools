@@ -710,7 +710,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
         Compilation(ProcessorOptions options) {
             this.options = options;
-            this.schema = new CheckedSchema(options.schemaDirs());
+            this.schema = new CheckedSchema(options.schemaDirs(), options.schemaMaxTokens());
         }
     }
 }

@@ -258,6 +258,65 @@ class SchemaDiscoverySpec extends Specification {
                 causes(e).any { it instanceof SchemaBindingException }
     }
 
+    void "the token limit applies to files and to classpath schemas, and an unset or a roomy limit changes nothing"() {
+        given:
+        def text = 'type Query { hello: String lib: Lib } type Lib { name: String }'
+        Files.writeString(dir.resolve('query.graphqls'), text)
+        ClassLoader loader = new URLClassLoader([jar('lib.jar', ['discovery/lib.graphqls': 'type Lib { name: String }']).toUri().toURL()] as URL[],
+                getClass().classLoader)
+        def locations = ['file': "file:${dir}/*.graphqls".toString(), 'classpath': 'classpath*:discovery/**/*.graphqls']
+
+        when:
+        context = start(['micronaut.graphql.tools.schema.locations': [locations[kind]]] + limit, loader)
+
+        then:
+        run('{ hello lib { name } }') == [hello: 'hello', lib: [name: 'lib']]
+
+        where:
+        kind        | limit
+        'file'      | [:]
+        'file'      | ['micronaut.graphql.tools.schema.max-tokens': 1000]
+        'file'      | ['micronaut.graphql.tools.schema.max-tokens': Integer.MAX_VALUE]
+        'classpath' | [:]
+        'classpath' | ['micronaut.graphql.tools.schema.max-tokens': 1000]
+    }
+
+    void "a file over the token limit fails the startup with an error that names the key, from every location"() {
+        given:
+        def text = 'type Query { hello: String lib: Lib } type Lib { name: String }'
+        Files.writeString(dir.resolve('query.graphqls'), text)
+        ClassLoader loader = new URLClassLoader([jar('lib.jar', ['discovery/lib.graphqls': 'type Lib { name: String }']).toUri().toURL()] as URL[],
+                getClass().classLoader)
+        def locations = ['file': "file:${dir}/*.graphqls".toString(), 'classpath': 'classpath*:discovery/**/*.graphqls']
+
+        when:
+        context = start(['micronaut.graphql.tools.schema.locations': [locations[kind]],
+                         'micronaut.graphql.tools.schema.max-tokens': 5], loader)
+
+        then:
+        def e = thrown(Exception)
+        def failure = causes(e).find { it instanceof SchemaBindingException } as SchemaBindingException
+        failure.code == BindingCode.SCHEMA_INVALID
+        failure.message.contains('micronaut.graphql.tools.schema.max-tokens')
+        failure.message.contains('5 tokens')
+
+        where:
+        kind << ['file', 'classpath']
+    }
+
+    void "a token limit that is not positive fails the startup and names the key"() {
+        when:
+        context = start(['micronaut.graphql.tools.schema.locations': ['classpath:nothing/**/*.graphqls'],
+                         'micronaut.graphql.tools.schema.max-tokens': value], getClass().classLoader)
+
+        then:
+        def e = thrown(Exception)
+        causes(e).any { it.message?.contains('micronaut.graphql.tools.schema.max-tokens must be positive') }
+
+        where:
+        value << [0, -1]
+    }
+
     private static List<Throwable> causes(Throwable t) {
         def list = []
         for (Throwable c = t; c != null && !list.contains(c); c = c.cause) {

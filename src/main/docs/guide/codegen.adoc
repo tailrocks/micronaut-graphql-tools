@@ -50,6 +50,65 @@ The migration from a third-party generator has its own section on this page (<<c
 
 In server mode the generator annotates each enum with `@Introspected`, because the library binds an enum through its introspection (see <<models,Models>>).
 
+[[codegenEnumNames]]
+=== Enum constant names
+
+An enum constant has the SDL name of its value, character for character. The generator applies no case conversion and no other transformation: `ACTIVE`, `in_progress` and `camelCase` become the constants `ACTIVE`, `in_progress` and `camelCase` in the Java enum, the Kotlin enum class and the Groovy enum alike.
+
+[source,graphql]
+----
+enum Status { ACTIVE, in_progress, camelCase }
+----
+
+The one exception is a value whose name is a keyword of the output language. That is the error `reserved-name`, and the option `identifierMappings` with an `Enum.VALUE` entry gives the constant another identifier while the SDL value keeps its name through `@GraphQLField` (see <<codegenKeywordNames,Keyword names>>).
+
+[[codegenScalars]]
+== Scalars and their generated types
+
+A scalar field, argument or input field has the type of the table below. A custom scalar takes the class of its `typeMappings` entry, or else the class of a preset of the library, and a custom scalar with neither is the error `unmapped-scalar`. Only client mode can choose `unmappedScalars` `OBJECT` instead (see <<codegenClientScalars,Custom scalars and their wire forms>>).
+
+[cols="3,3,3", options="header"]
+|===
+| Scalar | Java and Groovy | Kotlin
+| `ID`, `String` | `java.lang.String` | `kotlin.String`
+| `Int` | `int`, or `java.lang.Integer` when nullable | `kotlin.Int`
+| `Float` | `double`, or `java.lang.Double` when nullable | `kotlin.Double`
+| `Boolean` | `boolean`, or `java.lang.Boolean` when nullable | `kotlin.Boolean`
+| `JSON` | `java.lang.Object` | `kotlin.Any`
+| `Long`, `Short` | `java.lang.Long`, `java.lang.Short` | `kotlin.Long`, `kotlin.Short`
+| `BigDecimal`, `BigInteger` | `java.math.BigDecimal`, `java.math.BigInteger` | the same classes
+| `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, `OffsetDateTime`, `ZonedDateTime`, `YearMonth`, `Year`, `Duration`, `Period` | the class of that name in `java.time` | the same classes
+| `Url`, `UUID`, `Locale`, `Currency` | `java.net.URL`, `java.util.UUID`, `java.util.Locale`, `java.util.Currency` | the same classes
+| `PositiveInt`, `NegativeInt`, `NonPositiveInt`, `NonNegativeInt` | `java.lang.Integer` | `kotlin.Int`
+| `PositiveFloat`, `NegativeFloat`, `NonPositiveFloat`, `NonNegativeFloat` | `java.lang.Double` | `kotlin.Double`
+| `Upload` | `io.micronaut.http.multipart.CompletedFileUpload` | the same class
+|===
+
+The classes from `JSON` down are the presets of the generator. A preset applies to a scalar of that name only, never to an object, enum or input type of the same name, and an entry of `typeMappings` wins over it. The presets that the scalars module registers use the classes of that module (<<scalarSettings,Scalars>>), and a test of the generator fails when the two differ. A non-null `Int`, `Float` or `Boolean` is the primitive in Java and Groovy (see <<codegenInputTypes,Input types>>). `JSON` is `Object` and not `String`, so a schema that moves from a generator that wrote `String` for it changes the type of every such field. An entry `typeMappings.JSON=java.lang.String` keeps `String`.
+
+=== Mapping one scalar to another class
+
+`typeMappings` maps an SDL name to a class. Take a synthetic scalar:
+
+[source,graphql]
+----
+scalar Payload
+type Doc { body: Payload! }
+----
+
+* Without an entry the generation fails with `unmapped-scalar`, and the message names the option.
+* With `typeMappings.Payload=java.lang.String` the field is `String body` in a Java record and a Groovy class, and `val body: String` in a Kotlin data class.
+* With `typeMappings.Payload=com.example.hand.Payload`, a class of your own, the field is `Payload body` in Java and Groovy, and `val body: Payload` in Kotlin. The generator does not write the class that an entry names, so it must be on the classpath of the generated code.
+
+An entry by scalar name maps every position of the scalar: fields, arguments and input fields. An entry `Type.field` (`Doc.body`) maps one field or input field of one type and wins over the entry by name. The same entry replaces a preset, so `typeMappings.JSON=java.lang.String` replaces `Object`. In client mode the class also has a wire form (<<codegenClientScalars,Custom scalars and their wire forms>>). The Gradle plugin sets a scalar in a `register("Payload")` block with its `type`, and the Maven plugin takes the map `typeMappings` (see <<generatorOptions,Options>>).
+
+[[codegenIdScalar]]
+=== The ID scalar
+
+`ID` is generated as `java.lang.String` in Java and Groovy and as `kotlin.String` in Kotlin, for a field, an argument and an input field. The generator fixes this default, and no option of its own sets the type of `ID`. The entry of `typeMappings` by the name `ID` replaces the class at every position of `ID`, and an entry `Type.field` replaces it for one field. With `typeMappings.ID=java.util.UUID`, `key: ID!` of an input is `UUID key` in the Java record, `val key: UUID` in the Kotlin data class and `UUID key` in the Groovy class, and `[ID!]` is a `List<UUID>`. Mapping `ID` changes the generated class only: the generator writes no conversion of the value.
+
+The option `identifierMappings` is not a type mapping: it maps the name of a member (see <<codegenKeywordNames,Keyword names>>).
+
 [[codegenInputTypes]]
 == Input types
 
@@ -70,6 +129,22 @@ Omission needs no runtime setting. The option `micronaut.graphql.tools.input.det
 An input constructor is limited by the JVM's parameter slots. Java input records and Groovy inputs allow at most 254 slots. Kotlin server inputs are data classes: the generated `copy$default` method also needs one default mask per 32 fields, a receiver and a marker, for a total limit of 255 slots. A non-null `Float` takes two slots in Kotlin; a nullable field, list or omission wrapper takes one. Non-null mapped `Long` and `Double` values also take two slots. An input over its language's limit fails generation with `input-too-wide`, which names the type. Split the input type, or map it to a hand-written class with `typeMappings`, which generates nothing for it.
 
 The JVM limits generated model call signatures. Java records and Groovy classes allow at most 254 constructor parameter slots. A Kotlin data class (`modelStyle` `RECORD`) has a generated `copy$default` method with a 255-slot limit, including a default mask per 32 model components, a receiver and a marker. Non-null Kotlin `Float`, and non-null mapped `Long` or `Double`, take two slots; nullable values and lists take one. Argument-bearing fields are not model components. A model over its language's limit fails generation with `model-too-wide`, which names the type. Split the type, map it with `typeMappings`, or, in Java or Kotlin, use `modelStyle` `BEAN`, which has no record-style model constructor.
+
+[[codegenOneOf]]
+=== The @oneOf input objects
+
+The generator has no handling of `@oneOf` of its own. An input object type that carries the directive is written as any other input type, from the members and the nullability that the SDL declares, and by default the directive is not copied to the generated class; `directiveAnnotations` can add an annotation. A member of a `@oneOf` input is nullable in the SDL, so each member is a nullable component:
+
+[source,graphql]
+----
+input Lookup @oneOf { id: ID, email: String }
+----
+
+* Java is a record with `@Nullable String id` and `@Nullable String email` as its components.
+* Kotlin is a data class with `val id: String? = null` and `val email: String? = null`.
+* Groovy is a class with the properties `@Nullable String id` and `@Nullable String email`.
+
+The generated class does not check that exactly one member is set, and the validation of an invalid `@oneOf` input depends on the mode. In server mode the generator only parses the SDL and does not validate `@oneOf`: a schema whose `@oneOf` input has a non-null member generates a class with that member non-null, with no error or warning. In client mode the generator builds the client schema with graphql-java, which rejects a non-null member of a `@oneOf` input, and the generator reports that rejection as `client-schema-invalid`. The rule that exactly one member is set belongs to the schema, not to the generated class.
 
 == Unions and interfaces
 
@@ -173,7 +248,7 @@ Generated code often needs annotations of other libraries (validation, security,
 
 * `directiveAnnotations` maps a directive name (without `@`) to one annotation text. The annotation goes on what carries the directive in the schema: the method of a field in a resolver contract, the generated type of an object, interface, union, enum or input type, and the record component or accessor of a field of a model. In the text, `{{argument}}` is the value of the argument of that use of the directive. A string argument is its content, and any other value is written in GraphQL syntax (`3`, `RED`). Inside a string literal of the annotation the value is escaped for the literal, elsewhere it is written as it is.
 
-* A mapped directive on a field of an interface applies to the same field of every type that implements it, in every model style (Java record, Java bean, Kotlin and Groovy), so a security annotation that an interface field carries guards the field of each implementing type, and a type that repeats the directive gets the annotation once.
+* A mapped directive on a field of an interface applies to the same field of every generated type that implements it, in every model style (Java record, Java bean, Kotlin and Groovy), so a security annotation that an interface field carries guards the field of each generated implementing type, and a type that repeats the directive gets the annotation once. A hand-written class does not reliably inherit it: see the note on hand-written implementers below.
 * `contractAnnotations` is a list of annotation texts that every generated resolver contract gets.
 * `modelAnnotations` is a list of annotation texts that every generated enum, interface, union, record and input type gets.
 * The two lists take no placeholders. The three options apply to mode `SERVER` only.
@@ -183,7 +258,9 @@ Generated code often needs annotations of other libraries (validation, security,
 
 A directive on a field of an interface that `typeMappings` maps to an external class gets no annotation, because the generator does not emit that interface, and the generated types that implement it do not inherit one. The warning `mapped-interface-directive` names the interface, the field and the directive; declare the annotation on the mapped class itself.
 
-A directive on a field of an emitted interface applies to the types that implement it, so that a security guard declared once on the interface protects the field on every implementer, also when the implementing type declares no directive itself. The annotation of the interface field is written on the interface accessor, and the introspection of the implementing Java record, Java bean, Kotlin data class or Groovy class reads it as the metadata of its property of the same name. For Groovy the annotations of the same-named field of every implemented interface, also those of an interface that an implemented interface extends, are written on the getter of the property. A directive that the implementing type declares on its own field is kept.
+A directive on a field of an emitted interface applies to the types that implement it, so that a security guard declared once on the interface protects the field on every generated implementer, also when the implementing type declares no directive itself. The annotation of the interface field is written on the interface accessor, and the introspection of the implementing Java record, Java bean, Kotlin data class or Groovy class reads it as the metadata of its property of the same name. For Groovy the annotations of the same-named field of every implemented interface, also those of an interface that an implemented interface extends, are written on the getter of the property. A directive that the implementing type declares on its own field is kept.
+
+This holds for the classes the generator writes. A hand-written class that implements a generated interface (a plain interface is open to it) gets a guard from the interface only through the inheritance of the interface getter's annotations by the annotation processor, and that is not reliable. In the Kotlin output, a plain interface that repeats a property of an interface above it with the same type does not declare it again, even when the repeat carries a guard, because the generated implementers get the guard directly. So a hand-written class of such an interface does not get a guard that the sub-interface adds or changes: with `Phased` adding `@admin` to a `level` that `Staged` declares without a guard, a hand-written class of `Phased` is not guarded, and with `PD` changing the `@admin` of `PA` to `@auditor`, a hand-written class of `PD` gets the guard of `PA` (#1383). A hand-written class of an interface that `interfaceTypes` generates, whose repeated guarded property is declared in two interfaces, does not load under KSP, because its introspection has a duplicate `$property$<name>$metadata` method; the failure is at run time, at the first introspection lookup (#1382). The expected workaround is to declare the guard on the property of the hand-written class itself, with the use-site target a method-only annotation needs on a Kotlin property, as the generated code writes it (`@get:Secured("ADMIN")`). The annotation of the property itself is expected to win over the interfaces and to be enforced under kapt, but no test pins that yet; a regression test is tracked in #1379. See the known limitations of the release history.
 
 In Groovy output a model property takes the mapped annotations of the same field of every interface it implements, so a field that applies one directive with different arguments in two interfaces, or in the type and an interface, would carry two annotations of one class on the getter. The error `conflicting-directive-annotations` names the type, the field, the directive and the declaring types; apply the directive with the same arguments everywhere, or only on the field of the type. The error is reported only when the mapped annotation class is found in the dependencies passed to the generator and is not declared `@Repeatable`; an annotation declared `@Repeatable`, or one that the dependencies do not hold, such as a class of the module that is being built, gives no error, and the Groovy compiler checks it.
 
@@ -272,7 +349,7 @@ With `language` set to `KOTLIN` the generator writes the same artifacts as for J
 * The name constants are one `object` of `const val` for each type, `{Type}Names`, and `GraphQLTypeNames` for the rest, under the same `nameConstants` rule.
 * Nullability is the Kotlin `T?`, so `nullableAnnotation` is not written. A mapped class that is a `java.lang` type is the Kotlin type (`java.lang.Long` is `Long`), and a list is a `List`. A `data class` is the model whether the application uses KSP or kapt; the processors of Micronaut run on the generated sources like on any other source file of the module.
 * The annotation options take the Java syntax of the annotation text and write it as Kotlin: the braces of an array become brackets, `X.class` becomes `X::class`, and an annotation with an array or class member names it (`value = [...]`). On a data class, an interface, a bean property and an input field the annotation of a directive is written with the `@get:` target, on the property, which is where the Java output puts it. The built-in `deprecated` mapping is the exception: its `@Deprecated` stays on the constructor parameter of a data class. So an annotation that targets only a method, such as a security guard, is applied to the property. A constraint annotation of Micronaut Validation that a directive maps therefore takes effect on a generated Kotlin input, whatever the Kotlin version, because the validation reads the getter of the property. Upgrade note: an annotation that targets only a constructor parameter, mapped for a directive used on an input field, no longer compiles, because input fields take the `get:` placement; such a mapping has to name an annotation that a method can carry. An annotation whose target does not allow the place it goes to fails the compilation of the generated source, as a Java annotation does.
-* A property of an object type, a bean or an interface also carries the annotations of the same-named field of every interface it implements, walked through the levels of the interface chain, so a guard that an interface field declares reaches the implementing type. Across the levels the nearest declaration wins for each annotation type, and an annotation of the field itself wins over all of them. Sibling interfaces at one level never hide each other: two of them that declare a non-repeatable annotation with different values make the generated source fail to compile, as a Java annotation with two values does, rather than one of the values being dropped.
+* A property of an object type, a bean or an interface also carries the annotations of the same-named field of every interface it implements, walked through the levels of the interface chain, so a guard that an interface field declares reaches the implementing type. Across the levels of a generated class the nearest declaration wins for each annotation type, and an annotation of the field itself wins over all of them. For a hand-written class the nearest declaration wins only when the guard is declared on the hand-written property itself (#1383). Sibling interfaces at one level never hide each other: two of them that declare a non-repeatable annotation with different values make the generated source fail to compile, as a Java annotation with two values does, rather than one of the values being dropped.
 * A description is a KDoc comment, and a deprecation is `@Deprecated("reason")`, with the reason as the message.
 * A name that is a Kotlin keyword fails the generation with `reserved-name`, as a Java keyword does.
 

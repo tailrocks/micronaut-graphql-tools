@@ -21,6 +21,7 @@ The generated tables below list the type and the default of every key. This tabl
 |`type-class-convention` |none |A class name pattern with `{Type}` that picks the class of an object type of a union or interface. |<<typeSystem,Type System>>
 |`eager-init` |`true` |Binds the schema when the application context starts, so a binding failure stops the start. |<<startupErrors,Startup Errors>>
 |`schema.locations` |`classpath:graphql/**/*.graphqls` |Where the schema files are read from. |<<schema,Schema>>
+|`schema.max-tokens` |graphql-java default |The most tokens that one schema file may have. Unset, the limit is graphql-java's default for SDL, the largest `int`, so no file is refused; set it to bound the size of a schema that comes from outside. A file over the limit fails the startup with a parse error that names this key; a value that is not positive fails the startup. |<<schema,Schema>>
 |`manifest.enabled`, `manifest.path` |`false`, none |Record the binding manifest as a bean, and write it to the file at startup when a path is set. |<<manifest,Binding Manifest>>
 |`endpoints.graphql-binding.enabled`, `endpoints.graphql-binding.sensitive` (outside the prefix) |`false`, `true` |Switch on the read-only `graphql-binding` management endpoint, or set its sensitivity. It exists only with Micronaut Management on the classpath and `manifest.enabled` set. |<<manifestEndpoint,Management endpoint>>
 |`execution.executor` |`blocking` |The executor that every operation hops to, or `none`. |<<executionSettings,Execution>>
@@ -49,6 +50,7 @@ The compile-time checks read processor options, not configuration properties. An
 |Processor option |Runtime key |Note
 |`schema.dirs` |`schema.locations` |The option lists directories and the key lists locations, so the two are set separately.
 |`resolver.accessor.prefixes` |`resolver-accessor-prefixes` |Set both to one value.
+|`schema.max.tokens` |`schema.max-tokens` |Set both to one value.
 |`type.class.convention` |`type-class-convention` |Set both to one value.
 |`loose.nullability` |none |Read by the compile-time checks only.
 |`checks` |none |Switches the compile-time checks off; the startup still checks.
