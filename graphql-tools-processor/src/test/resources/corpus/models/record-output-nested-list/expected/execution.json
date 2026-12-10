@@ -1,0 +1,1 @@
+{"data":{"all":[{"title":"First","pages":50,"author":{"name":"Ann"},"tags":["a"]},{"title":"Second","pages":150,"author":{"name":"Bob"},"tags":["a","b"]}],"filtered":[{"title":"Second"}],"titled":[{"title":"Second","pages":150}]}}
