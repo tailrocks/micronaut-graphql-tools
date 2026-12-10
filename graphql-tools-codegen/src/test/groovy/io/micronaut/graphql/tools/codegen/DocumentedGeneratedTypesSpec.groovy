@@ -29,10 +29,10 @@ import java.nio.file.Path
  * The generated types that the codegen guide states, in server mode, pinned by golden snapshots and compiled in Java, Kotlin
  * and Groovy: the default type of the JSON scalar without a mapping and the error of an unmapped custom scalar (#1285), the
  * shape of a {@code @oneOf} input and the constant names of an enum (#1278), and the ID scalar mapped through typeMappings
- * (#1280). The Kotlin and Groovy output of a scalar entry, the Type.field entry that maps one field, and the reserved-name message
- * that names identifierMappings are pinned by whole declaration lines, because a substring such as 'String body' also matches
- * 'java.lang.String body'. A change to one of these outputs fails here, and the snapshots are refreshed with -PupdateGolden after the
- * guide agrees.
+ * (#1280). The positive declarations of a scalar entry and of a Type.field entry are matched as whole declaration lines, because a
+ * substring such as 'String body' also matches 'java.lang.String body'. The reserved-name message is checked for the field name and
+ * for the text identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
+ * -PupdateGolden after the guide agrees.
  */
 class DocumentedGeneratedTypesSpec extends Specification {
 
@@ -140,9 +140,9 @@ type Doc {
         def unmapped = run(PAYLOAD, base().build()).diagnostics().find { it.code() == Diagnostic.UNMAPPED_SCALAR }
         unmapped.severity() == Diagnostic.Severity.ERROR
         unmapped.message().contains('typeMappings.Payload')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java').contains('Payload body')
-        content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java'), 'String body')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java'), 'Payload body')
+        declares(content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java'), '@Nullable String body,')
 
         and: 'the Kotlin and the Groovy output of the two Payload entries is the same as the Java output'
         declares(content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.KOTLIN).build()), 'model/Doc.kt'), 'public val body: String,')
@@ -154,7 +154,7 @@ type Doc {
         def fieldEntry = generate(PAYLOAD_PAIR, base().typeMappings([Payload: 'com.example.hand.Payload', 'Doc.body': 'java.lang.String']).build())
         declares(content(fieldEntry, 'model/Doc.java'), 'String body,')
         declares(content(fieldEntry, 'model/Doc.java'), '@Nullable Payload extra')
-        !declares(content(fieldEntry, 'model/Doc.java'), 'Payload body,')
+        !content(fieldEntry, 'model/Doc.java').contains('Payload body')
 
         and: 'an entry Type.field of ID maps one field of the type, and the other ID positions keep String'
         def idField = generate(ID_SCHEMA, base().typeMappings(['Item.id': 'java.util.UUID']).build())
