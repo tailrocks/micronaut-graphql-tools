@@ -90,6 +90,7 @@ final class OptionsValidator {
         returnOptions();
         annotationOptions();
         modelInterfaceOptions();
+        beanOptions();
         if (options.typeContracts() == TypeContracts.NONE && !options.resolverFields().isEmpty()) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "resolverFields",
                     "The option resolverFields selects fields for a type contract, so it needs typeContracts PER_TYPE or PER_FIELD, not NONE."));
@@ -295,6 +296,21 @@ final class OptionsValidator {
         if (!options.modelInterfaces().isEmpty() && options.mode() == Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "mode",
                     "modelInterfaces: the option adds interfaces to the models of a server, so it needs mode SERVER, not CLIENT"));
+        }
+    }
+
+    private void beanOptions() {
+        if (options.beanConstructor() == BeanConstructor.ALL_ARGS && options.modelStyle() == ModelStyle.RECORD) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "beanConstructor",
+                    "The option beanConstructor ALL_ARGS adds a constructor to a bean, so it needs modelStyle BEAN, not RECORD: a record already has its canonical constructor."));
+        }
+        if (options.mode() == Mode.CLIENT && options.beanConstructor() != BeanConstructor.NONE) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "beanConstructor",
+                    "The option beanConstructor " + options.beanConstructor() + " applies to the models of a server, not to mode CLIENT."));
+        }
+        if (options.mode() == Mode.CLIENT && options.inputStyle() != InputStyle.RECORD) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "inputStyle",
+                    "The option inputStyle " + options.inputStyle() + " applies to the inputs of a server, not to mode CLIENT."));
         }
     }
 

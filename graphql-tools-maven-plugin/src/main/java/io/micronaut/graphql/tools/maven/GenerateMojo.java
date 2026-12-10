@@ -296,6 +296,14 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.binding.index", defaultValue = "false")
     private boolean generateBindingIndex;
 
+    /** Whether a bean object model has an all-args constructor: {@code NONE} or {@code ALL_ARGS}. */
+    @Parameter(property = PROPERTY + "bean.constructor", defaultValue = "NONE")
+    private String beanConstructor;
+
+    /** The shape of an input type: {@code RECORD} or {@code BEAN}. */
+    @Parameter(property = PROPERTY + "input.style", defaultValue = "RECORD")
+    private String inputStyle;
+
     /** Which name constants are generated: {@code NONE}, {@code TYPES} or {@code FIELDS}. */
     @Parameter(property = PROPERTY + "name.constants", defaultValue = "FIELDS")
     private String nameConstants;
@@ -642,6 +650,8 @@ public class GenerateMojo extends AbstractMojo {
         }
         map.put("typeMappingsFromDependencies", Boolean.toString(typeMappingsFromDependencies));
         map.put("generateBindingIndex", Boolean.toString(generateBindingIndex));
+        put(map, "beanConstructor", beanConstructor);
+        put(map, "inputStyle", inputStyle);
         if (scalarWireForms != null) {
             scalarWireForms.forEach((key, value) -> map.put("scalarWireForms." + key, value));
         }

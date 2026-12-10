@@ -35,9 +35,11 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getDirectiveAnnotations();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getIdentifierMappings();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getTypeMappings();
+  public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.BeanConstructor> getBeanConstructor();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Compatibility> getCompatibility();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.DuplicateTypes> getDuplicateTypes();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InputOmission> getInputOmission();
+  public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InputStyle> getInputStyle();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Language> getLanguage();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Mode> getMode();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.ModelStyle> getModelStyle();
@@ -187,6 +189,13 @@ public abstract class io.micronaut.graphql.tools.gradle.VerifyGraphQLTask extend
   public void verify();
 }
 
+public final class io.micronaut.graphql.tools.gradle.options.BeanConstructor extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.BeanConstructor> {
+  public static final io.micronaut.graphql.tools.gradle.options.BeanConstructor NONE;
+  public static final io.micronaut.graphql.tools.gradle.options.BeanConstructor ALL_ARGS;
+  public static io.micronaut.graphql.tools.gradle.options.BeanConstructor valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.gradle.options.BeanConstructor[] values();
+}
+
 public final class io.micronaut.graphql.tools.gradle.options.Compatibility extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.Compatibility> {
   public static final io.micronaut.graphql.tools.gradle.options.Compatibility NONE;
   public static final io.micronaut.graphql.tools.gradle.options.Compatibility THIRD_PARTY_CODEGEN;
@@ -206,6 +215,13 @@ public final class io.micronaut.graphql.tools.gradle.options.InputOmission exten
   public static final io.micronaut.graphql.tools.gradle.options.InputOmission ARGUMENT_VALUE;
   public static io.micronaut.graphql.tools.gradle.options.InputOmission valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.gradle.options.InputOmission[] values();
+}
+
+public final class io.micronaut.graphql.tools.gradle.options.InputStyle extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.InputStyle> {
+  public static final io.micronaut.graphql.tools.gradle.options.InputStyle RECORD;
+  public static final io.micronaut.graphql.tools.gradle.options.InputStyle BEAN;
+  public static io.micronaut.graphql.tools.gradle.options.InputStyle valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.gradle.options.InputStyle[] values();
 }
 
 public final class io.micronaut.graphql.tools.gradle.options.Language extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.Language> {

@@ -17,7 +17,9 @@ package io.micronaut.graphql.tools.gradle;
 
 import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
+import io.micronaut.graphql.tools.gradle.options.BeanConstructor;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
+import io.micronaut.graphql.tools.gradle.options.InputStyle;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import io.micronaut.graphql.tools.gradle.options.ModelStyle;
@@ -110,6 +112,8 @@ public abstract class CodegenSpec implements Named {
         getInterfaceContracts().convention(false);
         getTypeMappingsFromDependencies().convention(true);
         getGenerateBindingIndex().convention(false);
+        getBeanConstructor().convention(BeanConstructor.NONE);
+        getInputStyle().convention(InputStyle.RECORD);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
@@ -498,6 +502,22 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getGenerateBindingIndex();
 
     /**
+     * {@code NONE} (the default) or {@code ALL_ARGS}: whether a bean object model also has a public all-args constructor in schema field
+     * order, besides an explicit no-arg constructor. {@code ALL_ARGS} needs {@code modelStyle} {@code BEAN}.
+     *
+     * @return the property
+     */
+    public abstract Property<BeanConstructor> getBeanConstructor();
+
+    /**
+     * {@code RECORD} (the default) or {@code BEAN}: the shape of an input type. {@code BEAN} is a class with getters and setters in
+     * Java and a data class with {@code var} properties in Kotlin.
+     *
+     * @return the property
+     */
+    public abstract Property<InputStyle> getInputStyle();
+
+    /**
      * The globs that select the schema files, relative to a schema directory.
      *
      * @return the property
@@ -614,6 +634,8 @@ public abstract class CodegenSpec implements Named {
         }
         put(map, "typeMappingsFromDependencies", getTypeMappingsFromDependencies(), true);
         put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
+        put(map, "beanConstructor", getBeanConstructor(), BeanConstructor.NONE);
+        put(map, "inputStyle", getInputStyle(), InputStyle.RECORD);
         put(map, "nameConstants", getNameConstants(), NameConstants.FIELDS);
         putList(map, "includes", getIncludes(), DEFAULT_INCLUDES);
         putList(map, "excludes", getExcludes());

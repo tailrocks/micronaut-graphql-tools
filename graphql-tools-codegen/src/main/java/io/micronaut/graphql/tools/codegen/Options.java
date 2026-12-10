@@ -198,6 +198,15 @@ import java.util.Objects;
  * @param schemaMaxTokens        the most tokens that one schema file may have, or {@code null} (the default) for the default limit of the
  *                               SDL parser of graphql-java. A file over the limit is a {@code schema-syntax-error} that names this option.
  *                               A value that is not positive is an {@code invalid-option-value} error.
+ * @param beanConstructor        whether a bean object model also gets a public all-args constructor, with the properties in schema field order
+ *                              and the exact field types, besides an explicit no-arg constructor: {@code NONE} (the default) or
+ *                              {@code ALL_ARGS}. It applies to object models of {@code modelStyle} {@code BEAN} in Java and Kotlin, and
+ *                              {@code ALL_ARGS} with {@code modelStyle} {@code RECORD} is an error. Groovy already writes the constructor, so
+ *                              it changes nothing there. Needs mode SERVER.
+ * @param inputStyle             the shape of an input type: {@code RECORD} (the default) is a record in Java and an immutable data class in
+ *                              Kotlin, {@code BEAN} is a final class with getters and setters, a no-arg constructor and an all-args
+ *                              constructor annotated {@code @Creator} in Java, and a data class with {@code var} properties in Kotlin.
+ *                              Groovy inputs are mutable in both styles. It does not depend on {@code modelStyle}. Needs mode SERVER.
  */
 public record Options(
         Language language,
@@ -260,7 +269,9 @@ public record Options(
         DuplicateOperations duplicateOperations,
         DeprecatedRequiredInputs deprecatedRequiredInputs,
         boolean generateBindingIndex,
-        Integer schemaMaxTokens) {
+        Integer schemaMaxTokens,
+        BeanConstructor beanConstructor,
+        InputStyle inputStyle) {
 
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
@@ -385,7 +396,79 @@ public record Options(
                 typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes,
                 commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
                 operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
-                duplicateOperations, deprecatedRequiredInputs, false, null);
+                duplicateOperations, deprecatedRequiredInputs, false, null, BeanConstructor.NONE, InputStyle.RECORD);
+    }
+
+    /**
+     * Creates the options without {@code beanConstructor} and {@code inputStyle}, which take their defaults.
+     *
+     * @deprecated the canonical constructor before {@code beanConstructor} and {@code inputStyle} were added; use
+     *             {@link #builder()} or the canonical constructor
+     */
+    @Deprecated
+    public Options(
+                   Language language,
+                   Mode mode,
+                   Compatibility compatibility,
+                   String packageName,
+                   String modelPackage,
+                   String resolverPackage,
+                   String namesPackage,
+                   String generatedAnnotation,
+                   ModelStyle modelStyle,
+                   List<String> interfaceTypes,
+                   SealedAbstractTypes sealedAbstractTypes,
+                   InputOmission inputOmission,
+                   List<String> omissionFields,
+                   String typeNamePrefix,
+                   String typeNameSuffix,
+                   String nullableAnnotation,
+                   RootContracts rootContracts,
+                   String contractNameTemplate,
+                   String typeContractNameTemplate,
+                   boolean kotlinSuspend,
+                   String subscriptionReturnType,
+                   String resolverReturnType,
+                   List<String> asyncResolverFields,
+                   boolean environmentParameter,
+                   boolean throwsException,
+                   boolean optionalForNullable,
+                   List<String> dataFetcherResultFields,
+                   Map<String, String> directiveAnnotations,
+                   List<String> contractAnnotations,
+                   List<String> modelAnnotations,
+                   List<String> modelInterfaces,
+                   TypeContracts typeContracts,
+                   List<String> resolverFields,
+                   boolean parameterizedFieldResolvers,
+                   boolean interfaceContracts,
+                   Map<String, String> typeMappings,
+                   boolean typeMappingsFromDependencies,
+                   Map<String, String> scalarWireForms,
+                   UnmappedScalars unmappedScalars,
+                   Map<String, String> scalarCodecs,
+                   Map<String, String> identifierMappings,
+                   NameConstants nameConstants,
+                   List<String> includes,
+                   List<String> excludes,
+                   boolean commentsAsDescriptions,
+                   List<String> operationIncludes,
+                   List<String> operationExcludes,
+                   boolean generateInterface,
+                   ClientStyle clientStyle,
+                   ClientPackageLayout clientPackageLayout,
+                   OperationPackages operationPackages,
+                   String typePackage,
+                   String fragmentPackage,
+                   String clientInterface,
+                   String clientId,
+                   String clientSchema,
+                   DuplicateTypes duplicateTypes,
+                   DuplicateOperations duplicateOperations,
+                   DeprecatedRequiredInputs deprecatedRequiredInputs,
+                   boolean generateBindingIndex,
+                   Integer schemaMaxTokens) {
+        this(language, mode, compatibility, packageName, modelPackage, resolverPackage, namesPackage, generatedAnnotation, modelStyle, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullableAnnotation, rootContracts, contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException, optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings, typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes, duplicateOperations, deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, BeanConstructor.NONE, InputStyle.RECORD);
     }
 
     /**
@@ -405,6 +488,8 @@ public record Options(
         Objects.requireNonNull(rootContracts, "rootContracts");
         Objects.requireNonNull(typeContracts, "typeContracts");
         Objects.requireNonNull(inputOmission, "inputOmission");
+        Objects.requireNonNull(beanConstructor, "beanConstructor");
+        Objects.requireNonNull(inputStyle, "inputStyle");
         Objects.requireNonNull(typeNamePrefix, "typeNamePrefix");
         Objects.requireNonNull(typeNameSuffix, "typeNameSuffix");
         Objects.requireNonNull(nullableAnnotation, "nullableAnnotation");
@@ -515,7 +600,8 @@ public record Options(
                 .operationPackages(operationPackages).typePackage(typePackage).fragmentPackage(fragmentPackage)
                 .clientInterface(clientInterface).clientId(clientId)
                 .clientSchema(clientSchema).duplicateTypes(duplicateTypes).duplicateOperations(duplicateOperations)
-                .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex).schemaMaxTokens(schemaMaxTokens);
+                .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex).schemaMaxTokens(schemaMaxTokens)
+                .beanConstructor(beanConstructor).inputStyle(inputStyle);
     }
 
     /**
@@ -665,6 +751,8 @@ public record Options(
         private Integer schemaMaxTokens;
         private String clientSchema = "";
         private boolean generateBindingIndex;
+        private BeanConstructor beanConstructor = BeanConstructor.NONE;
+        private InputStyle inputStyle = InputStyle.RECORD;
 
         Builder() {
         }
@@ -1342,6 +1430,28 @@ public record Options(
         }
 
         /**
+         * Sets {@code beanConstructor}.
+         *
+         * @param value the value
+         * @return this builder
+         */
+        public Builder beanConstructor(BeanConstructor value) {
+            this.beanConstructor = value;
+            return this;
+        }
+
+        /**
+         * Sets {@code inputStyle}.
+         *
+         * @param value the value
+         * @return this builder
+         */
+        public Builder inputStyle(InputStyle value) {
+            this.inputStyle = value;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
@@ -1363,7 +1473,7 @@ public record Options(
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens);
+                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, beanConstructor, inputStyle);
         }
     }
 }

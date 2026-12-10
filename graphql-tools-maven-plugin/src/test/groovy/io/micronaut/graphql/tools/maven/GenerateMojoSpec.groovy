@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.maven
 
+import io.micronaut.graphql.tools.codegen.BeanConstructor
 import io.micronaut.graphql.tools.codegen.ClientPackageLayout
 import io.micronaut.graphql.tools.codegen.ClientStyle
 import io.micronaut.graphql.tools.codegen.Compatibility
@@ -22,6 +23,7 @@ import io.micronaut.graphql.tools.codegen.DeprecatedRequiredInputs
 import io.micronaut.graphql.tools.codegen.DuplicateOperations
 import io.micronaut.graphql.tools.codegen.DuplicateTypes
 import io.micronaut.graphql.tools.codegen.InputOmission
+import io.micronaut.graphql.tools.codegen.InputStyle
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.ModelStyle
@@ -133,6 +135,8 @@ class GenerateMojoSpec extends Specification {
             <typeMappings><Date>java.time.LocalDate</Date><Book.title>example.Title</Book.title></typeMappings>
             <typeMappingsFromDependencies>false</typeMappingsFromDependencies>
             <generateBindingIndex>true</generateBindingIndex>
+            <beanConstructor>ALL_ARGS</beanConstructor>
+            <inputStyle>BEAN</inputStyle>
             <scalarWireForms><Moment>EPOCH_MILLIS</Moment></scalarWireForms>
             <unmappedScalars>OBJECT</unmappedScalars>
             <scalarCodecs><Color>example.ColorCodec</Color></scalarCodecs>
@@ -185,7 +189,8 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000)
+                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {

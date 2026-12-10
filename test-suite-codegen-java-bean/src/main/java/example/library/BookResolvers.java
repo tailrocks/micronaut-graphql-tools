@@ -71,8 +71,8 @@ public final class BookResolvers {
     public record Mutations(Library library, Subscriptions added) implements MutationContract {
         @Override
         public Book addBook(BookInput input) {
-            Book book = library.add(Library.book("b" + (library.books().size() + 1), input.title(), input.subtitle().orElse(null),
-                    input.genre(), library.author(input.authorId()).orElseThrow(), input.year()));
+            Book book = library.add(Library.book("b" + (library.books().size() + 1), input.getTitle(), input.getSubtitle().orElse(null),
+                    input.getGenre(), library.author(input.getAuthorId()).orElseThrow(), input.getYear()));
             added.publish(book);
             return book;
         }
@@ -80,9 +80,9 @@ public final class BookResolvers {
         @Override
         public @Nullable Book patchBook(String id, BookPatch patch) {
             return library.book(id).map(book -> library.replace(Library.book(book.getId(),
-                    patch.title().orElse(book.getTitle()),
-                    patch.subtitle().isOmitted() ? book.getSubtitle() : patch.subtitle().getValue(),
-                    book.getGenre(), book.getAuthor(), patch.year().orElse(book.getYear())))).orElse(null);
+                    patch.getTitle().orElse(book.getTitle()),
+                    patch.getSubtitle().isOmitted() ? book.getSubtitle() : patch.getSubtitle().getValue(),
+                    book.getGenre(), book.getAuthor(), patch.getYear().orElse(book.getYear())))).orElse(null);
         }
     }
 }

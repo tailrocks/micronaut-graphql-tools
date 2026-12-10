@@ -83,7 +83,7 @@ class GeneratedBindingTest {
         assertTrue(Arrays.stream(Book.class.getDeclaredMethods()).noneMatch(method -> method.getName().equals("getSummary")
                 || method.getName().equals("getReviews")));
         assertTrue(Arrays.stream(Book.class.getDeclaredFields()).noneMatch(field -> field.getName().equals("summary")));
-        assertTrue(BookInput.class.isRecord());
+        assertFalse(BookInput.class.isRecord());
     }
 
     @Test

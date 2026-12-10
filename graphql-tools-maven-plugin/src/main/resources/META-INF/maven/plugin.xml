@@ -366,6 +366,20 @@
           <description>Whether server code generation emits a schema-bound runtime binding index.</description>
         </parameter>
         <parameter>
+          <name>beanConstructor</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether a bean object model has an all-args constructor in schema field order: NONE or ALL_ARGS. ALL_ARGS needs modelStyle BEAN.</description>
+        </parameter>
+        <parameter>
+          <name>inputStyle</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The shape of an input type: RECORD or BEAN. BEAN is a class with getters and setters in Java and a data class with var properties in Kotlin.</description>
+        </parameter>
+        <parameter>
           <name>scalarWireForms</name>
           <type>java.util.Map</type>
           <required>false</required>
@@ -569,6 +583,8 @@
         <typeMappings implementation="java.util.Map"/>
         <typeMappingsFromDependencies implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.type.mappings.from.dependencies}</typeMappingsFromDependencies>
         <generateBindingIndex implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.binding.index}</generateBindingIndex>
+        <beanConstructor implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.bean.constructor}</beanConstructor>
+        <inputStyle implementation="java.lang.String" default-value="RECORD">${micronaut.graphql.tools.codegen.input.style}</inputStyle>
         <scalarWireForms implementation="java.util.Map"/>
         <unmappedScalars implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
         <scalarCodecs implementation="java.util.Map"/>

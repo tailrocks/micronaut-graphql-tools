@@ -200,11 +200,31 @@ type Query {
 }
 '''
 
+    static final String BOOK = '''type Book {
+  id: ID!
+  title: String!
+  rating: Int
+}
+
+input BookInput {
+  id: ID
+  title: String!
+  tags: [String!]
+  note: String
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     /** The variants that kotlinc compiles together: name to the schema and the options for a package. */
     static final Map<String, List> VARIANTS = [
             'server'                       : [SCHEMA, { String p -> optionsBuilder(p).build() }],
             'bean'                         : [SCHEMA, { String p -> optionsBuilder(p).modelStyle(ModelStyle.BEAN).build() }],
             'input-omission'               : [SCHEMA, { String p -> optionsBuilder(p).inputOmission(InputOmission.ARGUMENT_VALUE).build() }],
+            'bean-constructor'             : [BOOK, { String p -> contractOptions(p).modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build() }],
+            'input-beans'                  : [BOOK, { String p -> contractOptions(p).inputStyle(InputStyle.BEAN).inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(['BookInput.note']).build() }],
             'interface-types'              : [SCHEMA, { String p -> optionsBuilder(p).interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build() }],
             'per-type-contracts'           : [SCHEMA, { String p -> optionsBuilder(p).rootContracts(RootContracts.PER_TYPE).typeContracts(TypeContracts.PER_FIELD).build() }],
             'name-constants-types'         : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.TYPES).build() }],
@@ -618,6 +638,55 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         expect:
         file(files, 'com/example/model/ProductInput.kt').contains('ArgumentValue<')
         compiledInBatch('input-omission')
+    }
+
+    def "beanConstructor ALL_ARGS writes an empty primary constructor and a secondary one that takes every property in schema order"() {
+        given:
+        def options = contractOptions().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build()
+        def files = emit('bean-constructor-kotlin', options, BOOK)
+        def book = new KotlinInMemoryCompiler().assertLoads(files, 'com.example.model.Book')
+        def made = book.getConstructor(String, String, Integer).newInstance('b1', 'Dune', 5)
+
+        expect:
+        file(files, 'com/example/model/Book.kt').contains('public class Book()')
+        file(files, 'com/example/model/Book.kt') =~ /(?s)public constructor\(\s+id: String,\s+title: String,\s+rating: Int\?,\s+\) : this\(\)/
+        compiledInBatch('bean-constructor')
+        book.constructors.size() == 2
+        book.getConstructor().newInstance().rating == null
+        made.id == 'b1'
+        made.title == 'Dune'
+        made.rating == 5
+        made.equals(book.getConstructor(String, String, Integer).newInstance('b1', 'Dune', 5))
+    }
+
+    def "an explicit beanConstructor NONE and an explicit inputStyle RECORD write the files of the default"() {
+        expect:
+        emitFiles(BOOK, contractOptions().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.NONE).build()) ==
+                emitFiles(BOOK, contractOptions().modelStyle(ModelStyle.BEAN).build())
+        emitFiles(BOOK, contractOptions().inputStyle(InputStyle.RECORD).build()) == emitFiles(BOOK, contractOptions().build())
+        emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).beanConstructor(BeanConstructor.NONE)
+                .inputStyle(InputStyle.RECORD).build()) ==
+                emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build())
+    }
+
+    def "inputStyle BEAN writes a data class with var properties and keeps the primary constructor and its defaults"() {
+        given:
+        def options = contractOptions().inputStyle(InputStyle.BEAN).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .omissionFields(['BookInput.note']).build()
+        def files = emit('input-beans-kotlin', options, BOOK)
+        def input = file(files, 'com/example/model/BookInput.kt')
+        def loaded = new KotlinInMemoryCompiler().assertLoads(files, 'com.example.model.BookInput')
+
+        expect:
+        input.contains('public data class BookInput(')
+        input.contains('public var title: String')
+        !input.contains('val ')
+        input.contains('note: ArgumentValue<String> = ArgumentValue.omitted()')
+        compiledInBatch('input-beans')
+        loaded.getMethod('setTitle', String)
+        loaded.getMethod('setTags', List)
+        loaded.getMethod('getTitle').returnType == String
+        file(files, 'com/example/model/Book.kt').contains('val ')
     }
 
     def "an object type that interfaceTypes selects is an interface, and NEVER writes plain interfaces"() {

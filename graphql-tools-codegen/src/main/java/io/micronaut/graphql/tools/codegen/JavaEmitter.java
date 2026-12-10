@@ -77,6 +77,7 @@ final class JavaEmitter implements Emitter {
     private static final ClassName STRING = ClassName.get(String.class);
     private static final ClassName ACCESSORS_STYLE = ClassName.get("io.micronaut.core.annotation", "AccessorsStyle");
     private static final ClassName ARGUMENT_VALUE = ClassName.get("io.micronaut.graphql.tools.input", "ArgumentValue");
+    private static final ClassName CREATOR = ClassName.get("io.micronaut.core.annotation", "Creator");
     private static final ClassName ENVIRONMENT = ClassName.get("graphql.schema", "DataFetchingEnvironment");
     private static final ClassName COMPILE_STATIC = ClassName.get("groovy.transform", "CompileStatic");
     private static final String JSPECIFY = "org.jspecify.annotations";
@@ -335,8 +336,24 @@ final class JavaEmitter implements Emitter {
         }
         addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        List<BeanProperty> beanProperties = new ArrayList<>(properties.size());
         for (Field field : properties) {
-            FieldSpec.Builder property = FieldSpec.builder(types.component(field), field.name());
+            beanProperties.add(new BeanProperty(field, types.component(field)));
+        }
+        beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), beanProperties, direct,
+                options.beanConstructor() == BeanConstructor.ALL_ARGS ? BeanConstructors.ALL_ARGS : BeanConstructors.NONE, options);
+        return source(names.packageName(), spec);
+    }
+
+    /**
+     * Adds the members of a bean to the type: the fields, the constructors, a getter and a setter for each property, and the value-based
+     * {@code equals}, {@code hashCode} and {@code toString}. An object model and an input bean share them.
+     */
+    private static void beanMembers(TypeSpec.Builder spec, ClassName self, List<BeanProperty> properties, Set<String> direct,
+                                    BeanConstructors constructors, Options options) {
+        for (BeanProperty bean : properties) {
+            Field field = bean.field();
+            FieldSpec.Builder property = FieldSpec.builder(bean.type(), field.name());
             boolean fieldAccess = direct.contains(field.name());
             if (!fieldAccess) {
                 property.addModifiers(Modifier.PRIVATE);
@@ -348,10 +365,23 @@ final class JavaEmitter implements Emitter {
             }
             spec.addField(property.build());
         }
-        for (Field field : properties) {
+        if (constructors != BeanConstructors.NONE && !properties.isEmpty()) {
+            spec.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC).build());
+            MethodSpec.Builder all = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+            if (constructors == BeanConstructors.CREATOR) {
+                all.addAnnotation(CREATOR);
+            }
+            for (BeanProperty bean : properties) {
+                all.addParameter(bean.type(), bean.field().name());
+                all.addStatement("this.$N = $N", bean.field().name(), bean.field().name());
+            }
+            spec.addMethod(all.build());
+        }
+        for (BeanProperty bean : properties) {
+            Field field = bean.field();
             MethodSpec.Builder getter = MethodSpec.methodBuilder(getter(field.name()))
                     .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                    .returns(types.component(field))
+                    .returns(bean.type())
                     .addStatement("return this.$N", field.name());
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
@@ -363,14 +393,13 @@ final class JavaEmitter implements Emitter {
             spec.addMethod(getter.build());
             MethodSpec.Builder setter = MethodSpec.methodBuilder(setter(field.name()))
                     .addModifiers(Modifier.PUBLIC)
-                    .addParameter(types.component(field), field.name())
+                    .addParameter(bean.type(), field.name())
                     .addStatement("this.$N = $N", field.name(), field.name());
             if (field.docs().deprecation() != null) {
                 setter.addAnnotation(DEPRECATED);
             }
             spec.addMethod(setter.build());
         }
-        ClassName self = ClassName.get(names.packageName(), names.simpleName());
         MethodSpec.Builder equals = MethodSpec.methodBuilder("equals")
                 .addAnnotation(Override.class)
                 .addModifiers(Modifier.PUBLIC)
@@ -380,7 +409,7 @@ final class JavaEmitter implements Emitter {
                 .beginControlFlow("if (!(other instanceof $T that))", self).addStatement("return false").endControlFlow();
         StringBuilder compared = new StringBuilder("return ");
         for (int i = 0; i < properties.size(); i++) {
-            String name = properties.get(i).name();
+            String name = properties.get(i).field().name();
             compared.append(i == 0 ? "" : " && ").append("$T.equals(this.").append(name).append(", that.").append(name).append(")");
         }
         if (properties.isEmpty()) {
@@ -391,9 +420,9 @@ final class JavaEmitter implements Emitter {
         StringBuilder hashed = new StringBuilder("return $T.hash(");
         StringBuilder printed = new StringBuilder("return $S");
         List<Object> printedArguments = new ArrayList<>();
-        printedArguments.add(names.simpleName() + "{");
+        printedArguments.add(self.simpleName() + "{");
         for (int i = 0; i < properties.size(); i++) {
-            String name = properties.get(i).name();
+            String name = properties.get(i).field().name();
             hashed.append(i == 0 ? "" : ", ").append("this.").append(name);
             printed.append(" + $S + this.").append(name);
             printedArguments.add((i == 0 ? "" : ", ") + name + "=");
@@ -405,7 +434,6 @@ final class JavaEmitter implements Emitter {
                 .returns(TypeName.INT).addStatement(hashed.toString(), ClassName.get(java.util.Objects.class)).build());
         spec.addMethod(MethodSpec.methodBuilder("toString").addAnnotation(Override.class).addModifiers(Modifier.PUBLIC)
                 .returns(STRING).addStatement(printed.toString(), printedArguments.toArray()).build());
-        return source(names.packageName(), spec);
     }
 
     private static AnnotationSpec beanIntrospection(List<Field> properties, Set<String> direct, Options options) {
@@ -475,6 +503,9 @@ final class JavaEmitter implements Emitter {
         if (groovy) {
             return source(names.packageName(), GroovyClasses.input(type, options));
         }
+        if (options.inputStyle() == InputStyle.BEAN) {
+            return inputBeanFile(type, options);
+        }
         TypeSpec.Builder spec = TypeSpec.recordBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC);
         generated(spec, options);
         spec.addAnnotation(INTROSPECTED);
@@ -500,6 +531,25 @@ final class JavaEmitter implements Emitter {
             }
             spec.addRecordComponent(component.build());
         }
+        return source(names.packageName(), spec);
+    }
+
+    private String inputBeanFile(InputType type, Options options) {
+        Names names = type.names();
+        TypeSpec.Builder spec = TypeSpec.classBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC, Modifier.FINAL);
+        generated(spec, options);
+        spec.addAnnotation(INTROSPECTED);
+        annotateModel(spec, type.directives(), options);
+        documentation(spec, type.docs());
+        addModelInterfaces(spec, options);
+        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        List<BeanProperty> properties = new ArrayList<>(type.fields().size());
+        for (InputField field : type.fields()) {
+            TypeName propertyType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
+            properties.add(new BeanProperty(new Field(field.sdlName(), field.name(), field.type(), false, List.of(), field.docs(),
+                    field.directives(), field.origin()), propertyType));
+        }
+        beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), properties, Set.of(), BeanConstructors.CREATOR, options);
         return source(names.packageName(), spec);
     }
 
@@ -740,5 +790,24 @@ final class JavaEmitter implements Emitter {
             }
             builder.addJavadoc("@deprecated $L\n", docs.deprecation().reason());
         }
+    }
+
+    /**
+     * A property of a generated bean.
+     *
+     * @param field the field that the property comes from
+     * @param type  the type of the field, the getter and the setter
+     */
+    private record BeanProperty(Field field, TypeName type) {
+    }
+
+    /** The constructors that a bean has besides the implicit one. */
+    private enum BeanConstructors {
+        /** None. */
+        NONE,
+        /** A no-arg constructor and a constructor with every property. */
+        ALL_ARGS,
+        /** As {@code ALL_ARGS}, and the constructor with every property is the one that introspection selects. */
+        CREATOR
     }
 }

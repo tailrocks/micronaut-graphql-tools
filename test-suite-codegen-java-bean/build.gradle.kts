@@ -68,6 +68,8 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     schemaDirectory.set(sharedSchema)
     generatorOptions.set(listOf(
         "packageName=example.generated", "modelStyle=BEAN", "rootContracts=PER_TYPE", "typeContracts=PER_FIELD",
+        // the three lines that make the generated beans mutable with constructors: bean models, an all-args constructor, bean inputs
+        "beanConstructor=ALL_ARGS", "inputStyle=BEAN",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "inputOmission=ARGUMENT_VALUE",
         "resolverFields.size=1", "resolverFields.0=Book.summary",
@@ -114,6 +116,8 @@ val generateGuardedModels = tasks.register<GenerateServerCode>("generateGuardedM
     schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/java-guards"))
     generatorOptions.set(listOf(
         "packageName=example.guarded", "modelStyle=BEAN",
+        // bean inputs: the guard of an input field must stay visible on the introspected property, as it does on a bean model
+        "beanConstructor=ALL_ARGS", "inputStyle=BEAN",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
         "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))

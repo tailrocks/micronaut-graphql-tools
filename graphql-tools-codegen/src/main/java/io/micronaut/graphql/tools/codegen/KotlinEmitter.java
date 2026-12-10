@@ -292,6 +292,16 @@ final class KotlinEmitter implements Emitter {
             getterAnnotations(field, supertypes(type), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
+        if (options.beanConstructor() == BeanConstructor.ALL_ARGS && !properties.isEmpty()) {
+            // an explicit empty primary constructor keeps the no-arg constructor that a secondary one would remove
+            spec.primaryConstructor(FunSpec.constructorBuilder().build());
+            FunSpec.Builder all = FunSpec.constructorBuilder().callThisConstructor(new CodeBlock[0]);
+            for (Field field : properties) {
+                all.addParameter(field.name(), types.component(field));
+                all.addStatement("this.%N = %N", field.name(), field.name());
+            }
+            spec.addFunction(all.build());
+        }
         ClassName self = KotlinTypes.className(names.packageName(), names.simpleName());
         spec.addFunction(equals(self, properties));
         spec.addFunction(hashCode(properties));
@@ -361,7 +371,8 @@ final class KotlinEmitter implements Emitter {
             }
             deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
-            PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name());
+            PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name())
+                    .mutable(options.inputStyle() == InputStyle.BEAN);
             graphQlField(property, field.sdlName(), field.name());
             directiveAnnotations(field.directives(), options, "get", false).forEach(property::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,

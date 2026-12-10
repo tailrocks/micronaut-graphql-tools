@@ -194,11 +194,29 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(modelInterfacesOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// The guide inputs again with inputStyle BEAN (data classes with var properties); test sources, in a package of their own.
+val inputBeansOutput = layout.buildDirectory.dir("input-beans")
+val generateInputBeans = tasks.register<GenerateServerCode>("generateInputBeans") {
+    description = "Generates the guide inputs as beans (data classes with var properties) for the option inputStyle."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/guide-inputs"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.inputbeans",
+        "inputStyle=BEAN",
+        "inputOmission=ARGUMENT_VALUE",
+        "omissionFields.size=2", "omissionFields.0=ContactPatch.*", "omissionFields.1=Address.city"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(inputBeansOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(inputBeansOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
 kotlin.sourceSets.test {
     kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateInputBeans.flatMap { it.sourcesDirectory })
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })

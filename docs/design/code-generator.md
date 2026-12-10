@@ -167,6 +167,8 @@ under the same rules):
 | Output | `modelPackage`, `resolverPackage`, `namesPackage` | string | `<packageName>.model`, `.resolver`, `.names` |
 | Output | `generatedAnnotation` | class name, empty for none | `javax.annotation.processing.Generated`, no date |
 | Models | `modelStyle` | enum `RECORD`, `BEAN` | `RECORD` |
+| Models | `beanConstructor` | enum `NONE`, `ALL_ARGS` | `NONE`; `ALL_ARGS` gives a Java or Kotlin bean object model an explicit no-arg constructor and a public all-args constructor (the properties in schema field order, the exact field types, no defaults); an options error with `modelStyle` `RECORD`; no effect on Groovy, interfaces and inputs |
+| Models | `inputStyle` | enum `RECORD`, `BEAN` | `RECORD`; `BEAN` writes a Java input as a `final` class with private fields, getters and setters, `equals`, `hashCode`, `toString`, a no-arg constructor and an all-args constructor annotated `@Creator`, so the runtime keeps the constructor path of a record and never calls a setter; a Kotlin input is the same data class with `var`; Groovy inputs are mutable in both styles; independent of `modelStyle` |
 | Models | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` | empty |
 | Models | `sealedAbstractTypes` | enum `AUTO`, `NEVER` | `AUTO` |
 | Models | `inputOmission` | enum `NONE`, `ARGUMENT_VALUE` | `NONE` |

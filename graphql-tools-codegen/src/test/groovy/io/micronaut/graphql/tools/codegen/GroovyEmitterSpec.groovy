@@ -132,6 +132,47 @@ type Subscription {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    static final String BOOK = '''type Book {
+  id: ID!
+  title: String!
+  rating: Int
+}
+
+input BookInput {
+  id: ID
+  title: String!
+  tags: [String!]
+  note: String
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
+    def "beanConstructor ALL_ARGS changes nothing in Groovy, which already has the positional constructor"() {
+        given:
+        def today = generate(BOOK, base().modelStyle(ModelStyle.BEAN).build())
+        def files = generate(BOOK, base().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build())
+
+        expect:
+        files == today
+        new GoldenFiles().assertMatches('bean-constructor-groovy', files)
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "inputStyle BEAN changes nothing in Groovy, whose inputs are mutable classes in every style"() {
+        given:
+        def options = { InputStyle style -> base().inputStyle(style).inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(['BookInput.note']).build() }
+        def today = generate(BOOK, options(InputStyle.RECORD))
+        def files = generate(BOOK, options(InputStyle.BEAN))
+
+        expect:
+        files == today
+        new GoldenFiles().assertMatches('input-beans-groovy', files)
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
     def "the contract options compile with groovyc and match the golden snapshot"() {
         given:
         def files = generate(SCHEMA, base().resolverReturnType('COMPLETION_STAGE').environmentParameter(true).throwsException(true)
