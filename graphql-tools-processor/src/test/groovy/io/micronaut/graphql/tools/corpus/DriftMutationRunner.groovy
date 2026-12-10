@@ -80,12 +80,13 @@ final class DriftMutationRunner {
 
     }
 
-    /** @return whether a case in a language is a base of mutants: it binds cleanly, with every check at its default, on a compiler that has a checked mode */
+    /** @return whether a case in a language is a base of mutants: it binds cleanly with a manifest (so not with recording off), with every check at its default, on a compiler that has a checked mode */
     boolean eligible(CorpusCase c, Language language) {
         CaseCompiler compiler = compilers.get(language)
         if (!(compiler instanceof CheckedCaseCompiler) || c.processorAbsent() || c.checksOff() || !c.jarSchemaFiles().empty ||
                 c.schemaFiles().empty || !(c.compile.getOrDefault('schema-dirs', 'case') == 'case') ||
-                c.config.keySet().any { it.contains('.strict') || it.contains('.checks.') }) {
+                c.config.keySet().any { it.contains('.strict') || it.contains('.checks.') } ||
+                c.config.get('micronaut.graphql.tools.manifest.enabled') == 'false') {
             return false
         }
         try {
