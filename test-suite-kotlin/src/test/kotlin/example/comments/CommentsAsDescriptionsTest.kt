@@ -89,7 +89,7 @@ class CommentsAsDescriptionsTest {
     private fun type(graphQL: GraphQL, name: String, selection: String): Map<String, Any> {
         val result = graphQL.execute("{ __type(name: \"$name\") { $selection } }")
         assertTrue(result.errors.isEmpty(), result.errors.toString())
-        return result.getData<Map<String, Any>>()["__type"] as Map<String, Any>
+        return checkNotNull(result.getData<Map<String, Any>>())["__type"] as Map<String, Any>
     }
 
     private fun descriptions(items: List<Map<String, Any?>>): Map<String, Any> =
