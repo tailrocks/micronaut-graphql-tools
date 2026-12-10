@@ -1,1 +1,1 @@
-{"data":{"ok":"fine"}}
+{"errors":[{"message":"Internal server error","locations":[{"line":1,"column":6}],"path":["boom"],"extensions":{"code":"INTERNAL_ERROR","classification":"DataFetchingException"}}],"data":{"ok":"fine","boom":null}}

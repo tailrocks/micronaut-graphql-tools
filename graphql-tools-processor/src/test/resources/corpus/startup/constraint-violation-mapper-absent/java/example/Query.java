@@ -11,4 +11,8 @@ public class Query {
         return "fine";
     }
 
+    public String boom() {
+        throw new IllegalStateException("secret detail");
+    }
+
 }
