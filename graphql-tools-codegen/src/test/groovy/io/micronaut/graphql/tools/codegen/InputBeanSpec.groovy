@@ -206,6 +206,25 @@ type Query {
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
+    def "the binding index lists the creator parameter names, so the runtime uses the generated constructor"() {
+        given:
+        def names = ['xAxis', 'Title', 'aB', 'AB1', 'URL']
+        def files = generate(options().toBuilder().generateBindingIndex(true).build(),
+                "input Odd { ${names.collect { it + ': String' }.join(' ')} }\ntype Query { q(i: Odd): Int }\n")
+        def index = files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.java') }.content()
+        def compiled = ClientCompilation.checked(dir, files, [:], null)
+        assert compiled.success: compiled.toString()
+        def loader = compiled.loader()
+        def arguments = BeanIntrospector.forClassLoader(loader).getIntrospection(loader.loadClass('com.example.model.Odd'))
+                .constructorArguments*.name
+        def listed = (index =~ /(?s)registrar\.input\("Odd",.*?List\.of\(([^)]*)\)/)[0][1].split(/,\s*/)*.replace('"', '')
+
+        expect:
+        listed == arguments
+        listed.contains('title')
+        !listed.contains('Title')
+    }
+
     def "an explicit RECORD writes the files of the default, and modelStyle BEAN does not turn an input into a bean"() {
         expect:
         generate(Options.builder().packageName('com.example').inputStyle(InputStyle.RECORD).build()) ==

@@ -303,6 +303,16 @@ final class JavaEmitter implements Emitter {
         return AnnotationSpec.builder(GRAPHQL_FIELD).addMember("value", "$S", sdlName).build();
     }
 
+    /**
+     * The parameter name of the {@code @Creator} constructor of a bean input for a field. The binding index lists the same names.
+     *
+     * @param fieldName the Java name of the input field
+     * @return the name of the introspected property that the field makes
+     */
+    static String creatorParameter(String fieldName) {
+        return BeanAccessors.propertyOfGetter(fieldName);
+    }
+
     private static String getter(String name) {
         return "get" + BeanAccessors.suffix(name);
     }
@@ -378,7 +388,7 @@ final class JavaEmitter implements Emitter {
             for (BeanProperty bean : properties) {
                 String name = bean.field().name();
                 // the runtime hands an argument to the constructor only when it has the name of the introspected property
-                String parameter = constructors == BeanConstructors.CREATOR ? BeanAccessors.propertyOfGetter(name) : name;
+                String parameter = constructors == BeanConstructors.CREATOR ? creatorParameter(name) : name;
                 all.addParameter(bean.type(), parameter);
                 all.addStatement("this.$N = $N", name, parameter);
             }
