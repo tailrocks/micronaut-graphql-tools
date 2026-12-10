@@ -145,15 +145,22 @@ class CompileTimeBudgetTest {
     }
 
     @Test
-    void theTrimmedProfileTolleratesTheNoiseFloorOfShortBuildsAndTheNightlyDoesNot(@org.junit.jupiter.api.io.TempDir Path output)
+    void theTrimmedProfileToleratesTheNoiseFloorOfShortBuildsAndTheNightlyDoesNot(@org.junit.jupiter.api.io.TempDir Path output)
             throws IOException {
-        Path sample = java.nio.file.Files.createDirectories(output.resolve("a"));
-        java.nio.file.Files.write(sample.resolve("benchmark.csv"), List.of(
-                "scenario,a-clean-on,a-clean-off,a-body-on,a-body-off,a-schema-on,a-schema-off",
-                "measured build #1,3219,2519,400,300,400,300"));
-        var budget = CompileTimeBudget.parse("a.clean=5000\na.incremental=5000\n");
-        assertEquals(List.of(), CompileTimeBudget.check(output, budget, 3).violations());
-        assertEquals(List.of("a-clean-on: 3219 ms is more than 1.25 times the 2519 ms of the checks-off build and more than 500 ms above it"),
+        Path within = java.nio.file.Files.createDirectories(output.resolve("within"));
+        java.nio.file.Files.write(within.resolve("benchmark.csv"), List.of(
+                "scenario,within-clean-on,within-clean-off,within-body-on,within-body-off,within-schema-on,within-schema-off",
+                "measured build #1,2900,2000,400,300,400,300"));
+        Path over = java.nio.file.Files.createDirectories(output.resolve("over"));
+        java.nio.file.Files.write(over.resolve("benchmark.csv"), List.of(
+                "scenario,over-clean-on,over-clean-off,over-body-on,over-body-off,over-schema-on,over-schema-off",
+                "measured build #1,2901,2000,400,300,400,300"));
+        var budget = CompileTimeBudget.parse("within.clean=5000\nwithin.incremental=5000\nover.clean=5000\nover.incremental=5000\n");
+        assertEquals(List.of("over-clean-on: 2901 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 900 ms above it"),
+                CompileTimeBudget.check(output, budget, 3).violations());
+        assertEquals(List.of(
+                        "over-clean-on: 2901 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 500 ms above it",
+                        "within-clean-on: 2900 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 500 ms above it"),
                 CompileTimeBudget.check(output, budget, 5).violations());
     }
 

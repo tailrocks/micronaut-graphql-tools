@@ -53,13 +53,16 @@ public final class CompileTimeBudget {
     static final long CLEAN_RATIO_SLACK_MS = 500;
 
     /**
-     * The slack of the trimmed pull request profile, which measures fewer than {@link #FULL_ITERATIONS} builds per scenario. The median
-     * of three builds of a build of about two seconds moved by 700 ms once (3219 against 2519 ms, a ratio of 1.278), so the pull request
-     * gate is max(1.25 times the checks-off time, the checks-off time plus this slack). The nightly run keeps the strict rule.
+     * The slack of the trimmed profile of the `compile-time budget` job (pull request, merge queue and push to master), the median of
+     * three builds. In 2888 clean on/off pairs from 443 runs of the job the largest difference was 736 ms; one pair was over 700 ms and
+     * none over 900 ms. The slack is that maximum plus a margin of about a quarter, as for {@link #CLEAN_RATIO_SLACK_MS}.
      */
-    static final long TRIMMED_CLEAN_RATIO_SLACK_MS = 1500;
+    static final long TRIMMED_CLEAN_RATIO_SLACK_MS = 900;
 
-    /** The number of measured builds from which a run counts as the full (nightly) profile. */
+    /**
+     * The number of measured builds from which a run counts as the full (nightly) profile. The number alone selects the slack: any run
+     * with fewer builds ({@code -Pprofiler.iterations}), a local one too, is judged with {@link #TRIMMED_CLEAN_RATIO_SLACK_MS}.
+     */
     static final int FULL_ITERATIONS = 5;
 
     private CompileTimeBudget() {
@@ -138,7 +141,7 @@ public final class CompileTimeBudget {
                     }
                 }
                 // a clean build with the checks on stays within 1.25 times the same build with the checks off (integers: 4 * on <= 5 * off),
-                // unless the difference is within the timer noise of CLEAN_RATIO_SLACK_MS
+                // unless the difference is within the timer noise of the slack of the profile
                 long slack = iterations < FULL_ITERATIONS ? TRIMMED_CLEAN_RATIO_SLACK_MS : CLEAN_RATIO_SLACK_MS;
                 if (edit.equals("clean")) {
                     if (off == null) {

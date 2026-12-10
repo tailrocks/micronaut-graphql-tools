@@ -123,9 +123,11 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   `./gradlew :test-suite-build:compileTimeBudget -PgradleProfiler=<path to gradle-profiler>` runs all of it (CI job `compile-time budget`).
   `CompileTimeBudgetTest` runs in `buildToolsTest`: the scenario definitions and the budget check, with a measurement that exceeds its budget.
   A clean build with the checks on must stay within 1.25 times the build with the checks off, or within 500 ms of it (`CLEAN_RATIO_SLACK_MS`
-  in `CompileTimeBudget`): only a build over both limits fails. The trimmed pull request profile (fewer than 5 measured builds) uses
-  1500 ms (`TRIMMED_CLEAN_RATIO_SLACK_MS`) instead, because the median of three builds of about two seconds moved by 700 ms once
-  (3219 against 2519 ms); the nightly profile keeps 500 ms. The slack is sized from measurements, the median of the measured builds of the
+  in `CompileTimeBudget`): only a build over both limits fails. The trimmed profile (fewer than 5 measured builds) uses
+  900 ms (`TRIMMED_CLEAN_RATIO_SLACK_MS`) instead. The `compile-time budget` job runs it on pull requests, in the merge queue
+  (`merge_group`) and on pushes to master. In 2888 clean on/off pairs from 443 runs of that job since 2026-12-03 the largest difference
+  was 736 ms (`kotlin-ksp`, run 48442796213); one pair was over 700 ms and none over 900 ms. The limit is that maximum plus a margin of
+  about a quarter. The nightly profile keeps 500 ms. The 500 ms slack is sized from measurements, the median of the measured builds of the
   clean scenarios of all eight samples in 19 runs of the `compile-time budget` job on the hosted runner (passed and failed runs alike, 152
   pairs). A shared runner adds noise to a build that does not grow with the size of the build, so a ratio alone fails sub-second builds:
 
