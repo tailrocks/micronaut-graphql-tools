@@ -15,6 +15,19 @@ The member signatures of the types listed below are kept in the repository, one 
 
 A file lists every `public` and `protected` member, with its generic types and its constant value, of the public types of the module, as defined above, and the permitted subclasses of a sealed type. Annotations, parameter names and the defaults of annotation members are not part of the listing. The snapshot is not a binary compatibility check: japicmp stays off until the final release.
 
+[[stability]]
+== The stability contract
+
+The binary-compatible surface frozen for 1.0 is exactly the list in the tables of the modules below, together with the client surface of its own section. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
+
+The modules `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin` are build tools, and they are not on that list. The Java types of their packages, nested types included, are build-tool internals: they may change between releases, and they are not a compatibility commitment. Their supported surface is these names:
+
+* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, and the tasks `verifyGraphQL` and `generateGraphQL` (`generate<Name>GraphQL` for another spec), as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
+* The generator options of the <<generatorOptions,Options>> page: the name and the default of each option. The Gradle property and the Maven parameter of an option have that name.
+* The Maven plugin goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema`, and the parameters of each goal, as described on the <<codegenMavenPluginParameters,Maven plugin>> page.
+
+Renaming or removing one of these names is a change that users of the build tool see. The `api/` files of the three modules are kept and checked like those of the other modules, but they list the Java classes as they are, and a change to them is not by itself a breaking change of the tool.
+
 [[experimentalMarks]]
 == Experimental types
 
