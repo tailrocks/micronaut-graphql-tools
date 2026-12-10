@@ -106,6 +106,7 @@ class GenerateMojoSpec extends Specification {
             <generatedAnnotation>jakarta.annotation.Generated</generatedAnnotation>
             <modelStyle>BEAN</modelStyle>
             <interfaceTypes><interfaceType>Node</interfaceType><interfaceType>Entity</interfaceType></interfaceTypes>
+            <openInterfaceTypes><openInterfaceType>Node</openInterfaceType></openInterfaceTypes>
             <sealedAbstractTypes>NEVER</sealedAbstractTypes>
             <inputOmission>ARGUMENT_VALUE</inputOmission>
             <omissionFields><omissionField>BookInput.*</omissionField><omissionField>*.note</omissionField></omissionFields>
