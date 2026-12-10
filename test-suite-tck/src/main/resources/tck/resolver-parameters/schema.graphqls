@@ -3,6 +3,9 @@ extend type Query {
   paramContext: String!
   paramContextValue: String!
   paramMissingValue: String
+  paramByType: String!
+  paramByTypeAmbiguous: String
+  paramByTypeAbsent: String
   paramEnvironment: String!
   rootEnvironment: String!
   paramSelection: ParamBook!

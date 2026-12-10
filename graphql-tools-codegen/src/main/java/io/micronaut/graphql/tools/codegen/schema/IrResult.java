@@ -28,8 +28,20 @@ import java.util.List;
  *                     order that does not depend on the order of the input
  * @param skippedFiles the relative paths of the schema files that hold no schema definition, only executable definitions (client
  *                     operations) or only comments, in the order of their paths; they are not an error
+ * @param schemaSha256 the schema fingerprint for generated bindings, or the empty string when it was not requested
  */
-public record IrResult(Ir ir, List<Diagnostic> diagnostics, List<String> skippedFiles) {
+public record IrResult(Ir ir, List<Diagnostic> diagnostics, List<String> skippedFiles, String schemaSha256) {
+
+    /**
+     * Creates an IR result without a generated binding fingerprint.
+     *
+     * @param ir the IR
+     * @param diagnostics the findings
+     * @param skippedFiles the skipped files
+     */
+    public IrResult(Ir ir, List<Diagnostic> diagnostics, List<String> skippedFiles) {
+        this(ir, diagnostics, skippedFiles, "");
+    }
 
     /**
      * Creates a result with immutable copies of the lists.
@@ -37,6 +49,9 @@ public record IrResult(Ir ir, List<Diagnostic> diagnostics, List<String> skipped
     public IrResult {
         diagnostics = List.copyOf(diagnostics);
         skippedFiles = List.copyOf(skippedFiles);
+        if (schemaSha256 == null) {
+            schemaSha256 = "";
+        }
     }
 
     /**

@@ -30,7 +30,7 @@ class ProtectedNode(val name: String, val next: ProtectedNode?)
 
 @Singleton
 @GraphQLRootResolver
-@Requires(property = "tck.scenario", value = "protection")
+@Requires(property = "tck.scenario", pattern = "protection(-observe-only)?")
 class ProtectionQueries {
 
     fun protectedChain(): ProtectedNode = ProtectedNode("a", ProtectedNode("b", ProtectedNode("c", null)))

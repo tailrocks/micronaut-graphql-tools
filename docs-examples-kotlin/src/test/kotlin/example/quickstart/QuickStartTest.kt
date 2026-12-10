@@ -15,46 +15,16 @@
  */
 package example.quickstart
 
-import graphql.GraphQL
-import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.runtime.server.EmbeddedServer
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-class QuickStartTest {
-
-    // tag::query[]
-    @Test
-    fun theFirstQueryReturnsTheBooks() {
-        ApplicationContext.run().use { context ->
-            val graphQL = context.getBean(GraphQL::class.java)
-
-            val result = graphQL.execute("{ allBooks { id title } }")
-
-            assertTrue(result.errors.isEmpty())
-            val data: Map<String, List<Map<String, Any>>> = result.getData()!!
-            assertEquals("The Fractured Sage", data["allBooks"]!!.first()["title"])
-        }
-    }
-    // end::query[]
-
-    // tag::schema-build[]
-    @Test
-    fun theSchemaBuilds() {
-        ApplicationContext.run().use { context ->
-            val schema = context.getBean(GraphQLSchema::class.java) // getting it builds the schema
-
-            assertNotNull(schema.queryType.getFieldDefinition("allBooks"))
-        }
-    }
-    // end::schema-build[]
+class QuickStartTest : QuickStartExampleSpec() {
 
     @Test
     fun theSameQueryOverHttpReturnsTheResponseOfTheGuide() {

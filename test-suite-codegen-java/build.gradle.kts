@@ -28,6 +28,7 @@ dependencies {
     implementation(mnSecurity.micronaut.security.annotations)
     runtimeOnly(mn.micronaut.jackson.databind)
     annotationProcessor(projects.micronautGraphqlToolsProcessor)
+    testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnSecurity.micronaut.security)
     runtimeOnly(mnLogging.logback.classic)
@@ -73,6 +74,7 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     generatorOptions.set(listOf(
         "packageName=example.generated",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
+        "generateBindingIndex=true",
         "inputOmission=ARGUMENT_VALUE",
         "resolverFields.size=1", "resolverFields.0=Book.summary",
         "identifierMappings.Query.class=classValue"))
@@ -119,8 +121,22 @@ val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInput
         }
     }
 }
+// The models that implement a JDK interface and a marker interface of this module (the option modelInterfaces); they are test sources, as the marker is.
+val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelInterfaces") {
+    description = "Generates models that implement the interfaces of the option modelInterfaces."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/model-interfaces"))
+    generatorOptions.set(listOf(
+        "packageName=example.modelinterfaces",
+        "modelInterfaces.size=2", "modelInterfaces.0=java.io.Serializable", "modelInterfaces.1=example.modelinterfaces.ModelMarker"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
+    java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
 }
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
@@ -161,6 +177,13 @@ abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {
 }
 
 tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
+        dirs.from(files(sharedSchema))
+        moduleDir.set(layout.projectDirectory)
+    })
+}
+
+tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
         dirs.from(files(sharedSchema))
         moduleDir.set(layout.projectDirectory)

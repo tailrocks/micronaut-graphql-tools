@@ -162,7 +162,7 @@ final class KotlinEmitter implements Emitter {
         generated(spec, options);
         annotateModel(spec, type.directives(), options);
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
-        if (!accessors.isEmpty()) {
+        if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);
         }
         Set<String> inherited = inheritedProperties(type.implemented(), abstractTypes);
@@ -171,7 +171,7 @@ final class KotlinEmitter implements Emitter {
         }
         Map<String, TypeName> inheritedTypes = inheritedPropertyTypes(type.implemented(), abstractTypes);
         for (Field field : accessors) {
-            if (redundant(field, inheritedTypes, options)) {
+            if (redundant(type, field, inheritedTypes, abstractTypes, options)) {
                 continue;
             }
             PropertySpec.Builder property = PropertySpec.builder(field.name(), types.component(field));
@@ -194,14 +194,19 @@ final class KotlinEmitter implements Emitter {
     }
 
     /**
-     * Whether an interface property only repeats a property that a super-interface already declares with the same type, and
-     * carries no mapped directive annotation of its own. A description or a deprecation does not keep it: repeating the property
-     * gives an implementing class several overridden declarations of one property, which Micronaut's introspection of a
-     * hand-written class writes twice and fails to load with a duplicate metadata method.
+     * Whether an interface property only repeats a property that a super-interface already declares with the same type, and is
+     * left out. A description or a deprecation does not keep it, and neither does a mapped directive annotation when the interface
+     * is a pure schema interface: repeating the property gives an implementing class several overridden declarations of one
+     * property, which Micronaut's introspection writes twice and fails to load with a duplicate metadata method, and the
+     * annotation still reaches every implementing property because {@code getterAnnotations} collects it from the interface chain.
+     * An interface that {@code interfaceTypes} generates from an object type is bound itself, so its own property metadata is the
+     * only source of its guards: it keeps a repeated property that has a mapped annotation of its own or of its interface chain.
      */
-    private boolean redundant(Field field, Map<String, TypeName> inheritedTypes, Options options) {
+    private boolean redundant(AbstractType type, Field field, Map<String, TypeName> inheritedTypes,
+            Map<String, AbstractType> abstractTypes, Options options) {
         return types.component(field).equals(inheritedTypes.get(field.name()))
-                && directiveAnnotations(field.directives(), options, "get").isEmpty();
+                && (type.kind() != AbstractType.Kind.OBJECT
+                        || getterAnnotations(field, type.implemented(), abstractTypes, options, false).isEmpty());
     }
 
     private Map<String, TypeName> inheritedPropertyTypes(List<Names> supertypes, Map<String, AbstractType> abstractTypes) {
@@ -231,6 +236,7 @@ final class KotlinEmitter implements Emitter {
         classDocumentation(spec, type.docs(), components);
         Set<String> inherited = inheritedProperties(supertypes(type), abstractTypes);
         supertypes(type).forEach(supertype -> extend(spec, KotlinTypes.className(supertype.packageName(), supertype.simpleName())));
+        addModelInterfaces(spec, options, supertypes(type));
         if (components.isEmpty()) {
             return spec.build();
         }
@@ -266,6 +272,7 @@ final class KotlinEmitter implements Emitter {
         documentation(spec, type.docs());
         Set<String> inherited = inheritedProperties(supertypes(type), abstractTypes);
         supertypes(type).forEach(supertype -> extend(spec, KotlinTypes.className(supertype.packageName(), supertype.simpleName())));
+        addModelInterfaces(spec, options, supertypes(type));
         List<Field> properties = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         for (Field field : properties) {
             TypeName propertyType = types.component(field);
@@ -338,6 +345,7 @@ final class KotlinEmitter implements Emitter {
                     field.origin()));
         }
         classDocumentation(spec, type.docs(), documented);
+        addModelInterfaces(spec, options, List.of());
         if (type.fields().isEmpty()) {
             return spec.build();
         }
@@ -443,6 +451,13 @@ final class KotlinEmitter implements Emitter {
                     .initializer("%S", constant.value()).build());
         }
         return spec.build();
+    }
+
+    /** Adds the interfaces of the option {@code modelInterfaces} after the supertypes that the schema implies, each one once. */
+    private static void addModelInterfaces(TypeSpec.Builder spec, Options options, List<Names> implied) {
+        Set<String> added = new HashSet<>();
+        implied.forEach(name -> added.add(name.qualifiedName()));
+        options.modelInterfaces().stream().filter(added::add).forEach(name -> extend(spec, KotlinTypes.className(name)));
     }
 
     private static void extend(TypeSpec.Builder spec, TypeName supertype) {

@@ -172,7 +172,7 @@ public final class IrBuilder {
         Objects.requireNonNull(operations, "operations");
         List<Diagnostic> diagnostics = new ArrayList<>(options.validate());
         List<SchemaSource> sources = discovery.apply(diagnostics);
-        SchemaLoader.Loaded loaded = SchemaLoader.load(sources, options.duplicateTypes(), diagnostics);
+        SchemaLoader.Loaded loaded = SchemaLoader.load(sources, options.duplicateTypes(), options.schemaMaxTokens(), diagnostics);
         Map<String, String> inherited = options.typeMappingsFromDependencies()
                 ? TypeMappingsFile.read(dependencies, diagnostics) : Map.of();
         ScalarCodecClasses.check(options, dependencies, diagnostics);
@@ -184,11 +184,15 @@ public final class IrBuilder {
             documents = OperationDocuments.parse(operations.read(options, diagnostics), options.duplicateOperations(), diagnostics);
         }
         if (schemaUsable) {
-            ir = Lowering.lower(options, loaded.schema(), inherited, documents, diagnostics);
+            try (NonRepeatableAnnotations nonRepeatable = NonRepeatableAnnotations.of(dependencies)) {
+                ir = Lowering.lower(options, loaded.schema(), inherited, documents, nonRepeatable, diagnostics);
+            }
             if (diagnostics.stream().anyMatch(Diagnostic::isError)) {
                 ir = Ir.EMPTY;
             }
         }
-        return new IrResult(ir, diagnostics, loaded.skipped());
+        String schemaSha256 = options.generateBindingIndex() && options.mode() == Mode.SERVER && schemaUsable
+                ? SchemaFingerprint.sha256(loaded.schema()) : "";
+        return new IrResult(ir, diagnostics, loaded.skipped(), schemaSha256);
     }
 }

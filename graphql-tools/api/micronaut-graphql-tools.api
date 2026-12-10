@@ -3,6 +3,7 @@ public interface io.micronaut.graphql.tools.annotation.GraphQLArgument extends j
 }
 
 public interface io.micronaut.graphql.tools.annotation.GraphQLContextValue extends java.lang.annotation.Annotation {
+  public abstract boolean byType();
   public abstract java.lang.String value();
 }
 
@@ -65,6 +66,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public static final java.lang.String EXECUTION_EXECUTOR = "micronaut.graphql.tools.execution.executor";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools";
+  public static final java.lang.String SCHEMA_MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens";
   public void setAllow(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$AllowConfiguration);
   public void setChecks(java.util.Map<java.lang.String, io.micronaut.graphql.tools.config.CheckSeverity>);
   public void setEagerInit(boolean);
@@ -102,13 +104,19 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration {
   public boolean isDataLoaderStatistics();
+  public boolean isDataLoaderTiming();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
   public java.lang.String getExecutor();
+  public java.time.Duration getFieldTimeout();
   public java.time.Duration getTimeout();
+  public java.util.Map<java.lang.String, java.time.Duration> getFieldTimeouts();
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
   public void setDataLoaderStatistics(boolean);
+  public void setDataLoaderTiming(boolean);
   public void setExecutor(java.lang.String);
+  public void setFieldTimeout(java.time.Duration);
+  public void setFieldTimeouts(java.util.Map<java.lang.String, java.time.Duration>);
   public void setTimeout(java.time.Duration);
 }
 
@@ -130,6 +138,8 @@ public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfigur
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration {
   public boolean isIntrospection();
+  public boolean isMaxComplexityObserveOnly();
+  public boolean isMaxDepthObserveOnly();
   public int getDocumentCacheSize();
   public int getMaxComplexity();
   public int getMaxDepth();
@@ -138,14 +148,36 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setDocumentCacheSize(int);
   public void setIntrospection(boolean);
   public void setMaxComplexity(int);
+  public void setMaxComplexityObserveOnly(boolean);
   public void setMaxDepth(int);
+  public void setMaxDepthObserveOnly(boolean);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration();
+  public java.lang.Integer getMaxTokens();
   public java.util.List<java.lang.String> getLocations();
   public static final java.lang.String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
   public void setLocations(java.util.List<java.lang.String>);
+  public void setMaxTokens(java.lang.Integer);
+}
+
+public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
+  public boolean isAllowContext();
+  public boolean isInSubscriptions();
+  public io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration(java.lang.String);
+  public java.lang.Integer getMaxSize();
+  public java.lang.String getName();
+  public java.lang.String getScope();
+  public java.time.Duration getTimeToLive();
+  public static final java.lang.String PREFIX = "micronaut.graphql.tools.execution.shared-data-loaders";
+  public static final java.lang.String SCOPE_GLOBAL = "global";
+  public static final java.lang.String SCOPE_PARTITIONED = "partitioned";
+  public void setAllowContext(boolean);
+  public void setInSubscriptions(boolean);
+  public void setMaxSize(java.lang.Integer);
+  public void setScope(java.lang.String);
+  public void setTimeToLive(java.time.Duration);
 }
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer {
@@ -224,6 +256,19 @@ public static final class io.micronaut.graphql.tools.execution.DataLoaderBatchSt
   public long keys();
 }
 
+public final class io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.Class<?> getBeanClass();
+  public java.lang.String toString();
+  public org.dataloader.DataLoader<K, V> get(graphql.schema.DataFetchingEnvironment);
+  public org.dataloader.DataLoader<K, V> get(org.dataloader.DataLoaderRegistry);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofBatch(java.lang.Class<? extends org.dataloader.BatchLoader<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofBatchWithContext(java.lang.Class<? extends org.dataloader.BatchLoaderWithContext<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofMapped(java.lang.Class<? extends org.dataloader.MappedBatchLoader<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofMappedWithContext(java.lang.Class<? extends org.dataloader.MappedBatchLoaderWithContext<K, V>>);
+}
+
 public final class io.micronaut.graphql.tools.execution.FieldDescriptor extends java.lang.Record {
   public boolean hasArguments();
   public final boolean equals(java.lang.Object);
@@ -269,12 +314,53 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public default boolean decoratesTrivialFields();
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
+  public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
+}
+
+public interface io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener {
+  public default void evicted(java.lang.String, int);
+  public default void expired(java.lang.String, int);
+  public default void lookup(java.lang.String, int, int, int);
+}
+
 public final class io.micronaut.graphql.tools.execution.GraphQLTransport extends java.lang.Enum<io.micronaut.graphql.tools.execution.GraphQLTransport> {
   public static final io.micronaut.graphql.tools.execution.GraphQLTransport HTTP;
   public static final io.micronaut.graphql.tools.execution.GraphQLTransport WEBSOCKET;
   public static final io.micronaut.graphql.tools.execution.GraphQLTransport DIRECT;
   public static io.micronaut.graphql.tools.execution.GraphQLTransport valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.execution.GraphQLTransport[] values();
+}
+
+public interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings {
+  public abstract java.lang.String getSchemaSha256();
+  public abstract void register(io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$Registrar);
+}
+
+public static interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$ArgumentReader {
+  public abstract java.lang.Object read(graphql.schema.DataFetchingEnvironment, int);
+}
+
+public static interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$InputConstructor<T> {
+  public abstract T construct(java.lang.Object[]);
+}
+
+public static interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$PropertyReader<T> {
+  public abstract java.lang.Object read(T);
+}
+
+public static interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$Registrar {
+  public abstract <E extends java.lang.Enum<E>> void enumValues(java.lang.String, java.lang.Class<E>, java.util.Map<java.lang.String, E>, java.lang.String);
+  public abstract <T> void input(java.lang.String, java.lang.Class<T>, java.util.List<java.lang.String>, java.lang.String, io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$InputConstructor<T>);
+  public abstract <T> void property(java.lang.String, java.lang.Class<T>, java.lang.String, boolean, java.lang.String, io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$PropertyReader<T>);
+  public abstract <T> void root(java.lang.String, java.lang.Class<T>, java.lang.String, java.util.List<java.lang.Class<?>>, java.util.List<java.lang.String>, java.lang.String, io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$ResolverCall<T>);
+  public abstract <T> void typeResolver(java.lang.String, java.lang.Class<T>, java.lang.String, java.util.List<java.lang.Class<?>>, java.util.List<java.lang.String>, java.lang.String, io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$ResolverCall<T>);
+  public abstract void scalar(java.lang.String, java.lang.Class<?>, java.lang.String);
+  public abstract void typeResolver(java.lang.String, java.lang.String, java.lang.Class<?>, java.util.Map<java.lang.String, java.lang.Class<?>>, java.lang.String);
+}
+
+public static interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$ResolverCall<T> {
+  public abstract java.lang.Object invoke(T, graphql.schema.DataFetchingEnvironment, io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$ArgumentReader) throws java.lang.Exception;
 }
 
 public final class io.micronaut.graphql.tools.input.ArgumentValue<T> {

@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  message-absent=<text>  config.<key>=<value>  compile.processor=absent
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -42,7 +42,7 @@ compilation is checked on its own and the findings of all of them are the verdic
 not hide the findings of the next one, because the checked compilation of a module sees the unchecked output of the modules before
 it. The startup runs with every module on the classpath. A language directory holds either packages or modules, never both.
 
-Case names are the relative paths. `tags` are free `key:value` words; `lang:all` means the case has a Java, a Groovy and
+A case whose verdict does not depend on the source language (arity, wrapper rejection, option parsing, schema discovery, coordinate lookup) has a `java/` directory only, plus one smoke case per category with all three; a case that exists for a language-specific bug, a fix or an issue keeps every language. A case whose directory or expected output was added or changed by a fix commit, or by any commit whose subject or body references a bug-labelled issue (`type: bug`), keeps every language copy and `lang:all`, whatever its verdict; list the commits with `git log --follow --format=%B -- <file>` over every file of the case and keep the case when a `fix` subject or such a reference appears. Case names are the relative paths. `tags` are free `key:value` words; `lang:all` means the case has a Java, a Groovy and
 a Kotlin directory. `config.<key>` is runtime configuration (`config.micronaut.graphql.tools.strict=false`); the checks-on compilation also gets
 `config.micronaut.graphql.tools.resolver-accessor-prefixes` as the visitor option `micronaut.graphql.tools.processor.resolver.accessor.prefixes`.
 
@@ -52,7 +52,11 @@ A case that says `compile.processor=absent` is compiled without the processor on
 
 `message-contains` checks a startup failure message. Each nonblank line in its value must appear literally in that message; leading and trailing spaces are significant. Use the Java properties escape `\ ` to include a leading or trailing space, and `\n` to require multiple fragments. Blank or whitespace-only lines are ignored. Cases without the property skip this check.
 
-`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains` is an input assertion and must match during an update; it is never regenerated.
+`message-once` has the same syntax, but each fragment must occur exactly once in the startup failure message. Use it to guard against a duplicated line.
+
+`message-absent` has the same syntax, but no fragment may occur in the startup failure message (a startup that does not fail has no message and fails the check). Use it to guard against a malformed or doubled line.
+
+`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains`, `message-once` and `message-absent` are input assertions and must match during an update; it is never regenerated.
 
 ## What the runner asserts
 
@@ -74,7 +78,7 @@ file without parameter names, is `ParameterNamesSpec` (a class file cannot be a 
 2. The startup verdict equals `expected/runtime.txt`.
 3. The binding manifest of a bound startup equals `expected/manifest.txt`, where there is one.
 4. When `execution.graphql` is present, the GraphQL result equals `expected/execution.json`.
-5. When `message-contains` is present, every configured fragment occurs in the startup failure message.
+5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once; when `message-absent` is present, no configured fragment occurs.
 6. Where the compile-time backend exists (Java, Groovy and Kotlin under KSP2): the findings of the checks-on compilation equal `expected/compile.txt`.
 7. Soundness: every compile **error** is a startup finding with the same code and coordinate. A false compile error is a
    bug. Only the documented exceptions below excuse one.
@@ -95,6 +99,13 @@ A compile line that starts with `warning ` is a warning of the compiler, not an 
 prove its fact from one class reports it so (`class-not-introspected`: another class can make a class introspected with
 `@Introspected(classes)` or `(packages)`, and so can a dependency, which a visitor that looks at one class cannot see). A warning is
 outside the soundness rule, and for the completeness rule it counts as the compile side having reported the finding.
+
+A note (a javac `NOTE` on the element of the finding, which a build does not fail on, even with `-Werror`) is a line of `compile.txt` that starts
+with `note `, in the form of a warning line (`note <code> <coordinate> <location>`), and it is asserted like a warning: it is outside the
+soundness rule, and it counts as the compile side having reported the finding for the completeness rule (an interface contract method that
+binds no field of its interface is one: `precedence/interface-node-resolver-implementation-only-field`). The notes that carry no
+finding, such as the summary of the visitor, are not lines of `compile.txt`. Java reads them from the compiler's diagnostics, Groovy from the `Note: ` lines of its standard output, and Kotlin from the `i: [ksp]` lines of the
+build (KSP prints them at the `--info` level, which the Kotlin batch runs with).
 
 Soundness and completeness are also asserted on the recorded `compile.txt` and `runtime.txt` of every case, so they hold for a
 language whose backend does not run in the same task (Kotlin runs in `corpusKotlin`).
@@ -147,7 +158,7 @@ compile time silent; `input/class-not-introspected` shows both sides for a class
    exists, even empty) and, for Java and Groovy, `expected/compile.txt` from the checks-on compilation. A Kotlin case writes
    `expected/compile.txt` by hand from the rule set (only per-class checks and failures, `ok` where the finding is whole-program).
 3. Read the diff: it is the review. Check each verdict against what the case is meant to show.
-4. `./gradlew :micronaut-graphql-tools-processor:test --tests '*BindingCorpusSpec'` must pass (the whole corpus runs in one JVM). `-Pcorpus.only='<regex>'` runs
+4. `./gradlew :micronaut-graphql-tools-processor:test --tests '*BindingCorpusSpec*'` must pass (the cases are dealt to four classes, `BindingCorpusSpec` and `BindingCorpusSpec2` to `BindingCorpusSpec4`, that run in parallel forks; a case has the same test name whichever fork runs it, and the compilers share one JVM's system properties, so a case never runs beside another in the same JVM). `-Pcorpus.only` runs the selection in every one of the four classes. `-Pcorpus.only='<regex>'` runs
    only the cases whose name matches it (for example `-Pcorpus.only='input/.*'`), for writing a case; CI runs them all.
 
 Updating after a behaviour change is the same task (`-Pcorpus.update` on `test` does the same). The diff of the expected
@@ -170,14 +181,21 @@ Each case is two subprojects, as it is two compilations for Java and Groovy:
   `e: [ksp] [code] coordinate` errors and `w: [ksp]` warnings, with the schema location of the message, are compared with
   `compile.txt`, and then with `runtime.txt` by the same soundness and completeness rules.
 
+Each case is judged twice, `[kotlin]` and `[post-compile kotlin]`, and both start the same compiled classes with the same
+configuration. The two passes share the result of that one startup (`StartupCache`): whichever runs first starts the application,
+the other reads a copy of the result. The key is a digest of every input of the startup (the options, the environments, the schema
+files, the content of the compiled classes, the class path), so a case that differs in any of them starts again; a startup that
+throws is never kept; each pass still compares the result with its own expectations, and the post-compile pass still compares its
+own verifier result with it. Each startup keeps its own class loader and context, which are closed when it ends.
+
 The verdict files are shared by the three languages. A file under `expected/<lang>/` says that one language differs; it fails the
 corpus unless `corpus-language-differences.txt` lists it (`<case> <lang> <file> <reason>`). That list is empty and may only shrink.
 A completeness gap of one language goes in `corpus-divergences.txt` with the language in the second column.
 
 Adding a Kotlin case is adding a `kotlin/` directory (and the tag `lang:all`, with a `java/` and a `groovy/` directory next to it);
 `./gradlew :micronaut-graphql-tools-processor:corpusKotlin` runs it (network needed), and `-Pcorpus.update` with it records what
-the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. In CI, the
-job `build tools` runs `corpusKotlin` on every pull request, and it is a gated check.
+the Kotlin run says. `-Pcorpus.kotlin.processor=kapt` runs the cases tagged `lang:all` or `kapt:yes` under kapt; the canary workflow does it every night. A kapt stub holds less nullability than KSP reads, so a case tagged `kapt:yes` may record `expected/compile.kapt.txt`, the findings under kapt where they differ from `compile.txt`. A case tagged `kapt:only` runs under kapt alone: it holds a behavior of the kapt stubs that KSP does not have, so KSP does not build it. In CI, the
+job `kotlin corpus` runs `corpusKotlin` on every pull request, and it is a gated check.
 
 Kotlin compilation is the cost of the corpus. The batch builds `2 x N` subprojects with `--parallel`; the measurements of 23 cases are
 in the pull request that added the checked variant (the Gradle build took 40 s unchecked only and 45 s with the checked variant on a

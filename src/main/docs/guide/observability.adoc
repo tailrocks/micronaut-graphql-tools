@@ -48,7 +48,7 @@ When `graphql-tools-client` is on the classpath, each dispatched HTTP query or m
 
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="metrics", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="metrics", indent="0"]
 
 A field has no timer of its own: see <<resolverTimers>> for how to time one. The meter names and tags are constants in api:io.micronaut.graphql.tools.micrometer.GraphQLMetrics[].
 
@@ -58,6 +58,14 @@ A subscription is timed until its stream is set up, not until it completes.
 
 `graphql.dataloader.batches` counts the batches that the `DataLoader` of a batch loader bean dispatched, and `graphql.dataloader.batch.keys` the keys those batches loaded. Each is tagged with `loader`, the name of the batch loader bean. They are recorded when the request ends, from the counts that the library keeps for the execution (api:io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics[] in the GraphQL context, an experimental type; see <<experimentalTypes>>). Counting adds two atomic increments to each batch, so the library counts nothing by default: set `micronaut.graphql.tools.execution.data-loader-statistics` to `true` to get these meters. Without it no DataLoader meter exists.
 
+=== DataLoader batch duration and span
+
+`graphql.dataloader.batch.duration` is a timer for the batches that the `DataLoader` of a batch loader bean ran. Each batch records one sample, tagged `loader` (the name of the batch loader bean, as on the counters) and `outcome` (`success`, or `error` when the batch function throws or its `CompletionStage` fails). A batch is timed until its result is ready, because a batch function is asynchronous. The Micrometer module records the timer, and the OpenTelemetry module starts a span named after the loader for each batch: a child of the request span, current while the batch function runs (a `@NewSpan` method inside the batch is its child) and ended when the result is ready. A failure is recorded on the span and the exception reaches graphql-java unchanged. The two modules work independently of each other.
+
+Both are off by default. Set `micronaut.graphql.tools.execution.data-loader-timing` to `true` to turn them on. Each module is asked for one handle per loader when the application starts, and without the key no handle exists: a batch runs as it does without the feature, with no timer, no span and no extra allocation. The key does not need `data-loader-statistics`.
+
+A loader with a cache shared between executions (see <<sharedCache,Sharing a cache across executions>>) counts only the keys that reach its batch function: a hit, or a join of a load that another execution runs, is not a batch key. A `GraphQLSharedLoaderListener` bean receives the hits, joins, misses, evictions and expirations of each shared cache, to feed a meter of your own. The Micrometer module does not bind meters for the shared cache yet.
+
 [[resolverTimers]]
 === Timers for your own resolvers
 
@@ -65,7 +73,7 @@ The library records no timer for a field. A timer for a resolver is `@Timed` (`i
 
 snippet::example.observability.ObservedQuery[project-base="test-suite", source="test", tags="timed", indent="0"]
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="timed-resolver", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="timed-resolver", indent="0"]
 
 == Tracing
 
@@ -117,11 +125,11 @@ The selection is a api:io.micronaut.graphql.tools.execution.GraphQLFieldFetcherD
 
 An entry that names no type or no field fails the startup with a message that names the key `micronaut.graphql.tools.tracing.fields`.
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="tracing", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="tracing", indent="0"]
 
 The span name of the request, and the choice to name the operation, are tested like this:
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="span-name", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="span-name", indent="0"]
 
 [[resolverSpans]]
 === Spans for your own resolvers
@@ -132,7 +140,7 @@ snippet::example.observability.ObservedQuery[project-base="test-suite", source="
 
 The span is named after the class and the method, `ObservedQuery.observedTraced#observed.work` for the first one above: the value of the annotation comes after the `#`.
 
-snippet::example.observability.ObservabilityTest[project-base="test-suite", source="test", tags="new-span", indent="0"]
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="new-span", indent="0"]
 
 The annotation needs no support from this library, and it works on a resolver of every language the library supports. A Kotlin class and its methods are `open` (the `allopen` plugin that the Micronaut Gradle plugin applies opens a `@Singleton`). A Groovy class needs the Micronaut AST transform, which `micronaut-inject-groovy` provides. A method that the application does not own, or that you want to trace without an annotation, is a candidate for `micronaut.graphql.tools.tracing.fields` instead.
 
@@ -158,4 +166,5 @@ A selected field pays for its span (a cost of the OpenTelemetry module only; the
 | `micronaut.graphql.tools.tracing.fields` | empty | The fields that get a span, as `Type.field` or `Type.*`.
 | `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` | `false` | Adds the operation name to the span name of a request: `query GetUser` instead of `query`.
 | `micronaut.graphql.tools.execution.data-loader-statistics` | `false` | Counts the batches of each batch loader bean, which the DataLoader meters read.
+| `micronaut.graphql.tools.execution.data-loader-timing` | `false` | Times each batch of a batch loader bean (`graphql.dataloader.batch.duration`) and gives it a span.
 |===

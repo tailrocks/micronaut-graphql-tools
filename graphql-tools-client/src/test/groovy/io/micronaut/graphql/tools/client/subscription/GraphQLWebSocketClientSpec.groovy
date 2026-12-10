@@ -33,6 +33,7 @@ import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.Unroll
+import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -317,7 +318,8 @@ class GraphQLWebSocketClientSpec extends Specification {
         collect(clients.stub.subscribe(ticks(), new Object()))
 
         then:
-        thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == io.micronaut.graphql.tools.client.exceptions.GraphQLClientException.DECODE_ERROR
     }
 
     void "a subscriber whose onNext throws is cancelled: the connection is closed with 1000 and nothing more is signalled"() {
@@ -332,9 +334,8 @@ class GraphQLWebSocketClientSpec extends Specification {
             void onError(Throwable t) { signals << 'error' }
             void onComplete() { signals << 'complete' }
         })
-        def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (StubSocket.connections(label).isEmpty() && System.nanoTime() < deadline) {
-            Thread.sleep(10)
+        new PollingConditions(timeout: 5).eventually {
+            assert StubSocket.connections(label).size() == 1
         }
         def connection = StubSocket.connection(label)
 
@@ -356,5 +357,70 @@ class GraphQLWebSocketClientSpec extends Specification {
         copy instanceof GraphQLConnectionTimeoutException
         copy.timeout == Duration.ofMillis(400)
         copy.code == 'connection-ack-timeout'
+    }
+
+    void "cancelling while the handshake is in flight closes the socket once the handshake completes, and signals nothing"() {
+        given: "a transport whose handshake completion is held until the test releases it"
+        def label = label()
+        def base = clients.stub
+        def transport = base.@transport
+        def handshakeStarted = new CompletableFuture<Boolean>()
+        def handshakeCancelled = new CompletableFuture<Boolean>()
+        def completion = new CompletableFuture<Runnable>()
+        def heldTransport = java.lang.reflect.Proxy.newProxyInstance(
+                io.micronaut.websocket.WebSocketClient.classLoader,
+                [io.micronaut.websocket.WebSocketClient] as Class[],
+                { proxy, method, args ->
+                    if (method.name != 'connect' || args[0] != io.micronaut.graphql.tools.client.internal.ws.GraphQLWsEndpoint) {
+                        return method.invoke(transport, args)
+                    }
+                    return { Subscriber handshake ->
+                        method.invoke(transport, args).subscribe(new Subscriber<io.micronaut.graphql.tools.client.internal.ws.GraphQLWsEndpoint>() {
+                            void onSubscribe(Subscription real) {
+                                // the cancel is recorded, not forwarded: the handshake completes later, as a late completion of the transport
+                                handshake.onSubscribe(new Subscription() {
+                                    void request(long n) { real.request(n) }
+                                    void cancel() { handshakeCancelled.complete(true) }
+                                })
+                                handshakeStarted.complete(true)
+                            }
+                            void onNext(io.micronaut.graphql.tools.client.internal.ws.GraphQLWsEndpoint endpoint) {
+                                completion.complete({ handshake.onNext(endpoint) } as Runnable)
+                            }
+                            void onError(Throwable t) { handshake.onError(t) }
+                            void onComplete() { handshake.onComplete() }
+                        })
+                    } as org.reactivestreams.Publisher
+                } as java.lang.reflect.InvocationHandler)
+        def client = new io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient(heldTransport, base.@codec,
+                base.@scheduler, base.@ackTimeout, base.@maxPendingResults, base.@path)
+        def subscription = new CompletableFuture<Subscription>()
+        def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
+        client.subscribe(ticks(), null, { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s) }
+            void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
+            void onError(Throwable t) { signals << 'error' }
+            void onComplete() { signals << 'complete' }
+        })
+
+        when: "the subscriber cancels while the handshake is still in flight"
+        handshakeStarted.get(5, TimeUnit.SECONDS)
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+
+        then: "the cancel reaches the pending handshake and nothing is signalled"
+        handshakeCancelled.get(5, TimeUnit.SECONDS)
+        signals.isEmpty()
+
+        when: "the handshake completes after the cancel"
+        completion.get(5, TimeUnit.SECONDS).run()
+        new spock.util.concurrent.PollingConditions(timeout: 5).eventually {
+            assert StubSocket.connections(label).size() == 1
+        }
+        def connection = StubSocket.connection(label)
+
+        then: "the client closes the socket with 1000, sends no connection_init and signals nothing"
+        connection.closed.get(5, TimeUnit.SECONDS) == 1000
+        connection.received.isEmpty()
+        signals.isEmpty()
     }
 }

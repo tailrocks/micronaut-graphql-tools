@@ -1,0 +1,8 @@
+Book -> object ; example.Book ; - ; -
+Book.isbn: String -> claimed ; example.ClaimingCustomizer ; - ; -
+Book.title: String -> property ; example.Book#title ; java.lang.String ; java.lang.String
+Query -> object ; - ; - ; -
+Query.book: Book -> root ; example.Query#book() ; example.Book ; example.Book
+Query.hello: String -> root ; example.Query#hello() ; java.lang.String ; java.lang.String
+Query.version: String -> claimed ; example.ClaimingCustomizer ; - ; -
+String -> scalar ; String ; - ; -

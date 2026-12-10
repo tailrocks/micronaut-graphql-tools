@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  note: Note
+}
+
+union Note = Plain | Long
+
+type Plain {
+  body: String!
+}
+
+type Long {
+  body: String!
+}

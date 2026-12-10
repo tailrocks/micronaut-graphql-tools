@@ -179,15 +179,60 @@ val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCod
     resourcesDirectory.set(guardedOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+val guardedPlainOutput = layout.buildDirectory.dir("guarded-plain-inputs")
+val generateGuardedPlainCode = tasks.register<GenerateServerCode>("generateGuardedPlainCode") {
+    description = "Generates interfaces that stay plain and carry a re-declared guard, which a hand-written class can implement."
+    schemaDirectory.set(layout.projectDirectory.dir("guarded-plain/graphql"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.guardedplain",
+        "sealedAbstractTypes=NEVER",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
+        "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")",
+        "directiveAnnotations.label=io.micronaut.http.annotation.Header(name = \"X-{{n}}\", value = \"v\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(guardedPlainOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(guardedPlainOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
+// The models that implement a JDK interface and a marker interface of this module (the option modelInterfaces); they are test sources, as the marker is.
+val modelInterfacesOutput = layout.buildDirectory.dir("model-interfaces")
+val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelInterfaces") {
+    description = "Generates models that implement the interfaces of the option modelInterfaces."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/model-interfaces"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.modelinterfaces",
+        "modelInterfaces.size=2", "modelInterfaces.0=java.io.Serializable", "modelInterfaces.1=example.modelinterfaces.ModelMarker"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(modelInterfacesOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(modelInterfacesOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
+}
+kotlin.sourceSets.test {
+    kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuideInputs.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardContracts.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateGuardedCode.flatMap { it.sourcesDirectory })
-    kotlin.srcDir("src/$processor/kotlin")
+    kotlin.srcDir(generateGuardedPlainCode.flatMap { it.sourcesDirectory })
+}
+// Only kapt lets the introspection of a hand-written class inherit the annotations of an interface getter, so the classes that check
+// that are compiled for kapt only.
+if (processor == "kapt") {
+    kotlin.sourceSets.test {
+        kotlin.srcDir("src/testKapt/kotlin")
+    }
+    sourceSets.test {
+        resources.srcDir("src/testKapt/resources")
+    }
 }
 sourceSets.main {
     resources.srcDir(generateServerCode.flatMap { it.resourcesDirectory })
@@ -223,6 +268,7 @@ configurations.named("${processor}Test") {
 
 // -Pmanifest.update rewrites the golden binding manifest (GeneratedManifestTest)
 tasks.named<Test>("test") {
+    systemProperty("codegen.kotlin.processor", processor)
     val update = providers.gradleProperty("manifest.update").isPresent
     val capture = providers.gradleProperty("codegen.kotlin.manifest.capture").isPresent
     if (update && capture) {

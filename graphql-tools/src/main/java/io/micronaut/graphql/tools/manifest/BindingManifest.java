@@ -42,6 +42,8 @@ public final class BindingManifest {
     public static final String FORMAT = "# graphql-binding-manifest 2";
 
     private Supplier<Map.Entry<List<String>, List<String>>> renderer;
+    private final Supplier<List<String>> generatedBindingsProjection;
+    private final Supplier<List<String>> selectedGeneratedBindingsProjection;
     private volatile Content content;
 
     /**
@@ -49,7 +51,31 @@ public final class BindingManifest {
      */
     @Internal
     public BindingManifest(Supplier<Map.Entry<List<String>, List<String>>> renderer) {
+        this(renderer, List::of, List::of);
+    }
+
+    /**
+     * @param renderer renders the regular startup manifest
+     * @param generatedBindingsProjection renders the matched generated candidate projection
+     */
+    @Internal
+    public BindingManifest(Supplier<Map.Entry<List<String>, List<String>>> renderer,
+                           Supplier<List<String>> generatedBindingsProjection) {
+        this(renderer, generatedBindingsProjection, List::of);
+    }
+
+    /**
+     * @param renderer renders the regular startup manifest
+     * @param generatedBindingsProjection renders all schema-matched generated candidates
+     * @param selectedGeneratedBindingsProjection renders the candidates accepted by the runtime binder
+     */
+    @Internal
+    public BindingManifest(Supplier<Map.Entry<List<String>, List<String>>> renderer,
+                           Supplier<List<String>> generatedBindingsProjection,
+                           Supplier<List<String>> selectedGeneratedBindingsProjection) {
         this.renderer = renderer;
+        this.generatedBindingsProjection = generatedBindingsProjection;
+        this.selectedGeneratedBindingsProjection = selectedGeneratedBindingsProjection;
     }
 
     boolean isRendered() {
@@ -85,6 +111,24 @@ public final class BindingManifest {
     @NonNull
     public List<String> getDiagnostics() {
         return content().lines().stream().filter(it -> it.startsWith("!")).toList();
+    }
+
+    /**
+     * @return the candidate projection selected during schema startup, or an empty list when no index matched
+     */
+    @Internal
+    @NonNull
+    public List<String> getGeneratedBindingsProjection() {
+        return List.copyOf(generatedBindingsProjection.get());
+    }
+
+    /**
+     * @return the generated candidates accepted by startup binding, or an empty list when none were selected
+     */
+    @Internal
+    @NonNull
+    public List<String> getSelectedGeneratedBindingsProjection() {
+        return List.copyOf(selectedGeneratedBindingsProjection.get());
     }
 
     @NonNull

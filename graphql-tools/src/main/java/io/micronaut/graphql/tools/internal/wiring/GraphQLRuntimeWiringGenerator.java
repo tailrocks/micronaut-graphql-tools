@@ -90,6 +90,7 @@ public final class GraphQLRuntimeWiringGenerator {
      * @param schemaMappingDictionary the type dictionary
      * @param configuration           the library configuration
      * @param extensionFields         the coordinates of the fields that a type extension adds
+     * @param generatedBindings       the generated binding index, or an empty index
      */
     public GraphQLRuntimeWiringGenerator(BeanContext context,
                                          WiringComponents components,
@@ -97,7 +98,8 @@ public final class GraphQLRuntimeWiringGenerator {
                                          TypeDefinitionRegistry typeDefinitionRegistry,
                                          SchemaMappingDictionary schemaMappingDictionary,
                                          GraphQLToolsConfiguration configuration,
-                                         Set<String> extensionFields) {
+                                         Set<String> extensionFields,
+                                         GeneratedBindingsIndex generatedBindings) {
         requireNonNull("context", context);
         requireNonNull("components", components);
         requireNonNull("graphQLResolversRegistry", graphQLResolversRegistry);
@@ -106,7 +108,7 @@ public final class GraphQLRuntimeWiringGenerator {
         requireNonNull("configuration", configuration);
 
         this.s = new WiringState(context, components, graphQLResolversRegistry, typeDefinitionRegistry,
-                schemaMappingDictionary, configuration, extensionFields, new InputCallbacks());
+                schemaMappingDictionary, configuration, extensionFields, generatedBindings, new InputCallbacks());
         this.coordinateValidator = new SchemaCoordinateValidator(typeDefinitionRegistry, graphQLResolversRegistry,
                 s.graphQLBeanIntrospectionRegistry, s.checkPolicy);
         this.dictionaryValidator = new DictionaryValidator(typeDefinitionRegistry, schemaMappingDictionary);

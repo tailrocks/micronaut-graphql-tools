@@ -53,10 +53,12 @@ final class CorpusCase {
     static final String EXECUTION_QUERY = 'execution.graphql'
     static final String EXECUTION_RESULT = 'execution.json'
     static final String MESSAGE_CONTAINS = 'message-contains'
+    static final String MESSAGE_ONCE = 'message-once'
+    static final String MESSAGE_ABSENT = 'message-absent'
     static final String JAR = 'jar'
     static final String MODULE_PREFIX = 'module-'
     static final List<String> EXPECTED_FILES = ['runtime.txt', 'compile.txt', 'compile.kapt.txt', 'manifest.txt', EXECUTION_RESULT]
-    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS] as Set<String>
+    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, MESSAGE_ABSENT] as Set<String>
     static final String CONFIG_PREFIX = 'config.'
     static final String COMPILE_PREFIX = 'compile.'
     /** {@code compile.processor=absent}: the case is compiled without the processor on the compiler path, as a build that does not register it */
@@ -78,6 +80,10 @@ final class CorpusCase {
     final String executionQueryProblem
     /** nonempty fragments that the startup failure message must contain */
     final List<String> messageContains
+    /** nonempty fragments that must occur exactly once in the startup failure message */
+    final List<String> messageOnce
+    /** nonempty fragments that the startup failure message must not contain */
+    final List<String> messageAbsent
     final Map<String, String> config
     /** the options of the checked compilation, see {@link CompileOptions}, keys without the {@code compile.} prefix */
     final Map<String, String> compile
@@ -111,6 +117,10 @@ final class CorpusCase {
         this.executionQueryProblem = queryProblem
         String message = properties.getProperty(MESSAGE_CONTAINS)
         this.messageContains = message == null ? null : message.readLines().findAll { !it.isBlank() }
+        String once = properties.getProperty(MESSAGE_ONCE)
+        this.messageOnce = once == null ? null : once.readLines().findAll { !it.isBlank() }
+        String absent = properties.getProperty(MESSAGE_ABSENT)
+        this.messageAbsent = absent == null ? null : absent.readLines().findAll { !it.isBlank() }
         Map<String, String> config = new TreeMap<>()
         Map<String, String> compile = new TreeMap<>()
         properties.stringPropertyNames().sort().each { String key ->
@@ -396,6 +406,12 @@ final class CorpusCase {
     private void validateRuntimeAssertions(List<Language> languages) {
         if (messageContains != null && messageContains.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_CONTAINS} must contain at least one nonempty line".toString())
+        }
+        if (messageOnce != null && messageOnce.empty) {
+            problems.add("${PROPERTIES}: ${MESSAGE_ONCE} must contain at least one nonempty line".toString())
+        }
+        if (messageAbsent != null && messageAbsent.empty) {
+            problems.add("${PROPERTIES}: ${MESSAGE_ABSENT} must contain at least one nonempty line".toString())
         }
 
         boolean hasQuery = executionQueryPresent

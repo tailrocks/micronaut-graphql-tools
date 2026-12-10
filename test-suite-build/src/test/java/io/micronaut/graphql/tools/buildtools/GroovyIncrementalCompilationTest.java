@@ -50,4 +50,7 @@ class GroovyIncrementalCompilationTest extends IncrementalCompilationContract {
     void changeBookInterface(Path book) {
         Files.replace(book, "    Book(String id, String title) {", "    int extra() {\n        1\n    }\n\n    Book(String id, String title) {");
     }
+
+    // no pinned set: the Groovy compile is not incremental in Gradle by default (it rewrites 72 to 75 files for every edit, with
+    // or without the processor), so every row only has to equal the control build
 }

@@ -127,6 +127,13 @@ public record Diagnostic(Severity severity, String code, String message, String 
      */
     public static final String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
 
+    /**
+     * The code of a {@code directiveAnnotations} entry that maps a directive to a security annotation (Micronaut Security {@code Secured},
+     * or a Jakarta or javax {@code RolesAllowed}, {@code PermitAll} or {@code DenyAll}) where the schema applies the directive to an object
+     * type. The annotation goes on the generated class only, so the fields of the type are not guarded. A warning.
+     */
+    public static final String UNENFORCED_TYPE_GUARD = "unenforced-type-guard";
+
     /** The code of an input type with more fields than the constructor of a record, a Kotlin data class or a Groovy class can take. An error. */
     public static final String INPUT_TOO_WIDE = "input-too-wide";
 
@@ -153,6 +160,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
 
     /** The code of a field of an interface that {@code typeMappings} maps to an external class, with a directive that {@code directiveAnnotations} maps to an annotation. A warning. */
     public static final String MAPPED_INTERFACE_DIRECTIVE = "mapped-interface-directive";
+
+    /** The code of a Groovy model that gets two annotations of one mapped directive with different values on a getter, from its own field and the fields of its interfaces. An error. */
+    public static final String CONFLICTING_DIRECTIVE_ANNOTATIONS = "conflicting-directive-annotations";
 
     /** The code of a union or interface whose member is a root operation type without a generated model. A warning. */
     public static final String ROOT_OPERATION_MEMBER = "root-operation-member";
@@ -205,6 +215,9 @@ public record Diagnostic(Severity severity, String code, String message, String 
     /** The code of a result model that cannot implement the interface of a fragment it spreads, so it does not. A warning. */
     public static final String FRAGMENT_INTERFACE_SKIPPED = "fragment-interface-skipped";
 
+    /** The code of a subscription operation that the generated client interface leaves out, because the declarative client cannot run it. A warning. */
+    public static final String SUBSCRIPTION_NOT_IN_INTERFACE = "subscription-not-in-interface";
+
     /** The code of an operation document whose directory has a segment that is not a Java package name, with {@code operationPackages} {@code SOURCE}. An error. */
     public static final String INVALID_OPERATION_PACKAGE = "invalid-operation-package";
 
@@ -227,6 +240,15 @@ public record Diagnostic(Severity severity, String code, String message, String 
      */
     public static Diagnostic optionError(String code, String optionName, String message) {
         return new Diagnostic(Severity.ERROR, code, message, optionName, null);
+    }
+
+    /**
+     * Promotes a warning to an error; the code, the message and the origin are kept.
+     *
+     * @return an error with the content of this warning, or this diagnostic when it is already an error
+     */
+    public Diagnostic promoted() {
+        return isError() ? this : new Diagnostic(Severity.ERROR, code, message, optionName, origin);
     }
 
     /**

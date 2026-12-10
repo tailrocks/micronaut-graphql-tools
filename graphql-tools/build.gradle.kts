@@ -20,6 +20,7 @@ dependencies {
     compileOnly(mnValidation.validation)
 
     testImplementation(mn.micronaut.inject.groovy)
+    testRuntimeOnly(mn.snakeyaml)
     testImplementation(mn.micronaut.inject.java)
     testAnnotationProcessor(mn.micronaut.inject.java)
     // the visitor records the contracts that a type resolver bean inherits (#34), see below
@@ -125,9 +126,4 @@ tasks.named<Test>("test") {
     inputs.files(repositoryRoot.asFileTree.matching { include("src/main/docs/guide/**", "test-suite-*/src/main/**", "test-suite-*/src/test/**") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("docsSources")
-    // NoPlanningReferencesSpec reads every text file of the tree, so any edit to the tree re-runs it. The generated sources under
-    // build-guide-inputs are git-ignored and written by test-suite tasks, so they stay out of this input (they are no repository content).
-    inputs.files(repositoryRoot.asFileTree.matching { exclude("**/build/**", "**/build-guide-inputs/**", "**/.git/**", "**/.gradle/**") })
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-        .withPropertyName("planningReferenceScan")
 }

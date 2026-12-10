@@ -4,6 +4,8 @@ This page is the reviewed list of the public API of the 1.0 line. A type that is
 
 A type is public API when it is a top-level `public` type of a package whose name has no `internal` segment, and it is not annotated `@Internal` (`io.micronaut.core.annotation.Internal`). Everything else can change in any release, with no entry on the <<breaks,Breaking Changes>> page: the packages named `internal`, every type annotated `@Internal`, and the nested types of an internal type. The nested types of a public type belong to it.
 
+The three build-tool modules, `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin`, are the exception to this rule: their Java types are build-tool internals, and their supported surface is listed in the <<stability,stability contract>>.
+
 The modules `micronaut-graphql-tools-opentelemetry` and `micronaut-graphql-tools-bom` have no public type: the first one is configured by the keys of the <<observability,Observability>> page, and the second one holds versions. The test module `test-suite-tck` is not published.
 
 Configuration keys are listed on the <<configuration,Configuration>> page, the one public exception is described on the <<exceptions,Exceptions>> page, and the compile-time options are on the <<compileTimeOptions,Options>> page of the compile-time checks.
@@ -14,6 +16,19 @@ Configuration keys are listed on the <<configuration,Configuration>> page, the o
 The member signatures of the types listed below are kept in the repository, one file per module, `api/<module>.api` in the directory of the module (for example `graphql-tools/api/micronaut-graphql-tools.api`). The build generates the same listing with `javap` and fails when it differs from the file, so a change to a public signature before the release candidate is a reviewed diff of that file in the same pull request, not something found by reading the code. Run `./gradlew apiCheck` to compare and `./gradlew apiDump` to rewrite the files after an intended change.
 
 A file lists every `public` and `protected` member, with its generic types and its constant value, of the public types of the module, as defined above, and the permitted subclasses of a sealed type. Annotations, parameter names and the defaults of annotation members are not part of the listing. The snapshot is not a binary compatibility check: japicmp stays off until the final release.
+
+[[stability]]
+== The stability contract
+
+The binary-compatible contract for 1.0 covers exactly the types in the tables of the modules below, together with the client surface of its own section. A type marked `(experimental)` is in those tables and may still change within the 1.0 line, as described <<experimentalMarks,below>>; the other types are frozen. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
+
+The modules `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin` are build tools, and they are not on that list. The Java types of their packages, nested types included, are build-tool internals: they may change between releases, and they are not a compatibility commitment. Their supported surface is these names:
+
+* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, the tasks `verifyGraphQL`, `generateGraphQL` (`generate<Name>GraphQL` for another spec) and `exportGraphQLSchema`, as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
+* The generator options of the <<generatorOptions,Options>> page: the name and the default of each option. The Gradle property and the Maven parameter of an option have that name.
+* The Maven plugin goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema`, and the parameters of each goal, as described on the <<codegenMavenPluginParameters,Maven plugin>> page.
+
+Renaming or removing one of these names is a change that users of the build tool see. The `api/` files of the three modules are kept and checked like those of the other modules, but they list the Java classes as they are, and a change to them is not by itself a breaking change of the tool. The build-tool types are documented rather than annotated `@Internal` because the generator and the Maven plugin have no Micronaut core on their classpath, so the annotation would add a dependency they do not have today. Annotating the roughly 112 public declarations of the three modules would also conflict with open pull requests that touch the same files.
 
 [[experimentalMarks]]
 == Experimental types
@@ -28,12 +43,13 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
-|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`
+|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
 |`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
@@ -109,5 +125,16 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
 |===
+
+[[clientSurface]]
+==== The client surface of the freeze review
+
+The review of the client module keeps every type in the table above as stable: no type of the client module carries `@Experimental`, and every other `public` type of the module is internal. The table is the list of the 1.0 client API. The members below are the ones that applications and generated code call, and the signature snapshot pins each of them:
+
+* The operation descriptor contract: `OperationDescriptor#getDocument`, `OperationDescriptor#getVariables`, `OperationDescriptor#getResultType`, `OperationDescriptor#getKind`, `OperationDescriptor#encodeRequest`, `OperationDescriptor#decodeResponse`.
+* The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
+* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`.
+* The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
+* The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
 
 The client exceptions are described in the <<clientErrors,client errors>> section of the <<exceptions,Exceptions>> page, and the types of the client in the pages of the <<client,Client>> section.

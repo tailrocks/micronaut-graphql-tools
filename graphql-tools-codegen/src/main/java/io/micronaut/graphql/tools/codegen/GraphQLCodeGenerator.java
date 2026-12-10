@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.codegen.schema.TypeMappingsFile;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +71,7 @@ public final class GraphQLCodeGenerator {
     private final Options options;
     private final List<Path> dependencies;
     private final OperationInput operations;
+    private final ClassLoader modelInterfaceClasses;
 
     private GraphQLCodeGenerator(Builder builder) {
         this.schemaFiles = List.copyOf(builder.schemaFiles);
@@ -79,6 +81,8 @@ public final class GraphQLCodeGenerator {
         this.options = builder.options;
         this.dependencies = List.copyOf(builder.dependencies);
         this.operations = builder.operationInput();
+        this.modelInterfaceClasses = builder.modelInterfaceClasses != null ? builder.modelInterfaceClasses
+                : ClassLoader.getPlatformClassLoader();
     }
 
     /**
@@ -103,16 +107,31 @@ public final class GraphQLCodeGenerator {
      * Checks the options and the schema files, and generates the files.
      *
      * @return the files and the diagnostics; there is no file when a diagnostic is an error, and none for a language whose emitter
-     *         does not exist yet
+     *         does not exist yet; with {@code warningsAsErrors}, a warning is an error
      */
     public GenerationResult generate() {
         IrResult result = toIr();
+        Options written = options;
+        List<Diagnostic> interfaceDiagnostics = List.of();
+        if (!result.hasErrors()) {
+            ModelInterfaces.Resolution interfaces = ModelInterfaces.resolve(options, modelInterfaceClasses,
+                    ModelInterfaces.generatedClasses(result.ir()));
+            interfaceDiagnostics = interfaces.diagnostics();
+            written = interfaces.names().equals(options.modelInterfaces()) ? options
+                    : options.toBuilder().modelInterfaces(interfaces.names()).build();
+        }
         List<GeneratedFile> files = new ArrayList<>();
         JavaLangCollisions collisions = new JavaLangCollisions(result.ir(), options);
-        if (!result.hasErrors()) {
+        if (!result.hasErrors() && interfaceDiagnostics.isEmpty()) {
             Emitter emitter = Emitters.forLanguage(options.language(), collisions);
             if (emitter != null) {
-                files.addAll(emitter.emit(result.ir(), options));
+                List<GeneratedFile> generated = new ArrayList<>(emitter.emit(result.ir(), written));
+                if (options.generateBindingIndex()) {
+                    generated.add(BindingIndexEmitter.emit(result.ir(), written, result.schemaSha256()));
+                    generated.add(BindingIndexManifestEmitter.emit(result.ir(), result.schemaSha256(), options.effectiveResolverPackage()));
+                }
+                generated.sort(Comparator.comparing(GeneratedFile::path));
+                files.addAll(generated);
             }
             GeneratedFile mappings = TypeMappingsFile.of(result.ir());
             if (mappings != null) {
@@ -121,7 +140,14 @@ public final class GraphQLCodeGenerator {
             files.add(CodegenVersionFile.of());
         }
         List<Diagnostic> diagnostics = new ArrayList<>(result.diagnostics());
+        diagnostics.addAll(interfaceDiagnostics);
         diagnostics.addAll(collisions.diagnostics());
+        if (options.warningsAsErrors()) {
+            List<Diagnostic> promoted = diagnostics.stream().map(Diagnostic::promoted).toList();
+            if (promoted.stream().anyMatch(Diagnostic::isError)) {
+                return new GenerationResult(List.of(), promoted);
+            }
+        }
         return new GenerationResult(files, diagnostics);
     }
 
@@ -146,6 +172,7 @@ public final class GraphQLCodeGenerator {
         private final List<Path> schemaFiles = new ArrayList<>();
         private Path schemaDirectory;
         private final List<Path> dependencies = new ArrayList<>();
+        private ClassLoader modelInterfaceClasses;
         private final List<Path> operationFiles = new ArrayList<>();
         private final List<SchemaSource> operationSources = new ArrayList<>();
         private Path operationDirectory;
@@ -274,6 +301,19 @@ public final class GraphQLCodeGenerator {
          */
         public Builder withDependencies(Collection<Path> paths) {
             paths.forEach(path -> dependencies.add(Objects.requireNonNull(path, "dependency")));
+            return this;
+        }
+
+        /**
+         * Sets the lookup that checks the names of the option {@code modelInterfaces}: a name that the loader resolves must be an
+         * interface, and a name that it does not resolve is written as it is. The generator only loads a class, it never initializes it,
+         * and does not close the loader. Without a loader only the JDK is looked up.
+         *
+         * @param classes the loader of the class path of the code that compiles the generated sources
+         * @return this builder
+         */
+        public Builder withModelInterfaceClasses(ClassLoader classes) {
+            this.modelInterfaceClasses = Objects.requireNonNull(classes, "classes");
             return this;
         }
 

@@ -11,7 +11,7 @@ The `value` of `@GraphQLOperation` is one of these:
 * The name of an operation of the client directory: `@GraphQLOperation("FindBook")` runs the operation `FindBook` of a `*.graphql` file of the schema directory. A value that is a GraphQL name is looked up there.
 * Nothing: the operation is the one named like the method.
 
-`name` selects one operation of a document that holds several, or overrides the name that the value or the method gives. A document with one operation needs no `name`. An operation name that no document defines fails with `[client-operation-not-found]`, and one that two files define, or a document of several operations with no `name`, fails with `[client-operation-ambiguous]`.
+`name` selects one operation of a document that holds several, or overrides the name that the value or the method gives. A document with one operation needs no `name`. An operation name that no document defines fails with `[client-operation-not-found]`, and one that two files define, or a document of several operations with no `name`, fails with `[client-operation-ambiguous]`. Two operations with one name in the client document files fail with `[client-document-invalid]` whether or not a method selects that name, and whether or not their text is identical. The codegen option `duplicateOperations` set to `DEDUPLICATE` does not apply on this path: the declarative client rejects identical copies that the generated client accepts under it. The check reads the document directory, so it also runs with `client.checks` switched off, for a client that reads that directory. A client whose operations are all inline in the interface reads it only when one of them spreads a fragment that its own document does not define; otherwise it reports no such duplicate.
 
 == Assembly
 
@@ -53,7 +53,7 @@ The result of an operation method is checked against the selection of its operat
 
 === Interfaces and unions
 
-A selection on an interface or union that names object types, with inline fragments or fragments, has a different class for each object type. The result type is a polymorphic type: an interface (a `sealed` one is the natural choice) or an abstract class annotated with `@JsonTypeInfo(use = NAME, property = "__typename", defaultImpl = Other.class)` and `@JsonSubTypes`, with one subtype for each object type that the selection names, by its simple class name or by the name that `@JsonSubTypes.Type` or `@JsonTypeName` gives, and a default branch for the object types that the client does not know. Each subtype is checked against the fields that its object type selects, the fields that every type gets included; the default branch against the fields that every type gets. The processor puts `__typename` first in the selection, so the client can tell the types apart. A selection of the common fields of an interface alone needs no polymorphic type: one class reads them.
+A selection on an interface or union that names object types, with inline fragments or fragments, has a different class for each object type. The result type is a polymorphic type: an interface (a `sealed` one is the natural choice) or an abstract class annotated with `@JsonTypeInfo(use = NAME, property = "__typename", defaultImpl = Other.class)` and `@JsonSubTypes`, with one subtype for each object type that the selection names, by its simple class name or by the name that `@JsonSubTypes.Type` or `@JsonTypeName` gives, and a default branch for the object types that the client does not know. Each subtype is checked against the fields that its object type selects, the fields that every type gets included; the default branch against the fields that every type gets. The processor puts `__typename` first in the selection, so the client can tell the types apart. A selection of the common fields of an interface alone needs no polymorphic type: one class reads them. A union selection of `__typename` alone is read by one concrete class, and that class must not carry `@JsonTypeInfo` with the inclusion `WRAPPER_OBJECT` or `WRAPPER_ARRAY`: the response holds a plain object such as `{"__typename":"Book"}`, which a wrapper cannot read, so the check fails with `[client-result-shape]`.
 
 [source,java]
 ----
@@ -96,7 +96,7 @@ A finding carries a code, the method as `binary.Name#method(parameter types)`, t
 | The selection matches several operations.
 
 | `client-document-invalid`
-| A document or a `*.graphql` file does not parse, uses a fragment that nothing defines, or does not validate against the schema.
+| A document or a `*.graphql` file does not parse, uses a fragment that nothing defines, defines a fragment or an operation name twice, or does not validate against the schema.
 
 | `client-document-too-large`
 | The assembled document is over the limit of the metadata.

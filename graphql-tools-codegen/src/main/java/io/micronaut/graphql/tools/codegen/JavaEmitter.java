@@ -237,7 +237,7 @@ final class JavaEmitter implements Emitter {
         annotateModel(spec, type.directives(), options);
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         boolean bean = options.modelStyle() == ModelStyle.BEAN || groovy;
-        if (!accessors.isEmpty()) {
+        if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);
             if (!bean) {
                 spec.addAnnotation(AnnotationSpec.builder(ACCESSORS_STYLE).addMember("readPrefixes", "$S", "").build());
@@ -280,6 +280,7 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
+        addModelInterfaces(spec, options, schemaInterfaces(type));
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : components) {
             ParameterSpec.Builder component = ParameterSpec.builder(types.component(field), field.name());
@@ -332,6 +333,7 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
+        addModelInterfaces(spec, options, schemaInterfaces(type));
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : properties) {
             FieldSpec.Builder property = FieldSpec.builder(types.component(field), field.name());
@@ -483,6 +485,7 @@ final class JavaEmitter implements Emitter {
                     field.origin()));
         }
         recordDocumentation(spec, type.docs(), documented);
+        addModelInterfaces(spec, options, List.of());
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName componentType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
@@ -558,6 +561,33 @@ final class JavaEmitter implements Emitter {
             spec.addMethod(builder.build());
         }
         return source(names.packageName(), spec);
+    }
+
+    /**
+     * The interfaces that the schema implies for a model: the ones it implements, then the ones it is a member of.
+     *
+     * @param type the model
+     * @return the interfaces, in that order
+     */
+    static List<Names> schemaInterfaces(ModelType type) {
+        List<Names> implied = new ArrayList<>(type.implemented());
+        implied.addAll(type.memberOf());
+        return implied;
+    }
+
+    /**
+     * Adds the interfaces of the option {@code modelInterfaces} after the ones that the schema implies. A name that the schema already
+     * implies is added once, by the schema, so the model implements each interface once.
+     *
+     * @param spec    the model type
+     * @param options the options
+     * @param implied the interfaces that the schema implies for the model
+     */
+    static void addModelInterfaces(TypeSpec.Builder spec, Options options, List<Names> implied) {
+        Set<String> added = new HashSet<>();
+        implied.forEach(name -> added.add(name.qualifiedName()));
+        options.modelInterfaces().stream().filter(added::add)
+                .forEach(name -> spec.addSuperinterface(JavaTypes.className(name)));
     }
 
     static void annotateModel(TypeSpec.Builder spec, List<AppliedDirective> directives, Options options) {

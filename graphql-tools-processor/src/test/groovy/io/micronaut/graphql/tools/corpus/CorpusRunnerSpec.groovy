@@ -1304,6 +1304,32 @@ class CorpusRunnerSpec extends Specification {
                 .contains('example.Query#missing()')
     }
 
+    void "message-once requires each fragment exactly once in the startup message"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nmessage-once=GraphQL coordinate: Query.missing\n')
+        CorpusCase c = new Corpus(root).byName('a')
+        Verdict once = Verdict.failed([MISSING], 'failure\nGraphQL coordinate: Query.missing')
+        Verdict twice = Verdict.failed([MISSING], 'failure\nGraphQL coordinate: Query.missing\nGraphQL coordinate: Query.missing')
+
+        expect:
+        message { runner(root, once).run(c, Language.JAVA) } == null
+        message { runner(root, twice).run(c, Language.JAVA) }.contains('exactly once')
+    }
+
+    void "message-absent requires that no fragment occurs in the startup message"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nmessage-absent=[x] [x]\n')
+        CorpusCase c = new Corpus(root).byName('a')
+        Verdict clean = Verdict.failed([MISSING], 'failure\n[x] one\n[x] two')
+        Verdict doubled = Verdict.failed([MISSING], 'failure\n[x] [x] one')
+
+        expect:
+        message { runner(root, clean).run(c, Language.JAVA) } == null
+        message { runner(root, doubled).run(c, Language.JAVA) }.contains('(absent)')
+    }
+
     void "the time of each case and language is recorded"() {
         given:
         Path root = corpus(['runtime.txt': 'ok\n'])

@@ -19,12 +19,20 @@ import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.order.OrderUtil;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
+import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
+import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.observer.BatchHandles;
+import io.micronaut.graphql.tools.internal.observer.BatchObserver;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaders;
 import io.micronaut.inject.AdvisedBeanType;
 import io.micronaut.inject.BeanDefinition;
 import jakarta.inject.Singleton;
@@ -39,6 +47,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The batch loader beans of the application, found once at startup from the bean definitions (compile-time metadata, no
@@ -55,11 +65,19 @@ public final class DataLoaderTable {
     private final BeanContext beanContext;
     private final Entry[] entries;
     private final Map<String, Entry> byName;
+    private final Map<Class<?>, Entry> byType;
+    private final Set<Class<?>> ambiguousTypes;
     private final boolean statistics;
+    @Nullable
+    private final GraphQLSharedCachePartitioner partitioner;
 
-    DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers) {
+    DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers,
+                    List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners,
+                    List<GraphQLSharedCachePartitioner> partitioners, List<BatchObserver> batchObservers) {
+        this.partitioner = partitioners.size() == 1 ? partitioners.get(0) : null;
         this.beanContext = beanContext;
         this.statistics = configuration.getExecution().isDataLoaderStatistics();
+        boolean timing = configuration.getExecution().isDataLoaderTiming() && !batchObservers.isEmpty();
         Map<BeanDefinition<?>, Kind> kinds = new LinkedHashMap<>();
         // a bean that implements several interfaces is served as the first of them, in this order
         for (Kind kind : new Kind[] {Kind.MAPPED_WITH_CONTEXT, Kind.MAPPED, Kind.BATCH_WITH_CONTEXT, Kind.BATCH}) {
@@ -73,8 +91,12 @@ public final class DataLoaderTable {
         for (GraphQLDataLoaderOptionsCustomizer customizer : sorted) {
             customizersByName.computeIfAbsent(String.valueOf(customizer.getLoaderName()), name -> new ArrayList<>()).add(customizer);
         }
+        Map<String, SharedDataLoaderConfiguration> shared = SharedLoaders.byName(sharedConfigurations);
+        SharedLoaders.rejectAmbiguous(kinds.keySet().stream().map(DataLoaderTable::nameOf).toList(), shared);
         List<Entry> list = new ArrayList<>(kinds.size());
         Map<String, Entry> names = new HashMap<>();
+        Map<Class<?>, Entry> types = new HashMap<>();
+        Set<Class<?>> ambiguous = new java.util.HashSet<>();
         for (Map.Entry<BeanDefinition<?>, Kind> found : kinds.entrySet()) {
             BeanDefinition<?> definition = found.getKey();
             Kind kind = found.getValue();
@@ -83,8 +105,15 @@ public final class DataLoaderTable {
             Argument<?> value = arguments.size() == 2 ? arguments.get(1) : Argument.OBJECT_ARGUMENT;
             String name = nameOf(definition);
             List<GraphQLDataLoaderOptionsCustomizer> own = customizersByName.remove(name);
-            Entry entry = new Entry(list.size(), name, kind, definition, key, value,
-                    own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS));
+            GraphQLDataLoaderOptionsCustomizer[] customizerArray = own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS);
+            SharedDataLoaderConfiguration sharedConfiguration = shared.remove(SharedLoaders.normalized(name));
+            SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
+                    : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
+                            definition.getBeanType().getName(), customizerArray, listeners, partitioners);
+            Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
+                    sharedConfiguration != null && sharedConfiguration.isInSubscriptions(),
+                    sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration),
+                    timing ? BatchHandles.of(name, batchObservers) : null);
             Entry other = names.putIfAbsent(entry.name(), entry);
             if (other != null) {
                 throw new ExecutionSetupException(BindingCode.DUPLICATE_DATA_LOADER, "Two batch loader beans are named '" + entry.name()
@@ -92,7 +121,18 @@ public final class DataLoaderTable {
                         + ". The name is the @Named qualifier of the bean, or else the simple class name with a lower-case first "
                         + "letter. Fix: give one of them a different @Named qualifier.");
             }
+            for (Class<?> type : new java.util.LinkedHashSet<>(List.of(declaredType(definition), definition.getBeanType()))) {
+                if (types.putIfAbsent(type, entry) != null) {
+                    ambiguous.add(type);
+                }
+            }
             list.add(entry);
+        }
+        if (!shared.isEmpty()) {
+            SharedDataLoaderConfiguration unknown = shared.values().iterator().next();
+            throw new ExecutionSetupException(BindingCode.DATA_LOADER_NOT_FOUND, SharedLoaders.PREFIX + "." + unknown.getName()
+                    + " is for a loader that no batch loader bean is named. " + known(list)
+                    + " Fix: use the name of a loader, as written in its @Named qualifier or its class name, as the key.");
         }
         if (!customizersByName.isEmpty()) {
             String unknown = customizersByName.keySet().iterator().next();
@@ -101,7 +141,10 @@ public final class DataLoaderTable {
                     + "', and no batch loader bean has that name. " + known(list) + " Fix: return the name of a loader from getLoaderName().");
         }
         this.entries = list.toArray(new Entry[0]);
+        SharedLoaders.log(list.stream().filter(entry -> entry.shared() != null).map(Entry::name).toList());
         this.byName = Map.copyOf(names);
+        this.byType = Map.copyOf(types);
+        this.ambiguousTypes = Set.copyOf(ambiguous);
     }
 
     /** @return whether the batches of each execution are counted ({@code micronaut.graphql.tools.execution.data-loader-statistics}) */
@@ -120,6 +163,33 @@ public final class DataLoaderTable {
 
     Entry entry(String name) {
         return byName.get(name);
+    }
+
+    /**
+     * The entry of the batch loader bean of a class.
+     *
+     * @param type the class as the application wrote it
+     * @return the entry, or null when no batch loader bean has the class
+     */
+    @Nullable
+    Entry entry(Class<?> type) {
+        if (ambiguousTypes.contains(type)) {
+            List<String> several = new ArrayList<>();
+            for (Entry entry : entries) {
+                if (declaredType(entry.definition()) == type || entry.definition().getBeanType() == type) {
+                    several.add(entry.describe());
+                }
+            }
+            throw new IllegalArgumentException("Several batch loader beans have the class " + type.getName() + ", so its DataLoaderKey "
+                    + "cannot pick one: " + String.join("; ", several) + ". Fix: look the loader up by its name.");
+        }
+        return byType.get(type);
+    }
+
+    /** @return the one partitioner bean, or null when the application has none or several (then no loader is partitioned: the startup failed) */
+    @Nullable
+    GraphQLSharedCachePartitioner partitioner() {
+        return partitioner;
     }
 
     BeanContext beanContext() {
@@ -174,6 +244,31 @@ public final class DataLoaderTable {
         return found.index();
     }
 
+    /**
+     * The names that a by-name lookup can use.
+     *
+     * @param registered the names of the loaders that a contributor registered in the registry
+     * @return a sentence that lists the names, sorted
+     */
+    String names(Set<String> registered) {
+        TreeSet<String> names = new TreeSet<>(byName.keySet());
+        names.addAll(registered);
+        return names.isEmpty() ? "The application has no batch loader bean and no registered loader."
+                : "The loaders that exist are: " + String.join(", ", names) + ".";
+    }
+
+    /**
+     * The sentence for a handle whose class is no batch loader bean.
+     *
+     * @param type the class of the handle
+     * @return the message
+     */
+    String unknownType(Class<?> type) {
+        return "No batch loader bean of " + type.getName() + " exists, so its DataLoaderKey has no loader. " + known()
+                + " Fix: declare the class as a bean (for example @Singleton) that implements BatchLoader, BatchLoaderWithContext, "
+                + "MappedBatchLoader or MappedBatchLoaderWithContext.";
+    }
+
     private String known() {
         return known(Arrays.asList(entries));
     }
@@ -206,8 +301,13 @@ public final class DataLoaderTable {
         return Character.toLowerCase(simple.charAt(0)) + simple.substring(1);
     }
 
-    /** @return the class the application wrote: the type that an AOP advice (for example {@code @NewSpan}) subclasses is not its name */
-    private static Class<?> declaredType(BeanDefinition<?> definition) {
+    /**
+     * The class the application wrote: the type that an AOP advice (for example {@code @NewSpan}) subclasses is not its name.
+     *
+     * @param definition the definition of the loader bean
+     * @return the declared class of the bean
+     */
+    static Class<?> declaredType(BeanDefinition<?> definition) {
         return definition instanceof AdvisedBeanType<?> advised ? advised.getInterceptedType() : definition.getBeanType();
     }
 
@@ -222,6 +322,10 @@ public final class DataLoaderTable {
 
         Kind(Class<?> type) {
             this.type = type;
+        }
+
+        Class<?> type() {
+            return type;
         }
 
         boolean mapped() {
@@ -239,9 +343,14 @@ public final class DataLoaderTable {
      * @param key        the key type
      * @param value      the value type
      * @param customizers the options customizers of this loader, in order
+     * @param shared      the cache that the executions share for this loader, or null
+     * @param sharedInSubscriptions whether a subscription operation uses the shared cache
+     * @param partitioned whether the shared cache is split by the partition of the execution
+     * @param timing      what observes the batches of this loader, or null when the timing is off
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
-                 GraphQLDataLoaderOptionsCustomizer[] customizers) {
+                 GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
+                 boolean sharedInSubscriptions, boolean partitioned, @Nullable BatchObserver.Handle timing) {
 
         /** @return the loader as a description for a message: its name and types */
         String describe() {

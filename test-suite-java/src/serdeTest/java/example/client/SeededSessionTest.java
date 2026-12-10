@@ -114,4 +114,35 @@ class SeededSessionTest implements TestPropertyProvider {
         assertThrows(IllegalArgumentException.class, () -> client.newSession(List.of(GraphQLSession.Cookie.of("a b", "v"))));
         assertThrows(IllegalArgumentException.class, () -> client.newSession(List.of(GraphQLSession.Cookie.of("a", "x;y"))));
     }
+
+    @Test
+    void aLiveSessionAddsAndRemovesSingleCookies() {
+        setCookie = null;
+        GraphQLSession session = client.newSession(List.of(GraphQLSession.Cookie.of("sid", "one"), GraphQLSession.Cookie.of("consent", "yes")));
+        assertEquals("sid=one; consent=yes", cookieSentBy(session));
+
+        // tag::mutate[]
+        session.addCookie(GraphQLSession.Cookie.of("sid", "two"));
+        session.removeCookie("consent");
+
+        assertEquals("sid=two", cookieSentBy(session));
+        // end::mutate[]
+
+        session.addCookie(GraphQLSession.Cookie.of("scoped", "1", "/graphql"));
+        session.addCookie(GraphQLSession.Cookie.of("scoped", "2", "/other"));
+        session.removeCookie("scoped", "/other");
+        session.removeCookie("absent");
+        assertEquals("scoped=1; sid=two", cookieSentBy(session));
+        assertNull(cookieSentBy(client.newSession()));
+    }
+
+    @Test
+    void anInvalidAddedCookieIsRejectedAndChangesNothing() {
+        setCookie = null;
+        GraphQLSession session = client.newSession(List.of(GraphQLSession.Cookie.of("sid", "one")));
+
+        assertThrows(IllegalArgumentException.class, () -> session.addCookie(GraphQLSession.Cookie.of("a b", "v")));
+        assertThrows(IllegalArgumentException.class, () -> session.addCookie(GraphQLSession.Cookie.of("a", "v", "relative")));
+        assertEquals("sid=one", cookieSentBy(session));
+    }
 }

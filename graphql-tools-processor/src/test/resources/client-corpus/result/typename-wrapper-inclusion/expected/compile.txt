@@ -1,0 +1,2 @@
+client-result-shape example.BookClient#wrapperArray() <client>/books/ops/wrapper-array.graphql:2:3
+client-result-shape example.BookClient#wrapperObject() <client>/books/ops/wrapper-object.graphql:2:3

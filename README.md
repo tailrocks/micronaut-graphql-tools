@@ -21,7 +21,7 @@ The guide sources are in `src/main/docs/guide`, listed in [`toc.yml`](src/main/d
 
 ```groovy
 dependencies {
-    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-M6")
+    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-M7")
 }
 ```
 
@@ -30,7 +30,7 @@ dependencies {
 4. Add a root resolver, a `@Singleton` class annotated with `@GraphQLRootResolver`, whose method names are the field names.
 5. Run a query against the `GraphQL` bean, or post it to `/graphql`.
 
-The classes of steps 3 to 5 are the ones that `QuickStartTest` runs in each language, and the Quick Start page includes them from the same source.
+The tests in each language exercise the classes of steps 3 to 5, and the Quick Start page includes those same examples.
 
 ## Modules
 

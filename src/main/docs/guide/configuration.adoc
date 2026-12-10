@@ -21,15 +21,20 @@ The generated tables below list the type and the default of every key. This tabl
 |`type-class-convention` |none |A class name pattern with `{Type}` that picks the class of an object type of a union or interface. |<<typeSystem,Type System>>
 |`eager-init` |`true` |Binds the schema when the application context starts, so a binding failure stops the start. |<<startupErrors,Startup Errors>>
 |`schema.locations` |`classpath:graphql/**/*.graphqls` |Where the schema files are read from. |<<schema,Schema>>
+|`schema.max-tokens` |graphql-java default |The most tokens that one schema file may have. Unset, the limit is graphql-java's default for SDL, the largest `int`, so no file is refused; set it to bound the size of a schema that comes from outside. A file over the limit fails the startup with a parse error that names this key; a value that is not positive fails the startup. |<<schema,Schema>>
 |`manifest.enabled`, `manifest.path` |`false`, none |Record the binding manifest as a bean, and write it to the file at startup when a path is set. |<<manifest,Binding Manifest>>
 |`endpoints.graphql-binding.enabled`, `endpoints.graphql-binding.sensitive` (outside the prefix) |`false`, `true` |Switch on the read-only `graphql-binding` management endpoint, or set its sensitivity. It exists only with Micronaut Management on the classpath and `manifest.enabled` set. |<<manifestEndpoint,Management endpoint>>
 |`execution.executor` |`blocking` |The executor that every operation hops to, or `none`. |<<executionSettings,Execution>>
 |`execution.timeout` |none |How long an operation may take before the client gets an `EXECUTION_TIMEOUT` error. |<<protection,Protection>>
+|`execution.field-timeout` |none |How long a field may wait for its result, for every field of a query or a mutation; the field is `null` with a `FIELD_TIMEOUT` error. |<<field-timeout,Protection>>
+|`execution.field-timeouts.<Type.field>` |none |The same for one field, by schema coordinate (properties: `field-timeouts[Query.books]=2s`); wins over `execution.field-timeout`. |<<field-timeout,Protection>>
 |`execution.data-loader-statistics` |`false` |Counts the batches of each batch loader bean. |<<observability,Observability>>
+|`execution.data-loader-timing` |`false` |Times and traces each batch of each batch loader bean. |<<observability,Observability>>
+|`execution.shared-data-loaders.<loader>.scope`, `.max-size`, `.time-to-live`, `.allow-context`, `.in-subscriptions` |none (`scope` and `max-size` are required) |Shares the cache of one batch loader between all executions. Without an entry a loader keeps one cache for each execution. |<<sharedCache,Sharing a cache across executions>>
 |`errors.details` |`false` |Sends the message of an unmapped exception to the client. |<<errorSettings,Errors>>
 |`errors.stack-traces` |`false` |Logs the stack trace of an unmapped exception. |<<errorSettings,Errors>>
 |`protection.document-cache-size` |`1000` |The size of the cache of parsed documents; `0` switches it off. |<<protection,Protection>>
-|`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. |<<protection,Protection>>
+|`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. `protection.max-depth-observe-only` and `protection.max-complexity-observe-only` (default `false`) log instead of reject. |<<protection,Protection>>
 |`protection.introspection` |`true` |Whether `+__schema+` and `+__type+` answer. |<<protection,Protection>>
 |`client.version-check` |`WARN` |What the GraphQL client does at startup when the generator that wrote the code is of another line than the client: `OFF`, `WARN` or `FAIL`. |<<clientVersionCheck,Version check>>
 |===
@@ -47,6 +52,7 @@ The compile-time checks read processor options, not configuration properties. An
 |Processor option |Runtime key |Note
 |`schema.dirs` |`schema.locations` |The option lists directories and the key lists locations, so the two are set separately.
 |`resolver.accessor.prefixes` |`resolver-accessor-prefixes` |Set both to one value.
+|`schema.max.tokens` |`schema.max-tokens` |Set both to one value.
 |`type.class.convention` |`type-class-convention` |Set both to one value.
 |`loose.nullability` |none |Read by the compile-time checks only.
 |`checks` |none |Switches the compile-time checks off; the startup still checks.
@@ -69,7 +75,7 @@ include::{includedir}/configurationProperties/io.micronaut.graphql.tools.config.
 
 == Protection
 
-`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation. See <<protection,Protection>>.
+`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation; `micronaut.graphql.tools.execution.field-timeout` and `micronaut.graphql.tools.execution.field-timeouts` (default none) bound the wait for one field. See <<protection,Protection>>.
 
 [[renaming]]
 == Binding a field to a differently named member

@@ -66,6 +66,7 @@ reference; this is the summary.
 | `language` | `JAVA`, `KOTLIN` or `GROOVY` | `JAVA` |
 | `compatibility` | `NONE` or `THIRD_PARTY_CODEGEN` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`); an explicit option wins; mode `SERVER` |
 | `mode` | `SERVER` or `CLIENT` | `SERVER`; `CLIENT` generates Java only |
+| `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.` |
 | `packageName` | string | required (empty, and `validate()` reports it) |
 | `modelPackage`, `resolverPackage`, `namesPackage` | string | empty: `<packageName>.model`, `.resolver` and `.names` |
 | `generatedAnnotation` | class name, empty for none | `javax.annotation.processing.Generated` |
@@ -86,10 +87,11 @@ reference; this is the summary.
 | `environmentParameter` | `true` or `false` | `false`; `true` adds `graphql.schema.DataFetchingEnvironment` as the last parameter of every method |
 | `throwsException` | `true` or `false` | `false`; `true` adds `throws Exception` to every method |
 | `optionalForNullable` | `true` or `false` | `false`; `true` returns `Optional` of a nullable type |
-| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in the method of a resolver contract and in the property of a generated object type (mode `SERVER`) |
+| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in whichever member the field generates, never both: the model property for a field no resolver method resolves, or the contract method for a field in `resolverFields` or with arguments, which leaves the model without the property (mode `SERVER`); to wrap a contract method of a field without arguments, list it in `resolverFields` too |
 | `directiveAnnotations` | map from a directive name (without `@`) to an annotation text, with `{{argument}}` placeholders | empty; mode `SERVER`; adds the annotation where the schema applies the directive |
 | `contractAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated resolver contract gets them |
 | `modelAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated enum, interface, union, record and input type gets them |
+| `modelInterfaces` | list of fully qualified interface names | empty; mode `SERVER`; every generated record, bean, Kotlin class and input type implements them besides the interfaces of the schema. A name that resolves on the compile class path or in the JDK must be an interface, or the generation fails with `modelInterfaces: '<name>' is a class, not an interface`; an empty or invalid name fails first, a name listed twice fails, a name of a generated class (a model, an input or an enum type) fails, and a name that does not resolve, such as a marker interface of the module that compiles the generated code, is written as it is and the compiler checks it |
 | `typeContracts` | `PER_TYPE`, `PER_FIELD` or `NONE` | `PER_TYPE` |
 | `resolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` for every field that applies the directive | empty; needs `typeContracts` other than `NONE` |
 | `parameterizedFieldResolvers` | `true` or `false` | `true`; `false` leaves a field with arguments to a hand-written resolver |
@@ -102,9 +104,11 @@ reference; this is the summary.
 | `identifierMappings` | map from `Type.name` (an object, interface or input field, or an enum value) or `Type.field.argument` (a field argument) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
 | `nameConstants` | `NONE`, `TYPES` or `FIELDS` | `FIELDS` |
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
-| `commentsAsDescriptions` | `true` or `false` | `false`; must match the runtime setting |
+| `commentsAsDescriptions` | `true` or `false` | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
+| `schemaMaxTokens` | a positive integer | none: the limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused; the most tokens of one schema file, set to bound the size of a schema that comes from outside. A file over the limit is a `schema-syntax-error` that names the option, and a value that is not positive is an `invalid-option-value` error. Set it to the value of `micronaut.graphql.tools.schema.max-tokens` |
+| `warningsAsErrors` | `true` or `false` | `false`; `true` makes every warning an error: the generation fails with the warning as an error and writes no file. It applies to every warning of the diagnostics table (the `unused-*` entries, `unenforced-input-guard`, `name-collision` when it is a warning, `unmapped-scalar-object`, and `deprecated-required-input` under `ALLOW`), in server and client mode |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
-| `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each operation, in `packageName` |
+| `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
 | `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
 | `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style) |
 | `operationPackages` | `MODEL` or `SOURCE` | `MODEL`; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory |
@@ -299,17 +303,21 @@ the type (the `source` of the contract). The method has the name of the field, t
 `PER_FIELD` one for each field, named `{Type}{Field}Resolver`; `NONE` writes none and leaves the fields with arguments out of the model. A
 resolver field without arguments is removed from the record, so the contract binds with strict `precedence`. Only generated object types and
 interface types have contracts; a type that `typeMappings` maps to a class of your own has none. With `interfaceContracts` an interface that
-declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none.
+declares a resolver field gets the contract, and the types that implement the interface leave the field to it; by default an interface has none. Without `interfaceContracts` the interface keeps its accessor, so a type that implements it keeps the
+record component for a field that `resolverFields` selects and the interface also declares without arguments. An object type that
+`interfaceTypes` selects keeps its `@Introspected` annotation even when every field moves into a contract. The selection of such a field is therefore not a contract: it becomes a model property that the runtime reads like any other, so a resolver bean method for it, and any security annotation on that method, is not used; set `interfaceContracts` to `true` or give the field an argument to resolve it in a contract. An interface that `typeMappings` maps to an own class is not generated and adds no accessor, so it does not change this.
 A bean can implement several contracts of one type, but a Java class cannot implement the contracts of two types, because `TypeResolver<T>`
 cannot be inherited with different arguments.
 
 **Documentation.** The description is the SDL description, or with `commentsAsDescriptions` the `#` comment lines before a definition
-(a line that holds only `#` ends them), as graphql-java reads them. Neither JavaPoet nor KotlinPoet escapes comment text, so the loader
+(a line that holds only `#` ends them), as graphql-java reads them. The runtime always serves those comments as descriptions, so set `commentsAsDescriptions` to `true` for the generated docs to match introspection. Neither JavaPoet nor KotlinPoet escapes comment text, so the loader
 escapes it once for every emitter: `*/` and `/*` (Kotlin nests comments), a backslash (a `\u` sequence is read inside comments), `<`, `&` and `@`
 become character references such as `&#47;`, and line endings become `\n`.
 
 **Diagnostics.** Every problem is a `Diagnostic` with a stable code, a message that names the schema element and its location
 (`path:line:column`), and the origin; one run reports all of them, in a stable order that does not depend on the order of the files given. When a diagnostic is an error the IR is empty.
+
+With `warningsAsErrors` `true` every warning in the table below is promoted to an error at the end of the run, with the same code and message: the Gradle and Maven plugins fail the build, and the generator returns no file. A run without a warning is unchanged.
 
 | Code | Severity | When |
 | --- | --- | --- |
@@ -325,6 +333,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `client-schema-invalid` | error | Client mode: the schema cannot be built to validate the operations |
 | `reserved-typename-alias` | error | Client mode: a field is aliased to `__typename`, which the injection of the type name reserves |
 | `document-too-large` | error | Client mode: the assembled document is longer than a string constant of a class file (65,535 bytes) |
+| `subscription-not-in-interface` | warning | Client mode with `generateInterface`: a subscription operation has no method in the generated interface, because the declarative client cannot run it; its request class and result types are still generated |
 | `fragment-interface-skipped` | warning | Client mode: a result model keeps the fields of a fragment it spreads but does not implement the fragment's interface (see below) |
 | `schema-syntax-error` | error | A file is not valid GraphQL |
 | `duplicate-definition` | error | A type, field, argument, enum value or root operation is defined twice; the message names both places |
@@ -342,6 +351,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `field-mapping-not-scalar` | error | A `Type.field` entry of `typeMappings` names a field whose type is an object, interface, union, enum or input type |
 | `mapped-member` | warning | A union has a member, or an interface an implementing type, that `typeMappings` maps to an external class; the union or interface is not sealed (reported with `sealedAbstractTypes` `AUTO` only) |
 | `mapped-interface-directive` | warning | A field of an interface that `typeMappings` maps to an external class has a directive that `directiveAnnotations` maps to an annotation; the generator does not emit the interface, so declare the annotation on the mapped class |
+| `conflicting-directive-annotations` | error | In Groovy output, a model field gets two annotations of one mapped directive with different values, from its own field and the fields of the interfaces it implements; the getter would carry a duplicate annotation; reported only for an annotation class that the dependencies hold and that is not `@Repeatable` |
 | `root-operation-member` | warning | A union member or interface implementer is a root operation type, which has no generated model; the relation is omitted |
 | `selected-member` | warning | A union has a member that `interfaceTypes` generates as an interface; an interface cannot implement the union, so the union is not sealed |
 | `narrowed-list-field` | warning | A field implements an interface field of a list type with a narrower element type; the generated type keeps the element type of the interface, because Java generics are invariant |
@@ -361,6 +371,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `unknown-annotation-placeholder` | error | A `directiveAnnotations` placeholder names no argument of the directive where the schema applies it |
 | `unused-directive-annotation` | warning | A `directiveAnnotations` entry names a directive that no annotated element of the schema applies |
 | `unenforced-input-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an input field; input fields are not guarded at runtime, so the message names the input type, the field and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
+| `unenforced-type-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an object type (including one that `interfaceTypes` binds); the annotation goes on the generated class only, so the fields of the type are not guarded, and the message names the object type and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
 | `unused-omission-field` | warning | An `omissionFields` entry selects no nullable field of an input type |
 | `input-too-wide` | error | An input type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin server input data classes allow 255 `copy$default` slots, including one mask per 32 fields plus receiver and marker. Non-null `Float` and mapped `Long` or `Double` take two slots in Kotlin; nullable values, lists and omission wrappers take one |
 | `model-too-wide` | error | An object type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin data classes (`modelStyle` `RECORD`) allow 255 `copy$default` slots, including one mask per 32 model components plus receiver and marker. Non-null Kotlin `Float` and mapped `Long` or `Double` take two slots; nullable values and lists take one. A Java or Kotlin bean is not measured |
@@ -447,7 +458,8 @@ one constant for each field, so that a constant change recompiles only that type
 names of the enums, unions and scalars, and under `TYPES` the names of every type, are constants of the class `GraphQLTypeNames`. A constant
 holds its SDL name; its identifier is the name in upper case with an underscore before each word (`fooBar` gives `FOO_BAR`, and
 `HTTPStatus` gives `HTTP_STATUS`), except the SDL name `_`, which gives `UNDERSCORE`. Two names of one class with the same identifier are a
-`name-collision` error that names both schema locations, and so is a field named `type` in a type, which would clash with `TYPE`.
+`name-collision` error that names both schema locations. A field named `type` would clash with the constant `TYPE`, so its constant is
+`TYPE_FIELD` (a field named `typeField` in the same type then collides with it and is the error).
 Argument names have no constants yet.
 
 ## Client mode and the operation IR
@@ -657,11 +669,11 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.codegen` | Public API | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
-| `io.micronaut.graphql.tools.codegen.schema` | Public API | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
-| `io.micronaut.graphql.tools.codegen.ir` | Public API | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
-| `io.micronaut.graphql.tools.codegen.ir.shared` | Public API | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
-| `io.micronaut.graphql.tools.codegen.ir.client` | Public API | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
+| `io.micronaut.graphql.tools.codegen` | Build-tool surface | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
+| `io.micronaut.graphql.tools.codegen.schema` | Build-tool surface | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
+| `io.micronaut.graphql.tools.codegen.ir` | Build-tool surface | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
+| `io.micronaut.graphql.tools.codegen.ir.shared` | Build-tool surface | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
+| `io.micronaut.graphql.tools.codegen.ir.client` | Build-tool surface | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
 
 ## Who uses it
 
@@ -670,8 +682,9 @@ application does not depend on it.
 
 ## Public and internal
 
-- Everything in the packages above that is `public` is the API, and `api/micronaut-graphql-tools-codegen.api`
-  is its reviewed snapshot (`apiCheck`). The helpers of the string form, the validation, the loader and the rules are package-private.
+- The packages above are build-tool surface, not library API. The supported surface is the generator options of the codegen
+  guide. The `public` Java types are build-tool internals, not frozen for 1.0: `api/micronaut-graphql-tools-codegen.api` lists them
+  as they are (`apiCheck`), and a change to that file is not by itself a breaking change. The helpers of the string form, the validation, the loader and the rules are package-private.
 - The API names no Gradle, Maven, Micronaut or graphql-java type.
 
 ## Relation to other modules

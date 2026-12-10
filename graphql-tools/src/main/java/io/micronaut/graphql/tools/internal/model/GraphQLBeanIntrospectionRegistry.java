@@ -47,7 +47,15 @@ public final class GraphQLBeanIntrospectionRegistry {
 
     private final Map<Class<?>, String> declaredNames = new HashMap<>();
 
+    private List<Class<?>> introspectedClasses;
+
     private List<TypeClassDerivation.Candidate> typeClassCandidates;
+
+    private List<TypeClassDerivation.Candidate> namedTypeClassCandidates;
+
+    private final Map<Class<?>, List<TypeClassDerivation.Candidate>> assignableTypeClassCandidates = new HashMap<>();
+
+    private List<TypeClassDerivation.Candidate> contractCandidates;
 
     private final Map<String, Class<?>> candidateClasses = new HashMap<>();
 
@@ -153,10 +161,41 @@ public final class GraphQLBeanIntrospectionRegistry {
         return interfaceToImplementation.getOrDefault(interfaceClass, List.of());
     }
 
-    public List<Class<?>> getIntrospectedClasses() {
-        return BeanIntrospector.SHARED.findIntrospectedTypes(reference -> true).stream()
-                .filter(it -> !it.isInterface() && !Modifier.isAbstract(it.getModifiers()))
-                .toList();
+    public synchronized List<Class<?>> getIntrospectedClasses() {
+        if (introspectedClasses == null) {
+            introspectedClasses = BeanIntrospector.SHARED.findIntrospectedTypes(reference -> true).stream()
+                    .filter(GraphQLBeanIntrospectionRegistry::isConcreteClass)
+                    .toList();
+        }
+        return introspectedClasses;
+    }
+
+    /**
+     * @param declaredType a class whose assignable introspections can represent its members
+     * @return concrete class candidates assignable to the declared type
+     */
+    public synchronized List<TypeClassDerivation.Candidate> getAssignableTypeClassCandidates(Class<?> declaredType) {
+        return assignableTypeClassCandidates.computeIfAbsent(declaredType, type -> getTypeClassCandidates().stream()
+                .filter(it -> type.isAssignableFrom(getCandidateClass(it.className())))
+                .toList());
+    }
+
+    /**
+     * @return concrete classes that declare a GraphQL type name, without scanning unrelated introspections
+     */
+    public synchronized List<TypeClassDerivation.Candidate> getNamedTypeClassCandidates() {
+        if (namedTypeClassCandidates == null) {
+            loadTypeIntrospections();
+            namedTypeClassCandidates = declaredNames.entrySet().stream()
+                    .filter(it -> isConcreteClass(it.getKey()))
+                    .map(it -> {
+                        Class<?> type = it.getKey();
+                        candidateClasses.put(type.getName(), type);
+                        return new TypeClassDerivation.Candidate(type.getName(), type.getSimpleName(), it.getValue());
+                    })
+                    .toList();
+        }
+        return namedTypeClassCandidates;
     }
 
     /**
@@ -176,12 +215,39 @@ public final class GraphQLBeanIntrospectionRegistry {
         return typeClassCandidates;
     }
 
+    private static boolean isConcreteClass(Class<?> type) {
+        return !type.isInterface() && !Modifier.isAbstract(type.getModifiers());
+    }
+
     /**
-     * @param className the binary name of a class that {@link #getTypeClassCandidates()} returned
+     * @return the introspected interfaces that are not sealed: the contract of an object type that a hand-written class
+     * implements. Read once, from the introspection metadata
+     */
+    public synchronized List<TypeClassDerivation.Candidate> getContractCandidates() {
+        if (contractCandidates == null) {
+            loadTypeIntrospections();
+            List<Class<?>> contracts = BeanIntrospector.SHARED.findIntrospectedTypes(reference -> true).stream()
+                    .filter(it -> it.isInterface() && !it.isSealed())
+                    .<Class<?>>map(it -> it)
+                    .toList();
+            contracts.forEach(it -> candidateClasses.put(it.getName(), it));
+            contractCandidates = contracts.stream()
+                    .map(it -> new TypeClassDerivation.Candidate(it.getName(), it.getSimpleName(),
+                            declaredNames.getOrDefault(it, "")))
+                    .toList();
+        }
+        return contractCandidates;
+    }
+
+    /**
+     * @param className the binary name of a class returned by a type-class or contract candidate lookup
      * @return the class
      */
     public synchronized Class<?> getCandidateClass(String className) {
-        getTypeClassCandidates();
+        if (!candidateClasses.containsKey(className)) {
+            getTypeClassCandidates();
+            getContractCandidates();
+        }
         return candidateClasses.get(className);
     }
 

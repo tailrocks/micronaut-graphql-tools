@@ -2,6 +2,8 @@
 
 Without a `TypeDefinitionRegistry` bean the library reads the schema files of `micronaut.graphql.tools.schema.locations` at startup, merges them and binds the result. No factory is needed.
 
+The parser of the schema files uses the token limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused. Set `micronaut.graphql.tools.schema.max-tokens` to a positive number to bound the size of every file read from the locations, for example when a schema comes from outside the application; unset, the default limit applies and nothing changes. The error for a file over the limit names the key, and a value that is not positive fails the startup. The compile-time checks and the code generator have their own settings, the processor option `micronaut.graphql.tools.processor.schema.max.tokens` and the generator option `schemaMaxTokens`; set all of them to the same value. The limit applies to the schema files only: the client operation documents and the client schemas keep their own limits.
+
 == Export the bound schema
 
 The bound schema includes the type definitions, runtime resolver bindings and schema customizers of the application. The Gradle
@@ -15,6 +17,8 @@ plugin exports it after the main classes are built, by starting the Micronaut ap
 The task writes `build/graphql-schema/schema.graphqls` and `build/graphql-schema/introspection.json`. The SDL includes directive
 definitions and their applications. The introspection file is the standard response object with the schema below `data.__schema`,
 with object keys and named entries in a stable order.
+
+The runtime always serves the `#` comment lines before a definition as descriptions: in introspection, and in these files as descriptions. A one-line description is written as a single-line string, and a multi-line description as a triple-quoted block string. There is no setting to turn it off. Set the generator option `commentsAsDescriptions` to `true` for the generated docs to carry the same text.
 
 The Maven plugin provides the `export-schema` goal in the `process-classes` phase. It writes the same files below
 `target/graphql-schema/`; set `micronaut.graphql.tools.schema.export.output.directory` to choose another output directory,

@@ -66,6 +66,7 @@ A subscription is described by the same interface, and the client does not send 
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="descriptor-subscription", indent="0"]
 
+[[clientLowLevelOwnTransport]]
 === A transport of your own
 
 The decoders of a descriptor do not need the client. Each takes a Micronaut Serialization `JsonMapper`, for example the `ObjectMapper` bean of the application, and nothing else: `encodeRequest(mapper)` writes the JSON body of the request, `decodeData(mapper, json)` reads the JSON of the `data` value as the result, `decodeResponse(mapper, json)` reads a whole response body into a `GraphQLResponse` that carries no HTTP response, and `decodePayload(mapper, json)` reads a streamed payload the same way. A body that cannot be read fails with a `GraphQLClientException` with the code `decode-error`.
@@ -73,6 +74,10 @@ The decoders of a descriptor do not need the client. Each takes a Micronaut Seri
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="own-transport", indent="0"]
 
 Nothing in this path uses the declarative client, the filters or the sessions of the client: the transport, its headers, its retries and its authentication are yours.
+
+A subscription runs the same way over a WebSocket of your own. The test opens a JDK `java.net.http.WebSocket` to the server with the subprotocol `graphql-transport-ws`, sends `connection_init` and waits for `connection_ack`, sends `subscribe` with the body that `encodeRequest(mapper)` writes as its `payload`, and decodes the `payload` of each `next` message with `decodePayload(mapper, json)` until the server sends `complete`. The client does not send a subscription descriptor itself, so `execute` of it still fails with an `IllegalArgumentException`:
+
+snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="own-subscription-transport", indent="0"]
 
 == Variants
 
@@ -133,5 +138,13 @@ A session that must begin authenticated or tagged starts with cookies: `newSessi
 snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="seed", indent="0"]
 
 A seeded cookie follows the rules of every other cookie of the session: it is sent when its path is a prefix of the path of the endpoint, a response that sets the same name and path replaces it, one that expires it removes it, and `clearCookies()` forgets it. Two sessions share nothing, whether they were seeded or not, and `newSession()` on a session starts an empty one. A cookie with an empty name, a name or value that a `Cookie` header cannot carry (a space, a semicolon, a control character) or a path that does not start with `/` makes `newSession` throw `IllegalArgumentException`.
+
+=== Adding and removing a cookie
+
+A live session changes one cookie without a new session: `addCookie(GraphQLSession.Cookie)` stores a cookie that the next call sends, `removeCookie(name)` removes every cookie with that name whatever its path, and `removeCookie(name, path)` removes the one of that name and path. A caller that presents another login cookie, or drops a consent cookie and keeps the rest, needs no second cookie map next to the session.
+
+snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="mutate", indent="0"]
+
+An added cookie follows the rules of every other cookie of the session. It replaces the cookie of the same name and path and keeps its position, a path that is empty means `/`, an expiry set with `expiringAt(instant)` drops it once the instant has passed, and a cookie that has already expired removes the one it would replace. The count and size limits apply as they do to a seeded cookie: the oldest cookie is evicted when the session is full, and a cookie over the byte limit is not stored. A cookie with a name or value that a `Cookie` header cannot carry or a path that does not start with `/` makes `addCookie` throw `IllegalArgumentException` and leaves the session unchanged, and so does a `removeCookie` name that is empty or has a character that a cookie name cannot have. Removing a cookie that is not there does nothing. Both methods are thread safe: a call that is already running sends the cookies that were stored when it started.
 
 The session is also the place for the headers and the cookies that a login sets, see <<clientSecurity,Security>>.

@@ -15,48 +15,28 @@
  */
 package example.observability;
 
-import graphql.ExecutionInput;
 import graphql.ExecutionResult;
-import graphql.GraphQL;
 import graphql.execution.instrumentation.Instrumentation;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
+import io.micronaut.configuration.graphql.GraphQLInvocation;
+import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.context.ApplicationContext;
-import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.data.SpanData;
+import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): the request timer of the Micrometer module and the spans of the OpenTelemetry module.
-class ObservabilityTest {
-
-    private static ExecutionResult execute(ApplicationContext context, String query, String operationName) {
-        return context.getBean(GraphQL.class)
-                .execute(ExecutionInput.newExecutionInput().query(query).operationName(operationName).build());
-    }
-
-    // tag::metrics[]
-    @Test
-    void aRequestHasATimerTaggedByOperationNameAndOutcome() {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED)) {
-            ExecutionResult result = execute(context, "query Hello { observedHello }", "Hello");
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-
-            Timer timer = context.getBean(MeterRegistry.class).find("graphql.request")
-                    .tags("operation", "Hello", "outcome", "success").timer();
-            assertNotNull(timer);
-            assertEquals(1, timer.count());
-        }
-    }
-    // end::metrics[]
+class ObservabilityTest extends ObservabilityExampleSpec {
 
     @Test
     void anExecutionTimeoutWorksWhenTheExecutorMetricsBinderWrapsExecutors() {
@@ -67,74 +47,6 @@ class ObservabilityTest {
             ExecutionResult result = execute(context, "query Hello { observedHello }", "Hello");
             assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
         }
-    }
-
-    // tag::tracing[]
-    @Test
-    void selectedFieldsGetSpansAndPropertyReadsDoNot() {
-        Map<String, Object> properties = Map.of("micronaut.graphql.tools.tracing.fields",
-                List.of("Query.observedHello", "ObservedBook.*"));
-        try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {
-            ExecutionResult result = execute(context, "query Both { observedHello observedBook { title } }", "Both");
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-
-            List<SpanData> spans = context.getBean(InMemorySpanExporter.class).getFinishedSpanItems();
-            assertEquals(List.of("Query.observedHello", "query"),
-                    spans.stream().map(SpanData::getName).sorted().collect(Collectors.toList()));
-        }
-    }
-    // end::tracing[]
-
-    // tag::span-name[]
-    @Test
-    void theRequestSpanIsNamedAfterTheOperationTypeUnlessTheKeyAddsTheName() {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED)) {
-            execute(context, "query Hello { observedHello }", "Hello");
-            assertEquals(List.of("query"), names(context));
-        }
-        Map<String, Object> properties = Map.of("micronaut.graphql.tools.tracing.add-operation-name-to-span-name", true);
-        try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {
-            execute(context, "query Hello { observedHello }", "Hello");
-            assertEquals(List.of("query Hello"), names(context));
-        }
-    }
-    // end::span-name[]
-
-    // tag::new-span[]
-    @Test
-    void aNewSpanResolverIsAChildOfTheRequestSpan() {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED)) {
-            ExecutionResult result = execute(context,
-                    "query Work { observedTraced observedTagged(value: \"x\") }", "Work");
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-
-            List<SpanData> spans = context.getBean(InMemorySpanExporter.class).getFinishedSpanItems();
-            SpanData request = spans.stream().filter(span -> span.getName().equals("query")).findFirst().orElseThrow();
-            SpanData work = spans.stream().filter(span -> span.getName().endsWith("#observed.work")).findFirst().orElseThrow();
-            SpanData tagged = spans.stream().filter(span -> span.getName().endsWith("#observed.tagged")).findFirst().orElseThrow();
-            assertEquals(request.getSpanId(), work.getParentSpanId());
-            assertEquals("x", tagged.getAttributes().get(AttributeKey.stringKey("observed.value")));
-        }
-    }
-    // end::new-span[]
-
-    // tag::timed-resolver[]
-    @Test
-    void aTimedResolverHasATimer() {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED)) {
-            ExecutionResult result = execute(context, "query Work { observedTimed }", "Work");
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-
-            Timer timer = context.getBean(MeterRegistry.class).find("observed.timed").timer();
-            assertNotNull(timer);
-            assertEquals(1, timer.count());
-        }
-    }
-    // end::timed-resolver[]
-
-    private static List<String> names(ApplicationContext context) {
-        return context.getBean(InMemorySpanExporter.class).getFinishedSpanItems().stream().map(SpanData::getName)
-                .collect(Collectors.toList());
     }
 
     @Test
@@ -151,12 +63,57 @@ class ObservabilityTest {
     }
 
     @Test
+    void aDataLoaderBatchHasADurationTimerWhenTheTimingIsOn() {
+        Map<String, Object> properties = Map.of("micronaut.graphql.tools.execution.data-loader-timing", true);
+        try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {
+            ExecutionResult result = invoke(context, "query L { observedLoaded }");
+            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+
+            Timer timer = context.getBean(MeterRegistry.class).find("graphql.dataloader.batch.duration")
+                    .tags("loader", "observedTitles", "outcome", "success").timer();
+            assertNotNull(timer);
+            assertEquals(1, timer.count());
+        }
+    }
+
+    @Test
+    void aDataLoaderBatchHasASpanThatIsAChildOfTheRequestSpanWhenTheTimingIsOn() {
+        Map<String, Object> properties = Map.of("micronaut.graphql.tools.execution.data-loader-timing", true);
+        try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {
+            ExecutionResult result = invoke(context, "query L { observedLoaded }");
+            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+
+            List<SpanData> spans = context.getBean(InMemorySpanExporter.class).getFinishedSpanItems();
+            SpanData request = spans.stream().filter(span -> span.getName().equals("query")).findFirst().orElseThrow();
+            SpanData batch = spans.stream().filter(span -> span.getName().equals("observedTitles")).findFirst().orElseThrow();
+            assertEquals(request.getSpanId(), batch.getParentSpanId());
+        }
+    }
+
+    @Test
+    void noDataLoaderBatchTimerOrSpanExistsWhenTheTimingIsOff() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED)) {
+            ExecutionResult result = invoke(context, "query L { observedLoaded }");
+            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+
+            assertNull(context.getBean(MeterRegistry.class).find("graphql.dataloader.batch.duration").timer());
+            assertTrue(context.getBean(InMemorySpanExporter.class).getFinishedSpanItems().stream()
+                    .noneMatch(span -> span.getName().equals("observedTitles")));
+        }
+    }
+
+    @Test
     void theLibraryHasOneInstrumentationBeanWhicheverModulesAreOn() {
         assertEquals(1, instrumentations(Map.of()));
         assertEquals(1, instrumentations(Map.of("micronaut.graphql.tools.tracing.enabled", false)));
         assertEquals(1, instrumentations(Map.of("micronaut.metrics.binders.graphql.enabled", false)));
         assertEquals(0, instrumentations(Map.of("micronaut.graphql.tools.tracing.enabled", false,
                 "micronaut.metrics.binders.graphql.enabled", false)));
+    }
+
+    // the data loaders of the library live in its invocation: a plain GraphQL execution has no registry
+    private static ExecutionResult invoke(ApplicationContext context, String query) {
+        return Mono.from(context.getBean(GraphQLInvocation.class).invoke(new GraphQLInvocationData(query, null, Map.of()), null, null)).block();
     }
 
     private static int instrumentations(Map<String, Object> properties) {

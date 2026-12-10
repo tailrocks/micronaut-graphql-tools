@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.resolver;
 
+import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.execution.DataFetcherResult;
@@ -26,17 +27,22 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.type.Executable;
 import io.micronaut.graphql.tools.binding.internal.rules.ArgumentVerdict.SlotKind;
+import io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.graphql.tools.input.ArgumentValue;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.LazyDataLoaderRegistry;
 import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
+import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
+import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
+import io.micronaut.graphql.tools.binding.BindingCode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,7 +54,7 @@ import io.micronaut.graphql.tools.internal.input.ValueConverters;
  * @author Alexey Zhokhov
  */
 @Internal
-public final class MicronautExecutableMethodDataFetcher implements DataFetcher<Object> {
+public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>, GraphQLGeneratedBindings.ArgumentReader {
 
     /**
      * The {@code extensions.code} of the error that a value which does not convert becomes.
@@ -79,6 +85,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
     private final ValueConverter[] converters;
     private final int[] loaders;
     private final Class<? extends Principal>[] principalTypes;
+    private final Class<?>[] contextTypes;
     private final boolean needsState;
     private final Object instance;
     private final PerCallResolver perCall;
@@ -114,6 +121,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         this.converters = new ValueConverter[size];
         this.loaders = new int[size];
         this.principalTypes = principalTypes(size);
+        this.contextTypes = new Class<?>[size];
         boolean state = false;
         for (int i = 0; i < size; i++) {
             ArgumentDefinition argumentDefinition = argumentDefinitions.get(i);
@@ -137,6 +145,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
                     default -> OPTIONAL_RESPONSE;
                 };
                 principalTypes[i] = argumentDefinition.getPrincipalType();
+                contextTypes[i] = argumentDefinition.getContextValueType();
                 state |= kinds[i] >= PRINCIPAL;
             } else {
                 Argument<?> argument = argumentDefinition.getInputValueArgument().orElseThrow();
@@ -152,7 +161,7 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
     }
 
     @Override
-    public Object get(DataFetchingEnvironment environment) {
+    public Object get(DataFetchingEnvironment environment) throws Exception {
         int size = kinds.length;
         // a suspend method has one more parameter than the field has arguments: the continuation, which the invoker fills
         Object[] arguments = suspendInvoker != null ? new Object[size + 1] : size == 0 ? NO_ARGUMENTS : new Object[size];
@@ -166,8 +175,12 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
             }
         } catch (DataLoaderUnavailableException e) {
             return dataLoaderUnavailable(environment, e);
+        } catch (ContextValueException e) {
+            return contextValueFailure(environment, e);
         } catch (ResponseUnavailableException e) {
             return responseUnavailable(environment, state);
+        } catch (SharedPartitionException e) {
+            return sharedPartitionUnavailable(environment);
         } catch (RuntimeException e) {
             return inputConversionFailure(environment, names[i], e);
         }
@@ -179,12 +192,60 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
     }
 
+    /**
+     * Invokes the generated resolver call after startup accepted its method and argument plan.
+     *
+     * @param environment the field environment
+     * @param generatedBinding the accepted generated call
+     * @return the resolver result
+     * @throws Exception when the resolver throws
+     */
+    protected final Object invokeGenerated(DataFetchingEnvironment environment,
+                                           GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
+        Object target = instance;
+        if (target == null) {
+            target = perCall != null ? perCall.supplier().get() : environment.getSource();
+        }
+        try {
+            return resolverCall(generatedBinding).invoke(target, environment, this);
+        } catch (DataLoaderUnavailableException e) {
+            return dataLoaderUnavailable(environment, e);
+        } catch (ResponseUnavailableException e) {
+            return responseUnavailable(environment, ExecutionState.of(environment.getGraphQlContext()));
+        } catch (ArgumentReadFailure e) {
+            return inputConversionFailure(environment, names[e.index()], (RuntimeException) e.getCause());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private GraphQLGeneratedBindings.ResolverCall<Object> resolverCall(
+            GeneratedBindingsIndex.ResolverBinding generatedBinding) {
+        return (GraphQLGeneratedBindings.ResolverCall<Object>) generatedBinding.call();
+    }
+
+    @Override
+    public Object read(DataFetchingEnvironment environment, int slot) {
+        if (slot < 0 || slot >= kinds.length) {
+            throw new IndexOutOfBoundsException("Generated resolver parameter slot " + slot + " is outside 0.."
+                    + (kinds.length - 1));
+        }
+        try {
+            ExecutionState state = needsState ? ExecutionState.of(environment.getGraphQlContext()) : null;
+            return argument(environment, state, slot);
+        } catch (DataLoaderUnavailableException | ResponseUnavailableException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ArgumentReadFailure(slot, e);
+        }
+    }
+
     private Object argument(DataFetchingEnvironment environment, @Nullable ExecutionState state, int index) {
         return switch (kinds[index]) {
             case SOURCE -> environment.getSource();
             case DATA_FETCHING_ENVIRONMENT -> environment;
             case CONTEXT -> environment.getGraphQlContext();
-            case CONTEXT_VALUE -> environment.getGraphQlContext().get(names[index]);
+            case CONTEXT_VALUE -> contextTypes[index] == null ? environment.getGraphQlContext().get(names[index])
+                    : contextValueByType(environment.getGraphQlContext(), contextTypes[index], names[index]);
             case SELECTION_SET -> environment.getSelectionSet();
             case LOCALE -> environment.getLocale();
             case PRINCIPAL -> principal(state, principalTypes[index]);
@@ -242,6 +303,52 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
                 .message("The HTTP response of " + coordinate + " is unavailable: " + transport
                         + " has none. Declare the parameter as Optional<MutableHttpResponse<?>> to run over both HTTP and WebSocket.")
                 .extensions(Map.of("code", "HTTP_RESPONSE_UNAVAILABLE"))
+                .build();
+        return DataFetcherResult.newResult().error(error).build();
+    }
+
+    /**
+     * Finds the single value of the context that is an instance of the type: a type check per entry, no reflection.
+     */
+    private static Object contextValueByType(GraphQLContext context, Class<?> type, String parameter) {
+        List<String> keys = new ArrayList<>(2);
+        Object found = null;
+        for (Map.Entry<Object, Object> entry : (Iterable<Map.Entry<Object, Object>>) context.stream()::iterator) {
+            if (type.isInstance(entry.getValue())) {
+                keys.add(String.valueOf(entry.getKey()));
+                found = entry.getValue();
+            }
+        }
+        if (keys.size() != 1) {
+            keys.sort(null);
+            throw new ContextValueException(parameter, type, keys);
+        }
+        return found;
+    }
+
+    private static DataFetcherResult<Object> contextValueFailure(DataFetchingEnvironment environment,
+                                                                 ContextValueException failure) {
+        String coordinate = ((GraphQLNamedType) environment.getParentType()).getName() + "."
+                + environment.getFieldDefinition().getName();
+        boolean absent = failure.keys.isEmpty();
+        GraphQLError error = GraphqlErrorBuilder.newError(environment)
+                .message("The context value of parameter " + failure.parameter + " of " + coordinate + " cannot be read by its type "
+                        + failure.type.getName() + ": " + (absent ? "the GraphQL context holds no value of that type."
+                        : "the GraphQL context holds several values of that type, under the keys " + failure.keys + "."))
+                .extensions(Map.of("code", absent ? "CONTEXT_VALUE_ABSENT" : "CONTEXT_VALUE_AMBIGUOUS"))
+                .build();
+        return DataFetcherResult.newResult().error(error).build();
+    }
+
+    /** The partitioner failed: the detail goes to the log, the client gets the code and no partitioner internals. */
+    private static DataFetcherResult<Object> sharedPartitionUnavailable(DataFetchingEnvironment environment) {
+        String coordinate = ((GraphQLNamedType) environment.getParentType()).getName() + "."
+                + environment.getFieldDefinition().getName();
+        LOG.error("{} needs a DataLoader with a shared cache that is split by partition, and the partition of this execution is unavailable (see the partitioner failure above)", coordinate);
+        GraphQLError error = GraphqlErrorBuilder.newError(environment)
+                .message(BindingCode.SHARED_DATA_LOADER_PARTITIONER.tag("The shared DataLoader cache of " + coordinate
+                        + " is unavailable: the partition of this execution could not be named."))
+                .extensions(Map.of("code", "SHARED_CACHE_PARTITION_UNAVAILABLE"))
                 .build();
         return DataFetcherResult.newResult().error(error).build();
     }
@@ -312,6 +419,22 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         }
     }
 
+    private static final class ArgumentReadFailure extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final int index;
+
+        ArgumentReadFailure(int index, RuntimeException cause) {
+            super(cause);
+            this.index = index;
+        }
+
+        int index() {
+            return index;
+        }
+    }
+
     /** The registry of the execution is not the library's: an application's customizer replaced it. */
     private static final class DataLoaderUnavailableException extends RuntimeException {
 
@@ -322,4 +445,19 @@ public final class MicronautExecutableMethodDataFetcher implements DataFetcher<O
         }
     }
 
+    private static final class ContextValueException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient String parameter;
+        private final transient Class<?> type;
+        private final transient List<String> keys;
+
+        ContextValueException(String parameter, Class<?> type, List<String> keys) {
+            super(null, null, false, false);
+            this.parameter = parameter;
+            this.type = type;
+            this.keys = keys;
+        }
+    }
 }

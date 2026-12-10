@@ -39,8 +39,8 @@ executable when a compiler-local toolchain chooses a different JDK.
 - `GenerateMojo`: `@Mojo(name = "generate", defaultPhase = GENERATE_SOURCES, threadSafe = true)`. Every component of `Options` is a
   parameter of the same name and default, and its value is the string form of the option (`Options.fromMap`). `schemaDirectory`
   (default `src/main/resources/graphql`), `operationDirectories` (client mode: the directories of the operation documents, which may be
-  outside the project; default the schema directory), `publishTypeMappings` (default `true`; `false` writes no mappings file and no version stamp and adds
-  no resource root, for all but one execution of a module that generates several clients), `outputDirectory` (default
+  outside the project; default the schema directory), `publishTypeMappings` (default `true`; `false` writes no mappings file or version stamp and adds
+  no resource root unless `generateBindingIndex` is enabled, in which case only its manifest is added; disable it for all but one execution that publishes mappings), `outputDirectory` (default
   `target/generated-sources/graphql-tools`) and `skip` belong to the plugin. The property of a parameter is the dotted lowercase name under `micronaut.graphql.tools.codegen.`, for example
   `micronaut.graphql.tools.codegen.package.name`. A list or a map has no property.
 - The generated files are written under `<outputDirectory>/<language>` (`java`, `kotlin` or `groovy`) and that directory is added
@@ -52,7 +52,8 @@ executable when a compiler-local toolchain chooses a different JDK.
   then. Run `mvn clean` after removing a mapping because Maven's resources goal can leave a stale copy in `target/classes`. With
   `typeMappingsFromDependencies` off the generator reads none of
   them. The mappings file of the module is written to
-  `<outputDirectory>/resources` (a file of the manifest), together with the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` and that directory is added with `project.addResource`.
+  `<outputDirectory>/resources` (a file of the manifest), together with the version stamp `META-INF/micronaut-graphql-tools/codegen.properties` and that directory is added with `project.addResource`. Server mode with `generateBindingIndex` also writes its expected candidate manifest there under
+  `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where `/` replaces `.` in the effective resolver package. The manifest remains publishable when `publishTypeMappings` is false, using a resource include for only that file pattern.
 - The fingerprint of a run also holds the path of each dependency on the class path and the bytes of its mappings file (none when the
   option is off), so a dependency whose mappings change regenerates and one whose other content changes does not.
 - `ExportSchemaMojo`: `@Mojo(name = "export-schema", defaultPhase = PROCESS_CLASSES, requiresDependencyResolution = RUNTIME)`. It starts a
@@ -81,7 +82,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.maven` | Public API | `GenerateMojo`, `ExportSchemaMojo`; the other types are package-private |
+| `io.micronaut.graphql.tools.maven` | Build-tool surface | The goals `generate`, `verify` and `export-schema` and their parameters are supported; the mojo classes `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are internals; the other types are package-private |
 
 ## Who uses it
 
@@ -89,8 +90,9 @@ A Maven build that generates sources from a schema or exports its bound runtime 
 
 ## Public and internal
 
-- `GenerateMojo` and `ExportSchemaMojo` are the public goal types; their parameters are the configuration of the plugin, and
-  `api/micronaut-graphql-tools-maven-plugin.api` is the reviewed snapshot (`apiCheck`).
+- The supported surface is the goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema` and their
+  parameters, as described on the Maven plugin page of the codegen guide. `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are
+  build-tool internals, not frozen for 1.0; `api/micronaut-graphql-tools-maven-plugin.api` lists them as they are (`apiCheck`).
 - The Maven API (`maven-plugin-api`, `maven-core`, the annotations) is compile-only: the running Maven provides it, so the published
   POM names only `graphql-tools-codegen`. The plugin is compiled against Maven 3.9.11 and runs on Maven 3.9 and later.
 

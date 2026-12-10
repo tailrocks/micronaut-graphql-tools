@@ -33,14 +33,14 @@ snippet::example.federation.FederationFixtures[project-base="test-suite", source
 
 A gateway sends the representations in a variable. The test sends one for each entity type and reads the results in the order of the representations:
 
-snippet::example.federation.FederationTest[project-base="test-suite", source="test", tags="entities-query", indent="0"]
+snippet::example.federation.FederationRecipeSpec[project-base="test-suite", source="test", tags="entities-query", indent="0"]
 
 [[federationAccess]]
 == Who may read
 
 The data fetchers of `_entities` and `_service` are added by the customizer, after the library applied its field decorators. `@Secured` on a resolver method guards the field that the method serves, and the entities fetcher is not that field. The fixtures of the suites secure `Query.product` for `ROLE_ADMIN`, and `Product` is an entity type as well. The test starts the subgraph twice: with the predicates of the recipe replaced by one that accepts a caller without a check, an anonymous caller is refused on `product` with the code `UNAUTHENTICATED` and receives the same product through `_entities`; with the predicates of the recipe in place, the same anonymous request to `_entities` is refused:
 
-snippet::example.federation.FederationSecurityTest[project-base="test-suite", source="test", tags="secured-and-entities", indent="0"]
+snippet::example.federation.FederationSecurityRecipeSpec[project-base="test-suite", source="test", tags="secured-and-entities", indent="0"]
 
 The predicates of the recipe read the `Authentication` that the security module puts in the `GraphQLContext` (see <<security,Security>>). A caller without an entry, which is an anonymous caller, is refused:
 
@@ -50,7 +50,7 @@ The customizer above gives `Product` to `ROLE_ADMIN`, `Order` to `ROLE_BILLING` 
 
 A refused request gets HTTP status 200 and a response without `data`, with an error whose `extensions.code` is `FORBIDDEN`. The fetcher asks the predicate of the type of each representation. One refused representation fails the `_entities` field of the response, also when the other representations of the request are allowed:
 
-snippet::example.federation.FederationSecurityTest[project-base="test-suite", source="test", tags="guard", indent="0"]
+snippet::example.federation.FederationSecurityRecipeSpec[project-base="test-suite", source="test", tags="guard", indent="0"]
 
 === Restrict the route
 
@@ -62,21 +62,21 @@ micronaut.security.intercept-url-map[0].pattern=/graphql
 micronaut.security.intercept-url-map[0].access[0]=isAuthenticated()
 ----
 
-snippet::example.federation.FederationSecurityTest[project-base="test-suite", source="test", tags="route", indent="0"]
+snippet::example.federation.FederationSecurityRecipeSpec[project-base="test-suite", source="test", tags="route", indent="0"]
 
-The other tests of `FederationSecurityTest` set the rule `isAnonymous()` on the same path, so that the predicates decide.
+The other tests of `FederationSecurityRecipeSpec` set the rule `isAnonymous()` on the same path, so that the predicates decide.
 
 === `_service` with introspection off
 
 `protection.introspection: false` hides the introspection fields, and `_service` is not one of them. With the setting off, the test sends `__schema` as an admin and gets errors and no data, and `_service` returns the SDL to the same caller. In that configuration the predicate of `_service` refuses an anonymous caller and a caller without `ROLE_ADMIN`:
 
-snippet::example.federation.FederationSecurityTest[project-base="test-suite", source="test", tags="service", indent="0"]
+snippet::example.federation.FederationSecurityRecipeSpec[project-base="test-suite", source="test", tags="service", indent="0"]
 
 == Settings that strict mode needs
 
 The test suites run the example with strict mode at its default, and two checks find the federation schema. The directive `@key` has no wiring, and `Order` is reachable through `_entities` only, which is added after the checks run. Two settings accept them:
 
-snippet::example.federation.FederationTest[project-base="test-suite", source="test", tags="settings", indent="0"]
+snippet::example.federation.FederationRecipeSpec[project-base="test-suite", source="test", tags="settings", indent="0"]
 
 In `application.properties` the same settings read:
 
@@ -87,7 +87,7 @@ micronaut.graphql.tools.allow.unreachable=Order
 
 Without the first, the startup fails with `[unwired-directive]`; without the second, it fails with `[unreachable-type]`:
 
-snippet::example.federation.FederationTest[project-base="test-suite", source="test", tags="strict", indent="0"]
+snippet::example.federation.FederationRecipeSpec[project-base="test-suite", source="test", tags="strict", indent="0"]
 
 A setting that lists a directive the schema does not declare, or a type that is reachable, fails the startup as well (`invalid-inert-directives`, `invalid-allow-unreachable`), so each entry has to match the schema. See <<configuration,Configuration>> for the `allow` settings.
 
@@ -98,7 +98,7 @@ A setting that lists a directive the schema does not declare, or a type that is 
 
 == Limits
 
-* The fetcher of `_entities` returns an error for a request with more than 100 representations, for a representation that is not an object, for one without a string `__typename`, and for a type that has no resolver function. The limit of 100 is a constant of the recipe; `FederationTest` has a test for each of these cases.
+* The fetcher of `_entities` returns an error for a request with more than 100 representations, for a representation that is not an object, for one without a string `__typename`, and for a type that has no resolver function. The limit of 100 is a constant of the recipe; the Java and Kotlin `FederationTest` suites and Groovy `FederationSpec` cover each case.
 * The type resolver of `_Entity` reads the name of a class from `@GraphQLType(name = ...)` or uses its simple name. A class that a `GraphQLSchemaMappingDictionaryCustomizer` maps to another name is not looked up there.
 * The tests call the endpoint at `/graphql` over HTTP. They do not call `_entities` or `_service` over WebSocket.
 * The tests run with the default `RolesFinder`.

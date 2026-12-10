@@ -53,7 +53,7 @@ Each cell is a combination of language, compiler and build tool, and links the t
 |===
 |Language |Compiler |Gradle |Maven |Findings of the language
 |Java |javac, `annotationProcessor` |{repo}/test-suite-build/samples/java-gradle[`java-gradle`], {tests}/JavaGradleSampleTest.java[test] |{repo}/test-suite-build/samples/java-maven[`java-maven`], {tests}/JavaMavenSampleTest.java[test] |the corpus compiles each case with javac in process (`BindingCorpusSpec`, part of `check`)
-|Kotlin |KSP2, `ksp` |{repo}/test-suite-build/samples/kotlin-ksp[`kotlin-ksp`], {tests}/KotlinKspGradleSampleTest.java[test] |no sample; KSP is not documented for Maven |the `corpusKotlin` task runs each Kotlin case under KSP2 (CI job `build tools`)
+|Kotlin |KSP2, `ksp` |{repo}/test-suite-build/samples/kotlin-ksp[`kotlin-ksp`], {tests}/KotlinKspGradleSampleTest.java[test] |no sample; KSP is not documented for Maven |the `corpusKotlin` task runs each Kotlin case under KSP2 (CI job `kotlin corpus`)
 |Kotlin |kapt, `kapt` |{repo}/test-suite-build/samples/kotlin-kapt[`kotlin-kapt`], {tests}/KotlinKaptGradleSampleTest.java[test] |{repo}/test-suite-build/samples/kotlin-kapt-maven[`kotlin-kapt-maven`], {tests}/KotlinKaptMavenSampleTest.java[test] |the `lang:all` cases and the cases tagged `kapt:yes` (the nullability cases) of `corpusKotlin` run under kapt every night (`-Pcorpus.kotlin.processor=kapt`); kapt reads Kotlin nullability from the `@NotNull` and `@Nullable` annotations of the stub (<<kotlinNullabilityKapt,Under kapt>>)
 |Groovy |the Groovy compiler, `compileOnly` or `provided` |{repo}/test-suite-build/samples/groovy-gradle[`groovy-gradle`], {tests}/GroovyGradleSampleTest.java[test] |{repo}/test-suite-build/samples/groovy-maven[`groovy-maven`], {tests}/GroovyMavenSampleTest.java[test] |the corpus compiles each case with the Groovy compiler and Micronaut's AST transformation in process (`BindingCorpusSpec`)
 |===
@@ -64,10 +64,12 @@ The example suites apply the processor too: `test-suite-java` (`annotationProces
 
 The visitor is isolating: it checks each resolver class on its own, so an incremental compilation checks the classes that changed. {tests}/IncrementalCompilationContract.java[`IncrementalCompilationContract`] proves what that means for each Gradle sample (Java, kapt, KSP and Groovy). It builds a copy of the sample with 22 classes twice, once with the processor and once as a control without it, and applies the same edits to both. The set of class files that an incremental build rewrote (modification time, size or presence) must be the same in both, so the visitor makes the compiler redo no work that it would not redo anyway.
 
+A one-line edit to a leaf class rewrites exactly the class files that a build without the processor rewrites, on javac, KSP, kapt and Groovy. On javac, KSP and kapt a body edit also rewrites a pinned, named set: for javac the edited class, its bean definition class and the bean definition entry under `META-INF/micronaut` (three files); for KSP and kapt the edited class and the module file of the compiler (two files). The Groovy compile, and the kapt compile after an interface, new class or deleted class edit, are not incremental in Gradle by default: they recompile much of the module with or without the processor (Groovy rewrites 72 to 75 class files for every edit), so those rows assert equality with the control build and pin no count. The test prints the rewritten set after every edit, and a failure lists the actual and the expected sets.
+
 [cols="3,5", options="header"]
 |===
 |Edit |What the test asserts
-|The body of a bean, the body of the resolver |The rewritten class files equal those of the control build.
+|The body of a bean, the body of the resolver |The rewritten class files equal those of the control build. The body of a bean also rewrites the pinned set of javac, KSP and kapt.
 |The binary interface of `Book` |The same.
 |A new class with a stereotype that the visitor does not claim |The same.
 |A deleted class |The same.

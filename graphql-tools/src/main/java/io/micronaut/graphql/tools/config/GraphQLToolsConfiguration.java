@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.config;
 import io.micronaut.context.annotation.ConfigurationProperties;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.convert.format.MapFormat;
+import io.micronaut.core.naming.conventions.StringConvention;
 import io.micronaut.core.util.ArgumentUtils;
 import io.micronaut.scheduling.TaskExecutors;
 
@@ -35,6 +37,9 @@ public class GraphQLToolsConfiguration {
 
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
+
+    /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
+    public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
@@ -360,6 +365,8 @@ public class GraphQLToolsConfiguration {
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
         private int maxDepth;
         private int maxComplexity;
+        private boolean maxDepthObserveOnly;
+        private boolean maxComplexityObserveOnly;
         private boolean introspection = true;
 
         /**
@@ -427,6 +434,42 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * @return whether {@link #getMaxDepth()} only observes
+         */
+        public boolean isMaxDepthObserveOnly() {
+            return maxDepthObserveOnly;
+        }
+
+        /**
+         * Sets whether the depth limit only observes: an operation over {@link #getMaxDepth()} runs as if there were no limit,
+         * and the library logs one line with the operation name, the measured depth and the limit, never the document. Use it
+         * to choose a limit from real traffic. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxDepthObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxDepthObserveOnly(boolean maxDepthObserveOnly) {
+            this.maxDepthObserveOnly = maxDepthObserveOnly;
+        }
+
+        /**
+         * @return whether {@link #getMaxComplexity()} only observes
+         */
+        public boolean isMaxComplexityObserveOnly() {
+            return maxComplexityObserveOnly;
+        }
+
+        /**
+         * Sets whether the complexity limit only observes: an operation over {@link #getMaxComplexity()} runs as if there were
+         * no limit, and the library logs one line with the operation name, the measured complexity and the limit, never the
+         * document. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxComplexityObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxComplexityObserveOnly(boolean maxComplexityObserveOnly) {
+            this.maxComplexityObserveOnly = maxComplexityObserveOnly;
+        }
+
+        /**
          * @return whether {@code __schema} and {@code __type} can be queried
          */
         public boolean isIntrospection() {
@@ -456,6 +499,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private Integer maxTokens;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
@@ -480,6 +524,31 @@ public class GraphQLToolsConfiguration {
             this.locations = List.copyOf(locations);
         }
 
+        /**
+         * @return the most tokens that one schema file may have, or {@code null} for the default limit of the SDL parser of
+         * graphql-java
+         */
+        @Nullable
+        public Integer getMaxTokens() {
+            return maxTokens;
+        }
+
+        /**
+         * Sets the most tokens that one schema file read from {@code locations} may have. A file over the limit fails the
+         * startup with a parse error that names this key. Set it to bound the size of a schema that comes from outside; graphql-java's default SDL limit is the largest {@code int}, so without it no file is refused. A value that is not
+         * positive fails the startup. Unset, the limit is the default of the SDL parser of graphql-java. The compile-time
+         * checks read the processor option {@code micronaut.graphql.tools.processor.schema.max.tokens}, and the code
+         * generator the option {@code schemaMaxTokens}; set them to the same value.
+         *
+         * @param maxTokens the most tokens of one schema file, or {@code null} for the default
+         */
+        public void setMaxTokens(@Nullable Integer maxTokens) {
+            if (maxTokens != null && maxTokens < 1) {
+                throw new IllegalArgumentException(SCHEMA_MAX_TOKENS + " must be positive: " + maxTokens);
+            }
+            this.maxTokens = maxTokens;
+        }
+
     }
 
     /**
@@ -496,8 +565,12 @@ public class GraphQLToolsConfiguration {
 
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
+        private boolean dataLoaderTiming;
         @Nullable
         private Duration timeout;
+        @Nullable
+        private Duration fieldTimeout;
+        private Map<String, Duration> fieldTimeouts = Map.of();
 
         /**
          * @return how long an operation may take until its result is ready, or {@code null} for no limit
@@ -511,7 +584,8 @@ public class GraphQLToolsConfiguration {
          * Sets how long an operation may take, from the moment it arrives until graphql-java has its result. When the time
          * is up, the execution is marked cancelled, so that a later async field completes with an
          * {@link graphql.execution.AbortExecutionException}, and the client gets an error with the code
-         * {@code EXECUTION_TIMEOUT} at once. Synchronous code that is running is not interrupted. A subscription is
+         * {@code EXECUTION_TIMEOUT} when the timeout is delivered: at once on a free operation executor, later when a saturated
+         * one queues it (see the protection guide). Synchronous code that is running is not interrupted. A subscription is
          * covered until its stream is established, not for the events. The timer is scheduled only when this is set.
          * A duration such as {@code 5s}. Default: none.
          *
@@ -522,6 +596,71 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".execution.timeout must be positive: " + timeout);
             }
             this.timeout = timeout;
+        }
+
+        /**
+         * @return how long a field may wait for its result, for every field that has no entry in
+         *         {@link #getFieldTimeouts()}, or {@code null} for no default
+         */
+        @Nullable
+        public Duration getFieldTimeout() {
+            return fieldTimeout;
+        }
+
+        /**
+         * Sets how long a field may wait for its result, for every field of a query or a mutation (root fields included;
+         * not the fields of a subscription). When the time is up, the field is {@code null}, the response carries one
+         * error with the code {@code FIELD_TIMEOUT} at the path of the field, and the rest of the operation goes on; a
+         * non-null field sends its null to the nearest nullable parent, as any field error does. The timer bounds the
+         * <em>wait</em>, not the work: it covers a field whose result is still pending (an asynchronous resolver, an
+         * {@code @ExecuteOn} body, a batch loader), and a resolver that returns its value at once, or a plain property, is
+         * not bounded and gets no timer. The resolver is not interrupted, it keeps running after the response, and its late
+         * result is dropped: a mutation may still commit its write, so a retry can apply it twice. The failure is queued on
+         * the operation's executor first, so a saturated executor can delay the answer (see the protection guide).
+         * {@link #getTimeout() execution.timeout} remains the bound of the whole operation. Setting neither this nor
+         * {@link #getFieldTimeouts()} installs nothing and starts no timer. A duration such as {@code 2s}. Default: none.
+         *
+         * @param fieldTimeout the duration, which must be positive, or {@code null} for no default
+         */
+        public void setFieldTimeout(@Nullable Duration fieldTimeout) {
+            if (fieldTimeout != null && (fieldTimeout.isNegative() || fieldTimeout.isZero())) {
+                throw new IllegalArgumentException(PREFIX + ".execution.field-timeout must be positive: " + fieldTimeout);
+            }
+            this.fieldTimeout = fieldTimeout;
+        }
+
+        /**
+         * @return the timeout of single fields, by schema coordinate
+         */
+        @NonNull
+        public Map<String, Duration> getFieldTimeouts() {
+            return fieldTimeouts;
+        }
+
+        /**
+         * Sets the timeout of single fields, keyed by schema coordinate {@code Type.field}, for example the YAML entry
+         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}. An exact coordinate
+         * is matched exactly first. A key that is not an exact coordinate, such as the hyphenated, lowercased form that a
+         * properties source delivers (Micronaut turns each capital letter and underscore into a hyphen), is matched to the schema
+         * ignoring case, hyphens and underscores, and must match exactly one field; otherwise the startup fails. A key that two
+         * fields match (for example {@code getURL} and {@code getUrl}) fails the startup and names both: write the exact
+         * coordinate in a YAML file to tell them apart. A key cannot come from an environment variable, which cannot carry a dot
+         * or the case. An entry wins
+         * over {@link #getFieldTimeout()}, shorter or longer. The semantics are those of {@link #setFieldTimeout}: the
+         * timer bounds the wait of a pending result, not the work. A coordinate that names no object or interface type
+         * field of the schema, a root field of a subscription, or a duration that is not positive fails the startup.
+         * Default: empty.
+         *
+         * @param fieldTimeouts the timeout of each field by its coordinate
+         */
+        public void setFieldTimeouts(@NonNull @MapFormat(transformation = MapFormat.MapTransformation.FLAT, keyFormat = StringConvention.RAW) Map<String, Duration> fieldTimeouts) {
+            ArgumentUtils.requireNonNull("fieldTimeouts", fieldTimeouts);
+            fieldTimeouts.forEach((coordinate, duration) -> {
+                if (duration == null || duration.isNegative() || duration.isZero()) {
+                    throw new IllegalArgumentException(PREFIX + ".execution.field-timeouts[" + coordinate + "] must be positive: " + duration);
+                }
+            });
+            this.fieldTimeouts = Map.copyOf(fieldTimeouts);
         }
 
         /**
@@ -541,6 +680,24 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderStatistics(boolean dataLoaderStatistics) {
             this.dataLoaderStatistics = dataLoaderStatistics;
+        }
+
+        /**
+         * @return whether each batch of a batch loader bean is timed and traced
+         */
+        public boolean isDataLoaderTiming() {
+            return dataLoaderTiming;
+        }
+
+        /**
+         * Sets whether the library observes each batch that a batch loader bean runs: the Micrometer module records its
+         * duration and the OpenTelemetry module gives it a span. Each observer is asked for one handle per loader at startup;
+         * with the default no handle exists and a batch runs as it does without the feature. Default: {@code false}.
+         *
+         * @param dataLoaderTiming whether to observe the batches
+         */
+        public void setDataLoaderTiming(boolean dataLoaderTiming) {
+            this.dataLoaderTiming = dataLoaderTiming;
         }
 
         /**

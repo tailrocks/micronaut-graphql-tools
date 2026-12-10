@@ -1,4 +1,5 @@
 directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @open on OBJECT
 directive @auditor on FIELD_DEFINITION
 directive @notBlank on INPUT_FIELD_DEFINITION
 directive @size(min: Int, max: Int) on INPUT_FIELD_DEFINITION
@@ -38,6 +39,50 @@ type Both implements Guarded & Audited {
   note: String
 }
 
+type Twice implements Guarded {
+  token: String @admin
+}
+
+interface Staged {
+  level: Int
+}
+
+type Stage implements Staged {
+  level: Int @admin
+}
+
+interface Phased implements Staged {
+  level: Int @admin
+}
+
+type Phase implements Phased & Staged {
+  level: Int
+}
+
+type OpenStage implements Staged @open {
+  level: Int @admin
+}
+
+interface OpenPhased implements Staged {
+  level: Int @admin
+}
+
+type OpenPhase implements OpenPhased & Staged @open {
+  level: Int
+}
+
+interface Gate {
+  x: Int @admin
+}
+
+interface GateMid implements Gate {
+  x: Int @auditor
+}
+
+type GateLeaf implements Gate & GateMid {
+  x: Int
+}
+
 interface Ranked {
   rank: Int
 }
@@ -69,6 +114,9 @@ type Member {
 union Pick = Member
 
 type Query {
+  gate: GateLeaf
+  openStage: OpenStage
+  openPhase: OpenPhase
   impl: Impl
   direct: Direct
   both: Both

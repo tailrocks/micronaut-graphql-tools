@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import graphql.ExecutionResult
 import graphql.execution.instrumentation.InstrumentationContext
 import graphql.execution.instrumentation.InstrumentationState
@@ -30,6 +33,7 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits
 import io.micronaut.scheduling.annotation.ExecuteOn
 import jakarta.inject.Named
 import jakarta.inject.Singleton
@@ -185,6 +189,137 @@ type First {
         within.errors.isEmpty()
         over.errors.size() == 1
         over.errors[0].message.toLowerCase().contains('complexity')
+    }
+
+    void "observe-only depth runs an operation over the limit, and logs its name, the measured depth and the limit without the document"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 3,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true])
+        def appender = captureObserved()
+
+        when:
+        def within = run('query Within { node { child { name } } }')
+        def over = run('query Deep { node { child { child { name } } } }')
+        def messages = appender.list*.formattedMessage
+
+        then:
+        within.errors.isEmpty()
+        over.errors.isEmpty()
+        over.data.node.child.child.name == 'deep'
+        messages.size() == 1
+        messages[0].contains('Deep')
+        messages[0].contains('4')
+        messages[0].contains('3')
+        messages[0].contains('max-depth')
+        !messages[0].contains('child')
+
+        cleanup:
+        detachObserved(appender)
+    }
+
+    void "observe-only complexity runs an operation over the limit, and logs its name, the measured complexity and the limit"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-complexity': 3,
+                                         'micronaut.graphql.tools.protection.max-complexity-observe-only': true])
+        def appender = captureObserved()
+
+        when:
+        def over = run('query Wide { node { name child { name } } }')
+        def messages = appender.list*.formattedMessage
+
+        then:
+        over.errors.isEmpty()
+        over.data.node.name == 'root'
+        messages.size() == 1
+        messages[0].contains('Wide')
+        messages[0].contains('4')
+        messages[0].contains('max-complexity')
+        !messages[0].contains('name')
+
+        cleanup:
+        detachObserved(appender)
+    }
+
+    void "observing one limit leaves the other limit enforcing"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 3,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true,
+                                         'micronaut.graphql.tools.protection.max-complexity': 3])
+
+        when:
+        def deepButSmall = run('{ node { child { child { name } } } }')
+        def wide = run('{ node { name child { name } } }')
+
+        then:
+        deepButSmall.errors.size() == 1
+        deepButSmall.errors[0].message.toLowerCase().contains('complexity')
+        wide.errors.size() == 1
+    }
+
+    void "the observer measures exactly what the enforcing limit rejects, on random documents"() {
+        given:
+        def random = new Random(1114)
+        def documents = (1..80).collect { randomDocument(random) }
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 4,
+                                         'micronaut.graphql.tools.protection.max-complexity': 6])
+        def rejected = documents.findAll { !run(it).errors.isEmpty() }
+        applicationContext.close()
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 4,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true,
+                                         'micronaut.graphql.tools.protection.max-complexity': 6,
+                                         'micronaut.graphql.tools.protection.max-complexity-observe-only': true])
+        def appender = captureObserved()
+
+        when:
+        def results = documents.collect { document ->
+            int before = appender.list.size()
+            def result = run(document)
+            [document: document, result: result, observed: appender.list.size() > before]
+        }
+
+        then:
+        rejected.size() > 5
+        rejected.size() < documents.size()
+        results.every { it.result.errors.isEmpty() }
+        results.findAll { it.observed }*.document == rejected
+
+        cleanup:
+        detachObserved(appender)
+    }
+
+    private static String randomDocument(Random random) {
+        selection(random, 1 + random.nextInt(5))
+    }
+
+    private static String selection(Random random, int depth) {
+        StringBuilder out = new StringBuilder('{ node ')
+        appendNode(out, random, depth)
+        out.append(' }').toString()
+    }
+
+    private static void appendNode(StringBuilder out, Random random, int depth) {
+        out.append('{ name')
+        random.nextInt(3).times { out.append(" a${it}: name") }
+        if (depth > 1) {
+            out.append(' child ')
+            appendNode(out, random, depth - 1)
+        }
+        out.append(' }')
+    }
+
+    private static Logger observerLogger() {
+        (Logger) org.slf4j.LoggerFactory.getLogger(ObserveOnlyLimits)
+    }
+
+    private static ListAppender<ILoggingEvent> captureObserved() {
+        def appender = new ListAppender<ILoggingEvent>()
+        appender.start()
+        observerLogger().addAppender(appender)
+        appender
+    }
+
+    private static void detachObserved(ListAppender<ILoggingEvent> appender) {
+        observerLogger().detachAppender(appender)
     }
 
     void "introspection is available by default"() {

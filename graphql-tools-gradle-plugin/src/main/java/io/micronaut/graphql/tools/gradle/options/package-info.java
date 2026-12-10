@@ -18,6 +18,6 @@
  * {@code language = Language.KOTLIN} instead of a string. Each enum has the constants of the generator's enum of the same name,
  * and a test fails when they differ.
  *
- * <p><b>Audience.</b> Public. A build script imports the enums to set the options of a spec.</p>
+ * <p><b>Audience.</b> Build-tool surface. The enum constant names are supported; the Java types are build-tool internals, not frozen for 1.0. A build script imports the enums to set the options of a spec.</p>
  */
 package io.micronaut.graphql.tools.gradle.options;

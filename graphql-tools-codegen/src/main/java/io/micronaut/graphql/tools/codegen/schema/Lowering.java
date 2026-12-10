@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -94,6 +95,7 @@ final class Lowering {
     static final String TYPE_NAMES_CLASS = "GraphQLTypeNames";
     static final String NAMES_SUFFIX = "Names";
     static final String TYPE_CONSTANT = "TYPE";
+    static final String FIELD_SUFFIX = "_FIELD";
 
     private static final int MAX_CONSTRUCTOR_SLOTS = 254;
     private static final int MAX_KOTLIN_DEFAULT_METHOD_SLOTS = 255;
@@ -145,11 +147,13 @@ final class Lowering {
     private final Map<String, List<Field>> contracted = new HashMap<>();
 
     private final OperationDocuments.Parsed operations;
+    private final Predicate<String> nonRepeatable;
     private Map<ClientLowering.FragmentModel, String> fragmentModelRenames = Map.of();
 
     private Lowering(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                     List<Diagnostic> diagnostics) {
+                     Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
+        this.nonRepeatable = nonRepeatable;
         this.operations = operations;
         this.inherited = inherited;
         this.schema = schema;
@@ -177,16 +181,16 @@ final class Lowering {
     }
 
     static Ir lower(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
-                    List<Diagnostic> diagnostics) {
+                    Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         int firstDiagnostic = diagnostics.size();
-        Lowering first = new Lowering(options, schema, inherited, operations, diagnostics);
+        Lowering first = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         Ir ir = first.lower();
         if (first.fragmentModelRenames.isEmpty()) {
             return ir;
         }
         // Lower again with the final names so references and emitted types agree. Only the diagnostics from this pass are final.
         diagnostics.subList(firstDiagnostic, diagnostics.size()).clear();
-        Lowering renamed = new Lowering(options, schema, inherited, operations, diagnostics);
+        Lowering renamed = new Lowering(options, schema, inherited, operations, nonRepeatable, diagnostics);
         renamed.fragmentModelRenames = first.fragmentModelRenames;
         return renamed.lower();
     }
@@ -220,8 +224,12 @@ final class Lowering {
         List<ResolverContract> contracts = contracts();
         contracts.addAll(typeContracts());
         List<NameClass> nameClasses = nameClasses();
+        if (options.generateBindingIndex()) {
+            units.add(new Unit(options.effectiveResolverPackage(), "GraphQLGeneratedBindingsIndex",
+                    "the generated binding index", null));
+        }
         collisions();
-        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, diagnostics);
+        DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
         checkOptionEntries();
         return new Ir(enums, inputs, models, abstractTypes, scalars, contracts, nameClasses, List.of(), List.of());
     }
@@ -279,6 +287,13 @@ final class Lowering {
 
     private boolean isRoot(MergedType type) {
         return rootTypes.containsKey(type.name);
+    }
+
+    // whether a field of the object type has a mapping of its own, which a member that reads several object types would not apply
+    boolean mapsFieldOf(String typeName) {
+        String prefix = typeName + ".";
+        return options.typeMappings().keySet().stream().anyMatch(key -> key.startsWith(prefix))
+                || inherited.keySet().stream().anyMatch(key -> key.startsWith(prefix));
     }
 
     private String mapping(String name) {
@@ -1135,7 +1150,32 @@ final class Lowering {
 
     private boolean ownsResolver(MergedType owner, FieldDefinition definition) {
         return definition != null && options.typeContracts() != TypeContracts.NONE
-                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition);
+                && (owner.kind == Kind.OBJECT || options.interfaceContracts()) && resolves(owner.name, definition)
+                && !keptForInterfaceAccessor(owner, definition);
+    }
+
+    // without interface contracts an interface keeps its accessor, so an implementing type keeps the matching component
+    private boolean keptForInterfaceAccessor(MergedType owner, FieldDefinition definition) {
+        return owner.kind == Kind.OBJECT && !options.interfaceContracts() && definition.getInputValueDefinitions().isEmpty()
+                && interfaceAccessor(owner, definition.getName());
+    }
+
+    private boolean interfaceAccessor(MergedType owner, String field) {
+        for (String name : owner.implemented) {
+            MergedType parent = schema.types.get(name);
+            if (parent == null || parent.kind != Kind.INTERFACE || !names.containsKey(parent.name)) {
+                continue;
+            }
+            for (FieldDefinition declared : parent.fields) {
+                if (declared.getName().equals(field) && declared.getInputValueDefinitions().isEmpty()) {
+                    return true;
+                }
+            }
+            if (interfaceAccessor(parent, field)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean inheritsResolver(MergedType owner, String fieldName) {
@@ -1728,7 +1768,11 @@ final class Lowering {
     }
 
     private static Pending fieldConstant(MergedType owner, String field, Origin origin) {
-        return new Pending(new NameConstant(constantName(field), field, origin),
+        String constant = constantName(field);
+        if (constant.equals(TYPE_CONSTANT)) {
+            constant += FIELD_SUFFIX;
+        }
+        return new Pending(new NameConstant(constant, field, origin),
                 "the field '" + owner.name + "." + field + "' (" + origin + ")");
     }
 

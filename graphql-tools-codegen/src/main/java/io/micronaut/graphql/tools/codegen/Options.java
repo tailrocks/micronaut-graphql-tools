@@ -124,6 +124,11 @@ import java.util.Objects;
  *                               contract gets. Default empty.
  * @param modelAnnotations       the annotations (texts as in {@code directiveAnnotations}, without placeholders) that every generated enum,
  *                               interface, union, record and input type gets. Default empty.
+ * @param modelInterfaces        the fully qualified names of interfaces that every generated record, bean, Kotlin class and input type
+ *                               implements in addition to the interfaces that the schema implies. A name that resolves on the class
+ *                               path that the caller gives the generator, or in the JDK, must be an interface; a name that does not
+ *                               resolve, such as a marker interface of the same module, is written as it is and left to the compiler.
+ *                               Needs mode SERVER. Default empty.
  * @param typeMappings           the classes of custom scalars and of single fields, keyed by the SDL name ({@code Date}) or by
  *                               {@code Type.field}. A type-level key names a scalar, or an object, enum or input type that is an
  *                               existing class and generates nothing; {@code Type.field} maps a field whose type is a scalar, and is an
@@ -155,14 +160,15 @@ import java.util.Objects;
  * @param includes               the globs that select the schema files, relative to the schema root. Default
  *                               {@code **}{@code /*.graphqls} and {@code **}{@code /*.graphql}.
  * @param excludes               the globs that remove schema files from the selection. Default empty.
- * @param commentsAsDescriptions whether {@code #} comments before a definition are its description. Default {@code false}; it must
- *                               match the runtime setting.
+ * @param commentsAsDescriptions whether {@code #} comments before a definition are its description. Default {@code false}. The runtime
+ *                               always serves such comments as descriptions, so {@code true} makes the generated docs match it.
  * @param operationIncludes      the globs that select the operation documents of client mode, relative to the directory that holds
  *                               them. Default {@code **}{@code /*.graphql}. It applies to a directory only; documents that the caller
  *                               gives as files or as text are used as given.
  * @param operationExcludes      the globs that remove operation documents from the selection. Default empty.
- * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each
- *                               operation, in {@code packageName}. Default {@code false}; it needs mode {@code CLIENT}.
+ * @param generateInterface      whether client mode also generates a {@code @GraphQLClient} interface with one method for each query and
+ *                               mutation, in {@code packageName}. A subscription is left out with the warning {@code subscription-not-in-interface}.
+ *                               Default {@code false}; it needs mode {@code CLIENT}.
  * @param clientStyle            the shapes of the generated client: {@code DEFAULT} (the default) writes the record style, and
  *                               {@code APOLLO_LEGACY} writes the request class names, the nested layout and the data envelope of
  *                               the older generated-types client libraries. It needs mode {@code CLIENT}.
@@ -188,6 +194,12 @@ import java.util.Objects;
  *                               and still reports one that differs. It needs mode {@code CLIENT}.
  * @param deprecatedRequiredInputs whether a deprecated required input field or argument is an error: {@code ERROR} (the default),
  *                               or {@code ALLOW}, which passes it with a warning. It needs mode {@code CLIENT}.
+ * @param generateBindingIndex     whether server codegen emits a schema-bound runtime binding index; default {@code false}
+ * @param schemaMaxTokens        the most tokens that one schema file may have, or {@code null} (the default) for the default limit of the
+ *                               SDL parser of graphql-java. A file over the limit is a {@code schema-syntax-error} that names this option.
+ *                               A value that is not positive is an {@code invalid-option-value} error.
+ * @param warningsAsErrors      default {@code false}; when {@code true}, every warning is promoted to an error, so the generation fails
+ *                               with it and writes no file
  */
 public record Options(
         Language language,
@@ -220,6 +232,7 @@ public record Options(
         Map<String, String> directiveAnnotations,
         List<String> contractAnnotations,
         List<String> modelAnnotations,
+        List<String> modelInterfaces,
         TypeContracts typeContracts,
         List<String> resolverFields,
         boolean parameterizedFieldResolvers,
@@ -247,7 +260,10 @@ public record Options(
         String clientSchema,
         DuplicateTypes duplicateTypes,
         DuplicateOperations duplicateOperations,
-        DeprecatedRequiredInputs deprecatedRequiredInputs) {
+        DeprecatedRequiredInputs deprecatedRequiredInputs,
+        boolean generateBindingIndex,
+        Integer schemaMaxTokens,
+        boolean warningsAsErrors) {
 
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
@@ -281,6 +297,169 @@ public record Options(
 
     /** The {@code subscriptionReturnType} of a Kotlin subscription that returns a coroutine flow. */
     static final String KOTLIN_FLOW = "kotlinx.coroutines.flow.Flow";
+
+    /**
+     * Creates options with the original component set, leaving compiled binding generation off.
+     *
+     * @param language language of generated sources
+     * @param mode server or client generation
+     * @param compatibility compatibility preset
+     * @param packageName root package
+     * @param modelPackage model package
+     * @param resolverPackage resolver package
+     * @param namesPackage names package
+     * @param generatedAnnotation generated annotation name
+     * @param modelStyle model output shape
+     * @param interfaceTypes interface types to generate
+     * @param sealedAbstractTypes sealed abstract type policy
+     * @param inputOmission input omission policy
+     * @param omissionFields input omission fields
+     * @param typeNamePrefix generated type prefix
+     * @param typeNameSuffix generated type suffix
+     * @param nullableAnnotation nullable annotation name
+     * @param rootContracts root contract grouping
+     * @param contractNameTemplate root contract name template
+     * @param typeContractNameTemplate type contract name template
+     * @param kotlinSuspend whether Kotlin resolvers use suspend methods
+     * @param subscriptionReturnType subscription result type
+     * @param resolverReturnType resolver result type
+     * @param asyncResolverFields asynchronous resolver fields
+     * @param environmentParameter whether contracts include the GraphQL environment
+     * @param throwsException whether contract methods declare Exception
+     * @param optionalForNullable whether nullable returns use Optional
+     * @param dataFetcherResultFields fields returning DataFetcherResult
+     * @param directiveAnnotations directive annotation mappings
+     * @param contractAnnotations annotations on generated contracts
+     * @param modelAnnotations annotations on generated models
+     * @param typeContracts type contract grouping
+     * @param resolverFields type resolver fields
+     * @param parameterizedFieldResolvers whether field resolvers are parameterized
+     * @param interfaceContracts whether interface contracts are generated
+     * @param typeMappings type name to class mappings
+     * @param typeMappingsFromDependencies whether dependency mappings are read
+     * @param scalarWireForms scalar wire forms
+     * @param unmappedScalars client handling of unmapped scalars
+     * @param scalarCodecs scalar codec classes
+     * @param identifierMappings identifiers of members that are keywords of the output language
+     * @param nameConstants generated name constants
+     * @param includes schema file globs
+     * @param excludes excluded schema file globs
+     * @param commentsAsDescriptions whether comments become descriptions
+     * @param operationIncludes operation file globs
+     * @param operationExcludes excluded operation file globs
+     * @param generateInterface whether the client interface is generated
+     * @param clientStyle client style
+     * @param clientPackageLayout client package layout
+     * @param operationPackages operation package layout
+     * @param typePackage client type package
+     * @param fragmentPackage client fragment package
+     * @param clientInterface client interface name
+     * @param clientId client id
+     * @param clientSchema client schema name
+     * @param duplicateTypes duplicate schema type policy
+     * @param duplicateOperations duplicate operation policy
+     * @param deprecatedRequiredInputs deprecated required input policy
+     */
+    public Options(Language language, Mode mode, Compatibility compatibility, String packageName, String modelPackage,
+                   String resolverPackage, String namesPackage, String generatedAnnotation, ModelStyle modelStyle,
+                   List<String> interfaceTypes, SealedAbstractTypes sealedAbstractTypes, InputOmission inputOmission,
+                   List<String> omissionFields, String typeNamePrefix, String typeNameSuffix, String nullableAnnotation,
+                   RootContracts rootContracts, String contractNameTemplate, String typeContractNameTemplate,
+                   boolean kotlinSuspend, String subscriptionReturnType, String resolverReturnType,
+                   List<String> asyncResolverFields, boolean environmentParameter, boolean throwsException,
+                   boolean optionalForNullable, List<String> dataFetcherResultFields, Map<String, String> directiveAnnotations,
+                   List<String> contractAnnotations, List<String> modelAnnotations, TypeContracts typeContracts,
+                   List<String> resolverFields, boolean parameterizedFieldResolvers, boolean interfaceContracts,
+                   Map<String, String> typeMappings, boolean typeMappingsFromDependencies, Map<String, String> scalarWireForms,
+                   UnmappedScalars unmappedScalars, Map<String, String> scalarCodecs, Map<String, String> identifierMappings,
+                   NameConstants nameConstants,
+                   List<String> includes, List<String> excludes, boolean commentsAsDescriptions,
+                   List<String> operationIncludes, List<String> operationExcludes, boolean generateInterface,
+                   ClientStyle clientStyle, ClientPackageLayout clientPackageLayout, OperationPackages operationPackages,
+                   String typePackage, String fragmentPackage, String clientInterface, String clientId, String clientSchema,
+                   DuplicateTypes duplicateTypes, DuplicateOperations duplicateOperations,
+                   DeprecatedRequiredInputs deprecatedRequiredInputs) {
+        this(language, mode, compatibility, packageName, modelPackage, resolverPackage, namesPackage, generatedAnnotation,
+                modelStyle, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix,
+                nullableAnnotation, rootContracts, contractNameTemplate, typeContractNameTemplate, kotlinSuspend,
+                subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException,
+                optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations,
+                List.of(), typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
+                typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes,
+                commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
+                operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
+                duplicateOperations, deprecatedRequiredInputs, false, null, false);
+    }
+
+    /**
+     * Creates the options without {@code warningsAsErrors}, which is {@code false}.
+     *
+     * @deprecated use the constructor that takes {@code warningsAsErrors}, or {@link #builder()}
+     */
+    @Deprecated
+    public Options(Language language,
+                   Mode mode,
+                   Compatibility compatibility,
+                   String packageName,
+                   String modelPackage,
+                   String resolverPackage,
+                   String namesPackage,
+                   String generatedAnnotation,
+                   ModelStyle modelStyle,
+                   List<String> interfaceTypes,
+                   SealedAbstractTypes sealedAbstractTypes,
+                   InputOmission inputOmission,
+                   List<String> omissionFields,
+                   String typeNamePrefix,
+                   String typeNameSuffix,
+                   String nullableAnnotation,
+                   RootContracts rootContracts,
+                   String contractNameTemplate,
+                   String typeContractNameTemplate,
+                   boolean kotlinSuspend,
+                   String subscriptionReturnType,
+                   String resolverReturnType,
+                   List<String> asyncResolverFields,
+                   boolean environmentParameter,
+                   boolean throwsException,
+                   boolean optionalForNullable,
+                   List<String> dataFetcherResultFields,
+                   Map<String, String> directiveAnnotations,
+                   List<String> contractAnnotations,
+                   List<String> modelAnnotations,
+                   List<String> modelInterfaces,
+                   TypeContracts typeContracts,
+                   List<String> resolverFields,
+                   boolean parameterizedFieldResolvers,
+                   boolean interfaceContracts,
+                   Map<String, String> typeMappings,
+                   boolean typeMappingsFromDependencies,
+                   Map<String, String> scalarWireForms,
+                   UnmappedScalars unmappedScalars,
+                   Map<String, String> scalarCodecs,
+                   Map<String, String> identifierMappings,
+                   NameConstants nameConstants,
+                   List<String> includes,
+                   List<String> excludes,
+                   boolean commentsAsDescriptions,
+                   List<String> operationIncludes,
+                   List<String> operationExcludes,
+                   boolean generateInterface,
+                   ClientStyle clientStyle,
+                   ClientPackageLayout clientPackageLayout,
+                   OperationPackages operationPackages,
+                   String typePackage,
+                   String fragmentPackage,
+                   String clientInterface,
+                   String clientId,
+                   String clientSchema,
+                   DuplicateTypes duplicateTypes,
+                   DuplicateOperations duplicateOperations,
+                   DeprecatedRequiredInputs deprecatedRequiredInputs,
+                   boolean generateBindingIndex,
+                   Integer schemaMaxTokens) {
+        this(language, mode, compatibility, packageName, modelPackage, resolverPackage, namesPackage, generatedAnnotation, modelStyle, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullableAnnotation, rootContracts, contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException, optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings, typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes, duplicateOperations, deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, false);
+    }
 
     /**
      * Creates the options, keeping immutable copies of the lists and the map.
@@ -325,6 +504,7 @@ public record Options(
         dataFetcherResultFields = List.copyOf(dataFetcherResultFields);
         contractAnnotations = List.copyOf(contractAnnotations);
         modelAnnotations = List.copyOf(modelAnnotations);
+        modelInterfaces = List.copyOf(modelInterfaces);
         directiveAnnotations = Collections.unmodifiableMap(new LinkedHashMap<>(directiveAnnotations));
         directiveAnnotations.forEach((key, value) -> {
             Objects.requireNonNull(key, "directiveAnnotations key");
@@ -394,7 +574,8 @@ public record Options(
                 .asyncResolverFields(asyncResolverFields).environmentParameter(environmentParameter)
                 .throwsException(throwsException).optionalForNullable(optionalForNullable)
                 .dataFetcherResultFields(dataFetcherResultFields).directiveAnnotations(directiveAnnotations)
-                .contractAnnotations(contractAnnotations).modelAnnotations(modelAnnotations).typeContracts(typeContracts)
+                .contractAnnotations(contractAnnotations).modelAnnotations(modelAnnotations)
+                .modelInterfaces(modelInterfaces).typeContracts(typeContracts)
                 .resolverFields(resolverFields).parameterizedFieldResolvers(parameterizedFieldResolvers)
                 .interfaceContracts(interfaceContracts).typeMappings(typeMappings)
                 .typeMappingsFromDependencies(typeMappingsFromDependencies).scalarWireForms(scalarWireForms)
@@ -407,7 +588,8 @@ public record Options(
                 .operationPackages(operationPackages).typePackage(typePackage).fragmentPackage(fragmentPackage)
                 .clientInterface(clientInterface).clientId(clientId)
                 .clientSchema(clientSchema).duplicateTypes(duplicateTypes).duplicateOperations(duplicateOperations)
-                .deprecatedRequiredInputs(deprecatedRequiredInputs);
+                .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex).schemaMaxTokens(schemaMaxTokens)
+                .warningsAsErrors(warningsAsErrors);
     }
 
     /**
@@ -526,6 +708,7 @@ public record Options(
         private Map<String, String> directiveAnnotations = Map.of();
         private List<String> contractAnnotations = List.of();
         private List<String> modelAnnotations = List.of();
+        private List<String> modelInterfaces = List.of();
         private TypeContracts typeContracts = TypeContracts.PER_TYPE;
         private List<String> resolverFields = List.of();
         private boolean parameterizedFieldResolvers = true;
@@ -553,7 +736,10 @@ public record Options(
         private DuplicateTypes duplicateTypes = DuplicateTypes.ERROR;
         private DuplicateOperations duplicateOperations = DuplicateOperations.ERROR;
         private DeprecatedRequiredInputs deprecatedRequiredInputs = DeprecatedRequiredInputs.ERROR;
+        private Integer schemaMaxTokens;
         private String clientSchema = "";
+        private boolean generateBindingIndex;
+        private boolean warningsAsErrors;
 
         Builder() {
         }
@@ -890,6 +1076,17 @@ public record Options(
         }
 
         /**
+         * Sets {@code modelInterfaces}.
+         *
+         * @param value the value
+         * @return this builder
+         */
+        public Builder modelInterfaces(List<String> value) {
+            this.modelInterfaces = List.copyOf(value);
+            return this;
+        }
+
+        /**
          * Sets {@code typeContracts}.
          *
          * @param value the value
@@ -1198,6 +1395,39 @@ public record Options(
         }
 
         /**
+         * Sets {@code generateBindingIndex}.
+         *
+         * @param value whether server codegen emits compiled bindings
+         * @return this builder
+         */
+        public Builder generateBindingIndex(boolean value) {
+            this.generateBindingIndex = value;
+            return this;
+        }
+
+        /**
+         * Sets {@code warningsAsErrors}.
+         *
+         * @param value whether every warning is promoted to an error
+         * @return this builder
+         */
+        public Builder warningsAsErrors(boolean value) {
+            this.warningsAsErrors = value;
+            return this;
+        }
+
+        /**
+         * Sets {@code schemaMaxTokens}.
+         *
+         * @param value the value, or {@code null} for the default limit of the SDL parser
+         * @return this builder
+         */
+        public Builder schemaMaxTokens(Integer value) {
+            this.schemaMaxTokens = value;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
@@ -1214,12 +1444,12 @@ public record Options(
                     style, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullable, rootContracts,
                     contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType,
                     returned, asyncResolverFields, environment, throwing, optionalForNullable,
-                    dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
+                    dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
                     typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants,
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs);
+                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, warningsAsErrors);
         }
     }
 }

@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Keeps the names of the Spock specs and of the Java test methods consistent.
+"""Keeps test names consistent across Groovy, Java and Kotlin test source sets.
 
-A Groovy test class is named `*Spec` (a Spock specification, or the abstract base of one), never `*Test`. The one exception is a class that
-the guide includes with `snippet::`: the macro looks the class up by the same name in the Java, Kotlin and Groovy suites, so the Groovy
-class keeps the `*Test` name of its Java and Kotlin twins.
-A Java test method is a short sentence such as `rejectsAnUnknownUser`, never `testX`.
+A Groovy class under `src/test/groovy` is named `*Spec` (a Spock specification, or the abstract base of one), never `*Test`, with no
+exemption (the guide's snippet macro resolves the Groovy class by its `*Spec` name). The Groovy `serdeTest` source set intentionally keeps matching `*Test` names across languages, so it is outside this check. Java and Kotlin test methods in test
+source sets are short sentences such as `rejectsAnUnknownUser`, never `testX`.
 
   check-test-names.py            fails and lists every name that breaks the rule
   check-test-names.py --rename   renames them in place (git mv for files) and rewrites the references
 
-The rename is idempotent: a second run changes nothing. Java methods are renamed from METHODS; a `testX` method that is
-not in the table fails the check, so the author picks its name.
+The rename is idempotent: a second run changes nothing. Known Java methods are renamed from METHODS; a `testX` method that is not in the
+table fails the check, so the author picks its name.
 """
 import re
 import subprocess
@@ -34,18 +33,11 @@ METHODS = {
 }
 
 GROOVY_TEST_CLASS = re.compile(r"^[\w/.-]*src/test/groovy/.*?(\w+)Test\.groovy$")
-JAVA_TEST_METHOD = re.compile(r"\bvoid (test[A-Z]\w*)\(")
-
-
-SNIPPET = re.compile(r"snippet::([\w.]+)\[")
-
-
-def snippet_classes(files):
-    names = set()
-    for f in files:
-        if f.startswith("src/main/docs/") and f.endswith(".adoc"):
-            names.update(SNIPPET.findall(Path(f).read_text()))
-    return names
+TEST_SOURCE = re.compile(r"(?:^|/)src/[^/]*test[^/]*/(?:java|kotlin)/", re.IGNORECASE)
+# The fixtures of the shared TCK scenarios are resolvers named after GraphQL fields; the Java, Groovy and Kotlin suites and the TCK
+# resources share those names, so renaming them is a schema change of its own.
+TCK_FIXTURE = re.compile(r"/tck/\w+Scenario\.kt$")
+TEST_METHOD = re.compile(r"\b(?:void|fun)\s+(test[A-Z]\w*)\s*\(")
 
 
 def tracked():
@@ -58,21 +50,20 @@ def main():
     files = tracked()
     problems = []
 
-    included = snippet_classes(files)
     groovy = {}
     for f in files:
         m = GROOVY_TEST_CLASS.match(f)
-        if m and f.split("src/test/groovy/")[1][: -len(".groovy")].replace("/", ".") not in included:
+        if m:
             groovy[m.group(1) + "Test"] = m.group(1) + "Spec"
             problems.append(f"{f}: a Groovy test class is named *Spec")
 
     methods = []
     for f in files:
-        if "/src/test/" in f and f.endswith(".java"):
-            for old in JAVA_TEST_METHOD.findall(Path(f).read_text()):
+        if TEST_SOURCE.search(f) and f.endswith((".java", ".kt")) and not TCK_FIXTURE.search(f):
+            for old in TEST_METHOD.findall(Path(f).read_text()):
                 methods.append((f, old))
                 if (Path(f).name, old) not in METHODS:
-                    problems.append(f"{f}: method {old} is a testX name with no entry in METHODS")
+                    problems.append(f"{f}: method {old} is a testX name; use a descriptive name")
                 else:
                     problems.append(f"{f}: method {old} is a testX name; use a sentence")
 
@@ -81,7 +72,7 @@ def main():
             print(f"::error title=check-test-names::{p}")
         if problems:
             sys.exit(1)
-        print("check-test-names: every Groovy test class is a *Spec and no Java test method is named testX")
+        print("check-test-names: src/test/groovy classes are *Spec, and no Java or Kotlin test method is named testX")
         return
 
     for f in files:

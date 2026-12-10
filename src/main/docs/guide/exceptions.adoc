@@ -36,12 +36,20 @@ The client of the `graphql-tools-client` module throws one base exception, api:i
 * `subscription-overflow` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException[]): A result arrived while the per-subscription pending-result queue was already at `micronaut.graphql.tools.client.subscriptions.max-pending-results`. The client discards queued results, fails the stream without waiting for outstanding demand to drain the queue, and closes the WebSocket with code 1008.
 * `subprotocol-mismatch` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException[]): The server answered the handshake with a subprotocol other than `graphql-transport-ws`, or with none. `getOffered()` and `getNegotiated()` name them.
 * `no-data` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): The response has neither `data` nor `errors`. It is thrown by `GraphQLResponse#dataOrThrow()`.
-* `decode-error` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): A request cannot be encoded, or the body of a 2xx response starts like a GraphQL response but is not valid JSON or does not fit the requested type, or its `data` has more than one root field to unwrap. The cause is the Micronaut Serialization failure.
+* `decode-error` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): A request cannot be encoded, or the connection payload of a subscription cannot be encoded, or the body of a 2xx response starts like a GraphQL response but is not valid JSON or does not fit the requested type, or its `data` has more than one root field to unwrap. The cause is the Micronaut Serialization failure.
 * `blocking-on-event-loop` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): A blocking call (`executeBlocking`, or a method of a declarative client that returns the payload, the response or `void`) was made on an event loop thread, where it would stall the loop that has to complete it. Nothing was sent. Use `execute` or `executeAsync`, or a method that returns a future or a publisher, or call from another thread.
 * `missing-operation` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): A method of a declarative client carries `@GraphQLOperation` and has no compiled operation, because the annotation processor did not run on its interface. It is thrown on the first call of the method. Apply `micronaut-graphql-tools-processor` to the module that declares the client.
 * `unsupported-signature` (api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[]): A method of a declarative client has a parameter or a return type that the client cannot bind: a parameter bound by an HTTP annotation other than `@Header` and `@CookieValue`, a parameter that binds a variable that the operation does not declare, or a `CompletionStage` that is not a `CompletableFuture`. It is thrown on the first call of the method, and the message names the method and the parameter.
 
 A response with `"data": null` and no errors is not a failure: `GraphQLResponse#hasData()` tells it from a response with no `data` entry, and `dataOrThrow()` returns `null` for it.
+
+[[runtimeErrors]]
+== Execution errors
+
+These errors come from the execution of an operation, not from the binding. They are GraphQL errors of a response, and the code is `extensions.code`.
+
+* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`. The response has no data and this one error, the execution is cancelled and a resolver that is running is not interrupted. See the Protection page.
+* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice. See the Protection page.
 
 == Checks
 
@@ -72,6 +80,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |===
 |Code |Kind |Compile time |Meaning
 // begin generated: failures
+|`generated-schema-mismatch` |failure |no |The schema fingerprint of generated bindings does not match the runtime schema.
 |`precedence-ambiguity` |failure |no |A property and a resolver method can both bind one field, and the precedence is fail.
 |`unknown-schema-coordinate` |failure |yes |A @GraphQLSchemaCoordinate value does not match the schema or the method.
 |`coordinate-on-non-resolver` |failure |yes |A @GraphQLSchemaCoordinate is declared on a class that is not a resolver.
@@ -124,6 +133,10 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`data-loader-registry-bean` |failure |no |A DataLoaderRegistry bean exists, and the library's invocation does not use it.
 |`duplicate-data-loader` |failure |no |Two batch loader beans have the same name.
 |`data-loader-not-found` |failure |no |A DataLoader parameter of a resolver method matches no batch loader bean, or more than one.
+|`shared-data-loader-config` |failure |no |An entry under micronaut.graphql.tools.execution.shared-data-loaders has a missing or invalid scope, size or time to live, or names an ambiguous loader.
+|`shared-data-loader-context` |failure |no |A shared batch loader receives the execution context, so its values may depend on the caller.
+|`shared-data-loader-options` |failure |no |A GraphQLDataLoaderOptionsCustomizer of a shared batch loader disables the cache or sets a cache key function or a cache map.
+|`shared-data-loader-partitioner` |failure |no |A shared batch loader with the partitioned scope needs exactly one GraphQLSharedCachePartitioner bean, and the application has none or several.
 |`suspend-without-coroutines` |failure |no |A Kotlin suspend resolver is bound and kotlinx-coroutines-core is not on the classpath.
 |`flow-without-reactive-coroutines` |failure |no |A Kotlin Flow subscription is bound and kotlinx-coroutines-reactive is not on the classpath.
 |`unexpected-binding-error` |failure |no |Binding a field failed with an unexpected exception; the cause is attached.
@@ -152,6 +165,8 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |===
 
 The message of `precedence-ambiguity` names the field coordinate, both members, and the ways out: a resolver directive, `@GraphQLSchemaCoordinate`, @api:io.micronaut.graphql.tools.annotation.GraphQLIgnore[] or the `precedence` setting.
+
+`generated-schema-mismatch` means the generated binding index was compiled from a different schema than the application loaded after its registry customizers. Strict mode fails startup; with strict mode off, the runtime logs the mismatch and uses ordinary binding. Regenerate the index from the customized schema or disable `generateBindingIndex`.
 
 The codes that run at compile time and have no startup form (`processor-option-unknown`, `processor-option-invalid`, `processor-option-removed`, `processor-schema-not-configured`, `processor-schema-not-found`, `processor-internal-error`) are errors of the compile-time check itself. The `client-*` codes are raised by the compile-time check of the operations of a declarative client and have no startup form either; the <<clientCompileTime,client page>> describes the check. `schema-invalid` is a compile-time code: the compile-time check reports a schema that cannot be parsed or merged. The startup emits it for a schema file that the discovery cannot parse or merge; a schema that graphql-java rejects later still fails with graphql-java's own `SchemaProblem`. `schema-definition-not-provided` is reported by both: a schema with no `schema` block and no object type named `Query` fails the compile-time check and the startup with the same code and no coordinate. `schema-not-found` is a startup code: no file at `micronaut.graphql.tools.schema.locations`, a missing literal file, or an invalid location.
 
@@ -664,7 +679,7 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 // compile: unknown-option
 [source,text]
 ----
-[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.deprecated.required.inputs, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.type.class.convention].
+[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.deprecated.required.inputs, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.schema.max.tokens, micronaut.graphql.tools.processor.type.class.convention].
 ----
 
 *Fix.* Use one of the options that the message lists.
@@ -1045,7 +1060,101 @@ An object of the implementing class would match both GraphQL types. Map each Gra
   Mapped method: hello(java.lang.String prefix, org.dataloader.DataLoader loader)
 ----
 
+An entry of `shared-data-loaders` for a loader that does not exist fails with the same code:
+
+// corpus: startup/shared-data-loader-unknown-loader
+[source,text]
+----
+[data-loader-not-found] micronaut.graphql.tools.execution.shared-data-loaders.no-such-loader is for a loader that no batch loader bean is named. The batch loader beans are: nameLoader (example.NameLoader, DataLoader<java.lang.String, java.lang.String>). Fix: use the name of a loader, as written in its @Named qualifier or its class name, as the key.
+----
+
 *Fix.* Register a batch loader bean with the types of the parameter, or name the loader with `@Named` when several match.
+
+*See.* <<dataLoaders,Data Loaders>>.
+
+[[example-shared-data-loader-config]]
+=== `shared-data-loader-config`
+
+*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, an unknown scope (the scopes are `global` and `partitioned`), and an entry name that matches two loaders.
+
+// corpus: startup/shared-data-loader-scope-missing
+[source,text]
+----
+[shared-data-loader-config] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.scope is not set for the loader 'nameLoader'. Sharing hands the value that one caller loaded to the others, so the scope has no default. Fix: set micronaut.graphql.tools.execution.shared-data-loaders.name-loader.scope=global for values that do not depend on the caller.
+----
+
+A `max-size` that is zero or negative:
+
+// corpus: startup/shared-data-loader-invalid-size
+[source,text]
+----
+[shared-data-loader-config] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.max-size is 0 for the loader 'nameLoader'; a shared cache is bounded. Fix: set micronaut.graphql.tools.execution.shared-data-loaders.name-loader.max-size to a number greater than zero.
+----
+
+A `time-to-live` longer than the cache can hold (about 292 years) names the property and its value:
+
+// corpus: startup/shared-data-loader-oversized-time-to-live
+[source,text]
+----
+[shared-data-loader-config] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.time-to-live is PT4800000H, which is more than the longest duration a cache can keep a value (106751 days). Fix: set a shorter duration such as 5m, or remove it to keep a value until the size evicts it.
+----
+
+*Fix.* Set `scope=global` for values that do not depend on the caller, or `scope=partitioned` with a `GraphQLSharedCachePartitioner` bean, and a `max-size` greater than zero.
+
+*See.* <<dataLoaders,Data Loaders>>.
+
+[[example-shared-data-loader-context]]
+=== `shared-data-loader-context`
+
+*Cause.* A loader that receives the execution context (`BatchLoaderWithContext` or `MappedBatchLoaderWithContext`) is configured as shared. Such a loader is built to depend on the caller.
+
+// corpus: startup/shared-data-loader-context
+[source,text]
+----
+[shared-data-loader-context] The loader 'nameLoader' (example.NameLoader) receives the execution context, so its values may depend on who asks, and a shared cache would hand them to every caller. Fix: use a loader that does not take the context, or set micronaut.graphql.tools.execution.shared-data-loaders.name-loader.allow-context=true if the values do not depend on it.
+----
+
+*Fix.* Use a loader that does not take the context, or set `allow-context=true` on the entry when its values do not depend on the context.
+
+*See.* <<dataLoaders,Data Loaders>>.
+
+[[example-shared-data-loader-partitioner]]
+=== `shared-data-loader-partitioner`
+
+*Cause.* A loader has the scope `partitioned`, and the application has no `GraphQLSharedCachePartitioner` bean, or has more than one. The partitioner names the partition (such as the tenant) of each execution, and one is needed to know which cache an execution reads.
+
+// corpus: startup/shared-data-loader-partitioner-missing
+[source,text]
+----
+[shared-data-loader-partitioner] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.scope is 'partitioned' for the loader 'nameLoader', which needs exactly one GraphQLSharedCachePartitioner bean to name the partition of each execution, and the application has none. Fix: register a bean that implements GraphQLSharedCachePartitioner, or use scope=global for values that do not depend on the caller.
+----
+
+Two beans fail the same way, and the message names both:
+
+// corpus: startup/shared-data-loader-partitioner-ambiguous
+[source,text]
+----
+[shared-data-loader-partitioner] micronaut.graphql.tools.execution.shared-data-loaders.name-loader.scope is 'partitioned' for the loader 'nameLoader', which needs exactly one GraphQLSharedCachePartitioner bean to name the partition of each execution, and the application has 2: example.FirstPartitioner, example.SecondPartitioner. Fix: register only one bean of GraphQLSharedCachePartitioner, or use scope=global for values that do not depend on the caller.
+----
+
+The same code, as a failure of one execution rather than of the startup, is raised when the partitioner throws or returns `null`: the loader of that execution is not created, and the shared cache of no other partition is used.
+
+*Fix.* Register exactly one `GraphQLSharedCachePartitioner` bean, or use `scope=global`.
+
+*See.* <<sharedCache,Sharing a cache across executions>>.
+
+[[example-shared-data-loader-options]]
+=== `shared-data-loader-options`
+
+*Cause.* A `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. The shared cache uses the keys as they are and needs the cache of the loader on.
+
+// corpus: startup/shared-data-loader-options
+[source,text]
+----
+[shared-data-loader-options] The customizers of the shared loader 'nameLoader' turn caching off, and the shared cache needs the keys as they are and the cache of the loader on. Fix: remove that option, or remove micronaut.graphql.tools.execution.shared-data-loaders.name-loader to keep the cache of each execution.
+----
+
+*Fix.* Remove that option from the customizer, or remove the loader from `shared-data-loaders`.
 
 *See.* <<dataLoaders,Data Loaders>>.
 
@@ -1562,6 +1671,7 @@ Map each class to one of them with @GraphQLType(TheJavaInterface.class), or let 
 [invalid-claimed-fields] GraphQLRuntimeWiringCustomizer beans claim fields that the schema does not define:
   Book.price: Book defines no field price (example.StaleClaims)
   Missing.field: the schema defines no type Missing (example.StaleClaims)
+  Node.id: Node is not an object type: claim the field of each object type that implements it (example.StaleClaims)
   Correct or remove the coordinate in GraphQLRuntimeWiringCustomizer#getClaimedFields().
 ----
 

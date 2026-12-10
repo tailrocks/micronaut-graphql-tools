@@ -294,4 +294,131 @@ class GraphQLSessionSpec extends Specification {
         cookie << [Cookie.of('', 'v'), Cookie.of('a b', 'v'), Cookie.of('a=b', 'v'), Cookie.of('a', 'x;y'), Cookie.of('a', 'x\r\ny'),
                    Cookie.of('a', 'v', 'relative'), null]
     }
+
+    void "an added cookie is sent on the next call and replaces one of its name and path in place"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('b', '2')])
+
+        when:
+        session.addCookie(Cookie.of('a', 'new'))
+        session.addCookie(Cookie.of('scoped', '1', '/graphql'))
+
+        then:
+        cookieSent(session) == 'scoped=1; a=new; b=2'
+        session.getCookies()*.name() == ['a', 'b', 'scoped']
+    }
+
+    void "a removed cookie is no longer sent, by name or by name and path"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('a', '2', '/graphql'), Cookie.of('b', '3')])
+
+        when:
+        session.removeCookie('a', '/graphql')
+
+        then:
+        cookieSent(session) == 'a=1; b=3'
+
+        when:
+        session.removeCookie('missing')
+        session.removeCookie('a')
+
+        then:
+        cookieSent(session) == 'b=3'
+    }
+
+    void "an invalid added cookie throws and the session is unchanged"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('keep', '1')])
+
+        when:
+        session.addCookie(Cookie.of('a b', 'v'))
+
+        then:
+        thrown(IllegalArgumentException)
+        cookieSent(session) == 'keep=1'
+    }
+
+    void "an added cookie that has expired is not sent"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('a', '1')])
+
+        when:
+        session.addCookie(Cookie.of('a', '2').expiringAt(java.time.Instant.parse('2000-01-01T00:00:00Z')))
+
+        then:
+        cookieSent(session) == null
+    }
+
+    void "calls that run while another thread adds and removes cookies each send a consistent set"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('base', '1')])
+        def stop = new java.util.concurrent.atomic.AtomicBoolean()
+        def writer = Thread.start {
+            while (!stop.get()) {
+                session.addCookie(Cookie.of('x', '1'))
+                session.addCookie(Cookie.of('y', '1'))
+                session.removeCookie('x')
+                session.removeCookie('y')
+            }
+        }
+
+        when:
+        def sent = (1..50).collect { cookieSent(session) } as Set
+
+        then:
+        sent.every { it in ['base=1', 'base=1; x=1', 'base=1; x=1; y=1', 'base=1; y=1'] }
+
+        cleanup:
+        stop.set(true)
+        writer.join()
+    }
+
+    void "a call sends the cookies stored when its header snapshot was taken, not those stored later"() {
+        given: 'a call held after its snapshot by a customizer, which runs after the session wrote the Cookie header'
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('b', '2')])
+        def snapshotTaken = new java.util.concurrent.CountDownLatch(1)
+        def release = new java.util.concurrent.CountDownLatch(1)
+        Consumer hold = { req ->
+            snapshotTaken.countDown()
+            assert release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+        } as Consumer
+        def failure = new java.util.concurrent.atomic.AtomicReference<Throwable>()
+        def call = Thread.start {
+            try {
+                session.executeBlocking(query(), hold)
+            } catch (Throwable e) {
+                failure.set(e)
+            }
+        }
+        assert snapshotTaken.await(30, java.util.concurrent.TimeUnit.SECONDS)
+
+        when: 'another thread adds one cookie and removes another between the snapshot and the send'
+        Thread.start {
+            session.addCookie(Cookie.of('c', '3'))
+            session.removeCookie('a')
+        }.join()
+        release.countDown()
+        call.join()
+
+        then: 'the call sent the set stored at its snapshot'
+        failure.get() == null
+        server.last().headers().get('cookie')?.join('|') == 'a=1; b=2'
+
+        and: 'the session holds the later set and the next call sends it'
+        cookieSent(session) == 'b=2; c=3'
+    }
+
+    void "a call that starts after a mutation sends the mutated set"() {
+        given:
+        def session = clients.stub.newSession([Cookie.of('a', '1'), Cookie.of('b', '2')])
+
+        when:
+        Thread.start {
+            session.addCookie(Cookie.of('c', '3'))
+            session.removeCookie('a')
+        }.join()
+
+        then:
+        cookieSent(session) == 'b=2; c=3'
+    }
 }

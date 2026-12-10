@@ -18,7 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Unroll
@@ -32,6 +32,17 @@ import java.nio.file.Path
 class ModelDataFetcherResultSpec extends Specification {
 
     @TempDir Path dir
+
+    /** The Kotlin rows of the spec, compiled by one kotlinc call; each case has a package of its own. */
+    static final KotlinBatch KOTLIN = new KotlinBatch()
+            .add('kotlin') { batchFiles('k1', null) }
+            .add('kotlin-bean') { batchFiles('k2', ModelStyle.BEAN) }
+
+    private static List<GeneratedFile> batchFiles(String packageSuffix, ModelStyle style) {
+        def options = Options.builder().packageName('com.example.' + packageSuffix).typeMappings([Instant: 'java.time.Instant'])
+                .dataFetcherResultFields(ENTRIES).language(Language.KOTLIN)
+        KotlinBatch.generate(SCHEMA, (style == null ? options : options.modelStyle(style)).build())
+    }
 
     static final String SCHEMA = '''scalar Instant
 
@@ -78,8 +89,8 @@ type Subscription {
         name            | options                                                                 | compiler
         'record'        | base().build()                                                          | { new JavaInMemoryCompiler().assertCompiles(it); true }
         'bean'          | base().modelStyle(ModelStyle.BEAN).build()                              | { new JavaInMemoryCompiler().assertCompiles(it); true }
-        'kotlin'        | base().language(Language.KOTLIN).build()                                | { new KotlinInMemoryCompiler().assertCompiles(it); true }
-        'kotlin-bean'   | base().language(Language.KOTLIN).modelStyle(ModelStyle.BEAN).build()    | { new KotlinInMemoryCompiler().assertCompiles(it); true }
+        'kotlin'        | base().language(Language.KOTLIN).build()                                | { KOTLIN.assertCompiles('kotlin'); true }
+        'kotlin-bean'   | base().language(Language.KOTLIN).modelStyle(ModelStyle.BEAN).build()    | { KOTLIN.assertCompiles('kotlin-bean'); true }
         'groovy'        | base().language(Language.GROOVY).build()                                | { new GroovyInMemoryCompiler().assertCompiles(it); true }
     }
 
@@ -146,6 +157,25 @@ type Subscription {
         expect:
         files.find { it.path().endsWith('model/Book.java') }.content().contains('String summary') == false
         files.find { it.path().endsWith('BookResolver.java') }.content().contains('DataFetcherResult<@Nullable String> summary')
+    }
+
+    @Unroll
+    def "a field in resolverFields and dataFetcherResultFields leaves the #language model without the property and wraps the contract result"() {
+        given:
+        def files = generate(base().language(lang).resolverFields(['Book.title']).dataFetcherResultFields(['Book.title']).build())
+        def model = files.find { it.path().endsWith('model/Book.' + ext) }.content()
+        def contract = files.find { it.path().endsWith('BookResolver.' + ext) }.content()
+
+        expect:
+        !(model =~ /\btitle\b/)
+        model.contains('year')
+        contract.contains(wrapped)
+
+        where:
+        language | lang            | ext      | wrapped
+        'Java'   | Language.JAVA   | 'java'   | 'DataFetcherResult<String> title(Book source);'
+        'Kotlin' | Language.KOTLIN | 'kt'     | 'fun title(source: Book): DataFetcherResult<String>'
+        'Groovy' | Language.GROOVY | 'groovy' | 'DataFetcherResult<String> title(Book source);'
     }
 
     def "a generated model with wrapped properties executes against the engine and keeps each element's error"() {

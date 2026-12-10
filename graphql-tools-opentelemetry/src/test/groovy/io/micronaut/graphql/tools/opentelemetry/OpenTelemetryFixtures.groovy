@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.opentelemetry
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.scheduling.TaskExecutors
 import io.micronaut.scheduling.annotation.ExecuteOn
 import io.micronaut.tracing.annotation.NewSpan
@@ -56,6 +58,15 @@ class OpenTelemetryFixtures {
             return loader.load('a')
         }
 
+        CompletionStage<String> loadedFailing(DataLoader<Integer, String> loader) {
+            return loader.load(1)
+        }
+
+        // the only loader of <Long, String>: its batch function throws, so the batch fails synchronously
+        CompletionStage<String> loadedBroken(DataLoader<Long, String> loader) {
+            return loader.load(1L)
+        }
+
         @NewSpan('resolver.work')
         String traced() {
             return 'traced'
@@ -84,12 +95,50 @@ class OpenTelemetryFixtures {
         Publisher<String> ticks() {
             return Flux.just('tick')
         }
+
+        // two events, each with one event object whose title comes from the loader
+        Publisher<List<Event>> events() {
+            return Flux.range(0, 2).map { [new Event(key: 'e' + it)] }
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @GraphQLType
+    static class Event {
+        String key
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    @GraphQLTypeResolver(Event)
+    static class EventResolver {
+        CompletionStage<String> title(Event event, graphql.schema.DataFetchingEnvironment environment) {
+            return environment.<DataLoader<String, String>> getDataLoader('titles').load(event.key)
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    static class BrokenTitles implements MappedBatchLoader<Long, String> {
+        @Override
+        CompletionStage<Map<Long, String>> load(Set<Long> keys) {
+            throw new IllegalStateException('batch threw on purpose')
+        }
     }
 
     @Requires(property = 'spec.name', pattern = SPECS)
     @Introspected
     static class Book {
         String title
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    static class FailingTitles implements MappedBatchLoader<Integer, String> {
+        @Override
+        CompletionStage<Map<Integer, String>> load(Set<Integer> keys) {
+            return CompletableFuture.supplyAsync { throw new IllegalStateException('batch broke on purpose') }
+        }
     }
 
     @Requires(property = 'spec.name', pattern = SPECS)

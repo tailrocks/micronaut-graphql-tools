@@ -16,8 +16,6 @@ import com.example.model.GetUser;
 import com.example.model.GetUserUser;
 import com.example.model.Matrix;
 import com.example.model.NullableTitles;
-import com.example.model.PostAdded;
-import com.example.model.PostAddedPostAdded;
 import com.example.model.PostFilter;
 import com.example.model.Search;
 import com.example.model.SearchSearch;
@@ -36,7 +34,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import javax.annotation.processing.Generated;
 import org.jspecify.annotations.Nullable;
-import org.reactivestreams.Publisher;
 
 /**
  * The declarative client of the operations: one method for each operation, which the annotation processor of the client checks against the schema.
@@ -81,12 +78,6 @@ public interface Client {
      */
     @GraphQLOperation(CreatePost.DOCUMENT)
     CreatePostCreatePost createPost(String title, InputValue<String> body);
-
-    /**
-     * Runs the subscription {@code PostAdded}.
-     */
-    @GraphQLOperation(PostAdded.DOCUMENT)
-    Publisher<PostAddedPostAdded> postAdded();
 
     /**
      * Runs the query {@code BookCount}.
