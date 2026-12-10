@@ -273,10 +273,14 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
                 return result;
             }
             CompletableFuture<Object> timed = new CompletableFuture<>();
+            TimeoutClaim claim = new TimeoutClaim();
             ExecutionState execution = ExecutionState.of(environment.getGraphQlContext());
-            ScheduledFuture<?> timer = scheduler.scheduleTimeout(() -> expire(timed, execution), nanos);
+            ScheduledFuture<?> timer = scheduler.scheduleTimeout(() -> expire(timed, claim, execution), nanos);
             stage.whenComplete((value, failure) -> {
                 timer.cancel(false);
+                if (!claim.completes()) {
+                    return;
+                }
                 if (failure != null) {
                     timed.completeExceptionally(failure);
                 } else {
@@ -286,8 +290,8 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
             return timed;
         }
 
-        private void expire(CompletableFuture<Object> timed, @Nullable ExecutionState execution) {
-            if (timed.isDone()) {
+        private void expire(CompletableFuture<Object> timed, TimeoutClaim claim, @Nullable ExecutionState execution) {
+            if (!claim.timesOut()) {
                 return;
             }
             Runnable fail = () -> {
