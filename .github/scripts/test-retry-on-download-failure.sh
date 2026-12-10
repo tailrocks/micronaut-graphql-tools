@@ -132,6 +132,36 @@ stub realfailure "FAILED: ExampleSpec > does something
 1 tests completed, 1 failed
 Connection reset" 1
 expect realfailure 1 1 "tests completed"
+# A failed test whose nested cause is an HTTP 429 is retried once; the failing test line sits outside the failure block.
+issue_log="ClientLayoutsSampleTest > everyLayout() FAILED
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test-suite-codegen:test'.
+> There were failing tests. See the report at: file:///x
+   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+
+* Try:"
+stub issue429 "$issue_log" 1
+expect issue429 0 2 recovered
+# The same failure with a compile error in the log is never retried.
+stub issue429compile "$issue_log
+Compilation failed; see the compiler error output for details." 1
+expect issue429compile 1 1 "Compilation failed"
+# A retry for failing tests is allowed once: the second run with failing tests ends the build.
+stubn issue429cap 2 "$issue_log" 1
+expect issue429cap 1 2 "failing tests"
+# A failing test outside any failure block with a download failure in an unrelated (non-test) block is never retried.
+stub unattributed "ClientLayoutsSampleTest > everyLayout() FAILED
+* What went wrong:
+Execution failed for task ':example:compileClasspath'.
+> Could not resolve all files for configuration ':example:compileClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+
+* Try:" 1
+expect unattributed 1 1 "Could not GET"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.
