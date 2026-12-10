@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  present: String
+  absent: String
+  asyncItem: Item
+  wrapped: String
+  names: [String]!
+}
+
+type Item {
+  name: String!
+  note: String
+  missingNote: String
+}

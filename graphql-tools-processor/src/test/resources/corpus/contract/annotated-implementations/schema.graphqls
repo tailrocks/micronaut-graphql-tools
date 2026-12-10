@@ -1,0 +1,13 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item: LineItem!
+  items: [LineItem!]!
+}
+
+type LineItem {
+  name: String!
+  amount: Int!
+}

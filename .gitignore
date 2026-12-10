@@ -44,3 +44,7 @@ src/main/docs/resources/img/micronaut-logo-white.svg
 
 # the Kotlin compiler session files (buildSrc and the modules)
 .kotlin/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
