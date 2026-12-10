@@ -33,15 +33,6 @@ final class ModelInterfaces {
     }
 
     /**
-     * The names of the option in the order of the option, each in source form when it resolves, and the diagnostics of the check.
-     *
-     * @param names       the names in source form, or as written when a name does not resolve
-     * @param diagnostics the diagnostics: a name that resolves to a class, and a name that is listed again in another form
-     */
-    record Resolution(List<String> names, List<Diagnostic> diagnostics) {
-    }
-
-    /**
      * Resolves each name. The empty and the syntactically invalid names are reported by {@link Options#validate()} and are passed on
      * as written, so no lookup is made for them.
      *
@@ -87,5 +78,14 @@ final class ModelInterfaces {
                 binary = binary.substring(0, dot) + '$' + binary.substring(dot + 1);
             }
         }
+    }
+
+    /**
+     * The names of the option in the order of the option, each in source form when it resolves, and the diagnostics of the check.
+     *
+     * @param names       the names in source form, or as written when a name does not resolve
+     * @param diagnostics the diagnostics: a name that resolves to a class, and a name that is listed again in another form
+     */
+    record Resolution(List<String> names, List<Diagnostic> diagnostics) {
     }
 }

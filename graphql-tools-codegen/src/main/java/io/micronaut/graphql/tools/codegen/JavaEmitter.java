@@ -563,7 +563,12 @@ final class JavaEmitter implements Emitter {
         return source(names.packageName(), spec);
     }
 
-    /** The interfaces that the schema implies for a model: the ones it implements, then the ones it is a member of. */
+    /**
+     * The interfaces that the schema implies for a model: the ones it implements, then the ones it is a member of.
+     *
+     * @param type the model
+     * @return the interfaces, in that order
+     */
     static List<Names> schemaInterfaces(ModelType type) {
         List<Names> implied = new ArrayList<>(type.implemented());
         implied.addAll(type.memberOf());
