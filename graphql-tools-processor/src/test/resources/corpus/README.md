@@ -212,6 +212,7 @@ checked compilation (the compile-time check reads the schema directory, so it co
 | `shuffle-definitions`, `extensions-first`, `shuffle-files`, `shuffle-across-files` | equivalent | the same |
 
 A breaking mutant of an element that the unchanged case does not bind (an unreachable type, an ignored method) is skipped: it is no drift.
+A breaking `change-list-wrapping` or `retype-scalar` mutant is also skipped when its field is claimed by a `GraphQLRuntimeWiringCustomizer` or its method returns `java.lang.Void`, because the manifest then has no Java value type to compare with the schema.
 A mutant whose schema is not a valid schema is counted as invalid. A breaking mutant that the startup binds is reported as a bug, and so is a
 startup finding of a per-class code that the compile-time check misses ([Parity](#what-the-runner-asserts) completeness). The manifest is
 compared with the arguments of each field in alphabetical order, because it prints the field as the schema writes it and the arguments bind by

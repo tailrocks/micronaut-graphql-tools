@@ -1,0 +1,1 @@
+incorrect-class-mapping Query.count schema.graphqls:6:3
