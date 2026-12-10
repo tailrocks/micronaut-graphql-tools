@@ -671,7 +671,7 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 // compile: unknown-option
 [source,text]
 ----
-[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.deprecated.required.inputs, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.type.class.convention].
+[processor-option-unknown] -: the option micronaut.graphql.tools.processor.schema.dir is not known; the options are [micronaut.graphql.tools.processor.checks, micronaut.graphql.tools.processor.client.checks, micronaut.graphql.tools.processor.client.deprecated.required.inputs, micronaut.graphql.tools.processor.client.dirs, micronaut.graphql.tools.processor.loose.nullability, micronaut.graphql.tools.processor.module.dir, micronaut.graphql.tools.processor.resolver.accessor.prefixes, micronaut.graphql.tools.processor.schema.dirs, micronaut.graphql.tools.processor.schema.max.tokens, micronaut.graphql.tools.processor.type.class.convention].
 ----
 
 *Fix.* Use one of the options that the message lists.

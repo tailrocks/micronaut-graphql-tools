@@ -37,7 +37,7 @@ class SchemaFingerprintSpec extends Specification {
             new SchemaSource("schema-${index}.graphqls", text)
         }
         def diagnostics = []
-        def compileTime = SchemaLoader.load(sources, DuplicateTypes.ERROR, diagnostics).schema()
+        def compileTime = SchemaLoader.load(sources, DuplicateTypes.ERROR, null, diagnostics).schema()
         def runtime = SchemaSources.load(sources.collect { new SchemaSources.Source(it.path(), it.text()) }).registry()
         SchemaSources.addImplicitRoots(runtime)
 
@@ -63,7 +63,7 @@ class SchemaFingerprintSpec extends Specification {
             new SchemaSource("schema-${index}.graphqls", text)
         }
         def diagnostics = []
-        def compileTime = SchemaLoader.load(sources, DuplicateTypes.ERROR, diagnostics).schema()
+        def compileTime = SchemaLoader.load(sources, DuplicateTypes.ERROR, null, diagnostics).schema()
         def runtime = SchemaSources.load(sources.collect { new SchemaSources.Source(it.path(), it.text()) }).registry()
         SchemaSources.addImplicitRoots(runtime)
 

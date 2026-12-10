@@ -57,13 +57,15 @@ import java.util.TreeSet;
  *                   visitor also stays off when {@code checks} is false
  * @param deprecatedRequiredInputs whether a deprecated required input field or argument of a client schema is a warning
  *                   ({@code client.deprecated.required.inputs=allow}) instead of an error
+ * @param schemaMaxTokens the most tokens that one schema file may have ({@code schema.max.tokens}), or null for the default
+ *                   limit of the SDL parser of graphql-java, as {@code micronaut.graphql.tools.schema.max-tokens} says at startup
  * @param errors     the options that are wrong; the checks do not run when there are any
  */
 @Internal
 public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, boolean checks,
                                boolean accessorPrefixes, Severity looseNullability, @Nullable String typeClassConvention,
                                List<Path> clientDirs, boolean clientChecks, boolean deprecatedRequiredInputs,
-                               List<Finding> errors) {
+                               @Nullable Integer schemaMaxTokens, List<Finding> errors) {
 
     /** The prefix of every option of the visitors. */
     public static final String PREFIX = "micronaut.graphql.tools.processor.";
@@ -92,8 +94,11 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
     /** Whether a deprecated required input of a client schema is allowed, with a warning: {@code error} or {@code allow}. */
     public static final String DEPRECATED_REQUIRED_INPUTS = PREFIX + "client.deprecated.required.inputs";
 
+    /** The most tokens that one schema file may have. */
+    public static final String SCHEMA_MAX_TOKENS = PREFIX + "schema.max.tokens";
+
     static final Set<String> NAMES = Set.of(SCHEMA_DIRS, MODULE_DIR, CHECKS, ACCESSOR_PREFIXES, LOOSE_NULLABILITY,
-            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS);
+            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS, SCHEMA_MAX_TOKENS);
 
     static final String RETIRED_ACCESSOR_PREFIXES = PREFIX + "resolverAccessorPrefixes";
 
@@ -120,7 +125,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
      * The retired names are not options: {@link #NAMES} stays the options.
      */
     static final Set<String> ADVERTISED = Set.of(SCHEMA_DIRS, MODULE_DIR, CHECKS, ACCESSOR_PREFIXES, LOOSE_NULLABILITY,
-            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS, REMOVED_SDL_DIR, RETIRED_ACCESSOR_PREFIXES, RETIRED_LOOSE_NULLABILITY,
+            TYPE_CLASS_CONVENTION, CLIENT_DIRS, CLIENT_CHECKS, DEPRECATED_REQUIRED_INPUTS, SCHEMA_MAX_TOKENS, REMOVED_SDL_DIR, RETIRED_ACCESSOR_PREFIXES, RETIRED_LOOSE_NULLABILITY,
             RETIRED_TYPE_CLASS_CONVENTION);
 
     public ProcessorOptions {
@@ -154,6 +159,21 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
                         + deprecatedValue + "'"));
             }
             deprecatedRequiredInputs = token.equals("allow");
+        }
+        Integer schemaMaxTokens = null;
+        String tokensValue = options.get(SCHEMA_MAX_TOKENS);
+        if (tokensValue != null) {
+            try {
+                schemaMaxTokens = Integer.valueOf(tokensValue.trim());
+                if (schemaMaxTokens < 1) {
+                    errors.add(error(BindingCode.PROCESSOR_OPTION_INVALID, SCHEMA_MAX_TOKENS + " must be a positive integer, not '"
+                            + tokensValue + "'"));
+                    schemaMaxTokens = null;
+                }
+            } catch (NumberFormatException e) {
+                errors.add(error(BindingCode.PROCESSOR_OPTION_INVALID, SCHEMA_MAX_TOKENS + " must be a positive integer, not '"
+                        + tokensValue + "'"));
+            }
         }
         Severity looseNullability = Severity.IGNORE;
         String looseValue = options.get(LOOSE_NULLABILITY);
@@ -198,7 +218,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
             errors.add(error(BindingCode.PROCESSOR_OPTION_INVALID, TYPE_CLASS_CONVENTION + ": " + conventionProblem));
         }
         return new ProcessorOptions(directories, moduleDir, checks, accessorPrefixes,
-                looseNullability, convention == null ? null : convention.strip(), clientDirs, clientChecks, deprecatedRequiredInputs, errors);
+                looseNullability, convention == null ? null : convention.strip(), clientDirs, clientChecks, deprecatedRequiredInputs, schemaMaxTokens, errors);
     }
 
     /**
@@ -214,7 +234,7 @@ public record ProcessorOptions(List<Path> schemaDirs, @Nullable Path moduleDir, 
             return this;
         }
         return new ProcessorOptions(resolve(schemaDirs, module), moduleDir, checks, accessorPrefixes, looseNullability,
-                typeClassConvention, resolve(clientDirs, module), clientChecks, deprecatedRequiredInputs, errors);
+                typeClassConvention, resolve(clientDirs, module), clientChecks, deprecatedRequiredInputs, schemaMaxTokens, errors);
     }
 
     private static List<Path> resolve(List<Path> directories, Path module) {
