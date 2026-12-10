@@ -1,0 +1,20 @@
+schema {
+  query: Query
+}
+
+type Query {
+  node: Node
+}
+
+interface Node {
+  id: ID!
+}
+
+extend interface Node {
+  name: String!
+}
+
+type User implements Node {
+  id: ID!
+  name: String!
+}
