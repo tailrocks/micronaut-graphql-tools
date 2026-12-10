@@ -1,0 +1,24 @@
+{
+  "errors": [
+    {
+      "message": "The field Query.fieldTimeoutSlow did not complete within 200ms.",
+      "locations": [
+        {
+          "line": 1,
+          "column": 3
+        }
+      ],
+      "path": [
+        "fieldTimeoutSlow"
+      ],
+      "extensions": {
+        "code": "FIELD_TIMEOUT",
+        "classification": "DataFetchingException"
+      }
+    }
+  ],
+  "data": {
+    "fieldTimeoutSlow": null,
+    "fieldTimeoutSibling": "sibling"
+  }
+}

@@ -104,6 +104,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, generator version check | `example.client.GeneratorVersionTest` | | Java, Kotlin |
 | Client, WebSocket pending-result bound | `example.client.SubscriptionClientTest` | | Java, Kotlin |
 | Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
+| Field timeouts | `example.tck.GraphQLToolsTckTest` | `field-timeout` | Java, Kotlin |
 <!-- native-coverage:end -->
 
 The three schemas (`src/main/resources/schema.graphqls`) are copies; `./gradlew :test-suite-java:checkSuiteSchemaParity` (part of `check`) fails when they differ.
@@ -341,7 +342,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.internal.execution.disconnect` | graphql-tools | Internal | The watcher that tells an execution its client disconnected, and its Netty implementation, active only when the Netty server classes are on the classpath |
 | `io.micronaut.graphql.tools.internal.http` | graphql-tools | Internal | The HTTP endpoint that replaces the controller of `micronaut-graphql`, and the negotiation of the response media type and status that the multipart route shares |
 | `io.micronaut.graphql.tools.internal.execution.shared` | graphql-tools | Internal | The cache that executions share for a batch loader: the store with its in-flight entries and the validation of its configuration |
-| `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation timeout timers, which drops a cancelled timer at once; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
+| `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation and field timeout timers, which drops a cancelled timer at once, and the per-field timeout instrumentation; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
 | `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` handler and the state of its connections |
 | `io.micronaut.graphql.tools.internal.observer` | graphql-tools | Internal | The observer SPI of the request hooks (`RequestObserver`), which the Micrometer and OpenTelemetry modules implement, and the one `Instrumentation` bean that calls the observers |
 | `io.micronaut.graphql.tools.internal.protection` | graphql-tools | Internal | The cache of parsed documents of the protection settings |
