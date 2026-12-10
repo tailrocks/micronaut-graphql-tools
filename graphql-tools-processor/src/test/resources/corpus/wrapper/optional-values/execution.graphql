@@ -1,0 +1,7 @@
+{
+  present
+  absent
+  asyncItem { name note missingNote }
+  wrapped
+  names
+}
