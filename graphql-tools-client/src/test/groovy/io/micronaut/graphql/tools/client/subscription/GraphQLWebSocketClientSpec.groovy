@@ -33,6 +33,7 @@ import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.Unroll
+import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -333,9 +334,8 @@ class GraphQLWebSocketClientSpec extends Specification {
             void onError(Throwable t) { signals << 'error' }
             void onComplete() { signals << 'complete' }
         })
-        def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (StubSocket.connections(label).isEmpty() && System.nanoTime() < deadline) {
-            Thread.sleep(10)
+        new PollingConditions(timeout: 5).eventually {
+            assert StubSocket.connections(label).size() == 1
         }
         def connection = StubSocket.connection(label)
 
