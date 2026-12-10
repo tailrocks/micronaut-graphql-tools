@@ -1,0 +1,10 @@
+schema {
+  query: Query
+}
+
+type Query {
+  name: String
+  title: String!
+  enabled: Boolean
+  names: [String!]!
+}
