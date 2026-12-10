@@ -179,6 +179,21 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.find(GraphQLMetrics.DATA_LOADER_BATCHES).counter() == null
     }
 
+    void "a loader used by a subscription records one duration sample per event batch when the timing is on"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('subscription Events { events { title } }')
+        def events = reactor.core.publisher.Flux.from(result.<org.reactivestreams.Publisher<graphql.ExecutionResult>> getData()).collectList().block()
+
+        then:
+        events.size() == 2
+        events.every { it.errors.isEmpty() }
+        events*.data*.events*.title == [['title-e0'], ['title-e1']]
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'titles', 'outcome', 'success').timer().count() == 2L
+    }
+
     void "no DataLoader duration timer exists when the timing is off"() {
         given:
         start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-statistics': true])

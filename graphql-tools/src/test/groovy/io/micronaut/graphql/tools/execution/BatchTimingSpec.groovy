@@ -24,6 +24,9 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.error.GraphQLExceptionContext
+import io.micronaut.graphql.tools.error.GraphQLExceptionMapper
+import graphql.GraphQLError
 import io.micronaut.graphql.tools.internal.observer.BatchObserver
 import jakarta.inject.Singleton
 import org.dataloader.BatchLoader
@@ -43,6 +46,7 @@ class BatchTimingSpec extends AbstractSpec {
     static final String SPEC = 'BatchTimingSpec'
     static final List<String> HANDLES = Collections.synchronizedList([])
     static final List<String> OBSERVED = Collections.synchronizedList([])
+    static final List<Throwable> MAPPED = Collections.synchronizedList([])
     static final List<List<String>> BATCHES = Collections.synchronizedList([])
 
     @Language('GraphQL')
@@ -53,13 +57,14 @@ schema {
 }
 type Query { items(count: Int!): [Item!]! }
 type Subscription { watched(count: Int!, events: Int!): [Item!]! }
-type Item { id: ID! name: String broken: String }
+type Item { id: ID! name: String broken: String failed: String }
 """
 
     void setup() {
         HANDLES.clear()
         OBSERVED.clear()
         BATCHES.clear()
+        MAPPED.clear()
     }
 
     private ExecutionResult run(String query) {
@@ -77,7 +82,7 @@ type Item { id: ID! name: String broken: String }
         then:
         first.data.items*.name == ['n0', 'n1', 'n2']
         second.data.items*.name == ['n0', 'n1']
-        HANDLES.sort() == ['brokenLoader', 'nameLoader']
+        HANDLES.sort() == ['brokenLoader', 'failedLoader', 'nameLoader']
         OBSERVED == ['nameLoader', 'nameLoader']
     }
 
@@ -120,7 +125,44 @@ type Item { id: ID! name: String broken: String }
         then:
         OBSERVED == ['brokenLoader']
         result.errors.size() == 1
-        result.errors[0].message == 'Internal server error'
+        result.errors[0].message == 'mapped: broken on purpose'
+        MAPPED.size() == 1
+        MAPPED[0].class == BatchFailure
+        MAPPED[0].message == 'broken on purpose'
+        MAPPED[0].cause == null
+    }
+
+    void "a batch whose stage fails is observed and its exception reaches graphql-java unchanged"() {
+        given:
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('{ items(count: 1) { failed } }')
+
+        then:
+        OBSERVED == ['failedLoader']
+        result.errors.size() == 1
+        result.errors[0].message == 'mapped: failed on purpose'
+        MAPPED.size() == 1
+        MAPPED[0].class == BatchFailure
+        MAPPED[0].message == 'failed on purpose'
+        MAPPED[0].cause == null
+    }
+
+    static class BatchFailure extends RuntimeException {
+        BatchFailure(String message) {
+            super(message)
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC)
+    @Singleton
+    static class BatchFailureMapper implements GraphQLExceptionMapper<BatchFailure> {
+        @Override
+        GraphQLError map(BatchFailure exception, GraphQLExceptionContext context) {
+            MAPPED << exception
+            context.newError().message('mapped: ' + exception.message).build()
+        }
     }
 
     @Requires(property = 'spec.name', pattern = SPEC)
@@ -154,7 +196,16 @@ type Item { id: ID! name: String broken: String }
     static class BrokenLoader implements BatchLoader<String, String> {
         @Override
         CompletionStage<List<String>> load(List<String> keys) {
-            throw new IllegalStateException('broken on purpose')
+            throw new BatchFailure('broken on purpose')
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC)
+    @Singleton
+    static class FailedLoader implements BatchLoader<String, String> {
+        @Override
+        CompletionStage<List<String>> load(List<String> keys) {
+            CompletableFuture.failedFuture(new BatchFailure('failed on purpose'))
         }
     }
 
@@ -186,6 +237,10 @@ type Item { id: ID! name: String broken: String }
 
         CompletionStage<String> broken(Item item, DataFetchingEnvironment environment) {
             environment.<DataLoader<String, String>> getDataLoader('brokenLoader').load(item.id)
+        }
+
+        CompletionStage<String> failed(Item item, DataFetchingEnvironment environment) {
+            environment.<DataLoader<String, String>> getDataLoader('failedLoader').load(item.id)
         }
     }
 

@@ -49,6 +49,7 @@ type Query {
   book: Book
   loaded: String
   loadedFailing: String
+  loadedBroken: String
   traced: String
   tracedOnExecutor: String
   tagged(value: String): String
@@ -57,6 +58,11 @@ type Query {
 
 type Subscription {
   ticks: String
+  events: [Event!]!
+}
+
+type Event {
+  title: String
 }
 
 type Book {

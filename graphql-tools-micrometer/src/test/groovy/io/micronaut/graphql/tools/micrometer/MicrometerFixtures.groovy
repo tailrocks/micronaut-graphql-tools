@@ -18,10 +18,15 @@ package io.micronaut.graphql.tools.micrometer
 import io.micrometer.core.annotation.Timed
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
+import graphql.schema.DataFetchingEnvironment
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import jakarta.inject.Singleton
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
 
 import java.util.concurrent.CompletionStage
 
@@ -63,6 +68,31 @@ class MicrometerFixtures {
         @Timed('resolver.timed')
         String timed() {
             return 'timed'
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    @GraphQLRootResolver
+    static class Subscriptions {
+        // two events, each with one event object whose title comes from the loader
+        Publisher<List<Event>> events() {
+            return Flux.range(0, 2).map { [new Event(key: 'e' + it)] }
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @GraphQLType
+    static class Event {
+        String key
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    @GraphQLTypeResolver(Event)
+    static class EventResolver {
+        CompletionStage<String> title(Event event, DataFetchingEnvironment environment) {
+            return environment.<DataLoader<String, String>> getDataLoader('titles').load(event.key)
         }
     }
 
