@@ -9,6 +9,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 === What this release changes
 
 * Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
+* Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
 
 ==== Fixes
 
