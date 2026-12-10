@@ -1,0 +1,6 @@
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
+invalid-allow-findings micronaut.graphql.tools.allow.findings -
