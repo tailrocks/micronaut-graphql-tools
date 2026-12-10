@@ -33,7 +33,8 @@ jobs:
     name: verify
     if: github.repository == 'tailrocks/micronaut-graphql-tools'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The full no-cache build takes 35-50 minutes on the CI pool; 90 leaves headroom.
+    timeout-minutes: 90
     env:
       MISE_ENV: jdk25
     outputs:
