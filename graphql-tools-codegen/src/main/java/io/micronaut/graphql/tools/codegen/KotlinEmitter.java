@@ -309,12 +309,22 @@ final class KotlinEmitter implements Emitter {
         return spec.build();
     }
 
+    /** Above this many properties, equals and toString are flat statements: one chained expression would nest as deep as the model is wide. */
+    private static final int FLAT_BODY_THRESHOLD = 32;
+
     private static FunSpec equals(ClassName self, List<Field> properties) {
         FunSpec.Builder equals = FunSpec.builder("equals").addModifiers(KModifier.OVERRIDE)
                 .addParameter("other", new ClassName("kotlin", "Any").copy(true, List.of()))
                 .returns(KotlinTypes.BOOLEAN)
                 .beginControlFlow("if (this === other)").addStatement("return true").endControlFlow()
                 .beginControlFlow("if (other !is %T)", self).addStatement("return false").endControlFlow();
+        if (properties.size() > FLAT_BODY_THRESHOLD) {
+            for (Field property : properties) {
+                equals.beginControlFlow("if (!%T.equals(this.%N, other.%N))", OBJECTS, property.name(), property.name())
+                        .addStatement("return false").endControlFlow();
+            }
+            return equals.addStatement("return true").build();
+        }
         CodeBlock.Builder compared = CodeBlock.builder().add("return ");
         for (int i = 0; i < properties.size(); i++) {
             compared.add(i == 0 ? "" : " && ").add("%T.equals(this.%N, other.%N)", OBJECTS, properties.get(i).name(), properties.get(i).name());
@@ -335,6 +345,16 @@ final class KotlinEmitter implements Emitter {
     }
 
     private static FunSpec toString(Names names, List<Field> properties) {
+        if (properties.size() > FLAT_BODY_THRESHOLD) {
+            CodeBlock.Builder body = CodeBlock.builder().beginControlFlow("return buildString")
+                    .addStatement("append(%S)", names.simpleName() + "{");
+            for (int i = 0; i < properties.size(); i++) {
+                body.addStatement("append(%S)", (i == 0 ? "" : ", ") + properties.get(i).name() + "=")
+                        .addStatement("append(%N)", properties.get(i).name());
+            }
+            body.addStatement("append(%S)", "}").endControlFlow();
+            return FunSpec.builder("toString").addModifiers(KModifier.OVERRIDE).returns(KotlinTypes.STRING).addCode(body.build()).build();
+        }
         CodeBlock.Builder printed = CodeBlock.builder().add("return %S", names.simpleName() + "{");
         for (int i = 0; i < properties.size(); i++) {
             printed.add(" + %S + %N", (i == 0 ? "" : ", ") + properties.get(i).name() + "=", properties.get(i).name());
