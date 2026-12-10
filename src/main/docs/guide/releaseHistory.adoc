@@ -8,11 +8,19 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === What this release changes
 
+* Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
+
 ==== Fixes
 
 * Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index. The sealed-ancestor outcome of #1084 is PARTIAL in this release: a hand-written class served through a sealed ancestor is not covered by this change.
 
+=== Known limitations
+
+* A directive on an object type guards the generated class and none of its fields. The code generator reports the warning `unenforced-type-guard` for the security annotations it recognises. Put the directive on each field to guard, or on the fields of an interface that the type implements (#1218).
+
 == 1.0.0-M7
+
+Released as 1.0.0-M7.
 
 === What this release changes
 
