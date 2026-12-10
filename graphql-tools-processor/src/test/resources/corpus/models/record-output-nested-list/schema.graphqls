@@ -1,0 +1,24 @@
+schema {
+  query: Query
+}
+
+type Query {
+  books(filter: BookFilter): [Book!]!
+}
+
+type Author {
+  name: String!
+}
+
+type Book {
+  title: String!
+  pages: Int!
+  author: Author!
+  tags: [String!]!
+}
+
+input BookFilter {
+  title: String
+  minPages: Int
+  tags: [String!]
+}

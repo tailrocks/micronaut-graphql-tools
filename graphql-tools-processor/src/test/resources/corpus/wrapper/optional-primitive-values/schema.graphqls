@@ -1,0 +1,15 @@
+schema {
+  query: Query
+}
+
+scalar Long
+
+type Query {
+  count: Int
+  absentCount: Int
+  big: Long
+  absentBig: Long
+  ratio: Float
+  absentRatio: Float
+  counts: [Int]
+}

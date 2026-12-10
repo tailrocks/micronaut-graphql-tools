@@ -1,0 +1,1 @@
+{ paid: pay(kind: "paid") { __typename ... on Receipt { code } } refund: pay(kind: "refund") { __typename ... on Refund { reason } } }

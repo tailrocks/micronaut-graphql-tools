@@ -1,0 +1,1 @@
+{"data":{"payloads":[{"__typename":"Receipt","code":"r-1"},{"__typename":"Failure","reason":"slow"},{"__typename":"Failure","reason":"no"}]}}
