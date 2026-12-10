@@ -1702,6 +1702,7 @@ Map each class to one of them with @GraphQLType(TheJavaInterface.class), or let 
 [invalid-claimed-fields] GraphQLRuntimeWiringCustomizer beans claim fields that the schema does not define:
   Book.price: Book defines no field price (example.StaleClaims)
   Missing.field: the schema defines no type Missing (example.StaleClaims)
+  Node.id: Node is not an object type: claim the field of each object type that implements it (example.StaleClaims)
   Correct or remove the coordinate in GraphQLRuntimeWiringCustomizer#getClaimedFields().
 ----
 
