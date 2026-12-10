@@ -5,8 +5,8 @@ schema {
 directive @computed on FIELD_DEFINITION
 
 type Query {
-  text: TextSection
   sections: [Section!]!
+  text: TextSection
 }
 
 interface Section {
