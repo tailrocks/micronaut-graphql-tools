@@ -1,0 +1,23 @@
+schema {
+  query: Query
+}
+
+type Query {
+  text: TextSection
+  sections: [Section!]!
+}
+
+interface Section {
+  title: String!
+  summary: String!
+}
+
+type TextSection implements Section {
+  title: String!
+  summary: String!
+}
+
+type MediaSection implements Section {
+  title: String!
+  summary: String!
+}
