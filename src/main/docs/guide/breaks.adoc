@@ -66,6 +66,12 @@ Released as 1.0.0-M5. The changes below follow the previous tagged milestone, 1.
 
 Released as 1.0.0-M6. No change to a type or a key that 1.0.0-M5 published is breaking: the release adds the modules `micronaut-graphql-tools-client`, `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-maven-plugin` and `micronaut-graphql-tools-gradle-plugin`, which have no earlier release.
 
+== 1.0.0-RC1
+
+Not released yet. The changes below follow 1.0.0-M7 and continue its numbering. See the migration page for the fix of each one.
+
+* #1383 (BC-67): a Kotlin class that serves a field through a property it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, must declare a guard on its own property. Otherwise the build and the startup fail with `hand-written-guard-not-declared`; `checks=false` does not switch it off, and only the annotation type is compared. See the migration page, entry BC-67.
+
 == 1.0.0-M7
 
 Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M6, and are numbered `BC-55` to `BC-65`. See the migration page, entries for 1.0.0-M7, for the fix of each one.

@@ -91,6 +91,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`input-field-not-settable` |failure |yes |An input field maps to a property that cannot be set.
 |`kotlin-nullability-mismatch` |failure |yes |A Kotlin return type is nullable where the schema field is non-null, or a Kotlin parameter or input property is non-null where the schema accepts null.
 |`kotlin-nullability-loose` |failure |yes |A Kotlin return type is non-null where the schema field is nullable, or a Kotlin parameter or input property is nullable where the schema requires a value; the compiler reports it as a warning.
+|`hand-written-guard-not-declared` |failure |yes |A Kotlin class serves a field through a property that it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, and it does not declare a guard on the property itself. `checks=false` does not switch it off.
 |`class-not-introspected` |failure |yes |A class that backs an input or enum type has no bean introspection.
 |`field-not-bound` |failure |no |No property or method binds a schema field.
 |`multiple-methods-found` |failure |no |Several resolver methods can bind one field.
@@ -278,6 +279,29 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
 *Fix.* Add the constant to the Java enum, or remove the value from the schema.
 
 *See.* <<typeSystem,Type System>>.
+
+[[example-hand-written-guard-not-declared]]
+=== `hand-written-guard-not-declared`
+
+*Cause.* A hand-written Kotlin class serves a field through a property that it inherits from an interface, and the guard of the field is not on the property of the class itself. The annotation of an interface getter does not reliably reach the property of an implementing class: kapt copies it, KSP does not, and a guard that a sub-interface adds or changes may be lost or replaced by the guard of an interface above it, without a diagnostic. So the class must declare the guard on its own property. The rule applies when an `@Introspected` interface above the class declares the property with an annotation that is not a nullability annotation, `@GraphQLField`, `@Deprecated`, a Kotlin annotation or an annotation of JetBrains, or when a schema interface repeats the field of an interface above it and adds or changes a directive on it (the generated Kotlin interface leaves such a repeat out). Only the annotation type is compared, never its value, and the rule cannot tell a mapped directive from an unmapped one. The class passes when its own declaration carries every annotation type that an interface declares, and at least one annotation when the schema adds a directive. Classes that the code generator writes always pass, and Java and Groovy classes are not checked. Unlike a check, `checks=false` and `strict=false` do not switch the failure off: the annotation that the startup would need is already lost from the compiled class. The compile-time check needs the schema directory, as every compile-time rule does. A native image that does not keep the Kotlin metadata annotation skips the startup check; the compile-time check is the primary defence.
+
+The compiler reports it as
+
+// compile-kotlin: guard/hand-written-guard-changed
+[source,text]
+----
+----
+
+and the startup as
+
+// corpus-kotlin: guard/hand-written-guard-changed
+[source,text]
+----
+----
+
+*Fix.* Declare the guard on the property of the hand-written class, with the use-site target for a method-only annotation, for example `@get:Secured("AUDITOR") override val x: Int?`. A class of a bound interface (`interfaceTypes`) under KSP still fails to load when its interface repeats a property above it (a separate limit); use kapt for such a class.
+
+*See.* <<codegen,Code Generation>>.
 
 [[example-class-not-introspected]]
 === `class-not-introspected`
