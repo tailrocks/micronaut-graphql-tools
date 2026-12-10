@@ -1,0 +1,1 @@
+{ results { __typename ... on Song { name } ... on Album { name } } }

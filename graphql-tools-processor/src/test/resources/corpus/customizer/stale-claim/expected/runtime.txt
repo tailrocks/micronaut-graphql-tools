@@ -1,2 +1,3 @@
 invalid-claimed-fields Book.price -
 invalid-claimed-fields Missing.field -
+invalid-claimed-fields Node.id -

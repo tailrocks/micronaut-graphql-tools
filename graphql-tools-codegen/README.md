@@ -106,6 +106,7 @@ reference; this is the summary.
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
 | `commentsAsDescriptions` | `true` or `false` | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
 | `schemaMaxTokens` | a positive integer | none: the limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused; the most tokens of one schema file, set to bound the size of a schema that comes from outside. A file over the limit is a `schema-syntax-error` that names the option, and a value that is not positive is an `invalid-option-value` error. Set it to the value of `micronaut.graphql.tools.schema.max-tokens` |
+| `warningsAsErrors` | `true` or `false` | `false`; `true` makes every warning an error: the generation fails with the warning as an error and writes no file. It applies to every warning of the diagnostics table (the `unused-*` entries, `unenforced-input-guard`, `name-collision` when it is a warning, `unmapped-scalar-object`, and `deprecated-required-input` under `ALLOW`), in server and client mode |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
 | `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
 | `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
@@ -316,6 +317,8 @@ become character references such as `&#47;`, and line endings become `\n`.
 **Diagnostics.** Every problem is a `Diagnostic` with a stable code, a message that names the schema element and its location
 (`path:line:column`), and the origin; one run reports all of them, in a stable order that does not depend on the order of the files given. When a diagnostic is an error the IR is empty.
 
+With `warningsAsErrors` `true` every warning in the table below is promoted to an error at the end of the run, with the same code and message: the Gradle and Maven plugins fail the build, and the generator returns no file. A run without a warning is unchanged.
+
 | Code | Severity | When |
 | --- | --- | --- |
 | `schema-file-unreadable` | error | A schema file or directory does not exist or cannot be read |
@@ -368,6 +371,7 @@ become character references such as `&#47;`, and line endings become `\n`.
 | `unknown-annotation-placeholder` | error | A `directiveAnnotations` placeholder names no argument of the directive where the schema applies it |
 | `unused-directive-annotation` | warning | A `directiveAnnotations` entry names a directive that no annotated element of the schema applies |
 | `unenforced-input-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an input field; input fields are not guarded at runtime, so the message names the input type, the field and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
+| `unenforced-type-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an object type (including one that `interfaceTypes` binds); the annotation goes on the generated class only, so the fields of the type are not guarded, and the message names the object type and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
 | `unused-omission-field` | warning | An `omissionFields` entry selects no nullable field of an input type |
 | `input-too-wide` | error | An input type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin server input data classes allow 255 `copy$default` slots, including one mask per 32 fields plus receiver and marker. Non-null `Float` and mapped `Long` or `Double` take two slots in Kotlin; nullable values, lists and omission wrappers take one |
 | `model-too-wide` | error | An object type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin data classes (`modelStyle` `RECORD`) allow 255 `copy$default` slots, including one mask per 32 model components plus receiver and marker. Non-null Kotlin `Float` and mapped `Long` or `Double` take two slots; nullable values and lists take one. A Java or Kotlin bean is not measured |
@@ -665,11 +669,11 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.codegen` | Public API | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
-| `io.micronaut.graphql.tools.codegen.schema` | Public API | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
-| `io.micronaut.graphql.tools.codegen.ir` | Public API | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
-| `io.micronaut.graphql.tools.codegen.ir.shared` | Public API | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
-| `io.micronaut.graphql.tools.codegen.ir.client` | Public API | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
+| `io.micronaut.graphql.tools.codegen` | Build-tool surface | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
+| `io.micronaut.graphql.tools.codegen.schema` | Build-tool surface | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
+| `io.micronaut.graphql.tools.codegen.ir` | Build-tool surface | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
+| `io.micronaut.graphql.tools.codegen.ir.shared` | Build-tool surface | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
+| `io.micronaut.graphql.tools.codegen.ir.client` | Build-tool surface | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
 
 ## Who uses it
 
@@ -678,8 +682,9 @@ application does not depend on it.
 
 ## Public and internal
 
-- Everything in the packages above that is `public` is the API, and `api/micronaut-graphql-tools-codegen.api`
-  is its reviewed snapshot (`apiCheck`). The helpers of the string form, the validation, the loader and the rules are package-private.
+- The packages above are build-tool surface, not library API. The supported surface is the generator options of the codegen
+  guide. The `public` Java types are build-tool internals, not frozen for 1.0: `api/micronaut-graphql-tools-codegen.api` lists them
+  as they are (`apiCheck`), and a change to that file is not by itself a breaking change. The helpers of the string form, the validation, the loader and the rules are package-private.
 - The API names no Gradle, Maven, Micronaut or graphql-java type.
 
 ## Relation to other modules

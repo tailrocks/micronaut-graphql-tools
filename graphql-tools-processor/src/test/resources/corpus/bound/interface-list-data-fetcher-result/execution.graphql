@@ -1,0 +1,16 @@
+{
+  shelf {
+    hasNext
+    blocks {
+      __typename
+      id
+      kind
+      ... on BookListBlock {
+        title
+        subtitle
+        books { id title }
+      }
+      ... on BannerBlock { imageUrl }
+    }
+  }
+}

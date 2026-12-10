@@ -107,7 +107,7 @@ public final class GraphQLCodeGenerator {
      * Checks the options and the schema files, and generates the files.
      *
      * @return the files and the diagnostics; there is no file when a diagnostic is an error, and none for a language whose emitter
-     *         does not exist yet
+     *         does not exist yet; with {@code warningsAsErrors}, a warning is an error
      */
     public GenerationResult generate() {
         IrResult result = toIr();
@@ -142,6 +142,12 @@ public final class GraphQLCodeGenerator {
         List<Diagnostic> diagnostics = new ArrayList<>(result.diagnostics());
         diagnostics.addAll(interfaceDiagnostics);
         diagnostics.addAll(collisions.diagnostics());
+        if (options.warningsAsErrors()) {
+            List<Diagnostic> promoted = diagnostics.stream().map(Diagnostic::promoted).toList();
+            if (promoted.stream().anyMatch(Diagnostic::isError)) {
+                return new GenerationResult(List.of(), promoted);
+            }
+        }
         return new GenerationResult(files, diagnostics);
     }
 
