@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.BiConsumer;
 
 /** Lowers one entry of the option {@code dataLoaderParameters} to the {@code DataLoader} parameter of a contract method. */
 final class DataLoaders {
@@ -40,12 +39,6 @@ final class DataLoaders {
     private final Map<String, Names> names;
     private final ErrorSink errors;
     private final Set<String> used = new HashSet<>();
-
-    /** Reports an error with the origin of a field. */
-    @FunctionalInterface
-    interface ErrorSink {
-        void error(String code, String message, Origin origin);
-    }
 
     DataLoaders(Map<String, String> entries, Map<String, Names> names, ErrorSink errors) {
         this.entries = entries;
@@ -106,5 +99,11 @@ final class DataLoaders {
                 + field.origin() + "), which is neither a qualified class name, a type of the schema that the generator produces, nor a"
                 + " java.lang class such as Long.", field.origin());
         return null;
+    }
+
+    /** Reports an error with the origin of a field. */
+    @FunctionalInterface
+    interface ErrorSink {
+        void error(String code, String message, Origin origin);
     }
 }
