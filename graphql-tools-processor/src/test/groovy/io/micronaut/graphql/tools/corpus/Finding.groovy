@@ -27,6 +27,10 @@ import groovy.transform.EqualsAndHashCode
  * <p>Two findings are the same verdict when code and coordinate are equal ({@link #key()}); the location is part of
  * the recorded expectation but is not compared across the binders.</p>
  *
+ * <p>A compile-time finding can be a {@link #note}: the line starts with {@code note }, and it is a javac {@code NOTE} on the element
+ * of the finding. A note is asserted like a warning: it does not fail a build, so it is outside the soundness rule, and it counts as
+ * the compile side having seen the finding for the completeness rule.</p>
+ *
  * <p>A compile-time finding can be a {@link #warning}: the line starts with {@code warning }. A check that cannot prove its fact
  * from one class reports it as a warning (a class made introspected by another class, see the soundness rule), and the startup decides. A
  * warning is not a compile error, so it is outside the soundness rule, and it counts as the compile side having seen the
@@ -37,27 +41,40 @@ import groovy.transform.EqualsAndHashCode
 final class Finding implements Comparable<Finding> {
 
     static final String WARNING = 'warning'
+    static final String NOTE = 'note'
 
     final String code
     final String coordinate
     final String location
     final boolean warning
+    final boolean note
 
-    Finding(String code, String coordinate, String location = '-', boolean warning = false) {
+    Finding(String code, String coordinate, String location = '-', boolean warning = false, boolean note = false) {
+        if (warning && note) {
+            throw new IllegalArgumentException('A finding is a warning or a note, not both')
+        }
         this.code = code
         this.coordinate = coordinate
         this.location = location
         this.warning = warning
+        this.note = note
     }
 
     static Finding parse(String line) {
         String text = line.trim()
         boolean warning = text.startsWith(WARNING + ' ')
-        List<String> parts = (warning ? text.substring(WARNING.length() + 1) : text).split(/\s+/, 3).toList()
+        boolean note = text.startsWith(NOTE + ' ')
+        String body = warning ? text.substring(WARNING.length() + 1) : (note ? text.substring(NOTE.length() + 1) : text)
+        List<String> parts = body.split(/\s+/, 3).toList()
         if (parts.size() != 3) {
-            throw new IllegalArgumentException("Not a finding line ([warning ]<code> <coordinate> <location>): '${line}'")
+            throw new IllegalArgumentException("Not a finding line ([warning |note ]<code> <coordinate> <location>): '${line}'")
         }
-        return new Finding(parts[0], parts[1], parts[2], warning)
+        return new Finding(parts[0], parts[1], parts[2], warning, note)
+    }
+
+    /** @return whether the finding fails a build: neither a warning nor a note */
+    boolean isError() {
+        return !warning && !note
     }
 
     /** @return code and coordinate: what the binders must agree on */
@@ -66,7 +83,7 @@ final class Finding implements Comparable<Finding> {
     }
 
     String line() {
-        return "${warning ? WARNING + ' ' : ''}${code} ${coordinate} ${location}".toString()
+        return "${warning ? WARNING + ' ' : ''}${note ? NOTE + ' ' : ''}${code} ${coordinate} ${location}".toString()
     }
 
     @Override

@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  message-absent=<text>  config.<key>=<value>  compile.processor=absent
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -54,7 +54,9 @@ A case that says `compile.processor=absent` is compiled without the processor on
 
 `message-once` has the same syntax, but each fragment must occur exactly once in the startup failure message. Use it to guard against a duplicated line.
 
-`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains` and `message-once` are input assertions and must match during an update; it is never regenerated.
+`message-absent` has the same syntax, but no fragment may occur in the startup failure message (a startup that does not fail has no message and fails the check). Use it to guard against a malformed or doubled line.
+
+`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains`, `message-once` and `message-absent` are input assertions and must match during an update; it is never regenerated.
 
 ## What the runner asserts
 
@@ -76,7 +78,7 @@ file without parameter names, is `ParameterNamesSpec` (a class file cannot be a 
 2. The startup verdict equals `expected/runtime.txt`.
 3. The binding manifest of a bound startup equals `expected/manifest.txt`, where there is one.
 4. When `execution.graphql` is present, the GraphQL result equals `expected/execution.json`.
-5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once.
+5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once; when `message-absent` is present, no configured fragment occurs.
 6. Where the compile-time backend exists (Java, Groovy and Kotlin under KSP2): the findings of the checks-on compilation equal `expected/compile.txt`.
 7. Soundness: every compile **error** is a startup finding with the same code and coordinate. A false compile error is a
    bug. Only the documented exceptions below excuse one.
@@ -97,6 +99,13 @@ A compile line that starts with `warning ` is a warning of the compiler, not an 
 prove its fact from one class reports it so (`class-not-introspected`: another class can make a class introspected with
 `@Introspected(classes)` or `(packages)`, and so can a dependency, which a visitor that looks at one class cannot see). A warning is
 outside the soundness rule, and for the completeness rule it counts as the compile side having reported the finding.
+
+A note (a javac `NOTE` on the element of the finding, which a build does not fail on, even with `-Werror`) is a line of `compile.txt` that starts
+with `note `, in the form of a warning line (`note <code> <coordinate> <location>`), and it is asserted like a warning: it is outside the
+soundness rule, and it counts as the compile side having reported the finding for the completeness rule (an interface contract method that
+binds no field of its interface is one: `precedence/interface-node-resolver-implementation-only-field`). The notes that carry no
+finding, such as the summary of the visitor, are not lines of `compile.txt`. Java reads them from the compiler's diagnostics, Groovy from the `Note: ` lines of its standard output, and Kotlin from the `i: [ksp]` lines of the
+build (KSP prints them at the `--info` level, which the Kotlin batch runs with).
 
 Soundness and completeness are also asserted on the recorded `compile.txt` and `runtime.txt` of every case, so they hold for a
 language whose backend does not run in the same task (Kotlin runs in `corpusKotlin`).

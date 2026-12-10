@@ -1,0 +1,45 @@
+directive @admin on FIELD_DEFINITION
+directive @auditor on FIELD_DEFINITION
+directive @label(n: String!) repeatable on FIELD_DEFINITION
+
+interface Staged {
+  level: Int
+}
+
+interface Phased implements Staged {
+  level: Int @admin
+}
+
+interface Tagged {
+  x: Int @label(n: "1") @label(n: "2")
+}
+
+interface TaggedMid implements Tagged {
+  x: Int
+}
+
+type TaggedLeaf implements Tagged & TaggedMid {
+  x: Int
+}
+
+interface PA { x: Int @admin }
+interface PB implements PA { x: Int }
+interface PC implements PA & PB { x: Int }
+interface PD implements PA { x: Int @auditor }
+interface PE implements PA & PD { x: Int }
+interface PF implements PA & PD & PE { x: Int }
+interface PG1 implements PA { x: Int }
+interface PG2 implements PA { x: Int }
+interface PH implements PA & PG1 & PG2 { x: Int }
+
+type Query {
+  phased: Phased
+  tagged: TaggedLeaf
+  pa: PA
+  pb: PB
+  pc: PC
+  pd: PD
+  pe: PE
+  pf: PF
+  ph: PH
+}

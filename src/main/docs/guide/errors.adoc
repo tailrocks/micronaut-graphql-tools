@@ -162,8 +162,11 @@ These errors are about the operation, not about a field. Match on `extensions.co
 |Code |When
 |`EXECUTION_REJECTED` |The executor that runs operations rejected the operation, for example a bounded pool that is full. The response has the status 200, `data` of `null`, and this one error. The library logs a warning. See <<execution,Execution>>.
 |`EXECUTION_CANCELLED` |The execution was cancelled before its hop task started, because the client had gone away (an HTTP disconnect, a WebSocket `complete` or close). The response has `data` of `null` and this one error, and goes through the default error handling and the `GraphQLErrorsCustomizer` beans. See <<execution,Execution>>.
+|`EXECUTION_TIMEOUT` |The operation did not finish within `execution.timeout`. The response has `data` of `null` and this one error. See <<protection,Protection>>.
 |`INTERNAL_ERROR` |The generic error of an exception that no mapper handled, or of a failure of a context contributor.
 |===
+
+A field that does not complete within its configured field timeout is a field error, not an error of the operation: the code is `FIELD_TIMEOUT`, at the path of the field. See <<field-timeout,Field timeouts>>.
 
 A context contributor (a api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] bean) can reject an operation: if it throws a `GraphQLError` (for example `GraphqlErrorException`), that error is the only error of the response, `data` is `null` and no resolver runs. Any other exception from a contributor is logged at ERROR, and the response has the one generic `INTERNAL_ERROR` error, without the message. The customizers of the final list see these errors too.
 

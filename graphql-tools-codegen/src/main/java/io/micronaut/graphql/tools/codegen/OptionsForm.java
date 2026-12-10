@@ -74,6 +74,7 @@ final class OptionsForm {
         o.directiveAnnotations().forEach((key, value) -> map.put(DIRECTIVE_ANNOTATIONS + key, value));
         putList(map, "contractAnnotations", o.contractAnnotations(), defaults.contractAnnotations());
         putList(map, "modelAnnotations", o.modelAnnotations(), defaults.modelAnnotations());
+        putList(map, "modelInterfaces", o.modelInterfaces(), defaults.modelInterfaces());
         put(map, "typeContracts", o.typeContracts(), defaults.typeContracts());
         putList(map, "resolverFields", o.resolverFields(), defaults.resolverFields());
         put(map, "parameterizedFieldResolvers", o.parameterizedFieldResolvers(), defaults.parameterizedFieldResolvers());
@@ -103,6 +104,7 @@ final class OptionsForm {
         put(map, "duplicateOperations", o.duplicateOperations(), defaults.duplicateOperations());
         put(map, "deprecatedRequiredInputs", o.deprecatedRequiredInputs(), defaults.deprecatedRequiredInputs());
         put(map, "generateBindingIndex", o.generateBindingIndex(), defaults.generateBindingIndex());
+        put(map, "warningsAsErrors", o.warningsAsErrors(), defaults.warningsAsErrors());
         if (o.schemaMaxTokens() != null) {
             map.put("schemaMaxTokens", o.schemaMaxTokens().toString());
         }
@@ -158,6 +160,7 @@ final class OptionsForm {
         reader.keyed(DIRECTIVE_ANNOTATIONS, b::directiveAnnotations);
         reader.list("contractAnnotations", b::contractAnnotations);
         reader.list("modelAnnotations", b::modelAnnotations);
+        reader.list("modelInterfaces", b::modelInterfaces);
         reader.enumValue("typeContracts", TypeContracts.values(), b::typeContracts);
         reader.list("resolverFields", b::resolverFields);
         reader.bool("parameterizedFieldResolvers", b::parameterizedFieldResolvers);
@@ -188,6 +191,7 @@ final class OptionsForm {
         reader.enumValue("deprecatedRequiredInputs", DeprecatedRequiredInputs.values(), b::deprecatedRequiredInputs);
         reader.bool("generateBindingIndex", b::generateBindingIndex);
         reader.integer("schemaMaxTokens", b::schemaMaxTokens);
+        reader.bool("warningsAsErrors", b::warningsAsErrors);
         reader.rejectUnknown();
         return new OptionsResult(b.build(), reader.diagnostics);
     }

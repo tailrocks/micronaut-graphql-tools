@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.gradle
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.Unroll
 
+import java.nio.file.Files
+
 class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
 
     @Unroll
@@ -322,6 +324,43 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
 
         then:
         result.output.contains('[missing-option]')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a modelInterfaces name that is a class fails the task with a message that starts with the option on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; modelInterfaces = listOf("java.lang.String") }'))
+
+        when:
+        def result = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        result.output.contains("modelInterfaces: 'java.lang.String' is a class, not an interface")
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a JDK interface and a name that is not on the class path are added to the models on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild(
+                'codegen { packageName = "example"; modelInterfaces = listOf("java.io.Serializable", "example.Marker") }'))
+
+        when:
+        def result = build(gradle, 'generateGraphQL')
+
+        then:
+        result.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        Files.readAllLines(project.resolve('build/generated/sources/graphqlTools/main/example/model/Book.java'))
+                .any { it.contains('Serializable') && it.contains('Marker') }
 
         where:
         gradle << GRADLE_VERSIONS

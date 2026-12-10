@@ -99,6 +99,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `identifierMappings` | none (a map) | empty
 | `contractAnnotations` | none (a list) | empty
 | `modelAnnotations` | none (a list) | empty
+| `modelInterfaces` | none (a list; the elements are `<modelInterface>`) | empty; the names are checked against the compile class path of the project
 | `typeContracts` | `micronaut.graphql.tools.codegen.type.contracts` | `PER_TYPE`
 | `resolverFields` | none (a list) | empty
 | `parameterizedFieldResolvers` | `micronaut.graphql.tools.codegen.parameterized.field.resolvers` | `true`
@@ -114,6 +115,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `excludes` | `micronaut.graphql.tools.codegen.excludes` (comma separated) | empty
 | `commentsAsDescriptions` | `micronaut.graphql.tools.codegen.comments.as.descriptions` | `false`
 | `schemaMaxTokens` | `micronaut.graphql.tools.codegen.schema.max.tokens` | none
+| `warningsAsErrors` | `micronaut.graphql.tools.codegen.warnings.as.errors` | `false`; `true` makes every warning an error, so the generation fails and writes no file
 | `operationIncludes` | `micronaut.graphql.tools.codegen.operation.includes` (comma separated) | `**/*.graphql`
 | `operationExcludes` | `micronaut.graphql.tools.codegen.operation.excludes` (comma separated) | empty
 | `generateInterface` | `micronaut.graphql.tools.codegen.generate.interface` | `false`

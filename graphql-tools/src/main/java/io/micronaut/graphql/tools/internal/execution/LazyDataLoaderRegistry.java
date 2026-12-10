@@ -16,18 +16,24 @@
 package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.execution.DataLoaderKey;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
+import org.dataloader.BatchLoader;
+import org.dataloader.BatchLoaderWithContext;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
 import org.dataloader.DataLoaderRegistry;
+import org.dataloader.MappedBatchLoader;
+import org.dataloader.MappedBatchLoaderWithContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -40,11 +46,10 @@ import java.util.function.Function;
  * monitor that holds no I/O and never calls a batch function, so two threads never create two loaders of one name.</p>
  */
 @Internal
-public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
+public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements DataLoaderKey.Lookup {
 
     private static final Logger LOG = LoggerFactory.getLogger(LazyDataLoaderRegistry.class);
     private static final Created NONE = new Created(new int[0], new DataLoader<?, ?>[0]);
-
     private final DataLoaderTable table;
     private final ExecutionState state;
     @Nullable
@@ -100,10 +105,92 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         return found;
     }
 
+    /**
+     * The loader of a handle: the loader that the lookup by the name of the bean returns.
+     *
+     * @param key the handle, built from the class of a batch loader bean
+     * @param <K> the key type of the handle
+     * @param <V> the value type of the handle
+     * @return the loader, never null
+     * @throws IllegalArgumentException when no batch loader bean has the class of the handle
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <K, V> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key) {
+        DataLoaderTable.Entry entry = table.entry(key.getBeanClass());
+        if (entry == null) {
+            throw new IllegalArgumentException(table.unknownType(key.getBeanClass()));
+        }
+        if (!key.equals(handleOf(entry.kind().type(), key.getBeanClass()))) {
+            throw new IllegalArgumentException("The DataLoaderKey of " + key.getBeanClass().getName() + " is for "
+                    + declaredInterface(key).getSimpleName() + ", but the bean is served as " + entry.kind().type().getSimpleName()
+                    + " (" + entry.describe() + "), so the types of the handle do not fit the loader. Fix: use the factory method of "
+                    + "the interface that the bean is served as, or look the loader up by its name.");
+        }
+        return (DataLoader<K, V>) find(entry.name());
+    }
+
     @Override
     public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
         DataLoader<K, V> existing = find(key);
         return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
+    }
+
+    /**
+     * Registers a loader of the application under a name.
+     *
+     * @param key    the name of the loader
+     * @param dataLoader the loader
+     * @return this registry
+     * @throws IllegalArgumentException when a loader bean serves the name; the message names the name and the bean class
+     */
+    @Override
+    public DataLoaderRegistry register(String key, DataLoader<?, ?> dataLoader) {
+        rejectBeanName(key);
+        return super.register(key, dataLoader);
+    }
+
+    /**
+     * Removes a loader that application code registered under a name. A name that a loader bean serves is rejected, because
+     * the bean loader is not a registered loader and the removal would leave the queued loads of a batch unanswered.
+     *
+     * @param key the name of the loader
+     * @return this registry
+     * @throws IllegalArgumentException when a loader bean serves the name; the message names the name and the bean class
+     */
+    @Override
+    public DataLoaderRegistry unregister(String key) {
+        DataLoaderTable.Entry entry = table.entry(key);
+        if (entry != null) {
+            throw new IllegalArgumentException("Cannot unregister the name '" + key + "': it is served by the batch loader bean of "
+                    + DataLoaderTable.declaredType(entry.definition()).getName() + ", and only a loader that application code "
+                    + "registered can be unregistered. Fix: unregister the loader that you registered under another name.");
+        }
+        return super.unregister(key);
+    }
+
+    /**
+     * Registers a loader under a name and returns the loader that the registry holds, as java-dataloader 5 and later offer.
+     *
+     * @param key        the name of the loader
+     * @param dataLoader the loader
+     * @param <K>        the key type, chosen by the caller
+     * @param <V>        the value type, chosen by the caller
+     * @return the registered loader
+     * @throws IllegalArgumentException when a loader bean serves the name
+     */
+    public <K, V> DataLoader<K, V> registerAndGet(String key, DataLoader<?, ?> dataLoader) {
+        register(key, dataLoader);
+        return getDataLoader(key);
+    }
+
+    private void rejectBeanName(String key) {
+        DataLoaderTable.Entry entry = table.entry(key);
+        if (entry != null) {
+            throw new IllegalArgumentException("Cannot register a DataLoader under the name '" + key + "': the name is taken by the "
+                    + "batch loader bean of " + DataLoaderTable.declaredType(entry.definition()).getName() + ", so the registration "
+                    + "would shadow it. Fix: register the loader under a name that no batch loader bean uses, or change the bean instead.");
+        }
     }
 
     @Nullable
@@ -211,6 +298,30 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         return options;
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static DataLoaderKey<?, ?> handleOf(Class<?> loaderInterface, Class<?> type) {
+        if (loaderInterface == BatchLoader.class) {
+            return DataLoaderKey.ofBatch((Class) type);
+        }
+        if (loaderInterface == BatchLoaderWithContext.class) {
+            return DataLoaderKey.ofBatchWithContext((Class) type);
+        }
+        if (loaderInterface == MappedBatchLoader.class) {
+            return DataLoaderKey.ofMapped((Class) type);
+        }
+        return DataLoaderKey.ofMappedWithContext((Class) type);
+    }
+
+    private static Class<?> declaredInterface(DataLoaderKey<?, ?> key) {
+        for (Class<?> candidate : List.of(BatchLoader.class, BatchLoaderWithContext.class, MappedBatchLoader.class,
+                MappedBatchLoaderWithContext.class)) {
+            if (key.equals(handleOf(candidate, key.getBeanClass()))) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("unreachable");
+    }
+
     /**
      * The options of a loader of a subscription operation: the same as the defaults, with caching off. Only a getter is
      * overridden, because the setters of {@code DataLoaderOptions} differ between java-dataloader 3.x and 6.x.
@@ -225,5 +336,4 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
 
     private record Created(int[] indexes, DataLoader<?, ?>[] loaders) {
     }
-
 }

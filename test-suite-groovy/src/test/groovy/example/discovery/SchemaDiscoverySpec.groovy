@@ -15,14 +15,19 @@
  */
 package example.discovery
 
+import graphql.schema.idl.TypeDefinitionRegistry
+import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.graphql.tools.internal.discovery.SchemaDiscovery
+import io.micronaut.graphql.tools.internal.discovery.SchemaDiscoveryFactory
 import spock.lang.Specification
 
 // The Groovy suite runs on the JVM; the schema index is the one the graphqlSchemaIndex task writes at build time.
 class SchemaDiscoverySpec extends Specification {
 
     static final List<String> LOCATIONS = ['classpath:discovery/**/*.graphqls']
+    static final String MAX_TOKENS = 'micronaut.graphql.tools.schema.max-tokens'
 
     void "the index finds the schema files and the implicit roots apply"() {
         when:
@@ -40,5 +45,59 @@ class SchemaDiscoverySpec extends Specification {
         expect:
         SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, false).read() ==
                 SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true).read()
+    }
+
+    void "a roomy token limit reads the schema from the index"() {
+        expect:
+        SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true, 1000).read() ==
+                ['discovery/query.graphqls', 'discovery/types/library.graphqls']
+    }
+
+    void "a file over the token limit fails and names the key and the limit"() {
+        when:
+        SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true, 5)
+
+        then:
+        def e = thrown(Exception)
+        e.message.contains(MAX_TOKENS)
+        e.message.contains('5 tokens')
+    }
+
+    void "a roomy configured token limit reaches the discovery of the application"() {
+        expect:
+        discoveredWithLimit(1000).getType('Library').isPresent()
+    }
+
+    void "a tight configured token limit fails the discovery of the application and names the key"() {
+        when:
+        discoveredWithLimit(5)
+
+        then:
+        def e = thrown(Exception)
+        def messages = messagesOf(e)
+        messages.contains(MAX_TOKENS)
+        messages.contains('5 tokens')
+    }
+
+    // The suite defines its own TypeDefinitionRegistry beans, which make the discovered one a missing bean: call the factory method with the bound configuration.
+    private static TypeDefinitionRegistry discoveredWithLimit(int limit) {
+        def properties = [
+                'micronaut.graphql.tools.schema.locations': LOCATIONS,
+                (MAX_TOKENS): limit,
+        ]
+        def context = ApplicationContext.run(properties)
+        try {
+            return new SchemaDiscoveryFactory().discoveredTypeDefinitionRegistry(context, context.getBean(GraphQLToolsConfiguration))
+        } finally {
+            context.close()
+        }
+    }
+
+    private static String messagesOf(Throwable t) {
+        def all = new StringBuilder()
+        for (Throwable c = t; c != null; c = c.cause == c ? null : c.cause) {
+            all.append(c.message).append('\n')
+        }
+        all.toString()
     }
 }

@@ -17,8 +17,10 @@ package io.micronaut.graphql.tools.codegen;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -89,6 +91,7 @@ final class OptionsValidator {
         }
         returnOptions();
         annotationOptions();
+        modelInterfaceOptions();
         if (options.typeContracts() == TypeContracts.NONE && !options.resolverFields().isEmpty()) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "resolverFields",
                     "The option resolverFields selects fields for a type contract, so it needs typeContracts PER_TYPE or PER_FIELD, not NONE."));
@@ -279,6 +282,25 @@ final class OptionsValidator {
         if (any && options.mode() == Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "mode",
                     "The options directiveAnnotations, contractAnnotations and modelAnnotations annotate the code of a server, so they need mode SERVER, not CLIENT."));
+        }
+    }
+
+    private void modelInterfaceOptions() {
+        Set<String> listed = new HashSet<>();
+        Set<String> repeated = new HashSet<>();
+        for (int i = 0; i < options.modelInterfaces().size(); i++) {
+            String name = options.modelInterfaces().get(i);
+            if (name.isEmpty()) {
+                invalid("modelInterfaces", "modelInterfaces: entry " + (i + 1) + " is empty");
+            } else if (name.indexOf('.') < 1 || !JavaNames.isQualifiedName(name)) {
+                invalid("modelInterfaces", "modelInterfaces: '" + name + "' is not a valid qualified name");
+            } else if (!listed.add(name) && repeated.add(name)) {
+                invalid("modelInterfaces", "modelInterfaces: '" + name + "' is listed more than once");
+            }
+        }
+        if (!options.modelInterfaces().isEmpty() && options.mode() == Mode.CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "mode",
+                    "modelInterfaces: the option adds interfaces to the models of a server, so it needs mode SERVER, not CLIENT"));
         }
     }
 

@@ -28,6 +28,7 @@ import org.gradle.api.provider.SetProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.IgnoreEmptyDirectories;
@@ -155,6 +156,17 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
      */
     @Classpath
     public abstract ConfigurableFileCollection getDependencyClasspath();
+
+    /**
+     * The compile class path that the generator checks the names of the option {@code modelInterfaces} against. It is empty unless the
+     * option is set, and its values are then the same as without the option. The property itself is new, so an upgrade that adds it
+     * re-runs the task once, even without the option. Gradle resolves it when the task runs, not when the build is configured.
+     *
+     * @return the class path
+     */
+    @Classpath
+    @Optional
+    public abstract ConfigurableFileCollection getModelInterfaceClasspath();
 
     /**
      * The components of each directory of {@link #getDependencyClasspath()}, in the same order, as their display names, separated by a
@@ -301,6 +313,7 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             parameters.getOutputDirectory().set(getOutputDirectory());
             parameters.getResourcesDirectory().set(getResourcesDirectory());
             parameters.getDependencies().setFrom(stagedDependencyMappings());
+            parameters.getModelInterfaceClasspath().setFrom(getModelInterfaceClasspath());
             parameters.getOptions().set(getOptions());
             parameters.getTypeMappingKeys().set(getTypeMappingKeys());
         });

@@ -310,6 +310,13 @@
           <description>The annotations that every generated enum, interface, union, record and input type gets.</description>
         </parameter>
         <parameter>
+          <name>modelInterfaces</name>
+          <type>java.util.List</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The fully qualified names of interfaces that every generated record, bean, Kotlin class and input type implements.</description>
+        </parameter>
+        <parameter>
           <name>typeContracts</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -359,6 +366,13 @@
           <description>Whether server code generation emits a schema-bound runtime binding index.</description>
         </parameter>
         <parameter>
+          <name>warningsAsErrors</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file.</description>
+        </parameter>
+        <parameter>
           <name>scalarWireForms</name>
           <type>java.util.Map</type>
           <required>false</required>
@@ -405,7 +419,7 @@
           <type>boolean</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Whether # comments before a definition are its description; it must match the runtime setting.</description>
+          <description>Whether # comment lines before a definition are its description. The runtime always serves them as its description (the graphql-java default); set true so that generated docs match introspection.</description>
         </parameter>
         <parameter>
           <name>operationIncludes</name>
@@ -554,6 +568,7 @@
         <identifierMappings implementation="java.util.Map"/>
         <contractAnnotations implementation="java.util.List"/>
         <modelAnnotations implementation="java.util.List"/>
+        <modelInterfaces implementation="java.util.List"/>
         <typeContracts implementation="java.lang.String" default-value="PER_TYPE">${micronaut.graphql.tools.codegen.type.contracts}</typeContracts>
         <resolverFields implementation="java.util.List"/>
         <parameterizedFieldResolvers implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.parameterized.field.resolvers}</parameterizedFieldResolvers>
@@ -561,6 +576,7 @@
         <typeMappings implementation="java.util.Map"/>
         <typeMappingsFromDependencies implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.type.mappings.from.dependencies}</typeMappingsFromDependencies>
         <generateBindingIndex implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.binding.index}</generateBindingIndex>
+        <warningsAsErrors implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.warnings.as.errors}</warningsAsErrors>
         <scalarWireForms implementation="java.util.Map"/>
         <unmappedScalars implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
         <scalarCodecs implementation="java.util.Map"/>

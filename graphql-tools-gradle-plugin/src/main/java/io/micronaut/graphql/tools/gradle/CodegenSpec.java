@@ -110,6 +110,7 @@ public abstract class CodegenSpec implements Named {
         getInterfaceContracts().convention(false);
         getTypeMappingsFromDependencies().convention(true);
         getGenerateBindingIndex().convention(false);
+        getWarningsAsErrors().convention(false);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
@@ -409,6 +410,15 @@ public abstract class CodegenSpec implements Named {
     public abstract ListProperty<String> getModelAnnotations();
 
     /**
+     * The fully qualified names of interfaces that every generated record, bean, Kotlin class and input type implements, in addition to
+     * the ones that the schema implies. A name that resolves on the compile class path of the project, or in the JDK, must be an
+     * interface; a name that does not resolve, such as a marker interface of the same module, is left to the compiler. Empty by default.
+     *
+     * @return the property
+     */
+    public abstract ListProperty<String> getModelInterfaces();
+
+    /**
      * {@code PER_TYPE} (the default), {@code PER_FIELD} or {@code NONE}: how the resolver contracts of the object types are grouped.
      *
      * @return the property
@@ -487,6 +497,14 @@ public abstract class CodegenSpec implements Named {
      * @return the property
      */
     public abstract Property<Boolean> getGenerateBindingIndex();
+
+    /**
+     * Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file. The default is
+     * {@code false}.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getWarningsAsErrors();
 
     /**
      * The globs that select the schema files, relative to a schema directory.
@@ -585,6 +603,7 @@ public abstract class CodegenSpec implements Named {
         getIdentifierMappings().getOrElse(Map.of()).forEach((key, value) -> map.put("identifierMappings." + key, value));
         putList(map, "contractAnnotations", getContractAnnotations());
         putList(map, "modelAnnotations", getModelAnnotations());
+        putList(map, "modelInterfaces", getModelInterfaces());
         put(map, "typeContracts", getTypeContracts(), TypeContracts.PER_TYPE);
         putList(map, "resolverFields", getResolverFields());
         put(map, "parameterizedFieldResolvers", getParameterizedFieldResolvers(), true);
@@ -604,6 +623,7 @@ public abstract class CodegenSpec implements Named {
         }
         put(map, "typeMappingsFromDependencies", getTypeMappingsFromDependencies(), true);
         put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
+        put(map, "warningsAsErrors", getWarningsAsErrors(), false);
         put(map, "nameConstants", getNameConstants(), NameConstants.FIELDS);
         putList(map, "includes", getIncludes(), DEFAULT_INCLUDES);
         putList(map, "excludes", getExcludes());

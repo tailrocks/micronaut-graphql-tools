@@ -1,0 +1,16 @@
+micronaut:
+  graphql:
+    tools:
+      eager-init: false
+      execution:
+        field-timeouts:
+          Query.getURL: 2s
+          Query.userID: 2s
+          HTTPThing.x: 2s
+          My_Type.my_field: 2s
+          URLInfo.HTTPCode: 2s
+          Query.books: 2s
+          Book.title: 2s
+          Query.slowNonNull: 2s
+          Node.stuck: 2s
+          Mutation.addBook: 2s

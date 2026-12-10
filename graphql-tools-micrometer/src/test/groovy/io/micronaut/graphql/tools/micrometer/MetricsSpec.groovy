@@ -111,6 +111,36 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.meters.findAll { it.id.name.startsWith('graphql.') }*.id*.name as Set == ['graphql.request'] as Set
     }
 
+    void "a failing batch records the error outcome and the exception reaches graphql-java"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('query BrokenLoaded { brokenLoaded }')
+
+        then:
+        result.data.brokenLoaded == null
+        result.errors.size() == 1
+        result.errors[0].message == 'Internal server error'
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'brokenTitles', 'outcome', 'error').timer().count() == 1L
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'brokenTitles', 'outcome', 'success').timer().count() == 0L
+    }
+
+    void "a batch whose stage completes exceptionally records the error outcome and the exception reaches graphql-java"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('query FailedLoaded { failedLoaded }')
+
+        then:
+        result.data.failedLoaded == null
+        result.errors.size() == 1
+        result.errors[0].message == 'Internal server error'
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'failedTitles', 'outcome', 'error').timer().count() == 1L
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'failedTitles', 'outcome', 'success').timer().count() == 0L
+    }
+
     void "DataLoader batches are counted when the statistics are on"() {
         given:
         start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-statistics': true])
@@ -147,6 +177,21 @@ class MetricsSpec extends AbstractMicrometerSpec {
         def timer = meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tag('loader', 'titles').tag('outcome', 'success').timer()
         timer.count() == 1L
         meters.find(GraphQLMetrics.DATA_LOADER_BATCHES).counter() == null
+    }
+
+    void "a loader used by a subscription records one duration sample per event batch when the timing is on"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('subscription Events { events { title } }')
+        def events = reactor.core.publisher.Flux.from(result.<org.reactivestreams.Publisher<graphql.ExecutionResult>> getData()).collectList().block()
+
+        then:
+        events.size() == 2
+        events.every { it.errors.isEmpty() }
+        events*.data*.events*.title == [['title-e0'], ['title-e1']]
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'titles', 'outcome', 'success').timer().count() == 2L
     }
 
     void "no DataLoader duration timer exists when the timing is off"() {

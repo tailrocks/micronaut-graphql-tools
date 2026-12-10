@@ -125,6 +125,7 @@ class GenerateMojoSpec extends Specification {
             <identifierMappings><Book.case>caseValue</Book.case></identifierMappings>
             <contractAnnotations><contractAnnotation>example.Audited</contractAnnotation></contractAnnotations>
             <modelAnnotations><modelAnnotation>example.Documented</modelAnnotation></modelAnnotations>
+            <modelInterfaces><modelInterface>java.io.Serializable</modelInterface></modelInterfaces>
             <typeContracts>PER_FIELD</typeContracts>
             <resolverFields><resolverField>Book.author</resolverField><resolverField>@lazy</resolverField></resolverFields>
             <parameterizedFieldResolvers>false</parameterizedFieldResolvers>
@@ -154,6 +155,7 @@ class GenerateMojoSpec extends Specification {
             <duplicateOperations>DEDUPLICATE</duplicateOperations>
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
             <schemaMaxTokens>250000</schemaMaxTokens>
+            <warningsAsErrors>true</warningsAsErrors>
         ''')
         def optionNames = Options.recordComponents*.name as Set
         def pom = Files.newBufferedReader(dir.resolve('pom.xml')).withCloseable { new MavenXpp3Reader().read(it) }
@@ -174,7 +176,7 @@ class GenerateMojoSpec extends Specification {
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
                 .directiveAnnotations([auth: 'example.Secured("{{role}}")']).identifierMappings(['Book.case': 'caseValue'])
                 .contractAnnotations(['example.Audited'])
-                .modelAnnotations(['example.Documented'])
+                .modelAnnotations(['example.Documented']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true)
                 .typeMappings([Date: 'java.time.LocalDate', 'Book.title': 'example.Title']).typeMappingsFromDependencies(false)
@@ -184,7 +186,7 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {
@@ -244,6 +246,35 @@ class GenerateMojoSpec extends Specification {
 
         then:
         thrown(MojoFailureException)
+    }
+
+    def "a modelInterfaces name that is a class fails the goal and writes nothing"() {
+        given:
+        def built = MojoProject.create(rule, dir,
+                '<packageName>example.api</packageName><modelInterfaces><modelInterface>java.lang.String</modelInterface></modelInterfaces>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { name: String }'])
+
+        when:
+        built.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        !java.nio.file.Files.exists(dir.resolve('target/generated-sources/graphql-tools/.graphql-tools-generated'))
+    }
+
+    def "a JDK interface and a name that is not on the class path are added to the models"() {
+        given:
+        def built = MojoProject.create(rule, dir,
+                '<packageName>example.api</packageName><modelInterfaces><modelInterface>java.io.Serializable</modelInterface>'
+                        + '<modelInterface>example.Marker</modelInterface></modelInterfaces>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { pet: Pet } type Pet { name: String }'])
+
+        when:
+        built.mojo.execute()
+
+        then:
+        def pet = java.nio.file.Files.readString(dir.resolve('target/generated-sources/graphql-tools/java/example/api/model/Pet.java'))
+        pet.contains('Serializable') && pet.contains('example.Marker')
     }
 
     def "the source root of #language is its directory under the output directory"() {
@@ -478,6 +509,88 @@ class GenerateMojoSpec extends Specification {
         then:
         def failure = thrown(MojoFailureException)
         failure.message.contains('code generation failed')
+    }
+
+    def "a changed class path entry invalidates the up-to-date check when modelInterfaces is set"() {
+        given:
+        def messages = []
+        def configuration = '<packageName>example.api</packageName><typeMappingsFromDependencies>false</typeMappingsFromDependencies>' +
+                '<modelInterfaces><modelInterface>example.Marker</modelInterface></modelInterfaces>'
+        def first = withClassDirectory(configuration, 'libs/first', 'public interface Marker {}', messages)
+        first.mojo.execute()
+        messages.clear()
+        def second = withClassDirectory(configuration, 'libs/second', 'public class Marker {}', messages)
+
+        when:
+        second.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        messages.any { it.contains('is a class') } && !messages.any { it.contains('up to date') }
+    }
+
+    def "an in-place change of a class on an unchanged class-path entry invalidates the up-to-date check when modelInterfaces is set"() {
+        given:
+        def messages = []
+        def configuration = '<packageName>example.api</packageName><typeMappingsFromDependencies>false</typeMappingsFromDependencies>' +
+                '<modelInterfaces><modelInterface>example.Marker</modelInterface></modelInterfaces>'
+        withClassDirectory(configuration, 'libs/same', 'public interface Marker {}', messages).mojo.execute()
+        messages.clear()
+        def again = withClassDirectory(configuration, 'libs/same', 'public class Marker {}', messages)
+
+        when:
+        again.mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        messages.any { it.contains('is a class') } && !messages.any { it.contains('up to date') }
+    }
+
+    private MojoProject withClassDirectory(String configuration, String directory, String source, List<String> messages) {
+        def root = Files.createDirectories(dir.resolve(directory))
+        def file = root.resolve('example/Marker.java')
+        Files.createDirectories(file.parent)
+        Files.writeString(file, 'package example; ' + source)
+        assert javax.tools.ToolProvider.systemJavaCompiler.run(null, null, null, file.toString()) == 0
+        Files.delete(file)
+        def built = MojoProject.create(rule, dir, configuration,
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { name: String }'])
+        built.mojo.setLog(new org.apache.maven.plugin.logging.SystemStreamLog() {
+            @Override
+            void info(CharSequence content) {
+                messages << content.toString()
+            }
+
+            @Override
+            void error(CharSequence content) {
+                messages << content.toString()
+            }
+        })
+        def artifact = new DefaultArtifact('org.lib', 'classes', '1.0', 'system', 'jar', null, new DefaultArtifactHandler(type: 'jar', addedToClasspath: true))
+        artifact.file = root.toFile()
+        def dependency = new org.apache.maven.model.Dependency()
+        dependency.groupId = 'org.lib'
+        dependency.artifactId = 'classes'
+        dependency.version = '1.0'
+        dependency.scope = 'system'
+        dependency.systemPath = root.toString()
+        built.project.dependencies = [dependency]
+        built.project.dependencyArtifacts = [artifact] as Set
+        def resolvedArtifact = new org.eclipse.aether.artifact.DefaultArtifact('org.lib', 'classes', '', 'jar', '1.0',
+                [(org.eclipse.aether.artifact.ArtifactProperties.CONSTITUTES_BUILD_PATH): 'true',
+                 (org.eclipse.aether.artifact.ArtifactProperties.LOCAL_PATH): root.toString()], root.toFile())
+        def resolution = Stub(DependencyResolutionResult) {
+            getResolvedDependencies() >> [new org.eclipse.aether.graph.Dependency(resolvedArtifact, 'system')]
+            getDependencyGraph() >> null
+        }
+        built.mojo.@session = Stub(MavenSession) {
+            getProjects() >> [built.project]
+            getRepositorySession() >> null
+        }
+        built.mojo.@projectDependenciesResolver = Stub(ProjectDependenciesResolver) {
+            resolve(_ as DependencyResolutionRequest) >> resolution
+        }
+        built
     }
 
     def "the classes of the project itself are not given to the generator"() {
