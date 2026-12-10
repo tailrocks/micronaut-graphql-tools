@@ -89,7 +89,7 @@ reference; this is the summary.
 | `environmentParameter` | `true` or `false` | `false`; `true` adds `graphql.schema.DataFetchingEnvironment` as the last parameter of every method |
 | `throwsException` | `true` or `false` | `false`; `true` adds `throws Exception` to every method |
 | `optionalForNullable` | `true` or `false` | `false`; `true` returns `Optional` of a nullable type |
-| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in the method of a resolver contract and in the property of a generated object type (mode `SERVER`) |
+| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in whichever member the field generates, never both: the model property for a field no resolver method resolves, or the contract method for a field in `resolverFields` or with arguments, which leaves the model without the property (mode `SERVER`); to wrap a contract method of a field without arguments, list it in `resolverFields` too |
 | `directiveAnnotations` | map from a directive name (without `@`) to an annotation text, with `{{argument}}` placeholders | empty; mode `SERVER`; adds the annotation where the schema applies the directive |
 | `contractAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated resolver contract gets them |
 | `modelAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated enum, interface, union, record and input type gets them |

@@ -61,14 +61,14 @@ final class Verdict {
         return new Verdict(false, [], null, null, null, null)
     }
 
-    /** @return whether nothing failed: no finding, or only warnings (a compile-time verdict that lets the build pass) */
+    /** @return whether nothing failed: no finding, or only warnings and notes (a compile-time verdict that lets the build pass) */
     boolean isBound() {
-        return available && findings.every { it.warning }
+        return available && findings.every { !it.error }
     }
 
     /** @return the findings that are errors */
     List<Finding> getErrors() {
-        return findings.findAll { !it.warning }
+        return findings.findAll { it.error }
     }
 
     /** @return the lines of an expected file: {@code ok} for a bound verdict */
@@ -76,7 +76,7 @@ final class Verdict {
         return findings.empty ? ['ok'] : findings*.line()
     }
 
-    /** @return code and coordinate of every finding, warnings included */
+    /** @return code and coordinate of every finding, warnings and notes included */
     Set<String> keys() {
         return findings*.key() as Set<String>
     }
