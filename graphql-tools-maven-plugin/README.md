@@ -82,7 +82,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.maven` | Public API | `GenerateMojo`, `ExportSchemaMojo`; the other types are package-private |
+| `io.micronaut.graphql.tools.maven` | Build-tool surface | The goals `generate`, `verify` and `export-schema` and their parameters are supported; the mojo classes `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are internals; the other types are package-private |
 
 ## Who uses it
 
@@ -90,8 +90,9 @@ A Maven build that generates sources from a schema or exports its bound runtime 
 
 ## Public and internal
 
-- `GenerateMojo` and `ExportSchemaMojo` are the public goal types; their parameters are the configuration of the plugin, and
-  `api/micronaut-graphql-tools-maven-plugin.api` is the reviewed snapshot (`apiCheck`).
+- The supported surface is the goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema` and their
+  parameters, as described on the Maven plugin page of the codegen guide. `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are
+  build-tool internals, not frozen for 1.0; `api/micronaut-graphql-tools-maven-plugin.api` lists them as they are (`apiCheck`).
 - The Maven API (`maven-plugin-api`, `maven-core`, the annotations) is compile-only: the running Maven provides it, so the published
   POM names only `graphql-tools-codegen`. The plugin is compiled against Maven 3.9.11 and runs on Maven 3.9 and later.
 
