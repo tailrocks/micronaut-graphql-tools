@@ -28,11 +28,21 @@ import spock.lang.Specification
 abstract class AbstractMicrometerSpec extends Specification {
 
     static final String SCHEMA = """
+type Subscription {
+  events: [Event!]!
+}
+
+type Event {
+  title: String
+}
+
 type Query {
   hello: String
   broken: String
   book: Book
   loaded: String
+  brokenLoaded: String
+  failedLoaded: String
   timed: String
 }
 

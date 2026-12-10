@@ -15,9 +15,14 @@
  */
 package example.observability
 
+import graphql.ExecutionResult
 import graphql.execution.instrumentation.Instrumentation
 import io.micrometer.core.instrument.MeterRegistry
+import io.micronaut.configuration.graphql.GraphQLInvocation
+import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.ApplicationContext
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import reactor.core.publisher.Mono
 
 // The Groovy suite runs on the JVM: the request timer of the Micrometer module and the spans of the OpenTelemetry module.
 class ObservabilitySpec extends ObservabilityExampleSpec {
@@ -38,6 +43,62 @@ class ObservabilitySpec extends ObservabilityExampleSpec {
         context.close()
     }
 
+    void 'a DataLoader batch has a duration timer when the timing is on'() {
+        given:
+        ApplicationContext context = ApplicationContext.run(
+                ['micronaut.graphql.tools.execution.data-loader-timing': true], ObservabilityFixtures.OBSERVED)
+
+        when:
+        def result = invoke(context, 'query L { observedLoaded }')
+        def timer = context.getBean(MeterRegistry).find('graphql.dataloader.batch.duration')
+                .tags('loader', 'observedTitles', 'outcome', 'success').timer()
+
+        then:
+        result.errors.isEmpty()
+        timer != null
+        timer.count() == 1
+
+        cleanup:
+        context.close()
+    }
+
+    void 'a DataLoader batch has a span that is a child of the request span when the timing is on'() {
+        given:
+        ApplicationContext context = ApplicationContext.run(
+                ['micronaut.graphql.tools.execution.data-loader-timing': true], ObservabilityFixtures.OBSERVED)
+
+        when:
+        def result = invoke(context, 'query L { observedLoaded }')
+        def spans = context.getBean(InMemorySpanExporter).finishedSpanItems
+        def request = spans.find { it.name == 'query' }
+        def batch = spans.find { it.name == 'observedTitles' }
+
+        then:
+        result.errors.isEmpty()
+        request != null
+        batch != null
+        batch.parentSpanId == request.spanId
+
+        cleanup:
+        context.close()
+    }
+
+    void 'no DataLoader batch timer or span exists when the timing is off'() {
+        given:
+        ApplicationContext context = ApplicationContext.run([:], ObservabilityFixtures.OBSERVED)
+
+        when:
+        def result = invoke(context, 'query L { observedLoaded }')
+
+        then:
+        result.errors.isEmpty()
+        context.getBean(MeterRegistry).find('graphql.dataloader.batch.duration').timer() == null
+        context.getBean(InMemorySpanExporter).finishedSpanItems.every { it.name != 'observedTitles' }
+
+        cleanup:
+        context.close()
+    }
+
     void 'the library has one Instrumentation bean whichever modules are on'() {
         expect:
         instrumentations(properties) == count
@@ -48,6 +109,11 @@ class ObservabilitySpec extends ObservabilityExampleSpec {
         ['micronaut.graphql.tools.tracing.enabled': false]                                                          | 1
         ['micronaut.metrics.binders.graphql.enabled': false]                                                        | 1
         ['micronaut.graphql.tools.tracing.enabled': false, 'micronaut.metrics.binders.graphql.enabled': false]      | 0
+    }
+
+    // the data loaders of the library live in its invocation: a plain GraphQL execution has no registry
+    private static ExecutionResult invoke(ApplicationContext context, String query) {
+        Mono.from(context.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
     }
 
     private static int instrumentations(Map<String, Object> properties) {

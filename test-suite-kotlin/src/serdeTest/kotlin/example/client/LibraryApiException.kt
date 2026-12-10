@@ -21,5 +21,22 @@ import io.micronaut.graphql.tools.client.GraphQLError
  * The exception of the application that wraps a failed GraphQL call: it holds what the application chose to keep of the errors.
  */
 // tag::exception[]
-class LibraryApiException(val errors: List<GraphQLError>, val partialData: Any?) : RuntimeException(errors[0].message())
+class LibraryApiException : RuntimeException {
+
+    val status: Int
+    val errors: List<GraphQLError>
+    val partialData: Any?
+
+    constructor(status: Int, errors: List<GraphQLError>, partialData: Any?) : super(errors[0].message()) {
+        this.status = status
+        this.errors = errors
+        this.partialData = partialData
+    }
+
+    constructor(status: Int, message: String, cause: Throwable) : super(message, cause) {
+        this.status = status
+        this.errors = listOf()
+        this.partialData = null
+    }
+}
 // end::exception[]

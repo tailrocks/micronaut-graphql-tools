@@ -18,13 +18,14 @@ package example.client
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
 import io.micronaut.http.HttpStatus
+import io.micronaut.http.MediaType
 import io.micronaut.http.annotation.RequestFilter
 import io.micronaut.http.annotation.ServerFilter
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A server filter in front of the GraphQL endpoint of the application: it records what the clients of the tests send, and it
- * answers 503 to the next requests when a test asks for failures.
+ * answers 503 to the next requests when a test asks for failures, and 400 with a GraphQL errors body when it asks for rejections.
  */
 // tag::recorder[]
 @ServerFilter("/graphql")
@@ -32,6 +33,7 @@ class RequestRecorder {
 
     private val requests = AtomicInteger()
     private val failures = AtomicInteger()
+    private val rejections = AtomicInteger()
 
     @Volatile
     private var last: HttpRequest<*>? = null
@@ -40,11 +42,23 @@ class RequestRecorder {
     fun record(request: HttpRequest<*>): HttpResponse<*>? {
         requests.incrementAndGet()
         last = request
-        return if (failures.getAndUpdate { left -> maxOf(0, left - 1) } > 0) HttpResponse.status<Any>(HttpStatus.SERVICE_UNAVAILABLE) else null
+        if (failures.getAndUpdate { left -> maxOf(0, left - 1) } > 0) {
+            return HttpResponse.status<Any>(HttpStatus.SERVICE_UNAVAILABLE)
+        }
+        if (rejections.getAndUpdate { left -> maxOf(0, left - 1) } > 0) {
+            return HttpResponse.status<Any>(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON_TYPE)
+                .body("""{"errors":[{"message":"rejected by the test"}]}""")
+        }
+        return null
     }
 
     fun failNext(count: Int) {
         failures.set(count)
+    }
+
+    fun rejectNext(count: Int) {
+        rejections.set(count)
     }
 
     fun requests(): Int = requests.get()

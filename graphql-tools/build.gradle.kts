@@ -20,6 +20,7 @@ dependencies {
     compileOnly(mnValidation.validation)
 
     testImplementation(mn.micronaut.inject.groovy)
+    testRuntimeOnly(mn.snakeyaml)
     testImplementation(mn.micronaut.inject.java)
     testAnnotationProcessor(mn.micronaut.inject.java)
     // the visitor records the contracts that a type resolver bean inherits (#34), see below
