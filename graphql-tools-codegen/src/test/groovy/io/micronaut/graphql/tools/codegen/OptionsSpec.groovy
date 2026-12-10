@@ -449,7 +449,7 @@ class OptionsSpec extends Specification {
     def "the canonical constructor before beanConstructor and inputStyle is deprecated and gives their defaults"() {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 3 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 4 &&
                 it.parameterTypes.last() == boolean && it.getAnnotation(Deprecated) }
 
         expect:

@@ -120,6 +120,7 @@ class GeneratedReferenceSpec extends Specification {
         def reference = dir.resolve('reference-stamp')
         GeneratedReference.refresh(reference, files)
         // the copy of the generator output carries the stamp, which holds the version of the build
+        Files.createDirectories(reference.resolve(CodegenVersionFile.PATH).getParent())
         Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'version of another build\n')
 
         expect:
