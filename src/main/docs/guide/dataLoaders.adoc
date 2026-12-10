@@ -127,6 +127,8 @@ class TenantPartitioner implements GraphQLSharedCachePartitioner {
 * A partition separates tenants, not users or roles. A value that a privileged caller loaded is served to every other caller of the partition, so keep authorization out of the batch function, as for the `global` scope.
 * The loader still sees the plain keys: the partition is not passed to the batch function.
 
+To empty the shared cache between tests, call the same bean from a test lifecycle hook, as described in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
+
 == Options of one loader
 
 A loader is created with the default `DataLoaderOptions`. To change the options of one loader, register a api:io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer[] bean: `getLoaderName()` names the loader (its `@Named` qualifier, or the class name with a lower-case first letter), and `customize` gets the options and returns the options that the loader uses.

@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC1
+
+=== What this release changes
+
+==== Features
+
+* Resetting shared caches in tests (#1295): the testing guide shows how a test empties the shared DataLoader caches with `GraphQLSharedLoaderCache.invalidateAll()` from a JUnit 5 `@BeforeEach` method or a Spock `setup()` method. See the testing page.
+
 == 1.0.0-M7
 
 === What this release changes
