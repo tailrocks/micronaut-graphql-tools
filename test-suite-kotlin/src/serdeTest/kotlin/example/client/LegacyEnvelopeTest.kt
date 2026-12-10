@@ -139,14 +139,34 @@ class LegacyEnvelopeTest(
     @Test
     fun aReplyBelowGraphQLIsTheExceptionOfTheApplicationWithTheStatus() {
         val api = LibraryApi(http, "books")
-        // tag::wrapper-transport-error[]
-        recorder.failNext(1)
+        try {
+            // tag::wrapper-transport-error[]
+            recorder.failNext(1)
 
-        val failure = assertThrows(LibraryApiException::class.java) { api.execute(AllBooksQuery.builder().build()) }
+            val failure = assertThrows(LibraryApiException::class.java) { api.execute(AllBooksQuery.builder().build()) }
 
-        assertEquals(503, failure.status)
-        assertInstanceOf(GraphQLTransportException::class.java, failure.cause)
-        // end::wrapper-transport-error[]
-        recorder.failNext(0)
+            assertEquals(503, failure.status)
+            assertInstanceOf(GraphQLTransportException::class.java, failure.cause)
+            // end::wrapper-transport-error[]
+        } finally {
+            recorder.failNext(0)
+        }
+    }
+
+    @Test
+    fun aNonSuccessReplyWithAGraphQLBodyIsAResponseWithItsErrorsAndStatus() {
+        val api = LibraryApi(http, "books")
+        try {
+            recorder.rejectNext(1)
+
+            val result = api.execute(AllBooksQuery.builder().build())
+
+            assertEquals(400, result.status)
+            assertTrue(result.hasErrors())
+            assertEquals("rejected by the test", result.errors!![0].message)
+            assertNull(result.data)
+        } finally {
+            recorder.rejectNext(0)
+        }
     }
 }

@@ -350,6 +350,7 @@ class DescriptorClientTest {
                     }
                 }).get(10, TimeUnit.SECONDS);
 
+        assertEquals("graphql-transport-ws", socket.getSubprotocol());
         socket.sendText("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", true).get(10, TimeUnit.SECONDS);
         assertEquals("connection_ack", mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map.class).get("type"));
 

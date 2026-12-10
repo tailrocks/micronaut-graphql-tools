@@ -153,7 +153,7 @@ The server of the examples answers `signUp` with a union, and the member is a `V
 
 snippet::example.client.DefaultStyleTest[project-base="test-suite", source="serdeTest", tags="sign-up", indent="0"]
 
-Then with `clientStyle` set to `APOLLO_LEGACY`. The request and the input are built with builders, the whole `data` object is read through accessors named after the response keys, and the envelope has the JavaBean properties `data` and `errors`:
+Then with `clientStyle` set to `APOLLO_LEGACY` (reference: <<codegenClientStyle,Client styles>>). The request and the input are built with builders, the whole `data` object is read through accessors named after the response keys, and the envelope has the JavaBean properties `data` and `errors`:
 
 snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="sign-up", indent="0"]
 

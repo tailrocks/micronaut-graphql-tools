@@ -170,4 +170,22 @@ class LegacyEnvelopeTest extends Specification {
         cleanup:
         recorder.failNext(0)
     }
+
+    def 'a non-success reply with a GraphQL body is a response with its errors and status'() {
+        given:
+        def api = new LibraryApi(http, 'books')
+
+        when:
+        recorder.rejectNext(1)
+        LibraryResult<AllBooksQuery.Data> result = api.execute(AllBooksQuery.builder().build())
+
+        then:
+        result.status == 400
+        result.hasErrors()
+        result.errors[0].message == 'rejected by the test'
+        result.data == null
+
+        cleanup:
+        recorder.rejectNext(0)
+    }
 }

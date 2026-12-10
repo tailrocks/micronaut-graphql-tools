@@ -140,15 +140,35 @@ class LegacyEnvelopeTest {
     @Test
     void aReplyBelowGraphQLIsTheExceptionOfTheApplicationWithTheStatus() {
         LibraryApi api = new LibraryApi(http, "books");
-        // tag::wrapper-transport-error[]
-        recorder.failNext(1);
+        try {
+            // tag::wrapper-transport-error[]
+            recorder.failNext(1);
 
-        LibraryApiException failure = assertThrows(LibraryApiException.class, () -> api.execute(AllBooksQuery.builder().build()));
+            LibraryApiException failure = assertThrows(LibraryApiException.class, () -> api.execute(AllBooksQuery.builder().build()));
 
-        assertEquals(503, failure.status());
-        assertInstanceOf(GraphQLTransportException.class, failure.getCause());
-        // end::wrapper-transport-error[]
-        recorder.failNext(0);
+            assertEquals(503, failure.status());
+            assertInstanceOf(GraphQLTransportException.class, failure.getCause());
+            // end::wrapper-transport-error[]
+        } finally {
+            recorder.failNext(0);
+        }
+    }
+
+    @Test
+    void aNonSuccessReplyWithAGraphQLBodyIsAResponseWithItsErrorsAndStatus() {
+        LibraryApi api = new LibraryApi(http, "books");
+        try {
+            recorder.rejectNext(1);
+
+            LibraryResult<AllBooksQuery.Data> result = api.execute(AllBooksQuery.builder().build());
+
+            assertEquals(400, result.status());
+            assertTrue(result.hasErrors());
+            assertEquals("rejected by the test", result.errors().get(0).getMessage());
+            assertNull(result.data());
+        } finally {
+            recorder.rejectNext(0);
+        }
     }
 
     @ServerFilter("/graphql")

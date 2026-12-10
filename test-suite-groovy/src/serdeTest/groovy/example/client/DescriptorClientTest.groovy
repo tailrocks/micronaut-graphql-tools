@@ -268,6 +268,7 @@ class DescriptorClientTest extends Specification {
         }
 
         then:
+        socket.subprotocol == 'graphql-transport-ws'
         ack.type == 'connection_ack'
         ticks == [1, 2, 3]
         frame.type == 'complete'
