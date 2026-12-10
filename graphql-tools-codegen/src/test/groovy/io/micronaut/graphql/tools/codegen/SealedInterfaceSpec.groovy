@@ -244,6 +244,18 @@ type Product { id: ID! }
         new JavaInMemoryCompiler().assertCompiles(result.files())
     }
 
+    def "an open interface that implements a sealed interface is non-sealed and still a member of it"() {
+        given:
+        def schema = 'interface A { id: ID! }\ninterface B implements A { id: ID! }\ntype Product implements B & A { id: ID! }\n'
+        def result = run(schema, base().openInterfaceTypes(['B']).build())
+        def content = { String name -> result.files().find { it.path() == "com/example/model/${name}.java" }.content() }
+
+        expect:
+        content('B').contains('non-sealed interface B extends A')
+        content('A').contains('sealed interface A')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
     def "an openInterfaceTypes entry that names no interface is reported with a diagnostic that names the option"() {
         given:
         def schema = 'interface Node { id: ID! }\nunion Result = Product\ntype Product implements Node { id: ID! }\n'
