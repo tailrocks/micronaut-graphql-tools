@@ -107,12 +107,16 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public boolean isDataLoaderTiming();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
   public java.lang.String getExecutor();
+  public java.time.Duration getFieldTimeout();
   public java.time.Duration getTimeout();
+  public java.util.Map<java.lang.String, java.time.Duration> getFieldTimeouts();
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
   public void setDataLoaderStatistics(boolean);
   public void setDataLoaderTiming(boolean);
   public void setExecutor(java.lang.String);
+  public void setFieldTimeout(java.time.Duration);
+  public void setFieldTimeouts(java.util.Map<java.lang.String, java.time.Duration>);
   public void setTimeout(java.time.Duration);
 }
 

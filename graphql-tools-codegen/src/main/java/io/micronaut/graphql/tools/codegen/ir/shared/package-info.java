@@ -19,6 +19,6 @@
  * ({@link io.micronaut.graphql.tools.codegen.ir.shared.TypeRef}), and the coordinate, operation and return shape of a resolver
  * contract method.
  *
- * <p><b>Audience.</b> Public. It is meant for the emitters and the build plugins of the generator.</p>
+ * <p><b>Audience.</b> Build-tool surface. The Java types are build-tool internals, not frozen for 1.0. They are meant for the emitters and the build plugins of the generator.</p>
  */
 package io.micronaut.graphql.tools.codegen.ir.shared;

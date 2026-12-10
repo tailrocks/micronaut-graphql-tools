@@ -164,8 +164,10 @@ Applications and libraries that generate Java, Kotlin or Groovy sources from Gra
 
 ## Public and internal
 
-The package `io.micronaut.graphql.tools.gradle` is public API. The generator version is pinned by the plugin version, and
-`api/micronaut-graphql-tools-gradle-plugin.api` is the reviewed snapshot of the signatures.
+The package `io.micronaut.graphql.tools.gradle` is build-tool surface, not library API: the plugin id, the `graphqlTools` extension,
+its `codegen` spec and the tasks described on the Gradle plugin page of the codegen guide are supported, and its Java types are
+build-tool internals, not frozen for 1.0. The generator version is pinned by the plugin version, and
+`api/micronaut-graphql-tools-gradle-plugin.api` lists the signatures as they are (`apiCheck`).
 
 ## Relation to other modules
 

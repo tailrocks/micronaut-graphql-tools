@@ -1,0 +1,19 @@
+directive @open on OBJECT
+directive @admin on FIELD_DEFINITION
+
+interface Staged {
+  level: Int
+}
+
+interface Phased implements Staged {
+  level: Int
+}
+
+type HandPhased implements Phased & Staged {
+  level: Int @admin
+}
+
+type Query {
+  class: String
+  handPhased: HandPhased
+}

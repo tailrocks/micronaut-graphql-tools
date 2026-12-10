@@ -19,7 +19,8 @@
  * the generator in an isolated class loader, and the {@code exportGraphQLSchema} task that exports the bound runtime schema. The
  * generator is never on the build-script classpath or on the application's classpath.
  *
- * <p><b>Audience.</b> Public. A build script applies the plugin by its id, {@code io.micronaut.graphql.tools}, and configures the
- * extension; the task and the extension types are the API of that configuration.</p>
+ * <p><b>Audience.</b> Build-tool surface. A build script applies the plugin by its id, {@code io.micronaut.graphql.tools}, and
+ * configures the extension; the extension, its codegen spec and the tasks are supported, and the Java types are build-tool
+ * internals, not frozen for 1.0.</p>
  */
 package io.micronaut.graphql.tools.gradle;
