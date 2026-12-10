@@ -33,8 +33,9 @@ dependencies {
     // the single-value return types of the binding corpus (#428)
     testImplementation(mnRxjava3.rxjava3)
     testImplementation(mnRxjava2.rxjava2)
-    // the runtime converter registrar used when the corpus executes RxJava 3 publishers
+    // the runtime converter registrars used when the corpus executes RxJava 3 and RxJava 2 single-value types
     testRuntimeOnly(mnRxjava3.micronaut.rxjava3)
+    testRuntimeOnly(mnRxjava2.micronaut.rxjava2)
     // the corpus compiles Groovy cases in process, and Micronaut's AST transformation writes their bean definitions
     testImplementation(mn.micronaut.inject.groovy)
     // the Kotlin side of the corpus compiles its cases in a batched TestKit build
