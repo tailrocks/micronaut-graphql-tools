@@ -11,7 +11,8 @@ public class StaleClaims implements GraphQLRuntimeWiringCustomizer {
 
     @Override
     public Set<FieldCoordinates> getClaimedFields() {
-        return Set.of(FieldCoordinates.coordinates("Book", "price"), FieldCoordinates.coordinates("Missing", "field"));
+        return Set.of(FieldCoordinates.coordinates("Query", "version"), FieldCoordinates.coordinates("Book", "price"),
+                FieldCoordinates.coordinates("Missing", "field"), FieldCoordinates.coordinates("Node", "id"));
     }
 
     @Override
