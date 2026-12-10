@@ -19,8 +19,9 @@ import io.micronaut.graphql.tools.codegen.ir.shared.TypeRef;
 import io.micronaut.graphql.tools.codegen.ir.shared.BuiltinScalar;
 
 import java.util.Map;
+import java.util.Set;
 
-/** Kotlin scalar name translation and direct JVM slot widths shared by lowering and emission. */
+/** Kotlin scalar name translation, JVM types and direct JVM slot widths shared by lowering and emission. */
 public final class KotlinJvmTypes {
 
     private static final Map<String, String> JAVA_LANG = Map.ofEntries(
@@ -37,7 +38,34 @@ public final class KotlinJvmTypes {
             Map.entry("java.lang.Number", "kotlin.Number"),
             Map.entry("java.lang.CharSequence", "kotlin.CharSequence"));
 
+    private static final Set<String> PRIMITIVES = Set.of("kotlin.Int", "kotlin.Long", "kotlin.Short", "kotlin.Byte",
+            "kotlin.Double", "kotlin.Float", "kotlin.Boolean", "kotlin.Char");
+
     private KotlinJvmTypes() {
+    }
+
+    /**
+     * Identifies the JVM type of a position, which is part of the JVM signature of a Kotlin accessor: two accessors of one name
+     * clash only when their JVM types are the same. The nullability counts only where it chooses between a primitive and its box.
+     *
+     * @param type the type of the position
+     * @return a key that is equal for two types exactly when their JVM types are equal
+     */
+    public static String jvmType(TypeRef type) {
+        if (type instanceof TypeRef.ListOf) {
+            return "java.util.List";
+        }
+        if (type instanceof TypeRef.Reference reference) {
+            return reference.target().qualifiedName();
+        }
+        String name = type instanceof TypeRef.Mapped mapped ? kotlinName(mapped.className())
+                : switch (((TypeRef.Builtin) type).scalar()) {
+                    case ID, STRING -> "kotlin.String";
+                    case INT -> "kotlin.Int";
+                    case FLOAT -> "kotlin.Double";
+                    case BOOLEAN -> "kotlin.Boolean";
+                };
+        return type.isNullable() && PRIMITIVES.contains(name) ? name + "?" : name;
     }
 
     /**

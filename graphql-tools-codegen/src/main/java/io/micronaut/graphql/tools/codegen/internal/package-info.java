@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 /**
- * Kotlin naming and JVM parameter-slot widths that the code generator shares between lowering and emission: the translation of
- * Java language types to their Kotlin names and the slots a position takes in a generated constructor.
+ * Rules that the code generator shares between lowering and emission: the names of bean accessors and properties, the translation
+ * of Java language types to their Kotlin names, and the JVM types and parameter slots of a Kotlin position.
  *
  * <p><b>Audience.</b> Internal. Not part of the API.</p>
  */

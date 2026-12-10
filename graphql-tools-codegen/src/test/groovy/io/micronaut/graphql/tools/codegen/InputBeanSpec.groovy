@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.core.annotation.Creator
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.annotation.Nullable
+import io.micronaut.core.beans.BeanIntrospector
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
@@ -171,13 +172,21 @@ type Query {
 
     def "the creator parameters have the names of the introspected properties"() {
         given:
-        def files = generate(options(), 'input Odd { Title: String aB: String URL: String }\ntype Query { q(i: Odd): Int }\n')
-        def source = files.find { it.path() == 'com/example/model/Odd.java' }.content()
-        def input = load(files).loadClass('com.example.model.Odd')
+        def names = ['xAxis', 'eMail', 'iPhone', 'xUrl', 'Title', 'aB', 'AB1', 'URL']
+        def files = generate(options(), "input Odd { ${names.collect { it + ': String' }.join(' ')} }\ntype Query { q(i: Odd): Int }\n")
+        def compiled = ClientCompilation.checked(dir, files, [:], null)
+        assert compiled.success: compiled.toString()
+        def loader = compiled.loader()
+        def introspection = BeanIntrospector.forClassLoader(loader).getIntrospection(loader.loadClass('com.example.model.Odd'))
+        def arguments = introspection.constructorArguments*.name
 
-        expect:
-        java.beans.Introspector.getBeanInfo(input).propertyDescriptors*.name.findAll { it != 'class' }.sort() == ['AB', 'URL', 'title']
-        source =~ /public Odd\(@Nullable String title,\s+@Nullable String AB,\s+@Nullable String URL\)/
+        when:
+        def made = introspection.instantiate(names as Object[])
+
+        then:
+        arguments == ['xAxis', 'eMail', 'iPhone', 'xUrl', 'title', 'AB', 'aB1', 'URL']
+        introspection.beanProperties*.name.sort(false) == arguments.sort(false)
+        arguments.collect { introspection.getRequiredProperty(it, String).get(made) } == names
     }
 
     def "a field whose creator parameter would be a Java keyword is reported"() {

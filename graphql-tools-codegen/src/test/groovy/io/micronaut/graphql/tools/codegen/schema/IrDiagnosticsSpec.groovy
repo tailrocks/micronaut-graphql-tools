@@ -337,7 +337,7 @@ class IrDiagnosticsSpec extends Specification {
     }
 
     @Unroll
-    def "accessor names of a bean-shaped #kind are checked in #language"() {
+    def "the accessors of a bean-shaped #kind follow the rules of #language"() {
         given:
         def options = OPTIONS.toBuilder().language(language).modelStyle(ModelStyle.BEAN).inputStyle(InputStyle.BEAN).build()
 
@@ -345,12 +345,34 @@ class IrDiagnosticsSpec extends Specification {
         def result = build("type Query { q: Int }\n${kind} T { aB: Int AB: Int Class: Int }", options)
 
         then:
-        // Groovy reports Class for its property name, the keyword class
-        result.diagnostics()*.code().sort() == [Diagnostic.NAME_COLLISION,
-                language == Language.GROOVY ? Diagnostic.RESERVED_NAME : Diagnostic.OBJECT_METHOD_NAME].sort()
+        result.diagnostics()*.code().sort() == codes.sort()
 
         where:
-        [kind, language] << [['type', 'interface', 'input'], Language.values().toList()].combinations()
+        kind        | language        | codes
+        'type'      | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'interface' | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'input'     | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'type'      | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        'interface' | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        'input'     | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        // Groovy reports Class for its property name, the keyword class, and writes getaB and getAB for its own properties
+        'type'      | Language.GROOVY | [Diagnostic.RESERVED_NAME]
+        'interface' | Language.GROOVY | [Diagnostic.NAME_COLLISION, Diagnostic.RESERVED_NAME]
+        'input'     | Language.GROOVY | [Diagnostic.RESERVED_NAME]
+    }
+
+    @Unroll
+    def "a guarded Groovy property takes the names of its written getter, so #fields collide"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.GROOVY)
+                .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+
+        expect:
+        build("directive @admin on FIELD_DEFINITION\ntype Query { q: T }\ntype T { ${fields} }", options)
+                .diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+
+        where:
+        fields << ['aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
     }
 
     def "record-shaped Java types may have fields whose bean accessors would clash"() {

@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Field;
 import io.micronaut.graphql.tools.codegen.ir.InputField;
@@ -81,7 +82,7 @@ final class GroovyClasses {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : type.fields()) {
             if (field.arguments().isEmpty()) {
-                List<AppliedDirective> inherited = interfaceDirectives(field.name(), type.implemented(), abstractsByName, new HashSet<>());
+                List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
                 property(spec, field.name(), field.sdlName(), types.component(field), mutable, field.docs(), field.directives(), inherited, options, true);
             }
         }
@@ -124,8 +125,9 @@ final class GroovyClasses {
                 }
             }
         }
-        String accessor = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-        String propertyName = bindByName && !guards.isEmpty() ? introspectedName(accessor) : name;
+        // a guarded field carries the name of the property that its getter makes, with @GraphQLField for the schema name: a field of
+        // another name would be a second, unguarded property
+        String propertyName = bindByName && !guards.isEmpty() ? BeanAccessors.propertyOfGetter(name) : name;
         FieldSpec.Builder property = mutable ? FieldSpec.builder(type, propertyName) : FieldSpec.builder(type, propertyName, Modifier.FINAL);
         if (docs.description() != null) {
             property.addJavadoc(CodeBlock.of("$L\n", docs.description()));
@@ -145,51 +147,10 @@ final class GroovyClasses {
         onField.forEach(property::addAnnotation);
         spec.addField(property.build());
         if (!guards.isEmpty()) {
-            MethodSpec.Builder getter = MethodSpec.methodBuilder("get" + accessor)
+            MethodSpec.Builder getter = MethodSpec.methodBuilder("get" + BeanAccessors.suffix(name))
                     .addModifiers(Modifier.PUBLIC).returns(type).addStatement("return $L", propertyName);
             guards.forEach(getter::addAnnotation);
             spec.addMethod(getter.build());
         }
-    }
-
-    /**
-     * The name of the introspected property that the getter {@code get<accessor>} makes: Micronaut names it from the getter, with the
-     * rule of its Groovy reader (the first letter lower-cased, unless an acronym of capitals starts the name), and a field of another
-     * name is a second property that the getter's annotations do not reach. A guarded field carries this name, with {@code @GraphQLField} for the schema name, so that the
-     * one property that binds the field is the guarded one.
-     *
-     * @param accessor the name of the getter without {@code get}
-     * @return the name of the property
-     */
-    static String introspectedName(String accessor) {
-        if (accessor.length() > 1 && Character.isUpperCase(accessor.charAt(1))
-                && (accessor.length() == 2 || !Character.isLowerCase(accessor.charAt(2)))) {
-            return accessor;
-        }
-        return Character.toLowerCase(accessor.charAt(0)) + accessor.substring(1);
-    }
-
-    /**
-     * The directives of the fields named {@code name} in the interfaces, transitively. Groovy writes a property as a field and its
-     * accessors with its own AST transforms, which copy nothing from the interface getter, so the property carries the mapped
-     * annotations of the interface fields itself.
-     */
-    private static List<AppliedDirective> interfaceDirectives(String name, List<Names> implemented,
-                                                              Map<String, AbstractType> abstractsByName, Set<String> visited) {
-        List<AppliedDirective> directives = new ArrayList<>();
-        for (Names names : implemented) {
-            String qualified = names.packageName() + "." + names.simpleName();
-            AbstractType declared = abstractsByName.get(qualified);
-            if (declared == null || !visited.add(qualified)) {
-                continue;
-            }
-            for (Field candidate : declared.fields()) {
-                if (candidate.name().equals(name)) {
-                    directives.addAll(candidate.directives());
-                }
-            }
-            directives.addAll(interfaceDirectives(name, declared.implemented(), abstractsByName, visited));
-        }
-        return directives;
     }
 }
