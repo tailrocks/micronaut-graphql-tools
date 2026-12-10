@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.ir.Ir;
+import io.micronaut.graphql.tools.codegen.ir.shared.Names;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -36,11 +39,12 @@ final class ModelInterfaces {
      * Resolves each name. The empty and the syntactically invalid names are reported by {@link Options#validate()} and are passed on
      * as written, so no lookup is made for them.
      *
-     * @param options the options
-     * @param classes the lookup of the class path; it is only asked to load, never to initialize
+     * @param options   the options
+     * @param classes   the lookup of the class path; it is only asked to load, never to initialize
+     * @param generated the qualified names of the top-level classes that the generator writes
      * @return the names and the diagnostics
      */
-    static Resolution resolve(Options options, ClassLoader classes) {
+    static Resolution resolve(Options options, ClassLoader classes, Set<String> generated) {
         List<String> names = new ArrayList<>();
         List<Diagnostic> found = new ArrayList<>();
         Set<String> listed = new HashSet<>();
@@ -51,7 +55,10 @@ final class ModelInterfaces {
             }
             Class<?> type = load(name, classes);
             String written = type == null || type.getCanonicalName() == null ? name : type.getCanonicalName();
-            if (type != null && !type.isInterface()) {
+            if (generated.contains(written)) {
+                found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_VALUE, "modelInterfaces",
+                        "modelInterfaces: '" + written + "' is the name of a generated type, so no model can implement it"));
+            } else if (type != null && !type.isInterface()) {
                 found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_VALUE, "modelInterfaces",
                         "modelInterfaces: '" + written + "' is a class, not an interface"));
             }
@@ -62,6 +69,27 @@ final class ModelInterfaces {
             names.add(written);
         }
         return new Resolution(names, found);
+    }
+
+    /**
+     * The qualified names of the top-level classes that the generator writes: the models, the inputs and the enums. A model implements
+     * an interface, but it cannot implement a class, so a name of one of these fails. Interfaces and unions are not in the set: a
+     * generated interface that the option lists is implemented once, with the schema's own interfaces. A nested type is named by its
+     * top-level type, so its qualified name is the one of the type that holds it.
+     *
+     * @param ir the intermediate representation of the schema
+     * @return the names
+     */
+    static Set<String> generatedClasses(Ir ir) {
+        Set<String> generated = new HashSet<>();
+        List<Names> types = new ArrayList<>();
+        ir.enums().forEach(type -> types.add(type.names()));
+        ir.inputs().forEach(type -> types.add(type.names()));
+        ir.models().forEach(type -> types.add(type.names()));
+        for (Names names : types) {
+            generated.add(names.packageName() + '.' + names.simpleName().split("\\.")[0]);
+        }
+        return generated;
     }
 
     /** Loads the name, then the name of a nested class, whose binary name has a {@code $} where the source has the last dots. */

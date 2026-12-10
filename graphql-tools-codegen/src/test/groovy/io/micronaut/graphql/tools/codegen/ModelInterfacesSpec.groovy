@@ -113,7 +113,6 @@ class ModelInterfacesSpec extends Specification {
     @Unroll
     def "an interface that the schema implies is listed once in the #language model, before the listed ones"() {
         given:
-        given:
         def node = qualifiedName(generate(base(language).build(), ClassLoader.platformClassLoader, IMPLIED_SCHEMA), 'Node')
         def result = generate(base(language).modelInterfaces(['java.io.Serializable', node]).build(), ClassLoader.platformClassLoader,
                 IMPLIED_SCHEMA)
@@ -152,7 +151,7 @@ class ModelInterfacesSpec extends Specification {
         language << [Language.JAVA, Language.KOTLIN]
     }
 
-    def "a name that is a nested interface in source form and in binary form is listed once"() {
+    def "a nested interface listed in source form and in binary form is reported as listed more than once"() {
         given:
         Path classes = Files.createDirectories(dir.resolve('alias-classes'))
         Path source = Files.createDirectories(dir.resolve('alias-src/example')).resolve('Outer.java')
@@ -165,6 +164,36 @@ class ModelInterfacesSpec extends Specification {
 
         then:
         result.diagnostics()*.message() == ["modelInterfaces: 'example.Outer.Inner' is listed more than once"]
+    }
+
+    @Unroll
+    def "a modelInterfaces entry that is the name of a generated model is rejected, in #language"() {
+        given:
+        def pet = qualifiedName(generate(base(language).build()), 'Pet')
+
+        when:
+        def result = generate(base(language).modelInterfaces([pet]).build())
+
+        then:
+        result.diagnostics()*.message() == ["modelInterfaces: '${pet}' is the name of a generated type, so no model can implement it".toString()]
+        result.files().isEmpty()
+
+        where:
+        language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
+    }
+
+    def "a union that a model is a member of is implemented once when the option lists it too, and listing it twice is reported"() {
+        given:
+        def entry = qualifiedName(generate(base(Language.JAVA).build()), 'Entry')
+
+        when:
+        def once = generate(base(Language.JAVA).modelInterfaces([entry]).build())
+        def twice = generate(base(Language.JAVA).modelInterfaces([entry, entry]).build())
+
+        then:
+        !once.hasErrors()
+        occurrences(header(once), 'Entry') == 1
+        twice.diagnostics()*.message() == ["modelInterfaces: '${entry}' is listed more than once".toString()]
     }
 
     def "an interface of a dependency jar is checked against that jar: its interface is accepted and its class is rejected"() {

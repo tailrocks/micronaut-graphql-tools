@@ -114,7 +114,8 @@ public final class GraphQLCodeGenerator {
         Options written = options;
         List<Diagnostic> interfaceDiagnostics = List.of();
         if (!result.hasErrors()) {
-            ModelInterfaces.Resolution interfaces = ModelInterfaces.resolve(options, modelInterfaceClasses);
+            ModelInterfaces.Resolution interfaces = ModelInterfaces.resolve(options, modelInterfaceClasses,
+                    ModelInterfaces.generatedClasses(result.ir()));
             interfaceDiagnostics = interfaces.diagnostics();
             written = interfaces.names().equals(options.modelInterfaces()) ? options
                     : options.toBuilder().modelInterfaces(interfaces.names()).build();
