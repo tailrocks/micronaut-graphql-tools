@@ -194,11 +194,28 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(modelInterfacesOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// The open interface of a type whose generated name carries a type-name suffix; its SDL name is the name without the suffix (#1084).
+val typeNameSuffixOutput = layout.buildDirectory.dir("type-name-suffix")
+val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
+    description = "Generates an open interface whose generated name carries a type-name suffix."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-name-suffix"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typenamesuffix",
+        "typeNameSuffix=Dto",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(typeNameSuffixOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(typeNameSuffixOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
 kotlin.sourceSets.test {
     kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
