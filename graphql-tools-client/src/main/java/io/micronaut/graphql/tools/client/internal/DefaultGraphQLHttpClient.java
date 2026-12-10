@@ -29,6 +29,8 @@ import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
+import io.micronaut.graphql.tools.client.internal.multipart.MultipartEncoder;
+import io.micronaut.graphql.tools.client.internal.multipart.UploadScan;
 import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.serde.OperationRequest;
@@ -52,6 +54,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Sends the requests of {@link GraphQLHttpClient} over a Micronaut HTTP client. Its transport lifecycle is set by the caller that
@@ -358,7 +361,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             http = HttpRequest.GET(endpoint + queryString(request.getDocument(), request.getOperationName(), json(request.getVariables()),
                     json(request.getExtensions())));
         } else {
-            http = HttpRequest.POST(endpoint, codec.encode(request)).contentType(MediaType.APPLICATION_JSON_TYPE);
+            http = post(() -> codec.encode(request));
         }
         return decorate(http, request.getOperationName(), type);
     }
@@ -370,15 +373,29 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             http = HttpRequest.GET(endpoint + queryString(request.document(), request.operationName(),
                     request.variableNames().length == 0 ? null : codec.encodeVariables(request), null));
         } else {
-            http = HttpRequest.POST(endpoint, codec.encode(request)).contentType(MediaType.APPLICATION_JSON_TYPE);
+            http = post(() -> codec.encode(request));
         }
         return decorate(http, request.operationName(), request.operationType());
     }
 
     private MutableHttpRequest<?> build(OperationDescriptor<?, ?> operation) {
         requireHttp(operation.getKind());
-        MutableHttpRequest<?> http = HttpRequest.POST(endpoint, codec.encode(operation)).contentType(MediaType.APPLICATION_JSON_TYPE);
+        MutableHttpRequest<?> http = post(() -> codec.encode(operation));
         return decorate(http, operation.getName(), operation.getKind());
+    }
+
+    /**
+     * Makes a POST request. A body without a file is the JSON body, as it always was; a body that holds an {@link io.micronaut.graphql.tools.client.Upload}
+     * is the multipart request of the GraphQL multipart request specification.
+     */
+    private MutableHttpRequest<?> post(Supplier<byte[]> encoding) {
+        try (UploadScan scan = UploadScan.open()) {
+            byte[] json = encoding.get();
+            if (scan.isEmpty()) {
+                return HttpRequest.POST(endpoint, json).contentType(MediaType.APPLICATION_JSON_TYPE);
+            }
+            return MultipartEncoder.request(endpoint, codec, json, scan);
+        }
     }
 
     private static void requireHttp(OperationType type) {

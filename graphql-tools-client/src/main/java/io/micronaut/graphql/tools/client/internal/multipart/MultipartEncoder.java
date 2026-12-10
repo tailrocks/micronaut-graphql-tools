@@ -1,0 +1,93 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.client.internal.multipart;
+
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.client.Upload;
+import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.client.multipart.MultipartBody;
+import io.micronaut.json.tree.JsonNode;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds the request of the GraphQL multipart request specification from the JSON body that holds the placeholders of an
+ * {@link UploadScan}: the {@code operations} part, the {@code map} part and one part for each file, in that order.
+ */
+@Internal
+public final class MultipartEncoder {
+
+    private MultipartEncoder() {
+    }
+
+    /**
+     * Makes the POST request of a body that holds files.
+     *
+     * @param endpoint the path of the request
+     * @param codec    the codec that reads and writes the JSON
+     * @param json     the JSON body, in which each file is a placeholder
+     * @param scan     the scan that met the files
+     * @return the request
+     */
+    public static MutableHttpRequest<?> request(String endpoint, GraphQLCodec codec, byte[] json, UploadScan scan) {
+        String prefix = scan.prefix();
+        Map<Integer, String> paths = new LinkedHashMap<>();
+        JsonNode operations = replace(codec.readTree(new String(json, StandardCharsets.UTF_8)), prefix, "", paths);
+        MultipartBody.Builder body = MultipartBody.builder().addPart("operations", codec.writeTree(operations));
+        body.addPart("map", codec.encodeValue(map(paths)));
+        List<Upload> uploads = scan.uploads();
+        for (int i = 0; i < uploads.size(); i++) {
+            uploads.get(i).addTo(body, Integer.toString(i));
+        }
+        return HttpRequest.POST(endpoint, body.build()).contentType(MediaType.MULTIPART_FORM_DATA_TYPE);
+    }
+
+    private static Map<String, Object> map(Map<Integer, String> paths) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        paths.forEach((index, path) -> map.put(Integer.toString(index), List.of(path)));
+        return map;
+    }
+
+    private static JsonNode replace(JsonNode node, String prefix, String path, Map<Integer, String> paths) {
+        if (node.isString() && node.getStringValue().startsWith(prefix)) {
+            paths.put(Integer.parseInt(node.getStringValue().substring(prefix.length())), path);
+            return JsonNode.nullNode();
+        }
+        if (node.isObject()) {
+            Map<String, JsonNode> copy = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonNode> entry : node.entries()) {
+                copy.put(entry.getKey(), replace(entry.getValue(), prefix, path.isEmpty() ? entry.getKey() : path + '.' + entry.getKey(), paths));
+            }
+            return JsonNode.createObjectNode(copy);
+        }
+        if (node.isArray()) {
+            List<JsonNode> copy = new ArrayList<>();
+            int index = 0;
+            for (JsonNode element : node.values()) {
+                copy.add(replace(element, prefix, path + '.' + index++, paths));
+            }
+            return JsonNode.createArrayNode(copy);
+        }
+        return node;
+    }
+}

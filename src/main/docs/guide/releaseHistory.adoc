@@ -6,6 +6,10 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 * The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
 
+=== What this release changes
+
+* The client sends a file for an `Upload` variable: `Upload.ofBytes`, `Upload.ofStream` and `Upload.ofPath` build the file, and a request that holds one is sent as the multipart request of the GraphQL multipart request specification; a request without a file is the same JSON as before, and a stream is never sent twice (#1147).
+
 == 1.0.0-M7
 
 === What this release changes

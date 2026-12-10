@@ -1,0 +1,176 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.client;
+
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.client.multipart.MultipartBody;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * A file that a request sends for a variable of the {@code Upload} scalar. A request that holds at least one {@code Upload}, as a
+ * variable, as a field of an input object or as an element of a list, is sent as {@code multipart/form-data} in the format of the GraphQL
+ * multipart request specification: the {@code operations} part with {@code null} where each file goes, the {@code map} part that names
+ * the path of each file, and one part for each file. A request without an {@code Upload} is sent as JSON, as before.
+ *
+ * <p>The file has one of three forms:
+ * <ul>
+ *     <li>{@link #ofBytes(String, String, byte[])}: bytes in memory. The request can be sent again, so a retry is safe.</li>
+ *     <li>{@link #ofPath(Path)}: a file on disk, which is streamed from the disk when the request is sent and never read into memory
+ *     first. The request can be sent again, so a retry is safe.</li>
+ *     <li>{@link #ofStream(String, String, InputStream, long)}: an input stream. A stream can be read once, so the {@code Upload} can
+ *     be sent once: a request that is sent a second time, such as a retry of a Micronaut {@code @Retryable} method, fails at once with
+ *     the code {@link GraphQLClientException#UPLOAD_ERROR} before anything is sent. Use the other forms for a request that is retried.</li>
+ * </ul>
+ *
+ * <p>An {@code Upload} can only be sent in the body of a POST request, so a query that is sent with {@code method = GET} cannot carry one.</p>
+ *
+ * @since 1.0.0
+ */
+public final class Upload {
+
+    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+
+    private final String fileName;
+    private final String contentType;
+    private final byte[] bytes;
+    private final Path path;
+    private final InputStream stream;
+    private final long length;
+    private final AtomicBoolean consumed = new AtomicBoolean();
+
+    private Upload(String fileName, String contentType, @Nullable byte[] bytes, @Nullable Path path, @Nullable InputStream stream, long length) {
+        this.fileName = Objects.requireNonNull(fileName, "fileName");
+        this.contentType = contentType == null ? DEFAULT_CONTENT_TYPE : contentType;
+        this.bytes = bytes;
+        this.path = path;
+        this.stream = stream;
+        this.length = length;
+    }
+
+    /**
+     * Creates a file from bytes.
+     *
+     * @param fileName    the file name that the server sees
+     * @param contentType the media type of the content, such as {@code image/png}, or {@code null} for {@code application/octet-stream}
+     * @param content     the content, which is not copied
+     * @return the file
+     */
+    public static Upload ofBytes(String fileName, @Nullable String contentType, byte[] content) {
+        return new Upload(fileName, contentType, Objects.requireNonNull(content, "content"), null, null, content.length);
+    }
+
+    /**
+     * Creates a file from an input stream. The stream is read once, when the request is sent, and the client does not close it before
+     * that; this {@code Upload} cannot be sent twice.
+     *
+     * @param fileName    the file name that the server sees
+     * @param contentType the media type of the content, or {@code null} for {@code application/octet-stream}
+     * @param content     the stream
+     * @param length      the number of bytes that the stream holds
+     * @return the file
+     */
+    public static Upload ofStream(String fileName, @Nullable String contentType, InputStream content, long length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("length must not be negative");
+        }
+        return new Upload(fileName, contentType, null, null, Objects.requireNonNull(content, "content"), length);
+    }
+
+    /**
+     * Creates a file from a path, with the name of the file and {@code application/octet-stream}.
+     *
+     * @param path the file, which is streamed from the disk when the request is sent
+     * @return the file
+     */
+    public static Upload ofPath(Path path) {
+        return ofPath(path, null, null);
+    }
+
+    /**
+     * Creates a file from a path.
+     *
+     * @param path        the file, which is streamed from the disk when the request is sent
+     * @param fileName    the file name that the server sees, or {@code null} for the name of the file
+     * @param contentType the media type of the content, or {@code null} for {@code application/octet-stream}
+     * @return the file
+     */
+    public static Upload ofPath(Path path, @Nullable String fileName, @Nullable String contentType) {
+        Objects.requireNonNull(path, "path");
+        Path name = path.getFileName();
+        return new Upload(fileName != null ? fileName : name == null ? "file" : name.toString(), contentType, null, path, null, -1);
+    }
+
+    /**
+     * Returns the file name that the server sees.
+     *
+     * @return the file name
+     */
+    public String getFileName() {
+        return fileName;
+    }
+
+    /**
+     * Returns the media type of the content.
+     *
+     * @return the media type
+     */
+    public String getContentType() {
+        return contentType;
+    }
+
+    /**
+     * Tells whether the file is an input stream, which a request can send once.
+     *
+     * @return {@code true} for a stream
+     */
+    public boolean isStream() {
+        return stream != null;
+    }
+
+    /**
+     * Adds the file to a multipart body. For internal use by the client.
+     *
+     * @param body the body
+     * @param part the name of the part
+     */
+    @Internal
+    public void addTo(MultipartBody.Builder body, String part) {
+        MediaType type = MediaType.of(contentType);
+        if (bytes != null) {
+            body.addPart(part, fileName, type, bytes);
+        } else if (path != null) {
+            if (!Files.isRegularFile(path)) {
+                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR, "The upload file does not exist or is not a file: " + path);
+            }
+            body.addPart(part, fileName, type, path.toFile());
+        } else {
+            if (!consumed.compareAndSet(false, true)) {
+                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
+                        "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "
+                                + "create a new Upload, or use bytes or a path, which can be sent again");
+            }
+            body.addPart(part, fileName, type, stream, length);
+        }
+    }
+}
