@@ -2,6 +2,8 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-M7
 
+Released as 1.0.0-M7.
+
 === What this release changes
 
 * Compiled bindings (#111): server codegen can emit direct resolver calls and generated model candidates through `GraphQLGeneratedBindings`, an experimental API added after the API freeze. The runtime checks its schema fingerprint and falls back to ordinary binding on a non-strict mismatch. See the Code Generation page.
