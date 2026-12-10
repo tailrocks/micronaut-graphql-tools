@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  pay(kind: String!): Pay
+}
+
+union Pay = Receipt | Refund
+
+type Receipt {
+  code: String!
+}
+
+type Refund {
+  reason: String!
+}
