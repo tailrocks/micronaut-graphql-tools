@@ -166,7 +166,26 @@ type Query {
         (note(input.getMethod('getNote')) as ParameterizedType).rawType == ArgumentValue
         input.getMethod('setNote', ArgumentValue)
         input.getConstructor(String, String, int, List, ArgumentValue, String, String)
-        input.getConstructor().newInstance().note == null
+        input.getConstructor().newInstance().note == ArgumentValue.omitted()
+    }
+
+    def "the creator parameters have the names of the introspected properties"() {
+        given:
+        def files = generate(options(), 'input Odd { Title: String aB: String URL: String }\ntype Query { q(i: Odd): Int }\n')
+        def source = files.find { it.path() == 'com/example/model/Odd.java' }.content()
+        def input = load(files).loadClass('com.example.model.Odd')
+
+        expect:
+        java.beans.Introspector.getBeanInfo(input).propertyDescriptors*.name.findAll { it != 'class' }.sort() == ['AB', 'URL', 'title']
+        source =~ /public Odd\(@Nullable String title,\s+@Nullable String AB,\s+@Nullable String URL\)/
+    }
+
+    def "a field whose creator parameter would be a Java keyword is reported"() {
+        when:
+        def result = run(options(), 'input Odd { New: String }\ntype Query { q(i: Odd): Int }\n')
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME]
     }
 
     def "the binding index constructor of an input bean compiles against the all-args constructor"() {
@@ -206,10 +225,14 @@ type Query {
         new JavaInMemoryCompiler().load(files)
     }
 
-    private List<GeneratedFile> generate(Options options) {
-        Path file = Files.writeString(dir.resolve('schema.graphqls'), SCHEMA)
-        def result = GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out'))
+    private GenerationResult run(Options options, String schema) {
+        Path file = Files.writeString(dir.resolve('schema.graphqls'), schema)
+        GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
+    }
+
+    private List<GeneratedFile> generate(Options options, String schema = SCHEMA) {
+        def result = run(options, schema)
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty(): result.diagnostics().toString()
         result.files()
     }

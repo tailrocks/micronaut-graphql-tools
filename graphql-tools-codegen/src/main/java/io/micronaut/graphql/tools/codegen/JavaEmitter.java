@@ -338,7 +338,7 @@ final class JavaEmitter implements Emitter {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         List<BeanProperty> beanProperties = new ArrayList<>(properties.size());
         for (Field field : properties) {
-            beanProperties.add(new BeanProperty(field, types.component(field)));
+            beanProperties.add(new BeanProperty(field, types.component(field), false));
         }
         beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), beanProperties, direct,
                 options.beanConstructor() == BeanConstructor.ALL_ARGS ? BeanConstructors.ALL_ARGS : BeanConstructors.NONE, options);
@@ -366,14 +366,20 @@ final class JavaEmitter implements Emitter {
             spec.addField(property.build());
         }
         if (constructors != BeanConstructors.NONE && !properties.isEmpty()) {
-            spec.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC).build());
+            MethodSpec.Builder none = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+            properties.stream().filter(BeanProperty::omission)
+                    .forEach(bean -> none.addStatement("this.$N = $T.omitted()", bean.field().name(), ARGUMENT_VALUE));
+            spec.addMethod(none.build());
             MethodSpec.Builder all = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
             if (constructors == BeanConstructors.CREATOR) {
                 all.addAnnotation(CREATOR);
             }
             for (BeanProperty bean : properties) {
-                all.addParameter(bean.type(), bean.field().name());
-                all.addStatement("this.$N = $N", bean.field().name(), bean.field().name());
+                String name = bean.field().name();
+                // the runtime hands an argument to the constructor only when it has the name of the introspected property
+                String parameter = constructors == BeanConstructors.CREATOR ? propertyOfGetter(name) : name;
+                all.addParameter(bean.type(), parameter);
+                all.addStatement("this.$N = $N", name, parameter);
             }
             spec.addMethod(all.build());
         }
@@ -547,7 +553,7 @@ final class JavaEmitter implements Emitter {
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
             properties.add(new BeanProperty(new Field(field.sdlName(), field.name(), field.type(), false, List.of(), field.docs(),
-                    field.directives(), field.origin()), propertyType));
+                    field.directives(), field.origin()), propertyType, field.omission()));
         }
         beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), properties, Set.of(), BeanConstructors.CREATOR, options);
         return source(names.packageName(), spec);
@@ -814,8 +820,9 @@ final class JavaEmitter implements Emitter {
      *
      * @param field the field that the property comes from
      * @param type  the type of the field, the getter and the setter
+     * @param omission whether the type is an ArgumentValue, which the no-arg constructor starts as omitted
      */
-    private record BeanProperty(Field field, TypeName type) {
+    private record BeanProperty(Field field, TypeName type, boolean omission) {
     }
 
     /** The constructors that a bean has besides the implicit one. */
