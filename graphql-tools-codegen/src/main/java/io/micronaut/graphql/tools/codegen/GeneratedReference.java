@@ -121,6 +121,9 @@ public final class GeneratedReference {
         try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter(Files::isRegularFile).toList()) {
                 String path = root.relativize(file).toString().replace('\\', '/');
+                if (CodegenVersionFile.PATH.equals(path)) {
+                    continue;
+                }
                 result.put(path, lf(Files.readString(file, StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
@@ -133,9 +136,34 @@ public final class GeneratedReference {
         return text.replace("\r\n", "\n");
     }
 
+    /** Marks a last line that has no line terminator, so that it differs from the same line with one. */
+    private static final String NO_EOL = "\0";
+
+    private static List<String> lines(String text) {
+        if (text.isEmpty()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
+        if (text.endsWith("\n")) {
+            lines.remove(lines.size() - 1);
+        } else {
+            lines.set(lines.size() - 1, lines.get(lines.size() - 1) + NO_EOL);
+        }
+        return lines;
+    }
+
+    private static void appendLine(StringBuilder out, char marker, String line) {
+        out.append(marker);
+        if (line.endsWith(NO_EOL)) {
+            out.append(line, 0, line.length() - NO_EOL.length()).append("\n\\ No newline at end of file\n");
+        } else {
+            out.append(line).append('\n');
+        }
+    }
+
     private static String unifiedDiff(String path, String expected, String actual) {
-        List<String> a = List.of(expected.split("\n", -1));
-        List<String> b = List.of(actual.split("\n", -1));
+        List<String> a = lines(expected);
+        List<String> b = lines(actual);
         int prefix = 0;
         while (prefix < a.size() && prefix < b.size() && a.get(prefix).equals(b.get(prefix))) {
             prefix++;
@@ -155,16 +183,16 @@ public final class GeneratedReference {
         out.append("@@ -").append(from + 1).append(',').append(aEnd - from)
                 .append(" +").append(from + 1).append(',').append(bEnd - from).append(" @@\n");
         for (int i = from; i < prefix; i++) {
-            out.append(' ').append(a.get(i)).append('\n');
+            appendLine(out, ' ', a.get(i));
         }
         for (int i = prefix; i < a.size() - suffix; i++) {
-            out.append('-').append(a.get(i)).append('\n');
+            appendLine(out, '-', a.get(i));
         }
         for (int i = prefix; i < b.size() - suffix; i++) {
-            out.append('+').append(b.get(i)).append('\n');
+            appendLine(out, '+', b.get(i));
         }
         for (int i = a.size() - suffix; i < aEnd; i++) {
-            out.append(' ').append(a.get(i)).append('\n');
+            appendLine(out, ' ', a.get(i));
         }
         return out.toString();
     }

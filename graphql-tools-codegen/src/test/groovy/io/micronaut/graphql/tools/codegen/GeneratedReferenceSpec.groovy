@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen
 
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -111,6 +112,45 @@ class GeneratedReferenceSpec extends Specification {
         then:
         !Files.exists(reference.resolve('stale/Old.java'))
         GeneratedReference.check(reference, files).passed()
+    }
+
+    def "a version stamp in the reference directory is not compared"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'stamp')
+        def reference = dir.resolve('reference-stamp')
+        GeneratedReference.refresh(reference, files)
+        Files.createDirectories(reference.resolve(CodegenVersionFile.PATH).parent)
+        Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'stamp\n')
+
+        expect:
+        GeneratedReference.check(reference, files).passed()
+    }
+
+    def "the diff of newline-terminated files counts no phantom line after the final newline"() {
+        given:
+        def reference = dir.resolve('reference-eof')
+        Files.createDirectories(reference)
+        Files.writeString(reference.resolve('a.txt'), 'a\n')
+
+        when:
+        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'b\n')])
+
+        then:
+        check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n'
+    }
+
+    def "a missing final newline is a difference and is marked in the diff"() {
+        given:
+        def reference = dir.resolve('reference-noeol')
+        Files.createDirectories(reference)
+        Files.writeString(reference.resolve('a.txt'), 'a')
+
+        when:
+        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'a\n')])
+
+        then:
+        !check.passed()
+        check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+a\n'
     }
 
     private List<GeneratedFile> generate(ClientStyle style, String name) {
