@@ -1,6 +1,7 @@
 [[clientSecurity]]
 The client sends what you give it and keeps nothing between calls, except in a session. This page says where a credential goes: a header, a cookie, a filter or a session, and what the client does not do. How a server decides who may call a field is on the <<security,Security>> page.
 
+[[clientHeaders]]
 == Headers
 
 A header that belongs to one call is a parameter of the method. A `null` value sends no header, so an optional header is a nullable parameter:
@@ -33,11 +34,9 @@ A header of one call is a `@Header` parameter of a declarative method, or the cu
 
 snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="seed", indent="0"]
 
-A declarative method sends a header per call from its parameters:
+A declarative method sends a header per call from its parameters, as shown under <<clientHeaders,Headers>>.
 
-snippet::example.client.ServiceClient[project-base="test-suite", source="serdeTest", tags="headers", indent="0"]
-
-The client adds no trace header of its own, and this library does not implement or test trace propagation. Micronaut's OpenTelemetry HTTP client filter (`micronaut-tracing-opentelemetry-http`), when it is on the classpath, adds trace propagation headers to every client request, including requests to third-party hosts, unless the application scopes that filter to the service id.
+The client adds no trace header of its own, and this library does not implement or test trace propagation. Micronaut's OpenTelemetry HTTP client filter (`micronaut-tracing-opentelemetry-http`), when it is on the classpath, adds trace propagation headers to every client request, including requests to third-party hosts, unless the application scopes that filter.
 
 == TLS and the network
 
