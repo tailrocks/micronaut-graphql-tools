@@ -109,6 +109,30 @@ type Query {
         result.data.category == ['a#2', 'b#1', 'c#2']
     }
 
+    void "invalidate takes an immutable collection that rejects a null query"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+        get('category', 'x', 'a', 'b', 'c')
+
+        when:
+        cache().invalidate('categoryLoader', List.of('a', 'c'))
+        def result = get('category', 'x', 'a', 'b', 'c')
+
+        then:
+        result.data.category == ['a#2', 'b#1', 'c#2']
+    }
+
+    void "invalidate rejects a collection that holds a null key"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        cache().invalidate('categoryLoader', Arrays.asList('a', null))
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
     void "invalidateAll of a loader empties that loader only"() {
         given:
         startContext(SCHEMA, SPEC, CONFIG)

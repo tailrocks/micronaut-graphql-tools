@@ -45,8 +45,11 @@ final class DefaultGraphQLSharedLoaderCache implements GraphQLSharedLoaderCache 
     @Override
     public void invalidate(String loader, Collection<?> keys) {
         Objects.requireNonNull(keys, "keys");
-        if (keys.contains(null)) {
-            throw new IllegalArgumentException("A key to invalidate is null");
+        // Not keys.contains(null): List.of, List.copyOf and Set.of reject a null query with a NullPointerException.
+        for (Object key : keys) {
+            if (key == null) {
+                throw new IllegalArgumentException("A key to invalidate is null");
+            }
         }
         table.invalidateKeys(loader, keys);
     }
