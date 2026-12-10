@@ -111,16 +111,23 @@ public final class GraphQLCodeGenerator {
      */
     public GenerationResult generate() {
         IrResult result = toIr();
-        List<Diagnostic> interfaceDiagnostics = result.hasErrors() ? List.of()
-                : ModelInterfaces.check(options, modelInterfaceClasses);
+        Options written = options;
+        List<Diagnostic> interfaceDiagnostics = List.of();
+        if (!result.hasErrors()) {
+            ModelInterfaces.Resolution interfaces = ModelInterfaces.resolve(options, modelInterfaceClasses,
+                    ModelInterfaces.generatedClasses(result.ir()));
+            interfaceDiagnostics = interfaces.diagnostics();
+            written = interfaces.names().equals(options.modelInterfaces()) ? options
+                    : options.toBuilder().modelInterfaces(interfaces.names()).build();
+        }
         List<GeneratedFile> files = new ArrayList<>();
         JavaLangCollisions collisions = new JavaLangCollisions(result.ir(), options);
         if (!result.hasErrors() && interfaceDiagnostics.isEmpty()) {
             Emitter emitter = Emitters.forLanguage(options.language(), collisions);
             if (emitter != null) {
-                List<GeneratedFile> generated = new ArrayList<>(emitter.emit(result.ir(), options));
+                List<GeneratedFile> generated = new ArrayList<>(emitter.emit(result.ir(), written));
                 if (options.generateBindingIndex()) {
-                    generated.add(BindingIndexEmitter.emit(result.ir(), options, result.schemaSha256()));
+                    generated.add(BindingIndexEmitter.emit(result.ir(), written, result.schemaSha256()));
                     generated.add(BindingIndexManifestEmitter.emit(result.ir(), result.schemaSha256(), options.effectiveResolverPackage()));
                 }
                 generated.sort(Comparator.comparing(GeneratedFile::path));

@@ -98,11 +98,6 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
         }
     }
 
-    /**
-     * The operation directories by label. The label is the path of the directory relative to the project directory, so a diagnostic
-     * that names two documents of one operation names two paths that the build file also shows. Without an operation directory the
-     * schema directories are read, as the generator does.
-     */
     /** A loader of the compile class path whose parent is the platform loader, so only the JDK and that class path resolve. */
     private static URLClassLoader modelInterfaceClasses(GenerateParameters parameters) {
         URL[] urls = parameters.getModelInterfaceClasspath().getFiles().stream().map(file -> {
@@ -143,6 +138,11 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
         }
     }
 
+    /**
+     * The operation directories by label. The label is the path of the directory relative to the project directory, so a diagnostic
+     * that names two documents of one operation names two paths that the build file also shows. Without an operation directory the
+     * schema directories are read, as the generator does.
+     */
     private static Map<String, Path> operationRoots(GenerateParameters parameters) {
         Path project = parameters.getProjectDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
         Map<String, Path> roots = new LinkedHashMap<>();
