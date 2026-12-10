@@ -134,9 +134,24 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/resources"))
     doFirst { cleanOutputs() }
 }
+// An open interface whose generated name carries a type-name suffix: its @GraphQLType keeps the schema name.
+val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
+    description = "Generates an open interface whose generated name carries a type-name suffix."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-name-suffix"))
+    generatorOptions.set(listOf(
+        "packageName=example.typenamesuffix",
+        "typeNameSuffix=Dto",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
+    java.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
 }
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
