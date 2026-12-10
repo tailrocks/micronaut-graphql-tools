@@ -1,0 +1,2 @@
+field-not-bound Book.isbn schema.graphqls:19:3
+field-not-bound Query.version schema.graphqls:15:3
