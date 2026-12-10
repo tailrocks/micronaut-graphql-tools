@@ -30,6 +30,8 @@ dependencies {
     testImplementation(mn.micronaut.inject.java)
     // JavaParser: compiles the sources of GraphQLToolsVisitorSpec and ParameterNamesSpec in memory
     testImplementation(mn.micronaut.inject.java.test)
+    // the error cases of the binding corpus throw a ConstraintViolationException, which the library maps when Micronaut Validation is on the class path (#32)
+    testImplementation(mnValidation.validation)
     // the single-value return types of the binding corpus (#428)
     testImplementation(mnRxjava3.rxjava3)
     testImplementation(mnRxjava2.rxjava2)

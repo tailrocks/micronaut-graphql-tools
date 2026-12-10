@@ -27,7 +27,7 @@ dependencies {
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(libs.jetbrains.annotations)
-    // ErrorHandlingSpec: the mapping of ConstraintViolationException (#32)
+    // the mapper of ConstraintViolationException (#32) is active in this module's tests; its execution results are the corpus cases under error/
     testImplementation(mnValidation.validation)
     // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and the binding module.
     testImplementation(libs.archunit)
