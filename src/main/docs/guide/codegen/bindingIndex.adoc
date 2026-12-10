@@ -5,6 +5,30 @@ The binding index is an opt-in part of server code generation. With the option `
 
 The index describes the bindings that the generator already knows for the schema: the resolver method or record accessor of a field, the order of arguments and input fields, enum values, abstract-type members and the scalar assumptions. The generator records them in the expected candidate manifest too (see <<generatorOptions,Options>>). At startup the runtime uses a candidate only when its schema fingerprint matches the schema that the application loaded.
 
+[[codegenBindingIndexExample]]
+=== An example
+
+Take a schema with a `Book` and an `Author`:
+
+[source,graphql]
+----
+type Query {
+    book(id: ID!): Book
+}
+
+type Book {
+    id: ID!
+    title: String!
+    author: Author!
+}
+
+type Author {
+    name: String!
+}
+----
+
+With the option on, the generator writes the resolver contracts as usual and also writes `GraphQLGeneratedBindingsIndex` in the resolver package. The index names `Query.book` as a root, with the argument `id` in its position, and the `Book` and `Author` properties. The expected candidate manifest lists the same coordinates, so a test can compare it with the startup manifest.
+
 [[codegenBindingIndexWhen]]
 === When it applies
 
@@ -41,7 +65,7 @@ def options = Options.builder()
         .build()
 ----
 
-In a build, the Gradle plugin sets the same option on the spec of the `codegen { }` block, in the Groovy DSL and in the Kotlin DSL:
+In a build, the Gradle plugin sets the same option on the spec of the `codegen { }` block, in the Groovy DSL and in the Kotlin DSL. The Maven plugin takes it as the parameter `generateBindingIndex`, with the property `micronaut.graphql.tools.codegen.generate.binding.index`:
 
 [source,groovy]
 ----
@@ -78,7 +102,7 @@ The runtime compares the fingerprint of the index with the fingerprint of the sc
 * In strict mode, the mismatch fails startup. The fix is to regenerate the index from the schema that the application loads.
 * With strict mode off, the runtime logs the mismatch and uses the ordinary binder for the whole schema.
 
-The exceptions guide describes the code. The option `micronaut.graphql.tools.strict` is the one that selects the mode.
+The exceptions guide describes the code. The option `micronaut.graphql.tools.strict` selects the mode, and it is `true` by default.
 
 [[codegenBindingIndexLimits]]
 === Limits
