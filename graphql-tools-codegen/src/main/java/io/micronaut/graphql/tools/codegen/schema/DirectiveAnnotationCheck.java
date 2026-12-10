@@ -91,6 +91,7 @@ final class DirectiveAnnotationCheck {
         }
         for (ModelType type : models) {
             check.site(type.directives(), "the type " + type.names().sdlName(), type.origin());
+            check.typeGuards(type);
             check.fields(type.names().sdlName(), type.fields());
         }
         if (options.language() == Language.GROOVY) {
@@ -201,6 +202,26 @@ final class DirectiveAnnotationCheck {
                         + annotation + ", but input fields are not guarded: nothing checks the annotation when the input is bound."
                         + " Guard the field that takes the input, or check the value in the resolver.",
                         "directiveAnnotations." + directive.name(), field.origin()));
+            }
+        }
+    }
+
+    // the annotation of a type-level guard goes on the generated class only, so the fields of the object type are not guarded
+    private void typeGuards(ModelType type) {
+        String owner = type.names().sdlName();
+        for (AppliedDirective directive : type.directives()) {
+            String text = options.directiveAnnotations().get(directive.name());
+            if (text == null) {
+                continue;
+            }
+            String annotation = AnnotationTemplate.parse(text).getClassName();
+            if (GUARD_ANNOTATIONS.contains(annotation)) {
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.UNENFORCED_TYPE_GUARD,
+                        "The directive @" + directive.name() + " on the object type " + owner + " (" + type.origin()
+                        + ") is mapped by directiveAnnotations." + directive.name() + " to the security annotation " + annotation
+                        + ", but the annotation goes on the generated class only, so it does not guard the fields of " + owner
+                        + ". Put the directive on each field to guard, or on the fields of an interface that the type implements.",
+                        "directiveAnnotations." + directive.name(), type.origin()));
             }
         }
     }
