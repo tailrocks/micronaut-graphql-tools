@@ -380,7 +380,7 @@ type Author {
         e.message.contains('is for BatchLoader, but the bean is served as MappedBatchLoader')
     }
 
-    void "in an application with no loader bean and no contributor a handle throws IllegalStateException, not IllegalArgumentException"() {
+    void "in an application with no loader bean and no contributor a handle throws IllegalArgumentException with the fix"() {
         given:
         startContext(SCHEMA2, SPEC + '.none')
         run('{ hello(prefix: "a") }')
@@ -390,17 +390,20 @@ type Author {
         DataLoaderKey.ofBatch(NotABean).get(registry)
 
         then:
-        IllegalStateException e = thrown()
-        e.message == "The DataLoaderRegistry of this execution is a ${registry.class.name}, not the registry of the library, so the handle of ${NotABean.name} cannot be resolved. Fix: look the loader up by its name, or let the library create the registry of the execution."
+        IllegalArgumentException e = thrown()
+        e.getClass() == IllegalArgumentException
+        e.message == "No data loaders are registered for this execution, so the DataLoaderKey of ${NotABean.name} has no loader to return. The library creates the registry of an execution only when the application has a batch loader bean or a GraphQLContextContributor. Fix: declare ${NotABean.name} as a batch loader bean (for example @Singleton), or add a GraphQLContextContributor that registers its loader."
     }
 
-    void "a handle cannot be resolved in a registry that is not the registry of the library"() {
+    void "a handle cannot be resolved in a registry that is not the registry of the library, with IllegalArgumentException"() {
         when:
         DataLoaderKey.ofBatch(NameLoader).get(new DataLoaderRegistry())
 
         then:
-        IllegalStateException e = thrown()
+        IllegalArgumentException e = thrown()
+        e.getClass() == IllegalArgumentException
         e.message.contains(NameLoader.name)
+        e.message.contains('No data loaders are registered for this execution')
     }
 
     void "application code cannot register a loader under a name a loader bean serves, created or not, and the bean loader stays"() {

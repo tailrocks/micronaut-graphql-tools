@@ -117,12 +117,12 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     @Override
     @SuppressWarnings("unchecked")
     public <K, V> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key) {
-        DataLoaderTable.Entry entry = table.entry(key.getType());
+        DataLoaderTable.Entry entry = table.entry(key.getBeanClass());
         if (entry == null) {
-            throw new IllegalArgumentException(table.unknownType(key.getType()));
+            throw new IllegalArgumentException(table.unknownType(key.getBeanClass()));
         }
-        if (!key.equals(handleOf(entry.kind().type(), key.getType()))) {
-            throw new IllegalArgumentException("The DataLoaderKey of " + key.getType().getName() + " is for "
+        if (!key.equals(handleOf(entry.kind().type(), key.getBeanClass()))) {
+            throw new IllegalArgumentException("The DataLoaderKey of " + key.getBeanClass().getName() + " is for "
                     + declaredInterface(key).getSimpleName() + ", but the bean is served as " + entry.kind().type().getSimpleName()
                     + " (" + entry.describe() + "), so the types of the handle do not fit the loader. Fix: use the factory method of "
                     + "the interface that the bean is served as, or look the loader up by its name.");
@@ -315,7 +315,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     private static Class<?> declaredInterface(DataLoaderKey<?, ?> key) {
         for (Class<?> candidate : List.of(BatchLoader.class, BatchLoaderWithContext.class, MappedBatchLoader.class,
                 MappedBatchLoaderWithContext.class)) {
-            if (key.equals(handleOf(candidate, key.getType()))) {
+            if (key.equals(handleOf(candidate, key.getBeanClass()))) {
                 return candidate;
             }
         }

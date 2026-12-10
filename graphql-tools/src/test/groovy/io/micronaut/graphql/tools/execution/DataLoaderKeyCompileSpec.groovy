@@ -19,6 +19,7 @@ import org.codehaus.groovy.control.CompilationFailedException
 import org.codehaus.groovy.control.CompilerConfiguration
 import spock.lang.Specification
 
+import javax.tools.DiagnosticCollector
 import javax.tools.JavaCompiler
 import javax.tools.JavaFileObject
 import javax.tools.SimpleJavaFileObject
@@ -27,7 +28,9 @@ import java.nio.file.Files
 
 /**
  * A misspelled or ill-typed handle is rejected by the compiler, before the application runs: javac for Java and the static
- * type check of groovyc. The Kotlin compiler applies the same bound on the same factory signatures.
+ * type check of groovyc with {@code @CompileStatic}. Each negative case asserts the diagnostic of the compiler for that
+ * mistake (the message fragment names the offending type or identifier), so a typo in the source cannot pass as a
+ * different error. Kotlin is not compiled by this spec.
  */
 class DataLoaderKeyCompileSpec extends Specification {
 
@@ -44,46 +47,88 @@ class DataLoaderKeyCompileSpec extends Specification {
             static class NotALoader { }
         '''
 
-    void "java compiles a handle whose types come from the bean, and rejects the other shapes"() {
+    void "java compiles a handle whose types come from the bean"() {
         expect:
-        javac("static DataLoader<Long, String> ok() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }") == []
-
-        and: 'a class that is no batch loader'
-        !javac("static Object bad() { return DataLoaderKey.ofBatch(NotALoader.class); }").isEmpty()
-
-        and: 'a misspelled class'
-        !javac("static Object bad() { return DataLoaderKey.ofBatch(AuthorLoaders.class); }").isEmpty()
-
-        and: 'key and value types that the bean does not have'
-        !javac("static DataLoader<String, String> bad() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }").isEmpty()
-
-        and: 'the factory of another interface'
-        !javac("static Object bad() { return DataLoaderKey.ofMapped(AuthorLoader.class); }").isEmpty()
+        javac("static DataLoader<Long, String> ok() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }").isEmpty()
     }
 
-    void "groovy with CompileStatic compiles a handle whose types come from the bean, and rejects the other shapes"() {
-        expect:
-        groovyc("DataLoader<Long, String> ok() { DataLoaderKey.ofBatch(AuthorLoader).get((org.dataloader.DataLoaderRegistry) null) }")
-
+    void "java rejects a class that is no batch loader, with the inference failure naming the class"() {
         when:
-        groovyc("DataLoader<String, String> bad() { DataLoaderKey.ofBatch(AuthorLoader).get((org.dataloader.DataLoaderRegistry) null) }")
+        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(NotALoader.class); }")
 
         then:
-        thrown(CompilationFailedException)
-
-        when:
-        groovyc("Object bad() { DataLoaderKey.ofBatch(NotALoader) }")
-
-        then:
-        thrown(CompilationFailedException)
-
-        when:
-        groovyc("Object bad() { DataLoaderKey.ofBatch(AuthorLoaders) }")
-
-        then:
-        thrown(CompilationFailedException)
+        errors.any { it.contains('method ofBatch in class io.micronaut.graphql.tools.execution.DataLoaderKey') &&it.contains('found:    java.lang.Class<Use.NotALoader>') }
     }
 
+    void "java rejects a misspelled class as an unknown symbol"() {
+        when:
+        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(AuthorLoaders.class); }")
+
+        then:
+        errors.any { it.contains('cannot find symbol') && it.contains('symbol:   class AuthorLoaders') }
+    }
+
+    void "java rejects key and value types that the bean does not have"() {
+        when:
+        List<String> errors = javac("static DataLoader<String, String> bad() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }")
+
+        then:
+        errors.any { it.contains('incompatible types: org.dataloader.DataLoader<java.lang.Long,java.lang.String> cannot be converted to org.dataloader.DataLoader<java.lang.String,java.lang.String>') }
+    }
+
+    void "java rejects the factory of an interface that the bean does not implement"() {
+        when:
+        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofMapped(AuthorLoader.class); }")
+
+        then:
+        errors.any { it.contains('method ofMapped in class io.micronaut.graphql.tools.execution.DataLoaderKey') &&it.contains('found:    java.lang.Class<Use.AuthorLoader>') }
+    }
+
+    void "groovy with CompileStatic compiles a handle whose types come from the bean"() {
+        expect:
+        groovyc("DataLoader<Long, String> ok() { DataLoaderKey.ofBatch(AuthorLoader).get((org.dataloader.DataLoaderRegistry) null) }") == null
+    }
+
+    void "groovy with CompileStatic rejects key and value types that the bean does not have"() {
+        when:
+        String message = groovyc("DataLoader<String, String> bad() { DataLoaderKey.ofBatch(AuthorLoader).get((org.dataloader.DataLoaderRegistry) null) }")
+
+        then:
+        message != null
+        message.contains('Incompatible generic argument types')
+        message.contains('org.dataloader.DataLoader<java.lang.Long, java.lang.String>')
+    }
+
+    void "groovy with CompileStatic rejects a class that is no batch loader"() {
+        when:
+        String message = groovyc("Object bad() { DataLoaderKey.ofBatch(NotALoader) }")
+
+        then:
+        message != null
+        message.contains('Cannot call <K,V> io.micronaut.graphql.tools.execution.DataLoaderKey#ofBatch')
+        message.contains('[java.lang.Class<NotALoader>]')
+    }
+
+    void "groovy with CompileStatic rejects a misspelled class"() {
+        when:
+        String message = groovyc("Object bad() { DataLoaderKey.ofBatch(AuthorLoaders) }")
+
+        then:
+        message != null
+        message.contains('The variable [AuthorLoaders] is undeclared')
+    }
+
+    void "groovy with CompileStatic rejects the factory of an interface that the bean does not implement"() {
+        when:
+        String message = groovyc("Object bad() { DataLoaderKey.ofMapped(AuthorLoader) }")
+
+        then:
+        message != null
+        message.contains('Cannot call <K,V> io.micronaut.graphql.tools.execution.DataLoaderKey#ofMapped')
+        message.contains('[java.lang.Class<AuthorLoader>]')
+    }
+
+    /** The javac diagnostics of the source, empty when it compiles. */
     private static List<String> javac(String member) {
         JavaCompiler compiler = ToolProvider.systemJavaCompiler
         String source = HEADER + member + '\n}'
@@ -94,14 +139,18 @@ class DataLoaderKeyCompileSpec extends Specification {
             }
         }
         def out = Files.createTempDirectory('handle-compile')
-        def diagnostics = new javax.tools.DiagnosticCollector<JavaFileObject>()
-        boolean ok = compiler.getTask(null, null, diagnostics,
-                ['-classpath', System.getProperty('java.class.path'), '-d', out.toString(), '-proc:none'], null, [file]).call()
-        out.toFile().deleteDir()
-        ok ? [] : new ArrayList<>(diagnostics.diagnostics).collect { it.getMessage(null) }
+        try {
+            def diagnostics = new DiagnosticCollector<JavaFileObject>()
+            boolean ok = compiler.getTask(null, null, diagnostics,
+                    ['-classpath', System.getProperty('java.class.path'), '-d', out.toString(), '-proc:none'], null, [file]).call()
+            ok ? [] : new ArrayList<>(diagnostics.diagnostics).collect { it.getMessage(null) }
+        } finally {
+            out.toFile().deleteDir()
+        }
     }
 
-    private static boolean groovyc(String member) {
+    /** The groovyc diagnostic of the source, or null when it compiles. */
+    private static String groovyc(String member) {
         String source = '''
             import io.micronaut.graphql.tools.execution.DataLoaderKey
             import org.dataloader.BatchLoader
@@ -115,7 +164,11 @@ class DataLoaderKeyCompileSpec extends Specification {
             class Use {
         ''' + member + '\n}'
         CompilerConfiguration config = new CompilerConfiguration()
-        new GroovyClassLoader(DataLoaderKeyCompileSpec.classLoader, config).parseClass(source, 'Use.groovy')
-        true
+        try {
+            new GroovyClassLoader(DataLoaderKeyCompileSpec.classLoader, config).parseClass(source, 'Use.groovy')
+            null
+        } catch (CompilationFailedException e) {
+            e.message
+        }
     }
 }
