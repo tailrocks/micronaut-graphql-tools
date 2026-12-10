@@ -163,6 +163,7 @@ public final class io.micronaut.graphql.tools.codegen.GeneratedFile extends java
 
 public final class io.micronaut.graphql.tools.codegen.GeneratedReference {
   public static io.micronaut.graphql.tools.codegen.GeneratedReference$Check check(java.nio.file.Path, java.util.List<io.micronaut.graphql.tools.codegen.GeneratedFile>);
+  public static java.lang.String digest(java.nio.file.Path);
   public static void refresh(java.nio.file.Path, java.util.List<io.micronaut.graphql.tools.codegen.GeneratedFile>);
 }
 
