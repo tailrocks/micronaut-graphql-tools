@@ -284,6 +284,22 @@ Execution failed for task ':x:test'.
 
 * Try:" 1
 expect leakBounded 1 2 "failing tests"
+# (d) Negative: one case with a 429 and one assertion failure in the same test task. The 429 explains only its own case,
+# so the task is not retried (1 attempt).
+stub caseAndAssertion "Test > caseA FAILED
+    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
+Test > caseB FAILED
+    java.lang.AssertionError: expected 1 but was 2
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:" 1
+expect caseAndAssertion 1 1 "failing tests"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.

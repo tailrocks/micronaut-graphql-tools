@@ -11,6 +11,9 @@
 # test failure behind a green retry, so the test failure ends the run at once. The one exception: a failed test block whose
 # nested cause is an HTTP 429 or 5xx (a dependency download, e.g. a rate-limited Maven Central request that a test surfaced) is
 # retried once, with the warning "retrying once"; a second test failure, a compile error or a deterministic failure ends the run.
+# Accepted limitation (fails safe, no retry): when two test tasks print their 429 output before either failure block, the one
+# pending 429 is consumed by the first block, so the second block is not retried. Sequential output (each task's output
+# before its own block) retries both.
 # The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
@@ -366,6 +369,13 @@ only_download_failures() {
     # The exception output of a failed test can carry the download cause before the outer FAILURE block starts.
     !in_failure && /(^|[:>][[:blank:]]*)(Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) ).*Received status code (429|5[0-9][0-9])/ {
       pending_429 = 1
+      if (case_open) case_download = 1
+    }
+    # Each failed case outside a block owns the download lines that follow it, until the next case or the summary.
+    !in_failure && /^.* > .* FAILED$/ {
+      if (case_open && !case_download) unproven_case = 1
+      case_open = 1
+      case_download = 0
     }
     /There were failing tests|^.* > .* FAILED$|[0-9]+ tests completed, [0-9]+ failed/ {
       if (!allow_test_retry) exit 1
@@ -374,10 +384,18 @@ only_download_failures() {
         any_block_test = 1
         # A pending 429 is consumed by the first test block after it, so it cannot leak into a later test block.
         # It survives unrelated blocks (a 503 block with no test line) until that test block; the single retry bounds the leak.
-        if (nested_429 || pending_429) download = 1
+        if (nested_429 || (pending_429 && !unproven_case)) download = 1
         pending_429 = 0
       } else {
         outside_tests = 1
+        if (/tests completed, [0-9]+ failed/) {
+          # The summary closes the cases of its test task: one case without a download cause means the 429 does not explain the task.
+          if (case_open && !case_download) unproven_case = 1
+          if (unproven_case) pending_429 = 0
+          unproven_case = 0
+          case_open = 0
+          case_download = 0
+        }
       }
       next
     }
