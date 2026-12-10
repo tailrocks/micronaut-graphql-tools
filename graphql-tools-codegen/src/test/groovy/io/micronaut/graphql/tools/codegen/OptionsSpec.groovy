@@ -401,6 +401,12 @@ class OptionsSpec extends Specification {
         ['Serializable']                     | "modelInterfaces: 'Serializable' is not a valid qualified name"
     }
 
+    def "a name listed twice in modelInterfaces is an options error that names it"() {
+        expect:
+        modelInterfaceOptions(['java.io.Serializable', 'com.example.Marker', 'java.io.Serializable']).build().validate()*.message()
+                == ["modelInterfaces: 'java.io.Serializable' is listed more than once"]
+    }
+
     def "modelInterfaces needs the server mode"() {
         expect:
         modelInterfaceOptions(['java.io.Serializable']).mode(Mode.CLIENT).build().validate()*.message()
