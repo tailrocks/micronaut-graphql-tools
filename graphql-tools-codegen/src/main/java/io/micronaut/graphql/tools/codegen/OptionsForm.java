@@ -104,6 +104,7 @@ final class OptionsForm {
         put(map, "duplicateOperations", o.duplicateOperations(), defaults.duplicateOperations());
         put(map, "deprecatedRequiredInputs", o.deprecatedRequiredInputs(), defaults.deprecatedRequiredInputs());
         put(map, "generateBindingIndex", o.generateBindingIndex(), defaults.generateBindingIndex());
+        put(map, "warningsAsErrors", o.warningsAsErrors(), defaults.warningsAsErrors());
         if (o.schemaMaxTokens() != null) {
             map.put("schemaMaxTokens", o.schemaMaxTokens().toString());
         }
@@ -193,6 +194,7 @@ final class OptionsForm {
         reader.enumValue("deprecatedRequiredInputs", DeprecatedRequiredInputs.values(), b::deprecatedRequiredInputs);
         reader.bool("generateBindingIndex", b::generateBindingIndex);
         reader.integer("schemaMaxTokens", b::schemaMaxTokens);
+        reader.bool("warningsAsErrors", b::warningsAsErrors);
         reader.enumValue("beanConstructor", BeanConstructor.values(), b::beanConstructor);
         reader.enumValue("inputStyle", InputStyle.values(), b::inputStyle);
         reader.list("openInterfaceTypes", b::openInterfaceTypes);

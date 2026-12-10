@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
@@ -164,7 +165,7 @@ final class JavaEmitter implements Emitter {
     }
 
     private static String qualified(Names names) {
-        return names.packageName() + "." + names.simpleName();
+        return names.qualifiedName();
     }
 
     private static Set<String> permittedNames(Ir ir) {
@@ -281,7 +282,7 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
-        addModelInterfaces(spec, options);
+        addModelInterfaces(spec, options, schemaInterfaces(type));
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : components) {
             ParameterSpec.Builder component = ParameterSpec.builder(types.component(field), field.name());
@@ -303,11 +304,11 @@ final class JavaEmitter implements Emitter {
     }
 
     private static String getter(String name) {
-        return "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        return "get" + BeanAccessors.suffix(name);
     }
 
     private static String setter(String name) {
-        return "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        return "set" + BeanAccessors.suffix(name);
     }
 
     private String beanFile(ModelType type, Map<String, AbstractType> abstractsByName, Options options) {
@@ -334,11 +335,11 @@ final class JavaEmitter implements Emitter {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
-        addModelInterfaces(spec, options);
+        addModelInterfaces(spec, options, schemaInterfaces(type));
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         List<BeanProperty> beanProperties = new ArrayList<>(properties.size());
         for (Field field : properties) {
-            beanProperties.add(new BeanProperty(field, types.component(field)));
+            beanProperties.add(new BeanProperty(field, types.component(field), false));
         }
         beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), beanProperties, direct,
                 options.beanConstructor() == BeanConstructor.ALL_ARGS ? BeanConstructors.ALL_ARGS : BeanConstructors.NONE, options);
@@ -366,14 +367,20 @@ final class JavaEmitter implements Emitter {
             spec.addField(property.build());
         }
         if (constructors != BeanConstructors.NONE && !properties.isEmpty()) {
-            spec.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC).build());
+            MethodSpec.Builder none = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+            properties.stream().filter(BeanProperty::omission)
+                    .forEach(bean -> none.addStatement("this.$N = $T.omitted()", bean.field().name(), ARGUMENT_VALUE));
+            spec.addMethod(none.build());
             MethodSpec.Builder all = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
             if (constructors == BeanConstructors.CREATOR) {
                 all.addAnnotation(CREATOR);
             }
             for (BeanProperty bean : properties) {
-                all.addParameter(bean.type(), bean.field().name());
-                all.addStatement("this.$N = $N", bean.field().name(), bean.field().name());
+                String name = bean.field().name();
+                // the runtime hands an argument to the constructor only when it has the name of the introspected property
+                String parameter = constructors == BeanConstructors.CREATOR ? BeanAccessors.propertyOfGetter(name) : name;
+                all.addParameter(bean.type(), parameter);
+                all.addStatement("this.$N = $N", name, parameter);
             }
             spec.addMethod(all.build());
         }
@@ -443,7 +450,7 @@ final class JavaEmitter implements Emitter {
             introspected.addMember("accessKind", "$T.METHOD", accessKind)
                     .addMember("accessKind", "$T.FIELD", accessKind);
             properties.forEach(field -> introspected.addMember("includes", "$S",
-                    direct.contains(field.name()) ? field.name() : propertyOfGetter(field.name())));
+                    direct.contains(field.name()) ? field.name() : BeanAccessors.propertyOfGetter(field.name())));
         }
         return introspected.build();
     }
@@ -483,19 +490,7 @@ final class JavaEmitter implements Emitter {
     }
 
     private static boolean getterChangesPropertyName(Field field) {
-        return !field.name().equals(propertyOfGetter(field.name()));
-    }
-
-    private static String propertyOfGetter(String name) {
-        String getterSuffix = getter(name).substring("get".length());
-        if (getterSuffix.length() > 1 && Character.isUpperCase(getterSuffix.charAt(0))
-                && Character.isUpperCase(getterSuffix.charAt(1))) {
-            return getterSuffix;
-        }
-        if (!getterSuffix.isEmpty() && Character.isUpperCase(getterSuffix.charAt(0))) {
-            getterSuffix = Character.toLowerCase(getterSuffix.charAt(0)) + getterSuffix.substring(1);
-        }
-        return getterSuffix;
+        return !field.name().equals(BeanAccessors.propertyOfGetter(field.name()));
     }
 
     private String inputFile(InputType type, Options options) {
@@ -516,7 +511,7 @@ final class JavaEmitter implements Emitter {
                     field.origin()));
         }
         recordDocumentation(spec, type.docs(), documented);
-        addModelInterfaces(spec, options);
+        addModelInterfaces(spec, options, List.of());
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName componentType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
@@ -541,13 +536,13 @@ final class JavaEmitter implements Emitter {
         spec.addAnnotation(INTROSPECTED);
         annotateModel(spec, type.directives(), options);
         documentation(spec, type.docs());
-        addModelInterfaces(spec, options);
+        addModelInterfaces(spec, options, List.of());
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         List<BeanProperty> properties = new ArrayList<>(type.fields().size());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
             properties.add(new BeanProperty(new Field(field.sdlName(), field.name(), field.type(), false, List.of(), field.docs(),
-                    field.directives(), field.origin()), propertyType));
+                    field.directives(), field.origin()), propertyType, field.omission()));
         }
         beanMembers(spec, ClassName.get(names.packageName(), names.simpleName()), properties, Set.of(), BeanConstructors.CREATOR, options);
         return source(names.packageName(), spec);
@@ -614,13 +609,30 @@ final class JavaEmitter implements Emitter {
     }
 
     /**
-     * Adds the interfaces of the option {@code modelInterfaces}, after the ones that the schema implies.
+     * The interfaces that the schema implies for a model: the ones it implements, then the ones it is a member of.
+     *
+     * @param type the model
+     * @return the interfaces, in that order
+     */
+    static List<Names> schemaInterfaces(ModelType type) {
+        List<Names> implied = new ArrayList<>(type.implemented());
+        implied.addAll(type.memberOf());
+        return implied;
+    }
+
+    /**
+     * Adds the interfaces of the option {@code modelInterfaces} after the ones that the schema implies. A name that the schema already
+     * implies is added once, by the schema, so the model implements each interface once.
      *
      * @param spec    the model type
      * @param options the options
+     * @param implied the interfaces that the schema implies for the model
      */
-    static void addModelInterfaces(TypeSpec.Builder spec, Options options) {
-        options.modelInterfaces().forEach(name -> spec.addSuperinterface(JavaTypes.className(name)));
+    static void addModelInterfaces(TypeSpec.Builder spec, Options options, List<Names> implied) {
+        Set<String> added = new HashSet<>();
+        implied.forEach(name -> added.add(name.qualifiedName()));
+        options.modelInterfaces().stream().filter(added::add)
+                .forEach(name -> spec.addSuperinterface(JavaTypes.className(name)));
     }
 
     static void annotateModel(TypeSpec.Builder spec, List<AppliedDirective> directives, Options options) {
@@ -797,8 +809,9 @@ final class JavaEmitter implements Emitter {
      *
      * @param field the field that the property comes from
      * @param type  the type of the field, the getter and the setter
+     * @param omission whether the type is an ArgumentValue, which the no-arg constructor starts as omitted
      */
-    private record BeanProperty(Field field, TypeName type) {
+    private record BeanProperty(Field field, TypeName type, boolean omission) {
     }
 
     /** The constructors that a bean has besides the implicit one. */

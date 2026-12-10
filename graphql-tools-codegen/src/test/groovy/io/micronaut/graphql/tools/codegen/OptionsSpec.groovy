@@ -403,6 +403,12 @@ class OptionsSpec extends Specification {
         ['Serializable']                     | "modelInterfaces: 'Serializable' is not a valid qualified name"
     }
 
+    def "a name listed twice in modelInterfaces is an options error that names it"() {
+        expect:
+        modelInterfaceOptions(['java.io.Serializable', 'com.example.Marker', 'java.io.Serializable']).build().validate()*.message()
+                == ["modelInterfaces: 'java.io.Serializable' is listed more than once"]
+    }
+
     def "modelInterfaces needs the server mode"() {
         expect:
         modelInterfaceOptions(['java.io.Serializable']).mode(Mode.CLIENT).build().validate()*.message()
@@ -440,12 +446,12 @@ class OptionsSpec extends Specification {
         Language.KOTLIN | ModelStyle.RECORD | '.kt'
     }
 
-    def "the canonical constructors before inputStyle and openInterfaceTypes are deprecated and give their defaults"() {
+    def "the canonical constructors before beanConstructor and before openInterfaceTypes are deprecated and give their defaults"() {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
         def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
-                it.parameterTypes.last() == Integer && it.getAnnotation(Deprecated) }
+                it.parameterTypes.last() == boolean && it.getAnnotation(Deprecated) }
         def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
 

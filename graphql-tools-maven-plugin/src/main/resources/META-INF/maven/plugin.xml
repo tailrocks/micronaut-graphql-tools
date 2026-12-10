@@ -373,6 +373,13 @@
           <description>Whether server code generation emits a schema-bound runtime binding index.</description>
         </parameter>
         <parameter>
+          <name>warningsAsErrors</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file.</description>
+        </parameter>
+        <parameter>
           <name>beanConstructor</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -433,7 +440,7 @@
           <type>boolean</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Whether # comments before a definition are its description; it must match the runtime setting.</description>
+          <description>Whether # comment lines before a definition are its description. The runtime always serves them as its description (the graphql-java default); set true so that generated docs match introspection.</description>
         </parameter>
         <parameter>
           <name>operationIncludes</name>
@@ -591,6 +598,7 @@
         <typeMappings implementation="java.util.Map"/>
         <typeMappingsFromDependencies implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.type.mappings.from.dependencies}</typeMappingsFromDependencies>
         <generateBindingIndex implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.binding.index}</generateBindingIndex>
+        <warningsAsErrors implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.warnings.as.errors}</warningsAsErrors>
         <beanConstructor implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.bean.constructor}</beanConstructor>
         <inputStyle implementation="java.lang.String" default-value="RECORD">${micronaut.graphql.tools.codegen.input.style}</inputStyle>
         <scalarWireForms implementation="java.util.Map"/>

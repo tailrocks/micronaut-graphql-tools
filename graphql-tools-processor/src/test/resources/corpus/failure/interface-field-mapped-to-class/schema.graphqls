@@ -1,0 +1,30 @@
+schema {
+  query: Query
+}
+
+type Query {
+  book(id: ID!): Book
+}
+
+type Book {
+  id: ID!
+  title: String
+  sections: [Section!]!
+}
+
+interface Section {
+  id: String!
+  title: String!
+}
+
+type TextSection implements Section {
+  id: String!
+  title: String!
+  text: String!
+}
+
+type MediaSection implements Section {
+  id: String!
+  title: String!
+  url: String!
+}

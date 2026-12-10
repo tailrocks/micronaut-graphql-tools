@@ -130,6 +130,13 @@ public record Diagnostic(Severity severity, String code, String message, String 
      */
     public static final String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
 
+    /**
+     * The code of a {@code directiveAnnotations} entry that maps a directive to a security annotation (Micronaut Security {@code Secured},
+     * or a Jakarta or javax {@code RolesAllowed}, {@code PermitAll} or {@code DenyAll}) where the schema applies the directive to an object
+     * type. The annotation goes on the generated class only, so the fields of the type are not guarded. A warning.
+     */
+    public static final String UNENFORCED_TYPE_GUARD = "unenforced-type-guard";
+
     /** The code of an input type with more fields than the constructor of a record, a Kotlin data class or a Groovy class can take. An error. */
     public static final String INPUT_TOO_WIDE = "input-too-wide";
 
@@ -236,6 +243,15 @@ public record Diagnostic(Severity severity, String code, String message, String 
      */
     public static Diagnostic optionError(String code, String optionName, String message) {
         return new Diagnostic(Severity.ERROR, code, message, optionName, null);
+    }
+
+    /**
+     * Promotes a warning to an error; the code, the message and the origin are kept.
+     *
+     * @return an error with the content of this warning, or this diagnostic when it is already an error
+     */
+    public Diagnostic promoted() {
+        return isError() ? this : new Diagnostic(Severity.ERROR, code, message, optionName, origin);
     }
 
     /**

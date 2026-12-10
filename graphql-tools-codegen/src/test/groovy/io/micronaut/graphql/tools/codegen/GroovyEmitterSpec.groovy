@@ -318,6 +318,7 @@ type Query {
         'X'     | 'x'      | 'X'      | true
         'aB'    | 'AB'     | 'AB'     | true
         'xURL'  | 'XURL'   | 'XURL'   | true
+        'AB1'   | 'aB1'    | 'AB1'    | true
     }
 
     def "a method-only annotation on an input field and on a union member field is on an explicit getter, never on the final field"() {
