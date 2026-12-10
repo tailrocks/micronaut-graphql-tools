@@ -14,6 +14,9 @@ micronaut:
         introspection: false
       execution:
         timeout: 10s
+        field-timeout: 2s
+        field-timeouts:
+          Query.books: 5s
 ----
 
 [cols="3,1,4"]
@@ -47,6 +50,14 @@ micronaut:
 |`execution.timeout`
 |none
 |How long an operation may take until its result is ready.
+
+|`execution.field-timeout`
+|none
+|How long a field may wait for its result, for every field of a query or a mutation. See <<field-timeout,Field timeouts>>.
+
+|`execution.field-timeouts`
+|none
+|The same for single fields, keyed by schema coordinate (`Query.books`). An entry wins over `field-timeout`. See <<field-timeout,Field timeouts>>.
 |===
 
 A negative number, and a timeout that is not positive, fail the startup.
@@ -86,8 +97,45 @@ With `introspection: false`, a query for `+__schema+` or `+__type+` fails valida
 
 The limit is one limit for the whole operation, so it covers a field that `@ExecuteOn` moves to another executor the same way for both kinds of method. A synchronous body that blocks past the limit, and a body that returns a stage that never completes, both end with the timeout error at about the configured time, not when the body returns. A body that has timed out keeps running on its `@ExecuteOn` executor until it returns, and it holds that executor's thread meanwhile: nothing interrupts it, and its late value is dropped. Size the executor for that, and make a long blocking body check for cancellation or use its own deadline, for example a client or statement timeout. There is no per-field limit on `@ExecuteOn`.
 
-A subscription is covered until its stream is established; the events that follow are not timed. The timer is scheduled on a scheduler of the library, and only when a timeout is configured: without it an operation pays nothing and no thread exists. The timer thread only submits two independent tasks to the executor that runs the operations (or, with `executor` set to `none`, or when that executor does not take the work, to a bounded pool of 2 to 64 daemon threads that ends its idle threads after a minute): one completes the result with the timeout error, so an errors customizer of yours runs there, and one cancels the execution, which runs callbacks of your own such as a customizer's `doOnCancel`. If neither takes the completion, it runs on the timer thread, so the client always gets its answer; a cancellation that nothing takes is dropped and logged at WARN. The execution and its timeout claim the outcome atomically, so exactly one of them answers. Neither task waits for the other, so code of yours that blocks, for example, delays neither the answer to its client nor the timeout of another operation, and both tasks run in the propagated context of their operation. An operation that finishes in time cancels its timer, and the scheduler drops a cancelled timer from its queue at once, so a long timeout does not pile up dead timers under many fast requests. The scheduler is not an executor bean, so the executor metrics binder of Micronaut Micrometer (`micronaut.metrics.binders.executor.enabled`) neither wraps nor instruments it.
+A subscription is covered until its stream is established; the events that follow are not timed. The timer is scheduled on a scheduler of the library, and only when a timeout is configured: without it an operation pays nothing and no thread exists. The timer thread only submits two independent tasks to the executor that runs the operations (or, with `executor` set to `none`, or when that executor does not take the work, to a bounded pool of 2 to 64 daemon threads that ends its idle threads after a minute): one completes the result with the timeout error, so an errors customizer of yours runs there, and one cancels the execution, which runs callbacks of your own such as a customizer's `doOnCancel`. If neither takes the completion, it runs on the timer thread, so the client always gets its answer; a cancellation that nothing takes is dropped and logged at WARN. The execution and its timeout claim the outcome atomically, so exactly one of them answers. Neither task waits for the other, so code of yours that blocks on one of the tasks does not delay the other task or the timeout of another operation; a saturated operation executor can still queue the answer behind its work, see <<field-timeout,Field timeouts>>. Both tasks run in the propagated context of their operation. An operation that finishes in time cancels its timer, and the scheduler drops a cancelled timer from its queue at once, so a long timeout does not pile up dead timers under many fast requests. The scheduler is not an executor bean, so the executor metrics binder of Micronaut Micrometer (`micronaut.metrics.binders.executor.enabled`) neither wraps nor instruments it.
+
+[[field-timeout]]
+== Field timeouts
+
+`execution.timeout` bounds the whole operation, and one slow resolver can use up its whole budget. To bound one field, for example an optional field that a slow dependency serves, set a field timeout. Neither key is a document limit: both are timeouts, so they sit under `execution`, next to `timeout`.
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      execution:
+        field-timeout: 2s
+        field-timeouts:
+          Query.books: 5s
+          Book.reviews: 500ms
+----
+
+In a properties file, write a coordinate in brackets: `micronaut.graphql.tools.execution.field-timeouts[Query.books]=5s`. An exact coordinate is matched exactly first. A key that is not an exact coordinate is matched to the schema ignoring case, hyphens and underscores, and must match exactly one field; otherwise the startup fails. This is how a properties source works: Micronaut changes the key (each capital letter and each underscore becomes a hyphen), so the case is lost. If two fields differ only by case or by underscores (for example `getURL` and `getUrl`), the key fails the startup and names both; write the exact coordinate in a YAML file to tell them apart. Two keys for one field also fail the startup. An environment variable cannot carry a coordinate (it has no dot and no case), so set `field-timeouts` in YAML or in a properties file; `field-timeout` can be set from the environment. `field-timeout` is the duration for every field, and each entry of `field-timeouts` is keyed by a schema coordinate, `Type.field`, of an object type, or of an interface (it then applies to the fields of every type that implements it). An entry wins over the default, shorter or longer. The default covers the fields of queries and mutations, root fields included. It does not cover a subscription: the stream of a subscription is bounded by `execution.timeout` until it is established, and its events are not timed, so a coordinate that names a root field of the subscription type fails the startup.
+
+When a field is not complete in time:
+
+* the field is `null` and the response carries one error with `extensions.code` `FIELD_TIMEOUT` at the path of the field, and the rest of the operation is returned;
+* a non-null field follows the rules of any field error (GraphQL specification, "Handling Field Errors"): its `null` propagates to the nearest nullable parent, which can remove its siblings, and to `data` when every parent is non-null. Give a timeout to a nullable field, or know the parent that loses its value;
+* the resolver is not interrupted, and its late result is dropped: the value is not returned, and the children of the field are not resolved.
+
+A field timeout does not cancel the resolver, and it does not undo what the resolver has started. Unlike `execution.timeout`, which cancels the pending stages of the operation, a field timeout leaves the stage of its resolver running. The resolver keeps running after the response has reported `FIELD_TIMEOUT`, so a write that it performs can still commit after the response, in a query or a mutation. For a mutation, a field that times out has an unknown outcome: the change may have been applied, or may be applied later. A retry of the same mutation can therefore apply the change twice. Make a mutation with a field timeout idempotent, for example with a client-supplied key that the resolver checks before it writes, or check the result before a retry.
+
+A resolver that is still running holds its thread, or the thread of its `@ExecuteOn` executor, and any connection it has, until it returns. Size the executors for the calls that time out.
+
+The timeout bounds the _wait_, not the work. It covers a field whose result is still pending when the resolver returns: an asynchronous resolver, an `@ExecuteOn` method, a field that waits for a batch loader. A resolver that returns its value at once is complete before a timer could matter, so it is not bounded and gets no timer, and neither does a plain property. `execution.timeout` remains the bound of the whole operation.
+
+The timer starts when the field is fetched, not when its batch is dispatched. A field that waits for a batch loader is therefore timed from its fetch, and a sibling of the same level that delays the dispatch of the batch adds to the wait. A batch-backed field can time out although its own batch is quick: `FieldTimeoutDataLoaderSpec` shows a field with a 150ms timeout that returns `FIELD_TIMEOUT` when a synchronous sibling takes 600ms before the batch is dispatched. Give such a field a timeout that covers the delay of its level, or keep the siblings quick.
+
+The timer thread submits the failure of a timed-out field to the executor that runs the operation (`executor`) first. It uses the bounded pool of the scheduler only when that executor rejects the task. A bounded operation executor that accepts the task queues it behind the work it already has, so, on a saturated executor, the `FIELD_TIMEOUT` answer can arrive after the timeout, when a worker frees up. The timeout is then not a hard bound on the latency of the response. For operations that rely on a field timeout, use an operation executor that does not queue behind blocked work (an unbounded executor, or one that only the operations use and that is sized for the blocking calls it runs). The same delivery applies to `execution.timeout`.
+
+An unknown type or field, a name that is not a `Type.field` coordinate, and a duration that is not positive fail the startup, as an unknown key of `checks` does. With neither key set nothing is installed and no timer exists. With a key set, each pending field with a timeout costs one timer, which is cancelled when the field completes, on the scheduler that `execution.timeout` uses.
 
 == Evidence
 
-`example.tck.ProtectionScenario` serves the `protection` scenario of the TCK in the three example suites (and in the native images of the Java and Kotlin suites): an operation within the limits, one over the depth limit, one over the complexity limit, a repeated query text, a disabled introspection and a stalled field that times out. `ProtectionSpec` in the library module counts the parses to show that a query text is parsed once.
+`example.tck.ProtectionScenario` serves the `protection` scenario of the TCK in the three example suites (and in the native images of the Java and Kotlin suites): an operation within the limits, one over the depth limit, one over the complexity limit, a repeated query text, a disabled introspection and a stalled field that times out. The `field-timeout` scenario serves the field timeouts the same way: a slow nullable field that returns `null` with one `FIELD_TIMEOUT` error beside its sibling, a late result that is not returned and a non-null field whose `null` propagates. `FieldTimeoutSpec` in the library module covers the rest: no timer when the keys are unset or the result is already complete, an entry over the default, a mutation whose resolver still commits its write after the timeout, invalid configuration and the cancelled timer. `FieldTimeoutDataLoaderSpec` covers the batch-backed field whose dispatch is delayed by a sibling, and `FieldTimeoutRaceSpec` the claim of the outcome. `ProtectionSpec` in the library module counts the parses to show that a query text is parsed once.
