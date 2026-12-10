@@ -426,7 +426,7 @@
           <type>boolean</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Whether # comments before a definition are its description; it must match the runtime setting.</description>
+          <description>Whether # comment lines before a definition are its description. The runtime always serves them as its description (the graphql-java default); set true so that generated docs match introspection.</description>
         </parameter>
         <parameter>
           <name>operationIncludes</name>

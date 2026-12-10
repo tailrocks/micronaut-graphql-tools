@@ -66,6 +66,7 @@ A subscription is described by the same interface, and the client does not send 
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="descriptor-subscription", indent="0"]
 
+[[clientLowLevelOwnTransport]]
 === A transport of your own
 
 The decoders of a descriptor do not need the client. Each takes a Micronaut Serialization `JsonMapper`, for example the `ObjectMapper` bean of the application, and nothing else: `encodeRequest(mapper)` writes the JSON body of the request, `decodeData(mapper, json)` reads the JSON of the `data` value as the result, `decodeResponse(mapper, json)` reads a whole response body into a `GraphQLResponse` that carries no HTTP response, and `decodePayload(mapper, json)` reads a streamed payload the same way. A body that cannot be read fails with a `GraphQLClientException` with the code `decode-error`.
@@ -73,6 +74,10 @@ The decoders of a descriptor do not need the client. Each takes a Micronaut Seri
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="own-transport", indent="0"]
 
 Nothing in this path uses the declarative client, the filters or the sessions of the client: the transport, its headers, its retries and its authentication are yours.
+
+A subscription runs the same way over a WebSocket of your own. The test opens a JDK `java.net.http.WebSocket` to the server with the subprotocol `graphql-transport-ws`, sends `connection_init` and waits for `connection_ack`, sends `subscribe` with the body that `encodeRequest(mapper)` writes as its `payload`, and decodes the `payload` of each `next` message with `decodePayload(mapper, json)` until the server sends `complete`. The client does not send a subscription descriptor itself, so `execute` of it still fails with an `IllegalArgumentException`:
+
+snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="own-subscription-transport", indent="0"]
 
 == Variants
 

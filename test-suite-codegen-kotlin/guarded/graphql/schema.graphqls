@@ -71,6 +71,18 @@ type OpenPhase implements OpenPhased & Staged @open {
   level: Int
 }
 
+interface Gate {
+  x: Int @admin
+}
+
+interface GateMid implements Gate {
+  x: Int @auditor
+}
+
+type GateLeaf implements Gate & GateMid {
+  x: Int
+}
+
 interface Ranked {
   rank: Int
 }
@@ -102,6 +114,9 @@ type Member {
 union Pick = Member
 
 type Query {
+  gate: GateLeaf
+  openStage: OpenStage
+  openPhase: OpenPhase
   impl: Impl
   direct: Direct
   both: Both
