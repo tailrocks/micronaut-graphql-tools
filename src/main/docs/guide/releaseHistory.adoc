@@ -35,6 +35,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * Declarative subscriptions (#1314): a method of a `@GraphQLClient` interface whose operation is a subscription returns a stream of its results (`Publisher`, `Flux` or Kotlin `Flow`) over the WebSocket client, with one connection for each subscription of the stream. Before, the method failed on its first call. See the Client pages.
 * Context values by type (#1333, #1117): `@GraphQLContextValue(byType = true)` reads the single context value of the parameter type, without a key. When there is none or several, the field fails with `CONTEXT_VALUE_ABSENT` or `CONTEXT_VALUE_AMBIGUOUS`. See the Resolver Parameters page.
 * Unenforced input guards (#1241): the code generator warns with `unenforced-input-guard` when a directive mapped to a security annotation sits on an input field, which is not guarded at runtime.
+* Typed DataLoader handle (#1301): `DataLoaderKey.ofBatch(AuthorLoader.class).get(environment)` returns the loader of a batch loader bean without a name string; a misspelled class, a class that is no batch loader and wrong key or value types do not compile. The lookup by name is unchanged. See the DataLoader page.
 
 ==== Fixes
 
