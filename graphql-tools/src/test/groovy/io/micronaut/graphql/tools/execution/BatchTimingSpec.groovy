@@ -29,6 +29,8 @@ import jakarta.inject.Singleton
 import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
 import org.intellij.lang.annotations.Language
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
@@ -41,16 +43,23 @@ class BatchTimingSpec extends AbstractSpec {
     static final String SPEC = 'BatchTimingSpec'
     static final List<String> HANDLES = Collections.synchronizedList([])
     static final List<String> OBSERVED = Collections.synchronizedList([])
+    static final List<List<String>> BATCHES = Collections.synchronizedList([])
 
     @Language('GraphQL')
     static final String SCHEMA = """
+schema {
+  query: Query
+  subscription: Subscription
+}
 type Query { items(count: Int!): [Item!]! }
+type Subscription { watched(count: Int!, events: Int!): [Item!]! }
 type Item { id: ID! name: String broken: String }
 """
 
     void setup() {
         HANDLES.clear()
         OBSERVED.clear()
+        BATCHES.clear()
     }
 
     private ExecutionResult run(String query) {
@@ -83,6 +92,22 @@ type Item { id: ID! name: String broken: String }
         result.data.items*.name == ['n0', 'n1', 'n2']
         HANDLES.isEmpty()
         OBSERVED.isEmpty()
+    }
+
+    void "a loader used by a subscription event is observed once per batch"() {
+        given:
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('subscription { watched(count: 2, events: 2) { name } }')
+        def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
+
+        then:
+        events.size() == 2
+        events.every { it.errors.isEmpty() }
+        events.every { it.data.watched*.name == ['n0', 'n1'] }
+        BATCHES.size() >= 2
+        OBSERVED == BATCHES.collect { 'nameLoader' }
     }
 
     void "a failing batch is observed and its exception reaches graphql-java unchanged"() {
@@ -119,6 +144,7 @@ type Item { id: ID! name: String broken: String }
     static class NameLoader implements BatchLoader<String, String> {
         @Override
         CompletionStage<List<String>> load(List<String> keys) {
+            BATCHES << new ArrayList<>(keys)
             CompletableFuture.completedFuture(keys.collect { 'n' + it })
         }
     }
@@ -138,6 +164,10 @@ type Item { id: ID! name: String broken: String }
     static class Query {
         List<Item> items(int count) {
             (0..<count).collect { new Item(id: it.toString()) }
+        }
+
+        Publisher<List<Item>> watched(int count, int events) {
+            Flux.range(0, events).map { (0..<count).collect { new Item(id: it.toString()) } }
         }
     }
 

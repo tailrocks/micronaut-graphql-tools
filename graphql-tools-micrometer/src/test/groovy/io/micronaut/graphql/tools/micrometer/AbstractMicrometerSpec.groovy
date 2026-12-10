@@ -33,6 +33,7 @@ type Query {
   broken: String
   book: Book
   loaded: String
+  brokenLoaded: String
   timed: String
 }
 
