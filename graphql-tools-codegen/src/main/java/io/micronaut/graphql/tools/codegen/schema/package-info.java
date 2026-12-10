@@ -21,7 +21,7 @@
  * the rest of the package is package-private. In client mode the package also reads the operation documents ({@link io.micronaut.graphql.tools.codegen.schema.OperationInput}),
  * assembles and validates them against a schema that graphql-java builds, as the compile-time checks do, and lowers them into the operations and the result models.
  *
- * <p><b>Audience.</b> Public. It is meant for build plugins and for code that runs a build step; an application never has it on
+ * <p><b>Audience.</b> Build-tool surface. The generator options are supported; the Java types are build-tool internals, not frozen for 1.0. It is meant for build plugins and for code that runs a build step; an application never has it on
  * its class path.</p>
  */
 package io.micronaut.graphql.tools.codegen.schema;

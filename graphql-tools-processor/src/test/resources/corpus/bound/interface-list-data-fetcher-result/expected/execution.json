@@ -1,0 +1,1 @@
+{"data":{"shelf":{"hasNext":false,"blocks":[{"__typename":"BookListBlock","id":"bestsellers","kind":"BOOKS","title":"Bestsellers","subtitle":"localContext=from-bestsellers","books":[{"id":"1","title":"One"}]},{"__typename":"BannerBlock","id":"banner","kind":"BANNER","imageUrl":"https://example.com/b.png"}]}}}

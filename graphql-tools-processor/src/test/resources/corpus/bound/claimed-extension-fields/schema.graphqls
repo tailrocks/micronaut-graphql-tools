@@ -1,0 +1,20 @@
+schema {
+  query: Query
+}
+
+type Query {
+  hello: String
+}
+
+type Book {
+  title: String
+}
+
+extend type Query {
+  book: Book
+  version: String
+}
+
+extend type Book {
+  isbn: String
+}
