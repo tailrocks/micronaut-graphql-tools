@@ -13,7 +13,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 ==== Fixes
 
-* Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index. The sealed-ancestor outcome of #1084 is PARTIAL in this release: a hand-written class served through a sealed ancestor is not covered by this change.
+* Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
 
 === Known limitations
 
