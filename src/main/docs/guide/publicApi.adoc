@@ -4,6 +4,8 @@ This page is the reviewed list of the public API of the 1.0 line. A type that is
 
 A type is public API when it is a top-level `public` type of a package whose name has no `internal` segment, and it is not annotated `@Internal` (`io.micronaut.core.annotation.Internal`). Everything else can change in any release, with no entry on the <<breaks,Breaking Changes>> page: the packages named `internal`, every type annotated `@Internal`, and the nested types of an internal type. The nested types of a public type belong to it.
 
+The three build-tool modules, `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin`, are the exception to this rule: their Java types are build-tool internals, and their supported surface is listed in the <<stability,stability contract>>.
+
 The modules `micronaut-graphql-tools-opentelemetry` and `micronaut-graphql-tools-bom` have no public type: the first one is configured by the keys of the <<observability,Observability>> page, and the second one holds versions. The test module `test-suite-tck` is not published.
 
 Configuration keys are listed on the <<configuration,Configuration>> page, the one public exception is described on the <<exceptions,Exceptions>> page, and the compile-time options are on the <<compileTimeOptions,Options>> page of the compile-time checks.
