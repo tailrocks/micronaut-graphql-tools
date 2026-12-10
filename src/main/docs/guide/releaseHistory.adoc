@@ -2,6 +2,10 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-RC1
 
+=== Breaking changes
+
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+
 === What this release changes
 
 * Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.

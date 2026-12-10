@@ -665,11 +665,11 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.codegen` | Public API | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
-| `io.micronaut.graphql.tools.codegen.schema` | Public API | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
-| `io.micronaut.graphql.tools.codegen.ir` | Public API | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
-| `io.micronaut.graphql.tools.codegen.ir.shared` | Public API | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
-| `io.micronaut.graphql.tools.codegen.ir.client` | Public API | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
+| `io.micronaut.graphql.tools.codegen` | Build-tool surface | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
+| `io.micronaut.graphql.tools.codegen.schema` | Build-tool surface | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
+| `io.micronaut.graphql.tools.codegen.ir` | Build-tool surface | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
+| `io.micronaut.graphql.tools.codegen.ir.shared` | Build-tool surface | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
+| `io.micronaut.graphql.tools.codegen.ir.client` | Build-tool surface | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
 
 ## Who uses it
 
@@ -678,8 +678,9 @@ application does not depend on it.
 
 ## Public and internal
 
-- Everything in the packages above that is `public` is the API, and `api/micronaut-graphql-tools-codegen.api`
-  is its reviewed snapshot (`apiCheck`). The helpers of the string form, the validation, the loader and the rules are package-private.
+- The packages above are build-tool surface, not library API. The supported surface is the generator options of the codegen
+  guide. The `public` Java types are build-tool internals, not frozen for 1.0: `api/micronaut-graphql-tools-codegen.api` lists them
+  as they are (`apiCheck`), and a change to that file is not by itself a breaking change. The helpers of the string form, the validation, the loader and the rules are package-private.
 - The API names no Gradle, Maven, Micronaut or graphql-java type.
 
 ## Relation to other modules

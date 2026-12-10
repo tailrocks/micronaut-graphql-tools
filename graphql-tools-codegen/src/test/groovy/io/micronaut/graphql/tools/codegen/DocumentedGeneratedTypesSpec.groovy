@@ -90,6 +90,36 @@ input ItemInput {
 }
 '''
 
+    static final String PAYLOAD_PAIR = '''scalar Payload
+
+type Query {
+  doc: Doc
+}
+
+type Doc {
+  body: Payload!
+  extra: Payload
+}
+'''
+
+    static final String KEYWORD_FIELD = '''type Query {
+  doc: Doc
+}
+
+type Doc {
+  class: String
+}
+'''
+
+    static final String KEYWORD_ARGUMENT = '''type Query {
+  doc(class: String): Doc
+}
+
+type Doc {
+  id: ID
+}
+'''
+
     static final Map<String, String> MOOD = ['Mood.class': 'CLASS_VALUE']
 
     def "the documented generated types match their golden snapshots and compile in Java, Kotlin and Groovy"() {
@@ -110,6 +140,33 @@ input ItemInput {
         content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
         content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java').contains('Payload body')
         content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
+
+        and: 'the Kotlin and the Groovy output of the two Payload entries is the same as the Java output'
+        content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.KOTLIN).build()), 'model/Doc.kt').contains('val body: String')
+        content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.GROOVY).build()), 'model/Doc.groovy').contains('String body')
+        content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.KOTLIN).build()), 'model/Doc.kt').contains('val body: Payload')
+        content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.GROOVY).build()), 'model/Doc.groovy').contains('Payload body')
+
+        and: 'an entry Type.field maps that one field and wins over the entry by name; the other fields keep the entry by name'
+        def fieldEntry = generate(PAYLOAD_PAIR, base().typeMappings([Payload: 'com.example.hand.Payload', 'Doc.body': 'java.lang.String']).build())
+        content(fieldEntry, 'model/Doc.java').contains('String body')
+        content(fieldEntry, 'model/Doc.java').contains('Payload extra')
+        !content(fieldEntry, 'model/Doc.java').contains('Payload body')
+
+        and: 'an entry Type.field of ID maps one field of the type, and the other ID positions keep String'
+        def idField = generate(ID_SCHEMA, base().typeMappings(['Item.id': 'java.util.UUID']).build())
+        content(idField, 'model/Item.java').contains('UUID id')
+        content(idField, 'model/Item.java').contains('String parent')
+        content(idField, 'model/ItemInput.java').contains('String key')
+
+        and: 'a keyword field or argument without an identifierMappings entry fails with reserved-name, and the message names identifierMappings'
+        def keywordField = run(KEYWORD_FIELD, base().build()).diagnostics().find { it.code() == Diagnostic.RESERVED_NAME }
+        keywordField.severity() == Diagnostic.Severity.ERROR
+        keywordField.message().contains('Doc.class')
+        keywordField.message().contains('identifierMappings')
+        def keywordArgument = run(KEYWORD_ARGUMENT, base().build()).diagnostics().find { it.code() == Diagnostic.RESERVED_NAME }
+        keywordArgument.severity() == Diagnostic.Severity.ERROR
+        keywordArgument.message().contains('identifierMappings')
 
         and: 'a @oneOf input is a plain input with nullable members, and a non-null member stays non-null, with no diagnostic'
         content(javaDefaults, 'model/Lookup.java').contains('@Nullable String id')
