@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package example.guarded
-package example.guarded
 
 import example.guardedplain.model.PA
 import example.guardedplain.model.PD

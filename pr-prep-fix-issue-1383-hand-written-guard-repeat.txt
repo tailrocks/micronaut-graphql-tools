@@ -1,0 +1,18 @@
+Title: fix: reject a hand-written Kotlin class that does not declare an inherited guard (#1383)
+
+Work in progress; NOT ready to open. Hit the tool-call cap with three gates still red (below).
+
+Behaviour (per the Opus ruling): fail closed, no emitter change. One failure code, hand-written-guard-not-declared, at coordinate T.p, decided by one shared function (HandWrittenGuardRule) and reported by the compile-time visitor (ignores checks=false) and by the startup (ObjectFieldBinder). Types only, never values. Java and Groovy are out of scope.
+
+Evidence: probes P1 (KSP exposes @get: on interface properties: yes), P2 (kapt keeps inherited annotations out of declared metadata: yes), P3 (KSP HandPA roles [] silently; kapt HandPD gets ADMIN instead of AUDITOR), P4 (kotlin.Metadata visible via Class.getDeclaredAnnotations on the JVM; native not run). 12 Kotlin corpus cases under guard/ pass in both [kotlin] and [post-compile kotlin] under KSP and under kapt with no kapt-only expected files; the exceptions.adoc examples pass KotlinErrorReferenceSpec; docs build passed.
+
+Not verified / failing at the last run:
+- ArchitectureRulesSpec: HandWrittenGuardCheck calls Class.getDeclaredAnnotations to detect Kotlin at startup, and the reflection allowlist must stay empty. Needs a reflection-free Kotlin detection (or a maintainer decision).
+- PackageDocumentationSpec: binding.internal.rules and internal.wiring went over the 15-type limit; fold HandWrittenGuardRule into TypeClassDerivation and the startup check into ObjectFieldBinder instead of listing the packages.
+- ErrorReferenceSpec: the table-order check needs the hand-written-guard-not-declared row in the registry order.
+- test-suite-codegen-kotlin guard tests did not compile at the last run (duplicate package line, fixed after); neither processor ran them. Processor tests, checkstyle, mutations, native and CI have not run.
+- The corpus harness got a new case setting, compile.unchecked-schema-dirs=none (README documents it), because the checks-off build carries the schema and the rule ignores checks=false.
+- docs coordination: master's 1.0.0-RC1 heading and BC-66 are kept first; BC-67 is this change.
+
+Status: not ready for review; CI has not run on this branch yet.
+Refs #1383
