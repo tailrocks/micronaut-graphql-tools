@@ -2,6 +2,10 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-RC1
 
+=== Breaking changes
+
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+
 === What this release changes
 
 ==== Features

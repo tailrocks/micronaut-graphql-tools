@@ -153,7 +153,7 @@ The server of the examples answers `signUp` with a union, and the member is a `V
 
 snippet::example.client.DefaultStyleTest[project-base="test-suite", source="serdeTest", tags="sign-up", indent="0"]
 
-Then with `clientStyle` set to `APOLLO_LEGACY`. The request and the input are built with builders, the whole `data` object is read through accessors named after the response keys, and the envelope has the JavaBean properties `data` and `errors`:
+Then with `clientStyle` set to `APOLLO_LEGACY` (reference: <<codegenClientStyle,Client styles>>). The request and the input are built with builders, the whole `data` object is read through accessors named after the response keys, and the envelope has the JavaBean properties `data` and `errors`:
 
 snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="sign-up", indent="0"]
 
@@ -262,9 +262,25 @@ snippet::example.client.LibraryApi[project-base="test-suite", source="serdeTest"
 
 snippet::example.client.LibraryApiException[project-base="test-suite", source="serdeTest", tags="exception", indent="0"]
 
+The response class of the application is a plain class with the `data`, the `errors` (`null` when the response has none), `hasErrors()` and the status and a header of the reply:
+
+snippet::example.client.LibraryResult[project-base="test-suite", source="serdeTest", tags="result", indent="0"]
+
+The wrapper maps `GraphQLTransportException`, which carries the status, the headers and the start of the body, to the exception of the application, and it can start its session with cookies that the application already holds. It takes the request class of any style, so the generated request class of the legacy style is its input.
+
 The test starts the wrapper for a tenant. The header goes on every call, the cookie that the server sets on the first call comes back on the next one, `signOut()` ends the cookie session, and a response with errors is the exception of the application, with the partial data:
 
 snippet::example.client.LegacyEnvelopeTest[project-base="test-suite", source="serdeTest", tags="wrapper-use", indent="0"]
+
+The wrapper returns the response class. The status and the header come from `httpResponse()`, where the old code read its execution context, the seeded cookie goes out on the first call, and `errors` is `null` when the response has none:
+
+snippet::example.client.LegacyEnvelopeTest[project-base="test-suite", source="serdeTest", tags="wrapper-status", indent="0"]
+
+A reply below GraphQL, here a 503 without a GraphQL body, is the exception that the tests of the application assert, with the status, and the transport exception is its cause:
+
+snippet::example.client.LegacyEnvelopeTest[project-base="test-suite", source="serdeTest", tags="wrapper-transport-error", indent="0"]
+
+The `typeMappings` and `scalarCodecs` of the generator replace the scalar registration of the old client, see <<migrationScalars,Custom scalars>>.
 
 The server of the test sets the cookie with a filter in front of the endpoint:
 
@@ -275,7 +291,7 @@ The wrapper is the place for a retry policy, a request id and a token that expir
 [[migrationSubscriptions]]
 == Subscriptions
 
-A subscription operation gets a request class and its result records like any other operation, and `OperationDescriptor` decodes the payloads that a transport delivers. The generated code has no transport, and the legacy `graphql-ws` subprotocol is not supported. Move a subscription in one of two ways: serve it from a server that enables `graphql-transport-ws` (see <<subscriptions,Subscriptions>>), or run the generated descriptor over a transport of your own, which reads the frames and decodes each payload with the descriptor (the <<clientLowLevel,low-level client>> page has an example).
+A subscription operation gets a request class and its result records like any other operation, and `OperationDescriptor` decodes the payloads that a transport delivers. The generated code has no transport, and the legacy `graphql-ws` subprotocol is not supported. Move a subscription in one of two ways: serve it from a server that enables `graphql-transport-ws` (see <<subscriptions,Subscriptions>>), or run the generated descriptor over a transport of your own, which reads the frames and decodes each payload with the descriptor (the <<clientLowLevelOwnTransport,low-level client>> page has a worked example with a WebSocket).
 
 [[migrationDifferences]]
 == What is different on purpose

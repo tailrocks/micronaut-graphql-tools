@@ -26,13 +26,22 @@ import io.micronaut.graphql.tools.client.GraphQLError
 @CompileStatic
 class LibraryApiException extends RuntimeException {
 
+    final int status
     final List<GraphQLError> errors
     final transient Object partialData
 
-    LibraryApiException(List<GraphQLError> errors, @Nullable Object partialData) {
+    LibraryApiException(int status, List<GraphQLError> errors, @Nullable Object partialData) {
         super(errors[0].message())
+        this.status = status
         this.errors = errors
         this.partialData = partialData
+    }
+
+    LibraryApiException(int status, String message, Throwable cause) {
+        super(message, cause)
+        this.status = status
+        this.errors = []
+        this.partialData = null
     }
 }
 // end::exception[]

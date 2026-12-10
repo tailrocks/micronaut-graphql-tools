@@ -23,6 +23,6 @@
  * relative to the schema root, the line and the column. The origin is for diagnostics and snapshots and is never written into
  * generated code. No node holds a graphql-java object, and every list is in schema order.</p>
  *
- * <p><b>Audience.</b> Public. It is meant for the emitters and the build plugins of the generator.</p>
+ * <p><b>Audience.</b> Build-tool surface. The Java types are build-tool internals, not frozen for 1.0. They are meant for the emitters and the build plugins of the generator.</p>
  */
 package io.micronaut.graphql.tools.codegen.ir;

@@ -19,7 +19,8 @@
  * generator and the options report. The generator is a plain Java library: it has no Gradle, Maven or Micronaut runtime types, and
  * the build plugins map their configuration onto {@code Options} one to one.
  *
- * <p><b>Audience.</b> Public. It is meant for build plugins and for code that runs a build step; an application never has it on
+ * <p><b>Audience.</b> Build-tool surface. The generator options are supported; the Java types are build-tool internals, not frozen
+ * for 1.0. It is meant for build plugins and for code that runs a build step; an application never has it on
  * its class path.</p>
  */
 package io.micronaut.graphql.tools.codegen;
