@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.execution.DataLoaderKey;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
@@ -40,7 +41,7 @@ import java.util.function.Function;
  * monitor that holds no I/O and never calls a batch function, so two threads never create two loaders of one name.</p>
  */
 @Internal
-public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
+public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements DataLoaderKey.Lookup {
 
     private static final Logger LOG = LoggerFactory.getLogger(LazyDataLoaderRegistry.class);
     private static final Created NONE = new Created(new int[0], new DataLoader<?, ?>[0]);
@@ -97,6 +98,25 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
                     + "or declare a DataLoader parameter instead of looking the loader up by name.");
         }
         return found;
+    }
+
+    /**
+     * The loader of a handle: the loader that the lookup by the name of the bean returns.
+     *
+     * @param key the handle, built from the class of a batch loader bean
+     * @param <K> the key type of the handle
+     * @param <V> the value type of the handle
+     * @return the loader, never null
+     * @throws IllegalArgumentException when no batch loader bean has the class of the handle
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <K, V> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key) {
+        DataLoaderTable.Entry entry = table.entry(key.getType());
+        if (entry == null) {
+            throw new IllegalArgumentException(table.unknownType(key.getType()));
+        }
+        return (DataLoader<K, V>) find(entry.name());
     }
 
     @Override

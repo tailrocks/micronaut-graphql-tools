@@ -45,6 +45,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
+import io.micronaut.graphql.tools.execution.DataLoaderKey
 import io.micronaut.graphql.tools.execution.GraphQLContextContributor
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.internal.execution.LazyDataLoaderRegistry
@@ -283,6 +284,44 @@ type Author {
         and: 'a known name still returns its loader, and computeIfAbsent still creates a missing one'
         registry.getDataLoader('bookLoader') != null
         registry.computeIfAbsent('extra') { DataLoaderFactory.newDataLoader({ keys -> java.util.concurrent.CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>) } != null
+    }
+
+    void "a handle built from the class of a loader bean returns the loader that its name returns, for every kind of batch loader"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ contextual }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        expect:
+        DataLoaderKey.ofMapped(BookLoader).get(registry).is(registry.getDataLoader('bookLoader'))
+        DataLoaderKey.ofBatchWithContext(ContextualLoader).get(registry).is(registry.getDataLoader('contextual'))
+        DataLoaderKey.ofBatch(NameLoader).get(registry).is(registry.getDataLoader('nameLoader'))
+        DataLoaderKey.ofMappedWithContext(UnusedLoader).get(registry).is(registry.getDataLoader('unusedLoader'))
+        DataLoaderKey.ofMapped(BookLoader) == DataLoaderKey.ofMapped(BookLoader)
+    }
+
+    void "a handle of a class that is no loader bean fails with the class and the names that exist, and never returns null"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ contextual }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        DataLoaderKey.ofBatch(NotABean).get(registry)
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("No batch loader bean of ${NotABean.name} exists, so its DataLoaderKey has no loader. The batch loader beans are: ")
+        e.message.contains('bookLoader (')
+    }
+
+    void "a handle cannot be resolved in a registry that is not the registry of the library"() {
+        when:
+        DataLoaderKey.ofBatch(NameLoader).get(new DataLoaderRegistry())
+
+        then:
+        IllegalStateException e = thrown()
+        e.message.contains(NameLoader.name)
     }
 
     void "application code cannot register a loader under a name a loader bean serves, created or not, and the bean loader stays"() {
@@ -658,6 +697,14 @@ type Query {
     }
 
     // ---- the loaders
+
+    /** A batch loader that is no bean. */
+    static class NotABean implements BatchLoader<String, String> {
+        @Override
+        CompletionStage<List<String>> load(List<String> keys) {
+            CompletableFuture.completedFuture(keys)
+        }
+    }
 
     @Requires(property = 'spec.name', pattern = LOADED)
     @Singleton
