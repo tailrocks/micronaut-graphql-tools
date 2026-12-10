@@ -55,6 +55,11 @@ class MicrometerFixtures {
             return loader.load(1)
         }
 
+        // the only loader of <Long, String>: its batch function returns a stage that completes exceptionally
+        CompletionStage<String> failedLoaded(DataLoader<Long, String> loader) {
+            return loader.load(1L)
+        }
+
         @Timed('resolver.timed')
         String timed() {
             return 'timed'
@@ -82,6 +87,15 @@ class MicrometerFixtures {
         @Override
         CompletionStage<Map<Integer, String>> load(Set<Integer> keys) {
             throw new IllegalStateException('broken on purpose')
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    static class FailedTitles implements MappedBatchLoader<Long, String> {
+        @Override
+        CompletionStage<Map<Long, String>> load(Set<Long> keys) {
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException('failed on purpose'))
         }
     }
 

@@ -126,6 +126,21 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'brokenTitles', 'outcome', 'success').timer().count() == 0L
     }
 
+    void "a batch whose stage completes exceptionally records the error outcome and the exception reaches graphql-java"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('query FailedLoaded { failedLoaded }')
+
+        then:
+        result.data.failedLoaded == null
+        result.errors.size() == 1
+        result.errors[0].message == 'Internal server error'
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'failedTitles', 'outcome', 'error').timer().count() == 1L
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tags('loader', 'failedTitles', 'outcome', 'success').timer().count() == 0L
+    }
+
     void "DataLoader batches are counted when the statistics are on"() {
         given:
         start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-statistics': true])
