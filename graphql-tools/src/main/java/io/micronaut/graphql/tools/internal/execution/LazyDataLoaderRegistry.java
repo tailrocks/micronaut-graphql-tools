@@ -22,13 +22,18 @@ import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedPartitionException;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
+import org.dataloader.BatchLoader;
+import org.dataloader.BatchLoaderWithContext;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderOptions;
 import org.dataloader.DataLoaderRegistry;
+import org.dataloader.MappedBatchLoader;
+import org.dataloader.MappedBatchLoaderWithContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -116,9 +121,9 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
         if (entry == null) {
             throw new IllegalArgumentException(table.unknownType(key.getType()));
         }
-        if (entry.kind().type() != key.getLoaderInterface()) {
+        if (!key.equals(handleOf(entry.kind().type(), key.getType()))) {
             throw new IllegalArgumentException("The DataLoaderKey of " + key.getType().getName() + " is for "
-                    + key.getLoaderInterface().getSimpleName() + ", but the bean is served as " + entry.kind().type().getSimpleName()
+                    + declaredInterface(key).getSimpleName() + ", but the bean is served as " + entry.kind().type().getSimpleName()
                     + " (" + entry.describe() + "), so the types of the handle do not fit the loader. Fix: use the factory method of "
                     + "the interface that the bean is served as, or look the loader up by its name.");
         }
@@ -293,6 +298,30 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
         return options;
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static DataLoaderKey<?, ?> handleOf(Class<?> loaderInterface, Class<?> type) {
+        if (loaderInterface == BatchLoader.class) {
+            return DataLoaderKey.ofBatch((Class) type);
+        }
+        if (loaderInterface == BatchLoaderWithContext.class) {
+            return DataLoaderKey.ofBatchWithContext((Class) type);
+        }
+        if (loaderInterface == MappedBatchLoader.class) {
+            return DataLoaderKey.ofMapped((Class) type);
+        }
+        return DataLoaderKey.ofMappedWithContext((Class) type);
+    }
+
+    private static Class<?> declaredInterface(DataLoaderKey<?, ?> key) {
+        for (Class<?> candidate : List.of(BatchLoader.class, BatchLoaderWithContext.class, MappedBatchLoader.class,
+                MappedBatchLoaderWithContext.class)) {
+            if (key.equals(handleOf(candidate, key.getType()))) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("unreachable");
+    }
+
     /**
      * The options of a loader of a subscription operation: the same as the defaults, with caching off. Only a getter is
      * overridden, because the setters of {@code DataLoaderOptions} differ between java-dataloader 3.x and 6.x.
@@ -307,5 +336,4 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
 
     private record Created(int[] indexes, DataLoader<?, ?>[] loaders) {
     }
-
 }

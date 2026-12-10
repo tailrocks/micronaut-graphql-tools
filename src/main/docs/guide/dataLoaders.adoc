@@ -34,6 +34,8 @@ snippet::example.tck.DataLoaderHandleScenario[project-base="test-suite", source=
 * A misspelled class, a class that is no batch loader, and a key or value type that the bean does not have are compile errors in Java, Kotlin and Groovy with `@CompileStatic`. Use the factory that names the interface of the bean: `ofBatch`, `ofBatchWithContext`, `ofMapped` or `ofMappedWithContext`.
 * The handle returns the loader of the current execution, the same loader that a lookup by the bean's name and a typed parameter return.
 * A class that is not a batch loader bean of the application throws an `IllegalArgumentException` at the call, which names the class and the loader beans.
+* A class that several beans have, for example two `@Named` beans of one class from a factory, is ambiguous: the handle throws an `IllegalArgumentException` that names the class and each bean. Look those loaders up by name.
+* A handle made by the factory of another interface than the one the bean is served as, for example `ofBatch` for a `MappedBatchLoader` bean, throws an `IllegalArgumentException` that names both interfaces. A bean that implements several of the interfaces is served as the first of `MappedBatchLoaderWithContext`, `MappedBatchLoader`, `BatchLoaderWithContext`, `BatchLoader`, and only that factory accepts it.
 * A loader that a contributor registers has no bean class and no handle; look it up by name.
 * The lookup by name stays for loaders without a bean class: it is not checked before the application runs, and it fails at the call for a name that no loader has. Prefer the typed parameter or the handle.
 

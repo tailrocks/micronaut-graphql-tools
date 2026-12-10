@@ -315,6 +315,71 @@ type Author {
         e.message.contains('bookLoader (')
     }
 
+    void "two beans of one loader class make the handle of the class ambiguous, and both stay reachable by name"() {
+        given:
+        startContext(SCHEMA2, SPEC + '.twin')
+        run('{ hello(prefix: "a") }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        DataLoaderKey.ofBatch(TwinLoader).get(registry)
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.contains(TwinLoader.name)
+        e.message.contains('left')
+        e.message.contains('right')
+        e.message.contains('look the loader up by its name')
+
+        and:
+        registry.getDataLoader('left') != null
+        registry.getDataLoader('right') != null
+        !registry.getDataLoader('left').is(registry.getDataLoader('right'))
+    }
+
+    void "a handle made by the factory of another interface than the bean is served as is rejected with both interfaces named"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        run('{ contextual }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        DataLoaderKey.ofBatch((Class) BookLoader).get(registry)
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.contains('is for BatchLoader, but the bean is served as MappedBatchLoader')
+        e.message.contains(BookLoader.name)
+
+        when:
+        DataLoaderKey.ofMapped((Class) NameLoader).get(registry)
+
+        then:
+        e = thrown()
+        e.message.contains('is for MappedBatchLoader, but the bean is served as BatchLoader')
+
+        and: 'the factory of the right interface still works'
+        DataLoaderKey.ofMapped(BookLoader).get(registry).is(registry.getDataLoader('bookLoader'))
+        DataLoaderKey.ofBatch(NameLoader).get(registry).is(registry.getDataLoader('nameLoader'))
+    }
+
+    void "a bean that implements BatchLoader and MappedBatchLoader is served as the mapped loader"() {
+        given:
+        startContext(SCHEMA2, SPEC + '.both')
+        run('{ hello(prefix: "a") }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        expect:
+        DataLoaderKey.ofMapped(BothLoader).get(registry).is(registry.getDataLoader('bothLoader'))
+
+        when:
+        DataLoaderKey.ofBatch(BothLoader).get(registry)
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.contains('is for BatchLoader, but the bean is served as MappedBatchLoader')
+    }
+
     void "a handle cannot be resolved in a registry that is not the registry of the library"() {
         when:
         DataLoaderKey.ofBatch(NameLoader).get(new DataLoaderRegistry())
@@ -747,6 +812,53 @@ type Query {
     }
 
     // ---- the resolvers of the schema with loaders
+
+    @Requires(property = 'spec.name', value = SPEC + '.twin')
+    @Factory
+    static class TwinFactory {
+        @Bean
+        @Named('left')
+        TwinLoader left() {
+            new TwinLoader()
+        }
+
+        @Bean
+        @Named('right')
+        TwinLoader right() {
+            new TwinLoader()
+        }
+    }
+
+    static class TwinLoader implements BatchLoader<String, String> {
+        @Override
+        CompletionStage<List<String>> load(List<String> keys) {
+            CompletableFuture.completedFuture(keys)
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC + '.both')
+    @Singleton
+    static class BothLoader implements BatchLoader<String, String>, MappedBatchLoader<String, String> {
+        @Override
+        CompletionStage<List<String>> load(List<String> keys) {
+            CompletableFuture.completedFuture(keys)
+        }
+
+        @Override
+        CompletionStage<Map<String, String>> load(Set<String> keys) {
+            CompletableFuture.completedFuture(keys.collectEntries { [(it): it] } as Map<String, String>)
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC + '\\.(twin|both)')
+    @Singleton
+    @GraphQLRootResolver
+    static class ProbeQuery {
+        String hello(String prefix, DataFetchingEnvironment environment) {
+            REGISTRIES << environment.dataLoaderRegistry
+            prefix
+        }
+    }
 
     @Requires(property = 'spec.name', pattern = LOADED)
     @Singleton

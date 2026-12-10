@@ -40,7 +40,9 @@ import java.util.Objects;
  *
  * <p>The factory is named after the interface the bean implements, because the key and value types are read from it:
  * {@link #ofBatch}, {@link #ofBatchWithContext}, {@link #ofMapped} and {@link #ofMappedWithContext}. A bean that implements
- * several of the interfaces is served by one loader whichever factory names it.</p>
+ * several of the interfaces is served as the first of them, in the order {@code MappedBatchLoaderWithContext},
+ * {@code MappedBatchLoader}, {@code BatchLoaderWithContext}, {@code BatchLoader}, and only the factory of that interface
+ * accepts it.</p>
  *
  * @param <K> the key type of the loader
  * @param <V> the value type of the loader
@@ -111,12 +113,6 @@ public final class DataLoaderKey<K, V> {
     @NonNull
     public Class<?> getType() {
         return type;
-    }
-
-    /** @return the batch loader interface that the factory method of this handle declared its types for */
-    @NonNull
-    public Class<?> getLoaderInterface() {
-        return loaderInterface;
     }
 
     /**
