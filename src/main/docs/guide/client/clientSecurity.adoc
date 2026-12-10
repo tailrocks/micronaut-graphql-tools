@@ -27,6 +27,18 @@ snippet::example.client.ServiceFilter[project-base="test-suite", source="serdeTe
 
 The filter reads the request attributes `graphql.operation.name` and `graphql.operation.type` (see `GraphQLClientAttributes`) when it needs the operation, for example to refuse a mutation or to label a metric.
 
+== Headers and trace context
+
+A header of one call is a `@Header` parameter of a declarative method, or the customizer of a low-level call, as described under Headers. A session starts with fixed headers, which `newSession(Map)` takes, and it keeps its own cookies:
+
+snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="seed", indent="0"]
+
+A declarative method sends a header per call from its parameters:
+
+snippet::example.client.ServiceClient[project-base="test-suite", source="serdeTest", tags="headers", indent="0"]
+
+The client adds no trace header of its own, and this library does not implement or test trace propagation. Micronaut's OpenTelemetry HTTP client filter (`micronaut-tracing-opentelemetry-http`), when it is on the classpath, adds trace propagation headers to every client request, including requests to third-party hosts, unless the application scopes that filter to the service id.
+
 == TLS and the network
 
 TLS, a proxy, the HTTP version and the timeouts are the settings of `micronaut.http.services.<id>.*` that <<clientServer,Configuration and discovery>> names. The client adds no setting of its own and does not weaken them.
