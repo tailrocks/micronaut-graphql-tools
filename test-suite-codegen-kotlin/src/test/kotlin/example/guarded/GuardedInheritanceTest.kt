@@ -18,6 +18,7 @@ package example.guarded
 import example.guarded.model.Both
 import example.guarded.model.Deep
 import example.guarded.model.Direct
+import example.guarded.model.GateLeaf
 import example.guarded.model.Impl
 import example.guarded.model.Member
 import example.guarded.model.OpenPhase
@@ -27,7 +28,9 @@ import example.guarded.model.Placed
 import example.guarded.model.ProbeInput
 import example.guarded.model.Stage
 import example.guarded.model.Twice
+import example.guardedplain.model.TaggedLeaf
 import io.micronaut.core.beans.BeanIntrospection
+import io.micronaut.http.annotation.Header
 import io.micronaut.security.annotation.Secured
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -109,5 +112,27 @@ class GuardedInheritanceTest {
         val introspection = BeanIntrospection.getIntrospection(Placed::class.java)
         assertEquals(1, introspection.beanProperties.count { it.name == "rank" })
         assertEquals(7, introspection.getProperty("rank").orElseThrow().get(Placed(7)))
+    }
+
+    // The sealed interface in between does not repeat its property, so the generated implementing property carries the nearest guard.
+    @Test
+    fun theNearestGuardOfASealedInterfaceChainReachesTheImplementingProperty() {
+        assertEquals(listOf("AUDITOR"), roles(GateLeaf::class.java, "x"))
+    }
+
+    // A bound interface keeps its guarded property although an interface above it declares the same type; the guard is read from the introspection.
+    @Test
+    fun aBoundInterfaceKeepsItsGuardedProperty() {
+        for (type in listOf(OpenStage::class.java, OpenPhase::class.java)) {
+            assertEquals(listOf("ADMIN"), roles(type, "level"))
+        }
+    }
+
+    // Every value of a repeatable annotation of the interface is enforced on the implementing property.
+    @Test
+    fun everyValueOfARepeatableAnnotationOfAnInterfaceReachesTheImplementingProperty() {
+        val values = BeanIntrospection.getIntrospection(TaggedLeaf::class.java).getProperty("x").orElseThrow().annotationMetadata
+            .getAnnotationValuesByType(Header::class.java).map { it.stringValue("name").orElseThrow() }.sorted()
+        assertEquals(listOf("X-1", "X-2"), values)
     }
 }

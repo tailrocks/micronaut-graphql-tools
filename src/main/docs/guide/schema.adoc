@@ -18,6 +18,8 @@ The task writes `build/graphql-schema/schema.graphqls` and `build/graphql-schema
 definitions and their applications. The introspection file is the standard response object with the schema below `data.__schema`,
 with object keys and named entries in a stable order.
 
+The runtime always serves the `#` comment lines before a definition as descriptions: in introspection, and in these files as descriptions. A one-line description is written as a single-line string, and a multi-line description as a triple-quoted block string. There is no setting to turn it off. Set the generator option `commentsAsDescriptions` to `true` for the generated docs to carry the same text.
+
 The Maven plugin provides the `export-schema` goal in the `process-classes` phase. It writes the same files below
 `target/graphql-schema/`; set `micronaut.graphql.tools.schema.export.output.directory` to choose another output directory,
 `micronaut.graphql.tools.schema.export.skip` to skip it, or `micronaut.graphql.tools.schema.export.java.executable` to select
