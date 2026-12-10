@@ -191,7 +191,7 @@ A resolver reads the loader of the customizer with `DataFetchingEnvironment#getD
 
 == Replacing the registry
 
-A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoaderRegistry` replaces the library's registry for that execution. The library's loaders are then unavailable: a resolver with a `DataLoader` parameter returns a field error (`extensions.code` is `DATA_LOADER_UNAVAILABLE`) that names the customizer. `DataFetchingEnvironment#getDataLoader(String)` serves the customizer's own registry as usual. The same text is in the log. Do not replace the registry to add a loader: register it in the registry of the input, as the previous section shows.
+A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoaderRegistry` replaces the library's registry for that execution. The library's loaders are then unavailable: a resolver with a `DataLoader` parameter returns a field error (`extensions.code` is `DATA_LOADER_UNAVAILABLE`) that names the customizer. `DataFetchingEnvironment#getDataLoader(String)` serves the customizer's own registry as usual. The log names the customizer too. Do not replace the registry to add a loader: register it in the registry of the input, as the previous section shows.
 
 == Context contributors
 
