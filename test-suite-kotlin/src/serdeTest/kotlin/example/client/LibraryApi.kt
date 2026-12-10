@@ -47,7 +47,8 @@ class LibraryApi(client: GraphQLHttpClient, tenant: String, seededCookies: List<
         if (result.hasErrors()) {
             throw LibraryApiException(result.status, result.errors!!, result.data)
         }
-        return result.data!!
+        @Suppress("UNCHECKED_CAST")
+        return result.data as D
     }
 
     fun cookies(): List<GraphQLSession.Cookie> = session.cookies
