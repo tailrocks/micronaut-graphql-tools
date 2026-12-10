@@ -58,7 +58,7 @@ include::{groovy-sources}/example/language/GroovyFixtures.groovy[tags=sealed]
 
 Groovy's dynamic features are not native-friendly, so Groovy is covered on the JVM: Spock cannot run in a native image, and the Groovy suite runs on the JVM. The Groovy example application is built as a native executable and smoke-tested by `./gradlew :test-suite-groovy:nativeSmokeTest`, which also builds the Groovy client examples into a second native executable and asserts their calls to the first. Compile with `@CompileStatic` and without `indy` to keep a Groovy application native-friendly.
 
-A Groovy enum that the schema uses needs its constructors registered in the application's `reflect-config.json`. Groovy looks up the constructor of an enum by name, and an enum with annotated constants, such as the `Pace` of the example with `@GraphQLField` on two of its constants, is not built in a native executable without the entry. The native smoke test reads and writes `Pace` values, so the entry is exercised there. The example suite registers each of its enums in `META-INF/native-image/example/test-suite-groovy/reflect-config.json`; the entry for `Pace` is one element of the top-level array of that file:
+A Groovy enum that the schema uses needs its constructors registered in the application's `reflect-config.json`. The example suite registers each of its enums in `META-INF/native-image/example/test-suite-groovy/reflect-config.json`, because the native image needs reflective access to them. The native smoke test exercises `Pace`, an enum with annotated constants. An excerpt of its entry, with indentation normalised, follows:
 
 [source,json]
 ----
@@ -67,6 +67,8 @@ A Groovy enum that the schema uses needs its constructors registered in the appl
   "allDeclaredConstructors": true
 }
 ----
+
+Without the entry, a native build fails as reported in #1291; the library's own native run has not reproduced that failure.
 
 Add one such element for each enum of your schema that Groovy compiles, in your own `reflect-config.json`.
 

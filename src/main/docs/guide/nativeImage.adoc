@@ -31,7 +31,7 @@ The library and the binding module read no classes through `java.lang.reflect` (
 |Need |Kind |Effect |Workaround
 |graphql-java internal types |Reflection |Covered by the metadata entry above while the build applies it. |Register the types in your own `reflect-config.json` when the build does not.
 |The Groovy runtime and the closures of a Groovy example |Reflection |Groovy 4.0.x ships no GraalVM metadata. |The Groovy example carries its own (see <<groovyNative,Groovy>> below).
-|A Groovy enum used by the schema, with annotated constants |Reflection |Groovy looks up the enum's constructor by name, and a native executable does not build the enum without it. |Register the enum's constructors in your own `reflect-config.json` (see <<groovy,the Groovy page>>).
+|A Groovy enum used by the schema, with annotated constants |Reflection |The native image needs reflective access to the enum's constructors. Without the entry, the build fails as reported in #1291; the library's native run has not reproduced this. |Register the enum's constructors in your own `reflect-config.json` (see <<groovy,the Groovy page>>).
 |graphql-java message bundles |Resource |A bundle that is not registered is not available to the native image. |Register the bundles in your own `resource-config.json` when the build does not apply the entry above.
 |`AuthenticationMode` constants of Micronaut Security |Class initialization |Read from the annotation metadata of its conditions. |The `micronaut-graphql-tools-security` jar ships `--initialize-at-build-time` for the class.
 |===
