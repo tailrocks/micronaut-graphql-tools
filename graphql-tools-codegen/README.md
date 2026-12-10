@@ -91,6 +91,7 @@ reference; this is the summary.
 | `directiveAnnotations` | map from a directive name (without `@`) to an annotation text, with `{{argument}}` placeholders | empty; mode `SERVER`; adds the annotation where the schema applies the directive |
 | `contractAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated resolver contract gets them |
 | `modelAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated enum, interface, union, record and input type gets them |
+| `modelInterfaces` | list of fully qualified interface names | empty; mode `SERVER`; every generated record, bean, Kotlin class and input type implements them besides the interfaces of the schema. A name that resolves on the compile class path or in the JDK must be an interface, or the generation fails with `modelInterfaces: '<name>' is a class, not an interface`; an empty or invalid name fails first, and a name that does not resolve, such as a marker interface of the module that compiles the generated code, is written as it is and the compiler checks it |
 | `typeContracts` | `PER_TYPE`, `PER_FIELD` or `NONE` | `PER_TYPE` |
 | `resolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` for every field that applies the directive | empty; needs `typeContracts` other than `NONE` |
 | `parameterizedFieldResolvers` | `true` or `false` | `true`; `false` leaves a field with arguments to a hand-written resolver |

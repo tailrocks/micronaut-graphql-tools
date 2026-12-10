@@ -77,6 +77,7 @@ final class GroovyClasses {
         for (Names member : type.memberOf()) {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
+        JavaEmitter.addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (Field field : type.fields()) {
             if (field.arguments().isEmpty()) {
@@ -95,6 +96,7 @@ final class GroovyClasses {
         JavaEmitter.annotateModel(spec, type.directives(), options);
         spec.addAnnotation(CANONICAL);
         JavaEmitter.documentation(spec, type.docs());
+        JavaEmitter.addModelInterfaces(spec, options);
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? JavaEmitter.omissionValue(types, field.type()) : types.component(field.type(), false);

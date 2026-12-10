@@ -40,7 +40,11 @@ import org.apache.maven.project.ProjectDependenciesResolver;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -236,6 +240,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private List<String> modelAnnotations;
 
+    /** The fully qualified names of interfaces that every generated record, bean, Kotlin class and input type implements. */
+    @Parameter
+    private List<String> modelInterfaces;
+
     /** How the resolver contracts of the object types are grouped: {@code PER_TYPE}, {@code PER_FIELD} or {@code NONE}. */
     @Parameter(property = PROPERTY + "type.contracts", defaultValue = "PER_TYPE")
     private String typeContracts;
@@ -398,6 +406,9 @@ public class GenerateMojo extends AbstractMojo {
             project.addResource(resources);
         }
         List<Path> dependencies = typeMappingsFromDependencies ? dependencyPaths() : List.of();
+        // The names of modelInterfaces are checked against the compile class path; without the option nothing more is resolved.
+        List<Path> interfaceClasspath = options.modelInterfaces().isEmpty() ? List.of()
+                : typeMappingsFromDependencies ? dependencies : dependencyPaths();
 
         Map<String, Path> operationRoots = options.mode() == Mode.CLIENT ? operationRoots(schemaRoot) : Map.of();
         List<Path> schemaFiles;
@@ -409,7 +420,12 @@ public class GenerateMojo extends AbstractMojo {
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
                     .filter(root -> !root.getValue().toFile().isDirectory()).map(Map.Entry::getKey).toList().toString());
-            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles, dependencies,
+            if (!options.modelInterfaces().isEmpty()) {
+                // the generated output and the diagnostic depend on the resolved kind of each name, which an in-place rebuild can change
+                fingerprinted.put("modelInterfaceKinds", modelInterfaceKinds(options.modelInterfaces(), interfaceClasspath));
+            }
+            fingerprint = GeneratedSources.fingerprint(generatorVersion(), fingerprinted, schemaRoot, schemaFiles,
+                    interfaceClasspath.isEmpty() ? dependencies : interfaceClasspath,
                     operationDocuments(operationRoots, options));
         } catch (UncheckedIOException e) {
             String message = "[" + Diagnostic.SCHEMA_FILE_UNREADABLE + "] A schema file cannot be read: " + e.getCause().getMessage();
@@ -436,7 +452,13 @@ public class GenerateMojo extends AbstractMojo {
         if (options.mode() == Mode.CLIENT) {
             builder.withOperationDirectories(operationRoots);
         }
-        GenerationResult result = builder.build().generate();
+        GenerationResult result;
+        try (URLClassLoader classes = new URLClassLoader(interfaceClasspath.stream().map(GenerateMojo::url).toArray(URL[]::new),
+                ClassLoader.getPlatformClassLoader())) {
+            result = builder.withModelInterfaceClasses(classes).build().generate();
+        } catch (IOException e) {
+            throw new MojoExecutionException("The compile class path of the project cannot be closed: " + e.getMessage(), e);
+        }
         report(result.diagnostics().stream().filter(diagnostic -> !validation.contains(diagnostic)).toList());
         if (result.hasErrors()) {
             throw new MojoFailureException("The GraphQL code generation failed with " + result.diagnostics().stream().filter(Diagnostic::isError).count()
@@ -453,6 +475,14 @@ public class GenerateMojo extends AbstractMojo {
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
+    }
+
+    private static URL url(Path path) {
+        try {
+            return path.toUri().toURL();
+        } catch (MalformedURLException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void registerMappingOutput(Path outputRoot) {
@@ -483,6 +513,34 @@ public class GenerateMojo extends AbstractMojo {
         } catch (IllegalArgumentException e) {
             return root.toString().replace('\\', '/');
         }
+    }
+
+    /** The resolved kind of each name, as {@code name=interface|class|unresolved} in the order of the option, with the lookup of the generator. */
+    private static String modelInterfaceKinds(List<String> names, List<Path> classpath) {
+        List<String> kinds = new ArrayList<>();
+        try (URLClassLoader classes = new URLClassLoader(classpath.stream().map(GenerateMojo::url).toArray(URL[]::new),
+                ClassLoader.getPlatformClassLoader())) {
+            for (String name : names) {
+                String kind = "unresolved";
+                String binary = name;
+                while (true) {
+                    try {
+                        kind = Class.forName(binary, false, classes).isInterface() ? "interface" : "class";
+                        break;
+                    } catch (ClassNotFoundException | LinkageError e) {
+                        int dot = binary.lastIndexOf('.');
+                        if (dot < 1) {
+                            break;
+                        }
+                        binary = binary.substring(0, dot) + '$' + binary.substring(dot + 1);
+                    }
+                }
+                kinds.add(name + "=" + kind);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return String.join(",", kinds);
     }
 
     /** The documents that the generator reads, by their path as it shows it, for the fingerprint; a missing directory has none. */
@@ -574,6 +632,7 @@ public class GenerateMojo extends AbstractMojo {
         }
         putList(map, "contractAnnotations", contractAnnotations);
         putList(map, "modelAnnotations", modelAnnotations);
+        putList(map, "modelInterfaces", modelInterfaces);
         put(map, "typeContracts", typeContracts);
         putList(map, "resolverFields", resolverFields);
         map.put("parameterizedFieldResolvers", Boolean.toString(parameterizedFieldResolvers));
