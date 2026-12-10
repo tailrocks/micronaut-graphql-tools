@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [Result!]!
+}
+
+union Result = Song | Album
+
+type Song {
+  name: String!
+}
+
+type Album {
+  name: String!
+}

@@ -1,0 +1,28 @@
+schema {
+  query: Query
+}
+
+type Query {
+  shelfPayload: ShelfPayload
+  authorError(access: Boolean!): AuthorError
+}
+
+type ShelfPayload {
+  error: ShelfError
+}
+
+union ShelfError = ServerError
+union AuthorError = ServerError | AccessError
+
+type ServerError {
+  code: ServerErrorCode!
+  message: String!
+}
+
+type AccessError {
+  code: AccessErrorCode!
+  message: String!
+}
+
+enum ServerErrorCode { INTERNAL }
+enum AccessErrorCode { DENIED }

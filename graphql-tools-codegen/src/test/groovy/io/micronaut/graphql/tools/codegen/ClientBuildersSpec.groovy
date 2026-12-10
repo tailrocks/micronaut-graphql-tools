@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -83,11 +82,10 @@ class ClientBuildersSpec extends Specification {
         }
     '''
 
-    @TempDir Path dir
-
     @Shared List<GeneratedFile> legacy
     @Shared ClientCompilation.Result compiled
     @Shared ClientCompilation.Result served
+    @Shared KotlinCompilation.Result kotlinCaller
     @Shared def context
     @Shared def serverLoader
     @Shared ClassLoader previous
@@ -148,11 +146,7 @@ class ClientBuildersSpec extends Specification {
     def "a Java, a Kotlin and a Groovy caller build the same request, and each sends null without a cast"() {
         given:
         def java = compiled.isolated()
-        def kotlinResult = KotlinCompilation.compile(dir, ['BuilderKotlinCaller.kt': resource('BuilderKotlinCaller.kt')], compiled.classes)
-        assert kotlinResult.success, kotlinResult.output
-        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
-                .collect { new File(it).toURI().toURL() }
-        def kotlin = new URLClassLoader(([kotlinResult.classes.toUri().toURL()] + stdlib) as URL[], java)
+        def kotlin = kotlinLoader(java)
 
         when:
         def fromJava = withMapper(java) { mapper ->
@@ -179,11 +173,7 @@ class ClientBuildersSpec extends Specification {
     def "the Input setters send the three states, from Java and Kotlin"() {
         given:
         def java = compiled.isolated()
-        def kotlinResult = KotlinCompilation.compile(dir, ['BuilderKotlinCaller.kt': resource('BuilderKotlinCaller.kt')], compiled.classes)
-        assert kotlinResult.success, kotlinResult.output
-        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
-                .collect { new File(it).toURI().toURL() }
-        def kotlin = new URLClassLoader(([kotlinResult.classes.toUri().toURL()] + stdlib) as URL[], java)
+        def kotlin = kotlinLoader(java)
 
         expect:
         json(states(java, 'java', inputValue(java).omitted(), inputValue(java).omitted())).variables.input == [genre: 'FICTION']
@@ -210,11 +200,7 @@ class ClientBuildersSpec extends Specification {
     def "a position of a nested input and of a list of inputs is omitted, null or a value, from each language"() {
         given:
         def java = compiled.isolated()
-        def kotlinResult = KotlinCompilation.compile(dir, ['BuilderKotlinCaller.kt': resource('BuilderKotlinCaller.kt')], compiled.classes)
-        assert kotlinResult.success, kotlinResult.output
-        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
-                .collect { new File(it).toURI().toURL() }
-        def kotlin = new URLClassLoader(([kotlinResult.classes.toUri().toURL()] + stdlib) as URL[], java)
+        def kotlin = kotlinLoader(java)
         def expected = [genre: 'FICTION', range: [from: 1, to: null], ranges: [[from: 2, to: 3, note: 'n'], [from: 4, note: null]]]
 
         expect:
@@ -311,6 +297,19 @@ class ClientBuildersSpec extends Specification {
     }
 
     // ----- helpers
+
+    // the Kotlin caller is compiled once for the whole spec: its sources and the Java classes it compiles against never change
+    private ClassLoader kotlinLoader(ClassLoader java) {
+        if (kotlinCaller == null) {
+            def result = KotlinCompilation.compile(Files.createTempDirectory('client-builders-kotlin'),
+                    ['BuilderKotlinCaller.kt': resource('BuilderKotlinCaller.kt')], compiled.classes)
+            assert result.success, result.output
+            kotlinCaller = result
+        }
+        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
+                .collect { new File(it).toURI().toURL() }
+        new URLClassLoader(([kotlinCaller.classes.toUri().toURL()] + stdlib) as URL[], java)
+    }
 
     private groovyRequest(ClassLoader loader, mapper) {
         def input = input(loader) { it.genre(genre(loader, 'SCIENCE')).tags(['a', 'b']).year(1999) }

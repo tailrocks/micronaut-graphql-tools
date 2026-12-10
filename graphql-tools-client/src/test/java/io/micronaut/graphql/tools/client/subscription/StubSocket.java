@@ -53,6 +53,9 @@ public class StubSocket {
         public volatile Map<String, String> headers = Map.of();
     }
 
+    /** The handshake header that names the connection of a test, for a connection that never sends a message. */
+    public static final String HANDSHAKE_LABEL = "x-stub-label";
+
     private static final Map<String, Connection> SESSIONS = new ConcurrentHashMap<>();
     private static final Map<String, List<Connection>> LABELS = new ConcurrentHashMap<>();
 
@@ -92,6 +95,11 @@ public class StubSocket {
         Map<String, String> headers = new java.util.TreeMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(java.util.Locale.ROOT), String.join(",", values)));
         connection.headers = headers;
+        String label = headers.get(HANDSHAKE_LABEL);
+        if (label != null) {
+            // a handshake that names its connection registers it before any message, so a test can find a connection that sent nothing
+            LABELS.computeIfAbsent(label, key -> new CopyOnWriteArrayList<>()).add(connection);
+        }
     }
 
     @OnMessage

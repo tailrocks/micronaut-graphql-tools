@@ -8,7 +8,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 class Query {
 
     List<Section> sections() {
-        return []
+        return [new TextSection(), new MediaSection()]
     }
 
 }

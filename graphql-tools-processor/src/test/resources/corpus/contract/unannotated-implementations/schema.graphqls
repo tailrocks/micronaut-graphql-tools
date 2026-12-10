@@ -1,0 +1,13 @@
+schema {
+  query: Query
+}
+
+type Query {
+  reviews: [Review!]!
+}
+
+type Review {
+  text: String!
+  rating: Int!
+  summary: String!
+}
