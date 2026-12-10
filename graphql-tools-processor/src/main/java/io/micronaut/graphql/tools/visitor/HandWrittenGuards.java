@@ -21,7 +21,6 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
-import io.micronaut.graphql.tools.binding.internal.rules.HandWrittenGuardRule;
 import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.inject.ast.ClassElement;
@@ -34,7 +33,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Reads what {@link HandWrittenGuardRule} needs from the elements of a Kotlin class: the annotations that each introspected
+ * Reads what {@link TypeClassDerivation#handWrittenGuard} needs from the elements of a Kotlin class: the annotations that each introspected
  * interface above the class declares on a property, and the annotations that the class declares on its own property.
  */
 final class HandWrittenGuards {
@@ -69,17 +68,17 @@ final class HandWrittenGuards {
                 if (field == null) {
                     continue;
                 }
-                List<HandWrittenGuardRule.InterfaceProperty> above = new ArrayList<>();
+                List<TypeClassDerivation.InterfaceProperty> above = new ArrayList<>();
                 for (ClassElement parent : interfaces.values()) {
                     if (!parent.hasStereotype(INTROSPECTED)) {
                         continue;
                     }
                     PropertyElement inherited = properties(parent).get(property.getName());
                     if (inherited != null) {
-                        above.add(new HandWrittenGuardRule.InterfaceProperty(parent.getName(), names(inherited)));
+                        above.add(new TypeClassDerivation.InterfaceProperty(parent.getName(), names(inherited)));
                     }
                 }
-                Finding finding = HandWrittenGuardRule.check(schema.registry(), object.getName(), fieldName, element.getName(), above,
+                Finding finding = TypeClassDerivation.handWrittenGuard(schema.registry(), object.getName(), fieldName, element.getName(), above,
                         names(property));
                 if (finding != null) {
                     findings.add(finding);

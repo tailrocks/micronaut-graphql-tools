@@ -32,6 +32,11 @@ public final class AnnotationNames {
 
     /** {@code @GraphQLIgnore}. */
     public static final String IGNORE = PACKAGE + "GraphQLIgnore";
+    /**
+     * The marker that the processor puts on a Kotlin class it visits, so that the startup knows the class is Kotlin without reading
+     * the Kotlin metadata annotation by reflection (Micronaut's own annotation metadata leaves that annotation out).
+     */
+    public static final String KOTLIN_CLASS = "io.micronaut.graphql.tools.internal.KotlinClass";
     /** {@code @GraphQLRootResolver}. */
     public static final String ROOT_RESOLVER = PACKAGE + "GraphQLRootResolver";
     /** {@code @GraphQLTypeResolver}. */
