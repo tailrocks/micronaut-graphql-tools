@@ -155,8 +155,8 @@ import java.util.Objects;
  * @param includes               the globs that select the schema files, relative to the schema root. Default
  *                               {@code **}{@code /*.graphqls} and {@code **}{@code /*.graphql}.
  * @param excludes               the globs that remove schema files from the selection. Default empty.
- * @param commentsAsDescriptions whether {@code #} comments before a definition are its description. Default {@code false}; it must
- *                               match the runtime setting.
+ * @param commentsAsDescriptions whether {@code #} comments before a definition are its description. Default {@code false}. The runtime
+ *                               always serves such comments as descriptions, so {@code true} makes the generated docs match it.
  * @param operationIncludes      the globs that select the operation documents of client mode, relative to the directory that holds
  *                               them. Default {@code **}{@code /*.graphql}. It applies to a directory only; documents that the caller
  *                               gives as files or as text are used as given.
