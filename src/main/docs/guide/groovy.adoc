@@ -58,6 +58,18 @@ include::{groovy-sources}/example/language/GroovyFixtures.groovy[tags=sealed]
 
 Groovy's dynamic features are not native-friendly, so Groovy is covered on the JVM: Spock cannot run in a native image, and the Groovy suite runs on the JVM. The Groovy example application is built as a native executable and smoke-tested by `./gradlew :test-suite-groovy:nativeSmokeTest`, which also builds the Groovy client examples into a second native executable and asserts their calls to the first. Compile with `@CompileStatic` and without `indy` to keep a Groovy application native-friendly.
 
+A Groovy enum that the schema uses needs its constructors registered in the application's `reflect-config.json`. Groovy looks up the constructor of an enum by name, and an enum with annotated constants, such as the `Pace` of the example with `@GraphQLField` on two of its constants, is not built in a native executable without the entry. The native smoke test reads and writes `Pace` values, so the entry is exercised there. The example suite registers each of its enums in `META-INF/native-image/example/test-suite-groovy/reflect-config.json`; the entry for `Pace` is one element of the top-level array of that file:
+
+[source,json]
+----
+{
+  "name": "example.graphql.type.Pace",
+  "allDeclaredConstructors": true
+}
+----
+
+Add one such element for each enum of your schema that Groovy compiles, in your own `reflect-config.json`.
+
 == Compile-time checks
 
 The Groovy compiler loads the checks of `graphql-tools-processor` from `compileOnly`; see the Compile-Time Verification page.
