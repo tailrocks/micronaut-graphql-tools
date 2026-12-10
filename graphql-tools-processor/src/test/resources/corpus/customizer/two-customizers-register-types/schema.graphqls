@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  find(first: Boolean!): Result
+}
+
+union Result = First | Second
+
+type First {
+  name: String!
+}
+
+type Second {
+  name: String!
+}
