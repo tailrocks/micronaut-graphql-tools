@@ -223,7 +223,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // such a contract to the fields of that class too. Only the names are kept, because an element of an earlier round is not
     // valid any more under KSP
     private static void recordContractImplementation(Compilation current, ClassElement element) {
-        if (!element.hasDeclaredAnnotation(AnnotationNames.TYPE)) {
+        if (!element.hasStereotype(AnnotationNames.TYPE)) {
             return;
         }
         for (String contract : current.model.of(element).annotations().classValues(AnnotationNames.TYPE, "value")) {
