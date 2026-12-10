@@ -440,6 +440,17 @@ class OptionsSpec extends Specification {
         Language.KOTLIN | ModelStyle.RECORD | '.kt'
     }
 
+    def "the canonical constructor before beanConstructor and inputStyle is deprecated and gives their defaults"() {
+        given:
+        def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 2 &&
+                it.parameterTypes.last() == Integer && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 2).collect { options."${it.name}"() } as Object[]) == options
+    }
+
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {
         given:
         def options = Options.builder().packageName('com.example').modelStyle(ModelStyle.BEAN)
