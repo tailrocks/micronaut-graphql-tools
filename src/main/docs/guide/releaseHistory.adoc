@@ -6,6 +6,12 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 * The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
 
+=== What this release changes
+
+==== Features
+
+* Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
+
 == 1.0.0-M7
 
 === What this release changes
