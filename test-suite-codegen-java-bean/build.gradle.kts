@@ -73,7 +73,9 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "inputOmission=ARGUMENT_VALUE",
         "resolverFields.size=1", "resolverFields.0=Book.summary",
-        "identifierMappings.Query.class=classValue"))
+        "identifierMappings.Query.class=classValue",
+        // an input field whose Java name differs from its SDL name: the query variable still uses the SDL name `minYear`
+        "identifierMappings.BookFilter.minYear=fromYear"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/java"))

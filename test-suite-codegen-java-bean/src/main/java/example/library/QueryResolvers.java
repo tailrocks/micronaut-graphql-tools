@@ -51,7 +51,7 @@ public final class QueryResolvers {
             return library.books().stream()
                     .filter(book -> filter == null || filter.getTitle().asOptional().map(book.getTitle()::contains).orElse(true))
                     .filter(book -> filter == null || filter.getGenre().asOptional().map(genre -> book.getGenre() == genre).orElse(true))
-                    .filter(book -> filter == null || filter.getMinYear().asOptional().map(year -> book.getYear() >= year).orElse(true))
+                    .filter(book -> filter == null || filter.getFromYear().asOptional().map(year -> book.getYear() >= year).orElse(true))
                     .toList();
         }
 

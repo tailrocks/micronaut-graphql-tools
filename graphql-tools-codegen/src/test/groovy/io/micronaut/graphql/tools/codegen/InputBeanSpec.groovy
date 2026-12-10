@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.core.annotation.Creator
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.annotation.Nullable
+import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.input.ArgumentValue
@@ -138,6 +139,20 @@ type Query {
         source =~ /(?s)@Secured\("ADMIN"\)\s+public final @Nullable String getSecret\(\)/
         source.count('@Secured') == 1
         source =~ /(?s)@Deprecated\s+public final @Nullable String getOldName\(\)/
+    }
+
+    def "a renamed input field keeps its SDL name on the private field and the accessors and constructors use the Java name"() {
+        given:
+        def files = generate(options().toBuilder().identifierMappings(['BookInput.title': 'heading']).build())
+        def source = files.find { it.path() == 'com/example/model/BookInput.java' }.content()
+        def input = load(files).loadClass('com.example.model.BookInput')
+
+        expect:
+        source.contains('@GraphQLField("title")')
+        input.getDeclaredField('heading').getAnnotation(GraphQLField).value() == 'title'
+        input.getMethod('getHeading').returnType == String
+        input.getMethod('setHeading', String)
+        new JavaInMemoryCompiler().assertCompiles(files)
     }
 
     def "an ArgumentValue field keeps its type in the field, the accessors and both constructors"() {
