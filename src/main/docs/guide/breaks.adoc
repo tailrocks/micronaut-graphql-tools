@@ -68,7 +68,7 @@ Released as 1.0.0-M6. No change to a type or a key that 1.0.0-M5 published is br
 
 == 1.0.0-M7
 
-Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M6, and are numbered `BC-55` to `BC-64`. See the migration page, entries for 1.0.0-M7, for the fix of each one.
+Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M6, and are numbered `BC-55` to `BC-65`. See the migration page, entries for 1.0.0-M7, for the fix of each one.
 
 * #1141 (BC-55): a Groovy `GString` result, or a result property, for a GraphQL `String` field is rejected at compile time by the client checks. A `GString` variable is still accepted. See the migration page, entries for 1.0.0-M7.
 * #1173 (BC-56): a request with an unparseable JSON body or unparseable variables is answered with `400` and a GraphQL error, not `500`. See the migration page, entries for 1.0.0-M7.
@@ -80,3 +80,4 @@ Not released yet. The changes below follow the previous tagged milestone, 1.0.0-
 * #1102 (BC-62): a JDK collection or iterator returned for a single-valued field fails the startup with `incorrect-class-mapping`. See the migration page, entries for 1.0.0-M7.
 * #1229 (BC-63): in the generated Groovy output, a property that implements an interface field carries the annotations of the directives mapped on that field, so a property that implements a guarded interface field is guarded. See the migration page, entries for 1.0.0-M7.
 * #1318 (BC-64): `DataFetchingEnvironment#getDataLoader(String)` with an unknown name throws `IllegalArgumentException` instead of returning `null`, when the application has a loader bean or a `GraphQLContextContributor`. See the migration page, entries for 1.0.0-M7.
+* #1303 (BC-65): registering a `DataLoader` in the registry of an execution under a name that a loader bean serves, with `register(String, DataLoader)`, throws `IllegalArgumentException`, which names the loader and the bean. Before, the registration replaced the bean loader for lookups by name. See the migration page, entries for 1.0.0-M7.

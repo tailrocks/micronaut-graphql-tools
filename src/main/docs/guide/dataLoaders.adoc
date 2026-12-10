@@ -141,6 +141,18 @@ The library does not change this: the dispatch is graphql-java's, and the librar
 
 A `BatchLoaderWithContext` and a `MappedBatchLoaderWithContext` get the `GraphQLContext` of the execution from `BatchLoaderEnvironment#getContext()`, so a batch function reads the values that a `GraphQLContextContributor` added. A context that your own `GraphQLDataLoaderOptionsCustomizer` provides with `setBatchLoaderContextProvider` wins.
 
+[[registryNames]]
+== Names in the registry of an execution
+
+Application code reaches the registry of an execution through `request.getExecutionInput().getDataLoaderRegistry()` in a contributor, and a resolver reads it with `DataFetchingEnvironment#getDataLoader(String)`. The rules for names are in <<registryNames,Names in the registry of an execution>>.
+
+* A lookup by name returns the loader of the bean with that name, the same loader as a typed `DataLoader` parameter.
+* `register` under a name that a loader bean serves is rejected with an `IllegalArgumentException` that names the loader and the bean, whether or not the execution has used that bean loader yet.
+* `register` under a name that no loader bean uses registers the loader, and a lookup by that name returns it.
+* `computeIfAbsent` with a name that a loader bean serves returns the bean loader and does not call the mapping function.
+* Each execution has its own registry, its own loaders, caches and batches.
+* Using the registry after its execution has ended is not supported.
+
 == Replacing the registry
 
 A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoaderRegistry` replaces the library's registry for that execution. The library's loaders are then unavailable: a resolver with a `DataLoader` parameter returns a field error (`extensions.code` is `DATA_LOADER_UNAVAILABLE`) that names the customizer. `DataFetchingEnvironment#getDataLoader(String)` serves the customizer's own registry as usual.

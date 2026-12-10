@@ -106,6 +106,45 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
         return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
     }
 
+    /**
+     * Registers a loader of the application under a name.
+     *
+     * @param key    the name of the loader
+     * @param dataLoader the loader
+     * @return this registry
+     * @throws IllegalArgumentException when a loader bean serves the name in this execution; the message names the loader and the bean
+     */
+    @Override
+    public DataLoaderRegistry register(String key, DataLoader<?, ?> dataLoader) {
+        rejectBeanName(key);
+        return super.register(key, dataLoader);
+    }
+
+    /**
+     * Registers a loader under a name and returns the loader that the registry holds, as java-dataloader 5 and later offer.
+     *
+     * @param key        the name of the loader
+     * @param dataLoader the loader
+     * @param <K>        the key type, chosen by the caller
+     * @param <V>        the value type, chosen by the caller
+     * @return the registered loader
+     * @throws IllegalArgumentException when a loader bean serves the name
+     */
+    public <K, V> DataLoader<K, V> registerAndGet(String key, DataLoader<?, ?> dataLoader) {
+        register(key, dataLoader);
+        return getDataLoader(key);
+    }
+
+    private void rejectBeanName(String key) {
+        DataLoaderTable.Entry entry = table.entry(key);
+        if (entry != null) {
+            throw new IllegalArgumentException("Cannot register a DataLoader under the name '" + key + "': the batch loader bean "
+                    + entry.definition().getBeanType().getName() + " serves that name in this execution, and a second loader under "
+                    + "one name would leave a typed DataLoader parameter and a lookup by name with different loaders. "
+                    + "Fix: register the loader under a name that no batch loader bean uses, or change the bean instead.");
+        }
+    }
+
     @Nullable
     @SuppressWarnings("unchecked")
     private <K, V> DataLoader<K, V> find(String key) {
