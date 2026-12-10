@@ -159,6 +159,7 @@ class GenerateMojoSpec extends Specification {
             <duplicateOperations>DEDUPLICATE</duplicateOperations>
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
             <schemaMaxTokens>250000</schemaMaxTokens>
+            <warningsAsErrors>true</warningsAsErrors>
             <referenceDirectory>reviewed/java</referenceDirectory>
             <refresh>true</refresh>
         ''')
@@ -191,7 +192,7 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000)
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true)
                 .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
     }
 

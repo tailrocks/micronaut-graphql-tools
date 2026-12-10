@@ -113,6 +113,7 @@ public abstract class CodegenSpec implements Named {
         getTypeMappingsFromDependencies().convention(true);
         getGenerateBindingIndex().convention(false);
         getRefresh().convention(false);
+        getWarningsAsErrors().convention(false);
         getBeanConstructor().convention(BeanConstructor.NONE);
         getInputStyle().convention(InputStyle.RECORD);
         getNameConstants().convention(NameConstants.FIELDS);
@@ -503,6 +504,14 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getGenerateBindingIndex();
 
     /**
+     * Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file. The default is
+     * {@code false}.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getWarningsAsErrors();
+
+    /**
      * {@code NONE} (the default) or {@code ALL_ARGS}: whether a bean object model also has a public all-args constructor in schema field
      * order, besides an explicit no-arg constructor. {@code ALL_ARGS} needs {@code modelStyle} {@code BEAN}.
      *
@@ -652,6 +661,7 @@ public abstract class CodegenSpec implements Named {
         }
         put(map, "typeMappingsFromDependencies", getTypeMappingsFromDependencies(), true);
         put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
+        put(map, "warningsAsErrors", getWarningsAsErrors(), false);
         put(map, "beanConstructor", getBeanConstructor(), BeanConstructor.NONE);
         put(map, "inputStyle", getInputStyle(), InputStyle.RECORD);
         put(map, "referenceDirectory", getReferenceDirectory());

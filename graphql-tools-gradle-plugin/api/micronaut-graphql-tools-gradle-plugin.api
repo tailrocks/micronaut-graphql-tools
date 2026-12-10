@@ -59,6 +59,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getRefresh();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getThrowsException();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getTypeMappingsFromDependencies();
+  public abstract org.gradle.api.provider.Property<java.lang.Boolean> getWarningsAsErrors();
   public abstract org.gradle.api.provider.Property<java.lang.Integer> getSchemaMaxTokens();
   public abstract org.gradle.api.provider.Property<java.lang.String> getContractNameTemplate();
   public abstract org.gradle.api.provider.Property<java.lang.String> getGeneratedAnnotation();

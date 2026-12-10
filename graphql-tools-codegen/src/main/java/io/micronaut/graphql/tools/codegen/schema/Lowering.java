@@ -98,6 +98,7 @@ final class Lowering {
     static final String TYPE_CONSTANT = "TYPE";
     static final String FIELD_SUFFIX = "_FIELD";
 
+    static final String RENAME_ADVICE = "Rename it in the schema, or map it with the option identifierMappings.";
     private static final int MAX_CONSTRUCTOR_SLOTS = 254;
     private static final int MAX_KOTLIN_DEFAULT_METHOD_SLOTS = 255;
     private static final String OBJECT = "java.lang.Object";
@@ -120,8 +121,6 @@ final class Lowering {
     private static final String TYPE_RESOLVER = "io.micronaut.graphql.tools.resolver.TypeResolver";
 
     private static final Set<String> ROOT_TYPE_NAMES = Set.of("Query", "Mutation", "Subscription");
-
-    private static final String RENAME_ADVICE = "Rename it in the schema, or map it with the option identifierMappings.";
 
     private static final Set<String> OBJECT_METHODS = Set.of(
             "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait");
@@ -231,6 +230,7 @@ final class Lowering {
         }
         collisions();
         DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
+        AccessorNameCheck.check(options, inputs, models, abstractTypes, diagnostics);
         checkOptionEntries();
         return new Ir(enums, inputs, models, abstractTypes, scalars, contracts, nameClasses, List.of(), List.of());
     }

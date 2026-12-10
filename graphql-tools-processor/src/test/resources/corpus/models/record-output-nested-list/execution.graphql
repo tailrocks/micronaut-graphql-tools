@@ -1,0 +1,1 @@
+{ all: books { title pages author { name } tags } filtered: books(filter: {minPages: 100, tags: ["a"]}) { title } titled: books(filter: {title: "Second"}) { title pages } }

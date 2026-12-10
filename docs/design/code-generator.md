@@ -75,8 +75,8 @@ record ContractMethod(String name, Coordinate coordinate, TypeRef returns,
 Shared pieces:
 
 - `Names(String sdlName, String packageName, String simpleName)`: the SDL name and the generated name side by side. The
-  emitter writes `@GraphQLType(name = ...)` when they differ, and `@GraphQLSchemaCoordinate` only when a method name
-  differs from the field name.
+  emitter writes `@GraphQLType(name = ...)` when they differ, and `@GraphQLSchemaCoordinate` on every method of a contract
+  when any method name differs from its field name.
 - `TypeRef` is `Builtin`, `Mapped` (an external class from `typeMappings`), `Reference` (to another IR node by SDL name)
   or `ListOf`, and every node carries `nullable`. The IR keeps the GraphQL nullability exactly. Primitive or boxed
   representation is an emitter rule over `nullable`: a non-null `Int`, `Float` or `Boolean` in a direct value position (a field, component,
@@ -187,6 +187,7 @@ under the same rules):
 | Contracts | `resolverReturnType` | `PLAIN`, `COMPLETION_STAGE` or a class name | `PLAIN` |
 | Contracts | `asyncResolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` | empty |
 | Contracts | `environmentParameter`, `throwsException`, `optionalForNullable` | boolean | `false` |
+| Diagnostics | `warningsAsErrors` | boolean | `false`; every warning becomes an error and no file is written |
 | Contracts | `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty |
 | Annotations | `directiveAnnotations` | map from a directive name to an annotation text with `{{argument}}` placeholders | empty |
 | Annotations | `contractAnnotations`, `modelAnnotations` | list of annotation texts | empty |
@@ -198,7 +199,7 @@ under the same rules):
 | Mapping | `scalarCodecs` | map from an SDL scalar name to a `ScalarCodec` class | empty; client mode only |
 | Names | `nameConstants` | enum `NONE`, `TYPES`, `FIELDS` | `FIELDS` |
 | Schema | `includes`, `excludes` | list of globs | `**/*.graphqls`, `**/*.graphql`; none |
-| Schema | `commentsAsDescriptions` | boolean | `false` (must match the runtime setting) |
+| Schema | `commentsAsDescriptions` | boolean | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
 | Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |

@@ -103,7 +103,7 @@ val generateCapitalizedBean = tasks.register<GenerateServerCode>("generateCapita
     description = "Generates a focused bean model for property-name introspection tests."
     schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/capitalized-bean"))
     generatorOptions.set(listOf(
-        "packageName=example.generated.probe", "modelStyle=BEAN",
+        "packageName=example.generated.probe", "modelStyle=BEAN", "inputStyle=BEAN",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)

@@ -17,6 +17,7 @@ package example.library;
 
 import example.generated.probe.model.DeepImpl;
 import example.generated.probe.model.GuardedImpl;
+import example.generated.probe.model.NameProbeInput;
 import example.generated.probe.model.SecretProbe;
 import example.generated.probe.model.TwoInterfacesImpl;
 import graphql.ExecutionInput;
@@ -25,12 +26,16 @@ import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.beans.BeanIntrospection;
+import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,6 +100,27 @@ class CapitalizedBeanSecurityTest {
         ExecutionResult result = run("{ secretProbe { Plain } guardedImpl { Open } }");
         assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
         assertEquals(Map.of("secretProbe", Map.of("Plain", "open"), "guardedImpl", Map.of("Open", "open")), result.getData());
+    }
+
+    // the runtime gives a field to the constructor, and calls no setter, when the argument has the name of the property
+    @Test
+    void anInputFieldWhosePropertyNameDiffersFromItsSchemaNameBindsThroughTheConstructor() {
+        BeanIntrospection<NameProbeInput> introspection = BeanIntrospection.getIntrospection(NameProbeInput.class);
+        assertEquals(List.of("title", "AB"), Arrays.stream(introspection.getConstructorArguments()).map(Argument::getName).toList());
+        assertEquals(List.of("AB", "title"), introspection.getBeanProperties().stream().map(it -> it.getName()).sorted().toList());
+
+        ExecutionResult result = run("{ echoNames(input: {Title: \"t\", aB: \"b\"}) }");
+        assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+        assertEquals(Map.of("echoNames", "t b"), result.getData());
+    }
+
+    @Singleton
+    @Requires(property = "capitalized-bean.probe", value = "true")
+    @GraphQLRootResolver
+    static final class Echo {
+        public String echoNames(NameProbeInput input) {
+            return input.getTitle() + " " + input.getAB();
+        }
     }
 
     @Singleton

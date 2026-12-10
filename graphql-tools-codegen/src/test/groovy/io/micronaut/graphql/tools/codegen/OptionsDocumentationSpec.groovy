@@ -50,7 +50,7 @@ class OptionsDocumentationSpec extends Specification {
                         .operationPackages(OperationPackages.SOURCE).typePackage('a.type').fragmentPackage('a.fragment').build().toMap() +
                 Options.builder().mode(Mode.CLIENT).duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                         .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
-                Options.builder().generateBindingIndex(true).build().toMap() +
+                Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
                 Options.builder().schemaMaxTokens(500000).build().toMap() +
                 Options.builder().referenceDirectory('reviewed/java').refresh(true).build().toMap()
         def names = map.keySet().collect { it.replaceFirst('\\..*', '') } as Set

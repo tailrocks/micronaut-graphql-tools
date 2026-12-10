@@ -104,11 +104,16 @@ final class OptionsForm {
         put(map, "duplicateOperations", o.duplicateOperations(), defaults.duplicateOperations());
         put(map, "deprecatedRequiredInputs", o.deprecatedRequiredInputs(), defaults.deprecatedRequiredInputs());
         put(map, "generateBindingIndex", o.generateBindingIndex(), defaults.generateBindingIndex());
+        put(map, "warningsAsErrors", o.warningsAsErrors(), defaults.warningsAsErrors());
         if (o.schemaMaxTokens() != null) {
             map.put("schemaMaxTokens", o.schemaMaxTokens().toString());
         }
         put(map, "beanConstructor", o.beanConstructor(), defaults.beanConstructor());
         put(map, "inputStyle", o.inputStyle(), defaults.inputStyle());
+        if (o.referenceDirectory() != null) {
+            map.put("referenceDirectory", o.referenceDirectory());
+        }
+        put(map, "refresh", o.refresh(), defaults.refresh());
         if (o.referenceDirectory() != null) {
             map.put("referenceDirectory", o.referenceDirectory());
         }
@@ -196,8 +201,11 @@ final class OptionsForm {
         reader.enumValue("deprecatedRequiredInputs", DeprecatedRequiredInputs.values(), b::deprecatedRequiredInputs);
         reader.bool("generateBindingIndex", b::generateBindingIndex);
         reader.integer("schemaMaxTokens", b::schemaMaxTokens);
+        reader.bool("warningsAsErrors", b::warningsAsErrors);
         reader.enumValue("beanConstructor", BeanConstructor.values(), b::beanConstructor);
         reader.enumValue("inputStyle", InputStyle.values(), b::inputStyle);
+        reader.string("referenceDirectory", b::referenceDirectory);
+        reader.bool("refresh", b::refresh);
         reader.string("referenceDirectory", b::referenceDirectory);
         reader.bool("refresh", b::refresh);
         reader.rejectUnknown();
