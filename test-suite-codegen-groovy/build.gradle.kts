@@ -32,6 +32,9 @@ dependencies {
     implementation(mnSecurity.micronaut.security.annotations)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnTest.micronaut.test.spock)
+    // Test scope: the request spec of the type-guard models runs the security module over them.
+    testImplementation(mnSecurity.micronaut.security)
+    testImplementation(projects.micronautGraphqlToolsSecurity)
     // GroovyRecordIntrospectionSpec: the Groovy AST transformations that build the introspection of its fixture
     testCompileOnly(mn.micronaut.inject.groovy)
     runtimeOnly(mnLogging.logback.classic)
@@ -128,8 +131,26 @@ val generateInterfaceGuards = tasks.register<GenerateServerCode>("generateInterf
     resourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/resources"))
     doFirst { cleanOutputs() }
 }
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "language=GROOVY",
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/groovy"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
+}
+sourceSets.test {
+    groovy.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 sourceSets.main {
     groovy.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
