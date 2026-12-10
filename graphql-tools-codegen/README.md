@@ -371,6 +371,7 @@ With `warningsAsErrors` `true` every warning in the table below is promoted to a
 | `unknown-annotation-placeholder` | error | A `directiveAnnotations` placeholder names no argument of the directive where the schema applies it |
 | `unused-directive-annotation` | warning | A `directiveAnnotations` entry names a directive that no annotated element of the schema applies |
 | `unenforced-input-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an input field; input fields are not guarded at runtime, so the message names the input type, the field and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
+| `unenforced-type-guard` | warning | A `directiveAnnotations` entry maps a directive to a security annotation (`io.micronaut.security.annotation.Secured`, or `RolesAllowed`, `PermitAll` or `DenyAll` of `jakarta.annotation.security` or `javax.annotation.security`) and the schema applies the directive to an object type (including one that `interfaceTypes` binds); the annotation goes on the generated class only, so the fields of the type are not guarded, and the message names the object type and the directive; a custom or other guard annotation is not recognised, so no warning is reported for it either |
 | `unused-omission-field` | warning | An `omissionFields` entry selects no nullable field of an input type |
 | `input-too-wide` | error | An input type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin server input data classes allow 255 `copy$default` slots, including one mask per 32 fields plus receiver and marker. Non-null `Float` and mapped `Long` or `Double` take two slots in Kotlin; nullable values, lists and omission wrappers take one |
 | `model-too-wide` | error | An object type exceeds the JVM width for its generated form. Java records and Groovy classes allow 254 constructor slots; Kotlin data classes (`modelStyle` `RECORD`) allow 255 `copy$default` slots, including one mask per 32 model components plus receiver and marker. Non-null Kotlin `Float` and mapped `Long` or `Double` take two slots; nullable values and lists take one. A Java or Kotlin bean is not measured |
@@ -668,11 +669,11 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.codegen` | Public API | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
-| `io.micronaut.graphql.tools.codegen.schema` | Public API | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
-| `io.micronaut.graphql.tools.codegen.ir` | Public API | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
-| `io.micronaut.graphql.tools.codegen.ir.shared` | Public API | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
-| `io.micronaut.graphql.tools.codegen.ir.client` | Public API | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
+| `io.micronaut.graphql.tools.codegen` | Build-tool surface | `GraphQLCodeGenerator`, `Options`, its enums, `OptionsResult`, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin` |
+| `io.micronaut.graphql.tools.codegen.schema` | Build-tool surface | `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput`, `SchemaFileSelector`, `ScalarPresets` and `TypeMappingsFile`; the loader and the rules are package-private |
+| `io.micronaut.graphql.tools.codegen.ir` | Build-tool surface | The IR nodes (`Ir`, `ModelType`, `InputType`, `EnumType`, `AbstractType`, `ScalarType`, `ResolverContract`, `Field`, `Argument` and the rest) and `IrSnapshot` |
+| `io.micronaut.graphql.tools.codegen.ir.shared` | Build-tool surface | The pieces of the nodes: `Names`, `Docs`, `AppliedDirective`, `TypeRef`, `BuiltinScalar`, `Coordinate`, `Operation`, `Presence` and `Wrapper` |
+| `io.micronaut.graphql.tools.codegen.ir.client` | Build-tool surface | The nodes of client mode: `OperationDocument`, `Variable`, `Payload`, `SelectionSet`, `SelectedField`, `SelectedArgument`, `InlineFragment`, `FragmentSpread` and `FragmentDefinition` |
 
 ## Who uses it
 
@@ -681,8 +682,9 @@ application does not depend on it.
 
 ## Public and internal
 
-- Everything in the packages above that is `public` is the API, and `api/micronaut-graphql-tools-codegen.api`
-  is its reviewed snapshot (`apiCheck`). The helpers of the string form, the validation, the loader and the rules are package-private.
+- The packages above are build-tool surface, not library API. The supported surface is the generator options of the codegen
+  guide. The `public` Java types are build-tool internals, not frozen for 1.0: `api/micronaut-graphql-tools-codegen.api` lists them
+  as they are (`apiCheck`), and a change to that file is not by itself a breaking change. The helpers of the string form, the validation, the loader and the rules are package-private.
 - The API names no Gradle, Maven, Micronaut or graphql-java type.
 
 ## Relation to other modules
