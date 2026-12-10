@@ -278,6 +278,24 @@ union SearchResult = Book | Magazine
         codes(operations().resolve(request('Other'))) == ['client-document-invalid']
     }
 
+    void "an operation name that three files define reports the count and the files, at the second definition"() {
+        given:
+        def dir = schemaDir('books')
+        write(dir, 'a.graphql', 'query Find { version }')
+        write(dir, 'b.graphql', 'query Find { version }')
+        write(dir, 'c.graphql', 'mutation Find { save(title: "t") { id } }')
+        write(dir, 'd.graphql', 'query Other { version }')
+
+        when:
+        def finding = operations().resolve(request('Other')).findings()[0]
+
+        then:
+        codes(operations().resolve(request('Other'))) == ['client-document-invalid']
+        finding.sentence().contains('defined 3 times')
+        finding.sentence().contains('a.graphql') && finding.sentence().contains('c.graphql')
+        finding.documentLocation().path().endsWith('b.graphql')
+    }
+
     void "the name member selects one operation of an inline document, and a document of several without it is ambiguous"() {
         given:
         schemaDir('books')
