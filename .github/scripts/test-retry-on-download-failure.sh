@@ -162,6 +162,70 @@ Execution failed for task ':example:compileClasspath'.
 
 * Try:" 1
 expect unattributed 1 1 "Could not GET"
+# Replay: the test's own exception prints the 429 before the outer FAILURE block starts.
+replay_pending="ClientLayoutsSampleTest > everyLayout() FAILED
+    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:"
+stub replayPending "$replay_pending" 1
+expect replayPending 0 2 recovered
+# Replay: a --continue run whose test block has a nested 429 and whose compile block has a 503 download cause retries.
+replay_other_block="Test > case FAILED
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+
+* Try:
+
+* What went wrong:
+Execution failed for task ':x:compileJava'.
+> Could not resolve all files for configuration ':x:compileClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
+
+* Try:"
+stub replayOtherBlock "$replay_other_block" 1
+expect replayOtherBlock 0 2 recovered
+stubn replayOtherBlockCap 2 "$replay_other_block" 1
+expect replayOtherBlockCap 1 2 "failing tests"
+# Negative: a genuine test failure with no download cause stays, even with a 503 download block elsewhere.
+stub genuineTest "Test > case FAILED
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:
+
+* What went wrong:
+Execution failed for task ':x:compileJava'.
+> Could not resolve all files for configuration ':x:compileClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
+
+* Try:" 1
+expect genuineTest 1 1 "failing tests"
+# Negative: a compile error in the log is never retried, even with a test failure and a 429.
+stub replayCompile "$replay_pending
+Compilation failed; see the compiler error output for details." 1
+expect replayCompile 1 1 "Compilation failed"
+# Negative: a deterministic failure (no matching variant) in the log is never retried.
+stub replayVariant "$replay_other_block
+No matching variant of com.example:library:1.0 was found." 1
+expect replayVariant 1 1 "No matching variant"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.

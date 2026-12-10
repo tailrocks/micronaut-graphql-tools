@@ -36,7 +36,9 @@ only_download_failures() {
   awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" \
     -v profiler_deterministic_failure="$profiler_deterministic_failure" -v allow_test_retry="${1:-0}" '
     function block_fails() {
-      return ((!download || deterministic_failure) && !wrapper_failure) || (outside_tests && !block_tests)
+      # An ordinary download block is not held back by a test failure that another block owns: the END check still ends
+      # the run when no block owns the test failure (outside_tests with no any_block_test).
+      return (!download || deterministic_failure) && !wrapper_failure
     }
     function record_profiler_failure(kind) {
       profiler_failure_seen = 1
@@ -359,14 +361,20 @@ only_download_failures() {
     in_failure && /^\* (Try|Exception is):$|^=+$/ {
       finish_outer_failure()
       if (block_fails()) exit 1
+      # pending_429 belongs to the output before the block that consumes it, so it is cleared only when that block ends.
+      pending_429 = 0
       in_failure = 0
+    }
+    # The exception output of a failed test can carry the download cause before the outer FAILURE block starts.
+    !in_failure && /(^|[:>][[:blank:]]*)(Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) ).*Received status code (429|5[0-9][0-9])/ {
+      pending_429 = 1
     }
     /There were failing tests|^.* > .* FAILED$|[0-9]+ tests completed, [0-9]+ failed/ {
       if (!allow_test_retry) exit 1
       if (in_failure && /There were failing tests/) {
         block_tests = 1
         any_block_test = 1
-        if (nested_429) download = 1
+        if (nested_429 || pending_429) download = 1
       } else {
         outside_tests = 1
       }
