@@ -59,6 +59,7 @@ compileTime:
 codegen:
   title: Code Generation
   generatorOptions: Options
+  bindingIndex: Binding Index
   gradlePlugin: Gradle Plugin
   mavenPlugin: Maven Plugin
   distribution: Distribution

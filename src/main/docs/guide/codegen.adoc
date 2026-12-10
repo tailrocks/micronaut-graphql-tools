@@ -40,6 +40,7 @@ Two consequences follow. A change of the generated content, such as a new access
 == The pages of this section
 
 * <<generatorOptions,Options>> lists every option with its default.
+* <<codegenBindingIndex,Binding index>> shows the opt-in index that the generator emits for direct resolver calls, how to enable it and how to see it at startup.
 * <<gradlePlugin,Gradle plugin>> shows the setup in the Groovy DSL and the Kotlin DSL, the source sets of the three languages, caching and client mode.
 * <<mavenPlugin,Maven plugin>> shows the `generate` goal, its parameters, the source directories of the three languages and the incremental behavior.
 * <<distribution,Distribution>> shows how a build gets the plugins before anything is published (a repository, Maven Local, an included build), and the sample application that a build of this repository compiles and runs each of those ways.
