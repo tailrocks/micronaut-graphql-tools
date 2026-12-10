@@ -75,7 +75,7 @@ reference; this is the summary.
 | `inputStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` writes an input as a class with getters and setters (Java) or a data class with `var` properties (Kotlin), independent of `modelStyle`; Groovy inputs are mutable in both; server mode only |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
-| `openInterfaceTypes` | list of SDL interface type names | empty; each named interface is a plain (non-sealed) interface, and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing |
+| `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing | empty |
 | `inputOmission` | `NONE` or `ARGUMENT_VALUE` | `NONE`; `ARGUMENT_VALUE` writes an `ArgumentValue` component for each selected nullable input field; server mode only |
 | `omissionFields` | list of `Type.field` selectors, `*` for either part | empty: every nullable field of every input type; needs `inputOmission` `ARGUMENT_VALUE` |
 | `typeNamePrefix`, `typeNameSuffix` | string | empty; around the name of every generated type (object, interface, input, enum and union types, and in client mode the operation types) and of its `<Type>Names` class; resolver contracts keep their template names |
