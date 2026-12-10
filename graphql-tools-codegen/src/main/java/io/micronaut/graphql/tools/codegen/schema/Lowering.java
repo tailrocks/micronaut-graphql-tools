@@ -138,7 +138,6 @@ final class Lowering {
     private final Map<String, List<Field>> interfaceFields = new HashMap<>();
     private final Set<String> resolving = new HashSet<>();
     private final Set<String> selectedObjects;
-    private final Set<String> openInterfaces;
     private final List<Unit> units = new ArrayList<>();
     private final Set<String> usedMappings = new HashSet<>();
     private final Set<String> reachedScalars = new HashSet<>();
@@ -162,7 +161,6 @@ final class Lowering {
         this.diagnostics = diagnostics;
         this.text = new NodeText(options.commentsAsDescriptions(), options.directiveAnnotations().containsKey(NodeText.DEPRECATED));
         this.selectedObjects = selectedObjects(options, schema);
-        this.openInterfaces = Set.copyOf(options.openInterfaceTypes());
     }
 
     // an interfaceTypes entry is the SDL name of an object type, or @name for every object type that applies the directive
@@ -450,15 +448,7 @@ final class Lowering {
                         "interfaceTypes." + i, null));
             }
         }
-        for (int i = 0; i < options.openInterfaceTypes().size(); i++) {
-            String name = options.openInterfaceTypes().get(i);
-            MergedType type = schema.types.get(name);
-            if (type == null || type.kind != Kind.INTERFACE) {
-                diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.UNUSED_INTERFACE_TYPE,
-                        "The option openInterfaceTypes." + i + " names '" + name + "', which is not an interface type of the schema.",
-                        "openInterfaceTypes." + i, null));
-            }
-        }
+        OpenInterfaceTypes.check(options, schema, diagnostics);
     }
 
     private static boolean applies(MergedType type, String directive) {
@@ -906,7 +896,7 @@ final class Lowering {
         register(type, "interface type");
         abstractTypes.add(new AbstractType(AbstractType.Kind.INTERFACE, generated,
                 text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(directlyImplemented(type)), members,
-                !openInterfaces.contains(type.name) && sealed(members, implementing.size()), text.directives(type.directives), type.origin));
+                !options.openInterfaceTypes().contains(type.name) && sealed(members, implementing.size()), text.directives(type.directives), type.origin));
     }
 
     private void unionType(MergedType type, List<AbstractType> abstractTypes) {
