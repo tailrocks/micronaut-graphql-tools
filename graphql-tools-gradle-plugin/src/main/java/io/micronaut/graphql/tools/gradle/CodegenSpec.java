@@ -15,9 +15,9 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.options.BeanConstructor;
 import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
-import io.micronaut.graphql.tools.gradle.options.BeanConstructor;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
 import io.micronaut.graphql.tools.gradle.options.InputStyle;
 import io.micronaut.graphql.tools.gradle.options.Language;

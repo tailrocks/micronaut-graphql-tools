@@ -18,7 +18,7 @@ and does not reopen them.
   Kotlin and Groovy in parallel; the order is not a priority order.
 - Generated contracts extend the marker interfaces (`QueryResolver`, `MutationResolver`, `SubscriptionResolver`,
   `TypeResolver<T>`). They carry no bean stereotype.
-- Inputs are records in every case. Server models carry no Serde annotations (the library converts through compile-time
+- Inputs are records unless `inputStyle` is `BEAN` (a final class with getters and setters in Java, a data class with `var` properties in Kotlin; Groovy inputs are unchanged). Server models carry no Serde annotations (the library converts through compile-time
   introspection, never Jackson). Client models are serdeable.
 - There is no generated type dictionary. The library derives union and interface members from sealed types and
   `@GraphQLType`.

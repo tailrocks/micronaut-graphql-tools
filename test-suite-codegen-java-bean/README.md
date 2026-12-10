@@ -7,7 +7,7 @@ Gradle project `:test-suite-codegen-java-bean`, folder `test-suite-codegen-java-
 The proof that generated mutable beans bind end to end with no hand-written glue. It is `test-suite-codegen-java` with the generator option
 `modelStyle=BEAN`: the same schema, and an application whose contracts and models are the output of the code generator (written by the internal
 `GenerateServerCode` build task and compiled with this module). The object models are final `@Introspected` classes with getters and setters;
-the inputs stay records.
+the inputs stay records unless `inputStyle=BEAN` (the consumer-style test uses it).
 
 ## Responsibility
 
