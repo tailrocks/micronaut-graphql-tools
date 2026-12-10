@@ -49,7 +49,7 @@ A response with `"data": null` and no errors is not a failure: `GraphQLResponse#
 These errors come from the execution of an operation, not from the binding. They are GraphQL errors of a response, and the code is `extensions.code`.
 
 * `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`. The response has no data and this one error, the execution is cancelled and a resolver that is running is not interrupted. See the Protection page.
-* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted and its late result is dropped. See the Protection page.
+* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice. See the Protection page.
 
 == Checks
 

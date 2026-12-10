@@ -584,7 +584,8 @@ public class GraphQLToolsConfiguration {
          * Sets how long an operation may take, from the moment it arrives until graphql-java has its result. When the time
          * is up, the execution is marked cancelled, so that a later async field completes with an
          * {@link graphql.execution.AbortExecutionException}, and the client gets an error with the code
-         * {@code EXECUTION_TIMEOUT} at once. Synchronous code that is running is not interrupted. A subscription is
+         * {@code EXECUTION_TIMEOUT} when the timeout is delivered: at once on a free operation executor, later when a saturated
+         * one queues it (see the protection guide). Synchronous code that is running is not interrupted. A subscription is
          * covered until its stream is established, not for the events. The timer is scheduled only when this is set.
          * A duration such as {@code 5s}. Default: none.
          *
@@ -613,7 +614,9 @@ public class GraphQLToolsConfiguration {
          * non-null field sends its null to the nearest nullable parent, as any field error does. The timer bounds the
          * <em>wait</em>, not the work: it covers a field whose result is still pending (an asynchronous resolver, an
          * {@code @ExecuteOn} body, a batch loader), and a resolver that returns its value at once, or a plain property, is
-         * not bounded and gets no timer. The resolver is not interrupted and its late result is dropped.
+         * not bounded and gets no timer. The resolver is not interrupted, it keeps running after the response, and its late
+         * result is dropped: a mutation may still commit its write, so a retry can apply it twice. The failure is queued on
+         * the operation's executor first, so a saturated executor can delay the answer (see the protection guide).
          * {@link #getTimeout() execution.timeout} remains the bound of the whole operation. Setting neither this nor
          * {@link #getFieldTimeouts()} installs nothing and starts no timer. A duration such as {@code 2s}. Default: none.
          *

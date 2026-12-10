@@ -65,7 +65,7 @@ class ErrorReferenceSpec extends Specification {
 
         expect:
         FieldTimeoutInstrumentation.CODE == 'FIELD_TIMEOUT'
-        section.contains('* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted and its late result is dropped.')
+        section.contains('* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice.')
         section.contains('* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`.')
         !BindingCode.values()*.getCode().any { it in ['FIELD_TIMEOUT', 'EXECUTION_TIMEOUT'] }
     }

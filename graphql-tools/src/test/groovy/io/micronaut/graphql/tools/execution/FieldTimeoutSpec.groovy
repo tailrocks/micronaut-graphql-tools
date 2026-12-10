@@ -44,6 +44,7 @@ class FieldTimeoutSpec extends AbstractSpec {
 
     static final AtomicInteger TIMERS = new AtomicInteger()
     static final AtomicInteger CHILD_CALLS = new AtomicInteger()
+    static final AtomicInteger WRITES = new AtomicInteger()
     static volatile CompletableFuture<Object> LATE = new CompletableFuture<>()
 
     @Language('GraphQL')
@@ -62,6 +63,7 @@ type Query {
 
 type Mutation {
   slowMutation: String
+  writeLater: String
 }
 
 type Subscription {
@@ -81,6 +83,7 @@ type Node {
     void setup() {
         TIMERS.set(0)
         CHILD_CALLS.set(0)
+        WRITES.set(0)
         LATE = new CompletableFuture<>()
     }
 
@@ -159,9 +162,9 @@ type Node {
         mutation.errors*.extensions.code == ['FIELD_TIMEOUT']
     }
 
-    void "an entry of a field wins over the default, shorter or longer"() {
+    void "an entry of a field wins over the default, shorter"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(DEFAULT): '5s', (ENTRIES + '[Query.slow]'): '200ms', (ENTRIES + '[Query.delayed]'): '5s'])
+        startContext(SCHEMA, SPEC_NAME, [(DEFAULT): '5s', (ENTRIES + '[Query.slow]'): '200ms'])
 
         when:
         long start = System.nanoTime()
@@ -171,13 +174,18 @@ type Node {
         then:
         result.errors*.extensions.code == ['FIELD_TIMEOUT']
         millis < 2500
+    }
+
+    void "an entry of a field wins over the default, longer: a result slower than the default is returned"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, [(DEFAULT): '50ms', (ENTRIES + '[Query.delayed]'): '10s'])
 
         when:
-        def longer = run('{ delayed }')
+        def result = run('{ delayed }')
 
-        then:
-        longer.errors.isEmpty()
-        longer.data == [delayed: 'late but in time']
+        then: 'delayed completes after 400ms, so only the entry (10s) lets it through'
+        result.errors.isEmpty()
+        result.data == [delayed: 'late but in time']
     }
 
     void "a field that is not listed has no timeout when only entries are set"() {
@@ -229,13 +237,31 @@ type Node {
         new PollingConditions(timeout: 10).eventually { assert scheduler.queue.size() == 0 }
     }
 
-    void "a subscription field is not covered by the default"() {
+    void "a subscription field is not covered by the default, even when its stream is established after the default"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(DEFAULT): '200ms'])
+        startContext(SCHEMA, SPEC_NAME, [(DEFAULT): '100ms'])
 
-        expect:
-        getGraphQLBean().execute('subscription { ticks }').errors.isEmpty()
+        when: 'the root field returns its publisher after 1s, ten times the default'
+        def result = run('subscription { ticks }')
+
+        then:
+        result.errors.isEmpty()
         TIMERS.get() == 0
+    }
+
+    void "a mutation that times out is not cancelled: its write can still commit after the response"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, [(ENTRIES + '[Mutation.writeLater]'): '100ms'])
+
+        when:
+        def result = run('mutation { writeLater }')
+
+        then:
+        result.data == [writeLater: null]
+        result.errors*.extensions.code == ['FIELD_TIMEOUT']
+
+        and: 'the resolver keeps running after the response and commits its write'
+        new PollingConditions(timeout: 5).eventually { assert WRITES.get() == 1 }
     }
 
     void "an invalid configuration fails the startup: #name"() {
@@ -318,13 +344,19 @@ type Node {
     @GraphQLRootResolver
     static class Mutation {
         CompletionStage<String> slowMutation() { new CompletableFuture<String>() }
+
+        CompletionStage<String> writeLater() {
+            CompletableFuture.supplyAsync({ Thread.sleep(400); WRITES.incrementAndGet(); 'written' })
+        }
     }
 
     @Singleton
     @Requires(property = 'spec.name', value = SPEC_NAME)
     @GraphQLRootResolver
     static class Subscription {
-        Publisher<String> ticks() { Flux.just('tick') }
+        CompletionStage<Publisher<String>> ticks() {
+            CompletableFuture.supplyAsync({ Thread.sleep(1000); Flux.just('tick') as Publisher<String> })
+        }
     }
 
     @Singleton
