@@ -47,6 +47,7 @@ class VisitorCompilation {
     private boolean schemaOption = true
     private boolean ownModuleDir
     private final List<File> extraDirectories = []
+    private final List<String> compilerFlags = []
 
     VisitorCompilation schema(String path, String content) {
         schemaFiles.put(path, content)
@@ -78,6 +79,12 @@ class VisitorCompilation {
     /** Passes the directory of this compilation as {@code module.dir}, as the documented build snippets do. */
     VisitorCompilation ownModuleDirOption() {
         ownModuleDir = true
+        return this
+    }
+
+    /** A flag of javac itself, such as {@code -Werror}, that the compilation passes as it is. */
+    VisitorCompilation compilerFlag(String flag) {
+        compilerFlags.add(flag)
         return this
     }
 
@@ -121,6 +128,7 @@ class VisitorCompilation {
             arguments.add("-A${ProcessorOptions.MODULE_DIR}=${work}".toString())
         }
         options.each { name, value -> arguments.add("-A${name}=${value}".toString()) }
+        arguments.addAll(compilerFlags)
         List<JavaFileObject> units = sources.collect { name, content -> (JavaFileObject) new Source(name, content) }
         JavaCompiler.CompilationTask task = compiler.getTask(null, fileManager, diagnostics, arguments, null, units)
         task.setProcessors(ServiceLoader.load(Processor, getClass().classLoader).toList() as List<Processor>)
@@ -163,6 +171,13 @@ class VisitorCompilation {
 
         List<String> getWarnings() {
             return diagnostics.findAll { it.kind == Diagnostic.Kind.WARNING || it.kind == Diagnostic.Kind.MANDATORY_WARNING }
+                    .collect { it.getMessage(Locale.ROOT) }
+        }
+
+        /** the messages of the notes that carry a finding: {@code [code] coordinate: ...}, not the summary of the visitor */
+        List<String> getFindingNotes() {
+            return diagnostics.findAll { it.kind == Diagnostic.Kind.NOTE && it.getMessage(Locale.ROOT).startsWith('[')
+                    && !it.getMessage(Locale.ROOT).startsWith('[graphql-tools]') }
                     .collect { it.getMessage(Locale.ROOT) }
         }
 
