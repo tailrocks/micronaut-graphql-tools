@@ -4,11 +4,11 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === Breaking changes
 
-* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1412).
 
 === What this release changes
 
-* Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
+* Unenforced type guards (#1419): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
 
 === Known limitations
 
