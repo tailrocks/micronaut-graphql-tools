@@ -19,12 +19,15 @@ import org.codehaus.groovy.control.CompilationFailedException
 import org.codehaus.groovy.control.CompilerConfiguration
 import spock.lang.Specification
 
+import javax.tools.Diagnostic
 import javax.tools.DiagnosticCollector
 import javax.tools.JavaCompiler
 import javax.tools.JavaFileObject
 import javax.tools.SimpleJavaFileObject
 import javax.tools.ToolProvider
 import java.nio.file.Files
+
+import static java.util.Locale.ROOT
 
 /**
  * A misspelled or ill-typed handle is rejected by the compiler, before the application runs: javac for Java and the static
@@ -54,34 +57,34 @@ class DataLoaderKeyCompileSpec extends Specification {
 
     void "java rejects a class that is no batch loader, with the inference failure naming the class"() {
         when:
-        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(NotALoader.class); }")
+        List<Diagnostic> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(NotALoader.class); }")
 
         then:
-        errors.any { it.contains('method ofBatch in class io.micronaut.graphql.tools.execution.DataLoaderKey') &&it.contains('found:    java.lang.Class<Use.NotALoader>') }
+        errors.any { it.code == CANT_APPLY && it.getMessage(ROOT).contains('io.micronaut.graphql.tools.execution.DataLoaderKey') && it.getMessage(ROOT).contains('java.lang.Class<Use.NotALoader>') }
     }
 
     void "java rejects a misspelled class as an unknown symbol"() {
         when:
-        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(AuthorLoaders.class); }")
+        List<Diagnostic> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(AuthorLoaders.class); }")
 
         then:
-        errors.any { it.contains('cannot find symbol') && it.contains('symbol:   class AuthorLoaders') }
+        errors.any { it.code == CANT_RESOLVE && it.getMessage(ROOT).contains('AuthorLoaders') }
     }
 
     void "java rejects key and value types that the bean does not have"() {
         when:
-        List<String> errors = javac("static DataLoader<String, String> bad() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }")
+        List<Diagnostic> errors = javac("static DataLoader<String, String> bad() { return DataLoaderKey.ofBatch(AuthorLoader.class).get((org.dataloader.DataLoaderRegistry) null); }")
 
         then:
-        errors.any { it.contains('incompatible types: org.dataloader.DataLoader<java.lang.Long,java.lang.String> cannot be converted to org.dataloader.DataLoader<java.lang.String,java.lang.String>') }
+        errors.any { it.code == PROB_FOUND_REQ && it.getMessage(ROOT).contains('org.dataloader.DataLoader<java.lang.Long,java.lang.String>') }
     }
 
     void "java rejects the factory of an interface that the bean does not implement"() {
         when:
-        List<String> errors = javac("static Object bad() { return DataLoaderKey.ofMapped(AuthorLoader.class); }")
+        List<Diagnostic> errors = javac("static Object bad() { return DataLoaderKey.ofMapped(AuthorLoader.class); }")
 
         then:
-        errors.any { it.contains('method ofMapped in class io.micronaut.graphql.tools.execution.DataLoaderKey') &&it.contains('found:    java.lang.Class<Use.AuthorLoader>') }
+        errors.any { it.code == CANT_APPLY && it.getMessage(ROOT).contains('io.micronaut.graphql.tools.execution.DataLoaderKey') && it.getMessage(ROOT).contains('java.lang.Class<Use.AuthorLoader>') }
     }
 
     void "groovy with CompileStatic compiles a handle whose types come from the bean"() {
@@ -128,8 +131,16 @@ class DataLoaderKeyCompileSpec extends Specification {
         message.contains('[java.lang.Class<AuthorLoader>]')
     }
 
+    /**
+     * javac diagnostic keys ({@code Diagnostic#getCode()}, the JDK's own {@code compiler.err.*} keys): stable across locales and
+     * releases, unlike the English text and its spacing.
+     */
+    private static final String CANT_APPLY = 'compiler.err.cant.apply.symbol'
+    private static final String CANT_RESOLVE = 'compiler.err.cant.resolve.location'
+    private static final String PROB_FOUND_REQ = 'compiler.err.prob.found.req'
+
     /** The javac diagnostics of the source, empty when it compiles. */
-    private static List<String> javac(String member) {
+    private static List<Diagnostic> javac(String member) {
         JavaCompiler compiler = ToolProvider.systemJavaCompiler
         String source = HEADER + member + '\n}'
         JavaFileObject file = new SimpleJavaFileObject(URI.create('string:///Use.java'), JavaFileObject.Kind.SOURCE) {
@@ -143,7 +154,7 @@ class DataLoaderKeyCompileSpec extends Specification {
             def diagnostics = new DiagnosticCollector<JavaFileObject>()
             boolean ok = compiler.getTask(null, null, diagnostics,
                     ['-classpath', System.getProperty('java.class.path'), '-d', out.toString(), '-proc:none'], null, [file]).call()
-            ok ? [] : new ArrayList<>(diagnostics.diagnostics).collect { it.getMessage(null) }
+            ok ? [] : new ArrayList<>(diagnostics.diagnostics)
         } finally {
             out.toFile().deleteDir()
         }
