@@ -78,6 +78,7 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
         List<Path> dependencies = []
         List<String> errors = []
         List<String> warnings = []
+        List<String> notes = []
         Path classes = null
         boolean success = true
         units.eachWithIndex { SourceUnit unit, int index ->
@@ -86,11 +87,12 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
             success = success && compiled.success
             errors.addAll(compiled.errors)
             warnings.addAll(compiled.warnings)
+            notes.addAll(compiled.notes)
             if (index < units.size() - 1) {
                 dependencies.add(compileUnit(unit, work.resolve('unchecked-' + index), dependencies, [(PREFIX + 'checks'): 'false']).classes)
             }
         }
-        return new CompiledCase(success, classes, errors, [], warnings)
+        return new CompiledCase(success, classes, errors, [], warnings, notes)
     }
 
     private CompiledCase compileUnit(SourceUnit source, Path work, List<Path> dependencies, Map<String, String> options, boolean processorless = false) {
@@ -103,7 +105,7 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
         } else {
             result = run(sources, classes.toString(), classpath, options)
         }
-        return new CompiledCase((boolean) result[0], classes, (List<String>) result[1], [], (List<String>) result[2])
+        return new CompiledCase((boolean) result[0], classes, (List<String>) result[1], [], (List<String>) result[2], (List<String>) result[3])
     }
 
     /**
@@ -125,11 +127,13 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
         }
     }
 
-    /** @return {@code [success, errors, warnings]}, with JDK types only, so that a copy of this class in another loader can answer */
+    /** @return {@code [success, errors, warnings, notes]}, with JDK types only, so that a copy of this class in another loader can answer */
     static List<Object> run(List<String> sources, String classes, List<String> dependencies, Map<String, String> options) {
         Properties saved = (Properties) System.properties.clone()
         PrintStream savedErr = System.err
+        PrintStream savedOut = System.out
         ByteArrayOutputStream captured = new ByteArrayOutputStream()
+        ByteArrayOutputStream capturedOut = new ByteArrayOutputStream()
         GroovyClassLoader loader = new GroovyClassLoader(GroovyCaseCompiler.classLoader)
         dependencies.each { loader.addClasspath(it) }
         forgetVisitors()
@@ -137,6 +141,7 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
             System.properties.stringPropertyNames().findAll { it.startsWith(PREFIX) }.each { System.clearProperty(it) }
             options.each { String name, String value -> System.setProperty(name, value) }
             System.setErr(new PrintStream(captured, true, 'UTF-8'))
+            System.setOut(new PrintStream(capturedOut, true, 'UTF-8'))
             CompilerConfiguration configuration = new CompilerConfiguration()
             configuration.targetDirectory = new File(classes)
             CompilationUnit unit = new CompilationUnit(configuration, null, loader)
@@ -145,11 +150,12 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
                 unit.compile(Phases.OUTPUT)
             } catch (CompilationFailedException e) {
                 List<String> errors = ((List<Message>) (e.unit?.errorCollector?.errors ?: [])).collect { text(it) }
-                return [false, errors.empty ? [e.message] : errors, warnings(captured)]
+                return [false, errors.empty ? [e.message] : errors, warnings(captured), notes(capturedOut)]
             }
-            return [true, [], warnings(captured)]
+            return [true, [], warnings(captured), notes(capturedOut)]
         } finally {
             System.setErr(savedErr)
+            System.setOut(savedOut)
             loader.close()
             System.properties = saved
             forgetVisitors()
@@ -175,6 +181,11 @@ final class GroovyCaseCompiler implements CheckedCaseCompiler {
             return ((SyntaxErrorMessage) message).cause.originalMessage
         }
         return message instanceof SimpleMessage ? ((SimpleMessage) message).message : String.valueOf(message)
+    }
+
+    /** the notes that the standard output stream got (the visitor context of Groovy prints a note there): each starts with {@code Note: } on a line of its own */
+    private static List<String> notes(ByteArrayOutputStream captured) {
+        return captured.toString('UTF-8').split(/(?m)^Note: /).toList().drop(1).collect { it.trim() }
     }
 
     /** the warnings that the standard error stream got: each starts with {@code WARNING:} on a line of its own */
