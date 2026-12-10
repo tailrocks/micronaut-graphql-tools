@@ -132,174 +132,6 @@ stub realfailure "FAILED: ExampleSpec > does something
 1 tests completed, 1 failed
 Connection reset" 1
 expect realfailure 1 1 "tests completed"
-# A failed test whose nested cause is an HTTP 429 is retried once; the failing test line sits outside the failure block.
-issue_log="ClientLayoutsSampleTest > everyLayout() FAILED
-1 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':test-suite-codegen:test'.
-> There were failing tests. See the report at: file:///x
-   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
-
-* Try:"
-stub issue429 "$issue_log" 1
-expect issue429 0 2 recovered
-# The same failure with a compile error in the log is never retried.
-stub issue429compile "$issue_log
-Compilation failed; see the compiler error output for details." 1
-expect issue429compile 1 1 "Compilation failed"
-# A retry for failing tests is allowed once: the second run with failing tests ends the build.
-stubn issue429cap 2 "$issue_log" 1
-expect issue429cap 1 2 "failing tests"
-# A failing test outside any failure block with a download failure in an unrelated (non-test) block is never retried.
-stub unattributed "ClientLayoutsSampleTest > everyLayout() FAILED
-* What went wrong:
-Execution failed for task ':example:compileClasspath'.
-> Could not resolve all files for configuration ':example:compileClasspath'.
-   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
-
-* Try:" 1
-expect unattributed 1 1 "Could not GET"
-# Replay: the test's own exception prints the 429 before the outer FAILURE block starts.
-replay_pending="ClientLayoutsSampleTest > everyLayout() FAILED
-    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
-1 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:"
-stub replayPending "$replay_pending" 1
-expect replayPending 0 2 recovered
-# Replay: a --continue run whose test block has a nested 429 and whose compile block has a 503 download cause retries.
-replay_other_block="Test > case FAILED
-1 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
-
-* Try:
-
-* What went wrong:
-Execution failed for task ':x:compileJava'.
-> Could not resolve all files for configuration ':x:compileClasspath'.
-   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
-
-* Try:"
-stub replayOtherBlock "$replay_other_block" 1
-expect replayOtherBlock 0 2 recovered
-stubn replayOtherBlockCap 2 "$replay_other_block" 1
-expect replayOtherBlockCap 1 2 "failing tests"
-# Negative: a genuine test failure with no download cause stays, even with a 503 download block elsewhere.
-stub genuineTest "Test > case FAILED
-1 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:
-
-* What went wrong:
-Execution failed for task ':x:compileJava'.
-> Could not resolve all files for configuration ':x:compileClasspath'.
-   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
-
-* Try:" 1
-expect genuineTest 1 1 "failing tests"
-# Negative: a compile error in the log is never retried, even with a test failure and a 429.
-stub replayCompile "$replay_pending
-Compilation failed; see the compiler error output for details." 1
-expect replayCompile 1 1 "Compilation failed"
-# Negative: a deterministic failure (no matching variant) in the log is never retried.
-stub replayVariant "$replay_other_block
-No matching variant of com.example:library:1.0 was found." 1
-expect replayVariant 1 1 "No matching variant"
-# stub2 <name> <first output> <first exit code> <second output> <second exit code>: a different outcome per attempt.
-stub2() {
-  cat > "$work/$1" <<STUB
-#!/usr/bin/env bash
-count=\$(cat "$work/$1.count" 2>/dev/null || echo 0)
-echo \$((count + 1)) > "$work/$1.count"
-if [ "\$count" -eq 0 ]; then printf '%s\n' "$2"; exit $3; fi
-printf '%s\n' "$4"; exit $5
-STUB
-  chmod +x "$work/$1"
-}
-# (a) A pending 429 (the test's own output), an unrelated 503 download block, then the test block: retried once.
-pending_other="ClientLayoutsSampleTest > everyLayout() FAILED
-    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
-
-* What went wrong:
-Execution failed for task ':x:compileJava'.
-> Could not resolve all files for configuration ':x:compileClasspath'.
-   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
-
-* Try:
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:"
-stub pendingOther "$pending_other" 1
-expect pendingOther 0 2 recovered
-# (b) The same shape, and the final test failure repeats on the second run: the retry cap ends the run after 2 runs.
-stubn pendingOtherCap 2 "$pending_other" 1
-expect pendingOtherCap 1 2 "failing tests"
-# (c1) A genuine test failure with no download cause anywhere in the log: never retried.
-stub genuineNoDownload "Test > case FAILED
-1 tests completed, 1 failed
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:" 1
-expect genuineNoDownload 1 1 "failing tests"
-# (c2) Bounded leak: a pending 429 with no "* Try:" line is consumed by the first test block (one retry). If the second run
-# fails with a genuine test failure and no download cause, the run ends after 2 runs.
-stub2 leakBounded "ClientLayoutsSampleTest > everyLayout() FAILED
-    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x" 1 "Test > case FAILED
-1 tests completed, 1 failed
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:" 1
-expect leakBounded 1 2 "failing tests"
-# (d) Negative: one case with a 429 and one assertion failure in the same test task. The 429 explains only its own case,
-# so the task is not retried (1 attempt).
-stub caseAndAssertion "Test > caseA FAILED
-    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
-Test > caseB FAILED
-    java.lang.AssertionError: expected 1 but was 2
-1 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':x:test'.
-> There were failing tests. See the report at: file:///x
-
-* Try:" 1
-expect caseAndAssertion 1 1 "failing tests"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.
@@ -925,4 +757,34 @@ if [ "$profile_retry_429_status" -ne 0 ] || \
 else
   echo "ok   compileTimeProfileUnchangedHomeOn429"
 fi
+# Test output that quotes a download marker is not a resolution failure: a failing test (assertion) whose message or standard
+# output contains "Received status code 500" or 429 ends the run on the first attempt, with no retry.
+stub quotedAssertion500 "Test > checksRemoteStatus() FAILED
+    STANDARD_OUT
+        WARN fetch: Could not GET 'https://example.test/x'. Received status code 500 from the stub
+    org.opentest4j.AssertionFailedError: expected status 200 but was 500 (Received status code 500)
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:" 1
+expect quotedAssertion500 1 1 "failing tests"
+stub quotedAssertion429 "Test > fetchesRate() FAILED
+    STANDARD_ERR
+        Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+1 tests completed, 1 failed" 1
+expect quotedAssertion429 1 1 "tests completed"
+# A genuine resolution failure of a test task, in Gradle's own shape (the HttpRequestException as the nested cause under
+# "> Could not resolve"), is retried once with the ordinary download wait.
+stub resolutionShape "* What went wrong:
+Execution failed for task ':example:test'.
+> Could not resolve all files for configuration ':example:testRuntimeClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server: Too Many Requests
+
+* Try:" 1
+expect resolutionShape 0 2 recovered
 exit "$failures"

@@ -8,12 +8,7 @@
 # waits a minute or more. Any other failure (a test, a compile error, a variant mismatch)
 # ends the run at once, and the exit code is always that of the last attempt, so a real failure is never masked.
 # A run that also failed a test or a check (--continue lets one run fail on both) is never run again: the rerun would hide the
-# test failure behind a green retry, so the test failure ends the run at once. The one exception: a failed test block whose
-# nested cause is an HTTP 429 or 5xx (a dependency download, e.g. a rate-limited Maven Central request that a test surfaced) is
-# retried once, with the warning "retrying once"; a second test failure, a compile error or a deterministic failure ends the run.
-# Accepted limitation (fails safe, no retry): when two test tasks print their 429 output before either failure block, the one
-# pending 429 is consumed by the first block, so the second block is not retried. Sequential output (each task's output
-# before its own block) retries both.
+# test failure behind a green retry, so the test failure ends the run at once.
 # The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
@@ -34,15 +29,8 @@ profiler_deterministic_failure='No matching variant|Compilation (failed|error)|T
 only_download_failures() {
   # Gradle reports each failure separately under --continue. Each description must give a download cause.
   # The profiler reports failed Tooling API scenarios before its enclosing Exec task fails.
-  # $1 = 1 allows one retry when the failing tests have a download cause: a "There were failing tests" line in a failure block
-  # whose nested cause is an HTTP 429 or 5xx. Test lines outside a block are attributed to the blocks, and every block must pass.
   awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" \
-    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v allow_test_retry="${1:-0}" '
-    function block_fails() {
-      # An ordinary download block is not held back by a test failure that another block owns: the END check still ends
-      # the run when no block owns the test failure (outside_tests with no any_block_test).
-      return (!download || deterministic_failure) && !wrapper_failure
-    }
+    -v profiler_deterministic_failure="$profiler_deterministic_failure" '
     function record_profiler_failure(kind) {
       profiler_failure_seen = 1
       if (profiler_stage != "none") profiler_invocation_failure_seen = 1
@@ -344,11 +332,9 @@ only_download_failures() {
     }
     /^\* What went wrong:$/ {
       finish_outer_failure()
-      if (in_failure && block_fails()) exit 1
+      if (in_failure && ((!download || deterministic_failure) && !wrapper_failure)) exit 1
       in_failure = 1
       download = 0
-      block_tests = 0
-      nested_429 = 0
       deterministic_failure = 0
       wrapper_failure = 0
       wrapper_process_cause = 0
@@ -363,42 +349,10 @@ only_download_failures() {
     }
     in_failure && /^\* (Try|Exception is):$|^=+$/ {
       finish_outer_failure()
-      if (block_fails()) exit 1
+      if ((!download || deterministic_failure) && !wrapper_failure) exit 1
       in_failure = 0
     }
-    # The exception output of a failed test can carry the download cause before the outer FAILURE block starts.
-    !in_failure && /(^|[:>][[:blank:]]*)(Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) ).*Received status code (429|5[0-9][0-9])/ {
-      pending_429 = 1
-      if (case_open) case_download = 1
-    }
-    # Each failed case outside a block owns the download lines that follow it, until the next case or the summary.
-    !in_failure && /^.* > .* FAILED$/ {
-      if (case_open && !case_download) unproven_case = 1
-      case_open = 1
-      case_download = 0
-    }
-    /There were failing tests|^.* > .* FAILED$|[0-9]+ tests completed, [0-9]+ failed/ {
-      if (!allow_test_retry) exit 1
-      if (in_failure && /There were failing tests/) {
-        block_tests = 1
-        any_block_test = 1
-        # A pending 429 is consumed by the first test block after it, so it cannot leak into a later test block.
-        # It survives unrelated blocks (a 503 block with no test line) until that test block; the single retry bounds the leak.
-        if (nested_429 || (pending_429 && !unproven_case)) download = 1
-        pending_429 = 0
-      } else {
-        outside_tests = 1
-        if (/tests completed, [0-9]+ failed/) {
-          # The summary closes the cases of its test task: one case without a download cause means the 429 does not explain the task.
-          if (case_open && !case_download) unproven_case = 1
-          if (unproven_case) pending_429 = 0
-          unproven_case = 0
-          case_open = 0
-          case_download = 0
-        }
-      }
-      next
-    }
+    /There were failing tests|^.* > .* FAILED$|[0-9]+ tests completed, [0-9]+ failed/ { exit 1 }
     /^Execution failed for task / {
       failed_task = $2
       task_name = failed_task
@@ -440,10 +394,6 @@ only_download_failures() {
         if (wrapper_process_cause > 1 || wrapper_other_cause > 0) deterministic_failure = 1
         next
       }
-      if (guarded_task && !direct_cause && cause ~ "^(" guarded_download_failure ")" && cause ~ /Received status code (429|5[0-9][0-9])/) {
-        nested_429 = 1
-        if (allow_test_retry && block_tests) download = 1
-      }
       if ((!guarded_task || direct_cause) &&
         ((guarded_task && cause ~ "^(" guarded_download_failure ")") ||
           (!guarded_task && (cause ~ "^(" download_failure ")" || cause ~ /^POM .*declares a non-resolvable dependency/)))) download = 1
@@ -451,9 +401,7 @@ only_download_failures() {
     END {
       finish_profiler_context()
       finish_outer_failure()
-      if (in_failure && block_fails()) exit 1
-      if (outside_tests && !any_block_test) exit 1
-      if (any_block_test) print "test_failure_retry"
+      if (in_failure && ((!download || deterministic_failure) && !wrapper_failure)) exit 1
       if (profiler_failure_seen && (!profiler_outer_task_seen || !profile_outer_block_valid)) exit 1
       if (profiler_outer_task_seen && !profile_outer_block_valid) exit 1
       if (profiler_result == "download" && profiler_404_seen && profiler_outer_task_seen && profile_outer_block_valid) {
@@ -467,7 +415,6 @@ start=$SECONDS
 refresh=()
 profiler_retry=()
 profiler_retry_home=0
-test_retry_used=0
 for attempt in $(seq 1 "$attempts"); do
   "$@" "${refresh[@]}" "${profiler_retry[@]}" 2>&1 | tee -a "$log"
   status=$?
@@ -479,18 +426,8 @@ for attempt in $(seq 1 "$attempts"); do
     ! grep -qE "$download_failure" "$log"; then
     exit "$status"
   fi
-  # A run that failed tests may be retried once, and only when the log has an HTTP 429 or 5xx and no deterministic failure.
-  allow_test_retry=0
-  if [ "$test_retry_used" -eq 0 ] && grep -qE 'Received status code (429|5[0-9][0-9])' "$log" && \
-    ! grep -qE 'No matching variant|Compilation (failed|error)|Cannot find a version|Could not find any matches' "$log"; then
-    allow_test_retry=1
-  fi
-  if ! profiler_retry_evidence=$(only_download_failures "$allow_test_retry"); then
+  if ! profiler_retry_evidence=$(only_download_failures); then
     exit "$status"
-  fi
-  if grep -qx test_failure_retry <<<"$profiler_retry_evidence"; then
-    test_retry_used=1
-    echo "::warning title=failing tests with a download failure::Attempt $attempt of $attempts: the failing tests have a download cause (HTTP 429 or 5xx); retrying once, the only test-failure retry."
   fi
   if [ "$(basename "$1")" = gradlew ] && grep -qE 'Could not find [^ ]+|declares a non-resolvable dependency' "$log"; then
     refresh=(--refresh-dependencies)
