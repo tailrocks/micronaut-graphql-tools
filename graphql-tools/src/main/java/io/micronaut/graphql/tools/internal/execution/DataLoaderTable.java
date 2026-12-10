@@ -257,8 +257,13 @@ public final class DataLoaderTable {
         return Character.toLowerCase(simple.charAt(0)) + simple.substring(1);
     }
 
-    /** @return the class the application wrote: the type that an AOP advice (for example {@code @NewSpan}) subclasses is not its name */
-    private static Class<?> declaredType(BeanDefinition<?> definition) {
+    /**
+     * The class the application wrote: the type that an AOP advice (for example {@code @NewSpan}) subclasses is not its name.
+     *
+     * @param definition the definition of the loader bean
+     * @return the declared class of the bean
+     */
+    static Class<?> declaredType(BeanDefinition<?> definition) {
         return definition instanceof AdvisedBeanType<?> advised ? advised.getInterceptedType() : definition.getBeanType();
     }
 
