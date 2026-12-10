@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -45,6 +45,8 @@ it. The startup runs with every module on the classpath. A language directory ho
 A case whose verdict does not depend on the source language (arity, wrapper rejection, option parsing, schema discovery, coordinate lookup) has a `java/` directory only, plus one smoke case per category with all three; a case that exists for a language-specific bug, a fix or an issue keeps every language. A case whose directory or expected output was added or changed by a fix commit, or by any commit whose subject or body references a bug-labelled issue (`type: bug`), keeps every language copy and `lang:all`, whatever its verdict; list the commits with `git log --follow --format=%B -- <file>` over every file of the case and keep the case when a `fix` subject or such a reference appears. Case names are the relative paths. `tags` are free `key:value` words; `lang:all` means the case has a Java, a Groovy and
 a Kotlin directory. `config.<key>` is runtime configuration (`config.micronaut.graphql.tools.strict=false`); the checks-on compilation also gets
 `config.micronaut.graphql.tools.resolver-accessor-prefixes` as the visitor option `micronaut.graphql.tools.processor.resolver.accessor.prefixes`.
+
+A case that says `compile.unchecked-schema-dirs=none` compiles its checks-off build (the one the startup judges) without the schema directories. A failure that `checks=false` cannot switch off (`hand-written-guard-not-declared`) is reported by every build that has the schema, whatever `checks` says, so the escape hatch that must compile the sources is a build without the schema; the startup still reports the finding. The checked build keeps the schema, and `compile.option.micronaut.graphql.tools.processor.checks=false` there shows that the setting does not switch the failure off.
 
 A case that says `compile.processor=absent` is compiled without the processor on the compiler path, as a build that never registered it: Java and Groovy compile in a class loader whose class path has no output of the processor module, and the Kotlin batch leaves the visitor out of the unchecked subproject and builds no checked one. Such a case has no compile-time verdict (`expected/compile.txt` is a layout problem), and its `runtime.txt` is what the startup says about classes that the build did not record (`marker/no-processor-type-resolver`, `marker/no-processor-root-markers`).
 

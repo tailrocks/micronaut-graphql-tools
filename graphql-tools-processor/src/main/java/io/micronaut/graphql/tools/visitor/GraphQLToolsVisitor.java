@@ -146,6 +146,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             }
             introspectModels(element);
         }
+        if (current != null) {
+            recordHandWrittenGuards(current, element);
+        }
         if (current != null && current.options.checks()) {
             recordTypeClass(current, element);
             recordContractImplementation(current, element);
@@ -251,6 +254,52 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 current.options.typeClassConvention())) {
             current.propertyFindings.add(new PropertyFinding(finding, uncovered));
         }
+    }
+
+    // a Kotlin class that serves a field through a property it inherits from a guarded interface must declare the guard itself. This
+    // is a failure, not a check: it is made whatever the setting of checks, because the annotation that the startup would need is
+    // already lost from the compiled class. It needs the schema directory, as every compile-time rule does.
+    private static void recordHandWrittenGuards(Compilation current, ClassElement element) {
+        if (current.failed || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()
+                || !HandWrittenGuards.applies(element)) {
+            return;
+        }
+        try {
+            Optional<SchemaModel> schema = current.schema.model();
+            if (schema.isEmpty()) {
+                return;
+            }
+            recordDeclaredCoordinates(current, element);
+            String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
+            current.guardFindings.addAll(HandWrittenGuards.findings(schema.get(), element, declared,
+                    current.options.typeClassConvention()));
+        } catch (RuntimeException e) {
+            if (isControlFlow(e)) {
+                throw e;
+            }
+            StringWriter trace = new StringWriter();
+            e.printStackTrace(new PrintWriter(trace));
+            current.failed = true;
+            current.internalFailure = "the compile-time check of the guards of " + element.getName() + " failed: " + e + "\n" + trace;
+        }
+    }
+
+    // a coordinate that a registered resolver declares explicitly wins over the property, so these are settled at the end
+    private static void settleGuardFindings(Compilation current, VisitorContext context) {
+        if (current.internalFailure != null) {
+            report(context, new Finding(BindingCode.PROCESSOR_INTERNAL_ERROR.getCode(), null, current.internalFailure, null, null,
+                    null, "report this"), null);
+            current.internalFailure = null;
+        }
+        for (Finding finding : current.guardFindings) {
+            if (declaredByRegisteredResolver(current, finding.coordinate())
+                    || !current.reportedTypes.add(finding.coordinate() + finding.sentence())) {
+                continue;
+            }
+            current.findings++;
+            report(context, finding, null);
+        }
+        current.guardFindings.clear();
     }
 
     // only a warning depends on these reads, so a failure is left to the check of the class, which reports it
@@ -417,6 +466,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         checkTypeClasses(current, context);
         settlePropertyFindings(current);
+        settleGuardFindings(current, context);
         reportDeferred(current, context);
         reportContractNotes(current, context);
         // the startup stops at the first class of a resolver that nothing introspects, so a class that a later
@@ -743,6 +793,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         // the warnings that a @GraphQLModels visited later can still remove
         final List<Pending> pending = new ArrayList<>();
         final List<PropertyFinding> propertyFindings = new ArrayList<>();
+        final List<Finding> guardFindings = new ArrayList<>();
+        @Nullable String internalFailure;
         final Map<String, Set<String>> declaredCoordinates = new HashMap<>();
         final Set<String> registeredResolvers = new HashSet<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();

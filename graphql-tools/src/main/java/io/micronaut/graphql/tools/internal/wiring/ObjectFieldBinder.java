@@ -229,6 +229,9 @@ final class ObjectFieldBinder {
 
             s.argumentPlanner.checkArgumentCount(beanProperty, mappingContext);
 
+            HandWrittenGuardCheck.check(s.typeDefinitionRegistry, objectTypeDefinition, fieldDefinition, beanIntrospection, beanProperty,
+                    mappingContext);
+
             if (beanProperty.getAnnotationMetadata().hasDeclaredAnnotation(ExecuteOn.class)) {
                 throw new ExecuteOnException(BindingCode.EXECUTE_ON_PROPERTY, "@ExecuteOn is on an accessor that binds this field "
                         + "as a property, and a property is read, never run on another executor. Fix: make it a @GraphQLField "

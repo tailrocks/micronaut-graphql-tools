@@ -200,7 +200,14 @@ public final class TypeClassDerivation {
         return findings;
     }
 
-    private static boolean matchesClass(String typeName, String simpleName, String declared, @Nullable String convention) {
+    /**
+     * @param typeName   the name of an object type
+     * @param simpleName the simple name of a class
+     * @param declared   the name that {@code @GraphQLType} declares on the class, or empty
+     * @param convention the naming convention of the type classes, or {@code null} for none
+     * @return whether the class matches the object type by its declared name, the convention or its simple name
+     */
+    public static boolean matchesClass(String typeName, String simpleName, String declared, @Nullable String convention) {
         if (!declared.isEmpty()) {
             return declared.equals(typeName);
         }
