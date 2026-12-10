@@ -21,11 +21,12 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Secondary;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.util.NativeImageUtils;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 
 /**
  * Reads the schema files of {@code micronaut.graphql.tools.schema.locations} into the {@link TypeDefinitionRegistry} that the
@@ -44,7 +45,7 @@ public final class SchemaDiscoveryFactory {
     public TypeDefinitionRegistry discoveredTypeDefinitionRegistry(BeanContext beanContext,
                                                                    GraphQLToolsConfiguration configuration) {
         SchemaSources.Loaded loaded = SchemaDiscovery.discover(configuration.getSchema().getLocations(),
-                beanContext.getClassLoader());
+                beanContext.getClassLoader(), NativeImageUtils.inImageCode(), configuration.getSchema().getMaxTokens());
         LOG.debug("Read the GraphQL schema from {}", loaded.read());
         if (!loaded.skipped().isEmpty()) {
             LOG.info("Skipped {}: only executable definitions or nothing, so no schema", loaded.skipped());

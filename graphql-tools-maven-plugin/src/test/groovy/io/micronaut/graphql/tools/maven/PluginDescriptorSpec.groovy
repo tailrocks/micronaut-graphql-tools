@@ -97,7 +97,7 @@ class PluginDescriptorSpec extends Specification {
 
     static String defaultOf(Options defaults, String component) {
         def value = defaults."${component}"()
-        value instanceof List ? value.join(',') : value.toString()
+        value == null ? null : value instanceof List ? value.join(',') : value.toString()
     }
 
     def "every component of Options has a parameter of the same name in the mojo and in the descriptor"() {
@@ -209,7 +209,7 @@ class PluginDescriptorSpec extends Specification {
         expect:
         mojoParameters().each { name, mojo ->
             def type = descriptorParameters()[name].type
-            def expected = [boolean: 'boolean', Boolean: 'java.lang.Boolean', String: 'java.lang.String', File: 'java.io.File', 'List<String>': 'java.util.List', 'List<File>': 'java.util.List',
+            def expected = [boolean: 'boolean', Boolean: 'java.lang.Boolean', Integer: 'java.lang.Integer', String: 'java.lang.String', File: 'java.io.File', 'List<String>': 'java.util.List', 'List<File>': 'java.util.List',
                             'Map<String,String>': 'java.util.Map', MavenProject: 'org.apache.maven.project.MavenProject',
                             MavenSession: 'org.apache.maven.execution.MavenSession',
                             PluginDescriptor: 'org.apache.maven.plugin.descriptor.PluginDescriptor'][mojo.type]

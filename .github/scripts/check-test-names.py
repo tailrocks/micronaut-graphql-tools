@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Keeps test names consistent across Groovy, Java and Kotlin test source sets.
 
-A Groovy class under `src/test/groovy` is named `*Spec` (a Spock specification, or the abstract base of one), never `*Test`. The one
-exception is a class that the guide includes from a test source set with `snippet::`: the macro looks the class up by the same name in
-the Java, Kotlin and Groovy suites, so the Groovy class keeps the `*Test` name of its Java and Kotlin twins. The Groovy `serdeTest` source
-set intentionally keeps matching `*Test` names across languages, so it is outside this check. Java and Kotlin test methods in test
+A Groovy class under `src/test/groovy` is named `*Spec` (a Spock specification, or the abstract base of one), never `*Test`, with no
+exemption (the guide's snippet macro resolves the Groovy class by its `*Spec` name). The Groovy `serdeTest` source set intentionally keeps matching `*Test` names across languages, so it is outside this check. Java and Kotlin test methods in test
 source sets are short sentences such as `rejectsAnUnknownUser`, never `testX`.
 
   check-test-names.py            fails and lists every name that breaks the rule
@@ -42,21 +40,6 @@ TCK_FIXTURE = re.compile(r"/tck/\w+Scenario\.kt$")
 TEST_METHOD = re.compile(r"\b(?:void|fun)\s+(test[A-Z]\w*)\s*\(")
 
 
-SNIPPET = re.compile(r"snippet::([\w.]+)\[([^\]]*)\]")
-
-
-def snippet_classes(files):
-    names = set()
-    for f in files:
-        if f.startswith("src/main/docs/") and f.endswith(".adoc"):
-            names.update(
-                name
-                for name, attributes in SNIPPET.findall(Path(f).read_text())
-                if re.search(r'(?:^|,\s*)source="test"(?:\s*,|$)', attributes)
-            )
-    return names
-
-
 def tracked():
     out = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True, text=True).stdout
     return [f for f in out.split("\0") if f]
@@ -67,11 +50,10 @@ def main():
     files = tracked()
     problems = []
 
-    included = snippet_classes(files)
     groovy = {}
     for f in files:
         m = GROOVY_TEST_CLASS.match(f)
-        if m and f.split("src/test/groovy/")[1][: -len(".groovy")].replace("/", ".") not in included:
+        if m:
             groovy[m.group(1) + "Test"] = m.group(1) + "Spec"
             problems.append(f"{f}: a Groovy test class is named *Spec")
 
@@ -90,7 +72,7 @@ def main():
             print(f"::error title=check-test-names::{p}")
         if problems:
             sys.exit(1)
-        print("check-test-names: src/test/groovy classes are *Spec or included from test sources, and no Java or Kotlin test method is named testX")
+        print("check-test-names: src/test/groovy classes are *Spec, and no Java or Kotlin test method is named testX")
         return
 
     for f in files:

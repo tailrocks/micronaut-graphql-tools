@@ -29,6 +29,7 @@ import graphql.parser.MultiSourceReader;
 import graphql.parser.Parser;
 import graphql.parser.ParserEnvironment;
 import graphql.parser.ParserOptions;
+import graphql.parser.exceptions.ParseCancelledException;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.schema.idl.errors.SchemaProblem;
@@ -77,6 +78,21 @@ public final class SchemaSources {
      * @throws SchemaSourceException when a source does not parse or the sources conflict
      */
     public static Loaded load(List<Source> sources) {
+        return load(sources, null, null);
+    }
+
+    /**
+     * Parses and merges sources with a token limit for the parser.
+     *
+     * @param sources   the sources, in merge order
+     * @param maxTokens the most tokens that one source may have, or {@code null} for the graphql-java default of the SDL parser
+     * @param key       the name of the setting that raises the limit, which the error of a source over the limit names, or
+     *                  {@code null} when there is none
+     * @return the registry and the names read and skipped
+     * @throws SchemaSourceException when a source does not parse or the sources conflict
+     */
+    public static Loaded load(List<Source> sources, Integer maxTokens, String key) {
+        ParserOptions options = parserOptions(maxTokens);
         TypeDefinitionRegistry registry = new TypeDefinitionRegistry();
         SchemaParser parser = new SchemaParser();
         List<String> read = new ArrayList<>();
@@ -86,7 +102,7 @@ public final class SchemaSources {
                 skipped.add(source.name());
                 continue;
             }
-            Document document = parse(source);
+            Document document = parse(source, options, key);
             if (executableOnly(document)) {
                 skipped.add(source.name());
                 continue;
@@ -195,14 +211,35 @@ public final class SchemaSources {
         return registry.getType(name).filter(ObjectTypeDefinition.class::isInstance).isPresent();
     }
 
-    private static Document parse(Source source) {
+    /**
+     * The options of the SDL parser: the graphql-java default options, with the token limit of {@code maxTokens} when it is set.
+     * Without a limit it is the default options object itself, so nothing changes.
+     *
+     * @param maxTokens the most tokens that one source may have, or {@code null} for the default
+     * @return the options
+     * @throws IllegalArgumentException when {@code maxTokens} is not positive
+     */
+    public static ParserOptions parserOptions(Integer maxTokens) {
+        ParserOptions defaults = ParserOptions.getDefaultSdlParserOptions();
+        if (maxTokens == null) {
+            return defaults;
+        }
+        if (maxTokens < 1) {
+            throw new IllegalArgumentException("the token limit of the schema parser must be positive: " + maxTokens);
+        }
+        return maxTokens == defaults.getMaxTokens() ? defaults : defaults.transform(builder -> builder.maxTokens(maxTokens));
+    }
+
+    private static Document parse(Source source, ParserOptions options, String key) {
         try {
             return new Parser().parseDocument(ParserEnvironment.newParserEnvironment()
                     .document(MultiSourceReader.newMultiSourceReader().string(source.text(), source.name()).build())
-                    .parserOptions(ParserOptions.getDefaultSdlParserOptions())
+                    .parserOptions(options)
                     .build());
         } catch (InvalidSyntaxException e) {
-            throw new SchemaSourceException("the schema file " + source.name() + " is not valid: " + e.getMessage(), e);
+            String hint = key != null && e.getClass() == ParseCancelledException.class
+                    ? " (the limit is " + options.getMaxTokens() + " tokens; change it with " + key + ")" : "";
+            throw new SchemaSourceException("the schema file " + source.name() + " is not valid: " + e.getMessage() + hint, e);
         }
     }
 

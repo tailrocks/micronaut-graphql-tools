@@ -1,0 +1,8 @@
+{
+  "data": {
+    "sections": [
+      {"__typename": "TextSection", "title": "text", "summary": "resolved text"},
+      {"__typename": "MediaSection", "title": "media", "summary": "resolved media"}
+    ]
+  }
+}

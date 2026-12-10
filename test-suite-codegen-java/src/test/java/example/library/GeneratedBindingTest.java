@@ -128,6 +128,14 @@ class GeneratedBindingTest {
     }
 
     @Test
+    void anOpenInterfaceThatExtendsTheSealedNodeServesItsHandWrittenObjectType() {
+        assertEquals(Map.of("tags", List.of(
+                        Map.of("__typename", "Tag", "id", "t1", "label", "first", "tagName", "first"),
+                        Map.of("__typename", "Tag", "id", "t2", "label", "second", "tagName", "second"))),
+                data("{ tags { __typename id label ... on Tag { tagName: label } } }"));
+    }
+
+    @Test
     void aGeneratedSealedInterfaceResolvesEveryMember() {
         assertEquals("Book", ((Map<?, ?>) data("{ node(id: \"b1\") { __typename } }").get("node")).get("__typename"));
         assertEquals("Author", ((Map<?, ?>) data("{ node(id: \"a1\") { __typename } }").get("node")).get("__typename"));

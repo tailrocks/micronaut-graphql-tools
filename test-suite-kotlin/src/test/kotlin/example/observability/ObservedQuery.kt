@@ -22,6 +22,10 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.tracing.annotation.NewSpan
 import io.micronaut.tracing.annotation.SpanTag
 import jakarta.inject.Singleton
+import org.dataloader.DataLoader
+import org.dataloader.MappedBatchLoader
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 
 @Requires(env = [OBSERVED])
 @Singleton
@@ -44,6 +48,17 @@ open class ObservedQuery {
     @Timed("observed.timed")
     open fun observedTimed(): String = "timed"
     // end::timed[]
+
+    open fun observedLoaded(loader: DataLoader<Long, String>): CompletionStage<String> = loader.load(1L)
+}
+
+// the batch function of observedLoaded: the observers of the data loader timing wrap it
+@Requires(env = [OBSERVED])
+@Singleton
+open class ObservedTitles : MappedBatchLoader<Long, String> {
+
+    override fun load(keys: Set<Long>): CompletionStage<Map<Long, String>> =
+        CompletableFuture.completedFuture(keys.associateWith { "title-$it" })
 }
 
 @Introspected

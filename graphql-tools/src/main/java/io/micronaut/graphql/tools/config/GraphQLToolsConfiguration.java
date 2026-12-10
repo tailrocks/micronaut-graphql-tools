@@ -36,6 +36,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
+    public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
+
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
 
@@ -360,6 +363,8 @@ public class GraphQLToolsConfiguration {
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
         private int maxDepth;
         private int maxComplexity;
+        private boolean maxDepthObserveOnly;
+        private boolean maxComplexityObserveOnly;
         private boolean introspection = true;
 
         /**
@@ -427,6 +432,42 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * @return whether {@link #getMaxDepth()} only observes
+         */
+        public boolean isMaxDepthObserveOnly() {
+            return maxDepthObserveOnly;
+        }
+
+        /**
+         * Sets whether the depth limit only observes: an operation over {@link #getMaxDepth()} runs as if there were no limit,
+         * and the library logs one line with the operation name, the measured depth and the limit, never the document. Use it
+         * to choose a limit from real traffic. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxDepthObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxDepthObserveOnly(boolean maxDepthObserveOnly) {
+            this.maxDepthObserveOnly = maxDepthObserveOnly;
+        }
+
+        /**
+         * @return whether {@link #getMaxComplexity()} only observes
+         */
+        public boolean isMaxComplexityObserveOnly() {
+            return maxComplexityObserveOnly;
+        }
+
+        /**
+         * Sets whether the complexity limit only observes: an operation over {@link #getMaxComplexity()} runs as if there were
+         * no limit, and the library logs one line with the operation name, the measured complexity and the limit, never the
+         * document. Has no effect while the limit is {@code 0}. Default: {@code false}.
+         *
+         * @param maxComplexityObserveOnly {@code true} to log instead of reject
+         */
+        public void setMaxComplexityObserveOnly(boolean maxComplexityObserveOnly) {
+            this.maxComplexityObserveOnly = maxComplexityObserveOnly;
+        }
+
+        /**
          * @return whether {@code __schema} and {@code __type} can be queried
          */
         public boolean isIntrospection() {
@@ -456,6 +497,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private Integer maxTokens;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
@@ -480,6 +522,31 @@ public class GraphQLToolsConfiguration {
             this.locations = List.copyOf(locations);
         }
 
+        /**
+         * @return the most tokens that one schema file may have, or {@code null} for the default limit of the SDL parser of
+         * graphql-java
+         */
+        @Nullable
+        public Integer getMaxTokens() {
+            return maxTokens;
+        }
+
+        /**
+         * Sets the most tokens that one schema file read from {@code locations} may have. A file over the limit fails the
+         * startup with a parse error that names this key. Set it to bound the size of a schema that comes from outside; graphql-java's default SDL limit is the largest {@code int}, so without it no file is refused. A value that is not
+         * positive fails the startup. Unset, the limit is the default of the SDL parser of graphql-java. The compile-time
+         * checks read the processor option {@code micronaut.graphql.tools.processor.schema.max.tokens}, and the code
+         * generator the option {@code schemaMaxTokens}; set them to the same value.
+         *
+         * @param maxTokens the most tokens of one schema file, or {@code null} for the default
+         */
+        public void setMaxTokens(@Nullable Integer maxTokens) {
+            if (maxTokens != null && maxTokens < 1) {
+                throw new IllegalArgumentException(SCHEMA_MAX_TOKENS + " must be positive: " + maxTokens);
+            }
+            this.maxTokens = maxTokens;
+        }
+
     }
 
     /**
@@ -496,6 +563,7 @@ public class GraphQLToolsConfiguration {
 
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
+        private boolean dataLoaderTiming;
         @Nullable
         private Duration timeout;
 
@@ -541,6 +609,24 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderStatistics(boolean dataLoaderStatistics) {
             this.dataLoaderStatistics = dataLoaderStatistics;
+        }
+
+        /**
+         * @return whether each batch of a batch loader bean is timed and traced
+         */
+        public boolean isDataLoaderTiming() {
+            return dataLoaderTiming;
+        }
+
+        /**
+         * Sets whether the library observes each batch that a batch loader bean runs: the Micrometer module records its
+         * duration and the OpenTelemetry module gives it a span. Each observer is asked for one handle per loader at startup;
+         * with the default no handle exists and a batch runs as it does without the feature. Default: {@code false}.
+         *
+         * @param dataLoaderTiming whether to observe the batches
+         */
+        public void setDataLoaderTiming(boolean dataLoaderTiming) {
+            this.dataLoaderTiming = dataLoaderTiming;
         }
 
         /**

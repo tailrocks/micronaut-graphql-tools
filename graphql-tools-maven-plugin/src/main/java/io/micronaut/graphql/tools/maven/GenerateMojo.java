@@ -360,6 +360,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "deprecated.required.inputs", defaultValue = "ERROR")
     private String deprecatedRequiredInputs;
 
+    /** The most tokens that one schema file may have; unset is the default limit of the SDL parser of graphql-java. */
+    @Parameter(property = PROPERTY + "schema.max.tokens")
+    private Integer schemaMaxTokens;
+
     /**
      * Creates the mojo. Maven instantiates it and sets the parameters.
      */
@@ -604,6 +608,9 @@ public class GenerateMojo extends AbstractMojo {
         put(map, "duplicateTypes", duplicateTypes);
         put(map, "duplicateOperations", duplicateOperations);
         put(map, "deprecatedRequiredInputs", deprecatedRequiredInputs);
+        if (schemaMaxTokens != null) {
+            map.put("schemaMaxTokens", schemaMaxTokens.toString());
+        }
         return map;
     }
 

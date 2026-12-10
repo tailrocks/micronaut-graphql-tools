@@ -135,6 +135,31 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.meters.findAll { it.id.name.startsWith('graphql.dataloader') }.isEmpty()
     }
 
+    void "each DataLoader batch records one duration sample when the timing is on"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-timing': true])
+
+        when:
+        def result = run('query Loaded { loaded }')
+
+        then:
+        result.data == [loaded: 'title-a']
+        def timer = meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).tag('loader', 'titles').tag('outcome', 'success').timer()
+        timer.count() == 1L
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCHES).counter() == null
+    }
+
+    void "no DataLoader duration timer exists when the timing is off"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.data-loader-statistics': true])
+
+        when:
+        run('query Loaded { loaded }')
+
+        then:
+        meters.find(GraphQLMetrics.DATA_LOADER_BATCH_DURATION).timer() == null
+    }
+
     void "the binder key turns the metrics off"() {
         given:
         start('MicrometerMetrics', ['micronaut.metrics.binders.graphql.enabled': false])
