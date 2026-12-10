@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.DataLoaderParameters;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -133,6 +135,19 @@ final class OptionsValidator {
         if (options.mode() != Mode.SERVER && !options.identifierMappings().isEmpty()) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "identifierMappings",
                     "The option identifierMappings names the members of a server model, so it needs mode SERVER, not " + options.mode() + "."));
+        }
+        for (Map.Entry<String, String> parameter : options.dataLoaderParameters().entrySet()) {
+            dataLoaderParameter(parameter.getKey(), parameter.getValue());
+        }
+        if (options.mode() != Mode.SERVER && !options.dataLoaderParameters().isEmpty()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "dataLoaderParameters",
+                    "The option dataLoaderParameters adds a parameter to the methods of a resolver contract, so it needs mode SERVER, not "
+                    + options.mode() + "."));
+        }
+        if (options.generateBindingIndex() && !options.dataLoaderParameters().isEmpty()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "dataLoaderParameters",
+                    "The option dataLoaderParameters cannot be combined with generateBindingIndex yet: the binding index does not bind a"
+                    + " DataLoader parameter."));
         }
         if (options.mode() != Mode.CLIENT && options.unmappedScalars() != UnmappedScalars.ERROR) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "unmappedScalars",
@@ -386,6 +401,24 @@ final class OptionsValidator {
         }
         if (!JavaNames.isIdentifier(value)) {
             invalid(option, "The option " + option + " must be a Java identifier that is not a keyword, not '" + value + "'.");
+        }
+    }
+
+    private void dataLoaderParameter(String key, String value) {
+        String option = "dataLoaderParameters." + key;
+        String[] parts = key.split("\\.", -1);
+        boolean named = parts.length == 2;
+        for (String part : parts) {
+            named &= GRAPHQL_NAME.matcher(part).matches();
+        }
+        if (!named) {
+            invalid(option, "The option " + option + " must have Type.field as its key, not '" + key + "'.");
+        }
+        DataLoaderParameters parsed = DataLoaderParameters.parse(value);
+        if (parsed == null || !JavaNames.isIdentifier(parsed.name()) || !JavaNames.isQualifiedName(parsed.key())
+                || !JavaNames.isQualifiedName(parsed.value())) {
+            invalid(option, "The option " + option + " must be loaderName<Key, Value>, with a Java identifier as the loader name and a"
+                    + " class name for the key and the value, not '" + value + "'.");
         }
     }
 

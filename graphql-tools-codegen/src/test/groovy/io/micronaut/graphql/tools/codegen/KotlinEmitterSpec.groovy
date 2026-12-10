@@ -215,6 +215,7 @@ type Query {
             'ro-class'                     : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('java.util.concurrent.CompletableFuture').build() }],
             'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
             'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
+            'ro-data-loader'               : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() }],
             'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
             'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
             'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],

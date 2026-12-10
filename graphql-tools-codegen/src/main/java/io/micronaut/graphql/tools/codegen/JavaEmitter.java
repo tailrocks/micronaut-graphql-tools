@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
+import io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter;
 import io.micronaut.graphql.tools.codegen.ir.EnumType;
 import io.micronaut.graphql.tools.codegen.ir.EnumValue;
 import io.micronaut.graphql.tools.codegen.ir.Field;
@@ -78,6 +79,7 @@ final class JavaEmitter implements Emitter {
     private static final ClassName ACCESSORS_STYLE = ClassName.get("io.micronaut.core.annotation", "AccessorsStyle");
     private static final ClassName ARGUMENT_VALUE = ClassName.get("io.micronaut.graphql.tools.input", "ArgumentValue");
     private static final ClassName ENVIRONMENT = ClassName.get("graphql.schema", "DataFetchingEnvironment");
+    private static final ClassName DATA_LOADER = ClassName.get("org.dataloader", "DataLoader");
     private static final ClassName COMPILE_STATIC = ClassName.get("groovy.transform", "CompileStatic");
     private static final String JSPECIFY = "org.jspecify.annotations";
 
@@ -551,6 +553,10 @@ final class JavaEmitter implements Emitter {
                     deprecatedDirectiveAnnotations(argument.directives(), options).forEach(parameter::addAnnotation);
                 }
                 builder.addParameter(parameter.build());
+            }
+            for (DataLoaderParameter loader : method.dataLoaders()) {
+                builder.addParameter(ParameterizedTypeName.get(DATA_LOADER, types.component(loader.key(), true),
+                        types.component(loader.value(), true)), loader.name());
             }
             if (method.environment()) {
                 builder.addParameter(ENVIRONMENT, parameterName("environment", method, sourceName));

@@ -123,6 +123,7 @@ class GenerateMojoSpec extends Specification {
             <dataFetcherResultFields><dataFetcherResultField>Query.book</dataFetcherResultField><dataFetcherResultField>Book.reviews[]</dataFetcherResultField></dataFetcherResultFields>
             <directiveAnnotations><auth>example.Secured("{{role}}")</auth></directiveAnnotations>
             <identifierMappings><Book.case>caseValue</Book.case></identifierMappings>
+            <dataLoaderParameters><Book.author>authorLoader&lt;Long, Author&gt;</Book.author></dataLoaderParameters>
             <contractAnnotations><contractAnnotation>example.Audited</contractAnnotation></contractAnnotations>
             <modelAnnotations><modelAnnotation>example.Documented</modelAnnotation></modelAnnotations>
             <modelInterfaces><modelInterface>java.io.Serializable</modelInterface></modelInterfaces>
@@ -175,6 +176,7 @@ class GenerateMojoSpec extends Specification {
                 .environmentParameter(true).throwsException(true).optionalForNullable(true)
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
                 .directiveAnnotations([auth: 'example.Secured("{{role}}")']).identifierMappings(['Book.case': 'caseValue'])
+                .dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>'])
                 .contractAnnotations(['example.Audited'])
                 .modelAnnotations(['example.Documented']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)

@@ -203,11 +203,21 @@ public final class IrSnapshot {
                     .append(type(method.returns())).append(" wrapper ").append(wrapper(method.wrapper()))
                     .append(method.result() == ResultShape.NONE ? "" : " result " + method.result().name().toLowerCase(Locale.ROOT))
                     .append(method.optional() ? " optional" : "").append(method.environment() ? " environment" : "")
+                    .append(dataLoaders(method))
                     .append(method.throwsException() ? " throws" : "").append(" @ ")
                     .append(method.origin()).append('\n');
             details(out, "    ", method.docs(), method.directives());
             arguments(out, method.arguments());
         }
+    }
+
+    private static String dataLoaders(ContractMethod method) {
+        StringBuilder text = new StringBuilder();
+        for (DataLoaderParameter loader : method.dataLoaders()) {
+            text.append(" dataloader ").append(loader.name()).append('<').append(type(loader.key())).append(", ")
+                    .append(type(loader.value())).append('>');
+        }
+        return text.toString();
     }
 
     private static void fields(StringBuilder out, List<Field> fields) {

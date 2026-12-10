@@ -41,9 +41,23 @@ import java.util.Objects;
  * @param docs       the description and the deprecation of the field
  * @param directives the applied directives of the field
  * @param origin     where the field is defined
+ * @param dataLoaders the {@code DataLoader} parameters, after the arguments and before the environment; empty for none
  */
 public record ContractMethod(String name, Coordinate coordinate, TypeRef returns, List<Argument> arguments, Wrapper wrapper,
-                             ResultShape result, boolean optional, boolean environment, boolean throwsException, Docs docs, List<AppliedDirective> directives, Origin origin) {
+                             ResultShape result, boolean optional, boolean environment, boolean throwsException, Docs docs, List<AppliedDirective> directives, Origin origin,
+                             List<DataLoaderParameter> dataLoaders) {
+
+    /**
+     * Creates a method without {@code DataLoader} parameters.
+     *
+     * @deprecated use the constructor that takes {@code dataLoaders}
+     */
+    @Deprecated
+    public ContractMethod(String name, Coordinate coordinate, TypeRef returns, List<Argument> arguments, Wrapper wrapper,
+                          ResultShape result, boolean optional, boolean environment, boolean throwsException, Docs docs,
+                          List<AppliedDirective> directives, Origin origin) {
+        this(name, coordinate, returns, arguments, wrapper, result, optional, environment, throwsException, docs, directives, origin, List.of());
+    }
 
     /**
      * Creates a method, keeping immutable copies of the lists.
@@ -58,5 +72,6 @@ public record ContractMethod(String name, Coordinate coordinate, TypeRef returns
         Objects.requireNonNull(origin, "origin");
         arguments = List.copyOf(arguments);
         directives = List.copyOf(directives);
+        dataLoaders = List.copyOf(dataLoaders);
     }
 }

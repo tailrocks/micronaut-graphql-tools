@@ -200,6 +200,7 @@ class CodegenSpecSpec extends Specification {
         spec.dataFetcherResultFields.set(['Query.book', 'Book.reviews[]'])
         spec.directiveAnnotations.set([auth: 'com.example.Secured("{{role}}")'])
         spec.identifierMappings.set(['Book.case': 'caseValue'])
+        spec.dataLoaderParameters.set(['Book.author': 'authorLoader<Long, Author>'])
         spec.contractAnnotations.set(['com.example.Audited'])
         spec.modelAnnotations.set(['com.example.Documented'])
         spec.modelInterfaces.set(['java.io.Serializable'])
@@ -250,6 +251,7 @@ class CodegenSpecSpec extends Specification {
                 .environmentParameter(true).throwsException(true).optionalForNullable(true)
                 .dataFetcherResultFields(['Query.book', 'Book.reviews[]'])
                 .directiveAnnotations([auth: 'com.example.Secured("{{role}}")']).identifierMappings(['Book.case': 'caseValue'])
+                .dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>'])
                 .contractAnnotations(['com.example.Audited'])
                 .modelAnnotations(['com.example.Documented']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
@@ -469,7 +471,7 @@ class CodegenSpecSpec extends Specification {
     }
 
     private static Set<String> conventionComponents() {
-        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings', 'schemaMaxTokens'])
+        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings', 'dataLoaderParameters', 'schemaMaxTokens'])
     }
 
     private static Object effective(Object value) {

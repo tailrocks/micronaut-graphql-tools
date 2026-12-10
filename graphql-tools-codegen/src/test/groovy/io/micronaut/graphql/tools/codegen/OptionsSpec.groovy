@@ -123,6 +123,7 @@ class OptionsSpec extends Specification {
         'client with server nullable' | Options.builder().mode(Mode.CLIENT).nullableAnnotation('io.micronaut.core.annotation.Nullable').build()
         'server with client nullable' | Options.builder().nullableAnnotation('org.jspecify.annotations.Nullable').build()
         'client, nullable none'    | Options.builder().mode(Mode.CLIENT).nullableAnnotation('').build()
+        'data loader parameters'   | Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
         'empty includes'           | Options.builder().includes([]).build()
         'empty element and spaces' | Options.builder().excludes(['', ' a b ']).interfaceTypes(['A']).build()
         'an empty mapping key'     | Options.builder().typeMappings(['': 'a.B']).build()
@@ -296,6 +297,12 @@ class OptionsSpec extends Specification {
         base().kotlinSuspend(true).language(Language.GROOVY).build()                       | 'kotlinSuspend'
         base().subscriptionReturnType('kotlinx.coroutines.flow.Flow').build()              | 'subscriptionReturnType'
         base().mode(Mode.CLIENT).language(Language.KOTLIN).build()                         | 'mode'
+        base().dataLoaderParameters(['Book.author': 'authorLoader']).build()               | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long>']).build()         | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book.author': 'class<Long, Author>']).build()        | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book': 'authorLoader<Long, Author>']).build()        | 'dataLoaderParameters.Book'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).mode(Mode.CLIENT).build() | 'dataLoaderParameters'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).generateBindingIndex(true).build() | 'dataLoaderParameters'
     }
 
     def "valid options of every language and a full set validate cleanly"() {

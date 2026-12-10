@@ -231,6 +231,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private Map<String, String> identifierMappings;
 
+    /** The {@code DataLoader} parameter of a resolver contract method, keyed by {@code Type.field}, with {@code loaderName<Key, Value>} as the value. */
+    @Parameter
+    private Map<String, String> dataLoaderParameters;
+
     /** The annotations that every generated resolver contract gets. */
     @Parameter
     private List<String> contractAnnotations;
@@ -603,6 +607,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         if (identifierMappings != null) {
             identifierMappings.forEach((key, value) -> map.put("identifierMappings." + key, value));
+        }
+        if (dataLoaderParameters != null) {
+            dataLoaderParameters.forEach((key, value) -> map.put("dataLoaderParameters." + key, value));
         }
         putList(map, "contractAnnotations", contractAnnotations);
         putList(map, "modelAnnotations", modelAnnotations);
