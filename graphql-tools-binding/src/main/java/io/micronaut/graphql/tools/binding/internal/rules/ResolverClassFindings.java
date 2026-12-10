@@ -154,6 +154,7 @@ public final class ResolverClassFindings {
         List<Finding> strict = new ArrayList<>();
         List<MemberClassRules.AbstractReturn> abstractReturns = new ArrayList<>();
         List<Finding> inferredReturnFailures = new ArrayList<>();
+        List<ContractWarning> contractWarnings = new ArrayList<>();
         boolean failed = false;
         // several methods that can bind one field are an ambiguity of the startup, which judges no argument of them
         Map<String, Integer> claims = new HashMap<>();
@@ -198,13 +199,24 @@ public final class ResolverClassFindings {
                 boolean unbound;
                 List<String> names = FieldNames.ofResolverMethod(method.name(), true);
                 if (type) {
-                    // a resolver of an interface binds a field of an implementing type only through a field that the interface declares
-                    Set<String> interfaceFields = contracts.size() == 1 ? interfaceFieldNames(schema, model, method, sourceType) : null;
-                    if (interfaceFields == null && objectFields == null) {
+                    if (objectFields == null) {
                         objectFields = objectFieldNames(schema);
                     }
-                    Set<String> candidates = interfaceFields != null ? interfaceFields : objectFields;
-                    unbound = contracts.size() == 1 && names.stream().noneMatch(candidates::contains);
+                    Set<String> fields = objectFields;
+                    unbound = contracts.size() == 1 && names.stream().noneMatch(fields::contains);
+                    // the startup binds the method of an interface contract to a field of an implementing type only through a
+                    // field that the interface declares, or through an implementation annotated with the contract, which one class
+                    // cannot see: the whole compilation settles it
+                    Set<String> interfaceFields = unbound || contracts.size() != 1 ? null
+                            : interfaceFieldNames(schema, model, method, sourceType);
+                    if (interfaceFields != null && names.stream().noneMatch(interfaceFields::contains)) {
+                        contractWarnings.add(new ContractWarning(sourceType, finding(resolver, method,
+                                BindingCode.UNBOUND_RESOLVER_METHOD, method.signature(),
+                                "the resolver method " + method.signature() + " binds no field of the interface of its contract",
+                                null, null,
+                                "declare the field on the interface, annotate the implementation with @GraphQLType(contract), "
+                                        + "annotate the method with @GraphQLIgnore, make it private, or move it out of the resolver bean")));
+                    }
                 } else {
                     Set<String> operationTypes = ResolverClassRules.operationTypes(schema, resolver, method);
                     unbound = names.stream().noneMatch(name -> operationTypes.stream()
@@ -227,11 +239,11 @@ public final class ResolverClassFindings {
         }
         return new ClassFindings(List.copyOf(failures), List.copyOf(strict), List.copyOf(nullability), blocked,
                 List.copyOf(abstractReturns), inputs.inputUses(), inputs.unmappedInputProperties(),
-                List.copyOf(inferredReturnFailures));
+                List.copyOf(inferredReturnFailures), List.copyOf(contractWarnings));
     }
 
     private static ClassFindings only(List<Finding> findings) {
-        return new ClassFindings(findings, List.of(), List.of(), true, List.of(), List.of(), List.of(), List.of());
+        return new ClassFindings(findings, List.of(), List.of(), true, List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     private static String operationNames(JClass resolver, JMethod method) {
@@ -513,14 +525,17 @@ public final class ResolverClassFindings {
      * @param inputUses       the input classes and schema types reached from resolver fields
      * @param unmappedInputProperties the strict unmapped-property findings and their Java input classes
      * @param inferredReturnFailures unsupported return types at coordinates inferred from the source class's GraphQL type name
+     * @param contractWarnings the methods of an interface contract that match no field of the interface and only a field of another
+     *                         type: unbound unless an implementation of the whole compilation, annotated with the contract, binds them
      */
     public record ClassFindings(List<Finding> failures, List<Finding> strict, List<Finding> nullability, boolean blocked,
                                 List<MemberClassRules.AbstractReturn> abstractReturns,
                                 List<InputBindingFindings.InputUse> inputUses,
                                 List<InputBindingFindings.UnmappedInputProperty> unmappedInputProperties,
-                                List<Finding> inferredReturnFailures) {
+                                List<Finding> inferredReturnFailures, List<ContractWarning> contractWarnings) {
 
         public ClassFindings {
+            contractWarnings = List.copyOf(contractWarnings);
             inputUses = List.copyOf(inputUses);
             unmappedInputProperties = List.copyOf(unmappedInputProperties);
             inferredReturnFailures = List.copyOf(inferredReturnFailures);
@@ -547,5 +562,14 @@ public final class ResolverClassFindings {
                     .forEach(all::add);
             return dedupe(all);
         }
+    }
+
+    /**
+     * An unbound method that only the whole compilation can prove.
+     *
+     * @param contract the binary name of the interface contract of the method
+     * @param finding  the finding the startup reports when no implementation annotated with the contract binds the method
+     */
+    public record ContractWarning(String contract, Finding finding) {
     }
 }

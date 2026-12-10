@@ -174,26 +174,69 @@ type Book {
         check(resolver(methods, [TYPE], ['a.Book', 'a.Other'])) == []
     }
 
-    void "a method of the resolver of an interface is unbound when only an implementing type has a field of its name: the startup binds through the fields that the interface declares"() {
-        given:
-        SchemaModel interfaces = SchemaModel.load(new SchemaParser().parse('''\
+    private static final String INTERFACES = '''\
 type Query {
   book: Book
 }
 interface Book {
   title: String
 }
-type Page implements Book {
+interface Novel implements Book {
   title: String
+  chapters: Int
+}
+type Page implements Novel & Book {
+  title: String
+  chapters: Int
   extra: String
 }
-''')).get()
+'''
+
+    private List<String> contractWarnings(String sdl, List methods, List<String> contracts) {
+        SchemaModel loaded = SchemaModel.load(new SchemaParser().parse(sdl)).get()
+        ResolverClassFindings.checkClass(loaded, model(), resolver(methods, [TYPE], contracts), false)
+                .contractWarnings().collect { it.contract() + ' ' + it.finding().code() + ' ' + it.finding().coordinate() }
+    }
+
+    private List<String> strictOf(String sdl, List methods, List<String> contracts) {
+        SchemaModel loaded = SchemaModel.load(new SchemaParser().parse(sdl)).get()
+        ResolverClassFindings.check(loaded, model(), resolver(methods, [TYPE], contracts)).collect { it.code() + ' ' + it.coordinate() }
+    }
+
+    void "a method of the resolver of an interface that matches only a field of an implementing type is no error but a warning for the compilation to settle: an implementation annotated with the contract binds it at startup"() {
+        given:
         def methods = [method('title', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#title(Book)'),
                        method('extra', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#extra(Book)')]
 
         expect:
-        ResolverClassFindings.check(interfaces, model(), resolver(methods, [TYPE], ['a.Book']))
-                .collect { it.code() + ' ' + it.coordinate() } == ['unbound-resolver-method a.R#extra(Book)']
+        strictOf(INTERFACES, methods, ['a.Book']) == []
+        contractWarnings(INTERFACES, methods, ['a.Book']) == ['a.Book unbound-resolver-method a.R#extra(Book)']
+    }
+
+    void "a field that a sub-interface redeclares from its base interface is a field of the interface of the contract"() {
+        given:
+        def methods = [method('title', [:], [FakeModel.parameter('b', 'a.Novel')], STRING, 'a.R#title(Novel)'),
+                       method('chapters', [:], [FakeModel.parameter('b', 'a.Novel')], STRING, 'a.R#chapters(Novel)'),
+                       method('extra', [:], [FakeModel.parameter('b', 'a.Novel')], STRING, 'a.R#extra(Novel)')]
+
+        expect:
+        strictOf(INTERFACES, methods, ['a.Novel']) == []
+        contractWarnings(INTERFACES, methods, ['a.Novel']) == ['a.Novel unbound-resolver-method a.R#extra(Novel)']
+    }
+
+    void "a name that is in no type stays an error, and several contracts or the contract of an object type are not judged by the interface rule"() {
+        given:
+        def methods = [method('stray', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#stray(Book)'),
+                       method('extra', [:], [FakeModel.parameter('b', 'a.Book')], STRING, 'a.R#extra(Book)')]
+        def objectMethods = [method('extra', [:], [FakeModel.parameter('b', 'a.Page')], STRING, 'a.R#extra(Page)'),
+                             method('stray', [:], [FakeModel.parameter('b', 'a.Page')], STRING, 'a.R#stray(Page)')]
+
+        expect:
+        strictOf(INTERFACES, methods, ['a.Book']) == ['unbound-resolver-method a.R#stray(Book)']
+        strictOf(INTERFACES, methods, ['a.Book', 'a.Other']) == []
+        contractWarnings(INTERFACES, methods, ['a.Book', 'a.Other']) == []
+        strictOf(INTERFACES, objectMethods, ['a.Page']) == ['unbound-resolver-method a.R#stray(Page)']
+        contractWarnings(INTERFACES, objectMethods, ['a.Page']) == []
     }
 
     void "a method of a type resolver that carries the name of a root field only is unbound: a type resolver cannot bind a root field"() {
