@@ -159,6 +159,23 @@ public final class io.micronaut.graphql.tools.codegen.GeneratedFile extends java
   public java.lang.String path();
 }
 
+public final class io.micronaut.graphql.tools.codegen.GeneratedReference {
+  public static io.micronaut.graphql.tools.codegen.GeneratedReference$Check check(java.nio.file.Path, java.util.List<io.micronaut.graphql.tools.codegen.GeneratedFile>);
+  public static void refresh(java.nio.file.Path, java.util.List<io.micronaut.graphql.tools.codegen.GeneratedFile>);
+}
+
+public static final class io.micronaut.graphql.tools.codegen.GeneratedReference$Check extends java.lang.Record {
+  public boolean passed();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.codegen.GeneratedReference$Check(java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, java.lang.String);
+  public java.lang.String firstDifference();
+  public java.lang.String unifiedDiff();
+  public java.util.List<java.lang.String> extra();
+  public java.util.List<java.lang.String> missing();
+}
+
 public final class io.micronaut.graphql.tools.codegen.GenerationResult extends java.lang.Record {
   public boolean hasErrors();
   public final boolean equals(java.lang.Object);

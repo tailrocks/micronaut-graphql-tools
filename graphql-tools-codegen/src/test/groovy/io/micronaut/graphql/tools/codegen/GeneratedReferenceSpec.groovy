@@ -1,0 +1,127 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.codegen
+
+import spock.lang.Specification
+import spock.lang.TempDir
+
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The reference check of generated sources: a refresh makes the check pass for each client style, a changed file fails with a
+ * unified diff, and a missing or an extra file is listed.
+ */
+class GeneratedReferenceSpec extends Specification {
+
+    @TempDir Path dir
+
+    def "a refresh makes the check pass for DEFAULT and APOLLO_LEGACY"() {
+        expect:
+        def files = generate(style, style.name())
+        def reference = dir.resolve("reference-${style.name()}")
+        GeneratedReference.refresh(reference, files)
+        def check = GeneratedReference.check(reference, files)
+        check.passed()
+        check.missing().empty
+        check.extra().empty
+        check.unifiedDiff() == null
+        !files.empty
+
+        where:
+        style << [ClientStyle.DEFAULT, ClientStyle.APOLLO_LEGACY]
+    }
+
+    def "a changed reference file fails with a unified diff of the first file that differs"() {
+        given:
+        def files = generate(ClientStyle.APOLLO_LEGACY, 'changed')
+        def reference = dir.resolve('reference-changed')
+        GeneratedReference.refresh(reference, files)
+        def target = files.find { it.path().endsWith('.java') }.path()
+        def edited = Files.readString(reference.resolve(target)) + '// a reviewed edit\n'
+        Files.writeString(reference.resolve(target), edited)
+
+        when:
+        def check = GeneratedReference.check(reference, files)
+
+        then:
+        !check.passed()
+        check.firstDifference() == target
+        check.unifiedDiff().startsWith("--- reference/${target}\n+++ generated/${target}\n@@ ")
+        check.unifiedDiff().readLines().any { it.startsWith('-// a reviewed edit') }
+        check.unifiedDiff().readLines().first().startsWith('--- reference/')
+    }
+
+    def "a reference file that is not generated is missing, and a generated file without a reference is extra"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'names')
+        def reference = dir.resolve('reference-names')
+        GeneratedReference.refresh(reference, files)
+        def removed = files.find { it.path().endsWith('.java') }.path()
+        Files.delete(reference.resolve(removed))
+        Files.createDirectories(reference.resolve('stale'))
+        Files.writeString(reference.resolve('stale/Old.java'), 'class Old {}\n')
+
+        when:
+        def check = GeneratedReference.check(reference, files)
+
+        then:
+        !check.passed()
+        check.missing() == ['stale/Old.java']
+        check.extra() == [removed]
+    }
+
+    def "a CRLF in the reference is read as LF and passes"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'crlf')
+        def reference = dir.resolve('reference-crlf')
+        GeneratedReference.refresh(reference, files)
+        def target = files.first().path()
+        Files.writeString(reference.resolve(target), Files.readString(reference.resolve(target)).replace('\n', '\r\n'),
+                StandardCharsets.UTF_8)
+
+        expect:
+        GeneratedReference.check(reference, files).passed()
+    }
+
+    def "a refresh removes a reference file that is not generated, and the check passes afterwards"() {
+        given:
+        def files = generate(ClientStyle.DEFAULT, 'refresh')
+        def reference = dir.resolve('reference-refresh')
+        Files.createDirectories(reference.resolve('stale'))
+        Files.writeString(reference.resolve('stale/Old.java'), 'class Old {}\n')
+
+        when:
+        GeneratedReference.refresh(reference, files)
+
+        then:
+        !Files.exists(reference.resolve('stale/Old.java'))
+        GeneratedReference.check(reference, files).passed()
+    }
+
+    private List<GeneratedFile> generate(ClientStyle style, String name) {
+        def schema = dir.resolve("${name}.graphqls")
+        Files.writeString(schema, 'type Query { book(id: ID!): Book }\ntype Book { id: ID! title: String }\n')
+        def operation = dir.resolve("${name}.graphql")
+        Files.writeString(operation, 'query GetBook($id: ID!) { book(id: $id) { id title } }\n')
+        def options = Options.builder().mode(Mode.CLIENT).packageName('com.example').clientStyle(style).build()
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOperationFiles(operation)
+                .withOutputDirectory(dir.resolve("out-${name}")).withOptions(options).build().generate()
+        assert result.diagnostics().empty
+        return result.files()
+    }
+}
