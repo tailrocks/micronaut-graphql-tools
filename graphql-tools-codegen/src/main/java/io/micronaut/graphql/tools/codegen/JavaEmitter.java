@@ -541,7 +541,7 @@ final class JavaEmitter implements Emitter {
         spec.addAnnotation(INTROSPECTED);
         annotateModel(spec, type.directives(), options);
         documentation(spec, type.docs());
-        addModelInterfaces(spec, options);
+        addModelInterfaces(spec, options, List.of());
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         List<BeanProperty> properties = new ArrayList<>(type.fields().size());
         for (InputField field : type.fields()) {
