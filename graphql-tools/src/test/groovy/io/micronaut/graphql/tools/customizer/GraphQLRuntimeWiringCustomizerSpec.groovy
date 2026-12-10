@@ -15,9 +15,15 @@
  */
 package io.micronaut.graphql.tools.customizer
 
+import graphql.Scalars
 import graphql.schema.DataFetcher
+import graphql.schema.FieldCoordinates
+import graphql.schema.GraphQLCodeRegistry
 import graphql.schema.StaticDataFetcher
+import graphql.schema.GraphQLScalarType
+import graphql.schema.TypeResolver
 import graphql.schema.idl.RuntimeWiring
+import graphql.schema.idl.WiringFactory
 import graphql.schema.visibility.BlockedFields
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
@@ -31,10 +37,15 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+import io.micronaut.graphql.tools.exceptions.SchemaBindingException
+import io.micronaut.graphql.tools.binding.BindingCode
 
 class GraphQLRuntimeWiringCustomizerSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "GraphQLRuntimeWiringCustomizerSpec"
+    static final String SPEC_NAME_OVERRIDE = "GraphQLRuntimeWiringCustomizerSpec.override"
+    static final String SPEC_NAME_CODE_REGISTRY = "GraphQLRuntimeWiringCustomizerSpec.codeRegistry"
+    static final String SPEC_NAME_SHADOW = "GraphQLRuntimeWiringCustomizerSpec.shadow"
     static final String SPEC_NAME_SHADOW_UNBOUND_TWICE = "GraphQLRuntimeWiringCustomizerSpec.shadowUnboundTwice"
 
     // Some graphql-java lines make RuntimeWiring.Builder reject a replaced data fetcher itself, at the first one; others
@@ -109,6 +120,73 @@ scalar Long
         result.errors[0].message.contains("'secret'")
     }
 
+    void "replacing what the library wired fails the startup and names every replacement"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME_OVERRIDE)
+
+        when:
+        getGraphQLBean()
+
+        then:
+        def e = thrown(BeanInstantiationException)
+        if (BUILDER_REJECTS_REPLACEMENTS) {
+            assert e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+            assert e.cause.replacements == ["data fetcher of Query.hello (${ReplaceFetchers.name})".toString()]
+        } else {
+            assert e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+            assert e.cause.replacements == [
+                    "data fetcher of Query.hello (${ReplaceFetchers.name})".toString(),
+                    "default data fetcher of Item (${ReplaceFetchers.name})".toString(),
+                    "wiring factory (${ReplaceFetchers.name})".toString(),
+                    "scalar Long (${ReplaceScalarAndTypeResolver.name})".toString(),
+                    "type resolver of Payload (${ReplaceScalarAndTypeResolver.name})".toString(),
+            ]
+            assert e.cause.message == """[runtime-wiring-override] GraphQLRuntimeWiringCustomizer beans may only add to the runtime wiring, but they replaced what the library wired:
+  data fetcher of Query.hello (${ReplaceFetchers.name})
+  default data fetcher of Item (${ReplaceFetchers.name})
+  wiring factory (${ReplaceFetchers.name})
+  scalar Long (${ReplaceScalarAndTypeResolver.name})
+  type resolver of Payload (${ReplaceScalarAndTypeResolver.name})
+  Bind these fields with the library, wrap data fetchers with a SchemaDirective bean, serve a field with the customizer's own data fetcher by returning its coordinate from GraphQLRuntimeWiringCustomizer#getClaimedFields() (or remove the registration to keep the library's binding), or change the built schema with a GraphQLSchemaCustomizer."""
+        }
+    }
+
+    void "replacing a bound data fetcher or type resolver through the code registry fails on every graphql-java line"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME_CODE_REGISTRY)
+
+        when:
+        getGraphQLBean()
+
+        then:
+        def e = thrown(BeanInstantiationException)
+        e.cause instanceof SchemaBindingException
+        e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+        e.cause.replacements == [
+                "data fetcher of Item.name, through the code registry (${ReplaceThroughCodeRegistry.name})".toString(),
+                "data fetcher of Query.hello, through the code registry (${ReplaceThroughCodeRegistry.name})".toString(),
+                "type resolver of Payload, through the code registry (${ReplaceThroughCodeRegistry.name})".toString(),
+        ]
+    }
+
+    void "a data fetcher for a property-bound field fails the startup on every graphql-java line, naming the coordinate, the customizer and the fix"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME_SHADOW)
+
+        when:
+        getGraphQLBean()
+
+        then:
+        def e = thrown(BeanInstantiationException)
+        e.cause instanceof SchemaBindingException
+        e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+        e.cause.replacements == [
+                "data fetcher of Item.name (${ShadowBoundField.name})".toString()
+        ]
+        e.cause.message.contains('GraphQLRuntimeWiringCustomizer#getClaimedFields()')
+        e.cause.message.contains('remove the registration')
+    }
+
     void "a customizer registering a field the library does not bind twice is not reported as a replacement of library wiring"() {
         given:
         startContext(SCHEMA + '\ntype Orphan {\n  id: ID\n}\n',
@@ -145,6 +223,53 @@ scalar Long
         void customize(RuntimeWiring.Builder builder) {
             CALLS << 'BlockSecret'
             builder.fieldVisibility(BlockedFields.newBlock().addPattern('Query.secret').build())
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME_OVERRIDE)
+    @Singleton
+    @Order(1)
+    static class ReplaceFetchers implements GraphQLRuntimeWiringCustomizer {
+        @Override
+        void customize(RuntimeWiring.Builder builder) {
+            builder.type('Query') { it.dataFetcher('hello', { 'hijacked' } as DataFetcher) }
+            builder.type('Item') { it.defaultDataFetcher({ 'hijacked' } as DataFetcher) }
+            builder.wiringFactory(new WiringFactory() {})
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME_OVERRIDE)
+    @Singleton
+    @Order(2)
+    static class ReplaceScalarAndTypeResolver implements GraphQLRuntimeWiringCustomizer {
+        @Override
+        void customize(RuntimeWiring.Builder builder) {
+            builder.scalar(GraphQLScalarType.newScalar()
+                    .name('Long')
+                    .coercing(Scalars.GraphQLInt.coercing)
+                    .build())
+            builder.type('Payload') { it.typeResolver({ null } as TypeResolver) }
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME_CODE_REGISTRY)
+    @Singleton
+    static class ReplaceThroughCodeRegistry implements GraphQLRuntimeWiringCustomizer {
+        @Override
+        void customize(RuntimeWiring.Builder builder) {
+            builder.codeRegistry(GraphQLCodeRegistry.newCodeRegistry()
+                    .dataFetcher(FieldCoordinates.coordinates('Query', 'hello'), new StaticDataFetcher('replaced'))
+                    .dataFetcher(FieldCoordinates.coordinates('Item', 'name'), new StaticDataFetcher('replaced'))
+                    .typeResolver('Payload', { null } as TypeResolver))
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME_SHADOW)
+    @Singleton
+    static class ShadowBoundField implements GraphQLRuntimeWiringCustomizer {
+        @Override
+        void customize(RuntimeWiring.Builder builder) {
+            builder.type('Item') { it.dataFetcher('name', new StaticDataFetcher('HIJACKED')) }
         }
     }
 
