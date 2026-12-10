@@ -20,6 +20,8 @@ OpenTelemetry is not a dependency of the module: it compiles against `micronaut-
   OpenTelemetry GraphQL attributes, and current in the propagated context so that the spans of resolvers are its children.
 - A qualified `AttributesExtractor` adds GraphQL operation attributes when Micronaut Tracing's HTTP client instrumenter starts an
   outbound client span.
+- One `BatchObserver` bean (`@Internal`, from `graphql-tools`) that starts a span named after the loader for each DataLoader batch, a
+  child of the request span and current while the batch runs. It is off unless `micronaut.graphql.tools.execution.data-loader-timing` is true.
 - The field-wrapping classes, which live only in this module: spans for the fields that `micronaut.graphql.tools.tracing.fields`
   selects, decided once at startup by a `GraphQLFieldFetcherDecorator`. A property read and a subscription field never get a span.
 - The configuration under `micronaut.graphql.tools.tracing`: `enabled`, `fields` and `add-operation-name-to-span-name`.

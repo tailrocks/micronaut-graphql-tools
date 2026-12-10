@@ -56,6 +56,10 @@ class OpenTelemetryFixtures {
             return loader.load('a')
         }
 
+        CompletionStage<String> loadedFailing(DataLoader<Integer, String> loader) {
+            return loader.load(1)
+        }
+
         @NewSpan('resolver.work')
         String traced() {
             return 'traced'
@@ -90,6 +94,15 @@ class OpenTelemetryFixtures {
     @Introspected
     static class Book {
         String title
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Singleton
+    static class FailingTitles implements MappedBatchLoader<Integer, String> {
+        @Override
+        CompletionStage<Map<Integer, String>> load(Set<Integer> keys) {
+            return CompletableFuture.supplyAsync { throw new IllegalStateException('batch broke on purpose') }
+        }
     }
 
     @Requires(property = 'spec.name', pattern = SPECS)

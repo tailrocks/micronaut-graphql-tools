@@ -210,6 +210,19 @@ public class QueryResolver {
         ProcessorOptions.read([(ProcessorOptions.DEPRECATED_REQUIRED_INPUTS): 'warn']).errors()*.code() == ['processor-option-invalid']
     }
 
+    def "the schema token limit is unset by default, a positive integer is read, and any other value is an option error"() {
+        expect:
+        ProcessorOptions.read([:]).schemaMaxTokens() == null
+        ProcessorOptions.read([(ProcessorOptions.SCHEMA_MAX_TOKENS): ' 250000 ']).schemaMaxTokens() == 250000
+        ProcessorOptions.read([(ProcessorOptions.SCHEMA_MAX_TOKENS): '250000']).errors().empty
+        ProcessorOptions.read([(ProcessorOptions.SCHEMA_MAX_TOKENS): value]).errors()*.code() == ['processor-option-invalid']
+        ProcessorOptions.read([(ProcessorOptions.SCHEMA_MAX_TOKENS): value]).schemaMaxTokens() == null
+        ProcessorOptions.read([(ProcessorOptions.SCHEMA_MAX_TOKENS): value]).errors()[0].sentence().contains(ProcessorOptions.SCHEMA_MAX_TOKENS)
+
+        where:
+        value << ['0', '-5', 'many', '', '1.5', '99999999999']
+    }
+
     def "a client.checks value that is not a boolean, and a client directory that is not a path, are option errors, reported once"() {
         when:
         def result = compilation().option(ProcessorOptions.CLIENT_CHECKS, 'maybe').compile()

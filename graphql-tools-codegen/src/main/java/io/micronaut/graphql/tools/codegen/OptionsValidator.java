@@ -166,6 +166,10 @@ final class OptionsValidator {
                     "The option subscriptionReturnType " + Options.KOTLIN_FLOW + " is a Kotlin type, so it needs language KOTLIN, not "
                     + options.language() + "."));
         }
+        if (options.schemaMaxTokens() != null && options.schemaMaxTokens() < 1) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_VALUE, "schemaMaxTokens",
+                    "The option schemaMaxTokens must be positive, not " + options.schemaMaxTokens() + "."));
+        }
         if (options.mode() != Mode.CLIENT && options.duplicateOperations() != DuplicateOperations.ERROR) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "duplicateOperations",
                     "The option duplicateOperations applies to the operation documents of a client, so it needs mode CLIENT, not " + options.mode() + "."));

@@ -1,0 +1,26 @@
+schema {
+  query: Query
+}
+
+type Query {
+  sections: [Section!]!
+}
+
+interface Section {
+  title: String!
+  extra: Extra!
+}
+
+type TextSection implements Section {
+  title: String!
+  extra: Extra!
+}
+
+interface Labeled {
+  label: String!
+}
+
+type Extra implements Labeled {
+  code: String!
+  label: String!
+}

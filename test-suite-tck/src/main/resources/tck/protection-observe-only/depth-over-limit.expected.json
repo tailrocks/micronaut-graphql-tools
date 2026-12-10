@@ -1,0 +1,11 @@
+{
+  "data": {
+    "protectedChain": {
+      "next": {
+        "next": {
+          "name": "c"
+        }
+      }
+    }
+  }
+}

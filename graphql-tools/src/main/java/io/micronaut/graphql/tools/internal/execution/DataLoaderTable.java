@@ -30,6 +30,8 @@ import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.observer.BatchHandles;
+import io.micronaut.graphql.tools.internal.observer.BatchObserver;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaders;
 import io.micronaut.inject.AdvisedBeanType;
 import io.micronaut.inject.BeanDefinition;
@@ -69,10 +71,11 @@ public final class DataLoaderTable {
 
     DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers,
                     List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners,
-                    List<GraphQLSharedCachePartitioner> partitioners) {
+                    List<GraphQLSharedCachePartitioner> partitioners, List<BatchObserver> batchObservers) {
         this.partitioner = partitioners.size() == 1 ? partitioners.get(0) : null;
         this.beanContext = beanContext;
         this.statistics = configuration.getExecution().isDataLoaderStatistics();
+        boolean timing = configuration.getExecution().isDataLoaderTiming() && !batchObservers.isEmpty();
         Map<BeanDefinition<?>, Kind> kinds = new LinkedHashMap<>();
         // a bean that implements several interfaces is served as the first of them, in this order
         for (Kind kind : new Kind[] {Kind.MAPPED_WITH_CONTEXT, Kind.MAPPED, Kind.BATCH_WITH_CONTEXT, Kind.BATCH}) {
@@ -105,7 +108,8 @@ public final class DataLoaderTable {
                             definition.getBeanType().getName(), customizerArray, listeners, partitioners);
             Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
                     sharedConfiguration != null && sharedConfiguration.isInSubscriptions(),
-                    sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration));
+                    sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration),
+                    timing ? BatchHandles.of(name, batchObservers) : null);
             Entry other = names.putIfAbsent(entry.name(), entry);
             if (other != null) {
                 throw new ExecutionSetupException(BindingCode.DUPLICATE_DATA_LOADER, "Two batch loader beans are named '" + entry.name()
@@ -289,10 +293,11 @@ public final class DataLoaderTable {
      * @param shared      the cache that the executions share for this loader, or null
      * @param sharedInSubscriptions whether a subscription operation uses the shared cache
      * @param partitioned whether the shared cache is split by the partition of the execution
+     * @param timing      what observes the batches of this loader, or null when the timing is off
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
                  GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
-                 boolean sharedInSubscriptions, boolean partitioned) {
+                 boolean sharedInSubscriptions, boolean partitioned, @Nullable BatchObserver.Handle timing) {
 
         /** @return the loader as a description for a message: its name and types */
         String describe() {

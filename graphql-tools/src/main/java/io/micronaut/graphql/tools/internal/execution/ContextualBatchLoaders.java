@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
+import io.micronaut.graphql.tools.internal.observer.BatchObserver;
 import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderEnvironment;
 import org.dataloader.BatchLoaderWithContext;
@@ -53,17 +54,17 @@ final class ContextualBatchLoaders {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
-                                   @Nullable BatchCounters.Counter counter, @Nullable SharedLoaderStore<Object, Object> shared,
-                                   @Nullable Object partition) {
+                                   @Nullable BatchCounters.Counter counter, @Nullable BatchObserver.Handle timing,
+                                   @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
         return switch (kind) {
             case BATCH -> DataLoaderFactory.newDataLoader(
-                    list(new Batch((BatchLoader) bean, state, counter), state, shared, partition), options);
+                    list(new Batch((BatchLoader) bean, state, counter, timing), state, shared, partition), options);
             case BATCH_WITH_CONTEXT -> DataLoaderFactory.newDataLoader(
-                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter), state, shared, partition), options);
+                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
             case MAPPED -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new Mapped((MappedBatchLoader) bean, state, counter), state, shared, partition), options);
+                    mapped(new Mapped((MappedBatchLoader) bean, state, counter, timing), state, shared, partition), options);
             case MAPPED_WITH_CONTEXT -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter), state, shared, partition), options);
+                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
         };
     }
 
@@ -160,7 +161,8 @@ final class ContextualBatchLoaders {
         return withContext(environment, new ArrayList<>(keyContexts.keySet()), new ArrayList<>(keyContexts.values()), state);
     }
 
-    private record Batch(BatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter)
+    private record Batch(BatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
+                         @Nullable BatchObserver.Handle timing)
             implements BatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -170,15 +172,16 @@ final class ContextualBatchLoaders {
             }
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
-                return delegate.load(keys);
+                return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
             }
             try (PropagatedContext.Scope ignored = context.propagate()) {
-                return delegate.load(keys);
+                return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
             }
         }
     }
 
-    private record BatchWithContext(BatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter)
+    private record BatchWithContext(BatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
+                         @Nullable BatchObserver.Handle timing)
             implements BatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -189,15 +192,16 @@ final class ContextualBatchLoaders {
             BatchLoaderEnvironment seen = withContext(environment, keys, environment.getKeyContextsList(), state);
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
-                return delegate.load(keys, seen);
+                return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));
             }
             try (PropagatedContext.Scope ignored = context.propagate()) {
-                return delegate.load(keys, seen);
+                return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));
             }
         }
     }
 
-    private record Mapped(MappedBatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter)
+    private record Mapped(MappedBatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
+                         @Nullable BatchObserver.Handle timing)
             implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -207,15 +211,16 @@ final class ContextualBatchLoaders {
             }
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
-                return delegate.load(keys);
+                return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
             }
             try (PropagatedContext.Scope ignored = context.propagate()) {
-                return delegate.load(keys);
+                return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
             }
         }
     }
 
-    private record MappedWithContext(MappedBatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter)
+    private record MappedWithContext(MappedBatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
+                         @Nullable BatchObserver.Handle timing)
             implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -226,10 +231,10 @@ final class ContextualBatchLoaders {
             BatchLoaderEnvironment seen = withContext(environment, state);
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
-                return delegate.load(keys, seen);
+                return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));
             }
             try (PropagatedContext.Scope ignored = context.propagate()) {
-                return delegate.load(keys, seen);
+                return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));
             }
         }
     }

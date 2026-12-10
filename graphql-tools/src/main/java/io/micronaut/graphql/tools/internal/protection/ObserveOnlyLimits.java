@@ -1,0 +1,87 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.internal.protection;
+
+import graphql.ExecutionResult;
+import graphql.analysis.MaxQueryComplexityInstrumentation;
+import graphql.analysis.MaxQueryDepthInstrumentation;
+import graphql.execution.instrumentation.Instrumentation;
+import graphql.execution.instrumentation.InstrumentationContext;
+import graphql.execution.instrumentation.InstrumentationState;
+import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The observe-only form of the depth and complexity limits. Each limit is graphql-java's own instrumentation, so the
+ * measurement and the comparison with the limit are the ones that enforce the limit; the only difference is that an
+ * operation over the limit is logged and runs on instead of being rejected. The log line names the operation, the measured
+ * value and the limit, and never the text of the document.
+ */
+public final class ObserveOnlyLimits {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ObserveOnlyLimits.class);
+    private static final ThreadLocal<String> OPERATION = new ThreadLocal<>();
+
+    private ObserveOnlyLimits() {
+    }
+
+    /**
+     * @param maxDepth the limit that is observed
+     * @return an instrumentation that logs an operation deeper than the limit and lets it run
+     */
+    public static Instrumentation depth(int maxDepth) {
+        return new MaxQueryDepthInstrumentation(maxDepth, info -> report("max-depth", info.getDepth(), maxDepth)) {
+            @Override
+            public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
+                                                                                  InstrumentationState state) {
+                return named(parameters, () -> super.beginExecuteOperation(parameters, state));
+            }
+        };
+    }
+
+    /**
+     * @param maxComplexity the limit that is observed
+     * @return an instrumentation that logs an operation more complex than the limit and lets it run
+     */
+    public static Instrumentation complexity(int maxComplexity) {
+        return new MaxQueryComplexityInstrumentation(maxComplexity, info -> report("max-complexity", info.getComplexity(), maxComplexity)) {
+            @Override
+            public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
+                                                                                  InstrumentationState state) {
+                return named(parameters, () -> super.beginExecuteOperation(parameters, state));
+            }
+        };
+    }
+
+    private static InstrumentationContext<ExecutionResult> named(InstrumentationExecuteOperationParameters parameters,
+                                                                 java.util.function.Supplier<InstrumentationContext<ExecutionResult>> measure) {
+        String name = parameters.getExecutionContext().getOperationDefinition().getName();
+        OPERATION.set(name == null ? "<anonymous>" : name);
+        try {
+            return measure.get();
+        } finally {
+            OPERATION.remove();
+        }
+    }
+
+    private static Boolean report(String limit, int measured, int max) {
+        LOG.info("GraphQL operation {} measured {} {} over the {} limit {}; observe-only, so it runs", OPERATION.get(),
+                limit.substring(4), measured, limit, max);
+        return Boolean.FALSE;
+    }
+
+}
