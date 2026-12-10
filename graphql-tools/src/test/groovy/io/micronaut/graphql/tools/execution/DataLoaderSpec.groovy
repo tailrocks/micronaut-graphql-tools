@@ -380,6 +380,20 @@ type Author {
         e.message.contains('is for BatchLoader, but the bean is served as MappedBatchLoader')
     }
 
+    void "in an application with no loader bean and no contributor a handle throws IllegalStateException, not IllegalArgumentException"() {
+        given:
+        startContext(SCHEMA2, SPEC + '.none')
+        run('{ hello(prefix: "a") }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+
+        when:
+        DataLoaderKey.ofBatch(NotABean).get(registry)
+
+        then:
+        IllegalStateException e = thrown()
+        e.message == "The DataLoaderRegistry of this execution is a ${registry.class.name}, not the registry of the library, so the handle of ${NotABean.name} cannot be resolved. Fix: look the loader up by its name, or let the library create the registry of the execution."
+    }
+
     void "a handle cannot be resolved in a registry that is not the registry of the library"() {
         when:
         DataLoaderKey.ofBatch(NameLoader).get(new DataLoaderRegistry())
@@ -850,7 +864,7 @@ type Query {
         }
     }
 
-    @Requires(property = 'spec.name', pattern = SPEC + '\\.(twin|both)')
+    @Requires(property = 'spec.name', pattern = SPEC + '\\.(twin|both|none)')
     @Singleton
     @GraphQLRootResolver
     static class ProbeQuery {

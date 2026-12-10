@@ -120,9 +120,11 @@ public final class DataLoaderKey<K, V> {
      *
      * @param environment the environment of the field
      * @return the loader, never null
-     * @throws IllegalArgumentException when the application has no batch loader bean of this class; the message names the class
-     *                                  and the loaders that exist
-     * @throws IllegalStateException    when the registry of the execution is not the one of this library
+     * @throws IllegalArgumentException when the application has at least one loader bean or context contributor, so that the
+     *                                  registry is the one of this library, and no batch loader bean has this class; the
+     *                                  message names the class and the loaders that exist
+     * @throws IllegalStateException    when the registry of the execution is not the one of this library, which is the case
+     *                                  when the application has no loader bean and no context contributor
      */
     @NonNull
     public DataLoader<K, V> get(@NonNull DataFetchingEnvironment environment) {
@@ -134,8 +136,9 @@ public final class DataLoaderKey<K, V> {
      *
      * @param registry the registry of the execution
      * @return the loader, never null
-     * @throws IllegalArgumentException when the application has no batch loader bean of this class
-     * @throws IllegalStateException    when the registry is not the one of this library
+     * @throws IllegalArgumentException when the registry is the one of this library and no batch loader bean has this class
+     * @throws IllegalStateException    when the registry is not the one of this library, for example when the application has
+     *                                  no loader bean and no context contributor
      */
     @NonNull
     public DataLoader<K, V> get(@NonNull DataLoaderRegistry registry) {
