@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.core.annotation.Creator
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.annotation.Nullable
+import io.micronaut.core.beans.BeanIntrospector
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
@@ -166,7 +167,34 @@ type Query {
         (note(input.getMethod('getNote')) as ParameterizedType).rawType == ArgumentValue
         input.getMethod('setNote', ArgumentValue)
         input.getConstructor(String, String, int, List, ArgumentValue, String, String)
-        input.getConstructor().newInstance().note == null
+        input.getConstructor().newInstance().note == ArgumentValue.omitted()
+    }
+
+    def "the creator parameters have the names of the introspected properties"() {
+        given:
+        def names = ['xAxis', 'eMail', 'iPhone', 'xUrl', 'Title', 'aB', 'AB1', 'URL']
+        def files = generate(options(), "input Odd { ${names.collect { it + ': String' }.join(' ')} }\ntype Query { q(i: Odd): Int }\n")
+        def compiled = ClientCompilation.checked(dir, files, [:], null)
+        assert compiled.success: compiled.toString()
+        def loader = compiled.loader()
+        def introspection = BeanIntrospector.forClassLoader(loader).getIntrospection(loader.loadClass('com.example.model.Odd'))
+        def arguments = introspection.constructorArguments*.name
+
+        when:
+        def made = introspection.instantiate(names as Object[])
+
+        then:
+        arguments == ['xAxis', 'eMail', 'iPhone', 'xUrl', 'title', 'AB', 'aB1', 'URL']
+        introspection.beanProperties*.name.sort(false) == arguments.sort(false)
+        arguments.collect { introspection.getRequiredProperty(it, String).get(made) } == names
+    }
+
+    def "a field whose creator parameter would be a Java keyword is reported"() {
+        when:
+        def result = run(options(), 'input Odd { New: String }\ntype Query { q(i: Odd): Int }\n')
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.RESERVED_NAME]
     }
 
     def "the binding index constructor of an input bean compiles against the all-args constructor"() {
@@ -206,10 +234,14 @@ type Query {
         new JavaInMemoryCompiler().load(files)
     }
 
-    private List<GeneratedFile> generate(Options options) {
-        Path file = Files.writeString(dir.resolve('schema.graphqls'), SCHEMA)
-        def result = GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out'))
+    private GenerationResult run(Options options, String schema) {
+        Path file = Files.writeString(dir.resolve('schema.graphqls'), schema)
+        GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out'))
                 .withOptions(options).build().generate()
+    }
+
+    private List<GeneratedFile> generate(Options options, String schema = SCHEMA) {
+        def result = run(options, schema)
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty(): result.diagnostics().toString()
         result.files()
     }

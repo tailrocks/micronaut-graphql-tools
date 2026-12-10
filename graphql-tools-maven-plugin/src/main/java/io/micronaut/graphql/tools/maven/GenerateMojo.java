@@ -295,6 +295,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.binding.index", defaultValue = "false")
     private boolean generateBindingIndex;
 
+    /** Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file. */
+    @Parameter(property = PROPERTY + "warnings.as.errors", defaultValue = "false")
+    private boolean warningsAsErrors;
+
     /** Whether a bean object model has an all-args constructor: {@code NONE} or {@code ALL_ARGS}. */
     @Parameter(property = PROPERTY + "bean.constructor", defaultValue = "NONE")
     private String beanConstructor;
@@ -620,6 +624,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         map.put("typeMappingsFromDependencies", Boolean.toString(typeMappingsFromDependencies));
         map.put("generateBindingIndex", Boolean.toString(generateBindingIndex));
+        if (warningsAsErrors) {
+            map.put("warningsAsErrors", "true");
+        }
         put(map, "beanConstructor", beanConstructor);
         put(map, "inputStyle", inputStyle);
         if (scalarWireForms != null) {

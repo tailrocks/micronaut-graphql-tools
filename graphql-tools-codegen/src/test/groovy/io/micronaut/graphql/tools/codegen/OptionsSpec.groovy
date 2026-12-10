@@ -450,7 +450,7 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 2 &&
-                it.parameterTypes.last() == Integer && it.getAnnotation(Deprecated) }
+                it.parameterTypes.last() == boolean && it.getAnnotation(Deprecated) }
 
         expect:
         old != null

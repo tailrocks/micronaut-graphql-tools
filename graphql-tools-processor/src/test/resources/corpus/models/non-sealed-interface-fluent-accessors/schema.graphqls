@@ -1,0 +1,21 @@
+schema {
+  query: Query
+}
+
+type Query {
+  labelled: [Labelled!]!
+}
+
+interface Labelled {
+  name: String!
+}
+
+type RecordNamed implements Labelled {
+  name: String!
+  rank: Int!
+}
+
+type ClassNamed implements Labelled {
+  name: String!
+  extra: String!
+}

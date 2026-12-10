@@ -1,0 +1,1 @@
+{ shelfPayload { error { ... on ServerError { message } } } }
