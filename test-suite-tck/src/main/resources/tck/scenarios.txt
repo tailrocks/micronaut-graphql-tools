@@ -40,6 +40,7 @@ constraint-violation-mapper
 sealed-types
 model-shapes
 contributor-loader
+data-loader-handle
 disconnect
 customizer
 shared-data-loader
