@@ -1,11 +1,5 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
-== 1.0.0-RC1
-
-=== What this release changes
-
-* Build-tool stability (#675): the public API page has a stability section. It states the supported surface of the code generator and of the Gradle and Maven plugins (their DSL, generator options and Maven goals and parameters) and says that their Java types are build-tool internals. Documentation only.
-
 == 1.0.0-M7
 
 === What this release changes

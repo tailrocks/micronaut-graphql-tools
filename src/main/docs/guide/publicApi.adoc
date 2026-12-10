@@ -20,15 +20,15 @@ A file lists every `public` and `protected` member, with its generic types and i
 [[stability]]
 == The stability contract
 
-The binary-compatible surface frozen for 1.0 is exactly the list in the tables of the modules below, together with the client surface of its own section. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
+The binary-compatible contract for 1.0 covers exactly the types in the tables of the modules below, together with the client surface of its own section. A type marked `(experimental)` is in those tables and may still change within the 1.0 line, as described <<experimentalMarks,below>>; the other types are frozen. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
 
 The modules `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin` are build tools, and they are not on that list. The Java types of their packages, nested types included, are build-tool internals: they may change between releases, and they are not a compatibility commitment. Their supported surface is these names:
 
-* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, and the tasks `verifyGraphQL` and `generateGraphQL` (`generate<Name>GraphQL` for another spec), as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
+* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, the tasks `verifyGraphQL`, `generateGraphQL` (`generate<Name>GraphQL` for another spec) and `exportGraphQLSchema`, as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
 * The generator options of the <<generatorOptions,Options>> page: the name and the default of each option. The Gradle property and the Maven parameter of an option have that name.
 * The Maven plugin goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema`, and the parameters of each goal, as described on the <<codegenMavenPluginParameters,Maven plugin>> page.
 
-Renaming or removing one of these names is a change that users of the build tool see. The `api/` files of the three modules are kept and checked like those of the other modules, but they list the Java classes as they are, and a change to them is not by itself a breaking change of the tool.
+Renaming or removing one of these names is a change that users of the build tool see. The `api/` files of the three modules are kept and checked like those of the other modules, but they list the Java classes as they are, and a change to them is not by itself a breaking change of the tool. The build-tool types are documented rather than annotated `@Internal` because the generator and the Maven plugin have no Micronaut core on their classpath, so the annotation would add a dependency they do not have today. Annotating the roughly 112 public declarations of the three modules would also conflict with open pull requests that touch the same files.
 
 [[experimentalMarks]]
 == Experimental types
@@ -48,7 +48,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
 |`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
