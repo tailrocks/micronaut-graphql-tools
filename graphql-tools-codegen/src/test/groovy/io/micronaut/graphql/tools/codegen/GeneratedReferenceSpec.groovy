@@ -114,33 +114,43 @@ class GeneratedReferenceSpec extends Specification {
         GeneratedReference.check(reference, files).passed()
     }
 
-    def "a reference copied from the output, with the version stamp, passes the check"() {
+    def "a version stamp in the reference directory is not compared"() {
         given:
         def files = generate(ClientStyle.DEFAULT, 'stamp')
         def reference = dir.resolve('reference-stamp')
         GeneratedReference.refresh(reference, files)
-        // the copy of the generator output carries the stamp, which holds the version of the build
-        Files.createDirectories(reference.resolve(CodegenVersionFile.PATH).getParent())
-        Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'version of another build\n')
+        Files.createDirectories(reference.resolve(CodegenVersionFile.PATH).parent)
+        Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'stamp\n')
 
         expect:
         GeneratedReference.check(reference, files).passed()
     }
 
-    def "a unified diff of a trailing newline has no empty line, so it has no phantom - or + line"() {
+    def "the diff of newline-terminated files counts no phantom line after the final newline"() {
         given:
-        def files = generate(ClientStyle.DEFAULT, 'phantom')
-        def reference = dir.resolve('reference-phantom')
-        GeneratedReference.refresh(reference, files)
-        def target = files.first().path()
-        Files.writeString(reference.resolve(target), Files.readString(reference.resolve(target)) + 'extra\n')
+        def reference = dir.resolve('reference-eof')
+        Files.createDirectories(reference)
+        Files.writeString(reference.resolve('a.txt'), 'a\n')
 
         when:
-        def diff = GeneratedReference.check(reference, files).unifiedDiff()
+        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'b\n')])
 
         then:
-        diff.readLines().contains('-extra')
-        !diff.readLines().any { it == '-' || it == '+' }
+        check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n'
+    }
+
+    def "a missing final newline is a difference and is marked in the diff"() {
+        given:
+        def reference = dir.resolve('reference-noeol')
+        Files.createDirectories(reference)
+        Files.writeString(reference.resolve('a.txt'), 'a')
+
+        when:
+        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'a\n')])
+
+        then:
+        !check.passed()
+        check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+a\n'
     }
 
     private List<GeneratedFile> generate(ClientStyle style, String name) {
