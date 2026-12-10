@@ -19,6 +19,6 @@
  * {@link io.micronaut.graphql.tools.codegen.ir.ModelType} and {@link io.micronaut.graphql.tools.codegen.ir.AbstractType} nodes of
  * the IR, derived from the selection sets, so an emitter needs no new capability for them.
  *
- * <p><b>Audience.</b> Public. It is meant for the emitters and the build plugins of the generator.</p>
+ * <p><b>Audience.</b> Build-tool surface. The Java types are build-tool internals, not frozen for 1.0. They are meant for the emitters and the build plugins of the generator.</p>
  */
 package io.micronaut.graphql.tools.codegen.ir.client;
