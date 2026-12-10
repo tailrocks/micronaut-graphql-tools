@@ -295,6 +295,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.binding.index", defaultValue = "false")
     private boolean generateBindingIndex;
 
+    /** Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file. */
+    @Parameter(property = PROPERTY + "warnings.as.errors", defaultValue = "false")
+    private boolean warningsAsErrors;
+
     /** Which name constants are generated: {@code NONE}, {@code TYPES} or {@code FIELDS}. */
     @Parameter(property = PROPERTY + "name.constants", defaultValue = "FIELDS")
     private String nameConstants;
@@ -612,6 +616,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         map.put("typeMappingsFromDependencies", Boolean.toString(typeMappingsFromDependencies));
         map.put("generateBindingIndex", Boolean.toString(generateBindingIndex));
+        if (warningsAsErrors) {
+            map.put("warningsAsErrors", "true");
+        }
         if (scalarWireForms != null) {
             scalarWireForms.forEach((key, value) -> map.put("scalarWireForms." + key, value));
         }
