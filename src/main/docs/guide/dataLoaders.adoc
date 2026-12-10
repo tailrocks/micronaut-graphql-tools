@@ -175,17 +175,7 @@ Application code reaches the registry of an execution through `request.getExecut
 
 The supported route is a merge: the `ExecutionInput` that a `GraphQLExecutionInputCustomizer` receives already carries the library's registry when the application has loader beans, so the customizer registers its loaders in `input.getDataLoaderRegistry()` and returns the same input. The library adds no SPI for this, because the registry is already in the input and a second extension point would only repeat the customizer. The library's loaders and the loaders of the customizer then batch together in one execution, each loader in its own batch call.
 
-[source,java]
-----
-@Singleton
-class BookCustomizer implements GraphQLExecutionInputCustomizer {
-    @Override
-    public Publisher<ExecutionInput> customize(ExecutionInput input, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
-        input.getDataLoaderRegistry().register("editionLoader", DataLoaderFactory.newDataLoader(editionBatch));
-        return Mono.just(input);
-    }
-}
-----
+snippet::example.tck.CustomizerLoaderExample[project-base="test-suite", source="test", tags="customizer-loader", indent="0"]
 
 A resolver reads the loader of the customizer with `DataFetchingEnvironment#getDataLoader("editionLoader")`, and a `Book.author(Book, DataLoader<Long, Author>)` parameter keeps getting the library's loader. The names follow <<registryNames,the rules for names>>: a customizer that registers a name which a loader bean serves is rejected with an `IllegalArgumentException`. `DataLoaderKey` is built from the class of a loader bean, so a loader that a customizer registers has no typed handle; read it by name.
 
