@@ -107,12 +107,16 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public boolean isDataLoaderTiming();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
   public java.lang.String getExecutor();
+  public java.time.Duration getFieldTimeout();
   public java.time.Duration getTimeout();
+  public java.util.Map<java.lang.String, java.time.Duration> getFieldTimeouts();
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
   public void setDataLoaderStatistics(boolean);
   public void setDataLoaderTiming(boolean);
   public void setExecutor(java.lang.String);
+  public void setFieldTimeout(java.time.Duration);
+  public void setFieldTimeouts(java.util.Map<java.lang.String, java.time.Duration>);
   public void setTimeout(java.time.Duration);
 }
 
@@ -250,6 +254,19 @@ public static final class io.micronaut.graphql.tools.execution.DataLoaderBatchSt
   public io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics$Counts(long, long);
   public long batches();
   public long keys();
+}
+
+public final class io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.Class<?> getBeanClass();
+  public java.lang.String toString();
+  public org.dataloader.DataLoader<K, V> get(graphql.schema.DataFetchingEnvironment);
+  public org.dataloader.DataLoader<K, V> get(org.dataloader.DataLoaderRegistry);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofBatch(java.lang.Class<? extends org.dataloader.BatchLoader<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofBatchWithContext(java.lang.Class<? extends org.dataloader.BatchLoaderWithContext<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofMapped(java.lang.Class<? extends org.dataloader.MappedBatchLoader<K, V>>);
+  public static <K, V> io.micronaut.graphql.tools.execution.DataLoaderKey<K, V> ofMappedWithContext(java.lang.Class<? extends org.dataloader.MappedBatchLoaderWithContext<K, V>>);
 }
 
 public final class io.micronaut.graphql.tools.execution.FieldDescriptor extends java.lang.Record {

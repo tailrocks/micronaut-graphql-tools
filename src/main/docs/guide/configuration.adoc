@@ -26,6 +26,8 @@ The generated tables below list the type and the default of every key. This tabl
 |`endpoints.graphql-binding.enabled`, `endpoints.graphql-binding.sensitive` (outside the prefix) |`false`, `true` |Switch on the read-only `graphql-binding` management endpoint, or set its sensitivity. It exists only with Micronaut Management on the classpath and `manifest.enabled` set. |<<manifestEndpoint,Management endpoint>>
 |`execution.executor` |`blocking` |The executor that every operation hops to, or `none`. |<<executionSettings,Execution>>
 |`execution.timeout` |none |How long an operation may take before the client gets an `EXECUTION_TIMEOUT` error. |<<protection,Protection>>
+|`execution.field-timeout` |none |How long a field may wait for its result, for every field of a query or a mutation; the field is `null` with a `FIELD_TIMEOUT` error. |<<field-timeout,Protection>>
+|`execution.field-timeouts.<Type.field>` |none |The same for one field, by schema coordinate (properties: `field-timeouts[Query.books]=2s`); wins over `execution.field-timeout`. |<<field-timeout,Protection>>
 |`execution.data-loader-statistics` |`false` |Counts the batches of each batch loader bean. |<<observability,Observability>>
 |`execution.data-loader-timing` |`false` |Times and traces each batch of each batch loader bean. |<<observability,Observability>>
 |`execution.shared-data-loaders.<loader>.scope`, `.max-size`, `.time-to-live`, `.allow-context`, `.in-subscriptions` |none (`scope` and `max-size` are required) |Shares the cache of one batch loader between all executions. Without an entry a loader keeps one cache for each execution. |<<sharedCache,Sharing a cache across executions>>
@@ -73,7 +75,7 @@ include::{includedir}/configurationProperties/io.micronaut.graphql.tools.config.
 
 == Protection
 
-`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation. See <<protection,Protection>>.
+`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation; `micronaut.graphql.tools.execution.field-timeout` and `micronaut.graphql.tools.execution.field-timeouts` (default none) bound the wait for one field. See <<protection,Protection>>.
 
 [[renaming]]
 == Binding a field to a differently named member

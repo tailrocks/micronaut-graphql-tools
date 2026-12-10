@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools
 
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.internal.exceptions.AbstractMappingException
+import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation
 import io.micronaut.graphql.tools.internal.exceptions.BindingFailuresException
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.internal.exceptions.checks.StrictModeException
@@ -100,5 +101,11 @@ class ErrorCodesSpec extends Specification {
         failure.mappingContext == null
         failure.failures == []
         failure.codes == []
+    }
+
+    void "the code of a field timeout is a code of a response, not a code of the binding"() {
+        expect:
+        FieldTimeoutInstrumentation.CODE == 'FIELD_TIMEOUT'
+        !BindingCode.values()*.getCode().contains(FieldTimeoutInstrumentation.CODE)
     }
 }

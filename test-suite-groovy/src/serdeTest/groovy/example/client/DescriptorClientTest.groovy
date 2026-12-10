@@ -33,6 +33,10 @@ import spock.lang.Specification
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.WebSocket
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 @MicronautTest
 class DescriptorClientTest extends Specification {
@@ -84,6 +88,12 @@ class DescriptorClientTest extends Specification {
     static class ProfileAddedVariables {
     }
 
+    @Serdeable
+    @Canonical
+    static class TicksVariables {
+        int count
+    }
+
     /** The request class that the generator writes for the query, with the same members. */
     static final class SearchProfile implements OperationDescriptor<SearchProfileVariables, List<Profile>> {
         static final String DOCUMENT = 'query SearchProfile($contains:String!){searchProfile(contains:$contains){username fullName}}'
@@ -133,6 +143,23 @@ class DescriptorClientTest extends Specification {
         OperationType getKind() { OperationType.SUBSCRIPTION }
         Argument<Profile> getResultType() { Argument.of(Profile) }
         @Nullable String getRootField() { 'profileAdded' }
+    }
+
+    /** The request class for a subscription that streams a number of ticks. */
+    static final class Ticks implements OperationDescriptor<TicksVariables, Integer> {
+        private final TicksVariables variables
+
+        Ticks(TicksVariables variables) {
+            this.variables = variables
+        }
+
+        TicksVariables getVariables() { variables }
+        String getName() { 'Ticks' }
+        String getDocument() { 'subscription Ticks($count:Int){ticks(count:$count)}' }
+        String getHash() { '3' * 64 }
+        OperationType getKind() { OperationType.SUBSCRIPTION }
+        Argument<Integer> getResultType() { Argument.of(Integer) }
+        @Nullable String getRootField() { 'ticks' }
     }
 
     @Inject
@@ -204,5 +231,58 @@ class DescriptorClientTest extends Specification {
         // end::own-transport[]
         reply.statusCode() == 200
         response.httpResponse() == null
+    }
+
+    def 'a web socket of the consumer runs the subscription descriptor and decodes each payload'() {
+        when:
+        // tag::own-subscription-transport[]
+        Ticks operation = new Ticks(new TicksVariables(3))
+        def frames = new LinkedBlockingQueue<String>()
+        def text = new StringBuilder()
+        WebSocket socket = HttpClient.newHttpClient().newWebSocketBuilder()
+                .subprotocols('graphql-transport-ws')
+                .buildAsync(URI.create("ws://localhost:${server.port}/subscriptions"), new WebSocket.Listener() {
+                    @Override
+                    CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                        text.append(data)
+                        if (last) {
+                            frames.add(text.toString())
+                            text.setLength(0)
+                        }
+                        webSocket.request(1)
+                        null
+                    }
+                }).get(10, TimeUnit.SECONDS)
+
+        socket.sendText('{"type":"connection_init","payload":{"token":"secret"}}', true).get(10, TimeUnit.SECONDS)
+        def ack = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map)
+
+        String request = new String(operation.encodeRequest(mapper), 'UTF-8')
+        socket.sendText("{\"id\":\"1\",\"type\":\"subscribe\",\"payload\":${request}}".toString(), true).get(10, TimeUnit.SECONDS)
+
+        List<Integer> ticks = []
+        def frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map)
+        while (frame.type == 'next') {
+            ticks << operation.decodePayload(mapper, mapper.writeValueAsString(frame.payload)).data()
+            frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map)
+        }
+
+        then:
+        socket.subprotocol == 'graphql-transport-ws'
+        ack.type == 'connection_ack'
+        ticks == [1, 2, 3]
+        frame.type == 'complete'
+        // end::own-subscription-transport[]
+
+        cleanup:
+        socket?.sendClose(WebSocket.NORMAL_CLOSURE, '')?.get(10, TimeUnit.SECONDS)
+    }
+
+    def 'a subscription descriptor of ticks is not sent over HTTP either'() {
+        when:
+        client.executeBlocking(new Ticks(new TicksVariables(3)))
+
+        then:
+        thrown(IllegalArgumentException)
     }
 }
