@@ -96,7 +96,7 @@ The repository has one line per Micronaut major (see the branch model in [MAINTA
 
 | Line | Branch | Micronaut | Status |
 |---|---|---|---|
-| 1.x | `1.0.x` (planned) | 4 | Fixes only |
+| 1.x | `1.0.x` (planned) | 4 | Fixes and security only |
 | 2.x | `2.0.x` (planned) | 5 | Development |
 
 The migration notes from 1.x to 2.x are on [from1to2.adoc](src/main/docs/guide/migration/from1to2.adoc).

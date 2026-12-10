@@ -45,7 +45,7 @@ Everything not listed as changing stays as on the 1.0 line.
 
 | Kotlin
 | Kotlin 2.1
-| Kotlin 2.3 with KSP2 only
+| Kotlin 2.3 with KSP2 only; the kapt sample stays only if it builds on Kotlin 2.3
 
 | Kotlin Maven sample
 | kept
