@@ -108,7 +108,8 @@ class InputBeansTest {
             address = Address(street = "Main", city = ArgumentValue.ofNullable("Paris"))), bound)
         val defaults = contact.convert(mapOf("name" to "Grace", "count" to 1)) as Contact
         assertEquals(Contact(name = "Grace", count = 1), defaults)
-        assertEquals(Priority.LOW, defaults.priority)
+        // the schema default LOW is applied by graphql-java before the converter, so an absent field stays null here
+        assertNull(defaults.priority)
         assertNull((contact.convert(mapOf("name" to "Grace", "count" to 1, "priority" to null)) as Contact).priority)
         val same = Contact(name = "Ada", count = 1)
         assertSame(same, contact.convert(same))
