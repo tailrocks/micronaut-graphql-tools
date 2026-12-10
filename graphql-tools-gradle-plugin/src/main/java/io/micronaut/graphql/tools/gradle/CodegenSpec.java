@@ -258,6 +258,14 @@ public abstract class CodegenSpec implements Named {
     public abstract ListProperty<String> getInterfaceTypes();
 
     /**
+     * The SDL interface types that are generated as plain interfaces, not sealed, while every other interface and union keeps
+     * {@code sealedAbstractTypes}.
+     *
+     * @return the property
+     */
+    public abstract ListProperty<String> getOpenInterfaceTypes();
+
+    /**
      * {@code AUTO} (the default) or {@code NEVER}: whether unions and interfaces are sealed interfaces that permit their members.
      *
      * @return the property
@@ -593,6 +601,7 @@ public abstract class CodegenSpec implements Named {
         put(map, "generatedAnnotation", getGeneratedAnnotation(), DEFAULT_GENERATED_ANNOTATION);
         put(map, "modelStyle", getModelStyle(), modelStyleOf(compatibility));
         putList(map, "interfaceTypes", getInterfaceTypes());
+        putList(map, "openInterfaceTypes", getOpenInterfaceTypes());
         put(map, "sealedAbstractTypes", getSealedAbstractTypes(), SealedAbstractTypes.AUTO);
         put(map, "inputOmission", getInputOmission(), InputOmission.NONE);
         putList(map, "omissionFields", getOmissionFields());
