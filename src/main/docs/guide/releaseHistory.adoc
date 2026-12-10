@@ -1,5 +1,11 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC1
+
+=== What this release changes
+
+* Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.
+
 == 1.0.0-M7
 
 === What this release changes
