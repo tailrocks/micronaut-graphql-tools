@@ -307,7 +307,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "excludes")
     private List<String> excludes;
 
-    /** Whether {@code #} comments before a definition are its description; it must match the runtime setting. */
+    /**
+     * Whether {@code #} comment lines before a definition are its description. The runtime always serves them as its
+     * description (the graphql-java default); set true so that generated docs match introspection.
+     */
     @Parameter(property = PROPERTY + "comments.as.descriptions", defaultValue = "false")
     private boolean commentsAsDescriptions;
 
