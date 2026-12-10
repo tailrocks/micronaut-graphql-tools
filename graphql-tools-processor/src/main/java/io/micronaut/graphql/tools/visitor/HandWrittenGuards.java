@@ -27,6 +27,7 @@ import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.PropertyElement;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,12 +40,22 @@ import java.util.Set;
 final class HandWrittenGuards {
 
     private static final String INTROSPECTED = "io.micronaut.core.annotation.Introspected";
+    private static final String GENERATOR = "io.micronaut.graphql.tools.codegen";
 
     private HandWrittenGuards() {
     }
 
     static boolean applies(ClassElement element) {
-        return !element.isInterface() && !element.isAbstract() && ElementTypeModel.isKotlin(element);
+        return !element.isInterface() && !element.isAbstract() && ElementTypeModel.isKotlin(element) && !generated(element);
+    }
+
+    // A class that the code generator wrote carries its guards from the schema (the generator writes every mapped annotation of the
+    // interface chain on its own property), so the rule does not apply to it. It carries the generated annotation with the generator
+    // as its value; with generatedAnnotation set to the empty string the class has no such mark and is checked like any other.
+    static boolean generated(ClassElement element) {
+        var metadata = element.getAnnotationMetadata();
+        return metadata.getAnnotationNames().stream()
+                .anyMatch(name -> Arrays.asList(metadata.stringValues(name)).contains(GENERATOR));
     }
 
     static List<Finding> findings(SchemaModel schema, ClassElement element, String declared, @Nullable String convention) {
@@ -107,5 +118,7 @@ final class HandWrittenGuards {
                 collect(parent, found);
             }
         }
+        // the interfaces of a superclass reach the class too, whatever the class in between declares
+        element.getSuperType().ifPresent(superType -> collect(superType, found));
     }
 }

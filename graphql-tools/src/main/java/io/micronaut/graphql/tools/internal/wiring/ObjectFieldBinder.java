@@ -249,6 +249,10 @@ final class ObjectFieldBinder {
                 collectInterfaces(parent, found);
             }
         }
+        Class<?> superclass = type.getSuperclass();
+        if (superclass != null) {
+            collectInterfaces(superclass, found);
+        }
     }
 
     boolean declaresInterfaceCoordinate(List<InterfaceTypeDefinition> interfaces, String fieldName) {

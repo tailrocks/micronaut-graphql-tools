@@ -147,7 +147,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             introspectModels(element);
         }
         // the startup reads this marker to know a class is Kotlin; it is written whatever the checks are
-        if (!element.isInterface() && ElementTypeModel.isKotlin(element)) {
+        if (HandWrittenGuards.applies(element)) {
             element.annotate(AnnotationNames.KOTLIN_CLASS);
         }
         if (current != null) {
