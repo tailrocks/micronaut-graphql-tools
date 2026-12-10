@@ -44,7 +44,6 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
 
     private static final Logger LOG = LoggerFactory.getLogger(LazyDataLoaderRegistry.class);
     private static final Created NONE = new Created(new int[0], new DataLoader<?, ?>[0]);
-
     private final DataLoaderTable table;
     private final ExecutionState state;
     @Nullable
@@ -104,6 +103,63 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry {
     public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
         DataLoader<K, V> existing = find(key);
         return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
+    }
+
+    /**
+     * Registers a loader of the application under a name.
+     *
+     * @param key    the name of the loader
+     * @param dataLoader the loader
+     * @return this registry
+     * @throws IllegalArgumentException when a loader bean serves the name; the message names the name and the bean class
+     */
+    @Override
+    public DataLoaderRegistry register(String key, DataLoader<?, ?> dataLoader) {
+        rejectBeanName(key);
+        return super.register(key, dataLoader);
+    }
+
+    /**
+     * Removes a loader that application code registered under a name. A name that a loader bean serves is rejected, because
+     * the bean loader is not a registered loader and the removal would leave the queued loads of a batch unanswered.
+     *
+     * @param key the name of the loader
+     * @return this registry
+     * @throws IllegalArgumentException when a loader bean serves the name; the message names the name and the bean class
+     */
+    @Override
+    public DataLoaderRegistry unregister(String key) {
+        DataLoaderTable.Entry entry = table.entry(key);
+        if (entry != null) {
+            throw new IllegalArgumentException("Cannot unregister the name '" + key + "': it is served by the batch loader bean of "
+                    + DataLoaderTable.declaredType(entry.definition()).getName() + ", and only a loader that application code "
+                    + "registered can be unregistered. Fix: unregister the loader that you registered under another name.");
+        }
+        return super.unregister(key);
+    }
+
+    /**
+     * Registers a loader under a name and returns the loader that the registry holds, as java-dataloader 5 and later offer.
+     *
+     * @param key        the name of the loader
+     * @param dataLoader the loader
+     * @param <K>        the key type, chosen by the caller
+     * @param <V>        the value type, chosen by the caller
+     * @return the registered loader
+     * @throws IllegalArgumentException when a loader bean serves the name
+     */
+    public <K, V> DataLoader<K, V> registerAndGet(String key, DataLoader<?, ?> dataLoader) {
+        register(key, dataLoader);
+        return getDataLoader(key);
+    }
+
+    private void rejectBeanName(String key) {
+        DataLoaderTable.Entry entry = table.entry(key);
+        if (entry != null) {
+            throw new IllegalArgumentException("Cannot register a DataLoader under the name '" + key + "': the name is taken by the "
+                    + "batch loader bean of " + DataLoaderTable.declaredType(entry.definition()).getName() + ", so the registration "
+                    + "would shadow it. Fix: register the loader under a name that no batch loader bean uses, or change the bean instead.");
+        }
     }
 
     @Nullable

@@ -179,8 +179,26 @@ val generateGuardedCode = tasks.register<GenerateServerCode>("generateGuardedCod
     resourcesDirectory.set(guardedOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// The models that implement a JDK interface and a marker interface of this module (the option modelInterfaces); they are test sources, as the marker is.
+val modelInterfacesOutput = layout.buildDirectory.dir("model-interfaces")
+val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelInterfaces") {
+    description = "Generates models that implement the interfaces of the option modelInterfaces."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/model-interfaces"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.modelinterfaces",
+        "modelInterfaces.size=2", "modelInterfaces.0=java.io.Serializable", "modelInterfaces.1=example.modelinterfaces.ModelMarker"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(modelInterfacesOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(modelInterfacesOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
+}
+kotlin.sourceSets.test {
+    kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
