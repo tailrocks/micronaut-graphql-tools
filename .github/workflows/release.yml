@@ -6,6 +6,10 @@ name: Release
 # is published). The workflow definition and the publishing setup (.github/gradle/publish-github-packages.init.gradle.kts)
 # always come from the ref that runs the workflow; the sources that are built and published are always the tag's tree.
 # It never runs on a release or a pull request.
+# Branches: the tagged commit must be on the line branch named by the tag (1.0.x for 1.0.Z and 1.0.0-RC1, 2.0.x for 2.0.0-M1 and
+# 2.0.0-RC1) or on master, and the major and minor of the tag must equal the projectVersion of that commit. A manual run may use the
+# workflow definition on master or on a line branch (<major>.<minor>.x). The rule is in .github/scripts/check-release-line.py,
+# which .github/scripts/test-release-tag.py runs against fixtures.
 # This workflow and the init script are temporary: they are kept through the 1.0 line and replaced at the Foundation contribution (#217).
 on:
   push:
@@ -29,7 +33,8 @@ jobs:
     name: verify
     if: github.repository == 'tailrocks/micronaut-graphql-tools'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The full no-cache build takes 35-50 minutes on the CI pool; 90 leaves headroom.
+    timeout-minutes: 90
     env:
       MISE_ENV: jdk25
     outputs:
@@ -46,9 +51,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            # A manual run must use the workflow definition on master: another branch could change what is published.
-            if [ "$REF" != "refs/heads/master" ]; then
-              echo "::error::Run this workflow from master (--ref master), not from $REF." >&2
+            # A manual run must use the workflow definition on master or on a line branch (1.0.x, 2.0.x): another branch could change what is published.
+            if ! [[ "$REF" =~ ^refs/heads/(master|[0-9]+\.[0-9]+\.x)$ ]]; then
+              echo "::error::Run this workflow from master or a line branch such as 1.0.x (--ref), not from $REF." >&2
               exit 1
             fi
             tag="$INPUT_TAG"
@@ -76,17 +81,13 @@ jobs:
         id: sha
         working-directory: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Require the tagged commit to be on master
+      - name: Require the tagged commit to be on its line branch or on master
         working-directory: source
         run: |
           set -euo pipefail
-          git fetch --no-tags origin master:refs/remotes/origin/master
-          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/master; then
-            echo "::error::The commit of tag ${STEPS_TAG} is not on master; nothing is published." >&2
-            exit 1
-          fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/check-release-line.py" "$TAG"
         env:
-          STEPS_TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
       # mise only, with no cache: the composite setup-build action restores caches, and nothing restored may end up in a published artifact.
       - name: Install the JDK with mise
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0

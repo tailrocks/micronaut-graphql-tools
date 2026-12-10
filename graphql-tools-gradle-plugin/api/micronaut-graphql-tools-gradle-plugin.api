@@ -29,6 +29,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getIncludes();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getInterfaceTypes();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getModelAnnotations();
+  public abstract org.gradle.api.provider.ListProperty<java.lang.String> getModelInterfaces();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getOmissionFields();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getResolverFields();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getDirectiveAnnotations();
@@ -86,6 +87,7 @@ public abstract class io.micronaut.graphql.tools.gradle.GenerateGraphQLTask exte
   protected abstract org.gradle.workers.WorkerExecutor getWorkerExecutor();
   public abstract org.gradle.api.file.ConfigurableFileCollection getDependencyClasspath();
   public abstract org.gradle.api.file.ConfigurableFileCollection getGeneratorClasspath();
+  public abstract org.gradle.api.file.ConfigurableFileCollection getModelInterfaceClasspath();
   public abstract org.gradle.api.file.ConfigurableFileCollection getOperationDirectories();
   public abstract org.gradle.api.file.ConfigurableFileCollection getSchemaDirectories();
   public abstract org.gradle.api.file.DirectoryProperty getOutputDirectory();
@@ -108,6 +110,7 @@ public abstract class io.micronaut.graphql.tools.gradle.GenerateGraphQLTask exte
 
 public interface io.micronaut.graphql.tools.gradle.GenerateParameters extends org.gradle.workers.WorkParameters {
   public abstract org.gradle.api.file.ConfigurableFileCollection getDependencies();
+  public abstract org.gradle.api.file.ConfigurableFileCollection getModelInterfaceClasspath();
   public abstract org.gradle.api.file.ConfigurableFileCollection getOperationDirectories();
   public abstract org.gradle.api.file.ConfigurableFileCollection getSchemaDirectories();
   public abstract org.gradle.api.file.DirectoryProperty getOutputDirectory();
