@@ -116,6 +116,12 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
         if (entry == null) {
             throw new IllegalArgumentException(table.unknownType(key.getType()));
         }
+        if (entry.kind().type() != key.getLoaderInterface()) {
+            throw new IllegalArgumentException("The DataLoaderKey of " + key.getType().getName() + " is for "
+                    + key.getLoaderInterface().getSimpleName() + ", but the bean is served as " + entry.kind().type().getSimpleName()
+                    + " (" + entry.describe() + "), so the types of the handle do not fit the loader. Fix: use the factory method of "
+                    + "the interface that the bean is served as, or look the loader up by its name.");
+        }
         return (DataLoader<K, V>) find(entry.name());
     }
 

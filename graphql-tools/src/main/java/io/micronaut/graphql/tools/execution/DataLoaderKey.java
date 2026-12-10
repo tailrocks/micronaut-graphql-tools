@@ -48,9 +48,11 @@ import java.util.Objects;
 public final class DataLoaderKey<K, V> {
 
     private final Class<?> type;
+    private final Class<?> loaderInterface;
 
-    private DataLoaderKey(Class<?> type) {
+    private DataLoaderKey(Class<?> type, Class<?> loaderInterface) {
         this.type = Objects.requireNonNull(type, "type");
+        this.loaderInterface = loaderInterface;
     }
 
     /**
@@ -63,7 +65,7 @@ public final class DataLoaderKey<K, V> {
      */
     @NonNull
     public static <K, V> DataLoaderKey<K, V> ofBatch(@NonNull Class<? extends BatchLoader<K, V>> type) {
-        return new DataLoaderKey<>(type);
+        return new DataLoaderKey<>(type, BatchLoader.class);
     }
 
     /**
@@ -76,7 +78,7 @@ public final class DataLoaderKey<K, V> {
      */
     @NonNull
     public static <K, V> DataLoaderKey<K, V> ofBatchWithContext(@NonNull Class<? extends BatchLoaderWithContext<K, V>> type) {
-        return new DataLoaderKey<>(type);
+        return new DataLoaderKey<>(type, BatchLoaderWithContext.class);
     }
 
     /**
@@ -89,7 +91,7 @@ public final class DataLoaderKey<K, V> {
      */
     @NonNull
     public static <K, V> DataLoaderKey<K, V> ofMapped(@NonNull Class<? extends MappedBatchLoader<K, V>> type) {
-        return new DataLoaderKey<>(type);
+        return new DataLoaderKey<>(type, MappedBatchLoader.class);
     }
 
     /**
@@ -102,13 +104,19 @@ public final class DataLoaderKey<K, V> {
      */
     @NonNull
     public static <K, V> DataLoaderKey<K, V> ofMappedWithContext(@NonNull Class<? extends MappedBatchLoaderWithContext<K, V>> type) {
-        return new DataLoaderKey<>(type);
+        return new DataLoaderKey<>(type, MappedBatchLoaderWithContext.class);
     }
 
     /** @return the class of the batch loader bean */
     @NonNull
     public Class<?> getType() {
         return type;
+    }
+
+    /** @return the batch loader interface that the factory method of this handle declared its types for */
+    @NonNull
+    public Class<?> getLoaderInterface() {
+        return loaderInterface;
     }
 
     /**
@@ -145,7 +153,7 @@ public final class DataLoaderKey<K, V> {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof DataLoaderKey<?, ?> key && key.type.equals(type);
+        return other instanceof DataLoaderKey<?, ?> key && key.type.equals(type) && key.loaderInterface.equals(loaderInterface);
     }
 
     @Override
