@@ -45,6 +45,7 @@ import graphql.parser.MultiSourceReader;
 import graphql.parser.Parser;
 import graphql.parser.ParserEnvironment;
 import graphql.parser.ParserOptions;
+import graphql.parser.exceptions.ParseCancelledException;
 import graphql.language.AstPrinter;
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.DuplicateTypes;
@@ -84,15 +85,32 @@ final class SchemaLoader {
     private final List<TypeDefinition<?>> extensions = new ArrayList<>();
     private final List<SchemaDefinition> schemaDefinitions = new ArrayList<>();
     private final DuplicateTypes duplicateTypes;
+    private final ParserOptions parserOptions;
     private boolean explicitSchema;
 
-    private SchemaLoader(List<Diagnostic> diagnostics, DuplicateTypes duplicateTypes) {
+    private SchemaLoader(List<Diagnostic> diagnostics, DuplicateTypes duplicateTypes, ParserOptions parserOptions) {
         this.diagnostics = diagnostics;
         this.duplicateTypes = duplicateTypes;
+        this.parserOptions = parserOptions;
     }
 
-    static Loaded load(List<SchemaSource> sources, DuplicateTypes duplicateTypes, List<Diagnostic> diagnostics) {
-        SchemaLoader loader = new SchemaLoader(diagnostics, duplicateTypes);
+    /**
+     * The options of the SDL parser: the graphql-java default options, with the token limit when one is set. Without a limit,
+     * and with a limit that is not positive (the options report that as an error), it is the default options object itself.
+     *
+     * @param maxTokens the most tokens that one file may have, or {@code null}
+     * @return the options
+     */
+    static ParserOptions parserOptions(Integer maxTokens) {
+        ParserOptions defaults = ParserOptions.getDefaultSdlParserOptions();
+        if (maxTokens == null || maxTokens < 1 || maxTokens == defaults.getMaxTokens()) {
+            return defaults;
+        }
+        return defaults.transform(builder -> builder.maxTokens(maxTokens));
+    }
+
+    static Loaded load(List<SchemaSource> sources, DuplicateTypes duplicateTypes, Integer maxTokens, List<Diagnostic> diagnostics) {
+        SchemaLoader loader = new SchemaLoader(diagnostics, duplicateTypes, parserOptions(maxTokens));
         Map<String, SchemaSource> byPath = new LinkedHashMap<>();
         Set<String> conflicting = new HashSet<>();
         for (SchemaSource source : sources) {
@@ -123,13 +141,15 @@ final class SchemaLoader {
         try {
             document = new Parser().parseDocument(ParserEnvironment.newParserEnvironment()
                     .document(MultiSourceReader.newMultiSourceReader().string(text, source.path()).build())
-                    .parserOptions(ParserOptions.getDefaultSdlParserOptions())
+                    .parserOptions(parserOptions)
                     .build());
         } catch (InvalidSyntaxException e) {
             int line = e.getLocation() != null ? e.getLocation().getLine() : 0;
             int column = e.getLocation() != null ? e.getLocation().getColumn() : 0;
             diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, Diagnostic.SCHEMA_SYNTAX_ERROR,
-                    "The schema file " + source.path() + " is not valid GraphQL: " + e.getMessage(), null,
+                    "The schema file " + source.path() + " is not valid GraphQL: " + e.getMessage()
+                    + (e.getClass() == ParseCancelledException.class ? " (the limit is " + parserOptions.getMaxTokens()
+                    + " tokens; change it with the option schemaMaxTokens)" : ""), null,
                     new Origin(source.path(), line, column)));
             return;
         }

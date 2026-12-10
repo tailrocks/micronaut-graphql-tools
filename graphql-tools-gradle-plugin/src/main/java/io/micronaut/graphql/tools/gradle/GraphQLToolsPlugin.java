@@ -345,6 +345,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getGeneratorClasspath().from(project.getConfigurations().named(CODEGEN_CLASSPATH_CONFIGURATION));
             task.getDependencyClasspath().from(spec.getTypeMappingsFromDependencies().map(read ->
                     read ? dependencyMappings(project).files() : project.files()));
+            task.getModelInterfaceClasspath().from(spec.getModelInterfaces().map(names ->
+                    names.isEmpty() ? project.files() : project.getConfigurations().named(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME)));
             task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->
                     read ? dependencyMappings(project).modules() : project.getObjects().listProperty(String.class)));
             task.getDependencyLabels().addAll(spec.getTypeMappingsFromDependencies().flatMap(read ->

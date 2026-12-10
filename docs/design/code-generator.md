@@ -188,6 +188,7 @@ under the same rules):
 | Contracts | `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty |
 | Annotations | `directiveAnnotations` | map from a directive name to an annotation text with `{{argument}}` placeholders | empty |
 | Annotations | `contractAnnotations`, `modelAnnotations` | list of annotation texts | empty |
+| Models | `modelInterfaces` | list of fully qualified interface names | empty |
 | Mapping | `typeMappings` | map from SDL name or `Type.field` to a class | empty, plus built-in presets |
 | Mapping | `typeMappingsFromDependencies` | boolean | `true` |
 | Mapping | `scalarWireForms` | map from an SDL scalar name to a wire form | empty, plus presets; client mode only |
@@ -196,6 +197,7 @@ under the same rules):
 | Names | `nameConstants` | enum `NONE`, `TYPES`, `FIELDS` | `FIELDS` |
 | Schema | `includes`, `excludes` | list of globs | `**/*.graphqls`, `**/*.graphql`; none |
 | Schema | `commentsAsDescriptions` | boolean | `false` (must match the runtime setting) |
+| Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |
 | Client | `clientStyle` | enum `DEFAULT`, `APOLLO_LEGACY` | `DEFAULT` |

@@ -124,6 +124,11 @@ import java.util.Objects;
  *                               contract gets. Default empty.
  * @param modelAnnotations       the annotations (texts as in {@code directiveAnnotations}, without placeholders) that every generated enum,
  *                               interface, union, record and input type gets. Default empty.
+ * @param modelInterfaces        the fully qualified names of interfaces that every generated record, bean, Kotlin class and input type
+ *                               implements in addition to the interfaces that the schema implies. A name that resolves on the class
+ *                               path that the caller gives the generator, or in the JDK, must be an interface; a name that does not
+ *                               resolve, such as a marker interface of the same module, is written as it is and left to the compiler.
+ *                               Needs mode SERVER. Default empty.
  * @param typeMappings           the classes of custom scalars and of single fields, keyed by the SDL name ({@code Date}) or by
  *                               {@code Type.field}. A type-level key names a scalar, or an object, enum or input type that is an
  *                               existing class and generates nothing; {@code Type.field} maps a field whose type is a scalar, and is an
@@ -190,6 +195,9 @@ import java.util.Objects;
  * @param deprecatedRequiredInputs whether a deprecated required input field or argument is an error: {@code ERROR} (the default),
  *                               or {@code ALLOW}, which passes it with a warning. It needs mode {@code CLIENT}.
  * @param generateBindingIndex     whether server codegen emits a schema-bound runtime binding index; default {@code false}
+ * @param schemaMaxTokens        the most tokens that one schema file may have, or {@code null} (the default) for the default limit of the
+ *                               SDL parser of graphql-java. A file over the limit is a {@code schema-syntax-error} that names this option.
+ *                               A value that is not positive is an {@code invalid-option-value} error.
  */
 public record Options(
         Language language,
@@ -222,6 +230,7 @@ public record Options(
         Map<String, String> directiveAnnotations,
         List<String> contractAnnotations,
         List<String> modelAnnotations,
+        List<String> modelInterfaces,
         TypeContracts typeContracts,
         List<String> resolverFields,
         boolean parameterizedFieldResolvers,
@@ -250,7 +259,8 @@ public record Options(
         DuplicateTypes duplicateTypes,
         DuplicateOperations duplicateOperations,
         DeprecatedRequiredInputs deprecatedRequiredInputs,
-        boolean generateBindingIndex) {
+        boolean generateBindingIndex,
+        Integer schemaMaxTokens) {
 
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
@@ -371,11 +381,11 @@ public record Options(
                 nullableAnnotation, rootContracts, contractNameTemplate, typeContractNameTemplate, kotlinSuspend,
                 subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException,
                 optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations,
-                typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
+                List.of(), typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
                 typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes,
                 commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
                 operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
-                duplicateOperations, deprecatedRequiredInputs, false);
+                duplicateOperations, deprecatedRequiredInputs, false, null);
     }
 
     /**
@@ -421,6 +431,7 @@ public record Options(
         dataFetcherResultFields = List.copyOf(dataFetcherResultFields);
         contractAnnotations = List.copyOf(contractAnnotations);
         modelAnnotations = List.copyOf(modelAnnotations);
+        modelInterfaces = List.copyOf(modelInterfaces);
         directiveAnnotations = Collections.unmodifiableMap(new LinkedHashMap<>(directiveAnnotations));
         directiveAnnotations.forEach((key, value) -> {
             Objects.requireNonNull(key, "directiveAnnotations key");
@@ -490,7 +501,8 @@ public record Options(
                 .asyncResolverFields(asyncResolverFields).environmentParameter(environmentParameter)
                 .throwsException(throwsException).optionalForNullable(optionalForNullable)
                 .dataFetcherResultFields(dataFetcherResultFields).directiveAnnotations(directiveAnnotations)
-                .contractAnnotations(contractAnnotations).modelAnnotations(modelAnnotations).typeContracts(typeContracts)
+                .contractAnnotations(contractAnnotations).modelAnnotations(modelAnnotations)
+                .modelInterfaces(modelInterfaces).typeContracts(typeContracts)
                 .resolverFields(resolverFields).parameterizedFieldResolvers(parameterizedFieldResolvers)
                 .interfaceContracts(interfaceContracts).typeMappings(typeMappings)
                 .typeMappingsFromDependencies(typeMappingsFromDependencies).scalarWireForms(scalarWireForms)
@@ -503,7 +515,7 @@ public record Options(
                 .operationPackages(operationPackages).typePackage(typePackage).fragmentPackage(fragmentPackage)
                 .clientInterface(clientInterface).clientId(clientId)
                 .clientSchema(clientSchema).duplicateTypes(duplicateTypes).duplicateOperations(duplicateOperations)
-                .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex);
+                .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex).schemaMaxTokens(schemaMaxTokens);
     }
 
     /**
@@ -622,6 +634,7 @@ public record Options(
         private Map<String, String> directiveAnnotations = Map.of();
         private List<String> contractAnnotations = List.of();
         private List<String> modelAnnotations = List.of();
+        private List<String> modelInterfaces = List.of();
         private TypeContracts typeContracts = TypeContracts.PER_TYPE;
         private List<String> resolverFields = List.of();
         private boolean parameterizedFieldResolvers = true;
@@ -649,6 +662,7 @@ public record Options(
         private DuplicateTypes duplicateTypes = DuplicateTypes.ERROR;
         private DuplicateOperations duplicateOperations = DuplicateOperations.ERROR;
         private DeprecatedRequiredInputs deprecatedRequiredInputs = DeprecatedRequiredInputs.ERROR;
+        private Integer schemaMaxTokens;
         private String clientSchema = "";
         private boolean generateBindingIndex;
 
@@ -987,6 +1001,17 @@ public record Options(
         }
 
         /**
+         * Sets {@code modelInterfaces}.
+         *
+         * @param value the value
+         * @return this builder
+         */
+        public Builder modelInterfaces(List<String> value) {
+            this.modelInterfaces = List.copyOf(value);
+            return this;
+        }
+
+        /**
          * Sets {@code typeContracts}.
          *
          * @param value the value
@@ -1306,6 +1331,17 @@ public record Options(
         }
 
         /**
+         * Sets {@code schemaMaxTokens}.
+         *
+         * @param value the value, or {@code null} for the default limit of the SDL parser
+         * @return this builder
+         */
+        public Builder schemaMaxTokens(Integer value) {
+            this.schemaMaxTokens = value;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
@@ -1322,12 +1358,12 @@ public record Options(
                     style, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullable, rootContracts,
                     contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType,
                     returned, asyncResolverFields, environment, throwing, optionalForNullable,
-                    dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
+                    dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
                     typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants,
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs, generateBindingIndex);
+                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens);
         }
     }
 }

@@ -57,6 +57,13 @@ public interface GenerateParameters extends WorkParameters {
     ConfigurableFileCollection getDependencies();
 
     /**
+     * The compile class path that the names of the option {@code modelInterfaces} are checked against; empty without the option.
+     *
+     * @return the class path
+     */
+    ConfigurableFileCollection getModelInterfaceClasspath();
+
+    /**
      * The directory that receives the generated resources.
      *
      * @return the directory

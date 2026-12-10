@@ -63,6 +63,25 @@ class CheckedSchemaSpec extends Specification {
         schema.problems()[0].sentence().contains(dir.resolve('schema.graphqls').toString())
     }
 
+    def "a file over the token limit is reported with the option that changes it, and a roomy or an unset limit reads it"() {
+        given:
+        Files.writeString(dir.resolve('schema.graphqls'), 'type Query { a: Int b: Int c: Int d: Int }\n')
+
+        expect:
+        new CheckedSchema([dir]).model().present
+        new CheckedSchema([dir], null).model().present
+        new CheckedSchema([dir], 1000).model().present
+        new CheckedSchema([dir], Integer.MAX_VALUE).model().present
+
+        when:
+        def schema = new CheckedSchema([dir], 10)
+
+        then:
+        schema.model().empty
+        schema.problems()*.code() == ['schema-invalid']
+        schema.problems()[0].sentence().contains('(the limit is 10 tokens; change it with micronaut.graphql.tools.processor.schema.max.tokens)')
+    }
+
     def "the directories that do not exist are found without reading anything"() {
         given:
         def schema = new CheckedSchema([dir, dir.resolve('missing')])

@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.discovery;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.NativeImageUtils;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaIndex;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaLocation;
@@ -79,6 +80,17 @@ public final class SchemaDiscovery {
      * @return the schema and the names of the files read and skipped
      */
     public static SchemaSources.Loaded discover(List<String> locations, ClassLoader loader, boolean useIndex) {
+        return discover(locations, loader, useIndex, null);
+    }
+
+    /**
+     * @param locations the locations
+     * @param loader    the class loader that holds the classpath locations
+     * @param useIndex  whether a wildcard classpath location is resolved from the index instead of listing directories
+     * @param maxTokens the most tokens that one file may have, or {@code null} for the default of the SDL parser
+     * @return the schema and the names of the files read and skipped
+     */
+    public static SchemaSources.Loaded discover(List<String> locations, ClassLoader loader, boolean useIndex, Integer maxTokens) {
         List<Source> sources = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (String text : locations) {
@@ -104,7 +116,7 @@ public final class SchemaDiscovery {
         }
         SchemaSources.Loaded loaded;
         try {
-            loaded = SchemaSources.load(sources);
+            loaded = SchemaSources.load(sources, maxTokens, GraphQLToolsConfiguration.SCHEMA_MAX_TOKENS);
         } catch (SchemaSourceException e) {
             throw new SchemaDiscoveryException(BindingCode.SCHEMA_INVALID, "Cannot load the GraphQL schema: " + e.getMessage(), e);
         }

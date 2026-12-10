@@ -121,8 +121,22 @@ val generateGuideInputs = tasks.register<GenerateServerCode>("generateGuideInput
         }
     }
 }
+// The models that implement a JDK interface and a marker interface of this module (the option modelInterfaces); they are test sources, as the marker is.
+val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelInterfaces") {
+    description = "Generates models that implement the interfaces of the option modelInterfaces."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/model-interfaces"))
+    generatorOptions.set(listOf(
+        "packageName=example.modelinterfaces",
+        "modelInterfaces.size=2", "modelInterfaces.0=java.io.Serializable", "modelInterfaces.1=example.modelinterfaces.ModelMarker"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
+    java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
 }
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)

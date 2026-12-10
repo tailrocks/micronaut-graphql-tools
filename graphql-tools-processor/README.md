@@ -38,6 +38,7 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   `resolver-accessor-prefixes`; camel case because `javac` rejects a hyphen in an option name),
   `micronaut.graphql.tools.processor.loose.nullability` (`fail`, `warn` or `ignore`, what a Kotlin type that is stricter than the schema type is) and
   `micronaut.graphql.tools.processor.type.class.convention` (the runtime `type-class-convention`),
+  `micronaut.graphql.tools.processor.schema.max.tokens` (a positive integer, the runtime `schema.max-tokens`: the most tokens of one schema file, unset is the graphql-java default),
   `micronaut.graphql.tools.processor.client.dirs` (the directories of the client schemas, one subdirectory each, the name `server` reads `schema.dirs`) and
   `micronaut.graphql.tools.processor.client.checks` (`true` or `false`, whether the client operations are validated) and
   `micronaut.graphql.tools.processor.client.deprecated.required.inputs` (`error` or `allow`, whether a deprecated required input of a client schema is a warning). The record is read by both

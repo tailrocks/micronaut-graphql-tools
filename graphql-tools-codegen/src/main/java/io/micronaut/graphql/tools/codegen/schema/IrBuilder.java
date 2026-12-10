@@ -172,7 +172,7 @@ public final class IrBuilder {
         Objects.requireNonNull(operations, "operations");
         List<Diagnostic> diagnostics = new ArrayList<>(options.validate());
         List<SchemaSource> sources = discovery.apply(diagnostics);
-        SchemaLoader.Loaded loaded = SchemaLoader.load(sources, options.duplicateTypes(), diagnostics);
+        SchemaLoader.Loaded loaded = SchemaLoader.load(sources, options.duplicateTypes(), options.schemaMaxTokens(), diagnostics);
         Map<String, String> inherited = options.typeMappingsFromDependencies()
                 ? TypeMappingsFile.read(dependencies, diagnostics) : Map.of();
         ScalarCodecClasses.check(options, dependencies, diagnostics);
