@@ -418,7 +418,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         checkTypeClasses(current, context);
         settlePropertyFindings(current);
         reportDeferred(current, context);
-        reportContractWarnings(current, context);
+        reportContractNotes(current, context);
         // the startup stops at the first class of a resolver that nothing introspects, so a class that a later
         // @GraphQLModels covers gives the next one its turn. An input class is reported at every field that uses it; any other class only at
         // its first use.
@@ -510,24 +510,25 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     // a method of an interface contract that matches no field of the interface: an implementation annotated with the contract can
     // bind it to a field of its own, in another class of this compilation (the rule of the startup then decides) or in another
-    // module, so the check is a warning, and none when an implementation is in this compilation. The report has no element: a
-    // class element of an earlier round is not valid any more under KSP
-    private static void reportContractWarnings(Compilation current, VisitorContext context) {
+    // module, so the check is a note, and none when an implementation is in this compilation. A note does not fail a build that
+    // turns warnings into errors. The note is on the method, whose element was read by check() of the same visit; the list is
+    // cleared at each finish, so an element is never reported after the finish that follows its read.
+    private static void reportContractNotes(Compilation current, VisitorContext context) {
         Set<String> seen = new HashSet<>();
-        for (ResolverClassFindings.ContractWarning warning : current.contractWarnings) {
+        for (ContractNote note : current.contractNotes) {
+            ResolverClassFindings.ContractWarning warning = note.warning();
             if (current.implementedContracts.contains(warning.contract()) || !seen.add(warning.finding().coordinate())) {
                 continue;
             }
             Finding finding = warning.finding();
             String sentence = finding.sentence().strip();
-            current.warnings++;
-            context.warn(FindingRenderer.render(new Finding(finding.code(), finding.coordinate(), sentence + " here; an "
+            context.info(FindingRenderer.render(new Finding(finding.code(), finding.coordinate(), sentence + " here; an "
                     + "implementation annotated with @GraphQLType(" + warning.contract() + ") in another module, or a "
                     + "SchemaMappingDictionary entry, can bind it to a field of an implementing type, which a compile-time check "
-                    + "cannot see, so this is a warning and the startup decides", finding.member(), finding.declaredIn(),
-                    finding.schemaLocation(), finding.fix())), null);
+                    + "cannot see, so this is a note and the startup decides", finding.member(), finding.declaredIn(),
+                    finding.schemaLocation(), finding.fix())), note.at());
         }
-        current.contractWarnings.clear();
+        current.contractNotes.clear();
     }
 
     private static boolean isInputClass(Compilation current, String name) {
@@ -647,7 +648,10 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         if (deferred) {
             current.deferred.add(result);
         }
-        current.contractWarnings.addAll(result.contractWarnings());
+        for (ResolverClassFindings.ContractWarning warning : result.contractWarnings()) {
+            MethodElement method = warning.finding().member() == null ? null : model.elementOf(warning.finding().member());
+            current.contractNotes.add(new ContractNote(warning, method));
+        }
         Set<Finding> inferredReturnFailures = new HashSet<>(result.inferredReturnFailures());
         for (Finding finding : result.findings(List.of())) {
             if (inferredReturnFailures.contains(finding)) {
@@ -715,6 +719,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     private record PropertyFinding(Finding finding, @Nullable ModelCoverage.Missed uncovered) {
     }
 
+    private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
+    }
+
     private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed, boolean mappingUnknown) {
     }
 
@@ -728,7 +735,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         final Map<String, MemberClassRules.MemberClass> memberClasses = new LinkedHashMap<>();
         final List<ResolverClassFindings.ClassFindings> deferred = new ArrayList<>();
         final Set<String> reportedTypes = new HashSet<>();
-        final List<ResolverClassFindings.ContractWarning> contractWarnings = new ArrayList<>();
+        final List<ContractNote> contractNotes = new ArrayList<>();
         final Set<String> implementedContracts = new HashSet<>();
         final Set<String> factoryChecked = new HashSet<>();
         final Map<String, InputBindingFindings.InputUse> inputUses = new TreeMap<>();

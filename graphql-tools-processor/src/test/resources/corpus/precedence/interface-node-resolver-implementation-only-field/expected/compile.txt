@@ -1,1 +1,1 @@
-warning unbound-resolver-method example.NodeResolver#name(example.Node) -
+ok

@@ -199,36 +199,37 @@ type User implements Node { id: ID! name: String! }
         return compilation.compile()
     }
 
-    def "a method of an interface contract that matches only a field of an implementing type is one warning and the build passes"() {
+    def "a method of an interface contract that matches only a field of an implementing type is one note and the build passes"() {
         when:
         def result = contractCompilation(['Node', 'NodeResolver'], '')
 
         then:
         result.success
         result.errors.empty
-        result.warnings.size() == 1
-        result.warnings[0].startsWith('[unbound-resolver-method] example.NodeResolver#name(example.Node): ')
-        result.warnings[0].contains('so this is a warning and the startup decides')
+        result.warnings.empty
+        result.findingNotes.size() == 1
+        result.findingNotes[0].startsWith('[unbound-resolver-method] example.NodeResolver#name(example.Node): ')
+        result.findingNotes[0].contains('so this is a note and the startup decides')
     }
 
     def "an implementation annotated with the contract in the same compilation drops the warning, whatever the visit order"() {
         expect:
         order.with { contractCompilation(it, '@GraphQLType(value = Node.class, name = "User")') }.with {
-            it.success && it.warnings.empty && it.errors.empty
+            it.success && it.findingNotes.empty && it.warnings.empty && it.errors.empty
         }
 
         where:
         order << [['Node', 'User', 'NodeResolver'], ['NodeResolver', 'User', 'Node'], ['User', 'NodeResolver', 'Node']]
     }
 
-    def "an implementation without the contract value does not drop the warning"() {
+    def "an implementation without the contract value does not drop the note"() {
         when:
         def result = contractCompilation(['User', 'NodeResolver', 'Node'], '@GraphQLType(name = "User")')
 
         then:
         result.success
-        result.warnings.size() == 1
-        result.warnings[0].startsWith('[unbound-resolver-method] example.NodeResolver#name(example.Node): ')
+        result.findingNotes.size() == 1
+        result.findingNotes[0].startsWith('[unbound-resolver-method] example.NodeResolver#name(example.Node): ')
     }
 
     def "a resolver method that binds no field of a root type is unbound, and the error carries a fix"() {

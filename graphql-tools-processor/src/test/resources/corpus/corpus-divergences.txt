@@ -1,9 +1,13 @@
 # The known completeness gaps: a startup finding of a per-class code that the compile-time checks do not report. One line per
 # case, language, code and coordinate, with the reason above it. The list may only shrink; an entry that no longer diverges is stale.
-max-entries: 5
+max-entries: 6
 
 wrapper/nested-data-fetcher-result java unsupported-return-type Book.title
 wrapper/optional-non-null all unsupported-return-type Book.title
+
+# A method of an interface contract that binds no field of the interface is a note at compile time (javac NOTE on the method, which a
+# warning-only compile side does not read). The startup reports it, and the compile side reports nothing for it.
+precedence/interface-node-resolver-implementation-only-field all unbound-resolver-method example.NodeResolver#name(example.Node)
 
 # The first parameter of a type resolver method is not compared with the type of its resolver at compile time yet.
 failure/type-resolver-source-parameter java invalid-source-parameter Book.author

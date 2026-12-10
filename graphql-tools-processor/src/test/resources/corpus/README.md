@@ -98,6 +98,11 @@ prove its fact from one class reports it so (`class-not-introspected`: another c
 `@Introspected(classes)` or `(packages)`, and so can a dependency, which a visitor that looks at one class cannot see). A warning is
 outside the soundness rule, and for the completeness rule it counts as the compile side having reported the finding.
 
+A note (a javac `NOTE` on the element of the finding, which a build does not fail on, even with `-Werror`) is not a line of `compile.txt`:
+the binder reads errors and warnings only. A finding that the compile side reports only as a note, such as an interface contract method
+that binds no field of its interface (`precedence/interface-node-resolver-implementation-only-field`), is a completeness gap, listed in
+`corpus-divergences.txt`. The notes are asserted by the unit specs (`ContractMethodNoteSpec`, `GraphQLToolsVisitorSpec`), not by the corpus.
+
 Soundness and completeness are also asserted on the recorded `compile.txt` and `runtime.txt` of every case, so they hold for a
 language whose backend does not run in the same task (Kotlin runs in `corpusKotlin`).
 The codes that a case relaxes at startup (the strict checks for
