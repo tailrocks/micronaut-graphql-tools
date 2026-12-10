@@ -91,7 +91,7 @@ final class DirectiveAnnotationCheck {
         }
         for (ModelType type : models) {
             check.site(type.directives(), "the type " + type.names().sdlName(), type.origin());
-            check.typeGuards(type);
+            check.typeGuards(type.names().sdlName(), type.directives(), type.origin());
             check.fields(type.names().sdlName(), type.fields());
         }
         if (options.language() == Language.GROOVY) {
@@ -99,6 +99,9 @@ final class DirectiveAnnotationCheck {
         }
         for (AbstractType type : abstractTypes) {
             check.site(type.directives(), "the type " + type.names().sdlName(), type.origin());
+            if (type.kind() == AbstractType.Kind.OBJECT) {
+                check.typeGuards(type.names().sdlName(), type.directives(), type.origin());
+            }
             check.fields(type.names().sdlName(), type.fields());
         }
         for (ResolverContract contract : contracts) {
@@ -207,9 +210,8 @@ final class DirectiveAnnotationCheck {
     }
 
     // the annotation of a type-level guard goes on the generated class only, so the fields of the object type are not guarded
-    private void typeGuards(ModelType type) {
-        String owner = type.names().sdlName();
-        for (AppliedDirective directive : type.directives()) {
+    private void typeGuards(String owner, List<AppliedDirective> directives, Origin origin) {
+        for (AppliedDirective directive : directives) {
             String text = options.directiveAnnotations().get(directive.name());
             if (text == null) {
                 continue;
@@ -217,11 +219,11 @@ final class DirectiveAnnotationCheck {
             String annotation = AnnotationTemplate.parse(text).getClassName();
             if (GUARD_ANNOTATIONS.contains(annotation)) {
                 diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.UNENFORCED_TYPE_GUARD,
-                        "The directive @" + directive.name() + " on the object type " + owner + " (" + type.origin()
+                        "The directive @" + directive.name() + " on the object type " + owner + " (" + origin
                         + ") is mapped by directiveAnnotations." + directive.name() + " to the security annotation " + annotation
                         + ", but the annotation goes on the generated class only, so it does not guard the fields of " + owner
                         + ". Put the directive on each field to guard, or on the fields of an interface that the type implements.",
-                        "directiveAnnotations." + directive.name(), type.origin()));
+                        "directiveAnnotations." + directive.name(), origin));
             }
         }
     }

@@ -311,6 +311,44 @@ class DirectiveAnnotationsSpec extends Specification {
     }
 
     @Unroll
+    def "#name reports an unenforced type guard on an object type that interfaceTypes binds"() {
+        when:
+        def result = run(OBJECT_GUARD_SCHEMA, base().language(language).modelStyle(style)
+                .interfaceTypes(['Typed']).directiveAnnotations([admin: annotation]).build())
+        def found = result.diagnostics().findAll { it.code() == Diagnostic.UNENFORCED_TYPE_GUARD }
+
+        then:
+        found.size() == 1
+        found[0].severity() == Diagnostic.Severity.WARNING
+        found[0].optionName() == 'directiveAnnotations.admin'
+        found[0].message().contains('@admin')
+        found[0].message().contains('the object type Typed')
+        found[0].message().contains('does not guard the fields of Typed')
+        found[0].origin().path() == 'schema.graphqls'
+
+        where:
+        name          | language        | style             | annotation
+        'Java record' | Language.JAVA   | ModelStyle.RECORD | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Java bean'   | Language.JAVA   | ModelStyle.BEAN   | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Kotlin'      | Language.KOTLIN | ModelStyle.RECORD | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Kotlin bean' | Language.KOTLIN | ModelStyle.BEAN   | 'io.micronaut.security.annotation.Secured("ADMIN")'
+        'Groovy'      | Language.GROOVY | ModelStyle.RECORD | 'jakarta.annotation.security.RolesAllowed("ADMIN")'
+    }
+
+    def "the type-level guard is still reported when every field of the object type carries the guard too"() {
+        when:
+        def result = run('directive @admin on OBJECT | FIELD_DEFINITION\n' +
+                'type Typed @admin {\n  id: ID @admin\n  secret: String @admin\n}\n\ntype Query {\n  typed: Typed\n}\n',
+                base().directiveAnnotations([admin: 'io.micronaut.security.annotation.Secured("ADMIN")']).build())
+        def found = result.diagnostics().findAll { it.code() == Diagnostic.UNENFORCED_TYPE_GUARD }
+
+        then:
+        found.size() == 1
+        found[0].message().contains('the object type Typed')
+        found[0].origin().path() == 'schema.graphqls'
+    }
+
+    @Unroll
     def "#name does not report an unenforced type guard"() {
         when:
         def result = run(schema, base().directiveAnnotations([admin: annotation]).build())
