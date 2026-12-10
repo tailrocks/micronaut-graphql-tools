@@ -1,0 +1,1 @@
+{ a: find(first: true) { __typename } b: find(first: false) { __typename } }
