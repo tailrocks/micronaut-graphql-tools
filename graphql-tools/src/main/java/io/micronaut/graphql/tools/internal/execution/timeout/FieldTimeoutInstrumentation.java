@@ -1,0 +1,235 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.internal.execution.timeout;
+
+import graphql.GraphqlErrorException;
+import graphql.TrivialDataFetcher;
+import graphql.execution.ExecutionStepInfo;
+import graphql.execution.instrumentation.InstrumentationState;
+import graphql.execution.instrumentation.SimplePerformantInstrumentation;
+import graphql.execution.instrumentation.parameters.InstrumentationFieldFetchParameters;
+import graphql.language.OperationDefinition;
+import graphql.schema.DataFetcher;
+import graphql.schema.DataFetchingEnvironment;
+import graphql.schema.GraphQLFieldDefinition;
+import graphql.schema.GraphQLInterfaceType;
+import graphql.schema.GraphQLType;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.GraphQLSchema;
+import io.micronaut.context.exceptions.ConfigurationException;
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.internal.execution.ExecutionState;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The per-field timeout ({@code execution.field-timeout} and {@code execution.field-timeouts}). It wraps the fetcher of a
+ * field that has a timeout, and only the result of that fetcher that is still pending: a result that is already complete,
+ * a plain value and a trivial (property) fetcher pass through without a timer, so the timer bounds the wait, not the work.
+ * For a pending result it schedules one timer on the {@link TimeoutScheduler} and returns a new future. The result
+ * completes it and cancels the timer; the timer, if it fires first, completes it with a
+ * {@value #CODE} error, and the late result of the resolver is dropped. The resolver is not interrupted. The timer thread
+ * only submits: the failure is delivered on the executor of the operation, or on the bounded pool of the scheduler, because
+ * what follows it is code of the application (error mappers). The fields of a subscription are not timed.
+ *
+ * <p>The instrumentation is created only when a timeout is configured ({@link #create}); the timeouts are resolved against
+ * the schema once, into one map from object type and field name to nanoseconds, so a field costs two lookups.</p>
+ */
+@Internal
+public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumentation {
+
+    /** The code of the error of a field that did not complete in time. */
+    public static final String CODE = "FIELD_TIMEOUT";
+
+    private final TimeoutScheduler scheduler;
+    private final long defaultNanos;
+    private final Map<String, Map<String, Long>> byType;
+
+    private FieldTimeoutInstrumentation(TimeoutScheduler scheduler, long defaultNanos, Map<String, Map<String, Long>> byType) {
+        this.scheduler = scheduler;
+        this.defaultNanos = defaultNanos;
+        this.byType = byType;
+    }
+
+    /**
+     * @param schema        the schema that the timeouts are checked against
+     * @param configuration the execution configuration
+     * @param scheduler     the scheduler of the timers
+     * @return the instrumentation, or {@code null} when neither key is set
+     * @throws ConfigurationException when a coordinate names no field of an object or interface type, or a root field of a subscription
+     */
+    @Nullable
+    public static FieldTimeoutInstrumentation create(GraphQLSchema schema, GraphQLToolsConfiguration.ExecutionConfiguration configuration,
+                                                     TimeoutScheduler scheduler) {
+        Duration defaultTimeout = configuration.getFieldTimeout();
+        Map<String, Duration> entries = configuration.getFieldTimeouts();
+        if (defaultTimeout == null && entries.isEmpty()) {
+            return null;
+        }
+        Map<String, Map<String, Long>> byType = new HashMap<>();
+        // an entry of an interface first, so that an entry of an object type wins over it
+        for (int pass = 0; pass < 2; pass++) {
+            for (Map.Entry<String, Duration> entry : entries.entrySet()) {
+                resolve(schema, entry.getKey(), entry.getValue().toNanos(), pass == 0, byType);
+            }
+        }
+        return new FieldTimeoutInstrumentation(scheduler, defaultTimeout == null ? 0 : defaultTimeout.toNanos(), byType);
+    }
+
+    private static void resolve(GraphQLSchema schema, String coordinate, long nanos, boolean interfaces, Map<String, Map<String, Long>> byType) {
+        String key = GraphQLToolsConfiguration.PREFIX + ".execution.field-timeouts[" + coordinate + "]";
+        int dot = coordinate.indexOf('.');
+        if (dot < 1 || dot == coordinate.length() - 1 || coordinate.indexOf('.', dot + 1) >= 0) {
+            throw new ConfigurationException(key + " is not a schema coordinate: write it as Type.field, for example Query.books");
+        }
+        String typeName = coordinate.substring(0, dot);
+        String fieldName = coordinate.substring(dot + 1);
+        GraphQLType type = schema.getType(typeName);
+        GraphQLFieldDefinition field;
+        if (type instanceof GraphQLObjectType object) {
+            if (interfaces) {
+                return;
+            }
+            field = object.getFieldDefinition(fieldName);
+            GraphQLObjectType subscription = schema.getSubscriptionType();
+            if (field != null && subscription != null && subscription.getName().equals(typeName)) {
+                throw new ConfigurationException(key + " names a field of the subscription type: the fields of a subscription are not timed");
+            }
+            if (field != null) {
+                byType.computeIfAbsent(typeName, name -> new HashMap<>()).put(fieldName, nanos);
+            }
+        } else if (type instanceof GraphQLInterfaceType contract) {
+            field = contract.getFieldDefinition(fieldName);
+            if (field != null && interfaces) {
+                for (GraphQLObjectType implementation : schema.getImplementations(contract)) {
+                    byType.computeIfAbsent(implementation.getName(), name -> new HashMap<>()).put(fieldName, nanos);
+                }
+            }
+        } else {
+            throw new ConfigurationException(key + " names " + (type == null ? "a type that the schema does not have" : "a type that is neither an object nor an interface"));
+        }
+        if (field == null) {
+            throw new ConfigurationException(key + " names a field that the type " + typeName + " does not have");
+        }
+    }
+
+    @Override
+    public DataFetcher<?> instrumentDataFetcher(DataFetcher<?> dataFetcher, InstrumentationFieldFetchParameters parameters,
+                                                InstrumentationState state) {
+        if (dataFetcher instanceof TrivialDataFetcher) {
+            return dataFetcher;
+        }
+        ExecutionStepInfo step = parameters.getExecutionStepInfo();
+        String typeName = step.getObjectType().getName();
+        String fieldName = step.getFieldDefinition().getName();
+        Map<String, Long> fields = byType.get(typeName);
+        Long own = fields == null ? null : fields.get(fieldName);
+        long nanos = own != null ? own : defaultNanos;
+        if (nanos <= 0 || parameters.getExecutionContext().getOperationDefinition().getOperation() == OperationDefinition.Operation.SUBSCRIPTION) {
+            return dataFetcher;
+        }
+        return new TimedFetcher(dataFetcher, nanos, typeName, fieldName);
+    }
+
+    private final class TimedFetcher implements DataFetcher<Object> {
+
+        private final DataFetcher<?> delegate;
+        private final long nanos;
+        private final String typeName;
+        private final String fieldName;
+
+        TimedFetcher(DataFetcher<?> delegate, long nanos, String typeName, String fieldName) {
+            this.delegate = delegate;
+            this.nanos = nanos;
+            this.typeName = typeName;
+            this.fieldName = fieldName;
+        }
+
+        @Override
+        public Object get(DataFetchingEnvironment environment) throws Exception {
+            Object result = delegate.get(environment);
+            if (!(result instanceof CompletionStage<?> stage) || done(stage)) {
+                return result;
+            }
+            CompletableFuture<Object> timed = new CompletableFuture<>();
+            ExecutionState execution = ExecutionState.of(environment.getGraphQlContext());
+            ScheduledFuture<?> timer = scheduler.scheduleTimeout(() -> expire(timed, execution), nanos);
+            stage.whenComplete((value, failure) -> {
+                timer.cancel(false);
+                if (failure != null) {
+                    timed.completeExceptionally(failure);
+                } else {
+                    timed.complete(value);
+                }
+            });
+            return timed;
+        }
+
+        private void expire(CompletableFuture<Object> timed, @Nullable ExecutionState execution) {
+            if (timed.isDone()) {
+                return;
+            }
+            Runnable fail = () -> {
+                GraphqlErrorException error = GraphqlErrorException.newErrorException()
+                        .message("The field " + typeName + "." + fieldName
+                                + " did not complete within " + TimeUnit.NANOSECONDS.toMillis(nanos) + "ms.")
+                        .extensions(Map.of("code", CODE))
+                        .build();
+                if (execution == null) {
+                    timed.completeExceptionally(error);
+                    return;
+                }
+                try (PropagatedContext.Scope ignored = execution.propagatedContext().propagate()) {
+                    timed.completeExceptionally(error);
+                }
+            };
+            Executor executor = execution == null ? null : execution.requestExecutor();
+            if (executor != null) {
+                try {
+                    executor.execute(fail);
+                    return;
+                } catch (RuntimeException e) {
+                    // the executor of the operation does not take it: the bounded pool of the scheduler does
+                }
+            }
+            try {
+                scheduler.blocking().execute(fail);
+            } catch (RuntimeException e) {
+                // no executor takes it: the field must still answer, so the timer thread completes it
+                fail.run();
+            }
+        }
+
+        // a stage that cannot be inspected (a minimal stage) is treated as pending
+        private static boolean done(CompletionStage<?> stage) {
+            try {
+                return stage instanceof CompletableFuture<?> future && future.isDone();
+            } catch (UnsupportedOperationException e) {
+                return false;
+            }
+        }
+    }
+}

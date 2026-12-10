@@ -22,6 +22,7 @@ import io.micronaut.core.util.ArgumentUtils;
 import io.micronaut.scheduling.TaskExecutors;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -566,6 +567,9 @@ public class GraphQLToolsConfiguration {
         private boolean dataLoaderTiming;
         @Nullable
         private Duration timeout;
+        @Nullable
+        private Duration fieldTimeout;
+        private Map<String, Duration> fieldTimeouts = Map.of();
 
         /**
          * @return how long an operation may take until its result is ready, or {@code null} for no limit
@@ -590,6 +594,87 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".execution.timeout must be positive: " + timeout);
             }
             this.timeout = timeout;
+        }
+
+        /**
+         * @return how long a field may wait for its result, for every field that has no entry in
+         *         {@link #getFieldTimeouts()}, or {@code null} for no default
+         */
+        @Nullable
+        public Duration getFieldTimeout() {
+            return fieldTimeout;
+        }
+
+        /**
+         * Sets how long a field may wait for its result, for every field of a query or a mutation (root fields included;
+         * not the fields of a subscription). When the time is up, the field is {@code null}, the response carries one
+         * error with the code {@code FIELD_TIMEOUT} at the path of the field, and the rest of the operation goes on; a
+         * non-null field sends its null to the nearest nullable parent, as any field error does. The timer bounds the
+         * <em>wait</em>, not the work: it covers a field whose result is still pending (an asynchronous resolver, an
+         * {@code @ExecuteOn} body, a batch loader), and a resolver that returns its value at once, or a plain property, is
+         * not bounded and gets no timer. The resolver is not interrupted and its late result is dropped.
+         * {@link #getTimeout() execution.timeout} remains the bound of the whole operation. Setting neither this nor
+         * {@link #getFieldTimeouts()} installs nothing and starts no timer. A duration such as {@code 2s}. Default: none.
+         *
+         * @param fieldTimeout the duration, which must be positive, or {@code null} for no default
+         */
+        public void setFieldTimeout(@Nullable Duration fieldTimeout) {
+            if (fieldTimeout != null && (fieldTimeout.isNegative() || fieldTimeout.isZero())) {
+                throw new IllegalArgumentException(PREFIX + ".execution.field-timeout must be positive: " + fieldTimeout);
+            }
+            this.fieldTimeout = fieldTimeout;
+        }
+
+        /**
+         * @return the timeout of single fields, by schema coordinate
+         */
+        @NonNull
+        public Map<String, Duration> getFieldTimeouts() {
+            return fieldTimeouts;
+        }
+
+        /**
+         * Sets the timeout of single fields, keyed by schema coordinate {@code Type.field}, for example the YAML entry
+         * {@code field-timeouts: { Query.books: 2s }} or the property {@code field-timeouts[Query.books]=2s}; a coordinate is case-sensitive and written as in the schema. An entry wins
+         * over {@link #getFieldTimeout()}, shorter or longer. The semantics are those of {@link #setFieldTimeout}: the
+         * timer bounds the wait of a pending result, not the work. A coordinate that names no object or interface type
+         * field of the schema, a root field of a subscription, or a duration that is not positive fails the startup.
+         * Default: empty.
+         *
+         * @param fieldTimeouts the timeout of each field by its coordinate
+         */
+        public void setFieldTimeouts(@NonNull Map<String, Duration> fieldTimeouts) {
+            ArgumentUtils.requireNonNull("fieldTimeouts", fieldTimeouts);
+            Map<String, Duration> restored = new LinkedHashMap<>();
+            fieldTimeouts.forEach((key, duration) -> {
+                String coordinate = restoreCase(key);
+                if (duration == null || duration.isNegative() || duration.isZero()) {
+                    throw new IllegalArgumentException(PREFIX + ".execution.field-timeouts[" + coordinate + "] must be positive: " + duration);
+                }
+                restored.put(coordinate, duration);
+            });
+            this.fieldTimeouts = Map.copyOf(restored);
+        }
+
+        /**
+         * Micronaut turns each capital letter of a property map key into a hyphen and a lower-case letter
+         * ({@code Query.slowNonNull} becomes {@code -query.slow-non-null}). A GraphQL name has no hyphen, so the form that
+         * the schema uses is restored without ambiguity; a key without a hyphen is returned as it is.
+         */
+        private static String restoreCase(String key) {
+            if (key.indexOf('-') < 0) {
+                return key;
+            }
+            StringBuilder restored = new StringBuilder(key.length());
+            for (int i = 0; i < key.length(); i++) {
+                char c = key.charAt(i);
+                if (c == '-' && i + 1 < key.length()) {
+                    restored.append(Character.toUpperCase(key.charAt(++i)));
+                } else {
+                    restored.append(c);
+                }
+            }
+            return restored.toString();
         }
 
         /**

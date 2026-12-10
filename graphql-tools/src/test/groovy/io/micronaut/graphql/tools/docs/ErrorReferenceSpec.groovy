@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.docs
 
 import io.micronaut.graphql.tools.binding.BindingCode
+import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -55,6 +56,18 @@ class ErrorReferenceSpec extends Specification {
 
         expect:
         codes.sort() == BindingCode.values()*.getCode().sort()
+    }
+
+    def "the execution errors section lists the codes of the runtime errors, which are not in the registry of the binding"() {
+        given:
+        String text = Files.readString(page)
+        String section = text.substring(text.indexOf('[[runtimeErrors]]'), text.indexOf('== Checks'))
+
+        expect:
+        FieldTimeoutInstrumentation.CODE == 'FIELD_TIMEOUT'
+        section.contains('* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted and its late result is dropped.')
+        section.contains('* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`.')
+        !BindingCode.values()*.getCode().any { it in ['FIELD_TIMEOUT', 'EXECUTION_TIMEOUT'] }
     }
 
     private static String rows(boolean check) {
