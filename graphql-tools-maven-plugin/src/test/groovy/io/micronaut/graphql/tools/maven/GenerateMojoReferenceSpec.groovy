@@ -1,0 +1,80 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.maven
+
+import org.apache.maven.plugin.MojoFailureException
+import org.apache.maven.plugin.testing.MojoRule
+import org.junit.Rule
+import spock.lang.Specification
+import spock.lang.TempDir
+
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The reference directory of the goal: a refresh writes it, a check of the same sources passes, and a changed file fails the goal with
+ * the unified diff of that file. The fingerprint of the goal changes with the reference, so a changed file is never skipped as up to date.
+ */
+class GenerateMojoReferenceSpec extends Specification {
+
+    private static final String CONFIG = '<packageName>example.api</packageName>'
+    private static final String REFERENCE = '<referenceDirectory>reviewed</referenceDirectory>'
+    private static final Map<String, String> SCHEMA = ['src/main/resources/graphql/schema.graphqls': 'type Query { pet: Pet } type Pet { name: String }']
+
+    @Rule
+    MojoRule rule = new MojoRule()
+
+    @TempDir
+    Path dir
+
+    def "a refresh writes the reference directory, and a check of the same sources passes"() {
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+
+        then:
+        Files.readString(dir.resolve('reviewed/example/api/model/Pet.java')).contains('record Pet')
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE, SCHEMA).mojo.execute()
+
+        then:
+        noExceptionThrown()
+    }
+
+    def "a changed reference file fails the goal with the unified diff of that file"() {
+        given:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+        def pet = dir.resolve('reviewed/example/api/model/Pet.java')
+        Files.writeString(pet, Files.readString(pet) + '// a reviewed edit\n')
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE, SCHEMA).mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('differ from the reference directory')
+        e.message.contains('-// a reviewed edit')
+    }
+
+    def "a refresh without a reference directory fails the goal"() {
+        when:
+        MojoProject.create(rule, dir, CONFIG + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        !Files.exists(dir.resolve('target/generated-sources/graphql-tools/.graphql-tools-generated'))
+    }
+}

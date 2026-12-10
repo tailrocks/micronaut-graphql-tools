@@ -207,6 +207,10 @@ import java.util.Objects;
  *                              Kotlin, {@code BEAN} is a final class with getters and setters, a no-arg constructor and an all-args
  *                              constructor annotated {@code @Creator} in Java, and a data class with {@code var} properties in Kotlin.
  *                              Groovy inputs are mutable in both styles. It does not depend on {@code modelStyle}. Needs mode SERVER.
+ * @param referenceDirectory  the directory of the reviewed generated sources, or unset (the default, off): the build checks the generated
+ *                               files against it, file by file; with {@code refresh} it writes them instead. The plugins resolve a relative path
+ *                               against the project directory.
+ * @param refresh             whether a refresh rewrites the reference directory instead of checking it; default {@code false}. Needs referenceDirectory.
  */
 public record Options(
         Language language,
@@ -271,7 +275,9 @@ public record Options(
         boolean generateBindingIndex,
         Integer schemaMaxTokens,
         BeanConstructor beanConstructor,
-        InputStyle inputStyle) {
+        InputStyle inputStyle,
+        String referenceDirectory,
+        boolean refresh) {
 
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
@@ -397,6 +403,80 @@ public record Options(
                 commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout,
                 operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes,
                 duplicateOperations, deprecatedRequiredInputs, false, null, BeanConstructor.NONE, InputStyle.RECORD);
+    }
+
+    /**
+     * Creates the options without {@code referenceDirectory} and {@code refresh}, which take their defaults.
+     *
+     * @deprecated the canonical constructor before {@code referenceDirectory} and {@code refresh} were added; use
+     *             {@link #builder()} or the canonical constructor
+     */
+    @Deprecated
+    public Options(
+        Language language,
+        Mode mode,
+        Compatibility compatibility,
+        String packageName,
+        String modelPackage,
+        String resolverPackage,
+        String namesPackage,
+        String generatedAnnotation,
+        ModelStyle modelStyle,
+        List<String> interfaceTypes,
+        SealedAbstractTypes sealedAbstractTypes,
+        InputOmission inputOmission,
+        List<String> omissionFields,
+        String typeNamePrefix,
+        String typeNameSuffix,
+        String nullableAnnotation,
+        RootContracts rootContracts,
+        String contractNameTemplate,
+        String typeContractNameTemplate,
+        boolean kotlinSuspend,
+        String subscriptionReturnType,
+        String resolverReturnType,
+        List<String> asyncResolverFields,
+        boolean environmentParameter,
+        boolean throwsException,
+        boolean optionalForNullable,
+        List<String> dataFetcherResultFields,
+        Map<String, String> directiveAnnotations,
+        List<String> contractAnnotations,
+        List<String> modelAnnotations,
+        List<String> modelInterfaces,
+        TypeContracts typeContracts,
+        List<String> resolverFields,
+        boolean parameterizedFieldResolvers,
+        boolean interfaceContracts,
+        Map<String, String> typeMappings,
+        boolean typeMappingsFromDependencies,
+        Map<String, String> scalarWireForms,
+        UnmappedScalars unmappedScalars,
+        Map<String, String> scalarCodecs,
+        Map<String, String> identifierMappings,
+        NameConstants nameConstants,
+        List<String> includes,
+        List<String> excludes,
+        boolean commentsAsDescriptions,
+        List<String> operationIncludes,
+        List<String> operationExcludes,
+        boolean generateInterface,
+        ClientStyle clientStyle,
+        ClientPackageLayout clientPackageLayout,
+        OperationPackages operationPackages,
+        String typePackage,
+        String fragmentPackage,
+        String clientInterface,
+        String clientId,
+        String clientSchema,
+        DuplicateTypes duplicateTypes,
+        DuplicateOperations duplicateOperations,
+        DeprecatedRequiredInputs deprecatedRequiredInputs,
+        boolean generateBindingIndex,
+        Integer schemaMaxTokens,
+        BeanConstructor beanConstructor,
+        InputStyle inputStyle) {
+        this(language, mode, compatibility, packageName, modelPackage, resolverPackage, namesPackage, generatedAnnotation, modelStyle, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullableAnnotation, rootContracts, contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType, resolverReturnType, asyncResolverFields, environmentParameter, throwsException, optionalForNullable, dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings, typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants, includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes, generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId, clientSchema, duplicateTypes, duplicateOperations, deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, beanConstructor, inputStyle, null, false);
     }
 
     /**
@@ -601,7 +681,8 @@ public record Options(
                 .clientInterface(clientInterface).clientId(clientId)
                 .clientSchema(clientSchema).duplicateTypes(duplicateTypes).duplicateOperations(duplicateOperations)
                 .deprecatedRequiredInputs(deprecatedRequiredInputs).generateBindingIndex(generateBindingIndex).schemaMaxTokens(schemaMaxTokens)
-                .beanConstructor(beanConstructor).inputStyle(inputStyle);
+                .beanConstructor(beanConstructor).inputStyle(inputStyle)
+                .referenceDirectory(referenceDirectory).refresh(refresh);
     }
 
     /**
@@ -753,6 +834,8 @@ public record Options(
         private boolean generateBindingIndex;
         private BeanConstructor beanConstructor = BeanConstructor.NONE;
         private InputStyle inputStyle = InputStyle.RECORD;
+        private String referenceDirectory;
+        private boolean refresh;
 
         Builder() {
         }
@@ -1452,6 +1535,28 @@ public record Options(
         }
 
         /**
+         * Sets {@code referenceDirectory}.
+         *
+         * @param value the directory, or {@code null}
+         * @return this builder
+         */
+        public Builder referenceDirectory(String value) {
+            this.referenceDirectory = value;
+            return this;
+        }
+
+        /**
+         * Sets {@code refresh}.
+         *
+         * @param value whether to rewrite the reference directory
+         * @return this builder
+         */
+        public Builder refresh(boolean value) {
+            this.refresh = value;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
@@ -1473,7 +1578,7 @@ public record Options(
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
                     generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, beanConstructor, inputStyle);
+                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, beanConstructor, inputStyle, referenceDirectory, refresh);
         }
     }
 }

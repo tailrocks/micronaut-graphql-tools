@@ -73,6 +73,8 @@ reference; this is the summary.
 | `modelStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` with `compatibility` `THIRD_PARTY_CODEGEN` |
 | `beanConstructor` | `NONE` or `ALL_ARGS` | `NONE`; `ALL_ARGS` adds a public all-args constructor, with the properties in schema field order, and an explicit no-arg constructor to a Java or Kotlin bean model; needs `modelStyle` `BEAN`; server mode only |
 | `inputStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` writes an input as a class with getters and setters (Java) or a data class with `var` properties (Kotlin), independent of `modelStyle`; Groovy inputs are mutable in both; server mode only |
+| `referenceDirectory` | a directory, relative to the project | unset (off); the plugin checks the generated files against it, file by file, and fails with a unified diff when one differs; `refresh` writes it instead
+| `refresh` | `true` or `false` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory`
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
 | `inputOmission` | `NONE` or `ARGUMENT_VALUE` | `NONE`; `ARGUMENT_VALUE` writes an `ArgumentValue` component for each selected nullable input field; server mode only |

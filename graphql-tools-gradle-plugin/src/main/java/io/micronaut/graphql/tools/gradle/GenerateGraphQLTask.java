@@ -30,6 +30,7 @@ import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputDirectory;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.IgnoreEmptyDirectories;
 import org.gradle.api.tasks.InputFiles;
@@ -225,6 +226,17 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
      */
     @OutputDirectory
     public abstract DirectoryProperty getOutputDirectory();
+
+    /**
+     * The reviewed directory of the spec, when it has one. As an input, a changed reference file runs the task again. A refresh writes
+     * the directory, so the next build runs the task once more and writes the same files; then it is up to date.
+     *
+     * @return the directory, unset when the spec has no reference directory
+     */
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    @Optional
+    public abstract DirectoryProperty getReferenceInput();
 
     /**
      * The directory that receives the resources generated for this spec, including its type mappings file and codegen version stamp.

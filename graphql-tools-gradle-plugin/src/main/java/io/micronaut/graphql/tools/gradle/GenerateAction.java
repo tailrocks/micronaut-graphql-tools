@@ -22,6 +22,7 @@ import graphql.parser.InvalidSyntaxException;
 import graphql.parser.Parser;
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.GeneratedFile;
+import io.micronaut.graphql.tools.codegen.GeneratedReference;
 import io.micronaut.graphql.tools.codegen.GenerationResult;
 import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator;
 import io.micronaut.graphql.tools.codegen.Mode;
@@ -91,6 +92,7 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
         }
         report(result.diagnostics().stream().filter(diagnostic -> !validation.contains(diagnostic)).toList());
         fail(result.diagnostics());
+        referenceCheck(parsed.options(), parameters, result);
         Path sources = parameters.getOutputDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
         Path resources = parameters.getResourcesDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
         for (GeneratedFile file : result.files()) {
@@ -104,6 +106,33 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
      * schema directories are read, as the generator does.
      */
     /** A loader of the compile class path whose parent is the platform loader, so only the JDK and that class path resolve. */
+    /**
+     * Checks the generated files against the reference directory of the options, or rewrites it when {@code refresh} is set. The
+     * check fails the task with the missing and extra files and the unified diff of the first differing file.
+     */
+    private static void referenceCheck(Options options, GenerateParameters parameters, GenerationResult result) {
+        if (options.referenceDirectory() == null) {
+            return;
+        }
+        Path reference = parameters.getProjectDirectory().get().getAsFile().toPath().resolve(options.referenceDirectory())
+                .toAbsolutePath().normalize();
+        if (options.refresh()) {
+            GeneratedReference.refresh(reference, result.files());
+            return;
+        }
+        GeneratedReference.Check check = GeneratedReference.check(reference, result.files());
+        if (!check.passed()) {
+            StringBuilder message = new StringBuilder("The generated sources differ from the reference directory " + reference + ".");
+            check.missing().forEach(path -> message.append("\nMissing generated file ").append(path).append(" (the reference has it)"));
+            check.extra().forEach(path -> message.append("\nExtra generated file ").append(path).append(" (no reference file)"));
+            if (check.unifiedDiff() != null) {
+                message.append('\n').append(check.unifiedDiff());
+            }
+            message.append("\nReview the differences, then set refresh = true once to rewrite the reference directory.");
+            throw new GradleException(message.toString());
+        }
+    }
+
     private static URLClassLoader modelInterfaceClasses(GenerateParameters parameters) {
         URL[] urls = parameters.getModelInterfaceClasspath().getFiles().stream().map(file -> {
             try {

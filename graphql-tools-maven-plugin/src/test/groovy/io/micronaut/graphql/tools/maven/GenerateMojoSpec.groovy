@@ -159,6 +159,8 @@ class GenerateMojoSpec extends Specification {
             <duplicateOperations>DEDUPLICATE</duplicateOperations>
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
             <schemaMaxTokens>250000</schemaMaxTokens>
+            <referenceDirectory>reviewed/java</referenceDirectory>
+            <refresh>true</refresh>
         ''')
         def optionNames = Options.recordComponents*.name as Set
         def pom = Files.newBufferedReader(dir.resolve('pom.xml')).withCloseable { new MavenXpp3Reader().read(it) }
@@ -167,7 +169,7 @@ class GenerateMojoSpec extends Specification {
         expect:
         (plugin.configuration.children*.name as Set) == optionNames
         (built.mojo.optionMap().keySet().collect { it.tokenize('.')[0] } as Set) == optionNames
-        built.mojo.options() == Options.builder()
+        built.mojo.options() == Options.builder().referenceDirectory('reviewed/java').refresh(true)
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('example.api').modelPackage('example.m')
                 .resolverPackage('example.r').namesPackage('example.n').generatedAnnotation('jakarta.annotation.Generated')
                 .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)

@@ -112,6 +112,7 @@ public abstract class CodegenSpec implements Named {
         getInterfaceContracts().convention(false);
         getTypeMappingsFromDependencies().convention(true);
         getGenerateBindingIndex().convention(false);
+        getRefresh().convention(false);
         getBeanConstructor().convention(BeanConstructor.NONE);
         getInputStyle().convention(InputStyle.RECORD);
         getNameConstants().convention(NameConstants.FIELDS);
@@ -548,6 +549,23 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Integer> getSchemaMaxTokens();
 
     /**
+     * The directory of the reviewed generated sources, relative to the project directory, or unset (the default, off). The build
+     * checks the generated files against it, file by file, and fails with a unified diff when one differs. With {@link #getRefresh()}
+     * it writes them instead. The directory is an input of the task.
+     *
+     * @return the property
+     */
+    public abstract Property<String> getReferenceDirectory();
+
+    /**
+     * Whether a refresh rewrites the reference directory instead of checking it: {@code false} (the default) checks, {@code true}
+     * rewrites. Needs {@link #getReferenceDirectory()}.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getRefresh();
+
+    /**
      * What to do with a type defined in more than one schema file: {@code ERROR} (the default), or {@code MERGE} to merge
      * identical definitions.
      *
@@ -636,6 +654,8 @@ public abstract class CodegenSpec implements Named {
         put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
         put(map, "beanConstructor", getBeanConstructor(), BeanConstructor.NONE);
         put(map, "inputStyle", getInputStyle(), InputStyle.RECORD);
+        put(map, "referenceDirectory", getReferenceDirectory());
+        put(map, "refresh", getRefresh(), false);
         put(map, "nameConstants", getNameConstants(), NameConstants.FIELDS);
         putList(map, "includes", getIncludes(), DEFAULT_INCLUDES);
         putList(map, "excludes", getExcludes());
