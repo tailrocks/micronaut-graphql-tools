@@ -1,0 +1,173 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.codegen
+
+import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
+import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
+import spock.lang.Specification
+import spock.lang.TempDir
+
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The generated types that the codegen guide states, in server mode, pinned by golden snapshots and compiled in Java, Kotlin
+ * and Groovy: the default type of the JSON scalar without a mapping and the error of an unmapped custom scalar (#1285), the
+ * shape of a {@code @oneOf} input and the constant names of an enum (#1278), and the ID scalar mapped through typeMappings
+ * (#1280). A change to one of these outputs fails here, and the snapshots are refreshed with -PupdateGolden after the guide agrees.
+ */
+class DocumentedGeneratedTypesSpec extends Specification {
+
+    @TempDir Path dir
+
+    static final String DEFAULTS = '''scalar JSON
+
+type Query {
+  doc: Doc
+  search(lookup: Lookup, pick: Pick, filter: Filter): [Doc]
+}
+
+type Doc {
+  body: JSON
+  mood: Mood!
+}
+
+input Filter {
+  meta: JSON
+}
+
+input Lookup @oneOf {
+  id: ID
+  email: String
+}
+
+input Pick @oneOf {
+  key: String!
+  count: Int
+}
+
+enum Mood { ACTIVE, in_progress, camelCase, class }
+'''
+
+    static final String PAYLOAD = '''scalar Payload
+
+type Query {
+  doc: Doc
+}
+
+type Doc {
+  body: Payload!
+}
+'''
+
+    static final String ID_SCHEMA = '''type Query {
+  item(key: ID!): Item
+}
+
+type Item {
+  id: ID!
+  parent: ID
+}
+
+input ItemInput {
+  key: ID!
+  others: [ID!]
+}
+'''
+
+    static final Map<String, String> MOOD = ['Mood.class': 'CLASS_VALUE']
+
+    def "the documented generated types match their golden snapshots and compile in Java, Kotlin and Groovy"() {
+        given:
+        def javaDefaults = generate(DEFAULTS, base().identifierMappings(MOOD).build())
+        def kotlinDefaults = KotlinBatch.generate(DEFAULTS, base().identifierMappings(MOOD).language(Language.KOTLIN).build())
+        def groovyDefaults = generate(DEFAULTS, base().identifierMappings(MOOD).language(Language.GROOVY).build())
+        def javaId = generate(ID_SCHEMA, base().typeMappings([ID: 'java.util.UUID']).build())
+        def kotlinId = KotlinBatch.generate(ID_SCHEMA, base().typeMappings([ID: 'java.util.UUID']).language(Language.KOTLIN).build())
+        def groovyId = generate(ID_SCHEMA, base().typeMappings([ID: 'java.util.UUID']).language(Language.GROOVY).build())
+
+        expect: 'the JSON scalar without a mapping is Object (Kotlin Any), and an unmapped custom scalar is the error unmapped-scalar'
+        content(javaDefaults, 'model/Doc.java').contains('Object body')
+        content(javaDefaults, 'model/Filter.java').contains('Object meta')
+        def unmapped = run(PAYLOAD, base().build()).diagnostics().find { it.code() == Diagnostic.UNMAPPED_SCALAR }
+        unmapped.severity() == Diagnostic.Severity.ERROR
+        unmapped.message().contains('typeMappings.Payload')
+        content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
+        content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java').contains('Payload body')
+        content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
+
+        and: 'a @oneOf input is a plain input with nullable members, and a non-null member stays non-null, with no diagnostic'
+        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String id')
+        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String email')
+        content(javaDefaults, 'model/Pick.java').contains('String key')
+        !content(javaDefaults, 'model/Pick.java').contains('@Nullable String key')
+        run(DEFAULTS, base().identifierMappings(MOOD).build()).diagnostics().isEmpty()
+
+        and: 'enum constants keep their SDL names; a keyword without its identifierMappings entry is the error reserved-name'
+        content(javaDefaults, 'model/Mood.java').contains('in_progress')
+        content(javaDefaults, 'model/Mood.java').contains('camelCase')
+        content(javaDefaults, 'model/Mood.java').contains('CLASS_VALUE')
+        content(javaDefaults, 'model/Mood.java').contains('@GraphQLField("class")')
+        run(DEFAULTS, base().build()).diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.severity() == Diagnostic.Severity.ERROR }
+
+        and: 'typeMappings.ID replaces the class at every ID position, and with no entry ID is String'
+        content(javaId, 'model/ItemInput.java').contains('UUID key')
+        content(javaId, 'model/ItemInput.java').contains('List<UUID> others')
+        content(kotlinId, 'model/ItemInput.kt').contains('val key: UUID')
+        content(groovyId, 'model/ItemInput.groovy').contains('UUID key')
+        content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java').contains('String key')
+
+        and: 'the generated output of every case equals its golden snapshot'
+        new GoldenFiles().assertMatches('doc-claim-defaults-java', javaDefaults)
+        new GoldenFiles().assertMatches('doc-claim-defaults-kotlin', kotlinDefaults)
+        new GoldenFiles().assertMatches('doc-claim-defaults-groovy', groovyDefaults)
+        new GoldenFiles().assertMatches('doc-claim-id-java', javaId)
+        new GoldenFiles().assertMatches('doc-claim-id-kotlin', kotlinId)
+        new GoldenFiles().assertMatches('doc-claim-id-groovy', groovyId)
+
+        and: 'the generated sources compile'
+        new JavaInMemoryCompiler().assertCompiles(javaDefaults)
+        new JavaInMemoryCompiler().assertCompiles(javaId)
+        new GroovyInMemoryCompiler().assertCompiles(groovyDefaults)
+        new GroovyInMemoryCompiler().assertCompiles(groovyId)
+        new KotlinBatch().add('defaults', { kotlinDefaults }).assertCompiles('defaults')
+        new KotlinBatch().add('id', { kotlinId }).assertCompiles('id')
+    }
+
+    private static Options.Builder base() {
+        Options.builder().packageName('com.example')
+    }
+
+    private static String content(List<GeneratedFile> files, String path) {
+        def file = files.find { it.path().endsWith('/' + path) }
+        assert file != null: "No generated file ends with ${path}: ${files*.path()}"
+        file.content()
+    }
+
+    private List<GeneratedFile> generate(String schema, Options options) {
+        def result = run(schema, options)
+        assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty(): result.diagnostics().toString()
+        result.files()
+    }
+
+    private GenerationResult run(String schema, Options options) {
+        Path file = Files.writeString(Files.createTempFile(dir, 'schema', '.graphqls'), schema)
+        GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(Files.createTempDirectory(dir, 'out'))
+                .withOptions(options).build().generate()
+    }
+}
