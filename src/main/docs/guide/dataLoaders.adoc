@@ -164,7 +164,7 @@ class CatalogEvents {
 * For a `partitioned` loader a key is dropped in every partition. There is no call to drop a key in one partition only.
 * The cache drops what the application names. It does not watch the source: call the bean when the source changes. In a cluster each instance has its own cache, so call it on every instance.
 
-The shared cache that the tests of an application empty before each test is the same one: see <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
+To empty the shared caches before each test, call the same bean from a test lifecycle hook, as shown in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
 
 
 == Options of one loader
