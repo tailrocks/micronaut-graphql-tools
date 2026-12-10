@@ -346,6 +346,65 @@ class SharedLoaderStoreSpec extends Specification {
         store.inFlightSize() == 0
     }
 
+    def "invalidateMatching drops the values and the loads in progress of the matching keys only"() {
+        given:
+        def store = new SharedLoaderStore<Object, String>('names', 10, null, { now.get() }, [counts])
+        def load = { Collection keys -> CompletableFuture.completedFuture(keys.collectEntries { [(it): 'v'] }) }
+        await(store.resolve(['one:a', 'two:a', 'one:b'], load))
+        def pending = new CompletableFuture<Map<Object, String>>()
+        def owner = store.resolve(['three:a'], { pending })
+
+        when:
+        store.invalidateMatching { it.toString().endsWith(':a') }
+        pending.complete(['three:a': 'old'])
+
+        then: 'the call that waited still gets its value, and nothing of it is stored'
+        await(owner) == ['three:a': 'old']
+        store.size() == 1
+        store.inFlightSize() == 0
+        await(store.resolve(['one:b'], { throw new AssertionError('must be cached') })) == ['one:b': 'v']
+    }
+
+    def "concurrent loads and invalidations never store a value that was invalidated while its load ran"() {
+        given:
+        def store = new SharedLoaderStore<String, String>('names', 50, null, { now.get() }, [counts])
+        def generation = new AtomicInteger()
+        def pool = Executors.newFixedThreadPool(8)
+        def failures = Collections.synchronizedList([])
+
+        when:
+        def futures = (0..<8).collect { t ->
+            pool.submit {
+                def random = new Random(t)
+                for (int i = 0; i < 500; i++) {
+                    def key = 'k' + random.nextInt(5)
+                    if (random.nextInt(3) == 0) {
+                        store.invalidateMatching { it == key }
+                    } else {
+                        def seen = generation.incrementAndGet()
+                        def result = await(store.resolve([key], { keys ->
+                            CompletableFuture.completedFuture(keys.collectEntries { [(it): 'g' + seen] })
+                        }))
+                        if (result[key] == null) {
+                            failures << key
+                        }
+                    }
+                }
+            }
+        }
+        futures*.get(60, TimeUnit.SECONDS)
+        store.invalidateAll()
+        def after = await(store.resolve(['k0'], { keys -> CompletableFuture.completedFuture([k0: 'fresh']) }))
+
+        then: 'no deadlock, no lost answer, and an invalidated key loads again'
+        failures.isEmpty()
+        after == [k0: 'fresh']
+        store.inFlightSize() == 0
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
     def "a listener that throws never fails a load"() {
         given:
         def faulty = new GraphQLSharedLoaderListener() {

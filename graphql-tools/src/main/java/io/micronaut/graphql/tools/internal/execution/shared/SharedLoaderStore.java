@@ -33,6 +33,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
  * The cache that the executions of an application share for one batch loader. It sits behind the batch function of the
@@ -247,7 +248,7 @@ public final class SharedLoaderStore<K, V> {
 
     /**
      * Removes the value of one key, and detaches the load of it that is in progress, so that this load stores nothing. Calls that
-     * already wait for that load still get its value. Reserved for the invalidation API; nothing calls it yet.
+     * already wait for that load still get its value.
      *
      * @param key the key
      */
@@ -261,7 +262,23 @@ public final class SharedLoaderStore<K, V> {
         }
     }
 
-    /** Removes every value and detaches every load in progress. Reserved for the invalidation API; nothing calls it yet. */
+    /**
+     * Removes the value of every key that the predicate accepts, and detaches the load in progress of each such key, so that
+     * that load stores nothing. The predicate runs under the lock of the store: it must be quick and must not call the store.
+     *
+     * @param matching tells whether a stored key is dropped
+     */
+    public void invalidateMatching(Predicate<? super K> matching) {
+        lock.lock();
+        try {
+            values.keySet().removeIf(matching);
+            inFlight.keySet().removeIf(matching);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Removes every value and detaches every load in progress. */
     public void invalidateAll() {
         lock.lock();
         try {
