@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item(bundle: Boolean!): Item
+}
+
+union Item = Printed | Digital
+
+type Printed {
+  title: String!
+}
+
+type Digital {
+  title: String!
+}

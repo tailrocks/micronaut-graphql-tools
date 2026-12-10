@@ -1,0 +1,20 @@
+schema {
+  query: Query
+}
+
+type Query {
+  volume: Volume
+  shelf: [Shelved!]!
+}
+
+interface Shelved {
+  title: String!
+}
+
+type Volume implements Shelved {
+  title: String!
+}
+
+type Magazine implements Shelved {
+  title: String!
+}

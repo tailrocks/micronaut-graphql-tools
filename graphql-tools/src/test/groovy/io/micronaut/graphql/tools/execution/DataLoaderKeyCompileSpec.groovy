@@ -68,7 +68,11 @@ class DataLoaderKeyCompileSpec extends Specification {
         List<Diagnostic> errors = javac("static Object bad() { return DataLoaderKey.ofBatch(AuthorLoaders.class); }")
 
         then:
-        errors.any { it.code == CANT_RESOLVE && it.getMessage(ROOT).contains('AuthorLoaders') }
+        Diagnostic error = errors.find { it.code == CANT_RESOLVE }
+        error != null
+        spanOf(error) == 'AuthorLoaders'
+        lineOf(error).contains('DataLoaderKey.ofBatch(AuthorLoaders.class)')
+        source(error).substring((int) error.endPosition).startsWith('.class')
     }
 
     void "java rejects key and value types that the bean does not have"() {
@@ -138,6 +142,21 @@ class DataLoaderKeyCompileSpec extends Specification {
     private static final String CANT_APPLY = 'compiler.err.cant.apply.symbol'
     private static final String CANT_RESOLVE = 'compiler.err.cant.resolve.location'
     private static final String PROB_FOUND_REQ = 'compiler.err.prob.found.req'
+
+    /** The source text of the diagnostic, through the public JavaFileObject API. */
+    private static String source(Diagnostic diagnostic) {
+        diagnostic.source.getCharContent(true).toString()
+    }
+
+    /** The source characters the diagnostic points at, by its start and end offsets. */
+    private static String spanOf(Diagnostic diagnostic) {
+        source(diagnostic).substring((int) diagnostic.startPosition, (int) diagnostic.endPosition)
+    }
+
+    /** The full source line the diagnostic reports, by its 1-based line number. */
+    private static String lineOf(Diagnostic diagnostic) {
+        source(diagnostic).split('\n', -1)[(int) diagnostic.lineNumber - 1]
+    }
 
     /** The javac diagnostics of the source, empty when it compiles. */
     private static List<Diagnostic> javac(String member) {

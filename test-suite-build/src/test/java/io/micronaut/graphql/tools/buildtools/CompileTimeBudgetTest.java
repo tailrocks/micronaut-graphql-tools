@@ -141,7 +141,27 @@ class CompileTimeBudgetTest {
                 "measured build #1,2000,1000,400,300,400,300"));
         var budget = CompileTimeBudget.parse("a.clean=5000\na.incremental=5000\n");
         assertEquals(List.of("a-clean-on: 2000 ms is more than 1.25 times the 1000 ms of the checks-off build and more than 500 ms above it"),
+                CompileTimeBudget.check(output, budget, 5).violations());
+    }
+
+    @Test
+    void theTrimmedProfileToleratesTheNoiseFloorOfShortBuildsAndTheNightlyDoesNot(@org.junit.jupiter.api.io.TempDir Path output)
+            throws IOException {
+        Path within = java.nio.file.Files.createDirectories(output.resolve("within"));
+        java.nio.file.Files.write(within.resolve("benchmark.csv"), List.of(
+                "scenario,within-clean-on,within-clean-off,within-body-on,within-body-off,within-schema-on,within-schema-off",
+                "measured build #1,2900,2000,400,300,400,300"));
+        Path over = java.nio.file.Files.createDirectories(output.resolve("over"));
+        java.nio.file.Files.write(over.resolve("benchmark.csv"), List.of(
+                "scenario,over-clean-on,over-clean-off,over-body-on,over-body-off,over-schema-on,over-schema-off",
+                "measured build #1,2901,2000,400,300,400,300"));
+        var budget = CompileTimeBudget.parse("within.clean=5000\nwithin.incremental=5000\nover.clean=5000\nover.incremental=5000\n");
+        assertEquals(List.of("over-clean-on: 2901 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 900 ms above it"),
                 CompileTimeBudget.check(output, budget, 3).violations());
+        assertEquals(List.of(
+                        "over-clean-on: 2901 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 500 ms above it",
+                        "within-clean-on: 2900 ms is more than 1.25 times the 2000 ms of the checks-off build and more than 500 ms above it"),
+                CompileTimeBudget.check(output, budget, 5).violations());
     }
 
     @Test
@@ -183,7 +203,7 @@ class CompileTimeBudgetTest {
                 "measured build #1,1301,800,400,300,400,300"));
         var budget = CompileTimeBudget.parse("within.clean=5000\nwithin.incremental=5000\nover.clean=5000\nover.incremental=5000\n");
         assertEquals(List.of("over-clean-on: 1301 ms is more than 1.25 times the 800 ms of the checks-off build and more than 500 ms above it"),
-                CompileTimeBudget.check(output, budget, 3).violations());
+                CompileTimeBudget.check(output, budget, 5).violations());
     }
 
     @Test
