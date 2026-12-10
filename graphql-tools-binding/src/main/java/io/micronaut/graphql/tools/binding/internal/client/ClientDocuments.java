@@ -117,6 +117,14 @@ public final class ClientDocuments {
                         location(definitions.get(1).getSourceLocation())));
             }
         });
+        operations.forEach((name, definitions) -> {
+            if (definitions.size() > 1) {
+                problems.add(invalid(null, "the operation " + name + " is defined " + definitions.size() + " times in the document "
+                        + "files, in " + definitions.stream().map(it -> String.valueOf(it.getSourceLocation().getSourceName())).toList()
+                        + "; rename one of them, because operation names are unique across query, mutation and subscription",
+                        location(definitions.get(1).getSourceLocation())));
+            }
+        });
         return new Index(operations, fragments, problems);
     }
 
@@ -169,7 +177,7 @@ public final class ClientDocuments {
      *
      * @param operations the operations that have a name, by name, in file order
      * @param fragments  the fragments, by name, in file order
-     * @param problems   the files that do not parse and the fragments that are defined twice
+     * @param problems   the files that do not parse and the fragments and operations that are defined twice
      */
     public record Index(Map<String, List<OperationDefinition>> operations, Map<String, List<FragmentDefinition>> fragments,
                         List<Finding> problems) {

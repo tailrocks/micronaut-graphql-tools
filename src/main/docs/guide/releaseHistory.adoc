@@ -1,5 +1,11 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC1
+
+=== Breaking changes
+
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+
 == 1.0.0-M7
 
 === What this release changes

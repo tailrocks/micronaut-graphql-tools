@@ -11,7 +11,7 @@ The `value` of `@GraphQLOperation` is one of these:
 * The name of an operation of the client directory: `@GraphQLOperation("FindBook")` runs the operation `FindBook` of a `*.graphql` file of the schema directory. A value that is a GraphQL name is looked up there.
 * Nothing: the operation is the one named like the method.
 
-`name` selects one operation of a document that holds several, or overrides the name that the value or the method gives. A document with one operation needs no `name`. An operation name that no document defines fails with `[client-operation-not-found]`, and one that two files define, or a document of several operations with no `name`, fails with `[client-operation-ambiguous]`.
+`name` selects one operation of a document that holds several, or overrides the name that the value or the method gives. A document with one operation needs no `name`. An operation name that no document defines fails with `[client-operation-not-found]`, and one that two files define, or a document of several operations with no `name`, fails with `[client-operation-ambiguous]`. Two operations with one name in the client document files fail with `[client-document-invalid]` whether or not a method selects that name, and whether or not their text is identical; like the fragment check, this runs also with `client.checks` switched off.
 
 == Assembly
 
@@ -96,7 +96,7 @@ A finding carries a code, the method as `binary.Name#method(parameter types)`, t
 | The selection matches several operations.
 
 | `client-document-invalid`
-| A document or a `*.graphql` file does not parse, uses a fragment that nothing defines, or does not validate against the schema.
+| A document or a `*.graphql` file does not parse, uses a fragment that nothing defines, defines a fragment or an operation name twice, or does not validate against the schema.
 
 | `client-document-too-large`
 | The assembled document is over the limit of the metadata.

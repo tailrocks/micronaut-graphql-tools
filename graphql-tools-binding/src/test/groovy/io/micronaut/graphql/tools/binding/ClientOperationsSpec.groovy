@@ -246,7 +246,36 @@ union SearchResult = Book | Magazine
         write(dir, 'b.graphql', 'query Same { version }')
 
         expect:
-        codes(operations().resolve(request('Same'))) == ['client-operation-ambiguous']
+        codes(operations().resolve(request('Same'))) == ['client-document-invalid', 'client-operation-ambiguous']
+    }
+
+    void "an operation name that two files define is client-document-invalid, reported once, even when no method selects it"() {
+        given:
+        def dir = schemaDir('books')
+        write(dir, 'a.graphql', 'query Find { version }')
+        write(dir, 'b.graphql', 'mutation Find { save(title: "t") { id } }')
+        write(dir, 'c.graphql', 'query Other { version }')
+
+        when:
+        def outcome = operations(checks).resolve(request('Other'))
+
+        then:
+        codes(outcome) == ['client-document-invalid']
+        outcome.findings()[0].sentence().contains('Find')
+
+        where:
+        checks << [true, false]
+    }
+
+    void "two identical copies of one operation name are client-document-invalid too"() {
+        given:
+        def dir = schemaDir('books')
+        write(dir, 'a.graphql', 'query Same { version }')
+        write(dir, 'b.graphql', 'query Same { version }')
+        write(dir, 'c.graphql', 'query Other { version }')
+
+        expect:
+        codes(operations().resolve(request('Other'))) == ['client-document-invalid']
     }
 
     void "the name member selects one operation of an inline document, and a document of several without it is ambiguous"() {
