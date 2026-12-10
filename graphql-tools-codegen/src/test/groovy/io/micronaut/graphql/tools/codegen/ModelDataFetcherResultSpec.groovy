@@ -159,6 +159,25 @@ type Subscription {
         files.find { it.path().endsWith('BookResolver.java') }.content().contains('DataFetcherResult<@Nullable String> summary')
     }
 
+    @Unroll
+    def "a field in resolverFields and dataFetcherResultFields leaves the #language model without the property and wraps the contract result"() {
+        given:
+        def files = generate(base().language(lang).resolverFields(['Book.title']).dataFetcherResultFields(['Book.title']).build())
+        def model = files.find { it.path().endsWith('model/Book.' + ext) }.content()
+        def contract = files.find { it.path().endsWith('BookResolver.' + ext) }.content()
+
+        expect:
+        !(model =~ /\btitle\b/)
+        model.contains('year')
+        contract.contains(wrapped)
+
+        where:
+        language | lang            | ext      | wrapped
+        'Java'   | Language.JAVA   | 'java'   | 'DataFetcherResult<String> title'
+        'Kotlin' | Language.KOTLIN | 'kt'     | 'DataFetcherResult<String>'
+        'Groovy' | Language.GROOVY | 'groovy' | 'DataFetcherResult<String> title'
+    }
+
     def "a generated model with wrapped properties executes against the engine and keeps each element's error"() {
         given:
         def work = Files.createDirectories(dir.resolve('work'))
