@@ -654,7 +654,7 @@ public final class ResolverClassRules {
     }
 
     @Nullable
-    private static String sourceTypeName(TypeModel model, JMethod method, String sourceType) {
+    static String sourceTypeName(TypeModel model, JMethod method, String sourceType) {
         List<JParameter> parameters = method.parameters();
         if (parameters.isEmpty() || !sourceType.equals(parameters.get(0).type().rawName())) {
             return null;

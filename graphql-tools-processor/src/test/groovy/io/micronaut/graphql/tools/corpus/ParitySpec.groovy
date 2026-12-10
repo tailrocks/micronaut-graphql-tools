@@ -96,6 +96,16 @@ type Book { author: String! }
         !Verdict.failed([new Finding('class-not-introspected', 'Filter', '-', true), UNBOUND]).bound
     }
 
+    void "a note line is parsed and written back, is not an error, and keeps the build passing"() {
+        expect:
+        Finding.parse('note unbound-resolver-method example.NodeResolver#name(example.Node) -').note
+        !Finding.parse('note unbound-resolver-method example.NodeResolver#name(example.Node) -').warning
+        Finding.parse('note unbound-resolver-method example.NodeResolver#name(example.Node) -').line() == 'note unbound-resolver-method example.NodeResolver#name(example.Node) -'
+        !Finding.parse('unbound-resolver-method example.NodeResolver#name(example.Node) -').note
+        Verdict.failed([new Finding('unbound-resolver-method', 'example.NodeResolver#name(example.Node)', '-', false, true)]).bound
+        !Verdict.failed([new Finding('unbound-resolver-method', 'X', '-', false, true), UNBOUND]).bound
+    }
+
     void "the documented soundness exceptions excuse exactly the listed error, in the listed case and language"() {
         given:
         def exceptions = new SoundnessExceptions(1, [new SoundnessExceptions.Entry('case', 'java', UNBOUND.code, UNBOUND.coordinate,
