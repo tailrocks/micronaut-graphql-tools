@@ -40,6 +40,9 @@ import org.apache.maven.project.ProjectDependenciesResolver;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -236,6 +239,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private List<String> modelAnnotations;
 
+    /** The fully qualified names of interfaces that every generated record, bean, Kotlin class and input type implements. */
+    @Parameter
+    private List<String> modelInterfaces;
+
     /** How the resolver contracts of the object types are grouped: {@code PER_TYPE}, {@code PER_FIELD} or {@code NONE}. */
     @Parameter(property = PROPERTY + "type.contracts", defaultValue = "PER_TYPE")
     private String typeContracts;
@@ -300,7 +307,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "excludes")
     private List<String> excludes;
 
-    /** Whether {@code #} comments before a definition are its description; it must match the runtime setting. */
+    /**
+     * Whether {@code #} comment lines before a definition are its description. The runtime always serves them as its
+     * description (the graphql-java default); set true so that generated docs match introspection.
+     */
     @Parameter(property = PROPERTY + "comments.as.descriptions", defaultValue = "false")
     private boolean commentsAsDescriptions;
 
@@ -398,6 +408,9 @@ public class GenerateMojo extends AbstractMojo {
             project.addResource(resources);
         }
         List<Path> dependencies = typeMappingsFromDependencies ? dependencyPaths() : List.of();
+        // The names of modelInterfaces are checked against the compile class path; without the option nothing more is resolved.
+        List<Path> interfaceClasspath = options.modelInterfaces().isEmpty() ? List.of()
+                : typeMappingsFromDependencies ? dependencies : dependencyPaths();
 
         Map<String, Path> operationRoots = options.mode() == Mode.CLIENT ? operationRoots(schemaRoot) : Map.of();
         List<Path> schemaFiles;
@@ -416,7 +429,8 @@ public class GenerateMojo extends AbstractMojo {
             getLog().error(message);
             throw new MojoFailureException(message, e);
         }
-        if (GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
+        // the names of modelInterfaces are resolved by the generator on every run: an in-place change of a class is not in the fingerprint
+        if (options.modelInterfaces().isEmpty() && GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
             getLog().info("The generated GraphQL sources in " + outputRoot + " are up to date, skipped.");
             registerMappingOutput(outputRoot);
             return;
@@ -436,7 +450,13 @@ public class GenerateMojo extends AbstractMojo {
         if (options.mode() == Mode.CLIENT) {
             builder.withOperationDirectories(operationRoots);
         }
-        GenerationResult result = builder.build().generate();
+        GenerationResult result;
+        try (URLClassLoader classes = new URLClassLoader(interfaceClasspath.stream().map(GenerateMojo::url).toArray(URL[]::new),
+                ClassLoader.getPlatformClassLoader())) {
+            result = builder.withModelInterfaceClasses(classes).build().generate();
+        } catch (IOException e) {
+            throw new MojoExecutionException("The compile class path of the project cannot be closed: " + e.getMessage(), e);
+        }
         report(result.diagnostics().stream().filter(diagnostic -> !validation.contains(diagnostic)).toList());
         if (result.hasErrors()) {
             throw new MojoFailureException("The GraphQL code generation failed with " + result.diagnostics().stream().filter(Diagnostic::isError).count()
@@ -453,6 +473,14 @@ public class GenerateMojo extends AbstractMojo {
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
+    }
+
+    private static URL url(Path path) {
+        try {
+            return path.toUri().toURL();
+        } catch (MalformedURLException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void registerMappingOutput(Path outputRoot) {
@@ -574,6 +602,7 @@ public class GenerateMojo extends AbstractMojo {
         }
         putList(map, "contractAnnotations", contractAnnotations);
         putList(map, "modelAnnotations", modelAnnotations);
+        putList(map, "modelInterfaces", modelInterfaces);
         put(map, "typeContracts", typeContracts);
         putList(map, "resolverFields", resolverFields);
         map.put("parameterizedFieldResolvers", Boolean.toString(parameterizedFieldResolvers));

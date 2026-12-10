@@ -1,0 +1,6 @@
+[
+  {"name": "example.modelinterfaces.model.Item"},
+  {"name": "example.modelinterfaces.model.ItemInput"},
+  {"name": "java.util.Arrays$ArrayList"},
+  {"name": "java.util.Collections$SingletonList"}
+]

@@ -98,6 +98,13 @@ prove its fact from one class reports it so (`class-not-introspected`: another c
 `@Introspected(classes)` or `(packages)`, and so can a dependency, which a visitor that looks at one class cannot see). A warning is
 outside the soundness rule, and for the completeness rule it counts as the compile side having reported the finding.
 
+A note (a javac `NOTE` on the element of the finding, which a build does not fail on, even with `-Werror`) is a line of `compile.txt` that starts
+with `note `, in the form of a warning line (`note <code> <coordinate> <location>`), and it is asserted like a warning: it is outside the
+soundness rule, and it counts as the compile side having reported the finding for the completeness rule (an interface contract method that
+binds no field of its interface is one: `precedence/interface-node-resolver-implementation-only-field`). The notes that carry no
+finding, such as the summary of the visitor, are not lines of `compile.txt`. Java reads them from the compiler's diagnostics, Groovy from the `Note: ` lines of its standard output, and Kotlin from the `i: [ksp]` lines of the
+build (KSP prints them at the `--info` level, which the Kotlin batch runs with).
+
 Soundness and completeness are also asserted on the recorded `compile.txt` and `runtime.txt` of every case, so they hold for a
 language whose backend does not run in the same task (Kotlin runs in `corpusKotlin`).
 The codes that a case relaxes at startup (the strict checks for

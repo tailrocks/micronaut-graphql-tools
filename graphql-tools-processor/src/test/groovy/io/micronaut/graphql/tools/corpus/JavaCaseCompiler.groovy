@@ -90,6 +90,7 @@ final class JavaCaseCompiler implements CheckedCaseCompiler {
         List<Path> dependencies = []
         List<String> errors = []
         List<String> warnings = []
+        List<String> notes = []
         Path classes = null
         boolean success = true
         units.eachWithIndex { SourceUnit unit, int index ->
@@ -98,12 +99,13 @@ final class JavaCaseCompiler implements CheckedCaseCompiler {
             success = success && compiled.success
             errors.addAll(compiled.errors)
             warnings.addAll(compiled.warnings)
+            notes.addAll(compiled.notes)
             if (index < units.size() - 1) {
                 CompiledCase unchecked = compileUnit(unit, work.resolve('unchecked-' + index), dependencies, ['-A' + CHECKS_OFF])
                 dependencies.add(unchecked.classes)
             }
         }
-        return new CompiledCase(success, classes, errors, [], warnings)
+        return new CompiledCase(success, classes, errors, [], warnings, notes)
     }
 
     private CompiledCase compileUnit(SourceUnit unit, Path work, List<Path> dependencies, List<String> options, boolean processorless = false) {
@@ -131,7 +133,8 @@ final class JavaCaseCompiler implements CheckedCaseCompiler {
             List<String> warnings = diagnostics.diagnostics
                     .findAll { it.kind == Diagnostic.Kind.WARNING || it.kind == Diagnostic.Kind.MANDATORY_WARNING }
                     .collect { it.toString() }
-            return new CompiledCase(success, classes, errors, [], warnings)
+            List<String> notes = diagnostics.diagnostics.findAll { it.kind == Diagnostic.Kind.NOTE }.collect { it.toString() }
+            return new CompiledCase(success, classes, errors, [], warnings, notes)
         } finally {
             files.close()
             processors?.close()

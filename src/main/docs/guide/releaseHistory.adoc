@@ -25,6 +25,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * Declarative subscriptions (#1314): a method of a `@GraphQLClient` interface whose operation is a subscription returns a stream of its results (`Publisher`, `Flux` or Kotlin `Flow`) over the WebSocket client, with one connection for each subscription of the stream. Before, the method failed on its first call. See the Client pages.
 * Context values by type (#1333, #1117): `@GraphQLContextValue(byType = true)` reads the single context value of the parameter type, without a key. When there is none or several, the field fails with `CONTEXT_VALUE_ABSENT` or `CONTEXT_VALUE_AMBIGUOUS`. See the Resolver Parameters page.
 * Unenforced input guards (#1241): the code generator warns with `unenforced-input-guard` when a directive mapped to a security annotation sits on an input field, which is not guarded at runtime.
+* Typed DataLoader handle (#1301): `DataLoaderKey.ofBatch(AuthorLoader.class).get(environment)` returns the loader of a batch loader bean without a name string; a misspelled class, a class that is no batch loader and wrong key or value types do not compile. The lookup by name is unchanged. See the DataLoader page.
 
 ==== Fixes
 
@@ -58,9 +59,9 @@ Code generation:
 * An operation whose payload is a root field of a custom scalar, or a list of it, is read with the codec of the scalar (#1134).
 * `APOLLO_LEGACY` fragment records ignore unknown properties in every record reachable from a fragment record (#1137).
 * A bean property that starts with a capital letter keeps its SDL name with `modelStyle` `BEAN` (#1194).
-* A type that reaches an interface through two paths extends only the nearest one, so a hand-written implementing class has no duplicate introspection method (#1196).
+* A type that reaches an interface through two paths extends only the nearest one, so a generated class, and a hand-written class of a plain interface, has no duplicate introspection method (#1196). A hand-written class of an interface that `interfaceTypes` generates, which repeats a guarded property, still gets a duplicate introspection method under KSP (#1382).
 * Mapped directive annotations declared on an interface are applied to the implementing Groovy property (#1229).
-* Mapped directive annotations declared on an interface field are applied to the implementing Kotlin property, with KSP and with kapt (#1224, #1210). The annotation now sits on the property, which is a breaking change, see BC-60.
+* Mapped directive annotations declared on an interface field are applied to the generated implementing Kotlin property, with KSP and with kapt, and to a hand-written implementing property under kapt only when the guard is declared on that property itself (#1224, #1210; see the known limitations). The annotation now sits on the property, which is a breaking change, see BC-60.
 * Primitive and array class literals in Kotlin annotation options are written in valid Kotlin (#1239).
 * An input or enum type named `Builder` is rejected with `client-name-collision` in the legacy client style (#1215, BC-59).
 
@@ -121,6 +122,7 @@ Gradle and Maven:
 * Startup return shapes (#1102, BC-62): a JDK collection or iterator (a `java.*` `Iterable` or `Iterator`) returned for a single-valued field (an object, interface, union or enum type) fails the startup with `incorrect-class-mapping`, which names the field. Before, the startup accepted it. A class of your own that implements `Iterable` still binds. Return the element type, or make the field a list in the schema.
 * Groovy interface guards (#1229, BC-63): in the generated Groovy output, the annotations of directives mapped on an interface field are written on an explicit getter of each implementing property, together with the field's own. A field that implements a guarded interface field is now guarded; before, it was served without the guard. Grant the role to the callers that need the field, or remove the directive from the interface field.
 * Unknown DataLoader names (#1318, BC-64): when the application has a loader bean or a `GraphQLContextContributor`, `DataFetchingEnvironment#getDataLoader(String)` with a name that no loader has throws `IllegalArgumentException`, which names the requested name and the names that exist. Before, it returned `null`. Fix the name, or declare the typed loader parameter, which the startup checks.
+* Loader names (#1303, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
 
 === Other behaviour changes
 
@@ -134,6 +136,7 @@ Gradle and Maven:
 * A guard directive on an input object field is not enforced at runtime. The code generator reports the warning `unenforced-input-guard` for the security annotations it recognises, and a build cannot turn that warning into an error yet (#1217, #1360).
 * A declarative subscription method sends no `connection_init` payload (#1062, #1314). Use `GraphQLWebSocketClient` for a server that needs one.
 * A directive on an object type guards the generated class and none of its fields, and no diagnostic reports it yet (#1218). Put the directive on each field to guard, or on the fields of an interface that the type implements.
+* A hand-written class that implements a generated Kotlin interface does not reliably inherit a guard of the interface. Under kapt, a guard that a sub-interface adds or changes is lost or replaced by the guard of an interface above it (#1383), without a diagnostic. Under KSP, a hand-written class of an interface that `interfaceTypes` generates, with a guarded property repeated above it, fails to load because its introspection has a duplicate metadata method (#1382); the failure is at run time and names no class. The expected workaround is to declare the guard on the property of the hand-written class itself, with the use-site target (`@get:Secured("ADMIN")`) for a method-only annotation on a Kotlin property; under kapt that is expected to be enforced, no test pins it yet (a regression test is tracked in #1379), and under KSP it is not verified. Generated classes are not affected (#1384).
 * A client whose service URL has a path and whose `@GraphQLClient` `endpoint` member is empty may request `<path>/graphql` (#1361); this is not verified yet. Set `endpoint` explicitly if the path is doubled. Use a service URL without a path and set `endpoint`.
 
 == 1.0.0-M6

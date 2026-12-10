@@ -87,10 +87,11 @@ reference; this is the summary.
 | `environmentParameter` | `true` or `false` | `false`; `true` adds `graphql.schema.DataFetchingEnvironment` as the last parameter of every method |
 | `throwsException` | `true` or `false` | `false`; `true` adds `throws Exception` to every method |
 | `optionalForNullable` | `true` or `false` | `false`; `true` returns `Optional` of a nullable type |
-| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in the method of a resolver contract and in the property of a generated object type (mode `SERVER`) |
+| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in whichever member the field generates, never both: the model property for a field no resolver method resolves, or the contract method for a field in `resolverFields` or with arguments, which leaves the model without the property (mode `SERVER`); to wrap a contract method of a field without arguments, list it in `resolverFields` too |
 | `directiveAnnotations` | map from a directive name (without `@`) to an annotation text, with `{{argument}}` placeholders | empty; mode `SERVER`; adds the annotation where the schema applies the directive |
 | `contractAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated resolver contract gets them |
 | `modelAnnotations` | list of annotation texts | empty; mode `SERVER`; every generated enum, interface, union, record and input type gets them |
+| `modelInterfaces` | list of fully qualified interface names | empty; mode `SERVER`; every generated record, bean, Kotlin class and input type implements them besides the interfaces of the schema. A name that resolves on the compile class path or in the JDK must be an interface, or the generation fails with `modelInterfaces: '<name>' is a class, not an interface`; an empty or invalid name fails first, a name listed twice fails, a name of a generated class (a model, an input or an enum type) fails, and a name that does not resolve, such as a marker interface of the module that compiles the generated code, is written as it is and the compiler checks it |
 | `typeContracts` | `PER_TYPE`, `PER_FIELD` or `NONE` | `PER_TYPE` |
 | `resolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` for every field that applies the directive | empty; needs `typeContracts` other than `NONE` |
 | `parameterizedFieldResolvers` | `true` or `false` | `true`; `false` leaves a field with arguments to a hand-written resolver |
@@ -103,7 +104,7 @@ reference; this is the summary.
 | `identifierMappings` | map from `Type.name` (an object, interface or input field, or an enum value) or `Type.field.argument` (a field argument) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
 | `nameConstants` | `NONE`, `TYPES` or `FIELDS` | `FIELDS` |
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
-| `commentsAsDescriptions` | `true` or `false` | `false`; must match the runtime setting |
+| `commentsAsDescriptions` | `true` or `false` | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
 | `schemaMaxTokens` | a positive integer | none: the limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused; the most tokens of one schema file, set to bound the size of a schema that comes from outside. A file over the limit is a `schema-syntax-error` that names the option, and a value that is not positive is an `invalid-option-value` error. Set it to the value of `micronaut.graphql.tools.schema.max-tokens` |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
 | `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
@@ -308,7 +309,7 @@ A bean can implement several contracts of one type, but a Java class cannot impl
 cannot be inherited with different arguments.
 
 **Documentation.** The description is the SDL description, or with `commentsAsDescriptions` the `#` comment lines before a definition
-(a line that holds only `#` ends them), as graphql-java reads them. Neither JavaPoet nor KotlinPoet escapes comment text, so the loader
+(a line that holds only `#` ends them), as graphql-java reads them. The runtime always serves those comments as descriptions, so set `commentsAsDescriptions` to `true` for the generated docs to match introspection. Neither JavaPoet nor KotlinPoet escapes comment text, so the loader
 escapes it once for every emitter: `*/` and `/*` (Kotlin nests comments), a backslash (a `\u` sequence is read inside comments), `<`, `&` and `@`
 become character references such as `&#47;`, and line endings become `\n`.
 
