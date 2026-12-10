@@ -33,13 +33,16 @@ final class CompiledCase {
     final List<Path> more
     /** the warnings of the compiler, which only a checked compilation is read for */
     final List<String> warnings
+    /** the notes of the compiler, which only a checked compilation is read for */
+    final List<String> notes
 
-    CompiledCase(boolean success, Path classes, List<String> errors, List<Path> more = [], List<String> warnings = []) {
+    CompiledCase(boolean success, Path classes, List<String> errors, List<Path> more = [], List<String> warnings = [], List<String> notes = []) {
         this.success = success
         this.classes = classes
         this.errors = errors
         this.more = more
         this.warnings = warnings
+        this.notes = notes
     }
 
 }

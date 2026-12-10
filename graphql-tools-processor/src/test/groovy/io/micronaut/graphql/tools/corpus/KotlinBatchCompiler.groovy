@@ -175,12 +175,13 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
         List<String> lines = output.getOrDefault(project, [])
         List<String> errors = messages(lines, 'e')
         List<String> warnings = messages(lines, 'w')
+        List<String> notes = messages(lines, 'i')
         TaskOutcome outcome = result.task(":${project}:${processor.task}")?.outcome
         boolean success = outcome in [TaskOutcome.SUCCESS, TaskOutcome.UP_TO_DATE, TaskOutcome.FROM_CACHE]
         if (!success && errors.empty) {
             errors = [failures.getOrDefault(project, processor.task + ' did not run or failed')]
         }
-        return new CompiledCase(success, root, errors, [], warnings)
+        return new CompiledCase(success, root, errors, [], warnings, notes)
     }
 
     /** Groups the lines of a task into messages: a line with the prefix {@code <kind>: } starts one, an indented line continues it. */
@@ -188,14 +189,14 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
         List<String> result = []
         StringBuilder current = null
         lines.each { String line ->
-            Matcher start = (line =~ /^(?:([ewi]): (?:\[ksp\] )?|\S*\.java:\d+: (error|warning): |(error|warning): )(.*)$/)
+            Matcher start = (line =~ /^(?:([ewi]): (?:\[ksp\] )?|\S*\.java:\d+: (error|warning|Note): |(error|warning|Note): )(.*)$/)
             if (start.find()) {
                 if (current != null) {
                     result.add(current.toString())
                     current = null
                 }
                 String tag = start.group(1) ?: (start.group(2) ?: start.group(3))
-                if (tag == kind || (kind == 'e' && tag == 'error') || (kind == 'w' && tag == 'warning')) {
+                if (tag == kind || (kind == 'e' && tag == 'error') || (kind == 'w' && tag == 'warning') || (kind == 'i' && tag == 'Note')) {
                     current = new StringBuilder(start.group(4))
                 }
             } else if (current != null && line =~ /^\s+\S/) {
@@ -263,7 +264,7 @@ plugins {
         }
         GradleRunner runner = GradleRunner.create()
                 .withProjectDir(buildDir.toFile())
-                .withArguments(['--continue', '--parallel', '--console=plain', '--stacktrace'] + tasks)
+                .withArguments(['--continue', '--parallel', '--console=plain', '--stacktrace', '--info'] + tasks)
                 .forwardOutput()
         String home = System.getProperty('corpus.gradle-user-home')
         if (home != null) {
