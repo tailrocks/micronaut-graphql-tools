@@ -2,10 +2,15 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-RC1
 
+=== Breaking changes
+
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+
 === What this release changes
 
 ==== Features
 
+* Shared cache invalidation (#1294): `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
 * Resetting shared caches in tests (#1295): the testing guide shows how a test empties the shared DataLoader caches with `GraphQLSharedLoaderCache.invalidateAll()` from a JUnit 5 `@BeforeEach` method or a Spock `setup()` method. See the testing page.
 
 == 1.0.0-M7
