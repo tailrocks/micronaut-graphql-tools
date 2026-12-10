@@ -243,6 +243,15 @@ public record Diagnostic(Severity severity, String code, String message, String 
     }
 
     /**
+     * Promotes a warning to an error; the code, the message and the origin are kept.
+     *
+     * @return an error with the content of this warning, or this diagnostic when it is already an error
+     */
+    public Diagnostic promoted() {
+        return isError() ? this : new Diagnostic(Severity.ERROR, code, message, optionName, origin);
+    }
+
+    /**
      * Whether this diagnostic stops the generation.
      *
      * @return {@code true} for an error
