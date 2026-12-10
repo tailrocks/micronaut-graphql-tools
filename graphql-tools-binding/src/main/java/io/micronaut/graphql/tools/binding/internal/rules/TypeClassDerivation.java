@@ -59,6 +59,12 @@ public final class TypeClassDerivation {
     /** The placeholder of the naming convention that stands for the name of the object type. */
     public static final String PLACEHOLDER = "{Type}";
 
+    /** The directives that the GraphQL specification defines; they are never a guard. */
+    private static final Set<String> BUILT_IN_DIRECTIVES = Set.of("deprecated", "specifiedBy", "oneOf", "include", "skip");
+
+    private static final Set<String> EXCLUDED_SIMPLE_NAMES = Set.of("Nullable", "NonNull", "Nonnull", "NotNull", "GraphQLField",
+            "Deprecated");
+
     private TypeClassDerivation() {
     }
 
@@ -240,21 +246,6 @@ public final class TypeClassDerivation {
     // changes a directive on it. The class passes when its own declaration of the property carries every annotation type of (A) and,
     // for (B), at least one non-excluded annotation. Only the annotation type is compared, never its value.</p>
 
-    /** The directives that the GraphQL specification defines; they are never a guard. */
-    private static final Set<String> BUILT_IN_DIRECTIVES = Set.of("deprecated", "specifiedBy", "oneOf", "include", "skip");
-
-    private static final Set<String> EXCLUDED_SIMPLE_NAMES = Set.of("Nullable", "NonNull", "Nonnull", "NotNull", "GraphQLField",
-            "Deprecated");
-
-    /**
-     * One Kotlin interface above the class.
-     *
-     * @param interfaceName the binary name of the interface
-     * @param annotations   the names of the annotation types that the property carries where the interface declares it
-     */
-    public record InterfaceProperty(String interfaceName, Set<String> annotations) {
-    }
-
     /**
      * @param annotation the name of an annotation type
      * @return whether the annotation can be a guard: it is not a nullability annotation, {@code @GraphQLField}, {@code @Deprecated}, a
@@ -311,9 +302,6 @@ public final class TypeClassDerivation {
                         + String.join(" and ", evidence) + ", and does not declare a guard on the property itself; a hand-written "
                         + "class does not reliably inherit an interface guard.", null, null, location(schema, typeName, fieldName),
                 "declare the guard on the property, for example @get:Secured(...) override val " + fieldName);
-    }
-
-    private record Added(String interfaceName, List<String> directives) {
     }
 
     // a schema interface that repeats the field it inherits and adds or changes a directive on it: the generator leaves the
@@ -398,5 +386,17 @@ public final class TypeClassDerivation {
      * @param declaredName  the value of {@code @GraphQLType(name)}, or an empty string
      */
     public record Candidate(String className, String simpleName, String declaredName) {
+    }
+
+    /**
+     * One Kotlin interface above the class.
+     *
+     * @param interfaceName the binary name of the interface
+     * @param annotations   the names of the annotation types that the property carries where the interface declares it
+     */
+    public record InterfaceProperty(String interfaceName, Set<String> annotations) {
+    }
+
+    private record Added(String interfaceName, List<String> directives) {
     }
 }

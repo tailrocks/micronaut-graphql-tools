@@ -27,16 +27,17 @@ public final class AnnotationNames {
     /** Micronaut's marker for a method whose {@code Publisher} return emits at most one value. */
     public static final String SINGLE_RESULT = "io.micronaut.core.async.annotation.SingleResult";
 
-    private static final String PACKAGE = "io.micronaut.graphql.tools.annotation.";
-    private static final String RESOLVERS = "io.micronaut.graphql.tools.resolver.";
-
-    /** {@code @GraphQLIgnore}. */
-    public static final String IGNORE = PACKAGE + "GraphQLIgnore";
     /**
      * The marker that the processor puts on a Kotlin class it visits, so that the startup knows the class is Kotlin without reading
      * the Kotlin metadata annotation by reflection (Micronaut's own annotation metadata leaves that annotation out).
      */
     public static final String KOTLIN_CLASS = "io.micronaut.graphql.tools.internal.KotlinClass";
+
+    private static final String PACKAGE = "io.micronaut.graphql.tools.annotation.";
+    private static final String RESOLVERS = "io.micronaut.graphql.tools.resolver.";
+
+    /** {@code @GraphQLIgnore}. */
+    public static final String IGNORE = PACKAGE + "GraphQLIgnore";
     /** {@code @GraphQLRootResolver}. */
     public static final String ROOT_RESOLVER = PACKAGE + "GraphQLRootResolver";
     /** {@code @GraphQLTypeResolver}. */
