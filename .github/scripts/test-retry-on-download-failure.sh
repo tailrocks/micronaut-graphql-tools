@@ -226,6 +226,64 @@ expect replayCompile 1 1 "Compilation failed"
 stub replayVariant "$replay_other_block
 No matching variant of com.example:library:1.0 was found." 1
 expect replayVariant 1 1 "No matching variant"
+# stub2 <name> <first output> <first exit code> <second output> <second exit code>: a different outcome per attempt.
+stub2() {
+  cat > "$work/$1" <<STUB
+#!/usr/bin/env bash
+count=\$(cat "$work/$1.count" 2>/dev/null || echo 0)
+echo \$((count + 1)) > "$work/$1.count"
+if [ "\$count" -eq 0 ]; then printf '%s\n' "$2"; exit $3; fi
+printf '%s\n' "$4"; exit $5
+STUB
+  chmod +x "$work/$1"
+}
+# (a) A pending 429 (the test's own output), an unrelated 503 download block, then the test block: retried once.
+pending_other="ClientLayoutsSampleTest > everyLayout() FAILED
+    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
+
+* What went wrong:
+Execution failed for task ':x:compileJava'.
+> Could not resolve all files for configuration ':x:compileClasspath'.
+   > Could not GET 'https://repo.maven.apache.org/y'. Received status code 503
+
+* Try:
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:"
+stub pendingOther "$pending_other" 1
+expect pendingOther 0 2 recovered
+# (b) The same shape, and the final test failure repeats on the second run: the retry cap ends the run after 2 runs.
+stubn pendingOtherCap 2 "$pending_other" 1
+expect pendingOtherCap 1 2 "failing tests"
+# (c1) A genuine test failure with no download cause anywhere in the log: never retried.
+stub genuineNoDownload "Test > case FAILED
+1 tests completed, 1 failed
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:" 1
+expect genuineNoDownload 1 1 "failing tests"
+# (c2) Bounded leak: a pending 429 with no "* Try:" line is consumed by the first test block (one retry). If the second run
+# fails with a genuine test failure and no download cause, the run ends after 2 runs.
+stub2 leakBounded "ClientLayoutsSampleTest > everyLayout() FAILED
+    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x" 1 "Test > case FAILED
+1 tests completed, 1 failed
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+
+* Try:" 1
+expect leakBounded 1 2 "failing tests"
 profiler_header="* Writing results to /tmp/profiler-output
 * Inspecting the build using Gradle version 9.9.2"
 profiler_footer="FAILURE: Build failed with an exception.

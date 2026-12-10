@@ -361,8 +361,6 @@ only_download_failures() {
     in_failure && /^\* (Try|Exception is):$|^=+$/ {
       finish_outer_failure()
       if (block_fails()) exit 1
-      # pending_429 belongs to the output before the block that consumes it, so it is cleared only when that block ends.
-      pending_429 = 0
       in_failure = 0
     }
     # The exception output of a failed test can carry the download cause before the outer FAILURE block starts.
@@ -374,7 +372,10 @@ only_download_failures() {
       if (in_failure && /There were failing tests/) {
         block_tests = 1
         any_block_test = 1
+        # A pending 429 is consumed by the first test block after it, so it cannot leak into a later test block.
+        # It survives unrelated blocks (a 503 block with no test line) until that test block; the single retry bounds the leak.
         if (nested_429 || pending_429) download = 1
+        pending_429 = 0
       } else {
         outside_tests = 1
       }
