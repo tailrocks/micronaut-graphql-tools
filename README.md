@@ -92,5 +92,14 @@ guide is in `src/main/docs/guide`, and the build convention plugin is in `buildS
 | Annotation processor | `io.micronaut.graphql.tools:micronaut-graphql-tools-processor` |
 | BOM | `io.micronaut.graphql.tools:micronaut-graphql-tools-bom` |
 
+The repository has one line per Micronaut major (see the branch model in [MAINTAINING.md](MAINTAINING.md)). The `1.0.x` and `2.0.x` branches are planned: until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4.
+
+| Line | Branch | Micronaut | Status |
+|---|---|---|---|
+| 1.x | `1.0.x` (planned) | 4 | Fixes only |
+| 2.x | `2.0.x` (planned) | 5 | Development |
+
+The migration notes from 1.x to 2.x are on [from1to2.adoc](src/main/docs/guide/migration/from1to2.adoc).
+
 Nothing is published to Maven Central, and the release
 history is on [releaseHistory.adoc](src/main/docs/guide/releaseHistory.adoc).

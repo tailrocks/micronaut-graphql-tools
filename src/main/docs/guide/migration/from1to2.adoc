@@ -1,0 +1,59 @@
+This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4 and the 2.x line is Micronaut 5. The `1.0.x` and `2.0.x` branches are planned and are not cut yet: until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4. This page lists what is decided so far. It does not list migration steps yet; each behaviour change is added here as the 2.0 work lands.
+
+== The two lines
+
+[cols="1,1,1,2", options="header"]
+|===
+| Line | Branch | Micronaut | Accepts
+
+| 1.x
+| `1.0.x` (planned)
+| 4
+| Fixes and security only
+
+| 2.x
+| `2.0.x` (planned)
+| 5
+| Features, API changes, refactors, new modules and dependency majors
+|===
+
+The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micronaut 4 and the `2.x` versions are Micronaut 5. `1.0.x` is supported as long as Micronaut 4.10.x receives releases.
+
+== Baselines of the 2.0 line
+
+Everything not listed as changing stays as on the 1.0 line.
+
+[cols="1,1,1", options="header"]
+|===
+| Topic | 1.0 line | 2.0 line
+
+| Java release of the library modules
+| 17
+| 17, compiled against the Micronaut 5 jars; consumers on JDK 17 and 21 stay supported
+
+| graphql-java range
+| floor 21.5, ceiling 26.2
+| floor 21.5, ceiling 26.2; the default leg is the version the Micronaut 5 transport manages
+
+| Nullability annotations
+| Micronaut annotations
+| JSpecify
+
+| Groovy
+| Groovy 4
+| Groovy 5 only
+
+| Kotlin
+| Kotlin 2.1
+| Kotlin 2.3 with KSP2 only
+
+| Kotlin Maven sample
+| kept
+| dropped, because Micronaut Platform 5 does not support Kotlin with Maven; Kotlin stays covered by the Gradle samples
+|===
+
+== Related pages
+
+* <<fromSnapshot,Migrating from 1.0.0-SNAPSHOT>>
+* <<breaks,Breaking Changes>>
+* <<releaseHistory,Release History>>
