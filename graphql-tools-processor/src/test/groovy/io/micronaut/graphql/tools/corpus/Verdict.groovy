@@ -34,15 +34,18 @@ final class Verdict {
     final Map<String, Object> executionResult
     /** the message of a startup binding failure, or {@code null} */
     final String startupMessage
+    /** where the startup failure happened: {@code context.start} or {@code lookup} (see {@link CorpusStartup}), or {@code null} */
+    final String startupPhase
 
     private Verdict(boolean available, List<Finding> findings, String manifest, String responses = null,
-                    Map<String, Object> executionResult = null, String startupMessage = null) {
+                    Map<String, Object> executionResult = null, String startupMessage = null, String startupPhase = null) {
         this.available = available
         this.findings = Collections.unmodifiableList(new ArrayList<>(findings.sort(false)))
         this.manifest = manifest
         this.responses = responses
         this.executionResult = executionResult == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(executionResult))
         this.startupMessage = startupMessage
+        this.startupPhase = startupPhase
     }
 
     static Verdict bound(String manifest = null, String responses = null, Map<String, Object> executionResult = null,
@@ -50,11 +53,11 @@ final class Verdict {
         return new Verdict(true, [], manifest, responses, executionResult, startupMessage)
     }
 
-    static Verdict failed(List<Finding> findings, String startupMessage = null) {
+    static Verdict failed(List<Finding> findings, String startupMessage = null, String startupPhase = null) {
         if (findings.empty) {
             throw new IllegalArgumentException('A failed verdict needs at least one finding')
         }
-        return new Verdict(true, findings, null, null, null, startupMessage)
+        return new Verdict(true, findings, null, null, null, startupMessage, startupPhase)
     }
 
     static Verdict unavailable() {

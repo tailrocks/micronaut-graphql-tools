@@ -1,0 +1,8 @@
+package example
+
+import io.micronaut.graphql.tools.annotation.GraphQLType
+
+@GraphQLType
+class OrdC {
+    val shared: OrdSharedOne? = null
+}
