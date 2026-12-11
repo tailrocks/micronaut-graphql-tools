@@ -415,7 +415,6 @@ NOTE: The library features that a migrating service also needs are not part of t
 
 The preset is a bridge. Once the implementations compile against the generated contracts, take the options out of the preset one at a time and fix the implementations that the compiler flags: remove `throwsException` (the implementations drop `throws Exception`), then `environmentParameter` (they read the environment with a parameter of the library when they need it), then `resolverReturnType` (they return the value, and an operation that is asynchronous says so with `asyncResolverFields`), and last `modelStyle` (the records replace the setters with constructors). Each step is one explicit option set to its default, and the build stays green in between. When all four are explicit, delete `compatibility`.
 
-[[codegenClientModels]]
 == Reference check of generated sources
 
 The generator writes the same bytes for the same schema, options and version, so the generated sources can be checked against reviewed copies. Set `referenceDirectory` to a directory, relative to the project, that holds the reviewed files at their generated paths. The build compares the generated files with it, file by file, with LF line endings on every platform. It lists a reference file that the generator does not produce as missing, and a generated file with no reference file as extra. For the first file that differs, the build prints a unified diff and fails.
@@ -438,6 +437,7 @@ With Gradle, set `referenceDirectory` to `reviewed/java` and leave `refresh` at 
 
 A check after a refresh passes. A changed reference file, such as a line added to `example/api/model/Book.java`, fails the build with a diff that starts with `--- reference/example/api/model/Book.java`. The reference directory is an input of the Gradle task, so a changed reference file runs the task again. With Maven the fingerprint of the goal includes the content of the reference directory, so a changed file is never skipped as up to date. A refresh writes the reference, so with Gradle the next build runs the task once more and writes the same files.
 
+[[codegenClientModels]]
 == Client models
 
 With `mode` set to `CLIENT` the generator reads the operation documents of the client as well as its schema, and writes Java sources that Java, Kotlin and Groovy callers use: for each operation a request class, a record of its variables and the records of its result, and the enums and input records that the operations reach. They are in one package, `modelPackage`, with a `package-info.java` that is null-marked when the nullable annotation is JSpecify, which is the default in this mode.
