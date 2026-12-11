@@ -66,7 +66,7 @@ class CustomizerLoaderScenario {
     class Queries(private val counters: Counters) {
 
         fun customizerLoaderBoth(bookLoader: DataLoader<String, String>, environment: DataFetchingEnvironment): CompletionStage<String> {
-            val editionLoader = environment.getDataLoader<String, String>("customizerLoader")
+            val editionLoader = environment.getDataLoader<String, String>("customizerLoader")!!
             return bookLoader.load("a").thenCombine(editionLoader.load("a")) { book, edition -> "$book|$edition" }
         }
 
