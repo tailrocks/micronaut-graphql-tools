@@ -205,7 +205,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                         }
                     }
                 }
-                case "ping" -> reply(PONG);
+                case "ping" -> reply(pong(root.get("payload")));
                 case "pong" -> {
                 }
                 default -> protocolViolation("The message type " + type.getStringValue() + " is not part of the protocol");
@@ -355,6 +355,13 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             current = session;
         }
         close(current, new CloseReason(NORMAL, "Subscription ended"));
+    }
+
+    private String pong(@Nullable JsonNode payload) {
+        if (payload == null || payload.isNull()) {
+            return PONG;
+        }
+        return "{\"type\":\"pong\",\"payload\":" + codec.writeTree(payload) + "}";
     }
 
     private void reply(String message) {
