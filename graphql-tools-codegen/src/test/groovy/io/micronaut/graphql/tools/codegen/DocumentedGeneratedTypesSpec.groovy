@@ -29,9 +29,10 @@ import java.nio.file.Path
  * The generated types that the codegen guide states, in server mode, pinned by golden snapshots and compiled in Java, Kotlin
  * and Groovy: the default type of the JSON scalar without a mapping and the error of an unmapped custom scalar (#1285), the
  * shape of a {@code @oneOf} input and the constant names of an enum (#1278), and the ID scalar mapped through typeMappings
- * (#1280). The positive declarations of a scalar entry and of a Type.field entry are matched as whole declaration lines, because a
- * substring such as 'String body' also matches 'java.lang.String body'. The reserved-name message is checked for the field name and
- * for the text identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
+ * (#1280). The positive declarations of a scalar entry, of a Type.field entry, of a @oneOf input, of an enum constant and of
+ * the ID scalar (with and without a mapping) are matched as whole declaration lines, because a substring such as 'String
+ * body' also matches 'java.lang.String body'. The reserved-name message is checked for the field name and for the text
+ * identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
  * -PupdateGolden after the guide agrees.
  */
 class DocumentedGeneratedTypesSpec extends Specification {
@@ -172,25 +173,25 @@ type Doc {
         keywordArgument.message().contains('identifierMappings')
 
         and: 'a @oneOf input is a plain input with nullable members, and a non-null member stays non-null, with no diagnostic'
-        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String id')
-        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String email')
-        content(javaDefaults, 'model/Pick.java').contains('String key')
+        declares(content(javaDefaults, 'model/Lookup.java'), '@Nullable String id,')
+        declares(content(javaDefaults, 'model/Lookup.java'), '@Nullable String email')
+        declares(content(javaDefaults, 'model/Pick.java'), 'String key,')
         !content(javaDefaults, 'model/Pick.java').contains('@Nullable String key')
         run(DEFAULTS, base().identifierMappings(MOOD).build()).diagnostics().isEmpty()
 
         and: 'enum constants keep their SDL names; a keyword without its identifierMappings entry is the error reserved-name'
-        content(javaDefaults, 'model/Mood.java').contains('in_progress')
-        content(javaDefaults, 'model/Mood.java').contains('camelCase')
-        content(javaDefaults, 'model/Mood.java').contains('CLASS_VALUE')
-        content(javaDefaults, 'model/Mood.java').contains('@GraphQLField("class")')
+        declares(content(javaDefaults, 'model/Mood.java'), 'in_progress,')
+        declares(content(javaDefaults, 'model/Mood.java'), 'camelCase,')
+        declares(content(javaDefaults, 'model/Mood.java'), 'CLASS_VALUE')
+        declares(content(javaDefaults, 'model/Mood.java'), '@GraphQLField("class")')
         run(DEFAULTS, base().build()).diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.severity() == Diagnostic.Severity.ERROR }
 
         and: 'typeMappings.ID replaces the class at every ID position, and with no entry ID is String'
-        content(javaId, 'model/ItemInput.java').contains('UUID key')
-        content(javaId, 'model/ItemInput.java').contains('List<UUID> others')
-        content(kotlinId, 'model/ItemInput.kt').contains('val key: UUID')
-        content(groovyId, 'model/ItemInput.groovy').contains('UUID key')
-        content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java').contains('String key')
+        declares(content(javaId, 'model/ItemInput.java'), 'UUID key,')
+        declares(content(javaId, 'model/ItemInput.java'), '@Nullable List<UUID> others')
+        declares(content(kotlinId, 'model/ItemInput.kt'), 'public val key: UUID,')
+        declares(content(groovyId, 'model/ItemInput.groovy'), 'UUID key;')
+        declares(content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java'), 'String key,')
 
         and: 'the generated output of every case equals its golden snapshot'
         new GoldenFiles().assertMatches('doc-claim-defaults-java', javaDefaults)
