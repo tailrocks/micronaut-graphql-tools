@@ -81,6 +81,8 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 * #1229 (BC-63): in the generated Groovy output, a property that implements an interface field carries the annotations of the directives mapped on that field, so a property that implements a guarded interface field is guarded. See the migration page, entries for 1.0.0-M7.
 * #1318 (BC-64): `DataFetchingEnvironment#getDataLoader(String)` with an unknown name throws `IllegalArgumentException` instead of returning `null`, when the application has a loader bean or a `GraphQLContextContributor`. See the migration page, entries for 1.0.0-M7.
 
+Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
+
 == 1.0.0-M8
 
 Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M7, and are numbered `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70`. See the migration page, entries for 1.0.0-M8, for the fix of each one.

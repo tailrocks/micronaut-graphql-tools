@@ -1386,6 +1386,28 @@ How to migrate: fix the name, or declare the typed loader parameter, which the s
 
 Status: breaking by design; no opt-out.
 
+=== Not numbered: the `Options` constructor of the code generator
+
+The canonical constructor of `io.micronaut.graphql.tools.codegen.Options` changed in 1.0.0-M7, so it is not numbered. The record gets `identifierMappings` (`Map<String, String>`) after `scalarCodecs`, and `generateBindingIndex` (`boolean`) and `schemaMaxTokens` (`Integer`) at the end. No constructor keeps the 1.0.0-M6 arity.
+
+What changes: a call of the canonical constructor with the 1.0.0-M6 argument list no longer compiles. Code that goes through `Options.builder()` is not affected.
+
+How to migrate: build the options with the builder, and set only the options you need.
+
+[source,java]
+----
+// Before (1.0.0-M6): positional call of the canonical constructor
+Options options = new Options(Language.JAVA, Mode.CLIENT, Compatibility.DEFAULT, "example.api", /* ...all M6 arguments... */);
+// Now (1.0.0-M7): the builder names each option
+Options options = Options.builder()
+        .language(Language.JAVA)
+        .mode(Mode.CLIENT)
+        .packageName("example.api")
+        .build();
+----
+
+Status: a source break for direct constructor callers; the builder is unchanged.
+
 == Entries for 1.0.0-M8
 
 === BC-65: a loader cannot shadow a loader bean (#1392)
