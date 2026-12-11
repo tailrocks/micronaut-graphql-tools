@@ -8,7 +8,8 @@
       "locations": [{ "line": 1, "column": 3 }],
       "path": ["customizerLoaderReplaced"],
       "extensions": {
-        "code": "DATA_LOADER_UNAVAILABLE"
+        "code": "DATA_LOADER_UNAVAILABLE",
+        "classification": "DataFetchingException"
       }
     }
   ]
