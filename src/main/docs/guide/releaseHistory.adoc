@@ -2,10 +2,6 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-RC1
 
-=== What this release changes
-
-* Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
-
 === Breaking changes
 
 * The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
@@ -14,6 +10,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 * Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
 * Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
+* Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
 
 === Known limitations
 
