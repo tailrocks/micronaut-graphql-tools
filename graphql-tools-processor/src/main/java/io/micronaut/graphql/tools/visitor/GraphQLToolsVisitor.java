@@ -297,6 +297,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
         for (Finding finding : current.guardFindings) {
             if (declaredByRegisteredResolver(current, finding.coordinate())
+                    || declaredByInterfaceResolver(current, finding.coordinate())
                     || !current.reportedTypes.add(finding.coordinate() + finding.sentence())) {
                 continue;
             }
@@ -342,6 +343,15 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     private static boolean declaredByRegisteredResolver(Compilation current, String coordinate) {
         return current.declaredCoordinates.entrySet().stream()
                 .anyMatch(it -> current.registeredResolvers.contains(it.getKey()) && it.getValue().contains(coordinate));
+    }
+
+    // the startup defers a field that an interface of its object type declares to the resolver of that interface, when a registered resolver
+    // declares it, so a finding of the field of the class is not made either
+    private static boolean declaredByInterfaceResolver(Compilation current, String coordinate) {
+        int dot = coordinate.lastIndexOf('.');
+        Optional<SchemaModel> schema = current.schema.model();
+        return schema.isPresent() && dot > 0 && HandWrittenGuards.interfaceCoordinates(schema.get(), coordinate.substring(0, dot),
+                coordinate.substring(dot + 1)).stream().anyMatch(it -> declaredByRegisteredResolver(current, it));
     }
 
     private static void settlePropertyFindings(Compilation current) {

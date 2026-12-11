@@ -16,7 +16,10 @@
 package io.micronaut.graphql.tools.visitor;
 
 import graphql.language.FieldDefinition;
+import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
+import graphql.language.TypeName;
+import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
@@ -31,6 +34,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -97,6 +101,20 @@ final class HandWrittenGuards {
             }
         }
         return findings;
+    }
+
+    // the coordinates of the interfaces that the object type implements and that declare the field, as the startup reads them: a
+    // registered resolver that declares one of them serves the field there, and the startup does not check the class for it
+    static List<String> interfaceCoordinates(SchemaModel schema, String objectName, String fieldName) {
+        TypeDefinitionRegistry registry = schema.registry();
+        List<String> coordinates = new ArrayList<>();
+        registry.getType(objectName, ObjectTypeDefinition.class).ifPresent(object -> object.getImplements().stream()
+                .filter(TypeName.class::isInstance)
+                .map(it -> registry.getType(((TypeName) it).getName(), InterfaceTypeDefinition.class))
+                .flatMap(Optional::stream)
+                .filter(iface -> iface.getFieldDefinitions().stream().anyMatch(it -> it.getName().equals(fieldName)))
+                .forEach(iface -> coordinates.add(iface.getName() + "." + fieldName)));
+        return coordinates;
     }
 
     private static Set<String> names(PropertyElement property) {
