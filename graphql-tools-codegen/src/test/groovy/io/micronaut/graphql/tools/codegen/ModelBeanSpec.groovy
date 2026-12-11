@@ -253,6 +253,36 @@ type Query {
         empty.getConstructor().newInstance() != null
     }
 
+    def "an object type that interfaceTypes makes an interface has no constructor, and the types next to it keep theirs"() {
+        given:
+        def schema = '''type Product {
+  id: ID!
+  name: String
+}
+
+type Book {
+  id: ID!
+  title: String!
+}
+
+type Query {
+  product: Product
+  book: Book
+}
+'''
+        def options = allArgs().toBuilder().interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build()
+        def loader = load(generate(schema, options))
+        def product = loader.loadClass('com.example.model.Product')
+        def book = loader.loadClass('com.example.model.Book')
+
+        expect:
+        product.isInterface()
+        product.constructors.size() == 0
+        book.constructors.size() == 2
+        book.getConstructor(String, String).newInstance('b1', 'Dune').title == 'Dune'
+        book.getConstructor().newInstance().title == null
+    }
+
     def "an input stays a record under beanConstructor ALL_ARGS"() {
         expect:
         load(generate(BOOK_SCHEMA, allArgs())).loadClass('com.example.model.BookInput').isRecord()
