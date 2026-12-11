@@ -1,0 +1,1 @@
+{"errors":[{"message":"boom","locations":[{"line":1,"column":3}],"path":["rx3Failing"],"extensions":{"exceptionClass":"java.lang.IllegalStateException","code":"INTERNAL_ERROR","classification":"DataFetchingException"}}],"data":{"rx3Failing":null}}
