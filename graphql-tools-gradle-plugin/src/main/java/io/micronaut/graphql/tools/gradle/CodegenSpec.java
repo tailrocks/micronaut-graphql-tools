@@ -15,11 +15,14 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.options.BeanConstructor;
 import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
+import io.micronaut.graphql.tools.gradle.options.InputStyle;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
+import io.micronaut.graphql.tools.gradle.options.ModelFinality;
 import io.micronaut.graphql.tools.gradle.options.ModelStyle;
 import io.micronaut.graphql.tools.gradle.options.NameConstants;
 import io.micronaut.graphql.tools.gradle.options.RootContracts;
@@ -111,10 +114,13 @@ public abstract class CodegenSpec implements Named {
         getTypeMappingsFromDependencies().convention(true);
         getGenerateBindingIndex().convention(false);
         getWarningsAsErrors().convention(false);
+        getBeanConstructor().convention(BeanConstructor.NONE);
+        getInputStyle().convention(InputStyle.RECORD);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
         getDuplicateTypes().convention(DuplicateTypes.ERROR);
+        getModelFinality().convention(ModelFinality.FINAL);
     }
 
     private static boolean presetOf(Compatibility compatibility) {
@@ -507,6 +513,22 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getWarningsAsErrors();
 
     /**
+     * {@code NONE} (the default) or {@code ALL_ARGS}: whether a bean object model also has a public all-args constructor in schema field
+     * order, besides an explicit no-arg constructor. {@code ALL_ARGS} needs {@code modelStyle} {@code BEAN}.
+     *
+     * @return the property
+     */
+    public abstract Property<BeanConstructor> getBeanConstructor();
+
+    /**
+     * {@code RECORD} (the default) or {@code BEAN}: the shape of an input type. {@code BEAN} is a class with getters and setters in
+     * Java and a data class with {@code var} properties in Kotlin.
+     *
+     * @return the property
+     */
+    public abstract Property<InputStyle> getInputStyle();
+
+    /**
      * The globs that select the schema files, relative to a schema directory.
      *
      * @return the property
@@ -543,6 +565,14 @@ public abstract class CodegenSpec implements Named {
      * @return the property
      */
     public abstract Property<DuplicateTypes> getDuplicateTypes();
+
+    /**
+     * Whether a generated bean model class can be extended: {@code FINAL} (the default) or {@code OPEN}. {@code OPEN} needs server mode,
+     * {@code modelStyle} {@code BEAN} and Java or Kotlin. In Java, a permitted member of a sealed interface is {@code non-sealed} under {@code sealedAbstractTypes} {@code AUTO}. Dropping the modifier is a one-way change for code that extends the model.
+     *
+     * @return the property
+     */
+    public abstract Property<ModelFinality> getModelFinality();
 
     /**
      * The options of client mode: the style and the packages of the generated client, its interface, the operation documents and
@@ -624,11 +654,14 @@ public abstract class CodegenSpec implements Named {
         put(map, "typeMappingsFromDependencies", getTypeMappingsFromDependencies(), true);
         put(map, "generateBindingIndex", getGenerateBindingIndex(), false);
         put(map, "warningsAsErrors", getWarningsAsErrors(), false);
+        put(map, "beanConstructor", getBeanConstructor(), BeanConstructor.NONE);
+        put(map, "inputStyle", getInputStyle(), InputStyle.RECORD);
         put(map, "nameConstants", getNameConstants(), NameConstants.FIELDS);
         putList(map, "includes", getIncludes(), DEFAULT_INCLUDES);
         putList(map, "excludes", getExcludes());
         put(map, "commentsAsDescriptions", getCommentsAsDescriptions(), false);
         put(map, "duplicateTypes", getDuplicateTypes(), DuplicateTypes.ERROR);
+        put(map, "modelFinality", getModelFinality(), ModelFinality.FINAL);
         put(map, "schemaMaxTokens", getSchemaMaxTokens());
         getClient().putInto(map);
         return map;

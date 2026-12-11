@@ -17,6 +17,7 @@ package example.library;
 
 import example.generated.model.Book;
 import example.generated.model.BookInput;
+import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
@@ -83,7 +84,7 @@ class GeneratedBindingTest {
         assertTrue(Arrays.stream(Book.class.getDeclaredMethods()).noneMatch(method -> method.getName().equals("getSummary")
                 || method.getName().equals("getReviews")));
         assertTrue(Arrays.stream(Book.class.getDeclaredFields()).noneMatch(field -> field.getName().equals("summary")));
-        assertTrue(BookInput.class.isRecord());
+        assertFalse(BookInput.class.isRecord());
     }
 
     @Test
@@ -102,6 +103,16 @@ class GeneratedBindingTest {
     void aCustomScalarAndAnEnumBind() {
         assertEquals(Map.of("started", "2024-01-02T03:04:05Z"), data("{ started }"));
         assertEquals(Map.of("books", List.of(Map.of("title", "Cosmos"))), data("{ books(filter: { genre: SCIENCE }) { title } }"));
+    }
+
+    @Test
+    void aRenamedInputFieldOfABeanInputBindsFromAVariableUnderItsSdlName() {
+        ExecutionResult result = graphQL.execute(ExecutionInput.newExecutionInput()
+                .query("query($f: BookFilter) { books(filter: $f) { title } }")
+                .variables(Map.of("f", Map.of("minYear", 1900))).build());
+        assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+        assertEquals(Map.of("books", List.of(Map.of("title", "Cosmos"))), result.getData());
+        assertEquals(Map.of("books", List.of(Map.of("title", "Cosmos"))), data("{ books(filter: { minYear: 1900 }) { title } }"));
     }
 
     @Test

@@ -10,15 +10,20 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 * Unenforced type guards (#1419): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
 * Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
+* Bean constructor (#1283): the option `beanConstructor` (`NONE` or `ALL_ARGS`, default `NONE`) adds a no-arg and an all-args constructor, with the properties in schema order, to a Java or Kotlin object model with `modelStyle` `BEAN`.
+* Bean inputs (#1373): the option `inputStyle` (`RECORD` or `BEAN`, default `RECORD`) writes an input type as a Java class with getters, setters and an all-args constructor marked `@Creator`, or as a Kotlin data class with `var` properties. The binding keeps using the constructor.
+* Names in generated models (#1478, BC-70): every Kotlin model, input and interface, and every Java bean model, interface and (with `inputStyle` `BEAN`) input, is checked for two fields that make one accessor, and fails with `name-collision` (in Kotlin for equal JVM types); a guarded Groovy model property and a field such as `Title` in a Java bean take the name that Groovy and Micronaut derive. Groovy is not checked for accessor collisions yet. See the Breaking Changes page.
 * Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.
 * Loader names (#1392, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
 * WebSocket pong (#1474): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
+* Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
+* Shared cache invalidation (#1294): a new, optional API. `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
 * Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
 
 ==== Fixes
 
-* Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
+* Open interface type names (#1482): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
 
 === Known limitations
 

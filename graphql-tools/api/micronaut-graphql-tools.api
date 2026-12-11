@@ -318,6 +318,13 @@ public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitio
   public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache {
+  public abstract void invalidate(java.lang.String, java.lang.Object);
+  public abstract void invalidate(java.lang.String, java.util.Collection<?>);
+  public abstract void invalidateAll();
+  public abstract void invalidateAll(java.lang.String);
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener {
   public default void evicted(java.lang.String, int);
   public default void expired(java.lang.String, int);

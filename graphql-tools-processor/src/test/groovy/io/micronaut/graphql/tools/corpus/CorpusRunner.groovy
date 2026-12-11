@@ -201,6 +201,9 @@ final class CorpusRunner {
                         "    - missing: ${missingMessage.join(' | ')}\n    - actual: ${actual}").toString())
             }
         }
+        if (corpusCase.startupPhase != null && runtime.startupPhase != corpusCase.startupPhase) {
+            failures.add("${CorpusCase.STARTUP_PHASE} is ${corpusCase.startupPhase} in case.properties, but the startup failure is at ${runtime.startupPhase ?: 'no binding failure'}".toString())
+        }
         String expectedManifest = corpusCase.expected(language, 'manifest.txt')
         if (expectedManifest != null) {
             if (!runtime.bound) {

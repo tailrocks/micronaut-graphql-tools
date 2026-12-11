@@ -1,0 +1,6 @@
+field-not-bound OrdM1.missingOne schema.graphqls:41:3
+field-not-bound OrdN1.missingOne schema.graphqls:58:3
+interface-type-mapping-not-provided Query.node schema.graphqls:10:3
+mapping-conflict OrdB.shared schema.graphqls:22:3
+mapping-conflict OrdPair.second schema.graphqls:31:3
+union-type-mapping-not-provided Query.union schema.graphqls:9:3
