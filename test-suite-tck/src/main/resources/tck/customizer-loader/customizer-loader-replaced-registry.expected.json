@@ -1,0 +1,15 @@
+{
+  "data": {
+    "customizerLoaderReplaced": null
+  },
+  "errors": [
+    {
+      "message": "The DataLoader of Query.customizerLoaderReplaced is unavailable: the DataLoaderRegistry of this execution was replaced by the GraphQLExecutionInputCustomizer example.tck.CustomizerLoaderScenario$LoaderCustomizer.",
+      "locations": [{ "line": 1, "column": 3 }],
+      "path": ["customizerLoaderReplaced"],
+      "extensions": {
+        "code": "DATA_LOADER_UNAVAILABLE"
+      }
+    }
+  ]
+}

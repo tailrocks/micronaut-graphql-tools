@@ -51,6 +51,7 @@ security
 unreturned-interface-resolver
 contract-interfaces
 customizer-order
+customizer-loader
 protection
 protection-observe-only
 field-timeout
