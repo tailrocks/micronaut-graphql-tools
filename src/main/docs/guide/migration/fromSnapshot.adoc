@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, and `BC-65`, `BC-66`, `BC-68`, `BC-69`, `BC-70` and `BC-73` belong to 1.0.0-RC1. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70` belong to 1.0.0-M8, and `BC-73` is not released yet. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -1387,7 +1387,29 @@ How to migrate: fix the name, or declare the typed loader parameter, which the s
 
 Status: breaking by design; no opt-out.
 
-== Entries for 1.0.0-RC1
+=== Not numbered: the `Options` constructor of the code generator
+
+The canonical constructor of `io.micronaut.graphql.tools.codegen.Options` changed in 1.0.0-M7, so it is not numbered. The record gets `identifierMappings` (`Map<String, String>`) after `scalarCodecs`, and `generateBindingIndex` (`boolean`) and `schemaMaxTokens` (`Integer`) at the end. No constructor keeps the 1.0.0-M6 arity.
+
+What changes: a call of the canonical constructor with the 1.0.0-M6 argument list no longer compiles. Code that goes through `Options.builder()` is not affected.
+
+How to migrate: build the options with the builder, and set only the options you need.
+
+[source,java]
+----
+// Before (1.0.0-M6): positional call of the canonical constructor
+Options options = new Options(Language.JAVA, Mode.CLIENT, Compatibility.DEFAULT, "example.api", /* ...all M6 arguments... */);
+// Now (1.0.0-M7): the builder names each option
+Options options = Options.builder()
+        .language(Language.JAVA)
+        .mode(Mode.CLIENT)
+        .packageName("example.api")
+        .build();
+----
+
+Status: a source break for direct constructor callers; the builder is unchanged.
+
+== Entries for 1.0.0-M8
 
 === BC-65: a loader cannot shadow a loader bean (#1392)
 
@@ -1433,6 +1455,8 @@ A Java model or interface with `modelStyle` `BEAN` is checked in the same way. A
 How to migrate: rename one of the colliding fields with `identifierMappings`, or read the property under its new name.
 
 Status: breaking by design; no opt-out.
+
+== Entries not released yet
 
 === BC-73: subscription handshake timeout (#1073)
 
