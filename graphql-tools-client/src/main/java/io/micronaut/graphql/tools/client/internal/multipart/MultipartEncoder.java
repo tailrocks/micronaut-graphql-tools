@@ -68,17 +68,17 @@ public final class MultipartEncoder {
 
     private static void add(MultipartBody.Builder body, String part, Upload upload) {
         MediaType type = MediaType.of(upload.getContentType());
-        if (upload.internalBytes() != null) {
-            body.addPart(part, upload.getFileName(), type, upload.internalBytes());
-        } else if (upload.internalPath() != null) {
-            Path path = upload.internalPath();
+        if (upload.bytesOrNull() != null) {
+            body.addPart(part, upload.getFileName(), type, upload.bytesOrNull());
+        } else if (upload.pathOrNull() != null) {
+            Path path = upload.pathOrNull();
             if (!Files.isRegularFile(path)) {
                 throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR, "The upload file does not exist or is not a file: " + path);
             }
             body.addPart(part, upload.getFileName(), type, path.toFile());
         } else {
-            InputStream stream = upload.internalTakeStream();
-            body.addPart(part, upload.getFileName(), type, stream, upload.internalLength());
+            InputStream stream = upload.takeStream();
+            body.addPart(part, upload.getFileName(), type, stream, upload.lengthOfStream());
         }
     }
 

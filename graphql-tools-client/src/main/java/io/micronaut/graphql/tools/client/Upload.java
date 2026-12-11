@@ -46,8 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>Limits: the file name is sent as UTF-8 in the {@code Content-Disposition} header, with no RFC 5987 encoding, so a server that
  * reads the header as ASCII may garble a non-ASCII name. The length of a stream must be the number of bytes that it holds: a shorter
  * stream makes a malformed body. The path of a file in the {@code map} part joins the variable names with a dot, so a key that holds a
- * dot is ambiguous. The {@code internal*} methods are for the client and are not API; they are public only because the encoder is in
- * another package.</p>
+ * dot is ambiguous. The {@code bytesOrNull}, {@code pathOrNull}, {@code lengthOfStream} and {@code takeStream} methods are for
+ * the client and are not API; they are public only because the encoder is in another package.</p>
  *
  * <p>An {@code Upload} can only be sent in the body of a POST request, so a query that is sent with {@code method = GET} cannot carry one.</p>
  *
@@ -170,46 +170,46 @@ public final class Upload {
     }
 
     /**
-     * Returns the bytes of an in-memory file. For internal use by the client.
+     * Returns the bytes of an in-memory file. For use by the client, not API.
      *
      * @return the bytes, or {@code null} when the file is a path or a stream
      */
     @Internal
     @Nullable
-    public byte[] internalBytes() {
+    public byte[] bytesOrNull() {
         return bytes;
     }
 
     /**
-     * Returns the path of a file on disk. For internal use by the client.
+     * Returns the path of a file on disk. For use by the client, not API.
      *
      * @return the path, or {@code null} when the file is bytes or a stream
      */
     @Internal
     @Nullable
-    public Path internalPath() {
+    public Path pathOrNull() {
         return path;
     }
 
     /**
-     * Returns the number of bytes of a stream. For internal use by the client.
+     * Returns the number of bytes of a stream. For use by the client, not API.
      *
      * @return the length
      */
     @Internal
-    public long internalLength() {
+    public long lengthOfStream() {
         return length;
     }
 
     /**
      * Takes the stream of the file for sending, which marks it as read: the stream is taken once, when the request is built. For
-     * internal use by the client.
+     * use by the client, not API.
      *
      * @return the stream
      * @throws GraphQLClientException with the code {@link GraphQLClientException#UPLOAD_ERROR} when the stream was taken before
      */
     @Internal
-    public InputStream internalTakeStream() {
+    public InputStream takeStream() {
         if (!consumed.compareAndSet(false, true)) {
             throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
                     "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "
