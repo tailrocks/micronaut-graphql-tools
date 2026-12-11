@@ -1,3 +1,4 @@
+directive @open on OBJECT
 directive @admin on FIELD_DEFINITION
 
 interface Staged {
