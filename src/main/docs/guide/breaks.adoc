@@ -83,6 +83,12 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
 
+== Not released yet
+
+The changes below follow the previous tagged milestone, 1.0.0-M8, and are numbered `BC-67`. See the migration page, entries not released yet, for the fix of each one.
+
+* #1383 (BC-67): a Kotlin class that serves a field through a property it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, must declare a guard on its own property. Otherwise the build and the startup fail with `hand-written-guard-not-declared`; `checks=false` does not switch it off, and only the annotation type is compared. A hand-written class whose simple name equals that of a generated object type, with no real binding to it, fails the same check; rename the class or declare the guard. It does not apply to a field that a registered resolver serves through the coordinate of an interface (`Interface.field`, declared with `@GraphQLSchemaCoordinate`), because the startup binds the field to that resolver. The startup binds it only when the interface has a class at startup: a field returns the interface, or the dictionary or the code generator names its class. Known limits of the compile-time check: under `RESOLVER_FIRST` it can report a field that the startup defers to a resolver, a field that carries a configured resolver directive can go unreported, a `@GraphQLSchemaCoordinate` bean that is neither a root nor a type resolver is not seen by it, and an interface that no field returns and no dictionary entry names has no class, so its resolver binds nothing and the startup reports the field (`hand-written-guard-not-declared`) or the coordinate (`unknown-schema-coordinate`). See the migration page, entries for 1.0.0-RC1.
+
 == 1.0.0-M8
 
 Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M7, and are numbered `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70`. See the migration page, entries for 1.0.0-M8, for the fix of each one.

@@ -304,6 +304,14 @@ final class ElementTypeModel implements TypeModel {
         return ref;
     }
 
+    /**
+     * @param type a class element
+     * @return whether the class is Kotlin: a KSP element, or a kapt stub that carries the Kotlin metadata
+     */
+    static boolean isKotlin(ClassElement type) {
+        return isKsp(type) || kotlinStub(type);
+    }
+
     // only the KSP elements carry the nullability of a Kotlin type; under kapt a Kotlin class is read as Java stubs
     private static boolean isKsp(ClassElement type) {
         return type.getClass().getName().startsWith(KOTLIN_ELEMENTS);
