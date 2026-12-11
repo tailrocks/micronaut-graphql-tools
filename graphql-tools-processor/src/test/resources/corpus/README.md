@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  message-absent=<text>  config.<key>=<value>  compile.processor=absent
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -56,7 +56,9 @@ A case that says `compile.processor=absent` is compiled without the processor on
 
 `startup-phase` (optional) names where the startup failure is thrown. `context.start` means the failure is thrown by `ApplicationContext.start()` itself (the binding ran while the context started); it does not mean `eager-init`, the cause can be any binding failure. `lookup` means it is thrown later, by `getBean`, a GraphQL execution or the manifest read. Absent means either. The case must expect a binding failure in `expected/runtime.txt`: a `startup-phase` on a case that binds is a case problem, reported when the corpus is loaded. The runner reads the phase of the failure from `CorpusStartup`, so it applies to the Java leg and to the post-compile leg alike.
 
-`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains` and `message-once` are input assertions and must match during an update; it is never regenerated.
+`message-absent` has the same syntax, but no fragment may occur in the startup failure message (a startup that does not fail has no message and fails the check). Use it to guard against a malformed or doubled line.
+
+`corpusUpdate` writes the result of `execution.graphql` to `expected/execution.json`, so it can create a missing result or replace invalid JSON or invalid UTF-8. It validates the serialized result before writing any golden. The query must be present and startup must bind. `message-contains`, `message-once` and `message-absent` are input assertions and must match during an update; it is never regenerated.
 
 ## What the runner asserts
 
@@ -78,7 +80,7 @@ file without parameter names, is `ParameterNamesSpec` (a class file cannot be a 
 2. The startup verdict equals `expected/runtime.txt`.
 3. The binding manifest of a bound startup equals `expected/manifest.txt`, where there is one.
 4. When `execution.graphql` is present, the GraphQL result equals `expected/execution.json`.
-5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once.
+5. When `message-contains` is present, every configured fragment occurs in the startup failure message; when `message-once` is present, every configured fragment occurs exactly once; when `message-absent` is present, no configured fragment occurs.
 6. Where the compile-time backend exists (Java, Groovy and Kotlin under KSP2): the findings of the checks-on compilation equal `expected/compile.txt`.
 7. Soundness: every compile **error** is a startup finding with the same code and coordinate. A false compile error is a
    bug. Only the documented exceptions below excuse one.
@@ -221,6 +223,7 @@ checked compilation (the compile-time check reads the schema directory, so it co
 | `shuffle-definitions`, `extensions-first`, `shuffle-files`, `shuffle-across-files` | equivalent | the same |
 
 A breaking mutant of an element that the unchanged case does not bind (an unreachable type, an ignored method) is skipped: it is no drift.
+A breaking `change-list-wrapping` or `retype-scalar` mutant is also skipped when its field is claimed by a `GraphQLRuntimeWiringCustomizer` or its method returns `java.lang.Void`, because the manifest then has no Java value type to compare with the schema.
 A mutant whose schema is not a valid schema is counted as invalid. A breaking mutant that the startup binds is reported as a bug, and so is a
 startup finding of a per-class code that the compile-time check misses ([Parity](#what-the-runner-asserts) completeness). The manifest is
 compared with the arguments of each field in alphabetical order, because it prints the field as the schema writes it and the arguments bind by

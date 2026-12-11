@@ -193,7 +193,7 @@ final class CorpusRunner {
         if (expectedRuntime.lines() != runtime.lines()) {
             failures.add("${runtimeBinder.name} verdict differs from expected/runtime.txt:\n${diff(expectedRuntime.lines(), runtime.lines())}".toString())
         }
-        if (corpusCase.messageContains != null || corpusCase.messageOnce != null) {
+        if (corpusCase.messageContains != null || corpusCase.messageOnce != null || corpusCase.messageAbsent != null) {
             List<String> missingMessage = missingMessageFragments(corpusCase, runtime)
             if (!missingMessage.empty) {
                 String actual = runtime.startupMessage == null ? '(no startup message)' : runtime.startupMessage
@@ -262,6 +262,9 @@ final class CorpusRunner {
         missing.addAll((corpusCase.messageOnce ?: []).findAll { String fragment ->
             message == null || message.count(fragment) != 1
         }.collect { String fragment -> "${fragment} (exactly once)".toString() })
+        missing.addAll((corpusCase.messageAbsent ?: []).findAll { String fragment ->
+            message == null || message.contains(fragment)
+        }.collect { String fragment -> "${fragment} (absent)".toString() })
         return missing
     }
 
@@ -271,6 +274,9 @@ final class CorpusRunner {
         }
         if (corpusCase.messageOnce != null && corpusCase.messageOnce.empty) {
             throw new AssertionError("${label(corpusCase, language)}: ${CorpusCase.PROPERTIES}: ${CorpusCase.MESSAGE_ONCE} must contain at least one nonempty line".toString())
+        }
+        if (corpusCase.messageAbsent != null && corpusCase.messageAbsent.empty) {
+            throw new AssertionError("${label(corpusCase, language)}: ${CorpusCase.PROPERTIES}: ${CorpusCase.MESSAGE_ABSENT} must contain at least one nonempty line".toString())
         }
         boolean hasExecutionQuery = corpusCase.executionQueryPresent
         boolean hasExecutionResult = corpusCase.hasBaseExpected(CorpusCase.EXECUTION_RESULT) ||

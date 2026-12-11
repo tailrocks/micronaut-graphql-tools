@@ -235,6 +235,9 @@ final class JavaEmitter implements Emitter {
         documentation(spec, type.docs());
         generated(spec, options);
         annotateModel(spec, type.directives(), options);
+        if (OpenInterfaceNames.needsSchemaName(type.kind(), names)) {
+            spec.addAnnotation(AnnotationSpec.builder(GRAPHQL_TYPE).addMember("name", "$S", names.sdlName()).build());
+        }
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         boolean bean = options.modelStyle() == ModelStyle.BEAN || groovy;
         if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {

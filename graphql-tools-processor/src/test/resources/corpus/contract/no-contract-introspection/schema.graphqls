@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  chapter: Chapter
+}
+
+type Chapter {
+  title: String!
+  wordCount: Int!
+}

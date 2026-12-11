@@ -27,8 +27,6 @@ dependencies {
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(libs.jetbrains.annotations)
-    // ErrorHandlingSpec: the mapping of ConstraintViolationException (#32)
-    testImplementation(mnValidation.validation)
     // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and the binding module.
     testImplementation(libs.archunit)
     // InputPropertiesSpec: a Jackson annotation on an input class has no effect (BC-23). Annotations only, no databind.
@@ -40,9 +38,6 @@ dependencies {
     testImplementation(libs.graphql.java.extended.validation)
     // SerdeInputMutationSpec: an input class with Micronaut Serialization, and no Jackson databind on the test classpath (#36).
     testImplementation(mnSerde.micronaut.serde.api)
-    // SingleValuePublisherSpec: the RxJava single-value types are adapted through Micronaut's reactive type converters (#428)
-    testImplementation(mnRxjava3.micronaut.rxjava3)
-    testImplementation(mnRxjava2.micronaut.rxjava2)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
 }
 

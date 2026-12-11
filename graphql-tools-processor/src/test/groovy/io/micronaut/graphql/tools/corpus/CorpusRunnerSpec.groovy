@@ -1362,6 +1362,19 @@ class CorpusRunnerSpec extends Specification {
         c.problems.every { !it.contains('startup-phase') }
     }
 
+    void "message-absent requires that no fragment occurs in the startup message"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nmessage-absent=[x] [x]\n')
+        CorpusCase c = new Corpus(root).byName('a')
+        Verdict clean = Verdict.failed([MISSING], 'failure\n[x] one\n[x] two')
+        Verdict doubled = Verdict.failed([MISSING], 'failure\n[x] [x] one')
+
+        expect:
+        message { runner(root, clean).run(c, Language.JAVA) } == null
+        message { runner(root, doubled).run(c, Language.JAVA) }.contains('(absent)')
+    }
+
     void "the time of each case and language is recorded"() {
         given:
         Path root = corpus(['runtime.txt': 'ok\n'])

@@ -106,6 +106,7 @@ reference; this is the summary.
 | `includes`, `excludes` | list of globs | `**/*.graphqls` and `**/*.graphql`; none |
 | `commentsAsDescriptions` | `true` or `false` | `false`. The runtime always serves `#` comment lines before a definition as its description (the graphql-java default); set `true` so that generated docs match introspection |
 | `schemaMaxTokens` | a positive integer | none: the limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused; the most tokens of one schema file, set to bound the size of a schema that comes from outside. A file over the limit is a `schema-syntax-error` that names the option, and a value that is not positive is an `invalid-option-value` error. Set it to the value of `micronaut.graphql.tools.schema.max-tokens` |
+| `warningsAsErrors` | `true` or `false` | `false`; `true` makes every warning an error: the generation fails with the warning as an error and writes no file. It applies to every warning of the diagnostics table (the `unused-*` entries, `unenforced-input-guard`, `name-collision` when it is a warning, `unmapped-scalar-object`, and `deprecated-required-input` under `ALLOW`), in server and client mode |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
 | `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
 | `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
@@ -315,6 +316,8 @@ become character references such as `&#47;`, and line endings become `\n`.
 
 **Diagnostics.** Every problem is a `Diagnostic` with a stable code, a message that names the schema element and its location
 (`path:line:column`), and the origin; one run reports all of them, in a stable order that does not depend on the order of the files given. When a diagnostic is an error the IR is empty.
+
+With `warningsAsErrors` `true` every warning in the table below is promoted to an error at the end of the run, with the same code and message: the Gradle and Maven plugins fail the build, and the generator returns no file. A run without a warning is unchanged.
 
 | Code | Severity | When |
 | --- | --- | --- |

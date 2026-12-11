@@ -1,0 +1,7 @@
+type Query {
+  ok: String
+  boom: String
+  notFound(id: Int!): String
+  teapot: String
+  rejected: String
+}

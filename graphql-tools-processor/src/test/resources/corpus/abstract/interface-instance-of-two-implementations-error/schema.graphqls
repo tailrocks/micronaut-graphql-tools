@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item(bundle: Boolean!): Media
+}
+
+interface Media {
+  title: String!
+}
+
+type Printed implements Media {
+  title: String!
+}
+
+type Digital implements Media {
+  title: String!
+}
