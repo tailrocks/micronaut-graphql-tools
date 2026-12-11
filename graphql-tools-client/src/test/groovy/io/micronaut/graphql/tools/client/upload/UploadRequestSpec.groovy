@@ -221,6 +221,21 @@ class UploadRequestSpec extends Specification {
         seen.size() == 1
     }
 
+    void "the same upload at two variable paths is one file part that the map lists at both paths"() {
+        given:
+        def upload = Upload.ofStream('s.txt', 'text/plain', new ByteArrayInputStream('streamed'.bytes), 8)
+
+        when:
+        client.executeBlocking(mutation([a: upload, b: upload]))
+
+        then:
+        seen.size() == 1
+        def parts = parts(seen[0])
+        parts*.name == ['operations', 'map', '0']
+        json(text(parts[1])) == [('0'): ['variables.a', 'variables.b']]
+        text(parts[2]) == 'streamed'
+    }
+
     void "bytes and a path can be sent again, so a retry is safe"() {
         given:
         def request = mutation([file: Upload.ofBytes('b.txt', 'text/plain', 'again'.bytes)])

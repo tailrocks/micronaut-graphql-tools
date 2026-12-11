@@ -55,7 +55,7 @@ public final class MultipartEncoder {
      */
     public static MutableHttpRequest<?> request(String endpoint, GraphQLCodec codec, byte[] json, UploadScan scan) {
         String prefix = scan.prefix();
-        Map<Integer, String> paths = new LinkedHashMap<>();
+        Map<Integer, List<String>> paths = new LinkedHashMap<>();
         JsonNode operations = replace(codec.readTree(new String(json, StandardCharsets.UTF_8)), prefix, "", paths);
         MultipartBody.Builder body = MultipartBody.builder().addPart("operations", codec.writeTree(operations));
         body.addPart("map", codec.encodeValue(map(paths)));
@@ -82,15 +82,16 @@ public final class MultipartEncoder {
         }
     }
 
-    private static Map<String, Object> map(Map<Integer, String> paths) {
+    private static Map<String, Object> map(Map<Integer, List<String>> paths) {
         Map<String, Object> map = new LinkedHashMap<>();
-        paths.forEach((index, path) -> map.put(Integer.toString(index), List.of(path)));
+        paths.forEach((index, indexPaths) -> map.put(Integer.toString(index), List.copyOf(indexPaths)));
         return map;
     }
 
-    private static JsonNode replace(JsonNode node, String prefix, String path, Map<Integer, String> paths) {
+    private static JsonNode replace(JsonNode node, String prefix, String path, Map<Integer, List<String>> paths) {
         if (node.isString() && node.getStringValue().startsWith(prefix)) {
-            paths.put(Integer.parseInt(node.getStringValue().substring(prefix.length())), path);
+            int index = Integer.parseInt(node.getStringValue().substring(prefix.length()));
+            paths.computeIfAbsent(index, key -> new ArrayList<>()).add(path);
             return JsonNode.nullNode();
         }
         if (node.isObject()) {

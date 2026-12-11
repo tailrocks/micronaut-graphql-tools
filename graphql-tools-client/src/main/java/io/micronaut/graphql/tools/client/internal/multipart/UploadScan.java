@@ -20,7 +20,9 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.Upload;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -35,6 +37,7 @@ public final class UploadScan implements AutoCloseable {
 
     private final String nonce = UUID.randomUUID().toString();
     private final List<Upload> uploads = new ArrayList<>();
+    private final Map<Upload, Integer> positions = new IdentityHashMap<>();
 
     private UploadScan() {
     }
@@ -55,9 +58,21 @@ public final class UploadScan implements AutoCloseable {
         return CURRENT.get();
     }
 
+    /**
+     * Registers the file at its position. The same instance met again at another position gets the position of its first
+     * meeting, so one file part is sent for it.
+     *
+     * @param upload the file
+     * @return the placeholder of the file
+     */
     String register(Upload upload) {
-        uploads.add(upload);
-        return prefix() + (uploads.size() - 1);
+        Integer position = positions.get(upload);
+        if (position == null) {
+            position = uploads.size();
+            uploads.add(upload);
+            positions.put(upload, position);
+        }
+        return prefix() + position;
     }
 
     String prefix() {
