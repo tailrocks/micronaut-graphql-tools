@@ -101,11 +101,7 @@ micronaut:
 
 Then read it from the application context:
 
-[source,java]
-----
-BindingManifest manifest = context.getBean(BindingManifest.class);
-manifest.getSelectedGeneratedBindingsProjection().forEach(System.out::println);
-----
+snippet::example.manifest.SelectedBindings[project-base="test-suite", source="main", languages="java,kotlin,groovy", tags="selected-bindings", indent="0"]
 
 A line starts with the field coordinate, for example `Query.book -> root`. A field that has no line uses the ordinary binder. The test suite `test-suite-codegen-java` checks this list for the `Book.summary` and `Book.title` properties, and it checks that a candidate with a wrong argument plan or a wrong JVM signature leaves the `Query.book` root out of the list.
 
