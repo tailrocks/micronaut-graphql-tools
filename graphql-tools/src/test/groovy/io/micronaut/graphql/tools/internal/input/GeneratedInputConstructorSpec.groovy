@@ -20,6 +20,7 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.binding.internal.manifest.SchemaHash
+import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources
 import io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings
 import io.micronaut.graphql.tools.internal.wiring.GraphQLSpecifiedDirectives
 import io.micronaut.graphql.tools.manifest.BindingManifest
@@ -92,9 +93,11 @@ type Query {
         absent.data == [odd: 'null|b|x']
     }
 
+    // the runtime hashes the registry after SchemaBinder gives a schema without a schema block its implicit roots
     static String schemaHash(String schema) {
-        SchemaHash.sha256(new SchemaParser().parse(schema),
-                { String directive -> GraphQLSpecifiedDirectives.isProvided(directive) } as Predicate<String>)
+        def registry = new SchemaParser().parse(schema)
+        SchemaSources.addImplicitRoots(registry)
+        SchemaHash.sha256(registry, { String directive -> GraphQLSpecifiedDirectives.isProvided(directive) } as Predicate<String>)
     }
 
     private static Map indexConfig() {
