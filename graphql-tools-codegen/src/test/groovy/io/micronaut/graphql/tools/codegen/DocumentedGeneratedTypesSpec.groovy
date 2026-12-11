@@ -29,9 +29,10 @@ import java.nio.file.Path
  * The generated types that the codegen guide states, in server mode, pinned by golden snapshots and compiled in Java, Kotlin
  * and Groovy: the default type of the JSON scalar without a mapping and the error of an unmapped custom scalar (#1285), the
  * shape of a {@code @oneOf} input and the constant names of an enum (#1278), and the ID scalar mapped through typeMappings
- * (#1280). The positive declarations of a scalar entry, of a Type.field entry, of a @oneOf input, of an enum constant and of the ID
- * scalar are matched as whole declaration lines, because a substring such as 'String body' also matches 'java.lang.String body'.
- * The reserved-name message is checked for the field name and for the text identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
+ * (#1280). The positive declarations of a scalar entry, of a Type.field entry, of a @oneOf input, of an enum constant and of
+ * the ID scalar (with and without a mapping) are matched as whole declaration lines, because a substring such as 'String
+ * body' also matches 'java.lang.String body'. The reserved-name message is checked for the field name and for the text
+ * identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
  * -PupdateGolden after the guide agrees.
  */
 class DocumentedGeneratedTypesSpec extends Specification {
@@ -190,7 +191,7 @@ type Doc {
         declares(content(javaId, 'model/ItemInput.java'), '@Nullable List<UUID> others')
         declares(content(kotlinId, 'model/ItemInput.kt'), 'public val key: UUID,')
         declares(content(groovyId, 'model/ItemInput.groovy'), 'UUID key;')
-        content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java').contains('String key')
+        declares(content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java'), 'String key,')
 
         and: 'the generated output of every case equals its golden snapshot'
         new GoldenFiles().assertMatches('doc-claim-defaults-java', javaDefaults)
