@@ -240,7 +240,7 @@ public final class TypeClassDerivation {
     // annotation of an interface getter does not reliably reach the property of an implementing class (kapt inherits it, KSP does not,
     // and the generator leaves out an annotated repeat of a property in a plain interface), so the class has to declare the guard on its
     // own property. The compile-time check and the startup call this one function with the same facts, so they reach one verdict.
-    // 
+    //
     // <p>The guard is required when (A) an {@code @Introspected} interface above the class declares the property with a
     // non-excluded annotation, or (B) a schema interface repeats the field that it inherits from another schema interface and adds or
     // changes a directive on it. The class passes when its own declaration of the property carries every annotation type of (A) and,
