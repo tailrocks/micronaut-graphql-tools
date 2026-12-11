@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.codegen;
 
 /**
- * The shape of a generated model type, the value of the {@code modelStyle} option. Input types are records in every case.
+ * The shape of a generated model type, the value of the {@code modelStyle} option. Input types follow {@code inputStyle}, not this option.
  */
 public enum ModelStyle {
     /** An immutable record (a data class in Kotlin). */

@@ -163,10 +163,28 @@ val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards"
     resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
     doFirst { cleanOutputs() }
 }
+// The bean options on Groovy, which already writes mutable classes with the positional constructor: the output is the one of the defaults, and it
+// has to compile. Test sources only, in a package of their own (compile only).
+val generateBeanOptions = tasks.register<GenerateServerCode>("generateBeanOptions") {
+    description = "Generates the guide inputs with the options modelStyle BEAN, beanConstructor ALL_ARGS and inputStyle BEAN."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/guide-inputs"))
+    generatorOptions.set(listOf(
+        "language=GROOVY",
+        "packageName=example.beanoptions",
+        "modelStyle=BEAN", "beanConstructor=ALL_ARGS", "inputStyle=BEAN",
+        "inputOmission=ARGUMENT_VALUE",
+        "omissionFields.size=2", "omissionFields.0=ContactPatch.*", "omissionFields.1=Address.city"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/beanOptions/groovy"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/beanOptions/resources"))
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
 }
 sourceSets.test {
+    groovy.srcDir(generateBeanOptions.flatMap { it.sourcesDirectory })
     groovy.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
     resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }

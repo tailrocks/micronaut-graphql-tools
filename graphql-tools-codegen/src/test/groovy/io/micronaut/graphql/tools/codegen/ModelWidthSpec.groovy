@@ -28,7 +28,7 @@ import java.nio.file.Path
 /**
  * The width of a model constructor in Kotlin and Groovy (#923): the widest accepted type compiles, and the first one over is the error
  * {@code model-too-wide}. A Kotlin data class is limited by its generated {@code copy$default} method; a Groovy class has a tuple
- * constructor in both model styles, so the style does not exempt it, and a Kotlin bean has none.
+ * constructor in both model styles, so the style does not exempt it, and a Kotlin bean has one only with {@code beanConstructor} {@code ALL_ARGS}.
  */
 class ModelWidthSpec extends Specification {
 
@@ -39,6 +39,10 @@ class ModelWidthSpec extends Specification {
             .add('widest-of-strings', {
                 KotlinBatch.generate("\ntype W {\n${fields(245, 'String')}\n}\n", kotlinOptions('com.example.w1'))
             }, 'com.example.w1.model.W')
+            .add('bean-widest', {
+                KotlinBatch.generate("\ntype W {\n${fields(254, 'String')}\n}\n", kotlinOptions('com.example.w3').toBuilder()
+                        .modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build())
+            }, 'com.example.w3.model.W')
             .add('widest-with-floats', {
                 KotlinBatch.generate("\ntype W {\n${fields(124, 'Float!') + '\n  label: String'}\n}\n", kotlinOptions('com.example.w2'))
             }, 'com.example.w2.model.W')
@@ -114,6 +118,41 @@ class ModelWidthSpec extends Specification {
         !wide(Language.KOTLIN, ModelStyle.BEAN, fields(300, 'String'))
     }
 
+    def "a Java bean with beanConstructor ALL_ARGS is measured like a record"() {
+        expect:
+        !wide(Language.JAVA, ModelStyle.BEAN, fields(254, 'String'), [:], '', BeanConstructor.ALL_ARGS)
+        wide(Language.JAVA, ModelStyle.BEAN, fields(255, 'String'), [:], '', BeanConstructor.ALL_ARGS)
+        wide(Language.JAVA, ModelStyle.BEAN, fields(128, 'Float!'), [:], '', BeanConstructor.ALL_ARGS)
+        !wide(Language.JAVA, ModelStyle.BEAN, fields(255, 'String'))
+    }
+
+    def "a Kotlin bean with beanConstructor ALL_ARGS counts its secondary constructor slots and no copy method"() {
+        expect:
+        !wide(Language.KOTLIN, ModelStyle.BEAN, fields(254, 'String'), [:], '', BeanConstructor.ALL_ARGS)
+        KOTLIN.assertCompiles('bean-widest')
+        wide(Language.KOTLIN, ModelStyle.BEAN, fields(255, 'String'), [:], '', BeanConstructor.ALL_ARGS)
+        wide(Language.KOTLIN, ModelStyle.BEAN, fields(128, 'Float!'), [:], '', BeanConstructor.ALL_ARGS)
+        !wide(Language.KOTLIN, ModelStyle.BEAN, fields(300, 'String'))
+    }
+
+    def "a Kotlin bean writes equals and toString as flat statements above 32 properties and as one expression up to 32"() {
+        when:
+        def flat = bean(33)
+        def named = bean(32, '\n  length: String')
+        def chained = bean(32)
+
+        then:
+        flat.contains('if (!Objects.equals(this.f1, other.f1))')
+        flat.contains('= buildString {')
+        flat.contains('append(this@W.f1)')
+        !flat.contains('append(f1)')
+        !flat.contains(' && ')
+        named.contains('append(this@W.length)')
+        !named.contains('append(length)')
+        chained.contains('return Objects.equals(this.f1, other.f1) && ')
+        !chained.contains('buildString')
+    }
+
     @Unroll
     def "a Groovy #style class of 254 properties loads and one more is an error"() {
         given:
@@ -136,8 +175,14 @@ class ModelWidthSpec extends Specification {
         diagnostic.message().contains('has 255 model components that take 255 JVM parameter slots')
     }
 
-    private boolean wide(Language language, ModelStyle style, String body, Map mappings = [:], String definitions = '') {
-        generate(language, style, body, mappings, definitions).diagnostics()*.code().contains(Diagnostic.MODEL_TOO_WIDE)
+    private boolean wide(Language language, ModelStyle style, String body, Map mappings = [:], String definitions = '',
+                         BeanConstructor constructor = BeanConstructor.NONE) {
+        generate(language, style, body, mappings, definitions, constructor).diagnostics()*.code().contains(Diagnostic.MODEL_TOO_WIDE)
+    }
+
+    private String bean(int count, String extra = '') {
+        generate(Language.KOTLIN, ModelStyle.BEAN, fields(count, 'String') + extra).files()
+                .find { it.path().endsWith('model/W.kt') }.content()
     }
 
     private static String fields(int count, String type) {
@@ -152,10 +197,12 @@ class ModelWidthSpec extends Specification {
                 .build().generate()
     }
 
-    private GenerationResult generate(Language language, ModelStyle style, String body, Map mappings = [:], String definitions = '') {
+    private GenerationResult generate(Language language, ModelStyle style, String body, Map mappings = [:], String definitions = '',
+                                      BeanConstructor constructor = BeanConstructor.NONE) {
         Path schema = Files.writeString(dir.resolve('schema.graphqls'), "$definitions\ntype W {\n$body\n}\n")
         GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out'))
-                .withOptions(Options.builder().packageName('com.example').language(language).modelStyle(style).typeMappings(mappings).build())
+                .withOptions(Options.builder().packageName('com.example').language(language).modelStyle(style).beanConstructor(constructor)
+                        .typeMappings(mappings).build())
                 .build().generate()
     }
 }

@@ -1,5 +1,10 @@
 directive @admin on FIELD_DEFINITION
 
+input NameProbeInput {
+  Title: String
+  aB: String
+}
+
 type NameProbe {
   Name: String @deprecated(reason: "Use title")
   URL: String

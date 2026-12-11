@@ -176,14 +176,120 @@ type Query {
         load(files).loadClass('com.example.model.Filter').isRecord()
     }
 
+    static final String BOOK_SCHEMA = '''type Book {
+  id: ID!
+  title: String!
+  rating: Int
+}
+
+input BookInput {
+  id: ID
+  title: String!
+  tags: [String!]
+  note: String
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
+    def "beanConstructor ALL_ARGS adds a no-arg and an all-args constructor and matches the golden snapshot and compiles"() {
+        given:
+        def files = generate(BOOK_SCHEMA, allArgs())
+
+        expect:
+        new GoldenFiles().assertMatches('bean-constructor-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "the all-args constructor takes the properties in schema order with their exact types, and the no-arg constructor stays"() {
+        given:
+        def book = load(generate(BOOK_SCHEMA, allArgs())).loadClass('com.example.model.Book')
+        def constructor = book.getConstructor(String, String, Integer)
+        def made = constructor.newInstance('b1', 'Dune', 5)
+        def empty = book.getConstructor().newInstance()
+
+        expect:
+        book.constructors.size() == 2
+        Modifier.isPublic(constructor.modifiers)
+        constructor.parameterTypes as List == [String, String, Integer]
+        constructor.parameters[2].annotatedType.isAnnotationPresent(Nullable)
+        !constructor.parameters[1].annotatedType.isAnnotationPresent(Nullable)
+        made.id == 'b1'
+        made.title == 'Dune'
+        made.rating == 5
+        empty.id == null
+        made != empty
+        book.declaredMethods.findAll { it.name.startsWith('set') }*.name.sort() == ['setId', 'setRating', 'setTitle']
+    }
+
+    def "a primitive property is a primitive parameter, in the order of the properties, and a model without properties has no extra constructor"() {
+        given:
+        def files = generate('''type Stock {
+  count: Int!
+  active: Boolean!
+  weight: Float!
+  name: String!
+}
+
+type Empty {
+  ping(first: Int): Int
+}
+
+type Query {
+  stock: Stock
+  empty: Empty
+}
+''', allArgs())
+        def loader = load(files)
+        def stock = loader.loadClass('com.example.model.Stock')
+        def empty = loader.loadClass('com.example.model.Empty')
+
+        expect:
+        stock.getConstructor(int, boolean, double, String).newInstance(3, true, 1.5d, 'n').getWeight() == 1.5d
+        stock.getConstructor().newInstance().getCount() == 0
+        empty.constructors.size() == 1
+        empty.getConstructor().newInstance() != null
+    }
+
+    def "an input stays a record under beanConstructor ALL_ARGS"() {
+        expect:
+        load(generate(BOOK_SCHEMA, allArgs())).loadClass('com.example.model.BookInput').isRecord()
+    }
+
+    def "an explicit NONE writes the files of the default"() {
+        expect:
+        generate(BOOK_SCHEMA, bean().beanConstructor(BeanConstructor.NONE).build()) == generate(BOOK_SCHEMA, bean().build())
+    }
+
+    def "ALL_ARGS changes only the model files, and a model-style RECORD with ALL_ARGS is an error"() {
+        given:
+        def plain = generate(BOOK_SCHEMA, bean().build())
+        def with = generate(BOOK_SCHEMA, allArgs())
+
+        expect:
+        plain.findAll { !with.contains(it) }*.path() == ['com/example/model/Book.java']
+        Options.builder().packageName('com.example').beanConstructor(BeanConstructor.ALL_ARGS).build().validate()*.optionName() ==
+                ['beanConstructor']
+    }
+
+    private static Options.Builder bean() {
+        Options.builder().packageName('com.example').modelStyle(ModelStyle.BEAN)
+    }
+
+    private static Options allArgs() {
+        bean().beanConstructor(BeanConstructor.ALL_ARGS).build()
+    }
+
     private ClassLoader load(List<GeneratedFile> files = generate()) {
         new JavaInMemoryCompiler().load(files)
     }
 
-    private List<GeneratedFile> generate(String schema = SCHEMA) {
+    private List<GeneratedFile> generate(String schema = SCHEMA, Options options = bean().build()) {
         Path file = Files.writeString(dir.resolve('schema.graphqls'), schema)
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out'))
-                .withOptions(Options.builder().packageName('com.example').modelStyle(ModelStyle.BEAN).build()).build().generate()
+                .withOptions(options).build().generate()
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         result.files()
     }

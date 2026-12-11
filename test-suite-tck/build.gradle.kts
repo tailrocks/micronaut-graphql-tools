@@ -16,6 +16,8 @@ dependencies {
     // interface and Reactor; the suite provides both at run time.
     compileOnly(mnGraphql.micronaut.graphql)
     compileOnly(mn.reactor)
+    // The shared-cache reset check looks up the GraphQLSharedLoaderCache bean of the suite; the suite provides the library at run time.
+    compileOnly(project(":micronaut-graphql-tools"))
 
     testImplementation(platform(libs.micronaut.platform))
     testImplementation("org.junit.jupiter:junit-jupiter")

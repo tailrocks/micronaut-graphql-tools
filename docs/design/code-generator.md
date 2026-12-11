@@ -18,7 +18,7 @@ and does not reopen them.
   Kotlin and Groovy in parallel; the order is not a priority order.
 - Generated contracts extend the marker interfaces (`QueryResolver`, `MutationResolver`, `SubscriptionResolver`,
   `TypeResolver<T>`). They carry no bean stereotype.
-- Inputs are records in every case. Server models carry no Serde annotations (the library converts through compile-time
+- Inputs are records unless `inputStyle` is `BEAN` (a final class with getters and setters in Java, a data class with `var` properties in Kotlin; Groovy inputs are unchanged). Server models carry no Serde annotations (the library converts through compile-time
   introspection, never Jackson). Client models are serdeable.
 - There is no generated type dictionary. The library derives union and interface members from sealed types and
   `@GraphQLType`.
@@ -167,6 +167,8 @@ under the same rules):
 | Output | `modelPackage`, `resolverPackage`, `namesPackage` | string | `<packageName>.model`, `.resolver`, `.names` |
 | Output | `generatedAnnotation` | class name, empty for none | `javax.annotation.processing.Generated`, no date |
 | Models | `modelStyle` | enum `RECORD`, `BEAN` | `RECORD` |
+| Models | `beanConstructor` | enum `NONE`, `ALL_ARGS` | `NONE`; `ALL_ARGS` gives a Java or Kotlin bean object model an explicit no-arg constructor and a public all-args constructor (the properties in schema field order, the exact field types, no defaults); an options error with `modelStyle` `RECORD`; no effect on Groovy, interfaces and inputs |
+| Models | `inputStyle` | enum `RECORD`, `BEAN` | `RECORD`; `BEAN` writes a Java input as a `final` class with private fields, getters and setters, `equals`, `hashCode`, `toString`, a no-arg constructor and an all-args constructor annotated `@Creator`, so the runtime keeps the constructor path of a record and never calls a setter; a Kotlin input is the same data class with `var`; Groovy inputs are mutable in both styles; independent of `modelStyle` |
 | Models | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` | empty |
 | Models | `sealedAbstractTypes` | enum `AUTO`, `NEVER` | `AUTO` |
 | Models | `inputOmission` | enum `NONE`, `ARGUMENT_VALUE` | `NONE` |

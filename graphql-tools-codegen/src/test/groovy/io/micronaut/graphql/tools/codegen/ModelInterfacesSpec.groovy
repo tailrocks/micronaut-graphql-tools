@@ -212,6 +212,21 @@ class ModelInterfacesSpec extends Specification {
     }
 
     @Unroll
+    def "a bean input implements the listed interfaces and compiles, in #language"() {
+        given:
+        def result = generate(base(language).inputStyle(InputStyle.BEAN).modelInterfaces(['java.io.Serializable']).build())
+        def source = file(result, 'PetFilter')
+
+        expect:
+        !result.hasErrors()
+        source =~ /PetFilter[^{]*Serializable/
+        assertCompiles(language, result.files(), [], "bean-input-${language}")
+
+        where:
+        language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
+    }
+
+    @Unroll
     def "an empty modelInterfaces list gives the output of the option left out, in #language"() {
         given:
         def unset = generate(base(language).build())

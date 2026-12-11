@@ -57,14 +57,8 @@ public class Library {
     }
 
     static Book book(String id, String title, String subtitle, Genre genre, Author author, int year) {
-        Book book = new Book();
-        book.setId(id);
-        book.setTitle(title);
-        book.setSubtitle(subtitle);
-        book.setGenre(genre);
-        book.setAuthor(author);
-        book.setYear(year);
-        return book;
+        // the all-args constructor of beanConstructor ALL_ARGS, in the order of the fields of the schema; the author below uses the setters
+        return new Book(id, title, subtitle, genre, author, year);
     }
 
     private static Review review(String id, int stars, String text) {

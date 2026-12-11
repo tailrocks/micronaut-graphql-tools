@@ -81,6 +81,9 @@ final class KotlinEmitter implements Emitter {
     private static final String DEPRECATED_MESSAGE = "Deprecated in the schema.";
 
     private static final TypeName CONFLICT = ClassName.bestGuess("kotlin.Nothing");
+
+    /** Above this many properties, equals and toString are flat statements: one chained expression would nest as deep as the model is wide. */
+    private static final int FLAT_BODY_THRESHOLD = 32;
     private final KotlinTypes types = new KotlinTypes();
 
     @Override
@@ -302,6 +305,16 @@ final class KotlinEmitter implements Emitter {
             getterAnnotations(field, supertypes(type), abstractTypes, options, true).forEach(property::addAnnotation);
             spec.addProperty(property.build());
         }
+        if (options.beanConstructor() == BeanConstructor.ALL_ARGS && !properties.isEmpty()) {
+            // an explicit empty primary constructor keeps the no-arg constructor that a secondary one would remove
+            spec.primaryConstructor(FunSpec.constructorBuilder().build());
+            FunSpec.Builder all = FunSpec.constructorBuilder().callThisConstructor(new CodeBlock[0]);
+            for (Field field : properties) {
+                all.addParameter(field.name(), types.component(field));
+                all.addStatement("this.%N = %N", field.name(), field.name());
+            }
+            spec.addFunction(all.build());
+        }
         ClassName self = KotlinTypes.className(names.packageName(), names.simpleName());
         spec.addFunction(equals(self, properties, open));
         spec.addFunction(hashCode(properties));
@@ -321,6 +334,13 @@ final class KotlinEmitter implements Emitter {
             equals.beginControlFlow("if (other !is %T)", self).addStatement("return false").endControlFlow();
         }
         String that = open ? "that" : "other";
+        if (properties.size() > FLAT_BODY_THRESHOLD) {
+            for (Field property : properties) {
+                equals.beginControlFlow("if (!%T.equals(this.%N, %L.%N))", OBJECTS, property.name(), that, property.name())
+                        .addStatement("return false").endControlFlow();
+            }
+            return equals.addStatement("return true").build();
+        }
         CodeBlock.Builder compared = CodeBlock.builder().add("return ");
         for (int i = 0; i < properties.size(); i++) {
             compared.add(i == 0 ? "" : " && ").add("%T.equals(this.%N, %L.%N)", OBJECTS, properties.get(i).name(), that, properties.get(i).name());
@@ -341,6 +361,16 @@ final class KotlinEmitter implements Emitter {
     }
 
     private static FunSpec toString(Names names, List<Field> properties) {
+        if (properties.size() > FLAT_BODY_THRESHOLD) {
+            CodeBlock.Builder body = CodeBlock.builder().beginControlFlow("return buildString")
+                    .addStatement("append(%S)", names.simpleName() + "{");
+            for (int i = 0; i < properties.size(); i++) {
+                body.addStatement("append(%S)", (i == 0 ? "" : ", ") + properties.get(i).name() + "=")
+                        .addStatement("append(this@%N.%N)", names.simpleName(), properties.get(i).name());
+            }
+            body.addStatement("append(%S)", "}").endControlFlow();
+            return FunSpec.builder("toString").addModifiers(KModifier.OVERRIDE).returns(KotlinTypes.STRING).addCode(body.build()).build();
+        }
         CodeBlock.Builder printed = CodeBlock.builder().add("return %S", names.simpleName() + "{");
         for (int i = 0; i < properties.size(); i++) {
             printed.add(" + %S + %N", (i == 0 ? "" : ", ") + properties.get(i).name() + "=", properties.get(i).name());
@@ -377,7 +407,8 @@ final class KotlinEmitter implements Emitter {
             }
             deprecatedDirectiveAnnotations(field.directives(), options).forEach(parameter::addAnnotation);
             constructor.addParameter(parameter.build());
-            PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name());
+            PropertySpec.Builder property = PropertySpec.builder(field.name(), componentType).initializer("%N", field.name())
+                    .mutable(options.inputStyle() == InputStyle.BEAN);
             graphQlField(property, field.sdlName(), field.name());
             directiveAnnotations(field.directives(), options, "get", false).forEach(property::addAnnotation);
             if (field.docs().deprecation() != null && !DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
