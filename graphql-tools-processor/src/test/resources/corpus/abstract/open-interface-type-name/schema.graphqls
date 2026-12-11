@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  tags: [Tag!]!
+}
+
+type Tag {
+  id: ID!
+  label: String!
+}
