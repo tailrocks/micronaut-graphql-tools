@@ -54,10 +54,13 @@ final class CorpusCase {
     static final String EXECUTION_RESULT = 'execution.json'
     static final String MESSAGE_CONTAINS = 'message-contains'
     static final String MESSAGE_ONCE = 'message-once'
+    /** {@code startup-phase=context.start|lookup}: the phase of the startup failure that the case requires, see {@link CorpusStartup} */
+    static final String STARTUP_PHASE = 'startup-phase'
+    static final List<String> STARTUP_PHASES = ['context.start', 'lookup']
     static final String JAR = 'jar'
     static final String MODULE_PREFIX = 'module-'
     static final List<String> EXPECTED_FILES = ['runtime.txt', 'compile.txt', 'compile.kapt.txt', 'manifest.txt', EXECUTION_RESULT]
-    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE] as Set<String>
+    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, STARTUP_PHASE] as Set<String>
     static final String CONFIG_PREFIX = 'config.'
     static final String COMPILE_PREFIX = 'compile.'
     /** {@code compile.processor=absent}: the case is compiled without the processor on the compiler path, as a build that does not register it */
@@ -81,6 +84,8 @@ final class CorpusCase {
     final List<String> messageContains
     /** nonempty fragments that must occur exactly once in the startup failure message */
     final List<String> messageOnce
+    /** the phase the startup failure must have, or {@code null} when the case does not say */
+    final String startupPhase
     final Map<String, String> config
     /** the options of the checked compilation, see {@link CompileOptions}, keys without the {@code compile.} prefix */
     final Map<String, String> compile
@@ -116,6 +121,10 @@ final class CorpusCase {
         this.messageContains = message == null ? null : message.readLines().findAll { !it.isBlank() }
         String once = properties.getProperty(MESSAGE_ONCE)
         this.messageOnce = once == null ? null : once.readLines().findAll { !it.isBlank() }
+        this.startupPhase = properties.getProperty(STARTUP_PHASE)
+        if (startupPhase != null && !(startupPhase in STARTUP_PHASES)) {
+            problems.add("${PROPERTIES}: ${STARTUP_PHASE} must be one of ${STARTUP_PHASES.join(', ')}".toString())
+        }
         Map<String, String> config = new TreeMap<>()
         Map<String, String> compile = new TreeMap<>()
         properties.stringPropertyNames().sort().each { String key ->
