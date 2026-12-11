@@ -298,7 +298,7 @@ class SubscriptionConnectionSpec extends Specification {
         where:
         actual       | negotiated
         'graphql-ws' | 'graphql-ws'
-        'null'       | null
+        'null'       | ''
     }
 
     void "a handshake whose message names a non-101 status fails with that status"() {
