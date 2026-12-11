@@ -17,8 +17,10 @@ package io.micronaut.graphql.tools.client.internal.ws
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.websocket.WebSocketSession
@@ -27,6 +29,7 @@ import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 
+import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.function.Function
@@ -280,5 +283,41 @@ class SubscriptionConnectionSpec extends Specification {
         ping                                        | expectedPong
         '{"type":"ping","payload":"plain"}'         | '{"type":"pong","payload":"plain"}'
         '{"type":"ping","payload":null}'            | '{"type":"pong"}'
+    }
+
+    void "a handshake that names the subprotocol that the server answered fails with that subprotocol"() {
+        when:
+        def e = Failures.handshake(new IllegalStateException(
+                "Invalid subprotocol. Actual: ${actual}. Expected one of: graphql-transport-ws"))
+
+        then:
+        e instanceof GraphQLSubprotocolException
+        e.offered == 'graphql-transport-ws'
+        e.negotiated == negotiated
+
+        where:
+        actual       | negotiated
+        'graphql-ws' | 'graphql-ws'
+        'null'       | null
+    }
+
+    void "a handshake whose message names a non-101 status fails with that status"() {
+        when:
+        def e = Failures.handshake(new IllegalStateException('Invalid handshake response getStatus: 404 Not Found'))
+
+        then:
+        def t = e as GraphQLTransportException
+        t.status == 404
+        t.message == '[transport-error] The server did not upgrade the connection to a WebSocket: Invalid handshake response getStatus: 404 Not Found'
+    }
+
+    void "a failure with no handshake message is a transport failure"() {
+        when:
+        def e = Failures.handshake(new IOException('Connection reset by peer'))
+
+        then:
+        e instanceof GraphQLTransportException
+        e.status == GraphQLTransportException.NO_STATUS
+        e.message == '[transport-error] The connection failed: Connection reset by peer'
     }
 }
