@@ -1,6 +1,6 @@
 # tag::catalog[]
 [versions]
-graphql-tools = "1.0.0-M7"
+graphql-tools = "1.0.0-M8"
 
 [plugins]
 graphql-tools = { id = "io.micronaut.graphql.tools", version.ref = "graphql-tools" }
