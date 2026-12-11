@@ -134,7 +134,21 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/resources"))
     doFirst { cleanOutputs() }
 }
+// Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.
+val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") {
+    description = "Generates the name constants of two types that both have a field named type."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-field"))
+    generatorOptions.set(listOf(
+        "packageName=example.typefield",
+        "nameConstants=FIELDS"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
+    java.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
 }
