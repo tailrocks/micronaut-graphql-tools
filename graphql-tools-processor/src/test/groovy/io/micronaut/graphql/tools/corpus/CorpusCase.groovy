@@ -414,6 +414,14 @@ final class CorpusCase {
         if (messageOnce != null && messageOnce.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_ONCE} must contain at least one nonempty line".toString())
         }
+        if (startupPhase != null) {
+            languages.each { Language language ->
+                String runtime = expected(language, 'runtime.txt')
+                if (runtime != null && parseVerdict(runtime).bound) {
+                    problems.add("${PROPERTIES}: ${STARTUP_PHASE} needs a binding failure, but ${EXPECTED}/runtime.txt expects a bound startup".toString())
+                }
+            }
+        }
 
         boolean hasQuery = executionQueryPresent
         boolean hasExpected = baseExpected.containsKey(EXECUTION_RESULT) || expectedFiles.values().any { it.containsKey(EXECUTION_RESULT) }
