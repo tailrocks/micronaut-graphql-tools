@@ -25,10 +25,19 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutExce
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException
+import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration
+import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
+import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import io.micronaut.websocket.WebSocketClient
+import jakarta.inject.Inject
+import jakarta.inject.Named
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -36,6 +45,10 @@ import org.junit.jupiter.api.condition.DisabledIfSystemProperty
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import reactor.core.publisher.Flux
+import java.io.IOException
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -43,6 +56,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 // the JDK HTTP client has no WebSocket support
 @DisabledIfSystemProperty(named = "graphql.test.http-client", matches = "jdk")
@@ -54,6 +68,16 @@ class SubscriptionClientTest(
     // end::client[]
     @GraphQLClient(id = "/", webSocketEndpoint = "/legacy-subscriptions") private val legacy: GraphQLWebSocketClient
 ) {
+
+    @Inject
+    lateinit var subscriptions: GraphQLClientConfiguration.Subscriptions
+
+    @Inject
+    lateinit var codec: GraphQLCodec
+
+    @Inject
+    @Named(TaskExecutors.SCHEDULED)
+    lateinit var scheduler: TaskScheduler
 
     // tag::models[]
     @Serdeable
@@ -113,6 +137,36 @@ class SubscriptionClientTest(
         assertEquals(Duration.ofSeconds(3), timeout.timeout)
         // end::ack-timeout[]
         assertEquals("connection-ack-timeout", timeout.code)
+    }
+
+    @Test
+    fun aServerThatNeverAnswersTheUpgradeTimesOutTheHandshake() {
+        ServerSocket(0).use { silent ->
+            val accepted = AtomicReference<Socket>()
+            val acceptor = thread(isDaemon = true, name = "silent-upgrade-server") {
+                try {
+                    accepted.set(silent.accept())
+                } catch (closedByTheTest: IOException) {
+                    // the socket is closed by the test
+                }
+            }
+            val transport = WebSocketClient.create(URI.create("ws://localhost:${silent.localPort}/graphql-ws"))
+            try {
+                val handshaking = DefaultGraphQLWebSocketClient(transport, codec, scheduler, subscriptions.connectionAckTimeout, 2, "/graphql-ws")
+
+                val timeout = assertThrows(GraphQLConnectionTimeoutException::class.java) {
+                    Flux.from(handshaking.subscribe(ticks(false))).blockLast(WAIT)
+                }
+
+                assertEquals(subscriptions.connectionAckTimeout, timeout.timeout)
+                assertEquals("connection-ack-timeout", timeout.code)
+                acceptor.join(WAIT.toMillis())
+                assertNotNull(accepted.get(), "the server socket accepted the TCP connection")
+            } finally {
+                transport.close()
+                accepted.get()?.close()
+            }
+        }
     }
 
     @Test
