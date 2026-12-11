@@ -361,24 +361,25 @@ class IrDiagnosticsSpec extends Specification {
         'input'     | Language.GROOVY | [Diagnostic.RESERVED_NAME]
     }
 
-    def "a Java record interface with fields that differ only in the case of the first letter is not reported"() {
+    // name and Name both generate the constant NAME, which name-collision reports; only the accessor diagnostics are asserted here
+    def "a Java record interface with fields that differ only in the case of the first letter has no accessor diagnostic"() {
         given:
         def options = OPTIONS.toBuilder().language(Language.JAVA).modelStyle(ModelStyle.RECORD).build()
 
         expect:
         build("type Query { q: T }\ninterface N { name: String Name: String }\ntype T implements N { name: String Name: String }", options)
-                .diagnostics().isEmpty()
+                .diagnostics().findAll { it.message().contains('accessor') }.isEmpty()
     }
 
     @Unroll
-    def "Groovy is not checked for accessor collisions: #fields in a model and an input is not reported"() {
+    def "Groovy is not checked for accessor collisions: #fields in a model and an input has no accessor diagnostic"() {
         given:
         def options = OPTIONS.toBuilder().language(Language.GROOVY)
                 .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
 
         expect:
         build("directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION\ntype Query { q(i: I): T }\ninput I { ${fields} }\n" +
-                "type T { ${fields} }", options).diagnostics().isEmpty()
+                "type T { ${fields} }", options).diagnostics().findAll { it.message().contains('accessor') }.isEmpty()
 
         where:
         fields << ['name: Int Name: Int', 'aB: Int AB: Int', 'aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
