@@ -1,0 +1,8 @@
+removed-configuration-key micronaut.graphql.tools.allow-unreachable -
+removed-configuration-key micronaut.graphql.tools.inert-directives -
+removed-configuration-key micronaut.graphql.tools.input.detect-omission -
+removed-configuration-key micronaut.graphql.tools.input.unmapped-properties -
+removed-configuration-key micronaut.graphql.tools.manifest.record -
+removed-configuration-key micronaut.graphql.tools.schema-customizer-directives -
+removed-configuration-key micronaut.graphql.tools.unreachable-types -
+removed-configuration-key micronaut.graphql.tools.unwired-directives -
