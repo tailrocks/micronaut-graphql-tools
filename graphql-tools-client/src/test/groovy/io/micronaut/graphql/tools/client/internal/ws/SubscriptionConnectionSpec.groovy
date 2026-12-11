@@ -234,4 +234,27 @@ class SubscriptionConnectionSpec extends Specification {
         0 * subscriber.onError(_)
         0 * session.close(_)
     }
+
+    void "a pong echoes the ping payload and carries no payload key when the ping has none"() {
+        given:
+        def sent = []
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        connection.onMessage('{"type":"ping","payload":{"trace":"abc"}}')
+        connection.onMessage('{"type":"ping"}')
+
+        then:
+        def pongs = sent.findAll { it.startsWith('{"type":"pong"') }
+        pongs.size() == 2
+        codec.writeTree(codec.readTree(pongs[0]).get('payload')) == '{"trace":"abc"}'
+        codec.readTree(pongs[1]).get('payload') == null
+    }
 }
