@@ -378,6 +378,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.client.annotation` | graphql-tools-client | Public API | The annotations of a client: `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `io.micronaut.graphql.tools.client.exceptions` | graphql-tools-client | Public API | `GraphQLClientException` and its subclasses `GraphQLErrorsException` and `GraphQLTransportException` |
 | `io.micronaut.graphql.tools.client.internal` | graphql-tools-client | Internal | The call path, the wiring of the client beans and the metadata annotation of an operation method |
+| `io.micronaut.graphql.tools.client.internal.multipart` | graphql-tools-client | Internal | The multipart request of an `Upload`: finds the files while a request is encoded and builds the multipart body |
 | `io.micronaut.graphql.tools.client.internal.serde` | graphql-tools-client | Internal | The Serde codec: the request serializer, the response envelope and the unwrapping deserializer |
 | `io.micronaut.graphql.tools.client.internal.ws` | graphql-tools-client | Internal | The WebSocket transport of the client |
 | `io.micronaut.graphql.tools.client.internal.observer` | graphql-tools-client | Internal | The observer SPI of the client calls (`ClientRequestObserver` and `ClientRequestOutcome`), which the optional modules implement |
