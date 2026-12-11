@@ -121,7 +121,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.client` |`GraphQLClientAttributes`, `GraphQLError`, `GraphQLHttpClient`, `GraphQLMediaTypes`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLWebSocketClient`, `InputValue`, `OperationDescriptor`, `OperationType`, `ScalarCodec`
+|`io.micronaut.graphql.tools.client` |`GraphQLClientAttributes`, `GraphQLError`, `GraphQLHttpClient`, `GraphQLMediaTypes`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLWebSocketClient`, `InputValue`, `OperationDescriptor`, `OperationType`, `ScalarCodec`, `Upload`
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
 |===
