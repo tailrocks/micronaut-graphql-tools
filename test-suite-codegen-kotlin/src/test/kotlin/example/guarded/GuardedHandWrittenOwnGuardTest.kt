@@ -18,10 +18,21 @@ package example.guarded
 import example.guardedplain.model.PA
 import example.guardedplain.model.PD
 import example.guardedplain.model.Phased
+import graphql.ExecutionInput
+import graphql.GraphQL
+import graphql.schema.GraphQLSchema
+import io.micronaut.context.ApplicationContext
+import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.beans.BeanIntrospection
+import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
+import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.annotation.Secured
+import io.micronaut.security.authentication.Authentication
+import jakarta.inject.Singleton
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 // The hand-written classes that declare their own guard, as the build and the startup require (hand-written-guard-not-declared): the
@@ -34,6 +45,14 @@ class OwnGuardPhased(@get:Secured("ADMIN") override val level: Int?) : Phased
 
 @Introspected
 class OwnGuardPD(@get:Secured("AUDITOR") override val x: Int?) : PD
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "ownguard.plain.enabled", value = "true")
+class OwnGuardQueries {
+    @GraphQLSchemaCoordinate("Query.ownGuardPhased")
+    fun ownGuardPhased(): OwnGuardPhased = OwnGuardPhased(3)
+}
 
 class GuardedHandWrittenOwnGuardTest {
 
@@ -54,5 +73,47 @@ class GuardedHandWrittenOwnGuardTest {
     @Test
     fun aHandWrittenClassOfAnInterfaceThatChangesAGuardIsGuardedByTheChangedGuard() {
         assertEquals(listOf("AUDITOR"), roles(OwnGuardPD::class.java, "x"))
+    }
+
+    // The runtime check: the guard of the property the hand-written class declares itself is enforced on the query it serves (as in the kapt
+    // source set, whose schema and resolver this mirrors).
+    private fun ownGuardPhasedLevel(authentication: Authentication?): Pair<Any?, List<Any?>> {
+        ApplicationContext.run(
+            mapOf(
+                "micronaut.graphql.tools.schema.locations" to "classpath:ownguard/schema.graphqls",
+                "micronaut.graphql.tools.strict" to "false",
+                "ownguard.plain.enabled" to "true",
+            ),
+        ).use { context ->
+            val graphQL = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+            val builder = ExecutionInput.newExecutionInput("{ ownGuardPhased { level } }")
+            if (authentication != null) {
+                builder.graphQLContext(mapOf(GraphQLSecurity.AUTHENTICATION_KEY to authentication))
+            }
+            val result = graphQL.execute(builder.build())
+            val data = result.getData<Map<String, Map<String, Any?>>>()
+            return data?.get("ownGuardPhased")?.get("level") to result.errors.map { it.extensions?.get("code") }
+        }
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsRejectedWhenAnonymous() {
+        val (level, codes) = ownGuardPhasedLevel(null)
+        assertNull(level)
+        assertEquals(listOf("UNAUTHENTICATED"), codes)
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsForbiddenForACallerWithoutTheRole() {
+        val (level, codes) = ownGuardPhasedLevel(Authentication.build("user", listOf("USER")))
+        assertNull(level)
+        assertEquals(listOf("FORBIDDEN"), codes)
+    }
+
+    @Test
+    fun aQueryAgainstAHandWrittenClassWithItsOwnGuardIsServedToACallerWithTheRole() {
+        val (level, codes) = ownGuardPhasedLevel(Authentication.build("user", listOf("ADMIN")))
+        assertEquals(3, level)
+        assertEquals(emptyList<Any?>(), codes)
     }
 }
