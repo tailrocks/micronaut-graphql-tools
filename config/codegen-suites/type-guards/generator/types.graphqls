@@ -1,0 +1,12 @@
+# A guard directive on an object type reaches the generated class only, never its fields (#1218). The control type guards a field.
+directive @admin on OBJECT | FIELD_DEFINITION
+
+type Typed @admin {
+  id: ID
+  secret: String
+}
+
+type Fielded {
+  id: ID
+  secret: String @admin
+}

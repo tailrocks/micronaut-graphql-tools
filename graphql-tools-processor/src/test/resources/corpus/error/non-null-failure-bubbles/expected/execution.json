@@ -1,0 +1,1 @@
+{"errors":[{"message":"Internal server error","locations":[{"line":1,"column":6}],"path":["boomNonNull"],"extensions":{"code":"INTERNAL_ERROR","classification":"DataFetchingException"}}],"data":null}
