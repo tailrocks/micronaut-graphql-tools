@@ -81,6 +81,9 @@ final class KotlinEmitter implements Emitter {
     private static final String DEPRECATED_MESSAGE = "Deprecated in the schema.";
 
     private static final TypeName CONFLICT = ClassName.bestGuess("kotlin.Nothing");
+
+    /** Above this many properties, equals and toString are flat statements: one chained expression would nest as deep as the model is wide. */
+    private static final int FLAT_BODY_THRESHOLD = 32;
     private final KotlinTypes types = new KotlinTypes();
 
     @Override
@@ -308,9 +311,6 @@ final class KotlinEmitter implements Emitter {
         spec.addFunction(toString(names, properties));
         return spec.build();
     }
-
-    /** Above this many properties, equals and toString are flat statements: one chained expression would nest as deep as the model is wide. */
-    private static final int FLAT_BODY_THRESHOLD = 32;
 
     private static FunSpec equals(ClassName self, List<Field> properties) {
         FunSpec.Builder equals = FunSpec.builder("equals").addModifiers(KModifier.OVERRIDE)
