@@ -25,7 +25,15 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
+import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration
+import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
+import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient
+import io.micronaut.http.client.LoadBalancer
+import io.micronaut.inject.qualifiers.Qualifiers
 import io.micronaut.runtime.server.EmbeddedServer
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.TaskScheduler
+import io.micronaut.websocket.WebSocketClientRegistry
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import reactor.core.publisher.Flux
@@ -234,9 +242,16 @@ class GraphQLWebSocketClientSpec extends Specification {
         def label = label()
         def subscription = new CompletableFuture<Subscription>()
         def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
+        // the spec's acknowledgement timeout (400ms) also bounds the handshake: a client with a long one keeps the cancel ahead of
+        // both timers on a slow machine
+        def subscriptions = context.getBean(GraphQLClientConfiguration.Subscriptions)
+        def patient = new DefaultGraphQLWebSocketClient(
+                context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
+                context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
+                Duration.ofSeconds(30), subscriptions.maxPendingResults, '/subscriptions')
 
         when: "the subscriber cancels while the server has not acknowledged the connection"
-        clients.stub.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+        patient.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
             void onSubscribe(Subscription s) { subscription.complete(s) }
             void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
             void onError(Throwable t) { signals << 'error' }
