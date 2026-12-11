@@ -1,4 +1,4 @@
-directive @admin on FIELD_DEFINITION
+directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
 directive @auditor on FIELD_DEFINITION
 
 interface Guarded {
@@ -22,6 +22,11 @@ type Direct {
 type Both implements Guarded & Audited {
   token: String @admin
   note: String
+}
+
+input GuardedInput {
+  secret: String @admin
+  plain: String
 }
 
 type Query {

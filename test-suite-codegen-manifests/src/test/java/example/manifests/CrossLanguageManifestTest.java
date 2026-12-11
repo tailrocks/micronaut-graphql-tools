@@ -122,7 +122,13 @@ class CrossLanguageManifestTest {
 
     private static List<String> lines(String suite) throws IOException {
         Path golden = ROOT.resolve("test-suite-codegen-" + suite + "/src/test/resources/manifest/binding-manifest.txt");
-        return Files.readAllLines(golden);
+        List<String> lines = Files.readAllLines(golden);
+        if (suite.equals("java-bean")) {
+            // The bean suite renames the Java property of BookFilter.minYear on purpose (identifierMappings) to prove that a bean input binds
+            // by its SDL name; that is the one row whose member name differs, so it is mapped back to the shared name here.
+            lines = lines.stream().map(l -> l.startsWith("BookFilter.minYear: ") ? l.replace("BookFilter#fromYear", "BookFilter#minYear") : l).toList();
+        }
+        return lines;
     }
 
     private static List<String> normalised(String suite) throws IOException {

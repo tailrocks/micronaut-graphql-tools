@@ -4,4 +4,5 @@ extend type Query {
   guardedImpl: GuardedImpl
   twoInterfacesImpl: TwoInterfacesImpl
   deepImpl: DeepImpl
+  echoNames(input: NameProbeInput!): String
 }
