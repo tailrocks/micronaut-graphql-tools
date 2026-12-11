@@ -691,7 +691,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         given:
         def path = name == 'flow' ? 'com/example/resolver/TicksSubscriptionResolver.kt' : 'com/example/resolver/BookQueryResolver.kt'
         // the element wrapping of a list on a type resolver (a nullable list included) is only visible in the Book type contract
-        def paths = name == 'data-fetcher-result' ? [path, 'com/example/resolver/BookResolver.kt'] : [path]
+        def paths = name in ['data-fetcher-result', 'data-loader'] ? [path, 'com/example/resolver/BookResolver.kt'] : [path]
         def files = emitDelta('kotlin-return-options-' + name, VARIANTS['ro-' + name][1].call('com.example'), CONTRACTS, *paths)
 
         expect:
@@ -699,6 +699,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<Review>>')
         name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<String?>>?')
         // suspend alone leaves the subscription at its default type, which is not suspend
+        name != 'data-loader' || file(files, 'com/example/resolver/BookResolver.kt').contains('reviewLoader: DataLoader<Long, Review>')
         name != 'suspend' || !file(files, 'com/example/resolver/TicksSubscriptionResolver.kt').contains('suspend')
         // an option that wraps or adds only where it is selected leaves the non-null list contract alone
         name != 'optional' || !file(files, 'com/example/resolver/BooksQueryResolver.kt').contains('Optional')
@@ -708,6 +709,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         name                  | shape
         'completion-stage'    | 'CompletionStage<Book?>'
         'environment'         | 'book(id: String, environment: DataFetchingEnvironment)'
+        'data-loader'         | 'book(id: String, bookLoader: DataLoader<String, Book>, environment: DataFetchingEnvironment)'
         'throws'              | '@Throws(Exception::class)'
         'optional'            | 'Optional<Book>'
         'data-fetcher-result' | 'DataFetcherResult<Book?>'
