@@ -293,6 +293,11 @@ type Query {
         generate(BOOK_SCHEMA, bean().beanConstructor(BeanConstructor.NONE).build()) == generate(BOOK_SCHEMA, bean().build())
     }
 
+    def "a bean with beanConstructor unset matches the default golden, which has no constructor of its own"() {
+        expect:
+        new GoldenFiles().assertMatchesOnly('bean-default-java', generate(BOOK_SCHEMA, bean().build()), 'com/example/model/Book.java')
+    }
+
     def "ALL_ARGS changes only the model files, and a model-style RECORD with ALL_ARGS is an error"() {
         given:
         def plain = generate(BOOK_SCHEMA, bean().build())
