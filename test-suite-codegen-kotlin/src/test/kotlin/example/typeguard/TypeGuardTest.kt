@@ -56,7 +56,7 @@ class TypeGuardTest {
     fun anAnonymousRequestForAGuardedFieldIsStillDenied() {
         val result = run("{ fielded { id secret } }")
         assertEquals(1, result.errors.size, result.errors.toString())
-        assertEquals("UNAUTHENTICATED", result.errors[0].extensions["code"], result.errors.toString())
+        assertEquals("UNAUTHENTICATED", result.errors[0].extensions?.get("code"), result.errors.toString())
     }
 
     @Singleton
