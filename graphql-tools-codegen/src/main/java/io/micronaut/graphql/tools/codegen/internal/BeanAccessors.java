@@ -28,11 +28,10 @@ import java.util.Set;
 
 /**
  * The names of the accessors and of the properties of a generated bean, shared by lowering and emission. The naming rules belong to
- * Micronaut ({@code NameUtils}) and Groovy ({@code BeanUtils}), which the main class path of the generator does not have, so they are
- * repeated here and compared with those tools by a test.
+ * Micronaut ({@code NameUtils}), which the main class path of the generator does not have, so they are repeated here and compared
+ * with that tool by a test.
  */
 public final class BeanAccessors {
-
 
     private BeanAccessors() {
     }
