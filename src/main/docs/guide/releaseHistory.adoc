@@ -10,9 +10,12 @@ These changes are on `master` after 1.0.0-M8.
 
 === What this release changes
 
+* Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
 * Repeated declarations (#1382): under KSP, a hand-written Kotlin class that inherits one property from two or more interface declarations, one of them guarded, fails the build with `hand-written-repeated-declaration`, which names the class, the property and the declaring interfaces and suggests kapt. It fails at build time instead of failing to load at run time, as it did before. Generated classes, kapt builds and properties that a sub-interface only inherits are not affected.
 
 == 1.0.0-M8
+
+Released as 1.0.0-M8.
 
 === Breaking changes
 
@@ -31,7 +34,6 @@ These changes are on `master` after 1.0.0-M8.
 * WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
 * Shared cache invalidation (#1294): a new, optional API. `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
-* Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
 
 ==== Fixes
 
