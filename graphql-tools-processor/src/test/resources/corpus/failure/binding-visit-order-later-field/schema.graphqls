@@ -1,0 +1,68 @@
+schema {
+  query: Query
+}
+
+type Query {
+  deep: OrdA
+  wide: OrdB
+  pair: OrdPair
+  union: OrdUnion
+  node: OrdNode
+}
+
+type OrdA {
+  inner: OrdC
+}
+
+type OrdC {
+  shared: OrdShared
+}
+
+type OrdB {
+  shared: OrdShared
+}
+
+type OrdShared {
+  name: String
+}
+
+type OrdPair {
+  first: OrdSame
+  second: OrdSame
+}
+
+type OrdSame {
+  name: String
+}
+
+union OrdUnion = OrdM1 | OrdM2 | OrdM3
+
+type OrdM1 {
+  missingOne: String
+}
+
+type OrdM2 {
+  name: String
+}
+
+type OrdM3 {
+  missingThree: String
+}
+
+interface OrdNode {
+  id: ID
+}
+
+type OrdN1 implements OrdNode {
+  id: ID
+  missingOne: String
+}
+
+type OrdN2 implements OrdNode {
+  id: ID
+}
+
+type OrdN3 implements OrdNode {
+  id: ID
+  missingThree: String
+}

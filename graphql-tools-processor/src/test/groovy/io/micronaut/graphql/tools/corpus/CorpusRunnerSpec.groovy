@@ -1317,6 +1317,51 @@ class CorpusRunnerSpec extends Specification {
         message { runner(root, twice).run(c, Language.JAVA) }.contains('exactly once')
     }
 
+    void "startup-phase requires the startup failure to happen in that phase"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nstartup-phase=context.start\n')
+        CorpusCase c = new Corpus(root).byName('a')
+
+        expect:
+        message { runner(root, Verdict.failed([MISSING], 'failure', 'context.start')).run(c, Language.JAVA) } == null
+        message { runner(root, Verdict.failed([MISSING], 'failure', 'lookup')).run(c, Language.JAVA) }
+                .contains('startup-phase is context.start in case.properties, but the startup failure is at lookup')
+    }
+
+    void "a case without startup-phase does not check the phase"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        CorpusCase c = new Corpus(root).byName('a')
+
+        expect:
+        message { runner(root, Verdict.failed([MISSING], 'failure', 'lookup')).run(c, Language.JAVA) } == null
+    }
+
+    void "startup-phase on a case that expects a bound startup is a load-time problem"() {
+        given:
+        Path root = corpus(['runtime.txt': 'ok\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nstartup-phase=context.start\n')
+
+        when:
+        CorpusCase c = new Corpus(root).byName('a')
+
+        then:
+        c.problems.any { it.contains('startup-phase needs a binding failure, but expected/runtime.txt expects a bound startup') }
+    }
+
+    void "startup-phase on a case that expects a binding failure is not a load-time problem"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nstartup-phase=context.start\n')
+
+        when:
+        CorpusCase c = new Corpus(root).byName('a')
+
+        then:
+        c.problems.every { !it.contains('startup-phase') }
+    }
+
     void "message-absent requires that no fragment occurs in the startup message"() {
         given:
         Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
