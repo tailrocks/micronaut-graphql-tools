@@ -229,6 +229,31 @@ class GraphQLWebSocketClientSpec extends Specification {
         connection.received.last() == '{"id":"1","type":"complete"}'
     }
 
+    void "cancelling before connection_ack closes the connection with 1000, sends no subscribe and signals nothing"() {
+        given:
+        def label = label()
+        def subscription = new CompletableFuture<Subscription>()
+        def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        when: "the subscriber cancels while the server has not acknowledged the connection"
+        clients.stub.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s) }
+            void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
+            void onError(Throwable t) { signals << 'error' }
+            void onComplete() { signals << 'complete' }
+        })
+        new PollingConditions(timeout: 5, delay: 0.01).eventually {
+            assert StubSocket.connections(label).size() == 1
+        }
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+
+        then:
+        def connection = StubSocket.connection(label)
+        connection.closed.get(5, TimeUnit.SECONDS) == 1000
+        connection.received.every { !it.contains('"type":"subscribe"') }
+        signals.isEmpty()
+    }
+
     void "a ping is answered with a pong"() {
         given:
         def label = label()
@@ -239,6 +264,20 @@ class GraphQLWebSocketClientSpec extends Specification {
         connection.closed.get(5, TimeUnit.SECONDS)
 
         then:
+        connection.received.contains('{"type":"pong"}')
+    }
+
+    void "a ping before connection_ack is answered with a pong, and the subscription proceeds after the acknowledgement"() {
+        given:
+        def label = label()
+
+        when:
+        def results = collect(clients.stub.subscribe(ticks(), payload(label, [mode: 'ping-first'])))
+        def connection = StubSocket.connection(label)
+        connection.closed.get(5, TimeUnit.SECONDS)
+
+        then:
+        results*.data() == [new Tick(1), new Tick(2), new Tick(3)]
         connection.received.contains('{"type":"pong"}')
     }
 
@@ -253,6 +292,33 @@ class GraphQLWebSocketClientSpec extends Specification {
         def e = thrown(GraphQLSubscriptionException)
         e.closeCode == 4400
         closeCodeOf(label) == 4400
+    }
+
+    void "messages with another id are ignored: the stream carries only the results of its own id"() {
+        given:
+        def label = label()
+
+        when:
+        def results = collect(clients.stub.subscribe(ticks(end: 'foreign'), payload(label)))
+
+        then:
+        results*.data() == [new Tick(1), new Tick(2), new Tick(3)]
+        results.every { it.errors().isEmpty() }
+        closeCodeOf(label) == 1000
+    }
+
+    void "a next message without a payload fails the stream with decode-error and completes the operation"() {
+        given:
+        def label = label()
+
+        when:
+        collect(clients.stub.subscribe(ticks(end: 'next-no-payload'), payload(label)))
+
+        then:
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == io.micronaut.graphql.tools.client.exceptions.GraphQLClientException.DECODE_ERROR
+        closeCodeOf(label) == 1000
+        StubSocket.connection(label).received.last() == '{"id":"1","type":"complete"}'
     }
 
     void "a server that answers another subprotocol, or none, fails with the offered and the negotiated subprotocol"() {
