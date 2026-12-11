@@ -19,6 +19,9 @@ import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.internal.model.GraphQLBeanIntrospectionRegistry
+import example.typenamesuffix.model.CaptionDto
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
 import spock.lang.Specification
@@ -143,5 +146,16 @@ class GeneratedBindingSpec extends Specification {
     def 'a boolean field whose name starts with is binds under its schema name'() {
         expect:
         data('{ shelf(id: "s1") { id isOpen label } }') == [shelf: [id: 's1', isOpen: true, label: 'Atlas']]
+    }
+
+    def 'an open interface of a type with a type-name suffix uses its schema name'() {
+        given:
+        def generated = CaptionDto
+        def candidate = new GraphQLBeanIntrospectionRegistry().contractCandidates.find { it.className() == generated.name }
+
+        expect:
+        generated.getAnnotation(GraphQLType).name() == 'Caption'
+        candidate.simpleName() == 'CaptionDto'
+        candidate.declaredName() == 'Caption'
     }
 }

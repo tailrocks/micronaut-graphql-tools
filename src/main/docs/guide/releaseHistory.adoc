@@ -15,6 +15,10 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * WebSocket pong (#1472): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * WebSocket pong in the client (#1473): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 
+==== Fixes
+
+* Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
+
 === Known limitations
 
 * A directive on an object type guards the generated class and none of its fields. The code generator reports the warning `unenforced-type-guard` for the security annotations it recognises. Put the directive on each field to guard, or on the fields of an interface that the type implements (#1218).

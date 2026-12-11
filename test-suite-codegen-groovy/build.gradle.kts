@@ -131,6 +131,24 @@ val generateInterfaceGuards = tasks.register<GenerateServerCode>("generateInterf
     resourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/resources"))
     doFirst { cleanOutputs() }
 }
+// An open interface whose generated name carries a type-name suffix: its @GraphQLType keeps the schema name.
+val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
+    description = "Generates an open Groovy interface whose generated name carries a type-name suffix."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-name-suffix"))
+    generatorOptions.set(listOf(
+        "language=GROOVY",
+        "packageName=example.typenamesuffix",
+        "typeNameSuffix=Dto",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/groovy"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/resources"))
+    doFirst { cleanOutputs() }
+}
+sourceSets.test {
+    groovy.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
+}
 // A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
 val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
     description = "Generates the models whose object type carries a mapped guard directive."
