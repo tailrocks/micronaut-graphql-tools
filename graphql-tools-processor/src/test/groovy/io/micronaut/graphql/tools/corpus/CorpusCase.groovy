@@ -66,6 +66,7 @@ final class CorpusCase {
     static final String COMPILE_PREFIX = 'compile.'
     /** {@code compile.processor=absent}: the case is compiled without the processor on the compiler path, as a build that does not register it */
     static final String PROCESSOR = 'processor'
+    static final String UNCHECKED_SCHEMA_DIRS = 'unchecked-schema-dirs'
     static final String PROCESSOR_ABSENT = 'absent'
 
     final String name
@@ -139,9 +140,10 @@ final class CorpusCase {
                 String setting = key.substring(COMPILE_PREFIX.length())
                 String value = properties.getProperty(key)
                 boolean valid = setting == 'schema-dirs' ? CompileOptions.DIRS.contains(value)
-                        : setting == PROCESSOR ? value in ['present', PROCESSOR_ABSENT] : setting.startsWith('option.')
+                        : setting == PROCESSOR ? value in ['present', PROCESSOR_ABSENT]
+                        : setting == UNCHECKED_SCHEMA_DIRS ? value == 'none' : setting.startsWith('option.')
                 if (!valid) {
-                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.option.<key>)".toString())
+                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.${UNCHECKED_SCHEMA_DIRS}=none, compile.option.<key>)".toString())
                 } else {
                     compile.put(setting, value)
                 }
@@ -254,6 +256,15 @@ final class CorpusCase {
     /** @return whether the checked compilation of the case has the checks switched off ({@code compile.option.<processor>.checks=false}) */
     boolean checksOff() {
         return compile.get('option.' + CompileOptions.CHECKS)?.trim()?.toLowerCase() in ['false', 'no', 'off']
+    }
+
+    /**
+     * @return whether the compilation with {@code checks=false}, which the startup judges, leaves the schema directories out. A failure that
+     * {@code checks=false} cannot switch off (the guard rule) needs the schema, so the escape hatch for such a case is a build that
+     * has none: the startup still reports it
+     */
+    boolean uncheckedWithoutSchema() {
+        return compile.get(UNCHECKED_SCHEMA_DIRS) == 'none'
     }
 
     /** @return whether the case is compiled without the processor: nothing is checked at compile time and the startup sees what a build without it produces */

@@ -4,6 +4,12 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 These changes are on `master` after 1.0.0-M8.
 
+=== Breaking changes
+
+* A Kotlin class that serves a field of an object type through a property it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, must declare a guard on its own property. The build and the startup fail with `hand-written-guard-not-declared` otherwise (#1383, BC-67). Before, the guard that a sub-interface added was lost without a diagnostic, a changed guard was replaced by the guard of the interface above under kapt, and KSP gave the class no guard from the interface. `checks=false` does not switch the failure off, and only the annotation type is compared, not its value. A field that a registered resolver serves through an interface coordinate (`Interface.field`) is not checked, when the startup has a class for that interface (a field returns it, or the dictionary names it). The compile-time check has known limits for `RESOLVER_FIRST`, resolver directives and bare coordinate beans; see the migration page.
+
+=== What this release changes
+
 * Subscription handshake timeout (#1073, BC-73): the WebSocket handshake of a subscription is bounded by `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, the key that already bounds `connection_ack`, so a handshake that does not complete in time fails the stream with `GraphQLConnectionTimeoutException`, and the client cancels the handshake. No new key is added.
 
 == 1.0.0-M8
@@ -173,7 +179,7 @@ Gradle and Maven:
 * A guard directive on an input object field is not enforced at runtime. The code generator reports the warning `unenforced-input-guard` for the security annotations it recognises, and a build cannot turn that warning into an error yet (#1217, #1360).
 * A declarative subscription method sends no `connection_init` payload (#1062, #1314). Use `GraphQLWebSocketClient` for a server that needs one.
 * A directive on an object type guards the generated class and none of its fields, and no diagnostic reports it yet (#1218). Put the directive on each field to guard, or on the fields of an interface that the type implements.
-* A hand-written class that implements a generated Kotlin interface does not reliably inherit a guard of the interface. Under kapt, a guard that a sub-interface adds or changes is lost or replaced by the guard of an interface above it (#1383), without a diagnostic. Under KSP, a hand-written class of an interface that `interfaceTypes` generates, with a guarded property repeated above it, fails to load because its introspection has a duplicate metadata method (#1382); the failure is at run time and names no class. The expected workaround is to declare the guard on the property of the hand-written class itself, with the use-site target (`@get:Secured("ADMIN")`) for a method-only annotation on a Kotlin property; under kapt that is expected to be enforced, no test pins it yet (a regression test is tracked in #1379), and under KSP it is not verified. Generated classes are not affected (#1384).
+* A hand-written Kotlin class of a generated interface must declare the guard on its own property: the build and the startup reject it otherwise (#1383, `hand-written-guard-not-declared`). Under KSP, a hand-written class of an interface that `interfaceTypes` generates, with a guarded property repeated above it, still fails to load even when it declares the guard, because its introspection has a duplicate metadata method (#1382); the failure is at run time and names no class, and kapt loads it and enforces the guard. Generated classes are not affected.
 * A client whose service URL has a path and whose `@GraphQLClient` `endpoint` member is empty may request `<path>/graphql` (#1361); this is not verified yet. Set `endpoint` explicitly if the path is doubled. Use a service URL without a path and set `endpoint`.
 
 == 1.0.0-M6
