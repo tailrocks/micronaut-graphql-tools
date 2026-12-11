@@ -1,0 +1,1 @@
+{"errors":[{"message":"Empty","locations":[{"line":1,"column":6}],"path":["emptyPath"],"extensions":{"classification":"DataFetchingException"}},{"message":"Custom","locations":[{"line":7,"column":8}],"path":["custom",0],"extensions":{"classification":"DataFetchingException"}}],"data":{"ok":"fine","emptyPath":null,"withPath":null}}
