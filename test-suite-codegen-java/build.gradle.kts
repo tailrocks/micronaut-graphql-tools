@@ -146,6 +146,8 @@ val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNam
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/java"))
     resourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/resources"))
+    doFirst { cleanOutputs() }
+}
 // Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.
 val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") {
     description = "Generates the name constants of two types that both have a field named type."
