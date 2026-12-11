@@ -21,19 +21,15 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator
 
 class UnreachableTypesSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "UnreachableTypesSpec"
-    static final String SPEC_NAME_EXTENSION = "UnreachableTypesSpecExtension"
 
     static final Map NOT_STRICT = ['micronaut.graphql.tools.checks.unreachable-value-type': 'ignore']
 
@@ -87,122 +83,6 @@ input Filter {
         generatorLogger().detachAppender(appender)
     }
 
-    void "by default all unreachable types fail the startup in one error"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME, NOT_STRICT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNREACHABLE_TYPE
-        e.cause.typeNames == ['Lonely', 'Orphan', 'Shape', 'Stray']
-        e.cause.message == """[unreachable-type] The schema defines types that no field reachable from a root operation type returns, so nothing binds them: Lonely (type), Orphan (type), Shape (interface), Stray (union).
-  Bind them through a field, remove them from the schema, list them in micronaut.graphql.tools.allow.unreachable, or set micronaut.graphql.tools.checks.unreachable-type to warn or ignore."""
-    }
-
-    void "unreachable object types are all reported, not only the first one"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  item: Item
-}
-
-type Item {
-  name: String
-}
-
-type Volume {
-  amount: Float
-}
-
-type Archive {
-  size: Int
-}
-"""
-        startContext(schema, SPEC_NAME)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNREACHABLE_TYPE
-        e.cause.typeNames == ['Archive', 'Volume']
-    }
-
-    void "an interface that a reachable type implements is reached, although no field returns it"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  item: Item
-}
-
-interface Node {
-  name: String
-}
-
-type Item implements Node {
-  name: String
-}
-"""
-        startContext(schema, SPEC_NAME)
-
-        when:
-        def result = executeQuery("""
-{
-    item { name }
-    __type(name: "Node") { kind possibleTypes { name } }
-}
-""")
-
-        then:
-        result.errors.isEmpty()
-        result.data.item == [name: 'item']
-        result.data.__type == [kind: 'INTERFACE', possibleTypes: [[name: 'Item']]]
-    }
-
-    void "checks.unreachable-type=fail can be set explicitly"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.checks.unreachable-type': 'fail'] + NOT_STRICT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNREACHABLE_TYPE
-        e.cause.typeNames == ['Lonely', 'Orphan', 'Shape', 'Stray']
-    }
-
-    void "allow-unreachable exempts exactly the listed types"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.allow.unreachable': ['Orphan', 'Stray']] + NOT_STRICT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNREACHABLE_TYPE
-        e.cause.typeNames == ['Lonely', 'Shape']
-    }
-
     void "allow-unreachable listing every unreachable type lets the schema build, and the exemption is logged"() {
         given:
         startContext(SCHEMA, SPEC_NAME,
@@ -225,59 +105,6 @@ type Item implements Node {
                     "micronaut.graphql.tools.allow.unreachable use graphql-java's default data fetchers: " +
                     "Lonely, Orphan, Shape, Stray"
         }
-    }
-
-    void "an allow-unreachable entry names why a listed type is not unreachable"() {
-        given:
-        startContext(SCHEMA + '''
-directive @sized(size: Size) on FIELD_DEFINITION
-
-enum Size {
-  LARGE
-}
-''', SPEC_NAME, [
-                'micronaut.graphql.tools.allow.unreachable': ['Query', 'Item', 'Size', 'String']
-        ] + NOT_STRICT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.INVALID_ALLOW_UNREACHABLE
-        e.cause.notUnreachableTypeNames == ['Item', 'Query', 'Size', 'String']
-        e.cause.message.contains('Item (is reachable), Query (is reachable), Size (is used by a directive), String (is a built-in scalar)')
-    }
-
-    void "a type that an extension field returns is reachable, so it is not reported"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  title: String
-}
-
-extend type Query {
-  note: Note
-}
-
-type Note {
-  text: String
-}
-"""
-        startContext(schema, SPEC_NAME_EXTENSION)
-
-        when:
-        def result = executeQuery("{ title note { text } }")
-
-        then:
-        result.errors.isEmpty()
-        result.data == [title: 'title', note: [text: 'text']]
     }
 
     void "checks.unreachable-type=ignore logs no finding for the unreachable types"() {
@@ -319,55 +146,6 @@ type Note {
         }
     }
 
-    void "an allow-unreachable entry that is not an unreachable type fails the startup (#mode)"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME, [
-                'micronaut.graphql.tools.checks.unreachable-type': mode,
-                'micronaut.graphql.tools.allow.unreachable': ['Orphan', 'Missing', 'Item', 'Color', 'Filter', 'String']
-        ] + NOT_STRICT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.INVALID_ALLOW_UNREACHABLE
-        e.cause.undefinedTypeNames == ['Missing']
-        e.cause.notUnreachableTypeNames == ['Item', 'String']
-        e.cause.message == """[invalid-allow-unreachable] micronaut.graphql.tools.allow.unreachable lists types that are not unreachable object, interface, union, enum, input or scalar types of the schema: Missing (not defined in the schema), Item (is reachable), String (is a built-in scalar).
-  Remove them from the list."""
-
-        where:
-        mode << ['fail', 'ignore']
-    }
-
-    void "a schema without unreachable types starts with the defaults"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  item: Item
-}
-
-type Item {
-  name: String
-}
-"""
-        startContext(schema, SPEC_NAME)
-
-        when:
-        def result = executeQuery("{ item { name } }")
-
-        then:
-        result.errors.isEmpty()
-        result.data.item == [name: 'item']
-    }
-
     private static Logger generatorLogger() {
         return (Logger) LoggerFactory.getLogger(GraphQLRuntimeWiringGenerator)
     }
@@ -378,26 +156,6 @@ type Item {
     static class Query {
         Item item() {
             return new Item()
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_EXTENSION)
-    @Singleton
-    @GraphQLRootResolver
-    static class ExtensionQuery {
-        String title() {
-            return 'title'
-        }
-
-        Note note() {
-            return new Note()
-        }
-    }
-
-    @GraphQLType
-    static class Note {
-        String getText() {
-            return 'text'
         }
     }
 

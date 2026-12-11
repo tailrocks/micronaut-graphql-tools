@@ -1,0 +1,4 @@
+unreachable-type Lonely -
+unreachable-type Orphan -
+unreachable-type Shape -
+unreachable-type Stray -

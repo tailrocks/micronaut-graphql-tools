@@ -424,6 +424,16 @@ type Item implements Node { value: String! }
         result.files()
     }
 
+    def "a type-name suffix names an open interface by its schema name"() {
+        given:
+        def files = generate(SCHEMA, base().interfaceTypes(['@open']).typeNameSuffix('Dto').build())
+        def note = files.find { it.path() == 'com/example/model/NoteDto.groovy' }.content()
+
+        expect:
+        note =~ /@GraphQLType\(\s*name = "Note"\s*\)/
+        note.contains('interface NoteDto')
+    }
+
     private static Options.Builder base() {
         Options.builder().packageName('com.example').language(Language.GROOVY)
     }
