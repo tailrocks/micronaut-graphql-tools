@@ -138,6 +138,30 @@ type Subscription {
         compiledInBatch('server')
     }
 
+    def "modelFinality OPEN writes an open bean class with final overrides and equals by class, and FINAL keeps the final class"() {
+        given:
+        def schema = write('finality.graphqls', 'interface Node { id: ID! }\ntype Query { book: Book }\ntype Book implements Node { id: ID! title: String! }\n')
+        def open = bean(schema, ModelFinality.OPEN)
+        def closed = bean(schema, ModelFinality.FINAL)
+
+        expect:
+        open.contains('open class Book')
+        open =~ /(final override|override final) var id/
+        open.contains('this::class != other::class')
+        open.contains('val that = other as Book')
+        !closed.contains('open class')
+        !(closed =~ /final override|override final/)
+        closed.contains('if (other !is Book)')
+        !closed.contains('this::class')
+    }
+
+    private String bean(Path schema, ModelFinality finality) {
+        def options = Options.builder().language(Language.KOTLIN).packageName('com.example').modelStyle(ModelStyle.BEAN)
+                .modelFinality(finality).build()
+        GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out' + finality)).withOptions(options)
+                .build().generate().files().find { it.path() == 'com/example/model/Book.kt' }.content()
+    }
+
     def "the output is identical for every order of the schema files"() {
         given:
         def first = write('a.graphqls', 'type Query { a: Alpha }\ntype Alpha { id: ID! }\n')

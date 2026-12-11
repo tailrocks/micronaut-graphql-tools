@@ -52,7 +52,6 @@ class OptionsDocumentationSpec extends Specification {
                         .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
                 Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
                 Options.builder().schemaMaxTokens(500000).build().toMap() +
-                Options.builder().schemaMaxTokens(500000).build().toMap() +
                 Options.builder().modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).build().toMap()
         def names = map.keySet().collect { it.replaceFirst('\\..*', '') } as Set
 
