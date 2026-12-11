@@ -503,7 +503,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Whether a generated bean model class can be extended: FINAL or OPEN. OPEN needs modelStyle BEAN.</description>
+          <description>Whether a generated bean model class can be extended: FINAL or OPEN. OPEN needs mode SERVER, modelStyle BEAN and language JAVA or KOTLIN.</description>
         </parameter>
         <parameter>
           <name>duplicateTypes</name>

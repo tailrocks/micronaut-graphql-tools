@@ -146,7 +146,7 @@ type Subscription {
 
         expect:
         open.contains('open class Book')
-        open =~ /(final override|override final) var id/
+        open =~ /final override lateinit var id: String/
         open.contains('this::class != other::class')
         open.contains('val that = other as Book')
         !closed.contains('open class')
