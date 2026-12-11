@@ -69,15 +69,19 @@ In a build, the Gradle plugin sets the same option on the spec of the `codegen {
 
 [source,groovy]
 ----
-codegen {
-    generateBindingIndex = true
+graphqlTools {
+    codegen {
+        generateBindingIndex = true
+    }
 }
 ----
 
 [source,kotlin]
 ----
-codegen {
-    generateBindingIndex = true
+graphqlTools {
+    codegen {
+        generateBindingIndex = true
+    }
 }
 ----
 
