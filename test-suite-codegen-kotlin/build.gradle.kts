@@ -231,9 +231,24 @@ val generateInputBeans = tasks.register<GenerateServerCode>("generateInputBeans"
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
+// Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.
+val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") {
+    description = "Generates the name constants of two types that both have a field named type."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-field"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typefield",
+        "nameConstants=FIELDS"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/kotlin"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/resources"))
+    doFirst { cleanOutputs() }
+}
 kotlin.sourceSets.test {
     kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateInputBeans.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })

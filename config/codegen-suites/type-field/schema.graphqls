@@ -1,0 +1,12 @@
+type Query {
+  pet: Pet
+  film: Film
+}
+
+type Pet {
+  type: String
+}
+
+type Film {
+  type: String
+}
