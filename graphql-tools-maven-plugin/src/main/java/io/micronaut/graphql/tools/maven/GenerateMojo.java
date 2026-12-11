@@ -299,6 +299,14 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "warnings.as.errors", defaultValue = "false")
     private boolean warningsAsErrors;
 
+    /** Whether a bean object model has an all-args constructor: {@code NONE} or {@code ALL_ARGS}. */
+    @Parameter(property = PROPERTY + "bean.constructor", defaultValue = "NONE")
+    private String beanConstructor;
+
+    /** The shape of an input type: {@code RECORD} or {@code BEAN}. */
+    @Parameter(property = PROPERTY + "input.style", defaultValue = "RECORD")
+    private String inputStyle;
+
     /** Which name constants are generated: {@code NONE}, {@code TYPES} or {@code FIELDS}. */
     @Parameter(property = PROPERTY + "name.constants", defaultValue = "FIELDS")
     private String nameConstants;
@@ -361,6 +369,10 @@ public class GenerateMojo extends AbstractMojo {
     /** The name of the client schema, the {@code schema} of the annotation of the generated interface. */
     @Parameter(property = PROPERTY + "client.schema")
     private String clientSchema;
+
+    /** Whether a generated bean model class can be extended: {@code FINAL} or {@code OPEN}. {@code OPEN} needs mode {@code SERVER}, {@code modelStyle} {@code BEAN} and language {@code JAVA} or {@code KOTLIN}. In Java, a permitted member of a sealed interface is {@code non-sealed} under {@code sealedAbstractTypes} {@code AUTO}. */
+    @Parameter(property = PROPERTY + "model.finality", defaultValue = "FINAL")
+    private String modelFinality;
 
     /** What to do with a type defined in more than one schema file: {@code ERROR} or {@code MERGE}. */
     @Parameter(property = PROPERTY + "duplicate.types", defaultValue = "ERROR")
@@ -619,6 +631,8 @@ public class GenerateMojo extends AbstractMojo {
         if (warningsAsErrors) {
             map.put("warningsAsErrors", "true");
         }
+        put(map, "beanConstructor", beanConstructor);
+        put(map, "inputStyle", inputStyle);
         if (scalarWireForms != null) {
             scalarWireForms.forEach((key, value) -> map.put("scalarWireForms." + key, value));
         }
@@ -642,6 +656,7 @@ public class GenerateMojo extends AbstractMojo {
         put(map, "clientId", clientId);
         put(map, "clientSchema", clientSchema);
         put(map, "duplicateTypes", duplicateTypes);
+        put(map, "modelFinality", modelFinality);
         put(map, "duplicateOperations", duplicateOperations);
         put(map, "deprecatedRequiredInputs", deprecatedRequiredInputs);
         if (schemaMaxTokens != null) {

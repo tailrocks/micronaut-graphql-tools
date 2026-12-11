@@ -16,7 +16,9 @@
 package io.micronaut.graphql.tools.codegen.schema
 
 import io.micronaut.graphql.tools.codegen.Diagnostic
+import io.micronaut.graphql.tools.codegen.InputStyle
 import io.micronaut.graphql.tools.codegen.Language
+import io.micronaut.graphql.tools.codegen.ModelStyle
 import io.micronaut.graphql.tools.codegen.NameConstants
 import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.RootContracts
@@ -332,6 +334,61 @@ class IrDiagnosticsSpec extends Specification {
         where:
         [name, language] << [['record', 'var', 'sealed', 'permits', 'yield'], Language.values().toList()].combinations()
         reason = name == 'var' && language == Language.KOTLIN ? 'Kotlin keyword' : 'Java restricted type name'
+    }
+
+    @Unroll
+    def "the accessors of a bean-shaped #kind follow the rules of #language"() {
+        given:
+        def options = OPTIONS.toBuilder().language(language).modelStyle(ModelStyle.BEAN).inputStyle(InputStyle.BEAN).build()
+
+        when:
+        def result = build("type Query { q: Int }\n${kind} T { aB: Int AB: Int Class: Int }", options)
+
+        then:
+        result.diagnostics()*.code().sort() == codes.sort()
+
+        where:
+        kind        | language        | codes
+        'type'      | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'interface' | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'input'     | Language.JAVA   | [Diagnostic.NAME_COLLISION, Diagnostic.OBJECT_METHOD_NAME]
+        'type'      | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        'interface' | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        'input'     | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
+        // Groovy reports Class for its property name, the keyword class, and is not checked for accessor collisions
+        'type'      | Language.GROOVY | [Diagnostic.RESERVED_NAME]
+        'interface' | Language.GROOVY | [Diagnostic.RESERVED_NAME]
+        'input'     | Language.GROOVY | [Diagnostic.RESERVED_NAME]
+    }
+
+    // name and Name both generate the constant NAME, which name-collision reports; only the accessor diagnostics are asserted here
+    def "a Java record interface with fields that differ only in the case of the first letter has no accessor diagnostic"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.JAVA).modelStyle(ModelStyle.RECORD).build()
+
+        expect:
+        build("type Query { q: T }\ninterface N { name: String Name: String }\ntype T implements N { name: String Name: String }", options)
+                .diagnostics().findAll { it.message().contains('accessor') }.isEmpty()
+    }
+
+    @Unroll
+    def "Groovy is not checked for accessor collisions: #fields in a model and an input has no accessor diagnostic"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.GROOVY)
+                .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+
+        expect:
+        build("directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION\ntype Query { q(i: I): T }\ninput I { ${fields} }\n" +
+                "type T { ${fields} }", options).diagnostics().findAll { it.message().contains('accessor') }.isEmpty()
+
+        where:
+        fields << ['name: Int Name: Int', 'aB: Int AB: Int', 'aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
+    }
+
+    def "record-shaped Java types may have fields whose bean accessors would clash"() {
+        expect:
+        build('type Query { q: Int }\ntype T { aB: Int AB: Int Class: Int }\ninput I { aB: Int AB: Int Class: Int }', OPTIONS)
+                .diagnostics().empty
     }
 
     def "a restricted type name that a prefix turns into another name is allowed"() {

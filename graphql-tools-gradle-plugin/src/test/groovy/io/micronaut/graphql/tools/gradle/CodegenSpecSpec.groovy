@@ -17,11 +17,13 @@ package io.micronaut.graphql.tools.gradle
 
 import io.micronaut.graphql.tools.codegen.ClientPackageLayout
 import io.micronaut.graphql.tools.codegen.ClientStyle
+import io.micronaut.graphql.tools.codegen.BeanConstructor
 import io.micronaut.graphql.tools.codegen.Compatibility
 import io.micronaut.graphql.tools.codegen.DeprecatedRequiredInputs
 import io.micronaut.graphql.tools.codegen.DuplicateOperations
 import io.micronaut.graphql.tools.codegen.DuplicateTypes
 import io.micronaut.graphql.tools.codegen.InputOmission
+import io.micronaut.graphql.tools.codegen.InputStyle
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.ModelStyle
@@ -33,9 +35,11 @@ import io.micronaut.graphql.tools.codegen.RootContracts
 import io.micronaut.graphql.tools.codegen.TypeContracts
 import io.micronaut.graphql.tools.codegen.ScalarWireForm
 import io.micronaut.graphql.tools.codegen.UnmappedScalars
+import io.micronaut.graphql.tools.gradle.options.BeanConstructor as PluginBeanConstructor
 import io.micronaut.graphql.tools.gradle.options.Compatibility as PluginCompatibility
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes as PluginDuplicateTypes
 import io.micronaut.graphql.tools.gradle.options.InputOmission as PluginInputOmission
+import io.micronaut.graphql.tools.gradle.options.InputStyle as PluginInputStyle
 import io.micronaut.graphql.tools.gradle.options.Language as PluginLanguage
 import io.micronaut.graphql.tools.gradle.options.Mode as PluginMode
 import io.micronaut.graphql.tools.gradle.options.ModelStyle as PluginModelStyle
@@ -217,6 +221,8 @@ class CodegenSpecSpec extends Specification {
         spec.typeMappingsFromDependencies.set(false)
         spec.generateBindingIndex.set(true)
         spec.warningsAsErrors.set(true)
+        spec.beanConstructor.set(PluginBeanConstructor.ALL_ARGS)
+        spec.inputStyle.set(PluginInputStyle.BEAN)
         spec.client.operations.includes.set(['ops/**/*.graphql'])
         spec.client.operations.excludes.set(['**/draft/**'])
         spec.client.generateInterface.set(true)
@@ -259,7 +265,7 @@ class CodegenSpecSpec extends Specification {
                 .includes(['**/*.graphqls']).excludes(['**/internal/**']).commentsAsDescriptions(true)
                 .operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .typeMappingsFromDependencies(false)
-                .generateBindingIndex(true).warningsAsErrors(true)
+                .generateBindingIndex(true).warningsAsErrors(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)

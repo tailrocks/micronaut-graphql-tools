@@ -13,7 +13,7 @@ Book.title: String! -> property ; example.generated.model.Book#title ; java.lang
 Book.year: Int! -> property ; example.generated.model.Book#year ; int ; int
 BookFilter -> input ; example.generated.model.BookFilter ; - ; -
 BookFilter.genre: Genre -> inputField ; example.generated.model.BookFilter#genre ; io.micronaut.graphql.tools.input.ArgumentValue<example.generated.model.Genre> ; io.micronaut.graphql.tools.input.ArgumentValue<example.generated.model.Genre>
-BookFilter.minYear: Int -> inputField ; example.generated.model.BookFilter#minYear ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.Integer> ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.Integer>
+BookFilter.minYear: Int -> inputField ; example.generated.model.BookFilter#fromYear ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.Integer> ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.Integer>
 BookFilter.title: String -> inputField ; example.generated.model.BookFilter#title ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.String> ; io.micronaut.graphql.tools.input.ArgumentValue<java.lang.String>
 BookInput -> input ; example.generated.model.BookInput ; - ; -
 BookInput.authorId: ID! -> inputField ; example.generated.model.BookInput#authorId ; java.lang.String ; java.lang.String
