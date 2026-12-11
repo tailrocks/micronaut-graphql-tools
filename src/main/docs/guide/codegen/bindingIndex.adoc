@@ -1,0 +1,124 @@
+[[codegenBindingIndex]]
+== Binding index
+
+The binding index is an opt-in part of server code generation. With the option `generateBindingIndex` the generator writes one more class, `GraphQLGeneratedBindingsIndex`, that implements `GraphQLGeneratedBindings`. That contract is experimental. The class is annotated `@Singleton`, so the application context finds it at startup.
+
+The index describes the bindings that the generator already knows for the schema: the resolver method or record accessor of a field, the order of arguments and input fields, enum values, abstract-type members and the scalar assumptions. The generator records them in the expected candidate manifest too (see <<generatorOptions,Options>>). At startup the runtime uses a candidate only when its schema fingerprint matches the schema that the application loaded.
+
+[[codegenBindingIndexExample]]
+=== An example
+
+Take a schema with a `Book` and an `Author`:
+
+[source,graphql]
+----
+type Query {
+    book(id: ID!): Book
+}
+
+type Book {
+    id: ID!
+    title: String!
+    author: Author!
+}
+
+type Author {
+    name: String!
+}
+----
+
+With the option on, the generator writes the resolver contracts as usual and also writes `GraphQLGeneratedBindingsIndex` in the resolver package. The index names `Query.book` as a root, with the argument `id` in its position, and the `Book` and `Author` properties. The expected candidate manifest lists the same coordinates, so a test can compare it with the startup manifest.
+
+[[codegenBindingIndexWhen]]
+=== When it applies
+
+* The option is `false` by default. With the option off, the generator writes no index class, and the application binds its fields as it does without code generation.
+* The option needs server mode. The validator rejects the combination with another mode: `generateBindingIndex` "emits a runtime index for a server, so it needs mode SERVER".
+* The index describes one schema. After a schema change, the fingerprint no longer matches, and the build must regenerate the index.
+
+[[codegenBindingIndexEnable]]
+=== Enable it
+
+Set the option in the code generator, in Java, Kotlin or Groovy:
+
+[source,java]
+----
+Options options = Options.builder()
+        .packageName("example.generated")
+        .generateBindingIndex(true)
+        .build();
+----
+
+[source,kotlin]
+----
+val options = Options.builder()
+    .packageName("example.generated")
+    .generateBindingIndex(true)
+    .build()
+----
+
+[source,groovy]
+----
+def options = Options.builder()
+        .packageName('example.generated')
+        .generateBindingIndex(true)
+        .build()
+----
+
+In a build, the Gradle plugin sets the same option on the spec of the `codegen { }` block, in the Groovy DSL and in the Kotlin DSL. The Maven plugin takes it as the parameter `generateBindingIndex`, with the property `micronaut.graphql.tools.codegen.generate.binding.index`:
+
+[source,groovy]
+----
+graphqlTools {
+    codegen {
+        generateBindingIndex = true
+    }
+}
+----
+
+[source,kotlin]
+----
+graphqlTools {
+    codegen {
+        generateBindingIndex = true
+    }
+}
+----
+
+[[codegenBindingIndexSee]]
+=== See that it is used
+
+The startup manifest lists the generated bindings that startup selected. Recording the manifest is opt-in and off by default, so enable it first; without it the `BindingManifest` bean cannot be created:
+
+[configuration]
+----
+micronaut:
+  graphql:
+    tools:
+      manifest:
+        enabled: true
+----
+
+Then read it from the application context:
+
+snippet::example.manifest.SelectedBindings[project-base="test-suite", source="main", languages="java,kotlin,groovy", tags="selected-bindings", indent="0"]
+
+A line starts with the field coordinate, for example `Query.book -> root`. A field that has no line uses the ordinary binder. The test suite `test-suite-codegen-java` checks this list for the `Book.summary` and `Book.title` properties, and it checks that a candidate with a wrong argument plan or a wrong JVM signature leaves the `Query.book` root out of the list.
+
+[[codegenBindingIndexMismatch]]
+=== Fingerprint mismatch
+
+The runtime compares the fingerprint of the index with the fingerprint of the schema that the application loaded after its registry customizers. A mismatch is reported with the code `generated-schema-mismatch`:
+
+* In strict mode, the mismatch fails startup. The fix is to regenerate the index from the schema that the application loads.
+* With strict mode off, the runtime logs the mismatch and uses the ordinary binder for the whole schema.
+
+The exceptions guide describes the code. The option `micronaut.graphql.tools.strict` selects the mode, and it is `true` by default.
+
+[[codegenBindingIndexLimits]]
+=== Limits
+
+* The index covers only what the generator emitted. The runtime considers the candidates only when their schema fingerprint matches. Other fields keep binding as they do without the index.
+* The runtime `GraphQLScalarMapping` stays authoritative and checks the actual input and output classes of a scalar.
+* A Kotlin `suspend` resolver method keeps using the coroutine adapter.
+* A field decorator and an AOP-advised resolver still apply to the generated calls. The Java test suite checks this for an advised resolver and for a field decorator, and it checks that a replacement of a resolver bean with `@Replaces` receives the generated call.
