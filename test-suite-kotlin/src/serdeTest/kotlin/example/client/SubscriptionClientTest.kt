@@ -15,6 +15,7 @@
  */
 package example.client
 
+import io.micronaut.context.BeanContext
 import io.micronaut.context.annotation.Property
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
@@ -28,11 +29,13 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowE
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient
+import io.micronaut.http.client.LoadBalancer
 import io.micronaut.scheduling.TaskExecutors
 import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.websocket.WebSocketClient
+import io.micronaut.websocket.WebSocketClientRegistry
 import jakarta.inject.Inject
 import jakarta.inject.Named
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -74,6 +77,12 @@ class SubscriptionClientTest(
 
     @Inject
     lateinit var codec: GraphQLCodec
+
+    @Inject
+    lateinit var webSocketClients: WebSocketClientRegistry<*>
+
+    @Inject
+    lateinit var beanContext: BeanContext
 
     @Inject
     @Named(TaskExecutors.SCHEDULED)
@@ -150,7 +159,8 @@ class SubscriptionClientTest(
                     // the socket is closed by the test
                 }
             }
-            val transport = WebSocketClient.create(URI.create("ws://localhost:${silent.localPort}/graphql-ws"))
+            val transport: WebSocketClient = webSocketClients.resolveWebSocketClient(
+                null, LoadBalancer.fixed(URI.create("ws://localhost:${silent.localPort}")), null, beanContext)
             try {
                 val handshaking = DefaultGraphQLWebSocketClient(transport, codec, scheduler, subscriptions.connectionAckTimeout, 2, "/graphql-ws")
 

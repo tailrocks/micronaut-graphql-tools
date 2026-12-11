@@ -15,6 +15,7 @@
  */
 package example.client;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
@@ -28,11 +29,13 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowE
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient;
+import io.micronaut.http.client.LoadBalancer;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.websocket.WebSocketClient;
+import io.micronaut.websocket.WebSocketClientRegistry;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import org.junit.jupiter.api.Test;
@@ -92,6 +95,12 @@ class SubscriptionClientTest {
 
     @Inject
     GraphQLCodec codec;
+
+    @Inject
+    WebSocketClientRegistry<?> webSocketClients;
+
+    @Inject
+    BeanContext beanContext;
 
     @Inject
     @Named(TaskExecutors.SCHEDULED)
@@ -172,7 +181,8 @@ class SubscriptionClientTest {
             }, "silent-upgrade-server");
             acceptor.setDaemon(true);
             acceptor.start();
-            WebSocketClient transport = WebSocketClient.create(URI.create("ws://localhost:" + silent.getLocalPort() + "/graphql-ws"));
+            WebSocketClient transport = webSocketClients.resolveWebSocketClient(null,
+                    LoadBalancer.fixed(URI.create("ws://localhost:" + silent.getLocalPort())), null, beanContext);
             try {
                 GraphQLWebSocketClient handshaking = new DefaultGraphQLWebSocketClient(transport, codec, scheduler,
                         subscriptions.getConnectionAckTimeout(), 2, "/graphql-ws");
