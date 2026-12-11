@@ -8,6 +8,10 @@ These changes are on `master` after 1.0.0-M8.
 
 * A Kotlin class that serves a field of an object type through a property it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, must declare a guard on its own property. The build and the startup fail with `hand-written-guard-not-declared` otherwise (#1383, BC-67). Before, the guard that a sub-interface added was lost without a diagnostic, a changed guard was replaced by the guard of the interface above under kapt, and KSP gave the class no guard from the interface. `checks=false` does not switch the failure off, and only the annotation type is compared, not its value. A field that a registered resolver serves through an interface coordinate (`Interface.field`) is not checked, when the startup has a class for that interface (a field returns it, or the dictionary names it). The compile-time check has known limits for `RESOLVER_FIRST`, resolver directives and bare coordinate beans; see the migration page.
 
+=== What this release changes
+
+* Repeated declarations (#1382): under KSP, a hand-written Kotlin class that inherits one property from two or more interface declarations, one of them guarded, fails the build with `hand-written-repeated-declaration`, which names the class, the property and the declaring interfaces and suggests kapt. It fails at build time instead of failing to load at run time, as it did before. Generated classes, kapt builds and properties that a sub-interface only inherits are not affected.
+
 == 1.0.0-M8
 
 === Breaking changes
@@ -31,7 +35,6 @@ These changes are on `master` after 1.0.0-M8.
 
 ==== Fixes
 
-* Repeated declarations (#1382): under KSP, a hand-written Kotlin class that inherits one property from two or more interface declarations, one of them guarded, fails the build with `hand-written-repeated-declaration`, which names the class, the property and the declaring interfaces and suggests kapt. It fails at build time instead of failing to load at run time, as it did before. Generated classes, kapt builds and properties that a sub-interface only inherits are not affected.
 * Open interface type names (#1482): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
 
 === Known limitations
