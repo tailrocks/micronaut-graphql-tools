@@ -62,6 +62,8 @@ The three forms differ in how the content is read:
 * `Upload.ofPath(path)` or `Upload.ofPath(path, fileName, contentType)` streams the file from the disk when the request is sent, and never reads it into memory first. The file name defaults to the name of the file.
 * `Upload.ofStream(fileName, contentType, stream, length)` sends an input stream of a known length.
 
+The JDK client (`micronaut-http-client-jdk`) builds the whole multipart body in memory before it sends it, for every form, so the file is read into memory there, and a large file costs its size in heap. On the JDK client, a path is therefore not streamed, whatever the list above says.
+
 The content type defaults to `application/octet-stream`. A file name with a quote, a backslash or a control character, and a content type that is not a media type, are rejected with an `IllegalArgumentException`. The file name is sent as UTF-8 without RFC 5987 encoding. The length of a stream must be the number of bytes that it holds. The `map` part joins the names of the variables with a dot, so a key that holds a dot is ambiguous.
 
 === Retry rule
