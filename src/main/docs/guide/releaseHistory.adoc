@@ -4,12 +4,14 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === Breaking changes
 
-* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1395).
+* The declarative client checks reject two operations with one name in the document files of a client schema, even when no method selects that name (#1412).
 
 === What this release changes
 
-* Unenforced type guards (#1218): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
+* Unenforced type guards (#1419): the code generator warns with `unenforced-type-guard` when a directive mapped to a security annotation sits on an object type. The annotation goes on the generated class only, so it does not guard the fields of the type.
 * Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
+* Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.
+* Loader names (#1392, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
 * Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
 
 === Known limitations
@@ -141,7 +143,6 @@ Gradle and Maven:
 * Startup return shapes (#1102, BC-62): a JDK collection or iterator (a `java.*` `Iterable` or `Iterator`) returned for a single-valued field (an object, interface, union or enum type) fails the startup with `incorrect-class-mapping`, which names the field. Before, the startup accepted it. A class of your own that implements `Iterable` still binds. Return the element type, or make the field a list in the schema.
 * Groovy interface guards (#1229, BC-63): in the generated Groovy output, the annotations of directives mapped on an interface field are written on an explicit getter of each implementing property, together with the field's own. A field that implements a guarded interface field is now guarded; before, it was served without the guard. Grant the role to the callers that need the field, or remove the directive from the interface field.
 * Unknown DataLoader names (#1318, BC-64): when the application has a loader bean or a `GraphQLContextContributor`, `DataFetchingEnvironment#getDataLoader(String)` with a name that no loader has throws `IllegalArgumentException`, which names the requested name and the names that exist. Before, it returned `null`. Fix the name, or declare the typed loader parameter, which the startup checks.
-* Loader names (#1303, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
 
 === Other behaviour changes
 
