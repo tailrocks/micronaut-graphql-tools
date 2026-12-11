@@ -153,6 +153,15 @@ class ModelWidthSpec extends Specification {
         !chained.contains('buildString')
     }
 
+    def "a Kotlin record model above 32 properties is a data class that writes no equals override under the default options"() {
+        given:
+        def record = generate(Language.KOTLIN, ModelStyle.RECORD, fields(33, 'String')).files()
+                .find { it.path().endsWith('model/W.kt') }.content()
+
+        expect:
+        record.contains('data class W(') && !record.contains('override fun equals')
+    }
+
     @Unroll
     def "a Groovy #style class of 254 properties loads and one more is an error"() {
         given:
