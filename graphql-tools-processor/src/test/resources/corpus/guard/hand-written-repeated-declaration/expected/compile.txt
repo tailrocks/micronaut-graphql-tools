@@ -1,0 +1,2 @@
+hand-written-guard-not-declared HandOpenStage.level schema.graphqls:12:3
+hand-written-repeated-declaration HandOpenStage.level -

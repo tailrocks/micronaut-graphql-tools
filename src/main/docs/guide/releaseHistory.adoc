@@ -31,6 +31,7 @@ These changes are on `master` after 1.0.0-M8.
 
 ==== Fixes
 
+* Repeated declarations (#1382): under KSP, a hand-written Kotlin class that inherits one property from two or more interface declarations, one of them guarded, fails the build with `hand-written-repeated-declaration`, which names the class, the property and the declaring interfaces and suggests kapt. It fails at build time instead of failing to load at run time, as it did before. Generated classes, kapt builds and properties that a sub-interface only inherits are not affected.
 * Open interface type names (#1482): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
 
 === Known limitations
@@ -99,7 +100,7 @@ Code generation:
 * An operation whose payload is a root field of a custom scalar, or a list of it, is read with the codec of the scalar (#1134).
 * `APOLLO_LEGACY` fragment records ignore unknown properties in every record reachable from a fragment record (#1137).
 * A bean property that starts with a capital letter keeps its SDL name with `modelStyle` `BEAN` (#1194).
-* A type that reaches an interface through two paths extends only the nearest one, so a generated class, and a hand-written class of a plain interface, has no duplicate introspection method (#1196). A hand-written class of an interface that `interfaceTypes` generates, which repeats a guarded property, still gets a duplicate introspection method under KSP (#1382).
+* A type that reaches an interface through two paths extends only the nearest one, so a generated class, and a hand-written class of a plain interface, has no duplicate introspection method (#1196). A hand-written class of an interface that `interfaceTypes` generates, which repeats a guarded property, fails the build under KSP with `hand-written-repeated-declaration` (#1382).
 * Mapped directive annotations declared on an interface are applied to the implementing Groovy property (#1229).
 * Mapped directive annotations declared on an interface field are applied to the generated implementing Kotlin property, with KSP and with kapt, and to a hand-written implementing property under kapt only when the guard is declared on that property itself (#1224, #1210; see the known limitations). The annotation now sits on the property, which is a breaking change, see BC-60.
 * Primitive and array class literals in Kotlin annotation options are written in valid Kotlin (#1239).
@@ -175,7 +176,7 @@ Gradle and Maven:
 * A guard directive on an input object field is not enforced at runtime. The code generator reports the warning `unenforced-input-guard` for the security annotations it recognises, and a build cannot turn that warning into an error yet (#1217, #1360).
 * A declarative subscription method sends no `connection_init` payload (#1062, #1314). Use `GraphQLWebSocketClient` for a server that needs one.
 * A directive on an object type guards the generated class and none of its fields, and no diagnostic reports it yet (#1218). Put the directive on each field to guard, or on the fields of an interface that the type implements.
-* A hand-written Kotlin class of a generated interface must declare the guard on its own property: the build and the startup reject it otherwise (#1383, `hand-written-guard-not-declared`). Under KSP, a hand-written class of an interface that `interfaceTypes` generates, with a guarded property repeated above it, still fails to load even when it declares the guard, because its introspection has a duplicate metadata method (#1382); the failure is at run time and names no class, and kapt loads it and enforces the guard. Generated classes are not affected.
+* A hand-written Kotlin class of a generated interface must declare the guard on its own property: the build and the startup reject it otherwise (#1383, `hand-written-guard-not-declared`). Under KSP, a hand-written class that inherits a property from two interface declarations, one of them guarded, fails the build with `hand-written-repeated-declaration` (#1382), and kapt loads it and enforces the guard. Generated classes are not affected.
 * A client whose service URL has a path and whose `@GraphQLClient` `endpoint` member is empty may request `<path>/graphql` (#1361); this is not verified yet. Set `endpoint` explicitly if the path is doubled. Use a service URL without a path and set `endpoint`.
 
 == 1.0.0-M6

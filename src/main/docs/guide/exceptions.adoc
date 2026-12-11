@@ -92,6 +92,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`kotlin-nullability-mismatch` |failure |yes |A Kotlin return type is nullable where the schema field is non-null, or a Kotlin parameter or input property is non-null where the schema accepts null.
 |`kotlin-nullability-loose` |failure |yes |A Kotlin return type is non-null where the schema field is nullable, or a Kotlin parameter or input property is nullable where the schema requires a value; the compiler reports it as a warning.
 |`hand-written-guard-not-declared` |failure |yes |A Kotlin class serves a field through a property that it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, and it does not declare a guard on the property itself.
+|`hand-written-repeated-declaration` |failure |yes |A Kotlin class inherits two or more interface declarations of one property, one of them guarded, and KSP builds it (compile-time only; kapt is not checked).
 |`class-not-introspected` |failure |yes |A class that backs an input or enum type has no bean introspection.
 |`field-not-bound` |failure |no |No property or method binds a schema field.
 |`multiple-methods-found` |failure |no |Several resolver methods can bind one field.
@@ -307,6 +308,17 @@ and the startup as
 ----
 
 *Fix.* Declare the guard on the property of the hand-written class, with the use-site target for a method-only annotation, for example `@get:Secured("AUDITOR") override val x: Int?`. A class of a bound interface (`interfaceTypes`) under KSP still fails to load when its interface repeats a property above it (a separate limit); use kapt for such a class.
+
+*See.* <<codegen,Code Generation>>.
+
+[[example-hand-written-repeated-declaration]]
+=== `hand-written-repeated-declaration`
+
+*Cause.* A hand-written Kotlin class inherits one property from two or more `@Introspected` interfaces that each declare it, and one of those declarations carries a guard. Under KSP, Micronaut's introspection writer emits one metadata method per declaration, so the class file of the introspection of the class is invalid. Before this check, the build passed and the class failed to load at run time, at the first introspection lookup. The check fails the build instead, at build time. The check reads only the declarations that each interface makes itself, so a property that a sub-interface only inherits counts once. It applies to a Kotlin class under KSP that is not generated (the generated annotation is not present), and it does not apply to Java or Groovy classes, or to kapt, whose stubs merge the declarations. The check needs no schema directory.
+
+The message names the class, the property and the declaring interfaces. It is a compile-time error only; the startup does not report it.
+
+*Fix.* Compile the class with kapt in place of KSP until Micronaut's KSP introspection writer accepts the shape. Removing the repeated declaration is not a fix for a bound interface: the repeat is what carries its guard.
 
 *See.* <<codegen,Code Generation>>.
 
