@@ -34,6 +34,7 @@ import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.core.convert.ConversionContext;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.convert.TypeConverter;
+import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.input.ArgumentValue;
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping;
@@ -171,9 +172,12 @@ public final class InputTypeBinder {
 
         List<String> schemaFieldOrder = inputObjectTypeDefinition.getInputValueDefinitions().stream()
                 .map(InputValueDefinition::getName).toList();
+        // a BEAN input lists its creator parameters (title for Title), the other inputs list the field names
+        List<String> creatorFieldOrder = schemaFieldOrder.stream().map(InputTypeBinder::creatorParameter).toList();
         GeneratedBindingsIndex.InputBinding generatedConstructor = generatedBindings.input(
                 inputObjectTypeDefinition.getName(), targetClass)
-                .filter(it -> it.fieldOrder().equals(schemaFieldOrder)).orElse(null);
+                .filter(it -> it.fieldOrder().equals(schemaFieldOrder) || it.fieldOrder().equals(creatorFieldOrder))
+                .orElse(null);
         InputObjectConverter.Builder converter = InputObjectConverter.builder(beanIntrospection, generatedConstructor);
         ValueConverter custom = typeConverter(targetClass);
         Forward forward = new Forward();
@@ -187,6 +191,11 @@ public final class InputTypeBinder {
         Binding binding = new Binding(frame, inputObjectTypeDefinition, targetClass, beanIntrospection, converter,
                 generatedConstructor, forward, custom, mapped, constructorArguments, InputTypeRules.fields(inputClass));
         steps.push(new Step(frame, () -> bindField(binding, 0)));
+    }
+
+    // the creator parameter that the generator writes for a field: the property that Micronaut derives from its getter
+    private static String creatorParameter(String fieldName) {
+        return NameUtils.getPropertyNameForGetter("get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1));
     }
 
     private static String declaredName(BeanProperty<Object, Object> property) {
