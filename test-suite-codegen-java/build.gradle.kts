@@ -31,6 +31,8 @@ dependencies {
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(projects.micronautGraphqlToolsCodegen)
     testImplementation(mnSecurity.micronaut.security)
+    // Test scope: the request test of the type-guard models runs the security module over them.
+    testImplementation(projects.micronautGraphqlToolsSecurity)
     runtimeOnly(mnLogging.logback.classic)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -134,9 +136,53 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(layout.buildDirectory.dir("generated/modelInterfaces/resources"))
     doFirst { cleanOutputs() }
 }
+// An open interface whose generated name carries a type-name suffix: its @GraphQLType keeps the schema name.
+val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
+    description = "Generates an open interface whose generated name carries a type-name suffix."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-name-suffix"))
+    generatorOptions.set(listOf(
+        "packageName=example.typenamesuffix",
+        "typeNameSuffix=Dto",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeNameSuffix/resources"))
+    doFirst { cleanOutputs() }
+}
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
+    doFirst { cleanOutputs() }
+}
+// Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.
+val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") {
+    description = "Generates the name constants of two types that both have a field named type."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-field"))
+    generatorOptions.set(listOf(
+        "packageName=example.typefield",
+        "nameConstants=FIELDS"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
+    java.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
+    java.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
+    java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
@@ -185,7 +231,7 @@ tasks.named<JavaCompile>("compileJava") {
 
 tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
-        dirs.from(files(sharedSchema))
+        dirs.from(files(sharedSchema, rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/query")))
         moduleDir.set(layout.projectDirectory)
     })
 }

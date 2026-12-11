@@ -1,0 +1,40 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item: Item
+}
+
+type Item {
+  name: String
+}
+
+type Orphan {
+  id: ID
+}
+
+type Lonely {
+  id: ID
+  orphan: Orphan
+}
+
+union Stray = Orphan | Lonely
+
+interface Shape {
+  area: Float
+}
+
+enum Color {
+  RED
+}
+
+input Filter {
+  name: String
+}
+
+directive @sized(size: Size) on FIELD_DEFINITION
+
+enum Size {
+  LARGE
+}

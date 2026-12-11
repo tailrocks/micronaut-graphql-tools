@@ -289,6 +289,18 @@ public final class BeanEntity implements Entity {
         !load(result.files()).loadClass('com.example.model.Item').isInterface()
     }
 
+    def "a type-name suffix names an open interface by its schema name, and an SDL interface keeps no annotation"() {
+        given:
+        def files = generate(SCHEMA, base().interfaceTypes(['@open']).typeNameSuffix('Dto').build())
+        def entity = files.find { it.path() == 'com/example/model/EntityDto.java' }.content()
+        def node = files.find { it.path() == 'com/example/model/NodeDto.java' }.content()
+
+        expect:
+        entity =~ /@GraphQLType\(\s*name = "Entity"\s*\)/
+        entity.contains('interface EntityDto')
+        !node.contains('@GraphQLType')
+    }
+
     private ClassLoader load(List<GeneratedFile> files) {
         new JavaInMemoryCompiler().load(files)
     }
