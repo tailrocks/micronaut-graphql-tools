@@ -1,0 +1,11 @@
+schema {
+  query: Query
+}
+
+type Query {
+  label: Label
+}
+
+type Label {
+  text(upper: Boolean): String
+}

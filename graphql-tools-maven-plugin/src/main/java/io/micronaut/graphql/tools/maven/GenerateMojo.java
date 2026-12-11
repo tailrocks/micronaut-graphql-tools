@@ -362,7 +362,7 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "client.schema")
     private String clientSchema;
 
-    /** Whether a generated bean model class can be extended: {@code FINAL} or {@code OPEN}. {@code OPEN} needs mode {@code SERVER}, {@code modelStyle} {@code BEAN} and language {@code JAVA} or {@code KOTLIN}. */
+    /** Whether a generated bean model class can be extended: {@code FINAL} or {@code OPEN}. {@code OPEN} needs mode {@code SERVER}, {@code modelStyle} {@code BEAN} and language {@code JAVA} or {@code KOTLIN}. In Java, a permitted member of a sealed interface is {@code non-sealed} under {@code sealedAbstractTypes} {@code AUTO}. */
     @Parameter(property = PROPERTY + "model.finality", defaultValue = "FINAL")
     private String modelFinality;
 

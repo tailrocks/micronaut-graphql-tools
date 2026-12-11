@@ -548,7 +548,7 @@ public abstract class CodegenSpec implements Named {
 
     /**
      * Whether a generated bean model class can be extended: {@code FINAL} (the default) or {@code OPEN}. {@code OPEN} needs server mode,
-     * {@code modelStyle} {@code BEAN} and Java or Kotlin. Dropping the modifier is a one-way change for code that extends the model.
+     * {@code modelStyle} {@code BEAN} and Java or Kotlin. In Java, a permitted member of a sealed interface is {@code non-sealed} under {@code sealedAbstractTypes} {@code AUTO}. Dropping the modifier is a one-way change for code that extends the model.
      *
      * @return the property
      */
