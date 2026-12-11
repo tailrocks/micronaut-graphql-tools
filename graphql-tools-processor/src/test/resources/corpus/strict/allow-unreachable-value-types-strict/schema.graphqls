@@ -1,0 +1,21 @@
+schema {
+  query: Query
+}
+
+scalar Long
+
+type Query {
+  label: String
+}
+
+type Orphan {
+  id: ID
+}
+
+enum Size {
+  SMALL
+}
+
+input Filter {
+  name: String
+}
