@@ -1338,6 +1338,30 @@ class CorpusRunnerSpec extends Specification {
         message { runner(root, Verdict.failed([MISSING], 'failure', 'lookup')).run(c, Language.JAVA) } == null
     }
 
+    void "startup-phase on a case that expects a bound startup is a load-time problem"() {
+        given:
+        Path root = corpus(['runtime.txt': 'ok\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nstartup-phase=context.start\n')
+
+        when:
+        CorpusCase c = new Corpus(root).byName('a')
+
+        then:
+        c.problems.any { it.contains('startup-phase needs a binding failure, but expected/runtime.txt expects a bound startup') }
+    }
+
+    void "startup-phase on a case that expects a binding failure is not a load-time problem"() {
+        given:
+        Path root = corpus(['runtime.txt': MISSING.line() + '\n'])
+        Files.writeString(dir.resolve('a/case.properties'), 'description=a\nstartup-phase=context.start\n')
+
+        when:
+        CorpusCase c = new Corpus(root).byName('a')
+
+        then:
+        c.problems.every { !it.contains('startup-phase') }
+    }
+
     void "the time of each case and language is recorded"() {
         given:
         Path root = corpus(['runtime.txt': 'ok\n'])
