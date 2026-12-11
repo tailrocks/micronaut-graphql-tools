@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.client.internal.multipart;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.Upload;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MediaType;
@@ -24,7 +25,10 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.multipart.MultipartBody;
 import io.micronaut.json.tree.JsonNode;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,9 +61,25 @@ public final class MultipartEncoder {
         body.addPart("map", codec.encodeValue(map(paths)));
         List<Upload> uploads = scan.uploads();
         for (int i = 0; i < uploads.size(); i++) {
-            uploads.get(i).addTo(body, Integer.toString(i));
+            add(body, Integer.toString(i), uploads.get(i));
         }
         return HttpRequest.POST(endpoint, body.build()).contentType(MediaType.MULTIPART_FORM_DATA_TYPE);
+    }
+
+    private static void add(MultipartBody.Builder body, String part, Upload upload) {
+        MediaType type = MediaType.of(upload.getContentType());
+        if (upload.internalBytes() != null) {
+            body.addPart(part, upload.getFileName(), type, upload.internalBytes());
+        } else if (upload.internalPath() != null) {
+            Path path = upload.internalPath();
+            if (!Files.isRegularFile(path)) {
+                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR, "The upload file does not exist or is not a file: " + path);
+            }
+            body.addPart(part, upload.getFileName(), type, path.toFile());
+        } else {
+            InputStream stream = upload.internalTakeStream();
+            body.addPart(part, upload.getFileName(), type, stream, upload.internalLength());
+        }
     }
 
     private static Map<String, Object> map(Map<Integer, String> paths) {

@@ -18,11 +18,8 @@ package io.micronaut.graphql.tools.client;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
-import io.micronaut.http.MediaType;
-import io.micronaut.http.client.multipart.MultipartBody;
 
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,6 +40,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     the code {@link GraphQLClientException#UPLOAD_ERROR} before anything is sent. Use the other forms for a request that is retried.</li>
  * </ul>
  *
+ * <p>The file name must not be empty or hold a quote, a backslash or a control character, and the content type must be a media type;
+ * otherwise the factory throws an {@code IllegalArgumentException}.</p>
+ *
  * <p>An {@code Upload} can only be sent in the body of a POST request, so a query that is sent with {@code method = GET} cannot carry one.</p>
  *
  * @since 1.0.0
@@ -60,12 +60,26 @@ public final class Upload {
     private final AtomicBoolean consumed = new AtomicBoolean();
 
     private Upload(String fileName, String contentType, @Nullable byte[] bytes, @Nullable Path path, @Nullable InputStream stream, long length) {
-        this.fileName = Objects.requireNonNull(fileName, "fileName");
-        this.contentType = contentType == null ? DEFAULT_CONTENT_TYPE : contentType;
+        this.fileName = checkFileName(Objects.requireNonNull(fileName, "fileName"));
+        this.contentType = contentType == null ? DEFAULT_CONTENT_TYPE : checkContentType(contentType);
         this.bytes = bytes;
         this.path = path;
         this.stream = stream;
         this.length = length;
+    }
+
+    private static String checkFileName(String name) {
+        if (name.isEmpty() || name.chars().anyMatch(c -> c < 0x20 || c == 0x7f || c == '"' || c == '\\')) {
+            throw new IllegalArgumentException("The file name of an Upload must not be empty or hold a quote, a backslash or a control character");
+        }
+        return name;
+    }
+
+    private static String checkContentType(String type) {
+        if (!type.matches("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+*-]+( *; *[^\\r\\n]*)?")) {
+            throw new IllegalArgumentException("The content type of an Upload must be a media type such as image/png: " + type);
+        }
+        return type;
     }
 
     /**
@@ -82,7 +96,8 @@ public final class Upload {
 
     /**
      * Creates a file from an input stream. The stream is read once, when the request is sent, and the client does not close it before
-     * that; this {@code Upload} cannot be sent twice.
+     * that; this {@code Upload} cannot be sent twice. The stream counts as read when the request is built, so a request that fails
+     * before it is sent also uses it up.
      *
      * @param fileName    the file name that the server sees
      * @param contentType the media type of the content, or {@code null} for {@code application/octet-stream}
@@ -149,28 +164,51 @@ public final class Upload {
     }
 
     /**
-     * Adds the file to a multipart body. For internal use by the client.
+     * Returns the bytes of an in-memory file. For internal use by the client.
      *
-     * @param body the body
-     * @param part the name of the part
+     * @return the bytes, or {@code null} when the file is a path or a stream
      */
     @Internal
-    public void addTo(MultipartBody.Builder body, String part) {
-        MediaType type = MediaType.of(contentType);
-        if (bytes != null) {
-            body.addPart(part, fileName, type, bytes);
-        } else if (path != null) {
-            if (!Files.isRegularFile(path)) {
-                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR, "The upload file does not exist or is not a file: " + path);
-            }
-            body.addPart(part, fileName, type, path.toFile());
-        } else {
-            if (!consumed.compareAndSet(false, true)) {
-                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
-                        "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "
-                                + "create a new Upload, or use bytes or a path, which can be sent again");
-            }
-            body.addPart(part, fileName, type, stream, length);
+    @Nullable
+    public byte[] internalBytes() {
+        return bytes;
+    }
+
+    /**
+     * Returns the path of a file on disk. For internal use by the client.
+     *
+     * @return the path, or {@code null} when the file is bytes or a stream
+     */
+    @Internal
+    @Nullable
+    public Path internalPath() {
+        return path;
+    }
+
+    /**
+     * Returns the number of bytes of a stream. For internal use by the client.
+     *
+     * @return the length
+     */
+    @Internal
+    public long internalLength() {
+        return length;
+    }
+
+    /**
+     * Takes the stream of the file for sending, which marks it as read: the stream is taken once, when the request is built. For
+     * internal use by the client.
+     *
+     * @return the stream
+     * @throws GraphQLClientException with the code {@link GraphQLClientException#UPLOAD_ERROR} when the stream was taken before
+     */
+    @Internal
+    public InputStream internalTakeStream() {
+        if (!consumed.compareAndSet(false, true)) {
+            throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
+                    "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "
+                            + "create a new Upload, or use bytes or a path, which can be sent again");
         }
+        return stream;
     }
 }

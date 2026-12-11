@@ -167,7 +167,7 @@ class UploadRequestSpec extends Specification {
         [text(parts[2]), text(parts[3]), text(parts[4])] == ['cover', 'zero', 'two']
     }
 
-    void "a path is streamed from the disk with its own name and the given type"() {
+    void "a path is sent from the disk with its own name or the given name and type"() {
         given:
         Path file = Files.createTempFile('upload-spec', '.csv')
         Files.writeString(file, 'a,b\n1,2\n')
@@ -197,7 +197,7 @@ class UploadRequestSpec extends Specification {
         seen.empty
     }
 
-    void "a stream is sent with its length"() {
+    void "a stream is sent with the content that it holds"() {
         when:
         client.executeBlocking(mutation([file: Upload.ofStream('s.txt', 'text/plain', new ByteArrayInputStream('streamed'.bytes), 8)]))
 
@@ -249,11 +249,28 @@ class UploadRequestSpec extends Specification {
         seen.empty
     }
 
-    void "a text that looks like a placeholder is not a file"() {
+    void "a text that looks like a placeholder stays in the JSON body"() {
         when:
         client.executeBlocking(mutation([note: '\u0000upload:guess:0']))
 
         then:
         seen[0].contentType.startsWith('application/json')
+    }
+
+    void "a file name or a content type that could break the part is rejected"() {
+        when:
+        Upload.ofBytes(name, type, 'x'.bytes)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        where:
+        name         | type
+        'a"b.txt'    | 'text/plain'
+        'a\r\nb.txt' | 'text/plain'
+        'a\\b.txt'   | 'text/plain'
+        ''           | 'text/plain'
+        'ok.txt'     | 'text/plain\r\nX: y'
+        'ok.txt'     | 'not a type'
     }
 }
