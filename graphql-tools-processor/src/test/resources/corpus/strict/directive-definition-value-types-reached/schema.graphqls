@@ -1,0 +1,25 @@
+schema {
+  query: Query
+}
+
+scalar Long
+
+directive @restricted(level: Level!, scope: Scope, since: Long) on FIELD_DEFINITION
+
+enum Level {
+  LOW
+  HIGH
+}
+
+input Scope {
+  name: String
+  tier: Tier
+}
+
+enum Tier {
+  BASIC
+}
+
+type Query {
+  label: String @restricted(level: HIGH)
+}

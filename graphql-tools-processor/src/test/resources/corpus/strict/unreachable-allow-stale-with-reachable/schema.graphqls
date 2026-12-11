@@ -1,0 +1,40 @@
+schema {
+  query: Query
+}
+
+scalar Long
+
+type Query {
+  label: String
+}
+
+type Legacy {
+  since: Long
+  era: Era
+  search(filter: Filter): String
+}
+
+type Stray {
+  size: Size
+}
+
+enum Era {
+  OLD
+}
+
+enum Grade {
+  A
+}
+
+enum Size {
+  SMALL
+}
+
+input Filter {
+  grade: Grade
+  nested: Nested
+}
+
+input Nested {
+  era: Era
+}
