@@ -88,7 +88,18 @@ graphqlTools {
 [[codegenBindingIndexSee]]
 === See that it is used
 
-The startup manifest lists the generated bindings that startup selected. Read it from the application context:
+The startup manifest lists the generated bindings that startup selected. Recording the manifest is opt-in and off by default, so enable it first; without it the `BindingManifest` bean cannot be created:
+
+[configuration]
+----
+micronaut:
+  graphql:
+    tools:
+      manifest:
+        enabled: true
+----
+
+Then read it from the application context:
 
 [source,java]
 ----
