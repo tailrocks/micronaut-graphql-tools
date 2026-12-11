@@ -41,10 +41,10 @@ import org.junit.jupiter.api.Test
 // interface that repeats a property of an interface above it gets an invalid introspection class, which breaks every introspection
 // lookup of the module (tracked in its own issue).
 @Introspected
-class HandOpenStage(override val level: Int?) : OpenStage
+class HandOpenStage(@get:Secured("ADMIN") override val level: Int?) : OpenStage
 
 @Introspected
-class HandOpenPhase(override val level: Int?) : OpenPhase
+class HandOpenPhase(@get:Secured("ADMIN") override val level: Int?) : OpenPhase
 
 @Introspected
 class TaggedHand(override val x: Int?) : TaggedMid
@@ -80,7 +80,7 @@ class GuardedHandWrittenKaptTest {
         BeanIntrospection.getIntrospection(type).getProperty(property).orElseThrow().annotationMetadata
             .stringValues(Secured::class.java).toList()
 
-    // The bound interface keeps the annotated property, so the hand-written getter is guarded by it.
+    // The hand-written class declares the guard itself, as the build and the startup require (hand-written-guard-not-declared).
     @Test
     fun aHandWrittenClassOfABoundInterfaceKeepsTheGuardOfTheBoundProperty() {
         assertEquals(listOf("ADMIN"), roles(HandOpenStage::class.java, "level"))

@@ -324,7 +324,9 @@ plugins {
         // the unchecked build has the checks off and the schema of the case; the checked build has what the case asks for (CompileOptions).
         // Both options in every compile: under kapt, javac copies an option into the system properties of the compiler JVM and a
         // leftover value of another compilation can win over the argument
-        Map<String, String> values = checked ? CompileOptions.of(c, project) : [(CompileOptions.SCHEMA_DIRS): CompileOptions.of(c, project).get(CompileOptions.SCHEMA_DIRS)]
+        Map<String, String> values = checked ? CompileOptions.of(c, project)
+                : c.uncheckedWithoutSchema() ? new LinkedHashMap<String, String>()
+                : [(CompileOptions.SCHEMA_DIRS): CompileOptions.of(c, project).get(CompileOptions.SCHEMA_DIRS)]
         values.putIfAbsent(CompileOptions.CHECKS, String.valueOf(checked))
         String prefixes = c.config[JavaCaseCompiler.ACCESSOR_PREFIXES_CONFIG]
         if (checked && prefixes != null) {
