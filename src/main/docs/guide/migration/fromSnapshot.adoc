@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, and `BC-65`, `BC-66` and `BC-68` belong to 1.0.0-RC1. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, and `BC-65`, `BC-66`, `BC-68` and `BC-70` belong to 1.0.0-RC1. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -78,6 +78,7 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-65 a loader cannot shadow a loader bean (#1392) | `register` on the registry of an execution, with a name that a loader bean serves, throws `IllegalArgumentException` that names the loader and the bean. Before, the registered loader answered lookups by name while a typed parameter could keep the bean loader. | Register the loader under a name that no loader bean uses, or change the bean.
 | BC-66 duplicate operation names in client documents (#1412) | An operation name that two definitions in the client document files share fails the build with `client-document-invalid`, whether or not a method selects it, whether or not the texts are identical, and also with `client.checks` switched off. Before, only a method that selected the name failed, with `client-operation-ambiguous`. Codegen's `DEDUPLICATE` does not apply here. | Rename one of the two operations, or remove the duplicate definition.
 | BC-68 unregister of a loader bean's name throws (#1392) | `unregister(String)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name, and the message names the name and the bean class. Before, the call returned without an error and the bean loader stayed registered. | Remove the call for a bean's name, or unregister only the loaders that application code registered.
+| BC-70 names of capitalised and acronym fields in bean models (#1283) | A Java bean model or input, and a guarded Groovy property, takes the property name that Micronaut and Groovy derive from the accessor, and the generator rejects a bean whose accessors collide or whose creator parameter is a keyword. Before, such a field got a name that the runtime did not find, or the class did not compile. | Rename the field with `identifierMappings`, or accept the new name.
 |===
 
 == Entries for 1.0.0-M1
@@ -1409,5 +1410,13 @@ Status: breaking by design; no opt-out.
 What changes: `unregister(String)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name. The message names the name and the bean class. Before, the call returned without an error, and the bean loader stayed registered in either case. Unregistering a loader that application code registered under a name no loader bean uses is unchanged.
 
 How to migrate: remove the call for a bean's name, or unregister only the loaders that application code registered.
+
+Status: breaking by design; no opt-out.
+
+=== BC-70: names of capitalised and acronym fields in bean models (#1283)
+
+What changes: the generator takes the property name of a field such as `Title`, `aB` or `AB1` from the accessor, by the rules of Micronaut's `NameUtils.decapitalize` for a Java bean model or input and by the rules of Groovy for a guarded Groovy property. The creator parameter of a Java bean input has the same name, so the runtime binds the field through the constructor. A Java `BEAN` model or input with two fields that make one accessor, a field that makes `getClass`, or a creator parameter that is a Java keyword fails generation with `name-collision`, `object-method-name` or `reserved-name`. Before, such a field had a name that the runtime did not find, or the generated class did not compile. A schema without such a field is unaffected.
+
+How to migrate: rename the field with `identifierMappings`, or read the property under its new name.
 
 Status: breaking by design; no opt-out.

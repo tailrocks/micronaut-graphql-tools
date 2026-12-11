@@ -256,7 +256,7 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
         classPath.addAll(libraries);
         extra.forEach(path -> classPath.add(path.toString()));
         List<String> command = new ArrayList<>(List.of(new File(System.getProperty("java.home"), "bin/java").toString(),
-                "-cp", compiler, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
+                "-Xss16m", "-cp", compiler, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
                 "-nowarn", "-cp", String.join(File.pathSeparator, classPath), "-d", classes.toString()));
         return command;
     }

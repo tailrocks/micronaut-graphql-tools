@@ -350,7 +350,7 @@ final class KotlinEmitter implements Emitter {
                     .addStatement("append(%S)", names.simpleName() + "{");
             for (int i = 0; i < properties.size(); i++) {
                 body.addStatement("append(%S)", (i == 0 ? "" : ", ") + properties.get(i).name() + "=")
-                        .addStatement("append(%N)", properties.get(i).name());
+                        .addStatement("append(this@%N.%N)", names.simpleName(), properties.get(i).name());
             }
             body.addStatement("append(%S)", "}").endControlFlow();
             return FunSpec.builder("toString").addModifiers(KModifier.OVERRIDE).returns(KotlinTypes.STRING).addCode(body.build()).build();
