@@ -122,6 +122,20 @@ val generateGuardedModels = tasks.register<GenerateServerCode>("generateGuardedM
     resourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/resources"))
     doFirst { cleanOutputs() }
 }
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "modelStyle=BEAN",
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.main {
     java.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
     java.srcDir(generateInterfaceGuards.flatMap { it.sourcesDirectory })
@@ -132,6 +146,8 @@ sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
     resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
+    java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 
 abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {

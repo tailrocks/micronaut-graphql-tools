@@ -227,6 +227,20 @@ val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNam
     resourcesDirectory.set(typeNameSuffixOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/kotlin"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
@@ -247,7 +261,11 @@ val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") 
 kotlin.sourceSets.test {
     kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
+}
+sourceSets.test {
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })

@@ -21,8 +21,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import graphql.ExecutionResult
 import graphql.GraphQLError
-import graphql.GraphqlErrorException
-import graphql.language.SourceLocation
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
@@ -32,19 +30,16 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
 import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHandler
 import jakarta.inject.Singleton
-import jakarta.validation.ConstraintViolation
-import jakarta.validation.ConstraintViolationException
-import jakarta.validation.ElementKind
-import jakarta.validation.Path
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
 import reactor.core.publisher.Mono
 
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionStage
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The default error handling (#32): hidden messages, ordered mappers, details, the final error list. */
+/**
+ * The default error handling (#32): the logging of an exception and the final error list. The execution results (hidden messages, mappers,
+ * details, constraint violations) are the cases under {@code corpus/error}.
+ */
 class ErrorHandlingSpec extends AbstractSpec {
 
     static final String SPEC = 'ErrorHandlingSpec'
@@ -57,178 +52,12 @@ schema { query: Query }
 type Query {
   ok: String
   boom: String
-  boomNonNull: String!
   notFound(id: Int!): String
-  teapot: String
-  later: String
-  laterRuntime: String
-  rejected: String
-  emptyPath: String
-  withPath: String
-  invalid: String
-  invalidElements: String
 }
 """
 
     void setup() {
         CUSTOMIZER_CALLS.set(0)
-    }
-
-    void "an exception without a mapper sends a generic error and no secret text, and the data of the other fields stays"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ ok boom }')
-
-        then:
-        result.data == [ok: 'fine', boom: null]
-        result.errors.size() == 1
-        result.errors[0].message == 'Internal server error'
-        result.errors[0].path == ['boom']
-        result.errors[0].locations.size() == 1
-        result.errors[0].extensions == [code: 'INTERNAL_ERROR']
-        !result.toSpecification().toString().contains('secret')
-    }
-
-    void "a failure in a non-null field reaches the nearest nullable parent with the generic error"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ ok boomNonNull }')
-
-        then:
-        result.data == null
-        result.errors*.message == ['Internal server error']
-        result.errors*.path == [['boomNonNull']]
-    }
-
-    void "a mapper chooses the message and the extensions, and the path and location are the field's"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ notFound(id: 7) }')
-
-        then:
-        result.data == [notFound: null]
-        result.errors.size() == 1
-        result.errors[0].message == 'no item 7'
-        result.errors[0].path == ['notFound']
-        result.errors[0].extensions == [code: 'NOT_FOUND', id: 7]
-    }
-
-    void "mappers are tried lowest order first, a declining mapper passes on, and the first error wins"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ teapot }')
-
-        then:
-        result.errors.size() == 1
-        result.errors[0].extensions.code == 'TEAPOT'
-    }
-
-    void "a mapper matches the real exception of a failed stage, not the CompletionException around it"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ later laterRuntime }')
-
-        then:
-        result.data == [later: null, laterRuntime: null]
-        result.errors.collect { it.path[0] + ':' + it.extensions.code } as Set == ['later:NOT_FOUND', 'laterRuntime:INTERNAL_ERROR'] as Set
-        result.errors.find { it.path[0] == 'laterRuntime' }.message == 'Internal server error'
-    }
-
-    void "a GraphQLError that a resolver throws is sent as it is, with the path and the location added"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ rejected }')
-
-        then:
-        result.errors.size() == 1
-        result.errors[0].message == 'Not allowed'
-        result.errors[0].extensions.reason == 'policy'
-        result.errors[0].path == ['rejected']
-        result.errors[0].locations.size() == 1
-    }
-
-    void "a GraphQLError with an empty path and an empty location list gets the path and the location of the field"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        Map body = executeQuery('{ ok emptyPath }').toSpecification()
-
-        then:
-        body.errors.size() == 1
-        body.errors[0].message == 'Empty'
-        body.errors[0].path == ['emptyPath']
-        body.errors[0].locations == [[line: 1, column: 6]]
-    }
-
-    void "a GraphQLError that has a path and a location keeps them"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        Map body = executeQuery('{ ok withPath }').toSpecification()
-
-        then:
-        body.errors.size() == 1
-        body.errors[0].path == ['custom', 0]
-        body.errors[0].locations == [[line: 7, column: 8]]
-    }
-
-    void "a ConstraintViolationException becomes one error for each violation, with the argument and its path"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ invalid }')
-
-        then:
-        result.errors.size() == 2
-        def blank = result.errors.find { it.message == 'must not be blank' }
-        blank.path == ['invalid']
-        blank.extensions == [code: 'CONSTRAINT_VIOLATION', argument: 'book', inputPath: ['title']]
-        def positive = result.errors.find { it.message == 'must be positive' }
-        positive.extensions.argument == 'count'
-        positive.extensions.inputPath == []
-    }
-
-    void "a container element keeps the label of a custom extractor, without angle brackets, and drops the names of the built-in ones"() {
-        given:
-        startContext(SCHEMA, SPEC)
-
-        when:
-        ExecutionResult result = executeQuery('{ invalidElements }')
-
-        then:
-        result.errors.size() == 3
-        result.errors.find { it.message == 'plain' }.extensions.inputPath == ['item', 1]
-        result.errors.find { it.message == 'bracketed' }.extensions.inputPath == ['crate item', 2]
-        result.errors.find { it.message == 'built in' }.extensions.inputPath == [0]
-    }
-
-    void "details on sends the message and the class of an exception without a mapper"() {
-        given:
-        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.errors.details': true])
-
-        when:
-        ExecutionResult result = executeQuery('{ boom }')
-
-        then:
-        result.errors.size() == 1
-        result.errors[0].message == 'secret detail'
-        result.errors[0].extensions.code == 'INTERNAL_ERROR'
-        result.errors[0].extensions.exceptionClass == 'java.lang.IllegalStateException'
     }
 
     void "an exception without a mapper is logged once at ERROR without a stack trace, and with one when asked"() {
@@ -347,12 +176,6 @@ type Query {
         }
     }
 
-    static class TeapotException extends NotFoundException {
-        TeapotException() {
-            super(418)
-        }
-    }
-
     @Singleton
     @Requires(property = 'spec.name', pattern = 'ErrorHandlingSpec.*')
     @GraphQLRootResolver
@@ -362,54 +185,7 @@ type Query {
 
         String boom() { throw new IllegalStateException('secret detail') }
 
-        String boomNonNull() { throw new IllegalStateException('secret detail') }
-
         String notFound(int id) { throw new NotFoundException(id) }
-
-        String teapot() { throw new TeapotException() }
-
-        CompletionStage<String> later() { CompletableFuture.<String> failedFuture(new NotFoundException(9)) }
-
-        CompletionStage<String> laterRuntime() { CompletableFuture.<String> failedFuture(new IllegalStateException('secret later')) }
-
-        String emptyPath() {
-            throw GraphqlErrorException.newErrorException().message('Empty').path([]).build()
-        }
-
-        String withPath() {
-            throw GraphqlErrorException.newErrorException().message('Custom').path(['custom', 0])
-                    .sourceLocation(new SourceLocation(7, 8)).build()
-        }
-
-        String rejected() {
-            throw GraphqlErrorException.newErrorException().message('Not allowed').extensions([reason: 'policy']).build()
-        }
-
-        String invalid() {
-            throw new ConstraintViolationException(
-                    [violation('must not be blank', [node('invalid', ElementKind.METHOD), node('book', ElementKind.PARAMETER), node('title', ElementKind.PROPERTY)]),
-                     violation('must be positive', [node('invalid', ElementKind.METHOD), node('count', ElementKind.PARAMETER)])] as LinkedHashSet)
-        }
-
-        String invalidElements() {
-            throw new ConstraintViolationException(
-                    [violation('plain', [node('m', ElementKind.METHOD), node('bag', ElementKind.PARAMETER), element('item', 1)]),
-                     violation('bracketed', [node('m', ElementKind.METHOD), node('crate', ElementKind.PARAMETER), element('<crate item>', 2)]),
-                     violation('built in', [node('m', ElementKind.METHOD), node('list', ElementKind.PARAMETER), element('<list element>', 0)])] as LinkedHashSet)
-        }
-
-        private static Path.Node element(String name, int index) {
-            [getName: { name }, getKind: { ElementKind.CONTAINER_ELEMENT }, isInIterable: { true }, getIndex: { index }, getKey: { null }] as Path.Node
-        }
-
-        private static ConstraintViolation<?> violation(String message, List<Path.Node> nodes) {
-            Path path = [iterator: { nodes.iterator() }] as Path
-            [getMessage: { message }, getPropertyPath: { path }] as ConstraintViolation
-        }
-
-        private static Path.Node node(String name, ElementKind kind) {
-            [getName: { name }, getKind: { kind }, isInIterable: { false }, getIndex: { null }, getKey: { null }] as Path.Node
-        }
     }
 
     @Singleton
@@ -419,26 +195,6 @@ type Query {
         @Override
         GraphQLError map(NotFoundException exception, GraphQLExceptionContext context) {
             context.newError().message(exception.message).extensions([code: 'NOT_FOUND', id: exception.id] as Map<String, Object>).build()
-        }
-    }
-
-    @Singleton
-    @Order(0)
-    @Requires(property = 'spec.name', pattern = 'ErrorHandlingSpec.*')
-    static class TeapotMapper implements GraphQLExceptionMapper<TeapotException> {
-        @Override
-        GraphQLError map(TeapotException exception, GraphQLExceptionContext context) {
-            context.newError().message('teapot').extensions([code: 'TEAPOT'] as Map<String, Object>).build()
-        }
-    }
-
-    @Singleton
-    @Order(-5)
-    @Requires(property = 'spec.name', pattern = 'ErrorHandlingSpec.*')
-    static class DecliningMapper implements GraphQLExceptionMapper<RuntimeException> {
-        @Override
-        GraphQLError map(RuntimeException exception, GraphQLExceptionContext context) {
-            null
         }
     }
 

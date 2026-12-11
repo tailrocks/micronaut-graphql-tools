@@ -1,0 +1,5 @@
+# Makes the type-guard models reachable: the test runs them next to the library schema of the suite.
+extend type Query {
+  typed: Typed
+  fielded: Fielded
+}
