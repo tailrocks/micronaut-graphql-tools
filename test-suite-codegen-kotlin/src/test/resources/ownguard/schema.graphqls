@@ -13,5 +13,6 @@ type OwnGuardPhased implements Phased & Staged {
 }
 
 type Query {
+  class: String
   ownGuardPhased: OwnGuardPhased
 }
