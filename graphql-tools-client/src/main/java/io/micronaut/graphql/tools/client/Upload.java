@@ -33,8 +33,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>The file has one of three forms:
  * <ul>
  *     <li>{@link #ofBytes(String, String, byte[])}: bytes in memory. The request can be sent again, so a retry is safe.</li>
- *     <li>{@link #ofPath(Path)}: a file on disk, which is streamed from the disk when the request is sent and never read into memory
- *     first. The request can be sent again, so a retry is safe.</li>
+ *     <li>{@link #ofPath(Path)}: a file on disk, whose content is read when the request body is encoded. On the JDK HTTP transport the
+ *     whole multipart body is held in memory before it is sent. The request can be sent again, so a retry is safe.</li>
  *     <li>{@link #ofStream(String, String, InputStream, long)}: an input stream. A stream can be read once, so the {@code Upload} can
  *     be sent once: a request that is sent a second time, such as a retry of a Micronaut {@code @Retryable} method, fails at once with
  *     the code {@link GraphQLClientException#UPLOAD_ERROR} before anything is sent. Use the other forms for a request that is retried.</li>
@@ -121,7 +121,7 @@ public final class Upload {
     /**
      * Creates a file from a path, with the name of the file and {@code application/octet-stream}.
      *
-     * @param path the file, which is streamed from the disk when the request is sent
+     * @param path the file, whose content is read when the request body is encoded
      * @return the file
      */
     public static Upload ofPath(Path path) {
@@ -131,7 +131,7 @@ public final class Upload {
     /**
      * Creates a file from a path.
      *
-     * @param path        the file, which is streamed from the disk when the request is sent
+     * @param path        the file, whose content is read when the request body is encoded
      * @param fileName    the file name that the server sees, or {@code null} for the name of the file
      * @param contentType the media type of the content, or {@code null} for {@code application/octet-stream}
      * @return the file
