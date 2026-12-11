@@ -355,24 +355,33 @@ class IrDiagnosticsSpec extends Specification {
         'type'      | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
         'interface' | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
         'input'     | Language.KOTLIN | [Diagnostic.NAME_COLLISION]
-        // Groovy reports Class for its property name, the keyword class, and writes getaB and getAB for its own properties
+        // Groovy reports Class for its property name, the keyword class, and is not checked for accessor collisions
         'type'      | Language.GROOVY | [Diagnostic.RESERVED_NAME]
-        'interface' | Language.GROOVY | [Diagnostic.NAME_COLLISION, Diagnostic.RESERVED_NAME]
+        'interface' | Language.GROOVY | [Diagnostic.RESERVED_NAME]
         'input'     | Language.GROOVY | [Diagnostic.RESERVED_NAME]
     }
 
+    def "a Java record interface with fields that differ only in the case of the first letter is not reported"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.JAVA).modelStyle(ModelStyle.RECORD).build()
+
+        expect:
+        build("type Query { q: T }\ninterface N { name: String Name: String }\ntype T implements N { name: String Name: String }", options)
+                .diagnostics().isEmpty()
+    }
+
     @Unroll
-    def "a guarded Groovy property takes the names of its written getter, so #fields collide"() {
+    def "Groovy is not checked for accessor collisions: #fields in a model and an input is not reported"() {
         given:
         def options = OPTIONS.toBuilder().language(Language.GROOVY)
                 .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
 
         expect:
-        build("directive @admin on FIELD_DEFINITION\ntype Query { q: T }\ntype T { ${fields} }", options)
-                .diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        build("directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION\ntype Query { q(i: I): T }\ninput I { ${fields} }\n" +
+                "type T { ${fields} }", options).diagnostics().isEmpty()
 
         where:
-        fields << ['aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
+        fields << ['name: Int Name: Int', 'aB: Int AB: Int', 'aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
     }
 
     def "record-shaped Java types may have fields whose bean accessors would clash"() {
