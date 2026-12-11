@@ -206,7 +206,8 @@ type Query {
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
-    def "the binding index lists the creator parameter names, so the runtime uses the generated constructor"() {
+    // the runtime's selection of the generated constructor is checked by GeneratedInputConstructorSpec in graphql-tools
+    def "the binding index lists the creator parameter names of the constructor, in its order, for a field whose name differs"() {
         given:
         def names = ['xAxis', 'Title', 'aB', 'AB1', 'URL']
         def files = generate(options().toBuilder().generateBindingIndex(true).build(),
