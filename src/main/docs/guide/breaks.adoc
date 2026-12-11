@@ -46,7 +46,7 @@ Tagged `1.0.0-M4` and published to GitHub Packages. The breaking changes are num
 
 == 1.0.0-M5
 
-Released as 1.0.0-M5. The changes below follow the previous tagged milestone, 1.0.0-M4. They are numbered `BC-40` to `BC-47` and `BC-50` to `BC-53`; `BC-48` is not used, because the issue that reserved it (#511) made no breaking change.
+Released as 1.0.0-M5. The changes below follow the previous tagged milestone, 1.0.0-M4. They are numbered `BC-40` to `BC-47` and `BC-50` to `BC-54`; `BC-48` is not used, because the issue that reserved it (#511) made no breaking change.
 
 * #497 (BC-40): the scalars configuration is bound to a typed class, api:io.micronaut.graphql.tools.scalars.ScalarsConfiguration[], and a key under `micronaut.graphql.tools.scalars` that is not the id of a standard scalar (a typo such as `local-dat.enabled`) now fails the startup; before it was ignored. The documented keys keep their names. See the migration page, entries for 1.0.0-M5.
 * #506 (BC-46): the camel case compile-time options are renamed to dotted lowercase: `micronaut.graphql.tools.processor.resolver.accessor.prefixes`, `micronaut.graphql.tools.processor.loose.nullability` and `micronaut.graphql.tools.processor.type.class.convention` replace `resolverAccessorPrefixes`, `looseNullability` and `typeClassConvention`, and an old name fails the build with `[processor-option-removed]`. See the migration page, entries for 1.0.0-M5.
