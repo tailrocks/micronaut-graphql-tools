@@ -30,6 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * multipart request specification: the {@code operations} part with {@code null} where each file goes, the {@code map} part that names
  * the path of each file, and one part for each file. A request without an {@code Upload} is sent as JSON, as before.
  *
+ * <p>On the JDK HTTP transport, a client that the standalone builder creates cannot send an upload, because the application context
+ * registers the writer for the multipart body. Create the client from the application context instead.</p>
+ *
  * <p>The file has one of three forms:
  * <ul>
  *     <li>{@link #ofBytes(String, String, byte[])}: bytes in memory. The request can be sent again, so a retry is safe.</li>
