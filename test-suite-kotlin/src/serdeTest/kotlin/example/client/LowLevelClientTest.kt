@@ -22,6 +22,8 @@ import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.OperationType
 import io.micronaut.graphql.tools.client.Upload
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.http.client.HttpClient
+import io.micronaut.http.client.annotation.Client
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
@@ -34,7 +36,10 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 @MicronautTest
-class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClient) {
+class LowLevelClientTest(
+    @GraphQLClient("/") private val client: GraphQLHttpClient,
+    @Client("/") private val transport: HttpClient
+) {
 
     @Serdeable
     data class Profile(val username: String, val fullName: String)
@@ -73,7 +78,8 @@ class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClie
     fun anUploadIsSentWithTheRequest() {
         LoopbackServer().use { server ->
             ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
-                GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper).build().use { uploadClient ->
+                GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper)
+                    .httpClient(transport).build().use { uploadClient ->
                     // tag::upload-file[]
                     val cover = Upload.ofBytes("dune.png", "image/png", byteArrayOf(1, 2, 3))
                     val request = GraphQLRequest.builder()
@@ -97,7 +103,8 @@ class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClie
             Files.writeString(file, "a,b\n1,2\n")
             LoopbackServer().use { server ->
                 ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
-                    GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper).build().use { uploadClient ->
+                    GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper)
+                        .httpClient(transport).build().use { uploadClient ->
                         val request = GraphQLRequest.builder()
                             .document("mutation(\$input: BookInput!) { addBook(input: \$input) { id } }")
                             .operationType(OperationType.MUTATION)

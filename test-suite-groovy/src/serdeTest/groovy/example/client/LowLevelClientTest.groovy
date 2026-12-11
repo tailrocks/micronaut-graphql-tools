@@ -24,6 +24,8 @@ import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.OperationType
 import io.micronaut.graphql.tools.client.Upload
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.http.client.HttpClient
+import io.micronaut.http.client.annotation.Client
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
@@ -53,6 +55,10 @@ class LowLevelClientTest extends Specification {
     @Inject
     @GraphQLClient('/')
     GraphQLHttpClient client
+
+    @Inject
+    @Client('/')
+    HttpClient transport
 
     def 'a typed query decodes the data'() {
         expect:
@@ -84,7 +90,8 @@ class LowLevelClientTest extends Specification {
         given:
         LoopbackServer server = new LoopbackServer()
         ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), 'io.micronaut.graphql.tools.client')
-        GraphQLHttpClient.Managed uploadClient = GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper).build()
+        GraphQLHttpClient.Managed uploadClient = GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper)
+                .httpClient(transport).build()
 
         when:
         // tag::upload-file[]

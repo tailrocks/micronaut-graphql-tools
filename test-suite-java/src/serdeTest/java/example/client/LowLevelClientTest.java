@@ -23,6 +23,8 @@ import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.graphql.tools.client.Upload;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
+import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.annotation.Client;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -55,6 +57,10 @@ class LowLevelClientTest {
     @Inject
     @GraphQLClient("/")
     GraphQLHttpClient client;
+
+    @Inject
+    @Client("/")
+    HttpClient transport;
 
     @Test
     void aTypedQueryDecodesTheData() {
@@ -89,6 +95,7 @@ class LowLevelClientTest {
              GraphQLHttpClient.Managed uploadClient = GraphQLHttpClient.builder()
                      .endpoint(server.endpoint())
                      .objectMapper(mapper)
+                     .httpClient(transport)
                      .build()) {
             // tag::upload-file[]
             Upload cover = Upload.ofBytes("dune.png", "image/png", new byte[] {1, 2, 3});
@@ -112,6 +119,7 @@ class LowLevelClientTest {
              GraphQLHttpClient.Managed uploadClient = GraphQLHttpClient.builder()
                      .endpoint(server.endpoint())
                      .objectMapper(mapper)
+                     .httpClient(transport)
                      .build()) {
             Files.writeString(file, "a,b\n1,2\n");
             GraphQLRequest<Map<String, Object>> request = GraphQLRequest.builder()
