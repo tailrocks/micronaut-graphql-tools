@@ -131,30 +131,7 @@ class TenantPartitioner implements GraphQLSharedCachePartitioner {
 
 Data that a shared loader keeps can change outside any request, for example when a change event arrives or a scheduled job refreshes it. Inject api:io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache[] and drop the stale entries by loader name (the `@Named` qualifier, or the class name with a lower-case first letter):
 
-[source,java]
-----
-@Singleton
-class CatalogEvents {
-
-    private final GraphQLSharedLoaderCache cache;
-
-    CatalogEvents(GraphQLSharedLoaderCache cache) {
-        this.cache = cache;
-    }
-
-    void onCategoryChanged(String categoryId) {
-        cache.invalidate("categoryLoader", categoryId);
-    }
-
-    void onCategoriesChanged(List<String> categoryIds) {
-        cache.invalidate("categoryLoader", categoryIds);
-    }
-
-    void onCatalogReloaded() {
-        cache.invalidateAll("categoryLoader");
-    }
-}
-----
+snippet::example.tck.CatalogEvents[project-base="test-suite", source="test", tags="invalidation", indent="0"]
 
 * `invalidate(loader, key)` and `invalidate(loader, keys)` drop those keys, and the next load of such a key calls the batch function. Other keys stay cached. The key is the key that the batch function receives, compared with `equals`.
 * `invalidateAll(loader)` empties the cache of that loader only. `invalidateAll()` empties the caches of all shared loaders.
