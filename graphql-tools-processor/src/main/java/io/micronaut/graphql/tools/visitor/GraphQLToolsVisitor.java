@@ -296,8 +296,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             current.internalFailure = null;
         }
         for (Finding finding : current.guardFindings) {
-            if (declaredByRegisteredResolver(current, finding.coordinate())
-                    || declaredByInterfaceResolver(current, finding.coordinate())
+            if (declaredForField(current, finding.coordinate())
                     || !current.reportedTypes.add(finding.coordinate() + finding.sentence())) {
                 continue;
             }
@@ -345,8 +344,16 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 .anyMatch(it -> current.registeredResolvers.contains(it.getKey()) && it.getValue().contains(coordinate));
     }
 
+    // a field that a registered resolver serves, by its own coordinate or by the coordinate of an interface of its object type, is not
+    // checked by the property or the guard of the class: the startup binds the field to that resolver
+    private static boolean declaredForField(Compilation current, String coordinate) {
+        return declaredByRegisteredResolver(current, coordinate) || declaredByInterfaceResolver(current, coordinate);
+    }
+
     // the startup defers a field that an interface of its object type declares to the resolver of that interface, when a registered resolver
-    // declares it, so a finding of the field of the class is not made either
+    // declares it, so a finding of the field of the class is not made either. Known limits: this check does not read the precedence (under
+    // RESOLVER_FIRST the startup defers such a field even without a declared coordinate) nor the resolver directives of the configuration
+    // (a field that carries one is not deferred at startup)
     private static boolean declaredByInterfaceResolver(Compilation current, String coordinate) {
         int dot = coordinate.lastIndexOf('.');
         Optional<SchemaModel> schema = current.schema.model();
@@ -356,7 +363,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     private static void settlePropertyFindings(Compilation current) {
         for (PropertyFinding property : current.propertyFindings) {
-            if (declaredByRegisteredResolver(current, property.finding().coordinate())
+            if (declaredForField(current, property.finding().coordinate())
                     || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
                 continue;
             }
