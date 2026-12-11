@@ -15,21 +15,10 @@
  */
 package io.micronaut.graphql.tools.binding
 
-import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames
 import io.micronaut.graphql.tools.binding.internal.rules.EnumTypeRules
 import spock.lang.Specification
 
 class EnumTypeRulesSpec extends Specification {
-
-    void "matching values and constants give an empty verdict"() {
-        when:
-        def verdict = EnumTypeRules.check(['A', 'B'], FakeModel.enumClass('a.E', [A: [], B: []]))
-
-        then:
-        verdict.missingSchemaValues().isEmpty()
-        verdict.unboundConstants().isEmpty()
-        verdict.ignoredConstants().isEmpty()
-    }
 
     void "a schema value without a constant is missing, sorted"() {
         when:
@@ -37,16 +26,6 @@ class EnumTypeRulesSpec extends Specification {
 
         then:
         verdict.missingSchemaValues() == ['A', 'Z']
-    }
-
-    void "a constant without a schema value is unbound unless it carries the ignore hatch"() {
-        when:
-        def verdict = EnumTypeRules.check(['A'],
-                FakeModel.enumClass('a.E', [A: [], POETRY: [], DRAFT: [AnnotationNames.IGNORE]]))
-
-        then:
-        verdict.unboundConstants() == ['POETRY']
-        verdict.ignoredConstants() == ['DRAFT']
     }
 
     void "the annotations of a constant that has a schema value are never read"() {

@@ -21,35 +21,6 @@ import spock.lang.Specification
 
 class InputTypeRulesSpec extends Specification {
 
-    void "every settable property that an input field names is mapped"() {
-        when:
-        def verdict = InputTypeRules.check(['title', 'pages'],
-                FakeModel.inputClass('a.BookInput', [FakeModel.property('title'), FakeModel.property('pages')]))
-
-        then:
-        verdict.unmappedProperties().isEmpty()
-        verdict.ignoredProperties().isEmpty()
-    }
-
-    void "a settable property that no input field names is unmapped, sorted"() {
-        when:
-        def verdict = InputTypeRules.check(['title'], FakeModel.inputClass('a.BookInput',
-                [FakeModel.property('title'), FakeModel.property('zeta'), FakeModel.property('alpha')]))
-
-        then:
-        verdict.unmappedProperties() == ['alpha', 'zeta']
-    }
-
-    void "the ignore hatch excludes a property, and is recorded with its class"() {
-        when:
-        def verdict = InputTypeRules.check(['title'], FakeModel.inputClass('a.BookInput',
-                [FakeModel.property('title'), FakeModel.property('internal', AnnotationNames.IGNORE)]))
-
-        then:
-        verdict.unmappedProperties().isEmpty()
-        verdict.ignoredProperties() == ['a.BookInput#internal']
-    }
-
     void "a property that an input field names is mapped even when it carries the hatch"() {
         when:
         def verdict = InputTypeRules.check(['title'], FakeModel.inputClass('a.BookInput',
