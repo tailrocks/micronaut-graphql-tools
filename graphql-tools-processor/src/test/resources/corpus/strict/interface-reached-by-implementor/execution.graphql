@@ -1,0 +1,1 @@
+{ item { name } __type(name: "Node") { kind possibleTypes { name } } }

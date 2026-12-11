@@ -75,11 +75,12 @@ import java.util.concurrent.atomic.AtomicInteger
 class DataLoaderSpec extends AbstractSpec {
 
     static final String SPEC = 'DataLoaderSpec'
-    static final String LOADED = SPEC + '(\\.(concurrent|replaced))?'
+    static final String LOADED = SPEC + '(\\.(concurrent|replaced|merged))?'
 
     static final AtomicInteger BOOK_BATCHES = new AtomicInteger()
     static final List<Set<String>> BOOK_KEYS = Collections.synchronizedList([])
     static final AtomicInteger CONTRIBUTED_BATCHES = new AtomicInteger()
+    static final AtomicInteger EDITION_BATCHES = new AtomicInteger()
     static final List<Object> MARKERS = Collections.synchronizedList([])
     static final List<DataLoaderRegistry> REGISTRIES = Collections.synchronizedList([])
 
@@ -99,6 +100,7 @@ type Author {
   id: ID!
   book: String
   bookByName: String
+  edition: String
   titled(prefix: String!): String
 }
 """
@@ -106,6 +108,7 @@ type Author {
     void setup() {
         BOOK_BATCHES.set(0)
         CONTRIBUTED_BATCHES.set(0)
+        EDITION_BATCHES.set(0)
         BOOK_KEYS.clear()
         MARKERS.clear()
         REGISTRIES.clear()
@@ -542,6 +545,21 @@ type Author {
         }
     }
 
+    void "a customizer that registers a loader in the registry of its input keeps the library loaders: both batch, each in its own call"() {
+        given:
+        startContext(SCHEMA, SPEC + '.merged')
+
+        when:
+        def result = run('{ authors(count: 5) { id book edition } }')
+
+        then:
+        result.errors.isEmpty()
+        result.data.authors.every { it.book == 'book-' + it.id && it.edition == 'edition-' + it.id }
+        BOOK_BATCHES.get() == 1
+        BOOK_KEYS[0].size() == 5
+        EDITION_BATCHES.get() == 1
+    }
+
     void "the registry of a customizer replaces the library's: a DataLoader parameter is a field error that names the customizer"() {
         given:
         startContext(SCHEMA, SPEC + '.replaced')
@@ -910,6 +928,10 @@ type Query {
             loader.load(author.id)
         }
 
+        CompletionStage<String> edition(Author author, DataFetchingEnvironment environment) {
+            environment.<DataLoader<String, String>>getDataLoader('editionLoader').load(author.id)
+        }
+
         CompletionStage<String> bookByName(Author author, DataFetchingEnvironment environment) {
             DataLoader<String, String> loader = environment.getDataLoader('bookLoader')
             loader.load(author.id)
@@ -917,6 +939,19 @@ type Query {
 
         CompletionStage<String> titled(Author author, DataLoader<String, String> loader, String prefix) {
             loader.load(author.id).thenApply { prefix + it }
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC + '.merged')
+    @Singleton
+    static class MergingCustomizer implements GraphQLExecutionInputCustomizer {
+        @Override
+        Publisher<ExecutionInput> customize(ExecutionInput executionInput, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
+            executionInput.dataLoaderRegistry.register('editionLoader', DataLoaderFactory.newDataLoader({ List<String> keys ->
+                EDITION_BATCHES.incrementAndGet()
+                CompletableFuture.completedFuture(keys.collect { 'edition-' + it })
+            } as BatchLoader<String, String>))
+            Mono.just(executionInput)
         }
     }
 
