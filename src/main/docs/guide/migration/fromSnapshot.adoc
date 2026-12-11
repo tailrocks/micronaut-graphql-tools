@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-65` belong to 1.0.0-M7, and `BC-66` and `BC-67` belong to 1.0.0-RC1. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now, except `BC-66` and `BC-67`, which are _pending_ until its change is merged; each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, and `BC-65`, `BC-66`, `BC-67` and `BC-68` belong to 1.0.0-RC1. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now, except `BC-67`, which is _pending_ until its change is merged; each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -75,9 +75,10 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-62 a JDK collection on a single-valued field (#1102) | Startup fails with `incorrect-class-mapping` for a `java.*` `Iterable` or `Iterator` returned for an object, interface, union or enum field. Before, it started. | Return the element type, or make the field a list.
 | BC-63 Groovy properties carry interface-field guards (#1229) | A generated Groovy property that implements a guarded interface field is guarded. Before, it was served without the guard. | Grant the role, or remove the directive from the interface field. Regenerate.
 | BC-64 an unknown DataLoader name throws (#1318) | `getDataLoader(String)` with a name that no loader has throws `IllegalArgumentException` when the application has a loader bean or a contributor. Before, it returned `null`. | Fix the name, or declare the typed loader parameter.
-| BC-65 a loader cannot shadow a loader bean (#1303) | `register` on the registry of an execution, with a name that a loader bean serves, throws `IllegalArgumentException` that names the loader and the bean. Before, the registered loader answered lookups by name while a typed parameter could keep the bean loader. | Register the loader under a name that no loader bean uses, or change the bean.
-| BC-66 duplicate operation names in client documents (#1395) | An operation name that two definitions in the client document files share fails the build with `client-document-invalid`, whether or not a method selects it, whether or not the texts are identical, and also with `client.checks` switched off. Before, only a method that selected the name failed, with `client-operation-ambiguous`. Codegen's `DEDUPLICATE` does not apply here. | Rename one of the two operations, or remove the duplicate definition.
+| BC-65 a loader cannot shadow a loader bean (#1392) | `register` on the registry of an execution, with a name that a loader bean serves, throws `IllegalArgumentException` that names the loader and the bean. Before, the registered loader answered lookups by name while a typed parameter could keep the bean loader. | Register the loader under a name that no loader bean uses, or change the bean.
+| BC-66 duplicate operation names in client documents (#1412) | An operation name that two definitions in the client document files share fails the build with `client-document-invalid`, whether or not a method selects it, whether or not the texts are identical, and also with `client.checks` switched off. Before, only a method that selected the name failed, with `client-operation-ambiguous`. Codegen's `DEDUPLICATE` does not apply here. | Rename one of the two operations, or remove the duplicate definition.
 | BC-67 a hand-written Kotlin class declares the guard it inherits (#1383) | A Kotlin class that serves a field through a property inherited from a guarded generated interface, or from an interface that adds or changes a directive of the field, and declares no annotation on its own property, fails the build and the startup with `hand-written-guard-not-declared`. Before, kapt gave it the annotations of the interface getter, and KSP gave it none. `checks=false` does not switch the failure off. Only the annotation type is compared, not its value. | Declare the guard on the property of the class, for example `@get:Secured("ADMIN") override val x: Int?`.
+| BC-68 unregister of a loader bean's name throws (#1392) | `unregister(String)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name, and the message names the name and the bean class. Before, the call returned without an error and the bean loader stayed registered. | Remove the call for a bean's name, or unregister only the loaders that application code registered.
 |===
 
 == Entries for 1.0.0-M1
@@ -1384,7 +1385,9 @@ How to migrate: fix the name, or declare the typed loader parameter, which the s
 
 Status: breaking by design; no opt-out.
 
-=== BC-65: a loader cannot shadow a loader bean (#1303)
+== Entries for 1.0.0-RC1
+
+=== BC-65: a loader cannot shadow a loader bean (#1392)
 
 What changes: `register(String, DataLoader)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name. The message names the loader and the bean. Before, the registered loader answered lookups by name, while a typed `DataLoader` parameter created earlier could keep the bean loader. A name that no loader bean uses registers as before.
 
@@ -1392,9 +1395,7 @@ How to migrate: register the loader under a name that no loader bean uses, or ch
 
 Status: breaking by design; no opt-out.
 
-== Entries for 1.0.0-RC1
-
-=== BC-66: duplicate operation names in client documents (#1395)
+=== BC-66: duplicate operation names in client documents (#1412)
 
 The client checks reported two operations with one name only for a method that selected the name. The document index now checks every operation name of the client document files.
 
@@ -1407,5 +1408,13 @@ How to migrate: rename one of the two operations, or remove the duplicate defini
 What changes: a Kotlin class that serves a field of an object type through a property that it inherits from a Kotlin interface fails the build, and the startup of a class that the processor compiled (the processor marks the Kotlin classes it visits, and the startup reads the mark), with `hand-written-guard-not-declared` when it does not declare a guard on the property itself and an interface above it carries an annotation on that property, or the schema adds or changes a directive of the field in an interface that repeats it. The annotation of an interface getter did not reliably reach the class: kapt gave it the annotations of the nearest getter that the class inherits, so a guard that a sub-interface added was lost and a changed guard was replaced by the guard of the interface above, and KSP gave it none. The failure replaces that silent loss. The rule compares annotation types, never values, and it cannot tell a mapped directive from an unmapped one. `checks=false` and `strict=false` do not switch it off. Classes that the code generator writes pass, and so do Java and Groovy classes.
 
 How to migrate: declare the guard on the property of the class, with the use-site target a method-only annotation needs, for example `@get:Secured("ADMIN") override val level: Int?`. The value is yours to review: the check only requires the annotation type.
+
+Status: breaking by design; no opt-out.
+
+=== BC-68: unregister of a loader bean's name throws (#1392)
+
+What changes: `unregister(String)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name. The message names the name and the bean class. Before, the call returned without an error, and the bean loader stayed registered in either case. Unregistering a loader that application code registered under a name no loader bean uses is unchanged.
+
+How to migrate: remove the call for a bean's name, or unregister only the loaders that application code registered.
 
 Status: breaking by design; no opt-out.

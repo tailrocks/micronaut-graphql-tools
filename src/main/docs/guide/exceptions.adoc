@@ -273,7 +273,7 @@ Each entry gives the cause, a message and the fix. A block marked `// corpus:` o
   GraphQL coordinate: Book.genre (schema.graphqls, line 12, column 3)
   Mapped class: example.Book
   Mapped method: getGenre()
-  Missing values: POETRY
+  Missing values: POETRY, ZINE
 ----
 
 *Fix.* Add the constant to the Java enum, or remove the value from the schema.
