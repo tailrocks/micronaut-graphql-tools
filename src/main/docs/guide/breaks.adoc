@@ -83,7 +83,7 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 == 1.0.0-RC1
 
-Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M7, and are numbered `BC-65`, `BC-66`, `BC-67`, `BC-68` and `BC-69`. `BC-67` is _pending_: its change is not on `master` yet. See the migration page, entries for 1.0.0-RC1, for the fix of each one.
+Not released yet. The changes below follow the previous tagged milestone, 1.0.0-M7, and are numbered `BC-65`, `BC-66`, `BC-67`, `BC-68` and `BC-69`. See the migration page, entries for 1.0.0-RC1, for the fix of each one.
 
 * #1392 (BC-65): registering a `DataLoader` in the registry of an execution under a name that a loader bean serves, with `register(String, DataLoader)`, throws `IllegalArgumentException`, which names the loader and the bean. Before, the registration replaced the bean loader for lookups by name. See the migration page, entries for 1.0.0-RC1.
 * #1412 (BC-66): a client document set that defines one operation name twice fails the build with `client-document-invalid`, also with `client.checks` switched off. A name that two files define also yields `client-operation-ambiguous` for the method that selects it. Rename or remove the duplicate. See the migration page, entries for 1.0.0-RC1.
