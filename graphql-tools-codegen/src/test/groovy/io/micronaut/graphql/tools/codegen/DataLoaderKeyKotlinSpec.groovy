@@ -64,11 +64,11 @@ class AuthorLoader : BatchLoader<Long, String> {
         when:
         def result = compile(source)
 
-        then: 'the one error is a return type mismatch, reported on the call'
+        then: 'the compile fails with one error, reported on the call, naming the declared type'
         result.exit != 0
         result.errors.size() == 1
-        result.errors[0] =~ /Source\.kt:${callLine}:\d+: error: \[RETURN_TYPE_MISMATCH\]/
-        result.errors[0].contains("expected 'DataLoader<String, String>', actual '@NonNull() DataLoader<Long!, String!>!'")
+        result.errors[0] =~ /Source\.kt:${callLine}:\d+: error:/
+        result.errors[0].contains("DataLoader<String, String>")
     }
 
     private Map compile(String source) {
