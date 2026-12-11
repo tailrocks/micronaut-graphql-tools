@@ -34,7 +34,8 @@ import java.util.Collection;
 public interface GraphQLSharedLoaderCache {
 
     /**
-     * Drops one key.
+     * Drops one key. A {@code Collection} argument selects {@link #invalidate(String, Collection)}, which drops each element: a loader
+     * whose own key type is a collection cannot drop a key with this method, because the overload for several keys wins.
      *
      * @param loader the name of the loader
      * @param key    the key, as the batch loader receives it
@@ -59,7 +60,7 @@ public interface GraphQLSharedLoaderCache {
      */
     void invalidateAll(@NonNull String loader);
 
-    /** Drops every key of every shared loader. */
+    /** Drops every key of every shared loader. The loaders are emptied one after the other, so the call is not atomic across loaders. */
     void invalidateAll();
 
 }

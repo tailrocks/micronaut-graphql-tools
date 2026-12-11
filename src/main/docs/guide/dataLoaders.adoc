@@ -161,6 +161,7 @@ class CatalogEvents {
 * A name that no loader has, or a loader that is not shared, fails with an `IllegalArgumentException` that names the loader and lists the loaders that exist.
 * The calls are safe from any thread, including a message listener, and do not touch the per-execution caches of executions in flight: such an execution keeps the values it already loaded.
 * A load that is in progress while its key is dropped does not store its result, so a value read before the change is never written after it. The executions that already wait for that load still get its result.
+* `invalidate(loader, key)` with a `Collection` argument is the call for several keys, so a loader whose keys are themselves collections cannot drop one key of that type. `invalidateAll()` empties the loaders one after the other, so it is not atomic across loaders.
 * For a `partitioned` loader a key is dropped in every partition. There is no call to drop a key in one partition only.
 * The cache drops what the application names. It does not watch the source: call the bean when the source changes. In a cluster each instance has its own cache, so call it on every instance.
 
