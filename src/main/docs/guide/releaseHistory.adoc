@@ -18,6 +18,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * WebSocket pong (#1474): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
+* Shared cache invalidation (#1294): a new, optional API. `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
 
 ==== Fixes
 

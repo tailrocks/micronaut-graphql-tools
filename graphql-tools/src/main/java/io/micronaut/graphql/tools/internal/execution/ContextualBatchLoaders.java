@@ -117,6 +117,16 @@ final class ContextualBatchLoaders {
         return partition == null ? key : new PartitionKey(partition, key);
     }
 
+    /**
+     * The loader key of a key of a shared cache.
+     *
+     * @param stored the key as the cache holds it
+     * @return the loader key, without the partition
+     */
+    static Object unwrapKey(Object stored) {
+        return unwrap(stored);
+    }
+
     private static Object unwrap(Object key) {
         return key instanceof PartitionKey partitioned ? partitioned.key() : key;
     }

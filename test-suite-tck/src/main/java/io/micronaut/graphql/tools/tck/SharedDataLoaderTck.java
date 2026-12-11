@@ -19,6 +19,7 @@ import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache;
 import org.reactivestreams.Publisher;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
@@ -36,7 +37,7 @@ import java.util.concurrent.TimeoutException;
  * scenario {@code shared-data-loader}: a second request is answered from the cache, the size bounds it, a
  * failure is not cached, two executions that load the same key share one batch call, a joiner is not stranded when the
  * execution that loads is cancelled, a failure of the load reaches the joiner and a loader with the partitioned scope keeps one cache
- * for each partition. The other behavior of the partitioned scope (fail closed, startup codes) is covered by a unit spec and corpus cases. The checks call the {@code GraphQLInvocation}
+ * for each partition, and a reset of every shared cache empties them all. The other behavior of the partitioned scope (fail closed, startup codes) is covered by a unit spec and corpus cases. The checks call the {@code GraphQLInvocation}
  * bean directly, so that an execution can be started, held and cancelled. Each check starts the application of its own. The batch
  * function of the fixtures can be held until {@code sharedRelease}, which makes the overlap of two executions deterministic.
  */
@@ -52,14 +53,20 @@ public final class SharedDataLoaderTck {
             "concurrent-executions-share-one-batch-call",
             "cancelled-owner-does-not-strand-the-joiner",
             "failed-load-fails-the-joiner",
-            "partitions-do-not-share-values");
+            "partitions-do-not-share-values",
+            "invalidation-drops-keys-and-loaders",
+            "invalidation-during-a-load-stores-nothing",
+            "reset-empties-every-shared-cache");
 
-    // The checks that prove the loader beans and the DataLoader parameters bind from the language of a suite: the rest test the
-    // store, which does not depend on the language, and run in the Java suite only. The time to live is not checked here: the unit
-    // specification of the store proves it with a fake clock.
+    // The checks that prove the loader beans, the DataLoader parameters and the invalidation bean bind from the language of a suite:
+    // the rest test the store, which does not depend on the language, and run in the Java suite only. The time to live is not checked
+    // here: the unit specification of the store proves it with a fake clock.
     private static final List<String> BINDING_CHECKS = List.of(
             "second-request-skips-the-batch-function",
-            "concurrent-executions-share-one-batch-call");
+            "concurrent-executions-share-one-batch-call",
+            "invalidation-drops-keys-and-loaders",
+            "invalidation-during-a-load-stores-nothing",
+            "reset-empties-every-shared-cache");
 
     private SharedDataLoaderTck() {
     }
@@ -97,6 +104,9 @@ public final class SharedDataLoaderTck {
                 case "concurrent-executions-share-one-batch-call" -> concurrentExecutionsShare(invocation);
                 case "cancelled-owner-does-not-strand-the-joiner" -> cancelledOwner(invocation);
                 case "failed-load-fails-the-joiner" -> failedLoad(invocation);
+                case "invalidation-drops-keys-and-loaders" -> invalidationDropsKeys(invocation, context.getBean(GraphQLSharedLoaderCache.class));
+                case "invalidation-during-a-load-stores-nothing" -> invalidationDuringALoad(invocation, context.getBean(GraphQLSharedLoaderCache.class));
+                case "reset-empties-every-shared-cache" -> resetEmptiesEveryCache(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
@@ -192,6 +202,78 @@ public final class SharedDataLoaderTck {
         expect(List.of("v:a"), part(invocation, "two", "a"), "partition two again");
         expect(2, count(invocation, "sharedPartBatches"), "each partition shares the value between its executions");
         expect(List.of("a", "a"), data(invocation).get("sharedPartSeen"), "the batch function sees the plain keys, not the partition");
+    }
+
+    private static void invalidationDropsKeys(GraphQLInvocation invocation, GraphQLSharedLoaderCache cache) {
+        get(invocation, "a", "b");
+        expect(1, count(invocation, "sharedBatches"), "batch calls for the first request");
+        cache.invalidate("sharedValueLoader", "a");
+        expect(List.of("v:a", "v:b"), get(invocation, "a", "b"), "the request after one key was dropped");
+        expect(2, count(invocation, "sharedBatches"), "only the dropped key is loaded again");
+        expect(List.of("a", "b", "a"), data(invocation).get("sharedSeen"), "the keys the batch function saw");
+        cache.invalidate("sharedValueLoader", List.of("a", "b"));
+        get(invocation, "a", "b");
+        expect(3, count(invocation, "sharedBatches"), "both keys are loaded again after several keys were dropped");
+        cache.invalidateAll("sharedValueLoader");
+        get(invocation, "a");
+        expect(4, count(invocation, "sharedBatches"), "a key is loaded again after the loader was emptied");
+
+        expect(List.of("v:x"), part(invocation, "one", "x"), "the first partition");
+        expect(List.of("v:x"), part(invocation, "two", "x"), "the second partition");
+        expect(2, count(invocation, "sharedPartBatches"), "one batch call for each partition");
+        cache.invalidate("sharedPartLoader", "x");
+        part(invocation, "one", "x");
+        part(invocation, "two", "x");
+        expect(4, count(invocation, "sharedPartBatches"), "a key is dropped in every partition");
+
+        cache.invalidateAll();
+        get(invocation, "a");
+        part(invocation, "one", "x");
+        expect(5, count(invocation, "sharedBatches"), "invalidateAll() empties the first loader");
+        expect(5, count(invocation, "sharedPartBatches"), "invalidateAll() empties the partitioned loader");
+
+        String unknown = failureOf(() -> cache.invalidate("noSuchLoader", "a"));
+        expect(true, unknown.contains("'noSuchLoader'") && unknown.contains("sharedValueLoader"), "the error of an unknown name: " + unknown);
+    }
+
+    private static void invalidationDuringALoad(GraphQLInvocation invocation, GraphQLSharedLoaderCache cache) throws InterruptedException {
+        run(invocation, "{ sharedHold(on: true) }");
+        CompletableFuture<ExecutionResult> owner = start(invocation, "k");
+        awaitCount(invocation, "sharedPending", 1);
+        CompletableFuture<ExecutionResult> joiner = start(invocation, "k");
+        awaitCount(invocation, "sharedCoalesced", 1);
+        cache.invalidate("sharedValueLoader", "k");
+        run(invocation, "{ sharedRelease(fail: false) }");
+        expect(List.of("v:k"), valueOf(owner), "the execution that loads still gets its value");
+        expect(List.of("v:k"), valueOf(joiner), "the execution that joined still gets the value");
+        expect(1, count(invocation, "sharedBatches"), "batch calls for the two executions");
+        run(invocation, "{ sharedHold(on: false) }");
+        expect(List.of("v:k"), get(invocation, "k"), "a later request");
+        expect(2, count(invocation, "sharedBatches"), "the result of the invalidated load was not stored, so the key is loaded again");
+        get(invocation, "k");
+        expect(2, count(invocation, "sharedBatches"), "the new load is stored");
+    }
+
+    private static String failureOf(Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+        throw new AssertionError("the call did not fail");
+    }
+
+    private static void resetEmptiesEveryCache(GraphQLInvocation invocation, GraphQLSharedLoaderCache cache) {
+        expect(List.of("v:a"), get(invocation, "a"), "the first request");
+        expect(List.of("v:a"), get(invocation, "a"), "the second request, answered from the cache");
+        expect(1, count(invocation, "sharedBatches"), "batch calls before the reset");
+        expect(List.of("v:a"), part(invocation, "one", "a"), "the first load of the partitioned loader");
+        expect(1, count(invocation, "sharedPartBatches"), "batch calls of the partitioned loader before the reset");
+        cache.invalidateAll();
+        expect(List.of("v:a"), get(invocation, "a"), "the request after the reset");
+        expect(2, count(invocation, "sharedBatches"), "the reset empties the cache of the loader");
+        expect(List.of("v:a"), part(invocation, "one", "a"), "the load of the partitioned loader after the reset");
+        expect(2, count(invocation, "sharedPartBatches"), "the reset empties the cache of the partitioned loader");
     }
 
     private static Object part(GraphQLInvocation invocation, String partition, String key) {
