@@ -359,6 +359,28 @@ type Query {
         'AB1'   | 'aB1'    | 'AB1'    | true
     }
 
+    def "with the default options a guarded input field keeps its name, and a guarded model property takes its getter's name"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+input BookInput { Title: String @admin aB: String }
+type Pet { AB1: String @admin id: ID }
+type Query { pet(input: BookInput): Pet }
+'''
+        def files = generate(schema, base().directiveAnnotations([admin: 'groovy.transform.Memoized']).build())
+        def input = files.find { it.path() == 'com/example/model/BookInput.groovy' }.content()
+        def pet = files.find { it.path() == 'com/example/model/Pet.groovy' }.content()
+
+        expect:
+        input.contains('    @Nullable String Title;')
+        !input.contains('String title;')
+        input =~ /(?s)@Memoized\s+public [^\n]*getTitle\(\)/
+        pet.contains('final @Nullable String aB1;')
+        pet.contains('@GraphQLField("AB1")')
+        !pet.contains('String AB1;')
+        pet =~ /(?s)@Memoized\s+public [^\n]*getAB1\(\)/
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
     def "a method-only annotation on an input field and on a union member field is on an explicit getter, never on the final field"() {
         given:
         def schema = '''directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
