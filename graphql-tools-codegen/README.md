@@ -71,6 +71,7 @@ reference; this is the summary.
 | `modelPackage`, `resolverPackage`, `namesPackage` | string | empty: `<packageName>.model`, `.resolver` and `.names` |
 | `generatedAnnotation` | class name, empty for none | `javax.annotation.processing.Generated` |
 | `modelStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` with `compatibility` `THIRD_PARTY_CODEGEN` |
+| `modelFinality` | `FINAL` or `OPEN` | `FINAL`; `OPEN` makes the bean model classes extendable (server mode, `modelStyle` `BEAN`, Java or Kotlin): `non-sealed` for a permitted member of a sealed interface under `sealedAbstractTypes` `AUTO`, `equals` by class, getters final, inputs stay final |
 | `beanConstructor` | `NONE` or `ALL_ARGS` | `NONE`; `ALL_ARGS` adds a public all-args constructor, with the properties in schema field order, and an explicit no-arg constructor to a Java or Kotlin bean model; needs `modelStyle` `BEAN`; server mode only |
 | `inputStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` writes an input as a class with getters and setters (Java) or a data class with `var` properties (Kotlin), independent of `modelStyle`; Groovy inputs are mutable in both; server mode only |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |

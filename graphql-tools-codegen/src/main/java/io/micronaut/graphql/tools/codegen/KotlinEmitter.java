@@ -270,7 +270,11 @@ final class KotlinEmitter implements Emitter {
 
     private TypeSpec beanType(ModelType type, Map<String, AbstractType> abstractTypes, Options options) {
         Names names = type.names();
+        boolean open = options.modelFinality() == ModelFinality.OPEN;
         TypeSpec.Builder spec = TypeSpec.classBuilder(names.simpleName());
+        if (open) {
+            spec.addModifiers(KModifier.OPEN);
+        }
         generated(spec, options);
         spec.addAnnotation(INTROSPECTED);
         annotateModel(spec, type.directives(), options);
@@ -286,6 +290,9 @@ final class KotlinEmitter implements Emitter {
             graphQlField(property, field.sdlName(), field.name());
             if (inherited.contains(field.name())) {
                 property.addModifiers(KModifier.OVERRIDE);
+                if (open) {
+                    property.addModifiers(KModifier.FINAL);
+                }
             }
             if (propertyType.isNullable()) {
                 property.initializer("null");
@@ -309,28 +316,34 @@ final class KotlinEmitter implements Emitter {
             spec.addFunction(all.build());
         }
         ClassName self = KotlinTypes.className(names.packageName(), names.simpleName());
-        spec.addFunction(equals(self, properties));
+        spec.addFunction(equals(self, properties, open));
         spec.addFunction(hashCode(properties));
         spec.addFunction(toString(names, properties));
         return spec.build();
     }
 
-    private static FunSpec equals(ClassName self, List<Field> properties) {
+    private static FunSpec equals(ClassName self, List<Field> properties, boolean open) {
         FunSpec.Builder equals = FunSpec.builder("equals").addModifiers(KModifier.OVERRIDE)
                 .addParameter("other", new ClassName("kotlin", "Any").copy(true, List.of()))
                 .returns(KotlinTypes.BOOLEAN)
-                .beginControlFlow("if (this === other)").addStatement("return true").endControlFlow()
-                .beginControlFlow("if (other !is %T)", self).addStatement("return false").endControlFlow();
+                .beginControlFlow("if (this === other)").addStatement("return true").endControlFlow();
+        if (open) {
+            equals.beginControlFlow("if (other == null || this::class != other::class)").addStatement("return false").endControlFlow()
+                    .addStatement("val that = other as %T", self);
+        } else {
+            equals.beginControlFlow("if (other !is %T)", self).addStatement("return false").endControlFlow();
+        }
+        String that = open ? "that" : "other";
         if (properties.size() > FLAT_BODY_THRESHOLD) {
             for (Field property : properties) {
-                equals.beginControlFlow("if (!%T.equals(this.%N, other.%N))", OBJECTS, property.name(), property.name())
+                equals.beginControlFlow("if (!%T.equals(this.%N, %L.%N))", OBJECTS, property.name(), that, property.name())
                         .addStatement("return false").endControlFlow();
             }
             return equals.addStatement("return true").build();
         }
         CodeBlock.Builder compared = CodeBlock.builder().add("return ");
         for (int i = 0; i < properties.size(); i++) {
-            compared.add(i == 0 ? "" : " && ").add("%T.equals(this.%N, other.%N)", OBJECTS, properties.get(i).name(), properties.get(i).name());
+            compared.add(i == 0 ? "" : " && ").add("%T.equals(this.%N, %L.%N)", OBJECTS, properties.get(i).name(), that, properties.get(i).name());
         }
         if (properties.isEmpty()) {
             compared.add("true");

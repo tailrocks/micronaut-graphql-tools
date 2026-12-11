@@ -26,6 +26,7 @@ import io.micronaut.graphql.tools.codegen.InputOmission
 import io.micronaut.graphql.tools.codegen.InputStyle
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
+import io.micronaut.graphql.tools.codegen.ModelFinality
 import io.micronaut.graphql.tools.codegen.ModelStyle
 import io.micronaut.graphql.tools.codegen.NameConstants
 import io.micronaut.graphql.tools.codegen.OperationPackages
@@ -160,6 +161,7 @@ class GenerateMojoSpec extends Specification {
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
             <schemaMaxTokens>250000</schemaMaxTokens>
             <warningsAsErrors>true</warningsAsErrors>
+            <modelFinality>OPEN</modelFinality>
         ''')
         def optionNames = Options.recordComponents*.name as Set
         def pom = Files.newBufferedReader(dir.resolve('pom.xml')).withCloseable { new MavenXpp3Reader().read(it) }
@@ -190,7 +192,7 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true)
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).modelFinality(ModelFinality.OPEN)
                 .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
     }
 

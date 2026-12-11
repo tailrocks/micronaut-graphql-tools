@@ -42,6 +42,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InputStyle> getInputStyle();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Language> getLanguage();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Mode> getMode();
+  public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.ModelFinality> getModelFinality();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.ModelStyle> getModelStyle();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.NameConstants> getNameConstants();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.RootContracts> getRootContracts();
@@ -238,6 +239,13 @@ public final class io.micronaut.graphql.tools.gradle.options.Mode extends java.l
   public static final io.micronaut.graphql.tools.gradle.options.Mode CLIENT;
   public static io.micronaut.graphql.tools.gradle.options.Mode valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.gradle.options.Mode[] values();
+}
+
+public final class io.micronaut.graphql.tools.gradle.options.ModelFinality extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.ModelFinality> {
+  public static final io.micronaut.graphql.tools.gradle.options.ModelFinality FINAL;
+  public static final io.micronaut.graphql.tools.gradle.options.ModelFinality OPEN;
+  public static io.micronaut.graphql.tools.gradle.options.ModelFinality valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.gradle.options.ModelFinality[] values();
 }
 
 public final class io.micronaut.graphql.tools.gradle.options.ModelStyle extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.ModelStyle> {
