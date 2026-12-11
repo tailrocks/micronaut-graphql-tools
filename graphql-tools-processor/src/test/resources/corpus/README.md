@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  message-absent=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  message-absent=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none  compile.unchecked-impossible=<reason>
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -47,6 +47,8 @@ a Kotlin directory. `config.<key>` is runtime configuration (`config.micronaut.g
 `config.micronaut.graphql.tools.resolver-accessor-prefixes` as the visitor option `micronaut.graphql.tools.processor.resolver.accessor.prefixes`.
 
 A case that says `compile.unchecked-schema-dirs=none` compiles its checks-off build (the one the startup judges) without the schema directories. A failure that `checks=false` cannot switch off (`hand-written-guard-not-declared`) is reported by every build that has the schema, whatever `checks` says, so the escape hatch that must compile the sources is a build without the schema; the startup still reports the finding. The checked build keeps the schema, and `compile.option.micronaut.graphql.tools.processor.checks=false` there shows that the setting does not switch the failure off.
+
+A case that says `compile.unchecked-impossible=<reason>` has no escape hatch: no build of its sources compiles with `checks=false`, so there is nothing to start and no `expected/runtime.txt` (one is a problem). The value is an allow-list of reasons, each with the error that the unchecked build fails with; today the only one is `ksp-repeated-declaration` (a Kotlin class that inherits one property from two `@Introspected` interfaces: the processor reports `hand-written-repeated-declaration`, and without that check Micronaut's introspection writer under KSP fails with `ClassFormatError: Duplicate method name`, micronaut-core#12262). It belongs to the case `exception/<reason>` only. The runner asserts that the unchecked build fails with the error of the reason (a build that compiles, or fails with another error, fails the case) and compares the checked compilation with `expected/compile.txt`, which must report that error; the soundness and completeness rules have no startup verdict to compare and do not apply. A new reason needs an entry in `CorpusCase.UNCHECKED_IMPOSSIBLE_REASONS` and a reviewed justification, because the first compilation of every other case has to succeed.
 
 A case that says `compile.processor=absent` is compiled without the processor on the compiler path, as a build that never registered it: Java and Groovy compile in a class loader whose class path has no output of the processor module, and the Kotlin batch leaves the visitor out of the unchecked subproject and builds no checked one. Such a case has no compile-time verdict (`expected/compile.txt` is a layout problem), and its `runtime.txt` is what the startup says about classes that the build did not record (`marker/no-processor-type-resolver`, `marker/no-processor-root-markers`).
 
@@ -144,7 +146,7 @@ case under `exception/` that shows it:
 | `conflicting-class-mapping` | reports `mapping-conflict` when two classes bind one input type or enum to different Java classes, before the strict checks |
 | `dictionary-member-wins` | lets a `SchemaMappingDictionary` entry name the class of a union member or interface implementation that `@GraphQLType(name)` maps to a disjoint class: the member binds and nothing is reported (`incorrect-member-mapping`); the visitor cannot see the dictionary |
 | `dictionary-entry-wins` | lets a `SchemaMappingDictionary` entry win over two classes that match one object type by name (`ambiguous-type-class`); the visitor cannot see the dictionary |
-| `ksp-repeated-declaration` | reports `hand-written-guard-not-declared` on the property instead of the repeated declaration: the startup judges the unchecked build, which has no repeated declaration to report (`hand-written-repeated-declaration` is a KSP-only compile error) |
+| `ksp-repeated-declaration` | does nothing: no build of the sources compiles with the checks off, so there is no startup to judge (`compile.unchecked-impossible`; `hand-written-repeated-declaration` is a KSP-only compile error) |
 
 The ceiling must equal the number of entries, so a new exception shows as a raised ceiling in the review. An entry is stale and
 fails when the compile side no longer reports the error or the startup reports it now, an unknown reason fails, and an exception
