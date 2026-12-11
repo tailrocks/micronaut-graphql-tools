@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+directive @computed on FIELD_DEFINITION
+
+scalar Long
+
+type Query {
+  items: [Item!]!
+}
+
+type Item {
+  name: String!
+  price: Long!
+}

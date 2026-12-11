@@ -699,6 +699,31 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         compiledInBatch('interface-types')
     }
 
+    def "a type-name suffix names an open interface by its schema name"() {
+        given:
+        def files = emitFiles(SCHEMA, options().toBuilder().interfaceTypes(['Product']).typeNameSuffix('Dto')
+                .sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+        def product = files.find { it.path() == 'com/example/model/ProductDto.kt' }.content()
+
+        expect:
+        product.contains('public interface ProductDto')
+        product.contains('@GraphQLType(name = "Product")')
+    }
+
+    def "an SDL interface and an unsuffixed open interface are never annotated with a type name"() {
+        given:
+        def schema = '''interface Node { id: ID! }
+type Product implements Node { id: ID! name: String }
+type Query { product: Product }'''
+        def suffixed = emitFiles(schema, options().toBuilder().interfaceTypes(['Product']).typeNameSuffix('Dto')
+                .sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+        def plain = emitFiles(schema, options().toBuilder().interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+
+        expect:
+        !suffixed.find { it.path() == 'com/example/model/NodeDto.kt' }.content().contains('GraphQLType')
+        !plain.find { it.path() == 'com/example/model/Product.kt' }.content().contains('GraphQLType')
+    }
+
     def "an interface chain drops the inherited supertype and every repeated property, including a repeat that carries its own documentation"() {
         given:
         def files = emit('kotlin-interface-diamond', options().toBuilder().interfaceTypes(['Entry']).build(), DIAMOND)

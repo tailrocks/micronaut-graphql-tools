@@ -1,0 +1,6 @@
+directive @open on OBJECT
+
+type Caption @open {
+  id: ID!
+  text: String
+}

@@ -164,6 +164,9 @@ final class KotlinEmitter implements Emitter {
         documentation(spec, type.docs());
         generated(spec, options);
         annotateModel(spec, type.directives(), options);
+        if (OpenInterfaceNames.needsSchemaName(type.kind(), names)) {
+            graphQLType(spec, names);
+        }
         List<Field> accessors = type.fields().stream().filter(field -> field.arguments().isEmpty()).toList();
         if (!accessors.isEmpty() || type.kind() == AbstractType.Kind.OBJECT) {
             spec.addAnnotation(INTROSPECTED);

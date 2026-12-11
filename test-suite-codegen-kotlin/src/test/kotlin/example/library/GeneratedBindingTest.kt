@@ -19,6 +19,8 @@ import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.internal.model.GraphQLBeanIntrospectionRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -182,6 +184,18 @@ class GeneratedBindingTest {
         val citations = data("{ citations { __typename ... on Book { title } ... on Review { stars } } }")
         val found = citations["citations"] as List<*>
         assertEquals(listOf("Book", "Review"), found.map { (it as Map<*, *>)["__typename"] }.distinct().sortedBy { it as String })
+    }
+
+    // #1084: the generated open interface of a type with a type-name suffix carries its SDL name, so the binding maps it to Caption. Checked at the
+    // type-resolution level (the contract candidate the binding derives from), not through a query response.
+    @Test
+    fun anOpenInterfaceTypeWithATypeNameSuffixUsesItsSchemaName() {
+        val generated = example.typenamesuffix.model.CaptionDto::class.java
+        assertEquals("Caption", generated.getAnnotation(GraphQLType::class.java).name)
+        val candidate = GraphQLBeanIntrospectionRegistry().contractCandidates
+            .single { it.className() == generated.name }
+        assertEquals("CaptionDto", candidate.simpleName())
+        assertEquals("Caption", candidate.declaredName())
     }
 
     @Test
