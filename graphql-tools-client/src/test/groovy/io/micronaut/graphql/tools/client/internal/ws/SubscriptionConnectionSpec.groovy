@@ -257,4 +257,28 @@ class SubscriptionConnectionSpec extends Specification {
         codec.writeTree(codec.readTree(pongs[0]).get('payload')) == '{"trace":"abc"}'
         codec.readTree(pongs[1]).get('payload') == null
     }
+
+    void "a pong echoes a non-object ping payload and omits the payload key for an explicit null"() {
+        given:
+        def sent = []
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        connection.onMessage(ping)
+
+        then:
+        sent.findAll { it.startsWith('{"type":"pong"') } == [expectedPong]
+
+        where:
+        ping                                        | expectedPong
+        '{"type":"ping","payload":"plain"}'         | '{"type":"pong","payload":"plain"}'
+        '{"type":"ping","payload":null}'            | '{"type":"pong"}'
+    }
 }

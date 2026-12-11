@@ -358,7 +358,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     }
 
     private String pong(@Nullable JsonNode payload) {
-        if (payload == null) {
+        if (payload == null || payload.isNull()) {
             return PONG;
         }
         return "{\"type\":\"pong\",\"payload\":" + codec.writeTree(payload) + "}";
