@@ -132,6 +132,20 @@ type Subscription {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     static final String BOOK = '''type Book {
   id: ID!
   title: String!
@@ -182,6 +196,17 @@ type Query {
 
         expect:
         new GoldenFiles().assertMatchesOnly('bean-default-groovy', files, 'com/example/model/Book.groovy')
+    }
+
+    def "inputStyle changes nothing in Groovy for capitalised input fields, which match one golden in both styles"() {
+        given:
+        def today = generate(CAPITALISED_INPUT, base().build())
+        def files = generate(CAPITALISED_INPUT, base().inputStyle(InputStyle.BEAN).build())
+
+        expect:
+        files == today
+        new GoldenFiles().assertMatchesOnly('input-bc70-groovy', today, 'com/example/model/BookInput.groovy')
+        new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
     def "inputStyle BEAN changes nothing in Groovy, whose inputs are mutable classes in every style"() {

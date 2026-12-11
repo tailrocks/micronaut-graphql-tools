@@ -62,12 +62,35 @@ type Query {
 }
 '''
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     def "the inputs are beans that match the golden snapshot and compile"() {
         given:
         def files = generate(options())
 
         expect:
         new GoldenFiles().assertMatches('input-beans-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "with inputStyle BEAN, an input with capitalised fields is a bean that matches the golden snapshot and compiles"() {
+        given:
+        def files = generate(options(), CAPITALISED_INPUT)
+
+        expect:
+        new GoldenFiles().assertMatchesOnly('input-bc70-bean-java', files, 'com/example/model/BookInput.java')
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
