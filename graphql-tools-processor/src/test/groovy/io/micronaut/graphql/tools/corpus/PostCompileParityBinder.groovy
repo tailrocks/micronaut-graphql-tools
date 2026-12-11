@@ -80,7 +80,7 @@ final class PostCompileParityBinder implements Binder {
         List<Finding> findings = lines.collect { List<String> line -> new Finding(line[0], line[1], line[2]) }
         return findings.empty
                 ? Verdict.bound((String) startup.get('manifest'), responses, executionResult, startupMessage)
-                : Verdict.failed(findings, startupMessage)
+                : Verdict.failed(findings, startupMessage, (String) startup.get('phase'))
     }
 
     private static void require(boolean condition, BindRequest request, String message) {

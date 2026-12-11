@@ -55,10 +55,13 @@ final class CorpusCase {
     static final String MESSAGE_CONTAINS = 'message-contains'
     static final String MESSAGE_ONCE = 'message-once'
     static final String MESSAGE_ABSENT = 'message-absent'
+    /** {@code startup-phase=context.start|lookup}: the phase of the startup failure that the case requires, see {@link CorpusStartup} */
+    static final String STARTUP_PHASE = 'startup-phase'
+    static final List<String> STARTUP_PHASES = ['context.start', 'lookup']
     static final String JAR = 'jar'
     static final String MODULE_PREFIX = 'module-'
     static final List<String> EXPECTED_FILES = ['runtime.txt', 'compile.txt', 'compile.kapt.txt', 'manifest.txt', EXECUTION_RESULT]
-    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, MESSAGE_ABSENT] as Set<String>
+    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, STARTUP_PHASE, MESSAGE_ABSENT] as Set<String>
     static final String CONFIG_PREFIX = 'config.'
     static final String COMPILE_PREFIX = 'compile.'
     /** {@code compile.processor=absent}: the case is compiled without the processor on the compiler path, as a build that does not register it */
@@ -82,6 +85,8 @@ final class CorpusCase {
     final List<String> messageContains
     /** nonempty fragments that must occur exactly once in the startup failure message */
     final List<String> messageOnce
+    /** the phase the startup failure must have, or {@code null} when the case does not say */
+    final String startupPhase
     /** nonempty fragments that the startup failure message must not contain */
     final List<String> messageAbsent
     final Map<String, String> config
@@ -119,6 +124,10 @@ final class CorpusCase {
         this.messageContains = message == null ? null : message.readLines().findAll { !it.isBlank() }
         String once = properties.getProperty(MESSAGE_ONCE)
         this.messageOnce = once == null ? null : once.readLines().findAll { !it.isBlank() }
+        this.startupPhase = properties.getProperty(STARTUP_PHASE)
+        if (startupPhase != null && !(startupPhase in STARTUP_PHASES)) {
+            problems.add("${PROPERTIES}: ${STARTUP_PHASE} must be one of ${STARTUP_PHASES.join(', ')}".toString())
+        }
         String absent = properties.getProperty(MESSAGE_ABSENT)
         this.messageAbsent = absent == null ? null : absent.readLines().findAll { !it.isBlank() }
         Map<String, String> config = new TreeMap<>()
@@ -409,6 +418,14 @@ final class CorpusCase {
         }
         if (messageOnce != null && messageOnce.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_ONCE} must contain at least one nonempty line".toString())
+        }
+        if (startupPhase != null) {
+            languages.each { Language language ->
+                String runtime = expected(language, 'runtime.txt')
+                if (runtime != null && parseVerdict(runtime).bound) {
+                    problems.add("${PROPERTIES}: ${STARTUP_PHASE} needs a binding failure, but ${EXPECTED}/runtime.txt expects a bound startup".toString())
+                }
+            }
         }
         if (messageAbsent != null && messageAbsent.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_ABSENT} must contain at least one nonempty line".toString())

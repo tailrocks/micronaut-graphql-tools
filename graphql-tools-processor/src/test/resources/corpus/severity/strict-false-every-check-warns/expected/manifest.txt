@@ -1,0 +1,13 @@
+!unbound-enum-constant example.Color#BLUE
+!unbound-resolver-method example.ItemResolver#legacyName(example.Item)
+!unbound-resolver-method example.Query#helper(java.lang.String)
+!unused-dictionary-entry Ghost = example.Item
+Color -> enum ; example.Color ; - ; -
+Color.GREEN -> enumValue ; example.Color#GREEN ; - ; -
+Color.RED -> enumValue ; example.Color#RED ; - ; -
+Item -> object ; example.Item ; - ; -
+Item.name: String! -> property ; example.Item#name ; java.lang.String ; java.lang.String
+Query -> object ; - ; - ; -
+Query.item: Item -> root ; example.Query#item() ; example.Item ; example.Item
+Query.paint(color: Color!): String -> root ; example.Query#paint(example.Color) ; java.lang.String ; java.lang.String
+String -> scalar ; String ; - ; -
