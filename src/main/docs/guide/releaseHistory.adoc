@@ -14,7 +14,13 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * Loader names (#1392, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
 * WebSocket pong (#1472): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * WebSocket pong in the client (#1473): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
+* WebSocket pong (#1474): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
+* WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * The client sends a file for an `Upload` variable: `Upload.ofBytes`, `Upload.ofStream` and `Upload.ofPath` build the file, and a request that holds one is sent as the multipart request of the GraphQL multipart request specification; a request without a file is the same JSON as before, and a stream is never sent twice (#1147).
+
+==== Fixes
+
+* Open interface type names (#1084): a generated open interface of an object type that `interfaceTypes` selects carries `@GraphQLType(name)` when a type-name prefix or suffix changes its name, so it maps to its schema object type without the generated binding index.
 
 === Known limitations
 
