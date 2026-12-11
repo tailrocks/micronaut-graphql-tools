@@ -15,13 +15,21 @@
  */
 package example.client
 
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
+import io.micronaut.graphql.tools.client.OperationType
+import io.micronaut.graphql.tools.client.Upload
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.serde.ObjectMapper
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.net.InetSocketAddress
+import java.net.URI
+import java.nio.charset.StandardCharsets
 
 @MicronautTest
 class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClient) {
@@ -57,5 +65,54 @@ class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClie
 
         assertEquals(mapOf("searchProfile" to listOf(mapOf("username" to "bob"))), response.dataOrThrow())
         // end::dynamic-query[]
+    }
+
+    @Test
+    fun anUploadIsSentWithTheRequest() {
+        LoopbackServer().use { server ->
+            ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
+                GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper).build().use { uploadClient ->
+                    // tag::upload-file[]
+                    val cover = Upload.ofBytes("dune.png", "image/png", byteArrayOf(1, 2, 3))
+                    val request = GraphQLRequest.builder()
+                        .document("mutation(\$input: BookInput!) { addBook(input: \$input) { id } }")
+                        .operationType(OperationType.MUTATION)
+                        .variable("input", mapOf("title" to "Dune", "cover" to cover))
+                        .build()
+
+                    val response = uploadClient.executeBlocking(request)
+                    // end::upload-file[]
+                    assertEquals(mapOf("addBook" to mapOf("id" to "1")), response.dataOrThrow())
+                }
+            }
+        }
+    }
+
+    /** Answers every request with one book, so the example needs no server of its own. */
+    private class LoopbackServer : AutoCloseable {
+        private val server: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+
+        init {
+            server.createContext("/graphql", ::answer)
+            server.start()
+        }
+
+        fun endpoint(): URI = URI.create("http://localhost:${server.address.port}/graphql")
+
+        private fun answer(exchange: HttpExchange) {
+            try {
+                exchange.requestBody.readAllBytes()
+                val bytes = "{\"data\":{\"addBook\":{\"id\":\"1\"}}}".toByteArray(StandardCharsets.UTF_8)
+                exchange.responseHeaders.set("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            } finally {
+                exchange.close()
+            }
+        }
+
+        override fun close() {
+            server.stop(0)
+        }
     }
 }

@@ -54,16 +54,7 @@ snippet::example.client.LowLevelClientTest[project-base="test-suite", source="se
 
 A variable of the `Upload` scalar takes an api:io.micronaut.graphql.tools.client.Upload[]: a file as bytes, as an input stream or as a path, with a file name and a content type. It can be a variable, a field of an input object, or an element of a list. A request that holds at least one `Upload` is sent as `multipart/form-data` in the format of the https://github.com/jaydenseric/graphql-multipart-request-spec[GraphQL multipart request specification], the format that the <<fileUpload,upload module>> reads on the server: an `operations` part with `null` where each file goes, a `map` part that names the path of each file (for example `variables.input.pages.1`), and one part for each file. A request without an `Upload` is sent as JSON, as before. An `Upload` is sent in the body of a POST request, so a query with `method = GET` that carries one fails with `upload-error` before anything is sent.
 
-[source,java]
-----
-Upload cover = Upload.ofPath(Path.of("covers/dune.png"), "dune.png", "image/png");
-GraphQLRequest<Map<String, Object>> request = GraphQLRequest.builder()
-        .document("mutation($input: BookInput!) { addBook(input: $input) { id } }")
-        .operationType(OperationType.MUTATION)
-        .variable("input", Map.of("title", "Dune", "cover", cover))
-        .build();
-client.executeBlocking(request);
-----
+snippet::example.client.LowLevelClientTest[project-base="test-suite", source="serdeTest", tags="upload-file", indent="0"]
 
 The three forms differ in how the content is read:
 
