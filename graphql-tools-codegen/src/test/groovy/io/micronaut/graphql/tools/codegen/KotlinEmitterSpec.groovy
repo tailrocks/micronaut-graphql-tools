@@ -676,6 +676,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         file(files, 'com/example/model/Book.kt') =~ /(?s)public constructor\(\s+id: String,\s+title: String,\s+rating: Int\?,\s+\) : this\(\)/
         compiledInBatch('bean-constructor')
         book.constructors.size() == 2
+        book.methods*.name.containsAll(['setId', 'setTitle', 'setRating'])
         book.getConstructor().newInstance().rating == null
         made.id == 'b1'
         made.title == 'Dune'
@@ -691,6 +692,15 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).beanConstructor(BeanConstructor.NONE)
                 .inputStyle(InputStyle.RECORD).build()) ==
                 emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build())
+    }
+
+    def "a bean with beanConstructor unset writes a class without a primary constructor, pinned by the default golden"() {
+        given:
+        def files = emitDelta('bean-default-kotlin', contractOptions().modelStyle(ModelStyle.BEAN).build(), BOOK, 'com/example/model/Book.kt')
+
+        expect:
+        file(files, 'com/example/model/Book.kt').contains('public class Book {')
+        !file(files, 'com/example/model/Book.kt').contains('constructor(')
     }
 
     def "inputStyle BEAN writes a data class with var properties and keeps the primary constructor and its defaults"() {

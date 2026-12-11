@@ -161,6 +161,29 @@ type Query {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    def "beanConstructor ALL_ARGS gives the Groovy bean the positional constructor in schema order and a setter for each property"() {
+        given:
+        def book = new GroovyInMemoryCompiler().load(generate(BOOK, base().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build()))
+                .loadClass('com.example.model.Book')
+        def made = book.getConstructor(String, String, Integer).newInstance('b1', 'Dune', 5)
+
+        expect:
+        made.getId() == 'b1'
+        made.getTitle() == 'Dune'
+        made.getRating() == 5
+        book.getMethod('setId', String)
+        book.getMethod('setTitle', String)
+        book.getMethod('setRating', Integer)
+    }
+
+    def "a Groovy bean with beanConstructor unset matches the default golden"() {
+        given:
+        def files = generate(BOOK, base().modelStyle(ModelStyle.BEAN).build())
+
+        expect:
+        new GoldenFiles().assertMatchesOnly('bean-default-groovy', files, 'com/example/model/Book.groovy')
+    }
+
     def "inputStyle BEAN changes nothing in Groovy, whose inputs are mutable classes in every style"() {
         given:
         def options = { InputStyle style -> base().inputStyle(style).inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(['BookInput.note']).build() }
