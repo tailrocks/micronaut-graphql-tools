@@ -16,7 +16,6 @@
 package example.client
 
 import groovy.transform.Canonical
-import io.micronaut.context.BeanContext
 import io.micronaut.context.annotation.Property
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
@@ -27,28 +26,15 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutExce
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException
-import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration
-import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
-import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient
-import io.micronaut.http.client.LoadBalancer
-import io.micronaut.scheduling.TaskExecutors
-import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
-import io.micronaut.websocket.WebSocketClient
-import io.micronaut.websocket.WebSocketClientRegistry
 import jakarta.inject.Inject
-import jakarta.inject.Named
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import reactor.core.publisher.Flux
 import spock.lang.IgnoreIf
 import spock.lang.Specification
 
-import java.io.IOException
-import java.net.ServerSocket
-import java.net.Socket
-import java.net.URI
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -85,22 +71,6 @@ class SubscriptionClientTest extends Specification {
     @Inject
     @GraphQLClient(id = '/', webSocketEndpoint = '/legacy-subscriptions')
     GraphQLWebSocketClient legacy
-
-    @Inject
-    GraphQLClientConfiguration.Subscriptions subscriptions
-
-    @Inject
-    GraphQLCodec codec
-
-    @Inject
-    WebSocketClientRegistry<?> webSocketClients
-
-    @Inject
-    BeanContext beanContext
-
-    @Inject
-    @Named(TaskExecutors.SCHEDULED)
-    TaskScheduler scheduler
 
     private static final Duration WAIT = Duration.ofSeconds(10)
 
@@ -154,39 +124,6 @@ class SubscriptionClientTest extends Specification {
         timeout.timeout == Duration.ofSeconds(3)
         // end::ack-timeout[]
         timeout.code == 'connection-ack-timeout'
-    }
-
-    def 'a server that never answers the upgrade times out the handshake'() {
-        given:
-        def silent = new ServerSocket(0)
-        def accepted = new AtomicReference<Socket>()
-        Thread acceptor = new Thread({
-            try {
-                accepted.set(silent.accept())
-            } catch (IOException ignored) {
-                // the socket is closed by the test
-            }
-        } as Runnable, 'silent-upgrade-server')
-        acceptor.daemon = true
-        acceptor.start()
-        WebSocketClient transport = webSocketClients.resolveWebSocketClient(null,
-                LoadBalancer.fixed(URI.create("ws://localhost:${silent.localPort}")), null, beanContext)
-        def handshaking = new DefaultGraphQLWebSocketClient(transport, codec, scheduler, subscriptions.connectionAckTimeout, 2, '/graphql-ws')
-
-        when:
-        Flux.from(handshaking.subscribe(ticks(false))).blockLast(WAIT)
-
-        then:
-        GraphQLConnectionTimeoutException timeout = thrown()
-        timeout.timeout == subscriptions.connectionAckTimeout
-        timeout.code == 'connection-ack-timeout'
-        acceptor.join(WAIT.toMillis())
-        accepted.get() != null
-
-        cleanup:
-        transport?.close()
-        accepted.get()?.close()
-        silent?.close()
     }
 
     def 'a transport close code is reported with the code'() {

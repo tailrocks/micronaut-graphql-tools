@@ -17,14 +17,18 @@ package io.micronaut.graphql.tools.client.internal.ws
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.scheduling.TaskScheduler
+import io.micronaut.websocket.WebSocketClient
 import io.micronaut.websocket.WebSocketSession
+import org.reactivestreams.Publisher
 import org.reactivestreams.Subscriber
+import org.reactivestreams.Subscription
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
@@ -319,5 +323,55 @@ class SubscriptionConnectionSpec extends Specification {
         e instanceof GraphQLTransportException
         e.status == GraphQLTransportException.NO_STATUS
         e.message == '[transport-error] The connection failed: Connection reset by peer'
+    }
+
+    void "a subscriber that cancels in onSubscribe starts no handshake and schedules no timer"() {
+        given:
+        def client = Mock(WebSocketClient)
+        def scheduler = Mock(TaskScheduler)
+        Function decoder = { node -> null }
+        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.cancel()
+
+        when:
+        connection.start()
+
+        then:
+        0 * scheduler._
+        0 * client._
+    }
+
+    void "a handshake timeout cancels the handshake whether it subscribed before or after the timeout (#order)"() {
+        given:
+        Runnable timeout = null
+        Subscriber handshake = null
+        def scheduler = Mock(TaskScheduler) {
+            schedule(_, _) >> { args -> timeout = args[1]; null }
+        }
+        def client = Mock(WebSocketClient) {
+            connect(_, _) >> { args -> ({ Subscriber s -> handshake = s } as Publisher) }
+        }
+        def subscriber = Mock(Subscriber)
+        def transport = Mock(Subscription)
+        Function decoder = { node -> null }
+        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.start()
+
+        when:
+        if (order == 'subscribed first') {
+            handshake.onSubscribe(transport)
+            timeout.run()
+        } else {
+            timeout.run()
+            handshake.onSubscribe(transport)
+        }
+
+        then:
+        1 * subscriber.onError({ it instanceof GraphQLConnectionTimeoutException })
+        1 * transport.cancel()
+        (order == 'subscribed first' ? 1 : 0) * transport.request(1)
+
+        where:
+        order << ['subscribed first', 'timed out first']
     }
 }
