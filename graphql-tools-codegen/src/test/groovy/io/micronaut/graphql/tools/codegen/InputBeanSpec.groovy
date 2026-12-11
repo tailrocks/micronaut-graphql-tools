@@ -241,6 +241,42 @@ type Query {
                         .beanConstructor(BeanConstructor.NONE).inputStyle(InputStyle.RECORD).build())
     }
 
+    def "an enum field and mapped custom scalar fields keep their types in the fields, the accessors and the all-args constructor"() {
+        given:
+        def schema = '''scalar Instant
+scalar Money
+
+enum Level { LOW HIGH }
+
+input Alert {
+  level: Level!
+  at: Instant
+  fee: Money!
+}
+
+type Query {
+  alert(input: Alert): Int
+}
+'''
+        def mapped = options().toBuilder().typeMappings([Instant: 'java.time.Instant', Money: 'java.math.BigDecimal']).build()
+        def loader = load(generate(mapped, schema))
+        def alert = loader.loadClass('com.example.model.Alert')
+        def level = loader.loadClass('com.example.model.Level')
+        def made = alert.getConstructor(level, java.time.Instant, java.math.BigDecimal)
+                .newInstance(level.enumConstants[1], java.time.Instant.EPOCH, java.math.BigDecimal.ONE)
+
+        expect:
+        alert.getMethod('getLevel').returnType == level
+        alert.getMethod('setLevel', level)
+        alert.getMethod('getAt').returnType == java.time.Instant
+        alert.getMethod('getFee').returnType == java.math.BigDecimal
+        alert.getMethod('setFee', java.math.BigDecimal)
+        made.level == level.enumConstants[1]
+        made.at == java.time.Instant.EPOCH
+        made.fee == java.math.BigDecimal.ONE
+        alert.getConstructor().newInstance().level == null
+    }
+
     def "the output is deterministic"() {
         expect:
         generate(options()) == generate(options())
