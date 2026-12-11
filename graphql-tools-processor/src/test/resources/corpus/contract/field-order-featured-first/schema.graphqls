@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  featured: Card
+  deck: [Face!]!
+}
+
+interface Face {
+  label: String!
+}
+
+type Card implements Face {
+  label: String!
+}
