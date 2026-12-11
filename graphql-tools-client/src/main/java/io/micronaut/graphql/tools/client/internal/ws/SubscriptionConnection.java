@@ -86,7 +86,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
     private State state = State.CONNECTING;
     private WebSocketSession session;
-    private ScheduledFuture<?> ackTimer;
+    private ScheduledFuture<?> timer;
     private Subscription connecting;
 
     SubscriptionConnection(WebSocketClient client, MutableHttpRequest<?> handshake, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
@@ -106,6 +106,9 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
     void start() {
         try {
+            synchronized (this) {
+                timer = scheduler.schedule(ackTimeout, this::handshakeTimedOut);
+            }
             client.connect(GraphQLWsEndpoint.class, handshake).subscribe(new Handshake());
         } catch (RuntimeException e) {
             finish(Failures.handshake(e));
@@ -166,7 +169,8 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             if (!stopped) {
                 session = opened;
                 state = State.AWAITING_ACK;
-                ackTimer = scheduler.schedule(ackTimeout, this::ackTimedOut);
+                cancelTimer();
+                timer = scheduler.schedule(ackTimeout, this::ackTimedOut);
             }
         }
         if (stopped) {
@@ -318,6 +322,19 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         }
     }
 
+    /**
+     * The handshake did not complete in time: no session exists yet, so the pending handshake is cancelled instead of closed.
+     */
+    private void handshakeTimedOut() {
+        Subscription pending;
+        synchronized (this) {
+            pending = connecting;
+        }
+        if (finish(State.CONNECTING, new GraphQLConnectionTimeoutException(ackTimeout)) && pending != null) {
+            pending.cancel();
+        }
+    }
+
     private void ackTimedOut() {
         WebSocketSession current;
         synchronized (this) {
@@ -419,9 +436,9 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     }
 
     private void cancelTimer() {
-        if (ackTimer != null) {
-            ackTimer.cancel(false);
-            ackTimer = null;
+        if (timer != null) {
+            timer.cancel(false);
+            timer = null;
         }
     }
 

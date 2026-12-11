@@ -35,6 +35,7 @@ import spock.lang.Specification
 import spock.lang.Unroll
 import spock.util.concurrent.PollingConditions
 
+import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -42,10 +43,13 @@ import java.util.concurrent.TimeUnit
 class GraphQLWebSocketClientSpec extends Specification {
 
     @Shared int port = SocketUtils.findAvailableTcpPort()
+    /** Accepts no HTTP request: the TCP connection opens, and the WebSocket handshake never completes. */
+    @Shared @AutoCleanup ServerSocket silent = new ServerSocket(0)
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
             'micronaut.server.port'                                               : port,
             'micronaut.http.services.stub.url'                                    : "http://localhost:$port",
             'micronaut.http.services.prefixed.url'                                : "http://localhost:$port/api",
+            'micronaut.http.services.silent.url'                                  : "http://localhost:${silent.localPort}",
             'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '400ms',
     ]).applicationContext
 
@@ -135,6 +139,44 @@ class GraphQLWebSocketClientSpec extends Specification {
         e.code == 'connection-ack-timeout'
         e.timeout == Duration.ofMillis(400)
         closeCodeOf(label) == 4408
+    }
+
+    void "a handshake that does not complete within the timeout is a GraphQLConnectionTimeoutException"() {
+        when:
+        collect(clients.silent.subscribe(ticks(), payload(label())))
+
+        then:
+        def e = thrown(GraphQLConnectionTimeoutException)
+        e.code == 'connection-ack-timeout'
+        e.timeout == Duration.ofMillis(400)
+    }
+
+    void "an acknowledgement in time cancels the timeout: nothing fails once the timeout has passed"() {
+        given:
+        def label = label()
+        def subscription = new CompletableFuture<Subscription>()
+        def results = new java.util.concurrent.LinkedBlockingQueue<GraphQLResponse<Tick>>()
+        def failures = new java.util.concurrent.LinkedBlockingQueue<Throwable>()
+
+        when:
+        clients.stub.subscribe(ticks(end: 'hang', count: 1), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s); s.request(1) }
+            void onNext(GraphQLResponse<Tick> t) { results << t }
+            void onError(Throwable t) { failures << t }
+            void onComplete() { failures << new IllegalStateException('the stream completed') }
+        })
+        def first = results.poll(5, TimeUnit.SECONDS)
+
+        then:
+        first.data() == new Tick(1)
+
+        when: "one second passes, more than the timeout of 400ms, with the stream still open"
+        def failure = failures.poll(1, TimeUnit.SECONDS)
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+
+        then:
+        failure == null
+        closeCodeOf(label) == 1000
     }
 
     @Unroll

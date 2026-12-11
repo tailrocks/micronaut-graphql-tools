@@ -53,4 +53,8 @@ public class Clients {
     @Inject
     @GraphQLClient(id = "prefixed", webSocketEndpoint = "/subscriptions")
     public GraphQLWebSocketClient prefixed;
+
+    @Inject
+    @GraphQLClient(id = "silent", webSocketEndpoint = "/subscriptions")
+    public GraphQLWebSocketClient silent;
 }
