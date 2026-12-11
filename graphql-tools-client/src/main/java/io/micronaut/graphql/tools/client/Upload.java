@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>Limits: the file name is sent as UTF-8 in the {@code Content-Disposition} header, with no RFC 5987 encoding, so a server that
  * reads the header as ASCII may garble a non-ASCII name. The length of a stream must be the number of bytes that it holds: a shorter
  * stream makes a malformed body. The path of a file in the {@code map} part joins the variable names with a dot, so a key that holds a
- * dot is ambiguous. The {@code bytesOrNull}, {@code pathOrNull}, {@code lengthOfStream} and {@code takeStream} methods are for
+ * dot is ambiguous. The {@code getBytes}, {@code getPath}, {@code getStreamLength} and {@code asStream} methods are for
  * the client and are not API; they are public only because the encoder is in another package.</p>
  *
  * <p>An {@code Upload} can only be sent in the body of a POST request, so a query that is sent with {@code method = GET} cannot carry one.</p>
@@ -176,7 +176,7 @@ public final class Upload {
      */
     @Internal
     @Nullable
-    public byte[] bytesOrNull() {
+    public byte[] getBytes() {
         return bytes;
     }
 
@@ -187,7 +187,7 @@ public final class Upload {
      */
     @Internal
     @Nullable
-    public Path pathOrNull() {
+    public Path getPath() {
         return path;
     }
 
@@ -197,19 +197,19 @@ public final class Upload {
      * @return the length
      */
     @Internal
-    public long lengthOfStream() {
+    public long getStreamLength() {
         return length;
     }
 
     /**
-     * Takes the stream of the file for sending, which marks it as read: the stream is taken once, when the request is built. For
-     * use by the client, not API.
+     * Takes the stream of the file for sending, which marks it as read. This method is single-use: the stream can be taken once, when
+     * the request is built, and a second call throws. For use by the client, not API.
      *
      * @return the stream
      * @throws GraphQLClientException with the code {@link GraphQLClientException#UPLOAD_ERROR} when the stream was taken before
      */
     @Internal
-    public InputStream takeStream() {
+    public InputStream asStream() {
         if (!consumed.compareAndSet(false, true)) {
             throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
                     "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "
