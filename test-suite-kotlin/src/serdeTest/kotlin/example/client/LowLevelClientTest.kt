@@ -26,10 +26,12 @@ import io.micronaut.serde.ObjectMapper
 import io.micronaut.serde.annotation.Serdeable
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 @MicronautTest
 class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClient) {
@@ -88,9 +90,46 @@ class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClie
         }
     }
 
+    @Test
+    fun anUploadIsSentAsAMultipartPartAtItsPath() {
+        val file = Files.createTempFile("upload-example", ".csv")
+        try {
+            Files.writeString(file, "a,b\n1,2\n")
+            LoopbackServer().use { server ->
+                ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
+                    GraphQLHttpClient.builder().endpoint(server.endpoint()).objectMapper(mapper).build().use { uploadClient ->
+                        val request = GraphQLRequest.builder()
+                            .document("mutation(\$input: BookInput!) { addBook(input: \$input) { id } }")
+                            .operationType(OperationType.MUTATION)
+                            .variable(
+                                "input", mapOf(
+                                    "title" to "Dune",
+                                    "cover" to Upload.ofBytes("dune.png", "image/png", byteArrayOf(1, 2, 3)),
+                                    "sample" to Upload.ofPath(file)
+                                )
+                            )
+                            .build()
+
+                        uploadClient.executeBlocking(request)
+
+                        assertTrue(server.contentType.startsWith("multipart/form-data"))
+                        assertTrue(server.body.contains("variables.input.cover"))
+                        assertTrue(server.body.contains("variables.input.sample"))
+                        assertTrue(server.body.contains("filename=\"dune.png\""))
+                        assertTrue(server.body.contains("a,b\n1,2\n"))
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
     /** Answers every request with one book, so the example needs no server of its own. */
     private class LoopbackServer : AutoCloseable {
         private val server: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        @Volatile var contentType: String = ""
+        @Volatile var body: String = ""
 
         init {
             server.createContext("/graphql", ::answer)
@@ -101,7 +140,8 @@ class LowLevelClientTest(@GraphQLClient("/") private val client: GraphQLHttpClie
 
         private fun answer(exchange: HttpExchange) {
             try {
-                exchange.requestBody.readAllBytes()
+                contentType = exchange.requestHeaders.getFirst("Content-Type") ?: ""
+                body = String(exchange.requestBody.readAllBytes(), StandardCharsets.ISO_8859_1)
                 val bytes = "{\"data\":{\"addBook\":{\"id\":\"1\"}}}".toByteArray(StandardCharsets.UTF_8)
                 exchange.responseHeaders.set("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, bytes.size.toLong())

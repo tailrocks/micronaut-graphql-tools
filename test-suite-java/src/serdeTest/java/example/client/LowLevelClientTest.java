@@ -33,10 +33,13 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
 class LowLevelClientTest {
@@ -101,10 +104,42 @@ class LowLevelClientTest {
         }
     }
 
+    @Test
+    void anUploadIsSentAsAMultipartPartAtItsPath() throws IOException {
+        Path file = Files.createTempFile("upload-example", ".csv");
+        try (LoopbackServer server = new LoopbackServer();
+             ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client");
+             GraphQLHttpClient.Managed uploadClient = GraphQLHttpClient.builder()
+                     .endpoint(server.endpoint())
+                     .objectMapper(mapper)
+                     .build()) {
+            Files.writeString(file, "a,b\n1,2\n");
+            GraphQLRequest<Map<String, Object>> request = GraphQLRequest.builder()
+                    .document("mutation($input: BookInput!) { addBook(input: $input) { id } }")
+                    .operationType(OperationType.MUTATION)
+                    .variable("input", Map.of("title", "Dune",
+                            "cover", Upload.ofBytes("dune.png", "image/png", new byte[] {1, 2, 3}),
+                            "sample", Upload.ofPath(file)))
+                    .build();
+
+            uploadClient.executeBlocking(request);
+
+            assertTrue(server.contentType.startsWith("multipart/form-data"));
+            assertTrue(server.body.contains("variables.input.cover"));
+            assertTrue(server.body.contains("variables.input.sample"));
+            assertTrue(server.body.contains("filename=\"dune.png\""));
+            assertTrue(server.body.contains("a,b\n1,2\n"));
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     /** Answers every request with one book, so the example needs no server of its own. */
     private static final class LoopbackServer implements AutoCloseable {
 
         private final HttpServer server;
+        private volatile String contentType = "";
+        private volatile String body = "";
 
         private LoopbackServer() throws IOException {
             this.server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -118,7 +153,8 @@ class LowLevelClientTest {
 
         private void answer(HttpExchange exchange) throws IOException {
             try {
-                exchange.getRequestBody().readAllBytes();
+                contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+                body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1);
                 byte[] bytes = "{\"data\":{\"addBook\":{\"id\":\"1\"}}}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, bytes.length);
