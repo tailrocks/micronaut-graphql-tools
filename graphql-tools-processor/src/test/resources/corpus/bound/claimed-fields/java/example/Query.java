@@ -1,7 +1,7 @@
 package example;
 
-import jakarta.inject.Singleton;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
+import jakarta.inject.Singleton;
 
 @Singleton
 @GraphQLRootResolver
@@ -11,4 +11,7 @@ public class Query {
         return "world";
     }
 
+    public Book book() {
+        return new Book();
+    }
 }

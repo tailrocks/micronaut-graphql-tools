@@ -29,7 +29,11 @@ import java.nio.file.Path
  * The generated types that the codegen guide states, in server mode, pinned by golden snapshots and compiled in Java, Kotlin
  * and Groovy: the default type of the JSON scalar without a mapping and the error of an unmapped custom scalar (#1285), the
  * shape of a {@code @oneOf} input and the constant names of an enum (#1278), and the ID scalar mapped through typeMappings
- * (#1280). A change to one of these outputs fails here, and the snapshots are refreshed with -PupdateGolden after the guide agrees.
+ * (#1280). The positive declarations of a scalar entry, of a Type.field entry, of a @oneOf input, of an enum constant and of
+ * the ID scalar (with and without a mapping) are matched as whole declaration lines, because a substring such as 'String
+ * body' also matches 'java.lang.String body'. The reserved-name message is checked for the field name and for the text
+ * identifierMappings, as substrings. A change to one of these outputs fails here, and the snapshots are refreshed with
+ * -PupdateGolden after the guide agrees.
  */
 class DocumentedGeneratedTypesSpec extends Specification {
 
@@ -137,27 +141,27 @@ type Doc {
         def unmapped = run(PAYLOAD, base().build()).diagnostics().find { it.code() == Diagnostic.UNMAPPED_SCALAR }
         unmapped.severity() == Diagnostic.Severity.ERROR
         unmapped.message().contains('typeMappings.Payload')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java').contains('Payload body')
-        content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java').contains('String body')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).build()), 'model/Doc.java'), 'String body')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).build()), 'model/Doc.java'), 'Payload body')
+        declares(content(generate(DEFAULTS, base().identifierMappings(MOOD).typeMappings([JSON: 'java.lang.String']).build()), 'model/Doc.java'), '@Nullable String body,')
 
         and: 'the Kotlin and the Groovy output of the two Payload entries is the same as the Java output'
-        content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.KOTLIN).build()), 'model/Doc.kt').contains('val body: String')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.GROOVY).build()), 'model/Doc.groovy').contains('String body')
-        content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.KOTLIN).build()), 'model/Doc.kt').contains('val body: Payload')
-        content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.GROOVY).build()), 'model/Doc.groovy').contains('Payload body')
+        declares(content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.KOTLIN).build()), 'model/Doc.kt'), 'public val body: String,')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'java.lang.String']).language(Language.GROOVY).build()), 'model/Doc.groovy'), 'final String body;')
+        declares(content(KotlinBatch.generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.KOTLIN).build()), 'model/Doc.kt'), 'public val body: Payload,')
+        declares(content(generate(PAYLOAD, base().typeMappings([Payload: 'com.example.hand.Payload']).language(Language.GROOVY).build()), 'model/Doc.groovy'), 'final Payload body;')
 
         and: 'an entry Type.field maps that one field and wins over the entry by name; the other fields keep the entry by name'
         def fieldEntry = generate(PAYLOAD_PAIR, base().typeMappings([Payload: 'com.example.hand.Payload', 'Doc.body': 'java.lang.String']).build())
-        content(fieldEntry, 'model/Doc.java').contains('String body')
-        content(fieldEntry, 'model/Doc.java').contains('Payload extra')
+        declares(content(fieldEntry, 'model/Doc.java'), 'String body,')
+        declares(content(fieldEntry, 'model/Doc.java'), '@Nullable Payload extra')
         !content(fieldEntry, 'model/Doc.java').contains('Payload body')
 
         and: 'an entry Type.field of ID maps one field of the type, and the other ID positions keep String'
         def idField = generate(ID_SCHEMA, base().typeMappings(['Item.id': 'java.util.UUID']).build())
-        content(idField, 'model/Item.java').contains('UUID id')
-        content(idField, 'model/Item.java').contains('String parent')
-        content(idField, 'model/ItemInput.java').contains('String key')
+        declares(content(idField, 'model/Item.java'), 'UUID id,')
+        declares(content(idField, 'model/Item.java'), '@Nullable String parent')
+        declares(content(idField, 'model/ItemInput.java'), 'String key,')
 
         and: 'a keyword field or argument without an identifierMappings entry fails with reserved-name, and the message names identifierMappings'
         def keywordField = run(KEYWORD_FIELD, base().build()).diagnostics().find { it.code() == Diagnostic.RESERVED_NAME }
@@ -169,25 +173,25 @@ type Doc {
         keywordArgument.message().contains('identifierMappings')
 
         and: 'a @oneOf input is a plain input with nullable members, and a non-null member stays non-null, with no diagnostic'
-        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String id')
-        content(javaDefaults, 'model/Lookup.java').contains('@Nullable String email')
-        content(javaDefaults, 'model/Pick.java').contains('String key')
+        declares(content(javaDefaults, 'model/Lookup.java'), '@Nullable String id,')
+        declares(content(javaDefaults, 'model/Lookup.java'), '@Nullable String email')
+        declares(content(javaDefaults, 'model/Pick.java'), 'String key,')
         !content(javaDefaults, 'model/Pick.java').contains('@Nullable String key')
         run(DEFAULTS, base().identifierMappings(MOOD).build()).diagnostics().isEmpty()
 
         and: 'enum constants keep their SDL names; a keyword without its identifierMappings entry is the error reserved-name'
-        content(javaDefaults, 'model/Mood.java').contains('in_progress')
-        content(javaDefaults, 'model/Mood.java').contains('camelCase')
-        content(javaDefaults, 'model/Mood.java').contains('CLASS_VALUE')
-        content(javaDefaults, 'model/Mood.java').contains('@GraphQLField("class")')
+        declares(content(javaDefaults, 'model/Mood.java'), 'in_progress,')
+        declares(content(javaDefaults, 'model/Mood.java'), 'camelCase,')
+        declares(content(javaDefaults, 'model/Mood.java'), 'CLASS_VALUE')
+        declares(content(javaDefaults, 'model/Mood.java'), '@GraphQLField("class")')
         run(DEFAULTS, base().build()).diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.severity() == Diagnostic.Severity.ERROR }
 
         and: 'typeMappings.ID replaces the class at every ID position, and with no entry ID is String'
-        content(javaId, 'model/ItemInput.java').contains('UUID key')
-        content(javaId, 'model/ItemInput.java').contains('List<UUID> others')
-        content(kotlinId, 'model/ItemInput.kt').contains('val key: UUID')
-        content(groovyId, 'model/ItemInput.groovy').contains('UUID key')
-        content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java').contains('String key')
+        declares(content(javaId, 'model/ItemInput.java'), 'UUID key,')
+        declares(content(javaId, 'model/ItemInput.java'), '@Nullable List<UUID> others')
+        declares(content(kotlinId, 'model/ItemInput.kt'), 'public val key: UUID,')
+        declares(content(groovyId, 'model/ItemInput.groovy'), 'UUID key;')
+        declares(content(generate(ID_SCHEMA, base().build()), 'model/ItemInput.java'), 'String key,')
 
         and: 'the generated output of every case equals its golden snapshot'
         new GoldenFiles().assertMatches('doc-claim-defaults-java', javaDefaults)
@@ -214,6 +218,10 @@ type Doc {
         def file = files.find { it.path().endsWith('/' + path) }
         assert file != null: "No generated file ends with ${path}: ${files*.path()}"
         file.content()
+    }
+
+    private static boolean declares(String source, String declaration) {
+        source.readLines()*.trim().contains(declaration)
     }
 
     private List<GeneratedFile> generate(String schema, Options options) {

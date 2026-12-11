@@ -1,0 +1,14 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item: Item
+  asyncItem: Item!
+  items: [Item!]!
+}
+
+type Item {
+  name: String!
+  label: String!
+}
