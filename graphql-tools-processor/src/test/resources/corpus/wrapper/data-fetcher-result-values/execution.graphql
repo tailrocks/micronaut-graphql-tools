@@ -1,0 +1,5 @@
+{
+  item { name label }
+  asyncItem { name label }
+  items { name label }
+}

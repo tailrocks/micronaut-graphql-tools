@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  tracks: [Track!]!
+}
+
+interface Track {
+  name: String!
+}
+
+type Song implements Track {
+  name: String!
+}
+
+type Album implements Track {
+  name: String!
+}

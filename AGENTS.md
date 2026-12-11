@@ -40,7 +40,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Workflow lint | `mise exec -- jactionlint` and `python3 .github/scripts/check-gate.py` | Any change under `.github/` |
 | Vulnerability audit | `.github/scripts/vulnerability-audit.sh` (needs `osv-scanner` from mise, the network and JDK 25) | Dependency changes; the canary workflow runs it weekly and on demand (job `vulnerability audit`); accepted findings go in `osv-scanner.toml` with a reason |
 | Module lists | `python3 .github/scripts/check-modules.py` | Adding or renaming a module, or editing a list of modules (the `actionlint` job runs it) |
-| Test naming guard | `python3 .github/scripts/check-test-names.py` | Adding or renaming a test class or method (Groovy `src/test/groovy` classes are `*Spec` unless included from test sources with `snippet::`; Groovy `serdeTest` retains matching `*Test` names across languages; Java and Kotlin test methods across test source sets have no `test` prefix (the Kotlin fixtures of the shared TCK scenarios excepted); the `actionlint` job runs it) |
+| Test naming guard | `python3 .github/scripts/check-test-names.py` | Adding or renaming a test class or method (Groovy `src/test/groovy` classes are `*Spec`, with no exemption; Groovy `serdeTest` retains matching `*Test` names across languages; Java and Kotlin test methods across test source sets have no `test` prefix (the Kotlin fixtures of the shared TCK scenarios excepted); the `actionlint` job runs it) |
 | Gradle DSL guard | `python3 .github/scripts/check-gradle-dsl.py` | Adding or renaming a Gradle script (fails on a tracked `*.gradle` file; the `actionlint` job runs it) |
 | Planning references | `python3 .github/scripts/check-planning-references.py` | Comments, docs or build files that might cite a decision id, a design rule id or a planning path (the `actionlint` job runs it) |
 
@@ -77,7 +77,7 @@ Run the checks that cover what you changed, and before you push run the full bui
   compile-time metadata (`BeanIntrospection`, Serde), not on an `ObjectMapper`. Input conversion is built from the bean
   introspection at startup (#37) and uses no Jackson; add none. The library declares no Jackson dependency (#36).
 - **Dependencies.** Dependencies come from the Micronaut version catalog (`mn.*`) first; `gradle/libs.versions.toml` only holds what Micronaut does not manage; overrides need a recorded reason.
-- **Micronaut 4 practice.** Follow the current Micronaut 4 line and its conventions. Do not design for Micronaut 5.
+- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 4 conventions on `master` and `1.0.x`, Micronaut 5 conventions on `2.0.x` only (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on any branch before the 1.0.0-RC1 tag or on `1.0.x`.
 - **Publishing.** Nothing goes to Maven Central or GitHub Releases, and there are no snapshots; milestone (`X.Y.Z-M<n>`) and release candidate (`X.Y.Z-RC<n>`) versions are
   published to this repository's GitHub Packages (Maven) by a tag-triggered workflow only (never publish by hand).
   The workflow runs only in this repository.
