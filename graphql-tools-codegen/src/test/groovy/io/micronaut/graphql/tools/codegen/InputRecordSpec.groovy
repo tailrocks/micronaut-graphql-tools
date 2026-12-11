@@ -85,12 +85,35 @@ type Query {
 }
 '''
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     def "the input types are records that match the golden snapshot and compile"() {
         given:
         def files = generate(SCHEMA)
 
         expect:
         new GoldenFiles().assertMatches('input-records-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "with inputStyle unset, an input with capitalised fields is a record that matches the golden snapshot and compiles"() {
+        given:
+        def files = generate(CAPITALISED_INPUT)
+
+        expect:
+        new GoldenFiles().assertMatchesOnly('input-bc70-default-java', files, 'com/example/model/BookInput.java')
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
