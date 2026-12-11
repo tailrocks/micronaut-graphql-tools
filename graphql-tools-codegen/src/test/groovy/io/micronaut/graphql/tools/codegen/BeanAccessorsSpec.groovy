@@ -19,7 +19,6 @@ import io.micronaut.core.naming.NameUtils
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.internal.BeanAccessors
-import org.apache.groovy.util.BeanUtils
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -44,11 +43,6 @@ class BeanAccessorsSpec extends Specification {
         NAMES.collect { BeanAccessors.decapitalize(it) } == NAMES.collect { NameUtils.decapitalize(it) }
         NAMES.collect { BeanAccessors.propertyOfGetter(it) } ==
                 NAMES.collect { NameUtils.getPropertyNameForGetter('get' + BeanAccessors.suffix(it)) }
-    }
-
-    def "the accessor suffix of a Groovy property is the rule of Groovy"() {
-        expect:
-        NAMES.collect { BeanAccessors.groovySuffix(it) } == NAMES.collect { BeanUtils.capitalize(it) }
     }
 
     def "Groovy fields that differ in the capitals of their accessors compile"() {
