@@ -155,7 +155,7 @@ class GradleDslSamplesTest {
     }
 
     private static void useBuiltVersion(GradleSample sample) {
-        Files.replace(sample.file("gradle/libs.versions.toml"), "graphql-tools = \"1.0.0-M7\"",
+        Files.replace(sample.file("gradle/libs.versions.toml"), "graphql-tools = \"1.0.0-M8\"",
                 "graphql-tools = \"" + Environment.GRAPHQL_TOOLS_VERSION + "\"");
     }
 
