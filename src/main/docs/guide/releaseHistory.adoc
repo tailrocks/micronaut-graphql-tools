@@ -12,6 +12,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * Warnings as errors (#1360): the option `warningsAsErrors` (default `false`) promotes every warning of the generator, in server and client mode, to an error, so a build can fail on a warning such as `unenforced-input-guard` and the generator writes no file. It is a property of the Gradle spec and a parameter of the Maven goal. See the Code Generation page.
 * Execution-input customizers and DataLoaders (#1302): a `GraphQLExecutionInputCustomizer` may register loaders in the `DataLoaderRegistry` of the input it receives, and the library's loaders keep batching beside them. A customizer that returns a different registry still gets `DATA_LOADER_UNAVAILABLE` for the library's loaders. No API changes. See the DataLoaders page.
 * Loader names (#1392, BC-65): `register` on the registry of an execution, under a name that a loader bean serves, throws `IllegalArgumentException`, which names the loader and the bean. Register the loader under another name, or change the bean.
+* WebSocket pong (#1472): the server answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 
 === Known limitations
 
