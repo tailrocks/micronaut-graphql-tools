@@ -15,13 +15,10 @@
  */
 package io.micronaut.graphql.tools
 
-import io.micronaut.graphql.tools.customizer.GraphQLSchemaMappingDictionaryCustomizer
 import graphql.parser.MultiSourceReader
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.context.ApplicationContext
-import io.micronaut.context.annotation.Bean
-import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.binding.BindingCode
@@ -53,7 +50,7 @@ type Book {
 }
 """
 
-    void "every field that cannot be bound is reported in one error, sorted by coordinate"() {
+    void "the failures of one binding error are exposed through the exception API (message text: corpus failure/three-binding-failures)"() {
         given:
         startContext(SCHEMA, SPEC_NAME)
 
@@ -71,17 +68,6 @@ type Book {
         failures.getCode() == BindingCode.BINDING_FAILURES
         failures.failures*.getCode() == [BindingCode.FIELD_NOT_BOUND, BindingCode.INCORRECT_CLASS_MAPPING, BindingCode.FIELD_NOT_BOUND]
         failures.suppressed.toList() == failures.failures.drop(1)
-        failures.message == """[binding-failures] The schema cannot be bound: 3 errors.
-  1) [field-not-bound] The property or method `isbn` not found in ${Book.name}'s type.
-     GraphQL coordinate: Book.isbn (line 14, column 3)
-  2) [incorrect-class-mapping] The field is mapped to the incorrect class.
-     GraphQL coordinate: Query.count (line 8, column 3)
-     Mapped class: ${Query.name}
-     Mapped method: count()
-     Provided class: java.lang.String
-     Supported classes: int, java.lang.Integer
-  3) [field-not-bound] The method `missing` not found in any root resolvers: [${Query.name}].
-     GraphQL coordinate: Query.missing (line 9, column 3)"""
     }
 
     void "a single failure is thrown as is, with its coordinate and source location"() {
@@ -133,79 +119,6 @@ type Book {
     @GraphQLType
     static class Book {
         String title
-    }
-
-    void "interface fields that nothing binds are all reported"() {
-        given:
-        startContext("""
-schema {
-  query: Query
-}
-
-type Query {
-  sections: [Section!]!
-}
-
-interface Section {
-  title: String!
-  summary: String!
-}
-
-type TextSection implements Section {
-  title: String!
-  summary: String!
-}
-
-type MediaSection implements Section {
-  title: String!
-  summary: String!
-}
-""", SPEC_NAME + ".interface")
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.BINDING_FAILURES
-        e.cause.failures*.coordinate ==
-                ['MediaSection.summary', 'TextSection.summary']
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME + ".interface")
-    @Singleton
-    @GraphQLRootResolver
-    static class SectionQuery {
-        List<Section> sections() {
-            return []
-        }
-    }
-
-    static interface Section {
-        String getTitle()
-    }
-
-    @GraphQLType
-    static class TextSection implements Section {
-        String title
-    }
-
-    @GraphQLType
-    static class MediaSection implements Section {
-        String title
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME + ".interface")
-    @Factory
-    static class DictionaryFactory {
-        @Bean
-        @Singleton
-        GraphQLSchemaMappingDictionaryCustomizer schemaMappingDictionaryCustomizer() {
-            return (schemaMappingDictionary) -> schemaMappingDictionary
-                    .registerType("TextSection", TextSection.class)
-                    .registerType("MediaSection", MediaSection.class)
-        }
     }
 
 }

@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  message-absent=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  message-absent=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -55,6 +55,8 @@ A case that says `compile.processor=absent` is compiled without the processor on
 `message-contains` checks a startup failure message. Each nonblank line in its value must appear literally in that message; leading and trailing spaces are significant. Use the Java properties escape `\ ` to include a leading or trailing space, and `\n` to require multiple fragments. Blank or whitespace-only lines are ignored. Cases without the property skip this check.
 
 `message-once` has the same syntax, but each fragment must occur exactly once in the startup failure message. Use it to guard against a duplicated line.
+
+`startup-phase` (optional) names where the startup failure is thrown. `context.start` means the failure is thrown by `ApplicationContext.start()` itself (the binding ran while the context started); it does not mean `eager-init`, the cause can be any binding failure. `lookup` means it is thrown later, by `getBean`, a GraphQL execution or the manifest read. Absent means either. The case must expect a binding failure in `expected/runtime.txt`: a `startup-phase` on a case that binds is a case problem, reported when the corpus is loaded. The runner reads the phase of the failure from `CorpusStartup`, so it applies to the Java leg and to the post-compile leg alike.
 
 `message-absent` has the same syntax, but no fragment may occur in the startup failure message (a startup that does not fail has no message and fails the check). Use it to guard against a malformed or doubled line.
 
