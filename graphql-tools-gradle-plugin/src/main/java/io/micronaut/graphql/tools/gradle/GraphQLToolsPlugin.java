@@ -337,6 +337,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getOperationDirectoriesConfigured().set(spec.getMode().zip(spec.getClient().getOperations().getDirs().getElements(),
                     (mode, directories) -> mode == Mode.CLIENT && !directories.isEmpty()));
             task.getOptions().set(project.provider(spec::toOptionMap));
+            task.getReferenceInput().set(spec.getReferenceDirectory().map(path -> project.getLayout().getProjectDirectory().dir(path))
+                    .filter(directory -> directory.getAsFile().isDirectory()));
             task.getClientOptionsSetInServerMode().set(project.provider(() ->
                     spec.getMode().get() == Mode.CLIENT ? List.<String>of() : spec.getClient().setPaths()));
             task.getTypeMappingKeys().set(spec.getTypeMappings().map(Map::keySet).orElse(Set.of()));

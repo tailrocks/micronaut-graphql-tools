@@ -394,6 +394,20 @@
           <description>The shape of an input type: RECORD or BEAN. BEAN is a class with getters and setters in Java and a data class with var properties in Kotlin.</description>
         </parameter>
         <parameter>
+          <name>referenceDirectory</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The reviewed generated sources, relative to the project base directory, or unset (the default, off). The build checks the generated files against it and fails with a unified diff when one differs.</description>
+        </parameter>
+        <parameter>
+          <name>refresh</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether a refresh rewrites the reference directory instead of checking it: false (the default) checks, true rewrites. Needs referenceDirectory.</description>
+        </parameter>
+        <parameter>
           <name>scalarWireForms</name>
           <type>java.util.Map</type>
           <required>false</required>
@@ -608,6 +622,8 @@
         <warningsAsErrors implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.warnings.as.errors}</warningsAsErrors>
         <beanConstructor implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.bean.constructor}</beanConstructor>
         <inputStyle implementation="java.lang.String" default-value="RECORD">${micronaut.graphql.tools.codegen.input.style}</inputStyle>
+        <referenceDirectory implementation="java.lang.String">${micronaut.graphql.tools.codegen.reference.directory}</referenceDirectory>
+        <refresh implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.refresh}</refresh>
         <scalarWireForms implementation="java.util.Map"/>
         <unmappedScalars implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
         <scalarCodecs implementation="java.util.Map"/>
