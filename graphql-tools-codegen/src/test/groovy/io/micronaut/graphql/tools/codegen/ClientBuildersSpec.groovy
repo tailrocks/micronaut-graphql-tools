@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.codegen
 
-import io.micronaut.core.io.socket.SocketUtils
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Shared
@@ -370,10 +369,10 @@ class ClientBuildersSpec extends Specification {
             serverLoader = served.isolated('codegen.client.server.classpath')
             previous = Thread.currentThread().contextClassLoader
             Thread.currentThread().contextClassLoader = serverLoader
-            int port = SocketUtils.findAvailableTcpPort()
-            url = "http://localhost:${port}/graphql".toString()
             def application = serverLoader.loadClass('io.micronaut.context.ApplicationContext')
-            context = application.run(serverLoader.loadClass('io.micronaut.runtime.server.EmbeddedServer'), ['micronaut.server.port': port]).applicationContext
+            def server = application.run(serverLoader.loadClass('io.micronaut.runtime.server.EmbeddedServer'), ['micronaut.server.port': -1])
+            url = "http://localhost:${server.port}/graphql".toString()
+            context = server.applicationContext
         }
         [serverLoader, context.getBean(serverLoader.loadClass('io.micronaut.serde.ObjectMapper'))]
     }

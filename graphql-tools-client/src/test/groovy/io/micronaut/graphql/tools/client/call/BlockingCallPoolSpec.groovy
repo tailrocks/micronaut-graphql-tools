@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.call
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
@@ -42,11 +42,10 @@ class BlockingCallPoolSpec extends Specification {
     static final int PARALLELISM = 2
     static final int CALLS = 12
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'                  : port,
-            'micronaut.http.services.hold.url'       : "http://localhost:$port",
-    ]).applicationContext
+    @Shared @AutoCleanup EmbeddedServer serving = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared @AutoCleanup ApplicationContext context = serving.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of(['micronaut.http.services.hold.url': "http://localhost:${serving.port}"]))
+    }
 
     @Shared HoldController server = context.getBean(HoldController)
     @Shared HoldClient holdClient = context.getBean(HoldClient)
