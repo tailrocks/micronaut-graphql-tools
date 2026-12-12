@@ -20,6 +20,8 @@ public final class io.micronaut.graphql.tools.binding.BindingCode extends java.l
   public static final io.micronaut.graphql.tools.binding.BindingCode INPUT_FIELD_NOT_SETTABLE;
   public static final io.micronaut.graphql.tools.binding.BindingCode KOTLIN_NULLABILITY_MISMATCH;
   public static final io.micronaut.graphql.tools.binding.BindingCode KOTLIN_NULLABILITY_LOOSE;
+  public static final io.micronaut.graphql.tools.binding.BindingCode HAND_WRITTEN_GUARD_NOT_DECLARED;
+  public static final io.micronaut.graphql.tools.binding.BindingCode HAND_WRITTEN_REPEATED_DECLARATION;
   public static final io.micronaut.graphql.tools.binding.BindingCode CLASS_NOT_INTROSPECTED;
   public static final io.micronaut.graphql.tools.binding.BindingCode FIELD_NOT_BOUND;
   public static final io.micronaut.graphql.tools.binding.BindingCode MULTIPLE_METHODS_FOUND;

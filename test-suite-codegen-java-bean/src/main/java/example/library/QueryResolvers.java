@@ -49,9 +49,9 @@ public final class QueryResolvers {
         @Override
         public List<Book> books(@Nullable BookFilter filter) {
             return library.books().stream()
-                    .filter(book -> filter == null || filter.title().asOptional().map(book.getTitle()::contains).orElse(true))
-                    .filter(book -> filter == null || filter.genre().asOptional().map(genre -> book.getGenre() == genre).orElse(true))
-                    .filter(book -> filter == null || filter.minYear().asOptional().map(year -> book.getYear() >= year).orElse(true))
+                    .filter(book -> filter == null || filter.getTitle().asOptional().map(book.getTitle()::contains).orElse(true))
+                    .filter(book -> filter == null || filter.getGenre().asOptional().map(genre -> book.getGenre() == genre).orElse(true))
+                    .filter(book -> filter == null || filter.getFromYear().asOptional().map(year -> book.getYear() >= year).orElse(true))
                     .toList();
         }
 

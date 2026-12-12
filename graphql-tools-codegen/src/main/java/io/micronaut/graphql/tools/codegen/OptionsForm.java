@@ -107,9 +107,12 @@ final class OptionsForm {
         put(map, "deprecatedRequiredInputs", o.deprecatedRequiredInputs(), defaults.deprecatedRequiredInputs());
         put(map, "generateBindingIndex", o.generateBindingIndex(), defaults.generateBindingIndex());
         put(map, "warningsAsErrors", o.warningsAsErrors(), defaults.warningsAsErrors());
+        put(map, "modelFinality", o.modelFinality(), defaults.modelFinality());
         if (o.schemaMaxTokens() != null) {
             map.put("schemaMaxTokens", o.schemaMaxTokens().toString());
         }
+        put(map, "beanConstructor", o.beanConstructor(), defaults.beanConstructor());
+        put(map, "inputStyle", o.inputStyle(), defaults.inputStyle());
         return Collections.unmodifiableMap(new LinkedHashMap<>(map));
     }
 
@@ -195,6 +198,9 @@ final class OptionsForm {
         reader.bool("generateBindingIndex", b::generateBindingIndex);
         reader.integer("schemaMaxTokens", b::schemaMaxTokens);
         reader.bool("warningsAsErrors", b::warningsAsErrors);
+        reader.enumValue("modelFinality", ModelFinality.values(), b::modelFinality);
+        reader.enumValue("beanConstructor", BeanConstructor.values(), b::beanConstructor);
+        reader.enumValue("inputStyle", InputStyle.values(), b::inputStyle);
         reader.rejectUnknown();
         return new OptionsResult(b.build(), reader.diagnostics);
     }

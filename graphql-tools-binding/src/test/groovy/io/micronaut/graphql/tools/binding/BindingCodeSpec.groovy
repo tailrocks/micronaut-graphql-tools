@@ -52,6 +52,8 @@ class BindingCodeSpec extends Specification {
             'incorrect-member-mapping',
             'ambiguous-type-class',
             'class-not-introspected',
+            'hand-written-guard-not-declared',
+            'hand-written-repeated-declaration',
             'schema-definition-not-provided',
             'schema-invalid',
             'processor-option-unknown',

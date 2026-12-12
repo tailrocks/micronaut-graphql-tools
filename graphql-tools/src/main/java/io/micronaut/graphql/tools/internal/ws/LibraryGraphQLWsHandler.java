@@ -170,7 +170,7 @@ public class LibraryGraphQLWsHandler {
         }
         switch (type) {
             case "connection_init" -> connectionInit(parsed, session, state);
-            case "ping" -> send(session, Map.of("type", "pong")).subscribe();
+            case "ping" -> send(session, pong(parsed.get("payload"))).subscribe();
             case "pong" -> { }
             case "subscribe" -> subscribe(parsed, session, state);
             case "complete" -> {
@@ -346,6 +346,19 @@ public class LibraryGraphQLWsHandler {
         message.put("type", "error");
         message.put("payload", errors);
         return message;
+    }
+
+    /**
+     * @param pingPayload the payload of the ping, or {@code null} when it has none; the pong echoes it back
+     * @return the pong message, with a {@code payload} key only when the ping had one
+     */
+    private static Map<String, Object> pong(@Nullable Object pingPayload) {
+        Map<String, Object> pong = new LinkedHashMap<>();
+        pong.put("type", "pong");
+        if (pingPayload != null) {
+            pong.put("payload", pingPayload);
+        }
+        return pong;
     }
 
     private Mono<Void> send(WebSocketSession session, Map<String, Object> message) {

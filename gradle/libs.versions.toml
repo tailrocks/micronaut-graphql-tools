@@ -2,6 +2,9 @@
 # Build-tool inputs, not dependency pins: micronaut-build reads `micronaut` (core BOM) and `micronaut-test` for the `mn` and
 # `mnTest` catalogs, the Micronaut Gradle plugin reads `micronaut-platform`.
 micronaut = "4.10.37"
+# The Micronaut core line that the published modules require (io.micronaut:* in their POM and Gradle metadata), the oldest 4.10 release
+# that the client's tests run on: a consumer on an older core keeps its own core versions. The build compiles and tests against `micronaut`.
+micronaut-core-floor = "4.10.16"
 micronaut-platform = "4.10.25"
 micronaut-docs = "3.0.0"
 micronaut-test = "4.10.3"

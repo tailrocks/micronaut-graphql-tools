@@ -17,6 +17,11 @@ package io.micronaut.graphql.tools.internal.wiring;
 
 import io.micronaut.graphql.tools.internal.wiring.interfaces.InterfaceField;
 import graphql.language.FieldDefinition;
+import io.micronaut.graphql.tools.internal.exceptions.resolver.HandWrittenGuardNotDeclaredException;
+import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
+import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
+import io.micronaut.graphql.tools.binding.internal.finding.Finding;
+import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.schema.DataFetcher;
@@ -50,6 +55,10 @@ import io.micronaut.graphql.tools.mapping.TypeMappingContext;
 import io.micronaut.inject.ExecutableMethod;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Optional;
 
@@ -204,6 +213,48 @@ final class ObjectFieldBinder {
         bindModelMember(objectTypeDefinition, fieldDefinition, typeRuntimeWiringBuilder, modelMember);
     }
 
+    // The startup side of the hand-written guard rule: it reads the same facts that the compile-time check reads, from the bean
+    // introspections of the class and of the interfaces above it, and fails with the same code. A class without the Kotlin marker that
+    // the processor writes is skipped (Java and Groovy classes, and a build whose processor did not see the class).
+    private static void checkHandWrittenGuard(TypeDefinitionRegistry registry, ObjectTypeDefinition type, FieldDefinition field,
+                                              BeanIntrospection<?> introspection, BeanProperty<?, ?> property,
+                                              TypeMappingContext mappingContext) {
+        Class<?> beanType = introspection.getBeanType();
+        if (beanType.isInterface() || Modifier.isAbstract(beanType.getModifiers())
+                || !introspection.getAnnotationMetadata().hasAnnotation(AnnotationNames.KOTLIN_CLASS)) {
+            return;
+        }
+        Set<Class<?>> interfaces = new LinkedHashSet<>();
+        collectInterfaces(beanType, interfaces);
+        List<TypeClassDerivation.InterfaceProperty> above = new ArrayList<>();
+        for (Class<?> parent : interfaces) {
+            BeanIntrospection<?> parentIntrospection = BeanIntrospector.SHARED.findIntrospection(parent).orElse(null);
+            BeanProperty<?, ?> inherited = parentIntrospection == null ? null
+                    : parentIntrospection.getProperty(property.getName()).orElse(null);
+            if (inherited != null) {
+                above.add(new TypeClassDerivation.InterfaceProperty(parent.getName(),
+                        inherited.getAnnotationMetadata().getDeclaredAnnotationNames()));
+            }
+        }
+        Finding finding = TypeClassDerivation.handWrittenGuard(registry, type.getName(), field.getName(), beanType.getName(), above,
+                property.getAnnotationMetadata().getDeclaredAnnotationNames());
+        if (finding != null) {
+            throw new HandWrittenGuardNotDeclaredException(finding.sentence() + " Fix: " + finding.fix() + ".", mappingContext);
+        }
+    }
+
+    private static void collectInterfaces(Class<?> type, Set<Class<?>> found) {
+        for (Class<?> parent : type.getInterfaces()) {
+            if (found.add(parent)) {
+                collectInterfaces(parent, found);
+            }
+        }
+        Class<?> superclass = type.getSuperclass();
+        if (superclass != null) {
+            collectInterfaces(superclass, found);
+        }
+    }
+
     boolean declaresInterfaceCoordinate(List<InterfaceTypeDefinition> interfaces, String fieldName) {
         return interfaces.stream().anyMatch(it -> s.graphQLResolversRegistry.isCoordinateDeclared(
                 it.getName() + "." + fieldName));
@@ -228,6 +279,9 @@ final class ObjectFieldBinder {
                     + getPropertyMethodName(beanProperty));
 
             s.argumentPlanner.checkArgumentCount(beanProperty, mappingContext);
+
+            checkHandWrittenGuard(s.typeDefinitionRegistry, objectTypeDefinition, fieldDefinition, beanIntrospection, beanProperty,
+                    mappingContext);
 
             if (beanProperty.getAnnotationMetadata().hasDeclaredAnnotation(ExecuteOn.class)) {
                 throw new ExecuteOnException(BindingCode.EXECUTE_ON_PROPERTY, "@ExecuteOn is on an accessor that binds this field "

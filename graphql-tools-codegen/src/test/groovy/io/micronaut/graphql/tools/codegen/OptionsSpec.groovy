@@ -35,6 +35,8 @@ class OptionsSpec extends Specification {
         o.nameConstants() == NameConstants.FIELDS
         o.sealedAbstractTypes() == SealedAbstractTypes.AUTO
         o.inputOmission() == InputOmission.NONE
+        o.beanConstructor() == BeanConstructor.NONE
+        o.inputStyle() == InputStyle.RECORD
         o.omissionFields() == []
         o.generatedAnnotation() == 'javax.annotation.processing.Generated'
         o.nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
@@ -347,7 +349,7 @@ class OptionsSpec extends Specification {
     static Options everything() {
         Options.builder().language(Language.KOTLIN).mode(Mode.SERVER).packageName('com.example.api').modelPackage('com.example.m')
                 .resolverPackage('com.example.r').namesPackage('com.example.n').generatedAnnotation('jakarta.annotation.Generated')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['PetInput.*', '*.note']).typeNamePrefix('Gql').typeNameSuffix('Dto')
                 .nullableAnnotation('org.jspecify.annotations.Nullable').rootContracts(RootContracts.NONE)
                 .contractNameTemplate('{Operation}{Field}Contract').typeContractNameTemplate('{Type}{Field}Contract').kotlinSuspend(true)
@@ -357,7 +359,7 @@ class OptionsSpec extends Specification {
                 .directiveAnnotations([auth: 'com.example.Secured("{{role}}")']).contractAnnotations(['com.example.Audited'])
                 .modelAnnotations(['@com.example.Documented(since = "1")']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
-                .interfaceContracts(true)
+                .interfaceContracts(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
                 .typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'java.time.Instant', 'DateTime': 'java.time.OffsetDateTime'])
                 .typeMappingsFromDependencies(false)
                 .identifierMappings(['Book.case': 'caseValue'])
@@ -449,6 +451,80 @@ class OptionsSpec extends Specification {
         Language.JAVA   | ModelStyle.RECORD | '.java'
         Language.JAVA   | ModelStyle.BEAN   | '.java'
         Language.KOTLIN | ModelStyle.RECORD | '.kt'
+    }
+
+    def "the canonical constructor before beanConstructor and inputStyle is deprecated and gives their defaults"() {
+        given:
+        def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 3 &&
+                it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 3).collect { options."${it.name}"() } as Object[]) == options
+    }
+
+    def "the canonical constructor before dataLoaderParameters is deprecated and gives an empty map"() {
+        given:
+        def options = Options.builder().packageName('com.example').inputStyle(InputStyle.BEAN).build()
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 1 &&
+                it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 1).collect { options."${it.name}"() } as Object[]) == options
+        options.dataLoaderParameters().isEmpty()
+    }
+
+    def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {
+        given:
+        def options = Options.builder().packageName('com.example').modelStyle(ModelStyle.BEAN)
+                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
+
+        expect:
+        !Options.builder().packageName('com.example').build().toMap().keySet().any { it in ['beanConstructor', 'inputStyle'] }
+        options.toMap().beanConstructor == 'ALL_ARGS'
+        options.toMap().inputStyle == 'BEAN'
+        Options.fromMap(options.toMap()).options() == options
+        options.validate().empty
+        options.toBuilder().build() == options
+    }
+
+    def "beanConstructor ALL_ARGS with the model style RECORD is an error that names both options"() {
+        when:
+        def found = Options.builder().packageName('com.example').beanConstructor(BeanConstructor.ALL_ARGS).build().validate()
+
+        then:
+        found*.optionName() == ['beanConstructor']
+        found[0].code() == Diagnostic.INVALID_OPTION_COMBINATION
+        found[0].message().contains('beanConstructor')
+        found[0].message().contains('modelStyle BEAN')
+        found[0].message().contains('RECORD')
+    }
+
+    def "the preset that makes the model style BEAN accepts beanConstructor ALL_ARGS"() {
+        expect:
+        Options.builder().packageName('com.example').compatibility(Compatibility.THIRD_PARTY_CODEGEN)
+                .beanConstructor(BeanConstructor.ALL_ARGS).build().validate().empty
+    }
+
+    def "inputStyle does not depend on the model style"() {
+        expect:
+        Options.builder().packageName('com.example').inputStyle(InputStyle.BEAN).build().validate().empty
+    }
+
+    def "beanConstructor and inputStyle are server-only options"() {
+        expect:
+        Options.builder().packageName('com.example').mode(Mode.CLIENT).modelStyle(ModelStyle.BEAN)
+                .beanConstructor(BeanConstructor.ALL_ARGS).build().validate()*.optionName() == ['beanConstructor']
+        Options.builder().packageName('com.example').mode(Mode.CLIENT).inputStyle(InputStyle.BEAN).build().validate()*.optionName() ==
+                ['inputStyle']
+    }
+
+    def "an option string with an unknown beanConstructor or inputStyle value is rejected"() {
+        expect:
+        Options.fromMap([beanConstructor: 'SOME']).diagnostics()*.optionName() == ['beanConstructor']
+        Options.fromMap([inputStyle: 'SOME']).diagnostics()*.optionName() == ['inputStyle']
     }
 
     def "modelInterfaces round-trips through the map form"() {

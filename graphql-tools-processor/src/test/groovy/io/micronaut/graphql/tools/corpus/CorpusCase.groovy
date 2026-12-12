@@ -55,15 +55,28 @@ final class CorpusCase {
     static final String MESSAGE_CONTAINS = 'message-contains'
     static final String MESSAGE_ONCE = 'message-once'
     static final String MESSAGE_ABSENT = 'message-absent'
+    /** {@code startup-phase=context.start|lookup}: the phase of the startup failure that the case requires, see {@link CorpusStartup} */
+    static final String STARTUP_PHASE = 'startup-phase'
+    static final List<String> STARTUP_PHASES = ['context.start', 'lookup']
     static final String JAR = 'jar'
     static final String MODULE_PREFIX = 'module-'
     static final List<String> EXPECTED_FILES = ['runtime.txt', 'compile.txt', 'compile.kapt.txt', 'manifest.txt', EXECUTION_RESULT]
-    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, MESSAGE_ABSENT] as Set<String>
+    static final Set<String> PROPERTY_KEYS = ['description', 'tags', 'environments', 'runtime.without', MESSAGE_CONTAINS, MESSAGE_ONCE, STARTUP_PHASE, MESSAGE_ABSENT] as Set<String>
     static final String CONFIG_PREFIX = 'config.'
     static final String COMPILE_PREFIX = 'compile.'
     /** {@code compile.processor=absent}: the case is compiled without the processor on the compiler path, as a build that does not register it */
     static final String PROCESSOR = 'processor'
+    static final String UNCHECKED_SCHEMA_DIRS = 'unchecked-schema-dirs'
     static final String PROCESSOR_ABSENT = 'absent'
+    /**
+     * {@code compile.unchecked-impossible=<reason>}: no build of the case compiles with {@code checks=false}, because the failure is
+     * not the processor's alone: the value is a reason of {@link #UNCHECKED_IMPOSSIBLE_REASONS}, the key of a list of one reason and
+     * the error that the escape-hatch build fails with. The case has no startup verdict (no {@code expected/runtime.txt}), as there is no
+     * build to start; the runner asserts that the build fails with that error and compares the checked compilation with {@code compile.txt}.
+     */
+    static final String UNCHECKED_IMPOSSIBLE = 'unchecked-impossible'
+    /** the allow-list of {@link #UNCHECKED_IMPOSSIBLE}: the reason, and the code of the error that the unchecked build reports for it */
+    static final Map<String, String> UNCHECKED_IMPOSSIBLE_REASONS = ['ksp-repeated-declaration': 'hand-written-repeated-declaration'].asImmutable()
 
     final String name
     final Path dir
@@ -82,6 +95,8 @@ final class CorpusCase {
     final List<String> messageContains
     /** nonempty fragments that must occur exactly once in the startup failure message */
     final List<String> messageOnce
+    /** the phase the startup failure must have, or {@code null} when the case does not say */
+    final String startupPhase
     /** nonempty fragments that the startup failure message must not contain */
     final List<String> messageAbsent
     final Map<String, String> config
@@ -119,6 +134,10 @@ final class CorpusCase {
         this.messageContains = message == null ? null : message.readLines().findAll { !it.isBlank() }
         String once = properties.getProperty(MESSAGE_ONCE)
         this.messageOnce = once == null ? null : once.readLines().findAll { !it.isBlank() }
+        this.startupPhase = properties.getProperty(STARTUP_PHASE)
+        if (startupPhase != null && !(startupPhase in STARTUP_PHASES)) {
+            problems.add("${PROPERTIES}: ${STARTUP_PHASE} must be one of ${STARTUP_PHASES.join(', ')}".toString())
+        }
         String absent = properties.getProperty(MESSAGE_ABSENT)
         this.messageAbsent = absent == null ? null : absent.readLines().findAll { !it.isBlank() }
         Map<String, String> config = new TreeMap<>()
@@ -130,9 +149,11 @@ final class CorpusCase {
                 String setting = key.substring(COMPILE_PREFIX.length())
                 String value = properties.getProperty(key)
                 boolean valid = setting == 'schema-dirs' ? CompileOptions.DIRS.contains(value)
-                        : setting == PROCESSOR ? value in ['present', PROCESSOR_ABSENT] : setting.startsWith('option.')
+                        : setting == PROCESSOR ? value in ['present', PROCESSOR_ABSENT]
+                        : setting == UNCHECKED_SCHEMA_DIRS ? value == 'none'
+                        : setting == UNCHECKED_IMPOSSIBLE ? UNCHECKED_IMPOSSIBLE_REASONS.containsKey(value) : setting.startsWith('option.')
                 if (!valid) {
-                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.option.<key>)".toString())
+                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.${UNCHECKED_SCHEMA_DIRS}=none, compile.${UNCHECKED_IMPOSSIBLE}=${UNCHECKED_IMPOSSIBLE_REASONS.keySet().join('|')}, compile.option.<key>)".toString())
                 } else {
                     compile.put(setting, value)
                 }
@@ -247,6 +268,25 @@ final class CorpusCase {
         return compile.get('option.' + CompileOptions.CHECKS)?.trim()?.toLowerCase() in ['false', 'no', 'off']
     }
 
+    /**
+     * @return whether the compilation with {@code checks=false}, which the startup judges, leaves the schema directories out. A failure that
+     * {@code checks=false} cannot switch off (the guard rule) needs the schema, so the escape hatch for such a case is a build that
+     * has none: the startup still reports it
+     */
+    boolean uncheckedWithoutSchema() {
+        return compile.get(UNCHECKED_SCHEMA_DIRS) == 'none'
+    }
+
+    /** @return the reason that no build of the case compiles with the checks off ({@link #UNCHECKED_IMPOSSIBLE}), or {@code null} */
+    String uncheckedImpossible() {
+        return compile.get(UNCHECKED_IMPOSSIBLE)
+    }
+
+    /** @return the code of the error that the unchecked build of the case fails with, for a case with {@link #uncheckedImpossible()} */
+    String uncheckedImpossibleCode() {
+        return UNCHECKED_IMPOSSIBLE_REASONS.get(uncheckedImpossible())
+    }
+
     /** @return whether the case is compiled without the processor: nothing is checked at compile time and the startup sees what a build without it produces */
     boolean processorAbsent() {
         return compile.get(PROCESSOR) == PROCESSOR_ABSENT
@@ -357,8 +397,20 @@ final class CorpusCase {
             }
         }
         languages.each { Language language ->
-            if (expected(language, 'runtime.txt') == null) {
+            if (uncheckedImpossible() != null) {
+                if (expected(language, 'runtime.txt') != null) {
+                    problems.add("${EXPECTED}/runtime.txt: a case with compile.${UNCHECKED_IMPOSSIBLE} has no startup to judge".toString())
+                }
+            } else if (expected(language, 'runtime.txt') == null) {
                 problems.add("no expected runtime verdict for ${language.dir} (${EXPECTED}/runtime.txt)".toString())
+            }
+        }
+        if (uncheckedImpossible() != null) {
+            if (name != 'exception/' + uncheckedImpossible()) {
+                problems.add("compile.${UNCHECKED_IMPOSSIBLE}=${uncheckedImpossible()} belongs to the case exception/${uncheckedImpossible()}".toString())
+            }
+            if (!expected(Language.KOTLIN, 'compile.txt')?.contains(uncheckedImpossibleCode())) {
+                problems.add("${EXPECTED}/compile.txt must report ${uncheckedImpossibleCode()}, the error of compile.${UNCHECKED_IMPOSSIBLE}=${uncheckedImpossible()}".toString())
             }
         }
         expectedFiles.each { Language language, Map<String, String> own ->
@@ -409,6 +461,14 @@ final class CorpusCase {
         }
         if (messageOnce != null && messageOnce.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_ONCE} must contain at least one nonempty line".toString())
+        }
+        if (startupPhase != null) {
+            languages.each { Language language ->
+                String runtime = expected(language, 'runtime.txt')
+                if (runtime != null && parseVerdict(runtime).bound) {
+                    problems.add("${PROPERTIES}: ${STARTUP_PHASE} needs a binding failure, but ${EXPECTED}/runtime.txt expects a bound startup".toString())
+                }
+            }
         }
         if (messageAbsent != null && messageAbsent.empty) {
             problems.add("${PROPERTIES}: ${MESSAGE_ABSENT} must contain at least one nonempty line".toString())

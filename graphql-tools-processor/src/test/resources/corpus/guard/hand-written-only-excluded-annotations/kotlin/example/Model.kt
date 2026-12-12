@@ -1,0 +1,15 @@
+package example
+
+import io.micronaut.core.annotation.Introspected
+import jakarta.annotation.security.RolesAllowed
+
+@Introspected
+interface PA {
+
+    @get:RolesAllowed("ADMIN")
+    val x: Int?
+
+}
+
+@Introspected
+class HandPA(@get:Deprecated("old") override val x: Int?) : PA

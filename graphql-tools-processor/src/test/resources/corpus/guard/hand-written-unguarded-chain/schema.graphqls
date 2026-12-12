@@ -1,0 +1,16 @@
+interface Ranked {
+  rank: Int
+}
+
+interface Documented implements Ranked {
+  "The rank, described again."
+  rank: Int
+}
+
+type HandPlaced implements Documented & Ranked {
+  rank: Int
+}
+
+type Query {
+  node: HandPlaced
+}

@@ -107,9 +107,12 @@ final class CorpusStartup {
         List<List<String>> findings = []
         result.put('findings', findings)
         ApplicationContext context = null
+        // where a binding failure happened: 'context.start' while the context starts (eager-init=true binds there), else 'lookup'
+        String phase = 'context.start'
         try {
             // the start is guarded too: with eager-init=true the binding runs while the context starts
             context = ApplicationContext.builder(properties, environments as String[]).start()
+            phase = 'lookup'
             GraphQL graphQl = context.getBean(GraphQL)
             if (introspect) {
                 result.put('responses', normalize(graphQl.execute(INTROSPECTION).toSpecification()).toString())
@@ -130,6 +133,7 @@ final class CorpusStartup {
             } else {
                 findings.addAll(flatten(known))
                 result.put('message', known.message)
+                result.put('phase', phase)
             }
         } finally {
             context?.close()

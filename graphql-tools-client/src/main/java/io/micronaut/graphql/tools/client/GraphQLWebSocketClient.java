@@ -35,8 +35,8 @@ import java.util.function.Consumer;
  * {@code pong}.</p>
  *
  * <p>A connection that fails ends the stream with an exception: a close with the code 4403 is a
- * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException}, a connection that gets no
- * {@code connection_ack} within {@code micronaut.graphql.tools.client.subscriptions.connection-ack-timeout} is a
+ * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException}, a connection whose handshake or whose
+ * {@code connection_ack} does not complete within {@code micronaut.graphql.tools.client.subscriptions.connection-ack-timeout} is a
  * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutException}, a server that answers another
  * subprotocol is a {@link io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException}, and any other close code
  * (4400, 4401, 4408, 4409, 4429 and the rest) is a {@link io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException}

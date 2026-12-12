@@ -27,11 +27,14 @@ final class Environment {
     static final Path GRADLE_USER_HOME = path("sample.gradle-user-home");
     static final String GRAPHQL_TOOLS_VERSION = property("sample.graphql-tools.version");
     static final String MICRONAUT_PLATFORM = property("sample.micronaut.platform");
+    static final String MICRONAUT_CORE_FLOOR = property("sample.micronaut.core-floor");
     static final String MICRONAUT_GRADLE_PLUGIN = property("sample.micronaut-gradle-plugin");
     static final String KOTLIN = property("sample.kotlin");
     static final String APOLLO_KOTLIN = property("sample.apollo-kotlin");
     static final String KSP = property("sample.ksp");
     static final String GROOVY = property("sample.groovy");
+    /** Whether the build that runs the specs is offline: the builds of the samples are then offline too. */
+    static final boolean OFFLINE = Boolean.parseBoolean(property("sample.offline"));
 
     private Environment() {
     }

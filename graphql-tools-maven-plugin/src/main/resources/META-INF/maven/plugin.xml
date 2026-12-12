@@ -380,6 +380,20 @@
           <description>Whether every warning is promoted to an error, so that the generation fails on a warning and writes no file.</description>
         </parameter>
         <parameter>
+          <name>beanConstructor</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether a bean object model has an all-args constructor in schema field order: NONE or ALL_ARGS. ALL_ARGS needs modelStyle BEAN.</description>
+        </parameter>
+        <parameter>
+          <name>inputStyle</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The shape of an input type: RECORD or BEAN. BEAN is a class with getters and setters in Java and a data class with var properties in Kotlin.</description>
+        </parameter>
+        <parameter>
           <name>scalarWireForms</name>
           <type>java.util.Map</type>
           <required>false</required>
@@ -506,6 +520,13 @@
           <description>The name of the client schema, the schema of the annotation of the generated interface.</description>
         </parameter>
         <parameter>
+          <name>modelFinality</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether a generated bean model class can be extended: FINAL or OPEN. OPEN needs mode SERVER, modelStyle BEAN and language JAVA or KOTLIN. In Java, a permitted member of a sealed interface is non-sealed under sealedAbstractTypes AUTO.</description>
+        </parameter>
+        <parameter>
           <name>duplicateTypes</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -585,6 +606,8 @@
         <typeMappingsFromDependencies implementation="boolean" default-value="true">${micronaut.graphql.tools.codegen.type.mappings.from.dependencies}</typeMappingsFromDependencies>
         <generateBindingIndex implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.binding.index}</generateBindingIndex>
         <warningsAsErrors implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.warnings.as.errors}</warningsAsErrors>
+        <beanConstructor implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.bean.constructor}</beanConstructor>
+        <inputStyle implementation="java.lang.String" default-value="RECORD">${micronaut.graphql.tools.codegen.input.style}</inputStyle>
         <scalarWireForms implementation="java.util.Map"/>
         <unmappedScalars implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
         <scalarCodecs implementation="java.util.Map"/>
@@ -603,6 +626,7 @@
         <clientInterface implementation="java.lang.String" default-value="Client">${micronaut.graphql.tools.codegen.client.interface}</clientInterface>
         <clientId implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.id}</clientId>
         <clientSchema implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.schema}</clientSchema>
+        <modelFinality implementation="java.lang.String" default-value="FINAL">${micronaut.graphql.tools.codegen.model.finality}</modelFinality>
         <duplicateTypes implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.types}</duplicateTypes>
         <duplicateOperations implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.operations}</duplicateOperations>
         <deprecatedRequiredInputs implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.deprecated.required.inputs}</deprecatedRequiredInputs>

@@ -1,0 +1,4 @@
+# Makes the volumes reachable: the test runs them next to the library schema of the suite.
+extend type Query {
+  volumes: [Volume!]!
+}
