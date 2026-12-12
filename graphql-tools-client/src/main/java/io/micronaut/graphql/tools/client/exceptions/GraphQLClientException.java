@@ -40,6 +40,9 @@ public class GraphQLClientException extends RuntimeException {
     /** The code of an operation method with a parameter or a return type that the declarative client cannot bind. */
     public static final String UNSUPPORTED_SIGNATURE = "unsupported-signature";
 
+    /** The code of an upload that cannot be sent: a stream that was already read, a file that is missing, or an upload outside a POST body. */
+    public static final String UPLOAD_ERROR = "upload-error";
+
     private static final long serialVersionUID = 1L;
 
     private final String code;

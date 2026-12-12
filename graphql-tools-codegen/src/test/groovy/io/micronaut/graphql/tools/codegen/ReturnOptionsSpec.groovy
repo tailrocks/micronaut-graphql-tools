@@ -69,6 +69,8 @@ type Subscription {
         'completion-stage'   | base().resolverReturnType('COMPLETION_STAGE').build()
         'class'              | base().resolverReturnType('reactor.core.publisher.Mono').build()
         'environment'        | base().environmentParameter(true).build()
+        'data-loader'        | base().dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>'])
+                .environmentParameter(true).build()
         'throws'             | base().throwsException(true).build()
         'optional'           | base().optionalForNullable(true).build()
         'data-fetcher-result' | base().dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build()
@@ -110,6 +112,9 @@ type Subscription {
                 'java.util.List<com.example.model.Book>' | ['Integer', 'DataFetchingEnvironment'] | []
         base().environmentParameter(true).build() | 'com.example.resolver.BookResolver' | 'reviews' |
                 'java.util.List<com.example.model.Review>' | ['Book', 'Integer', 'DataFetchingEnvironment'] | []
+        base().dataLoaderParameters(['Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() |
+                'com.example.resolver.BookResolver' | 'reviews' | 'java.util.List<com.example.model.Review>' |
+                ['Book', 'Integer', 'DataLoader', 'DataFetchingEnvironment'] | []
         base().throwsException(true).build() | 'com.example.resolver.VersionQueryResolver' | 'version' | 'int' | [] | ['Exception']
         base().optionalForNullable(true).build() | 'com.example.resolver.BookQueryResolver' | 'book' |
                 'java.util.Optional<com.example.model.Book>' | ['String'] | []
@@ -125,6 +130,35 @@ type Subscription {
                 'com.example.resolver.BookResolver' | 'editors' |
                 'java.util.concurrent.CompletionStage<java.util.Optional<java.util.List<graphql.execution.DataFetcherResult<java.lang.String>>>>' |
                 ['Book', 'Integer'] | []
+    }
+
+    def "the loader parameter keeps its key and value types and a field without the option keeps its signature"() {
+        given:
+        def loader = new JavaInMemoryCompiler().load(generate(base().dataLoaderParameters(['Book.reviews': 'reviewLoader<Long, Review>']).build()))
+        def reviews = loader.loadClass('com.example.resolver.BookResolver').declaredMethods.find { it.name == 'reviews' }
+        def editors = loader.loadClass('com.example.resolver.BookResolver').declaredMethods.find { it.name == 'editors' }
+
+        expect:
+        reviews.genericParameterTypes*.typeName == ['com.example.model.Book', 'java.lang.Integer',
+                'org.dataloader.DataLoader<java.lang.Long, com.example.model.Review>']
+        editors.parameterTypes*.simpleName == ['Book', 'Integer']
+    }
+
+    @Unroll
+    def "the loader entry #entries fails the generation with invalid-option-value"() {
+        when:
+        def diagnostics = Options.builder().packageName('com.example').dataLoaderParameters(entries).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(Files.writeString(dir.resolve('schema.graphqls'), SCHEMA))
+                .withOutputDirectory(dir.resolve('out')).withOptions(diagnostics).build()
+        def errors = generator.generate().diagnostics().findAll { it.isError() }
+
+        then:
+        errors*.code() == ['invalid-option-value']
+        errors[0].message().contains(entries.keySet().first())
+
+        where:
+        entries << [['Book.reviews': 'reviewLoader<Long, Nope>'], ['Book.title': 'titleLoader<Long, Review>'],
+                    ['Book.reviews': 'first<Long, Review>']]
     }
 
     def "a subscription keeps its own return type and ignores the resolver return options"() {
@@ -158,6 +192,33 @@ type Subscription {
 
         expect:
         contract.contains('DataFetchingEnvironment __environment')
+    }
+
+    def "a loader entry that names a mapped custom scalar takes the class that typeMappings gives it"() {
+        given:
+        def schema = 'scalar Date\ntype Query { events(day: Date): [String!]! }\n'
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(write('scalar.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
+                .withOptions(base().typeMappings([Date: 'java.time.LocalDate']).dataLoaderParameters(['Query.events': 'dayLoader<Date, String>']).build())
+                .build().generate()
+        def contract = result.files().find { it.path().endsWith('EventsQueryResolver.java') }.content()
+
+        expect:
+        result.diagnostics().findAll { it.isError() }.empty
+        contract.contains('DataLoader<LocalDate, String> dayLoader')
+        !contract.contains('com.example.model.Date')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
+    def "the injected parameters keep clear of a loader that is named source or environment"() {
+        given:
+        def files = generate(base().dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>'])
+                .environmentParameter(true).build())
+        def contract = files.find { it.path().endsWith('BookResolver.java') }.content()
+
+        expect:
+        contract.contains('reviews(Book _source, @Nullable Integer first, DataLoader<Long, Review> source, DataFetchingEnvironment environment)')
+        contract.replaceAll(/\s+/, ' ').contains('editors(Book source, @Nullable Integer first, DataLoader<Long, Review> environment, DataFetchingEnvironment _environment)')
+        new JavaInMemoryCompiler().assertCompiles(files)
     }
 
     def "a contract with each return wrapper binds in strict mode"() {

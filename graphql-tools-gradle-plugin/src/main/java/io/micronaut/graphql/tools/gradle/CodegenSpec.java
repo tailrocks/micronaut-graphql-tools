@@ -411,6 +411,15 @@ public abstract class CodegenSpec implements Named {
     public abstract MapProperty<String, String> getIdentifierMappings();
 
     /**
+     * The {@code DataLoader} parameter of a resolver contract method, keyed by {@code Type.field} with {@code loaderName<Key, Value>} as the
+     * value. The method gets the parameter {@code DataLoader<Key, Value> loaderName} after the arguments and before the
+     * {@code DataFetchingEnvironment}.
+     *
+     * @return the property
+     */
+    public abstract MapProperty<String, String> getDataLoaderParameters();
+
+    /**
      * The annotations that every generated resolver contract gets, as annotation texts without placeholders.
      *
      * @return the property
@@ -658,6 +667,7 @@ public abstract class CodegenSpec implements Named {
         putList(map, "dataFetcherResultFields", getDataFetcherResultFields());
         getDirectiveAnnotations().getOrElse(Map.of()).forEach((key, value) -> map.put("directiveAnnotations." + key, value));
         getIdentifierMappings().getOrElse(Map.of()).forEach((key, value) -> map.put("identifierMappings." + key, value));
+        getDataLoaderParameters().getOrElse(Map.of()).forEach((key, value) -> map.put("dataLoaderParameters." + key, value));
         putList(map, "contractAnnotations", getContractAnnotations());
         putList(map, "modelAnnotations", getModelAnnotations());
         putList(map, "modelInterfaces", getModelInterfaces());

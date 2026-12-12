@@ -2,7 +2,15 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == Not released yet
 
-These changes are on `master` after 1.0.0-M8.
+These changes are on `master` after 1.0.0-M9.
+
+=== What this release changes
+
+* Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
+
+== 1.0.0-M9
+
+Not released yet. These changes are on `master` after 1.0.0-M8.
 
 === Breaking changes
 
@@ -10,7 +18,7 @@ These changes are on `master` after 1.0.0-M8.
 
 === What this release changes
 
-* Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
+* DataLoader parameters in generated contracts (#1300): the option `dataLoaderParameters` (a map from `Type.field` to `loaderName<Key, Value>`) adds a `DataLoader<Key, Value>` parameter to a generated contract method in Java, Kotlin and Groovy, after the arguments of the field and before the `DataFetchingEnvironment`. The runtime binds it by its key and value types, as for a hand-written resolver. It is a property of the Gradle spec and a parameter of the Maven goal, and it cannot be combined with `generateBindingIndex`. See the Code Generation page.
 * Reference check for generated sources (#1146): the options `referenceDirectory` and `refresh` of the Gradle plugin and the Maven goal compare the generated files with a reviewed directory, file by file, and fail with a unified diff when one differs; `refresh` rewrites the directory instead. The check is off by default.
 * Micronaut core floor (#1505): the published modules no longer carry the Micronaut core BOM, as a platform dependency in the Gradle module metadata or as an import in the POM, and each `io.micronaut` dependency requires Micronaut core 4.10.16, the oldest 4.10 release that the client's tests run on, not the version this build compiles against. A consumer on an older Micronaut core keeps its own core versions, also those of core modules that the library does not use: before, adding the client lifted every `io.micronaut` module to 4.10.37, which changed the behavior of a consumer that relied on `Connection: close`.
 * Open interfaces (#1279): the option `openInterfaceTypes`, a list of SDL interface type names, keeps each named interface a plain (non-sealed) interface under `sealedAbstractTypes` `AUTO`, so a hand-written class can implement it, while every other interface and union stays sealed. A name that matches no interface type is the warning `unused-interface-type`. It is available in the Gradle and Maven plugins and the default is empty, so existing builds generate the same code.
@@ -39,6 +47,7 @@ Released as 1.0.0-M8.
 * WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
 * Shared cache invalidation (#1294): a new, optional API. `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
+* The client sends a file for an `Upload` variable: `Upload.ofBytes`, `Upload.ofStream` and `Upload.ofPath` build the file, and a request that holds one is sent as the multipart request of the GraphQL multipart request specification; a request without a file is the same JSON as before, and a stream is never sent twice and is closed by the client after it is read (#1147).
 
 ==== Fixes
 

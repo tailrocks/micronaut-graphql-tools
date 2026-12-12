@@ -16,9 +16,11 @@
 package io.micronaut.graphql.tools.codegen;
 
 import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
+import io.micronaut.graphql.tools.codegen.internal.InjectedParameterNames;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
+import io.micronaut.graphql.tools.codegen.ir.ContractMethod.DataLoaderParameter;
 import io.micronaut.graphql.tools.codegen.ir.EnumType;
 import io.micronaut.graphql.tools.codegen.ir.EnumValue;
 import io.micronaut.graphql.tools.codegen.ir.Field;
@@ -80,6 +82,7 @@ final class JavaEmitter implements Emitter {
     private static final ClassName ARGUMENT_VALUE = ClassName.get("io.micronaut.graphql.tools.input", "ArgumentValue");
     private static final ClassName CREATOR = ClassName.get("io.micronaut.core.annotation", "Creator");
     private static final ClassName ENVIRONMENT = ClassName.get("graphql.schema", "DataFetchingEnvironment");
+    private static final ClassName DATA_LOADER = ClassName.get("org.dataloader", "DataLoader");
     private static final ClassName COMPILE_STATIC = ClassName.get("groovy.transform", "CompileStatic");
     private static final String JSPECIFY = "org.jspecify.annotations";
 
@@ -608,9 +611,9 @@ final class JavaEmitter implements Emitter {
                         .addMember("value", "$S", method.coordinate().toString()).build());
             }
             directiveAnnotations(method.directives(), options).forEach(builder::addAnnotation);
-            String sourceName = source == null ? null : parameterName("source", method, null);
+            InjectedParameterNames injected = InjectedParameterNames.of(method, source != null);
             if (source != null) {
-                builder.addParameter(source, sourceName);
+                builder.addParameter(source, injected.source());
             }
             for (Argument argument : method.arguments()) {
                 ParameterSpec.Builder parameter = ParameterSpec.builder(types.component(argument.type(), false), argument.name());
@@ -622,8 +625,12 @@ final class JavaEmitter implements Emitter {
                 }
                 builder.addParameter(parameter.build());
             }
+            for (DataLoaderParameter loader : method.dataLoaders()) {
+                builder.addParameter(ParameterizedTypeName.get(DATA_LOADER, types.component(loader.key(), true),
+                        types.component(loader.value(), true)), loader.name());
+            }
             if (method.environment()) {
-                builder.addParameter(ENVIRONMENT, parameterName("environment", method, sourceName));
+                builder.addParameter(ENVIRONMENT, injected.environment());
             }
             if (method.throwsException()) {
                 builder.addException(ClassName.get(Exception.class));
@@ -703,17 +710,6 @@ final class JavaEmitter implements Emitter {
         template.getMembers().forEach(member -> builder.addMember(member.name(), "$L",
                 groovy ? GroovyAnnotationValue.of(member.value()) : member.value()));
         return builder.build();
-    }
-
-    private static String parameterName(String base, ContractMethod method, String taken) {
-        String name = base;
-        while (true) {
-            String candidate = name;
-            if (method.arguments().stream().noneMatch(it -> it.name().equals(candidate)) && !candidate.equals(taken)) {
-                return candidate;
-            }
-            name = "_" + name;
-        }
     }
 
     static TypeName omissionValue(JavaTypes types, TypeRef type) {

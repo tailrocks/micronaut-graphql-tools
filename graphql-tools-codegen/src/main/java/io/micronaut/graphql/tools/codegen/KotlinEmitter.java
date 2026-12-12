@@ -26,9 +26,11 @@ import com.squareup.kotlinpoet.ParameterizedTypeName;
 import com.squareup.kotlinpoet.PropertySpec;
 import com.squareup.kotlinpoet.TypeName;
 import com.squareup.kotlinpoet.TypeSpec;
+import io.micronaut.graphql.tools.codegen.internal.InjectedParameterNames;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
+import io.micronaut.graphql.tools.codegen.ir.ContractMethod.DataLoaderParameter;
 import io.micronaut.graphql.tools.codegen.ir.EnumType;
 import io.micronaut.graphql.tools.codegen.ir.EnumValue;
 import io.micronaut.graphql.tools.codegen.ir.Field;
@@ -77,6 +79,7 @@ final class KotlinEmitter implements Emitter {
     private static final ClassName GRAPHQL_ARGUMENT = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLArgument");
     private static final ClassName GRAPHQL_TYPE = new ClassName("io.micronaut.graphql.tools.annotation", "GraphQLType");
     private static final ClassName ENVIRONMENT = new ClassName("graphql.schema", "DataFetchingEnvironment");
+    private static final ClassName DATA_LOADER = new ClassName("org.dataloader", "DataLoader");
     private static final ClassName OBJECTS = new ClassName("java.util", "Objects");
     private static final String DEPRECATED_MESSAGE = "Deprecated in the schema.";
 
@@ -460,9 +463,9 @@ final class KotlinEmitter implements Emitter {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
             }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);
-            String sourceName = source == null ? null : parameterName("source", method, null);
+            InjectedParameterNames injected = InjectedParameterNames.of(method, source != null);
             if (source != null) {
-                builder.addParameter(sourceName, source);
+                builder.addParameter(injected.source(), source);
             }
             for (Argument argument : method.arguments()) {
                 ParameterSpec.Builder parameter = ParameterSpec.builder(argument.name(), types.component(argument.type()));
@@ -479,8 +482,12 @@ final class KotlinEmitter implements Emitter {
                 }
                 builder.addParameter(parameter.build());
             }
+            for (DataLoaderParameter loader : method.dataLoaders()) {
+                builder.addParameter(loader.name(), ParameterizedTypeName.get(DATA_LOADER, types.component(loader.key()),
+                        types.component(loader.value())));
+            }
             if (method.environment()) {
-                builder.addParameter(parameterName("environment", method, sourceName), ENVIRONMENT);
+                builder.addParameter(injected.environment(), ENVIRONMENT);
             }
             if (method.throwsException()) {
                 builder.addAnnotation(AnnotationSpec.builder(THROWS).addMember("%T::class", EXCEPTION).build());
@@ -668,17 +675,6 @@ final class KotlinEmitter implements Emitter {
             }
         }
         return builder.build();
-    }
-
-    private static String parameterName(String base, ContractMethod method, String taken) {
-        String name = base;
-        while (true) {
-            String candidate = name;
-            if (method.arguments().stream().noneMatch(it -> it.name().equals(candidate)) && !candidate.equals(taken)) {
-                return candidate;
-            }
-            name = "_" + name;
-        }
     }
 
     private static AnnotationSpec deprecated(Docs docs) {
