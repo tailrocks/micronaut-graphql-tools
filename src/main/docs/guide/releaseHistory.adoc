@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Not released yet
+
+These changes are on `master` after 1.0.0-M10.
+
+=== What this release changes
+
+* Service path of a declarative client (#1523): a declarative `@GraphQLClient` interface whose service URL has a path fails with the `ConfigurationException` when its bean is created, not at its first call. The message shows a percent-encoded path decoded, such as `/shops x` for `/shops%20x`.
+
 == 1.0.0-M10
 
 Released as 1.0.0-M10.

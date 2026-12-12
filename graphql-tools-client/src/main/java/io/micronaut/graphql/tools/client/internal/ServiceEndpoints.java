@@ -48,6 +48,16 @@ public final class ServiceEndpoints {
     }
 
     /**
+     * Checks the URL of the service of a client, so that a declarative client fails when its bean is created, not at its first call.
+     *
+     * @param metadata the annotation metadata of the client
+     * @throws ConfigurationException when a URL of the service has a path, which Micronaut drops
+     */
+    public void requireServiceUrls(AnnotationMetadata metadata) {
+        service(metadata).ifPresent(ServiceEndpoints::requireNoUrlPath);
+    }
+
+    /**
      * Returns the metadata to look the transport up with: the {@code path} of {@link Client} is hidden, so the registry keeps the base
      * path of the service, and the endpoint is sent as the path of each request.
      *
@@ -56,7 +66,7 @@ public final class ServiceEndpoints {
      * @throws ConfigurationException when a URL of the service has a path, which Micronaut drops
      */
     public AnnotationMetadata transportMetadata(AnnotationMetadata metadata) {
-        service(metadata).ifPresent(ServiceEndpoints::requireNoUrlPath);
+        requireServiceUrls(metadata);
         return new AnnotationMetadataDelegate() {
             @Override
             public AnnotationMetadata getAnnotationMetadata() {
@@ -139,8 +149,10 @@ public final class ServiceEndpoints {
 
     private static void requireNoUrlPath(ServiceHttpClientConfiguration configuration) {
         for (URI url : configuration.getUrls()) {
-            String path = url.getRawPath();
-            if (path != null && !path.isEmpty() && !"/".equals(path)) {
+            String rawPath = url.getRawPath();
+            if (rawPath != null && !rawPath.isEmpty() && !"/".equals(rawPath)) {
+                // the raw path tells that there is a path; the message shows the decoded one, as the configuration reads it
+                String path = url.getPath();
                 String id = configuration.getServiceId();
                 throw new ConfigurationException("The URL of the service '" + id + "' has the path " + path + ": move " + path
                         + " to micronaut.http.services." + id + ".path");

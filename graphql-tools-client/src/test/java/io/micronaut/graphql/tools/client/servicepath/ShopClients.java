@@ -87,6 +87,15 @@ public interface ShopClients {
         Integer data();
     }
 
+    /** The URL of the service has a path that is percent-encoded. */
+    @GraphQLClient(id = "encoded", endpoint = "/admin/api/2026-07/graphql.json")
+    interface EncodedEndpoint {
+
+        @GraphQLOperation("query A { a }")
+        @GraphQLOperationMetadata(document = "query A { a }", operationName = "A", payload = "field")
+        Integer data();
+    }
+
     /** The URL of the service has a path. */
     @GraphQLClient(id = "bad", endpoint = "/admin/api/2026-07/graphql.json")
     interface BadEndpoint {

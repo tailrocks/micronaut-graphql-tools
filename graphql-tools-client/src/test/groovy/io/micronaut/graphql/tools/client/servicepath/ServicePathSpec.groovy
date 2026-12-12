@@ -47,6 +47,7 @@ class ServicePathSpec extends Specification {
             'micronaut.http.services.slash.url' : "http://localhost:$port",
             'micronaut.http.services.slash.path': '/shops/acme/',
             'micronaut.http.services.bad.url'   : "http://localhost:$port/shops/foo",
+            'micronaut.http.services.encoded.url': "http://localhost:$port/shops%20x",
             'service-path.literal'              : "http://localhost:$port/shops/foo",
     ])
     @Shared PathRecorder recorder = server.applicationContext.getBean(PathRecorder)
@@ -142,7 +143,7 @@ class ServicePathSpec extends Specification {
         causes(ws).any { it instanceof ConfigurationException && it.message == MOVE }
 
         when:
-        context.getBean(ShopClients.BadEndpoint).data()
+        context.getBean(ShopClients.BadEndpoint)
 
         then:
         def declarative = thrown(Exception)
@@ -150,6 +151,15 @@ class ServicePathSpec extends Specification {
 
         expect:
         context.getBean(PlainClients).bad.toBlocking().exchange(HttpRequest.POST('/graphql', '{}')).status().code == 200
+    }
+
+    void "a declarative client of a service whose URL has an encoded path fails at its creation, with the decoded path"() {
+        when:
+        context.getBean(ShopClients.EncodedEndpoint)
+
+        then:
+        def e = thrown(Exception)
+        causes(e).any { it instanceof ConfigurationException && it.message == ENCODED }
     }
 
     void "a session matches its cookies against the path of the service and the endpoint"() {
@@ -196,6 +206,8 @@ class ServicePathSpec extends Specification {
     }
 
     private static final String MOVE = "The URL of the service 'bad' has the path /shops/foo: move /shops/foo to micronaut.http.services.bad.path"
+
+    private static final String ENCODED = "The URL of the service 'encoded' has the path /shops x: move /shops x to micronaut.http.services.encoded.path"
 
     private static List<Throwable> causes(Throwable failure) {
         List<Throwable> all = []
