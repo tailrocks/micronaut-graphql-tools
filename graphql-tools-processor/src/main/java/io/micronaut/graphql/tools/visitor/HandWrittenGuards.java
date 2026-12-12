@@ -21,6 +21,7 @@ import graphql.language.ObjectTypeDefinition;
 import graphql.language.TypeName;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
@@ -31,6 +32,7 @@ import io.micronaut.inject.ast.PropertyElement;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +62,48 @@ final class HandWrittenGuards {
         var metadata = element.getAnnotationMetadata();
         return metadata.getAnnotationNames().stream()
                 .anyMatch(name -> Arrays.asList(metadata.stringValues(name)).contains(GENERATOR));
+    }
+
+    // A hand-written Kotlin class that inherits two or more interface declarations of one property, with a guard on at least one of
+    // them, fails the KSP build: Micronaut's KSP introspection writer emits one metadata method per declaration, and the class file
+    // is invalid. A declaration is one that the interface itself makes (an inherited property of a super-interface does not count).
+    // Generated classes are not checked (see applies), and kapt is not checked: its stubs merge the declarations.
+    static List<Finding> repeatedDeclarations(ClassElement element) {
+        Map<String, ClassElement> interfaces = new LinkedHashMap<>();
+        collect(element, interfaces);
+        Map<String, List<String>> declaring = new LinkedHashMap<>();
+        Set<String> guarded = new HashSet<>();
+        for (ClassElement parent : interfaces.values()) {
+            if (!parent.hasStereotype(INTROSPECTED)) {
+                continue;
+            }
+            for (PropertyElement property : properties(parent).values()) {
+                ClassElement owner = property.getDeclaringType();
+                if (owner == null || !owner.getName().equals(parent.getName())) {
+                    continue;
+                }
+                declaring.computeIfAbsent(property.getName(), ignored -> new ArrayList<>()).add(parent.getName());
+                if (names(property).stream().anyMatch(TypeClassDerivation::isGuardCandidate)) {
+                    guarded.add(property.getName());
+                }
+            }
+        }
+        List<Finding> findings = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : declaring.entrySet()) {
+            String property = entry.getKey();
+            List<String> declarers = entry.getValue();
+            if (declarers.size() < 2 || !guarded.contains(property)) {
+                continue;
+            }
+            String coordinate = element.getSimpleName() + "." + property;
+            findings.add(new Finding(BindingCode.HAND_WRITTEN_REPEATED_DECLARATION.getCode(), coordinate,
+                    "the Kotlin class " + element.getName() + " inherits the property " + property + " from the interfaces "
+                            + String.join(" and ", declarers) + ", which each declare it, and one of them carries a guard; the KSP "
+                            + "introspection writer emits the property twice, and the class does not load.",
+                    null, null, null,
+                    "compile this class with kapt instead of KSP until the introspection writer accepts the shape"));
+        }
+        return findings;
     }
 
     static List<Finding> findings(SchemaModel schema, ClassElement element, String declared, @Nullable String convention) {

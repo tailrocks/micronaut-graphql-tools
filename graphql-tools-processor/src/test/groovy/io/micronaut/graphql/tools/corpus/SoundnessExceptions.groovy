@@ -46,6 +46,7 @@ final class SoundnessExceptions {
             'conflicting-class-mapping'   : 'two resolver classes bind one input type or enum to different Java classes: the startup reports the conflict before the strict checks',
             'dictionary-member-wins'      : 'a SchemaMappingDictionary entry names the class of a union member or interface implementation that @GraphQLType(name) maps to a disjoint class: the startup lets the entry win and binds the member, and the compile-time check cannot see the dictionary',
             'dictionary-entry-wins'       : 'a SchemaMappingDictionary entry names the class of an object type that two classes also match by name: the startup lets the entry win, and the compile-time check cannot see the dictionary',
+            'ksp-repeated-declaration'    : 'a hand-written Kotlin class that inherits one property from two guarded interface declarations: no build of the sources compiles with the checks off either (the processor stops at the repeated declaration, and without its check Micronaut\'s introspection writer fails with a ClassFormatError), so there is no startup to judge (compile.unchecked-impossible)',
     ].asImmutable()
 
     static final class Entry {
