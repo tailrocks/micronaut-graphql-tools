@@ -10,6 +10,7 @@ These changes are on `master` after 1.0.0-M8.
 
 === What this release changes
 
+* Micronaut core floor (#1505): the published modules no longer carry the Micronaut core BOM, as a platform dependency in the Gradle module metadata or as an import in the POM, and each `io.micronaut` dependency requires Micronaut core 4.10.16, the oldest 4.10 release that the client's tests run on, not the version this build compiles against. A consumer on an older Micronaut core keeps its own core versions, also those of core modules that the library does not use: before, adding the client lifted every `io.micronaut` module to 4.10.37, which changed the behavior of a consumer that relied on `Connection: close`.
 * Binding index guide (#111): the codegen section has a page for the opt-in generated binding index, with Java, Kotlin and Groovy options, the Gradle DSL, the startup check and the fingerprint mismatch.
 
 == 1.0.0-M8
