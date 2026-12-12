@@ -1,8 +1,8 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
-== Not released yet
+== 1.0.0-M9
 
-These changes are on `master` after 1.0.0-M8.
+Not released yet. These changes are on `master` after 1.0.0-M8.
 
 === Breaking changes
 
