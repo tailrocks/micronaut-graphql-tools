@@ -782,8 +782,9 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # The seed job is an optimisation: its failure alone does not fail the gate, because every job that needs it runs without it.
-          not_success=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and (.key != "dependency-cache" or .value.result != "failure")) | "\(.key)=\(.value.result)"')
+          # The seed job is an optimisation: its failure or its timeout (which GitHub reports as cancelled) alone does not fail the gate,
+          # because every job that needs it runs without it. A cancelled run cancels the other jobs too, and those still fail it.
+          not_success=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and (.key != "dependency-cache" or (.value.result != "failure" and .value.result != "cancelled"))) | "\(.key)=\(.value.result)"')
           if [ -n "$not_success" ]; then
             echo "Gated jobs not successful: $not_success" >&2
             exit 1
