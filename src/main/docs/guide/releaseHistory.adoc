@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Not released yet
+
+These changes are on `master` after 1.0.0-M9.
+
+=== What this release changes
+
+* Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
+
 == 1.0.0-M9
 
 Not released yet. These changes are on `master` after 1.0.0-M8.
