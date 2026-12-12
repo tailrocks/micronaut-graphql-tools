@@ -53,7 +53,8 @@ class OptionsDocumentationSpec extends Specification {
                 Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
                 Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build().toMap() +
                 Options.builder().schemaMaxTokens(500000).build().toMap() +
-                Options.builder().modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).build().toMap()
+                Options.builder().modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).build().toMap() +
+                Options.builder().referenceDirectory('reviewed/java').refresh(true).build().toMap()
         def names = map.keySet().collect { it.replaceFirst('\\..*', '') } as Set
 
         expect:

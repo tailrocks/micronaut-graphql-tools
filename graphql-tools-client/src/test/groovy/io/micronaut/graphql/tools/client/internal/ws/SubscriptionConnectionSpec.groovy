@@ -115,6 +115,35 @@ class SubscriptionConnectionSpec extends Specification {
         1 * session.close(_)
     }
 
+    void "a subscriber whose onNext throws is cancelled: complete is sent, the socket closes with 1000 and the queued results are dropped"() {
+        given:
+        def subscriber = Mock(Subscriber)
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> CompletableFuture.completedFuture(null)
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+        3.times { connection.onMessage('{"id":"1","type":"next","payload":{"data":{}}}') }
+
+        when:
+        connection.request(Long.MAX_VALUE)
+
+        then:
+        1 * subscriber.onNext(_) >> { throw new IllegalStateException('subscriber failed') }
+        0 * subscriber.onNext(_)
+        0 * subscriber.onError(_)
+        0 * subscriber.onComplete()
+
+        then:
+        1 * session.sendAsync('{"id":"1","type":"complete"}')
+
+        then:
+        1 * session.close({ it.code == 1000 && it.reason == 'Subscription cancelled' })
+    }
+
     void "a matching complete before acknowledgement is a protocol violation"() {
         given:
         def subscriber = Mock(Subscriber)

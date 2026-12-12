@@ -163,6 +163,8 @@ class GenerateMojoSpec extends Specification {
             <deprecatedRequiredInputs>ALLOW</deprecatedRequiredInputs>
             <schemaMaxTokens>250000</schemaMaxTokens>
             <warningsAsErrors>true</warningsAsErrors>
+            <referenceDirectory>reviewed/java</referenceDirectory>
+            <refresh>true</refresh>
             <modelFinality>OPEN</modelFinality>
         ''')
         def optionNames = Options.recordComponents*.name as Set
@@ -172,7 +174,7 @@ class GenerateMojoSpec extends Specification {
         expect:
         (plugin.configuration.children*.name as Set) == optionNames
         (built.mojo.optionMap().keySet().collect { it.tokenize('.')[0] } as Set) == optionNames
-        built.mojo.options() == Options.builder()
+        built.mojo.options() == Options.builder().referenceDirectory('reviewed/java').refresh(true)
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('example.api').modelPackage('example.m')
                 .resolverPackage('example.r').namesPackage('example.n').generatedAnnotation('jakarta.annotation.Generated')
                 .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
@@ -196,7 +198,8 @@ class GenerateMojoSpec extends Specification {
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                 .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).modelFinality(ModelFinality.OPEN)
-                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
+                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
+                .referenceDirectory('reviewed/java').refresh(true).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {

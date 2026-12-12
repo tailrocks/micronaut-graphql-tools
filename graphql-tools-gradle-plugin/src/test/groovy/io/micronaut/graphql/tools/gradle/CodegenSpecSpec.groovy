@@ -100,6 +100,26 @@ class CodegenSpecSpec extends Specification {
         GROUPED.values().every { group -> CodegenSpec.methods.any { it.name == 'get' + group.capitalize() } }
     }
 
+    def "the reference directory and refresh are options, and a spec without them has neither key"() {
+        given:
+        def spec = newSpec()
+
+        expect:
+        !spec.toOptionMap().containsKey('referenceDirectory')
+        !spec.toOptionMap().containsKey('refresh')
+
+        when:
+        spec.getReferenceDirectory().set('reviewed/graphql')
+        spec.getRefresh().set(true)
+        def result = Options.fromMap(spec.toOptionMap()).options()
+
+        then:
+        spec.toOptionMap()['referenceDirectory'] == 'reviewed/graphql'
+        spec.toOptionMap()['refresh'] == 'true'
+        result.referenceDirectory() == 'reviewed/graphql'
+        result.refresh()
+    }
+
     def "the scalar wire form of the plugin has the constants of the generator in the same order"() {
         expect:
         PluginScalarWireForm.enumConstants*.name() == ScalarWireForm.enumConstants*.name()
@@ -478,7 +498,7 @@ class CodegenSpecSpec extends Specification {
     }
 
     private static Set<String> conventionComponents() {
-        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings', 'dataLoaderParameters', 'schemaMaxTokens'])
+        (Options.recordComponents*.name as Set) - (GROUPED.keySet() + ['packageName', 'typeMappings', 'directiveAnnotations', 'identifierMappings', 'schemaMaxTokens', 'referenceDirectory', 'dataLoaderParameters'])
     }
 
     private static Object effective(Object value) {

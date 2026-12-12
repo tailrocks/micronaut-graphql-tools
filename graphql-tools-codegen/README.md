@@ -74,6 +74,8 @@ reference; this is the summary.
 | `modelFinality` | `FINAL` or `OPEN` | `FINAL`; `OPEN` makes the bean model classes extendable (server mode, `modelStyle` `BEAN`, Java or Kotlin): `non-sealed` for a permitted member of a sealed interface under `sealedAbstractTypes` `AUTO`, `equals` by class, getters final, inputs stay final |
 | `beanConstructor` | `NONE` or `ALL_ARGS` | `NONE`; `ALL_ARGS` adds a public all-args constructor, with the properties in schema field order, and an explicit no-arg constructor to a Java or Kotlin bean model; needs `modelStyle` `BEAN`; server mode only |
 | `inputStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` writes an input as a class with getters and setters (Java) or a data class with `var` properties (Kotlin), independent of `modelStyle`; Groovy inputs are mutable in both; server mode only |
+| `referenceDirectory` | a directory, relative to the project | none (off); the plugin checks the generated files against it, file by file, and fails with a unified diff when one differs; `refresh` writes it instead |
+| `refresh` | `true` or `false` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory` |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
 | `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing | empty |

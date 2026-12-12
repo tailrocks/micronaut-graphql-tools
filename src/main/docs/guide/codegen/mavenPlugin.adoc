@@ -112,6 +112,8 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `generateBindingIndex` | `micronaut.graphql.tools.codegen.generate.binding.index` | `false`; server mode only
 | `beanConstructor` | `micronaut.graphql.tools.codegen.bean.constructor` | `NONE`; `ALL_ARGS` needs `modelStyle` `BEAN`; server mode only
 | `inputStyle` | `micronaut.graphql.tools.codegen.input.style` | `RECORD`; `BEAN` writes the inputs as beans; server mode only
+| `referenceDirectory` | `micronaut.graphql.tools.codegen.reference.directory` | unset (off); a directory relative to the project base directory; the goal checks the generated files against it
+| `refresh` | `micronaut.graphql.tools.codegen.refresh` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory`
 | `scalarWireForms` | none (a map) | empty, plus the presets of client mode
 | `unmappedScalars` | `micronaut.graphql.tools.codegen.unmapped.scalars` | `ERROR`
 | `scalarCodecs` | none (a map) | empty

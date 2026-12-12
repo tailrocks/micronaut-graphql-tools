@@ -454,20 +454,26 @@ class OptionsSpec extends Specification {
         Language.KOTLIN | ModelStyle.RECORD | '.kt'
     }
 
-    def "the canonical constructors before inputStyle and openInterfaceTypes are deprecated and give their defaults"() {
+    def "the canonical constructors before inputStyle, openInterfaceTypes and referenceDirectory are deprecated and give their defaults"() {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 6 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
+                it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 6).collect { options."${it.name}"() } as Object[]) == options
         withoutOpen != null
-        withoutOpen.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference != null
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
+        options.referenceDirectory() == null
+        !options.refresh()
     }
 
     def "the canonical constructor before dataLoaderParameters is deprecated and gives an empty map"() {
@@ -475,7 +481,7 @@ class OptionsSpec extends Specification {
         def options = Options.builder().packageName('com.example').openInterfaceTypes(['Node']).build()
         def count = Options.getRecordComponents().length
         def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
-                it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
+                it.parameterTypes.last() == Boolean.TYPE && it.getAnnotation(Deprecated) }
 
         expect:
         old != null

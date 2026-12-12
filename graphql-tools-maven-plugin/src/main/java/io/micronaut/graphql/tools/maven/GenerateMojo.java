@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.maven;
 
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.GeneratedFile;
+import io.micronaut.graphql.tools.codegen.GeneratedReference;
 import io.micronaut.graphql.tools.codegen.GenerationResult;
 import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator;
 import io.micronaut.graphql.tools.codegen.Mode;
@@ -315,6 +316,17 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "input.style", defaultValue = "RECORD")
     private String inputStyle;
 
+    /**
+     * The reviewed generated sources, relative to the project base directory, or unset (the default, off). The build checks the generated
+     * files against it, file by file, and fails with a unified diff when one differs. With {@code refresh} it writes them instead.
+     */
+    @Parameter(property = PROPERTY + "reference.directory")
+    private String referenceDirectory;
+
+    /** Whether a refresh rewrites the reference directory instead of checking it; needs {@code referenceDirectory}. */
+    @Parameter(property = PROPERTY + "refresh", defaultValue = "false")
+    private boolean refresh;
+
     /** Which name constants are generated: {@code NONE}, {@code TYPES} or {@code FIELDS}. */
     @Parameter(property = PROPERTY + "name.constants", defaultValue = "FIELDS")
     private String nameConstants;
@@ -443,6 +455,10 @@ public class GenerateMojo extends AbstractMojo {
             schemaFiles = SchemaFileSelector.select(schemaRoot, options.includes(), options.excludes());
             Map<String, String> fingerprinted = new TreeMap<>(options.toMap());
             fingerprinted.put("publishTypeMappings", Boolean.toString(publishTypeMappings));
+            if (options.referenceDirectory() != null && !options.refresh()) {
+                // a changed reference file changes the fingerprint, so the check runs again; a refresh writes the files and needs no digest
+                fingerprinted.put("referenceDigest", referenceDigest(options));
+            }
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
                     .filter(root -> !root.getValue().toFile().isDirectory()).map(Map.Entry::getKey).toList().toString());
@@ -454,13 +470,16 @@ public class GenerateMojo extends AbstractMojo {
             throw new MojoFailureException(message, e);
         }
         // the names of modelInterfaces are resolved by the generator on every run: an in-place change of a class is not in the fingerprint
-        if (options.modelInterfaces().isEmpty() && GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
+        if (options.modelInterfaces().isEmpty() && !options.refresh() && GeneratedSources.isUpToDate(outputRoot, fingerprint)) {
             getLog().info("The generated GraphQL sources in " + outputRoot + " are up to date, skipped.");
             registerMappingOutput(outputRoot);
             return;
         }
         if (schemaFiles.isEmpty()) {
             getLog().warn("No schema file in " + schemaRoot + " matches the includes " + options.includes() + ".");
+            if (options.referenceDirectory() != null) {
+                referenceCheck(options, List.of());
+            }
             reconcile(outputRoot, fingerprint, Map.of());
             registerMappingOutput(outputRoot);
             return;
@@ -486,6 +505,9 @@ public class GenerateMojo extends AbstractMojo {
             throw new MojoFailureException("The GraphQL code generation failed with " + result.diagnostics().stream().filter(Diagnostic::isError).count()
                     + " error(s); they are logged above.");
         }
+        if (options.referenceDirectory() != null) {
+            referenceCheck(options, result.files());
+        }
         Map<String, String> files = new LinkedHashMap<>();
         for (GeneratedFile file : result.files()) {
             boolean bindingIndexManifest = file.path().startsWith(BINDING_INDEX_PREFIX)
@@ -497,6 +519,46 @@ public class GenerateMojo extends AbstractMojo {
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
+    }
+
+    private String referenceDigest(Options options) throws MojoFailureException {
+        try {
+            return GeneratedReference.digest(project.getBasedir().toPath(), referencePath(options));
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
+        }
+    }
+
+    private Path referencePath(Options options) {
+        return project.getBasedir().toPath().resolve(options.referenceDirectory()).toAbsolutePath().normalize();
+    }
+
+    /**
+     * Checks the generated files against the reference directory, or rewrites it when {@code refresh} is set. A difference fails the goal
+     * with the missing and extra files and the unified diff of the first differing file.
+     */
+    private void referenceCheck(Options options, List<GeneratedFile> generated) throws MojoFailureException {
+        Path reference = referencePath(options);
+        GeneratedReference.Check check;
+        try {
+            if (options.refresh()) {
+                GeneratedReference.refresh(project.getBasedir().toPath(), reference, generated);
+                return;
+            }
+            check = GeneratedReference.check(project.getBasedir().toPath(), reference, generated);
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
+        }
+        if (!check.passed()) {
+            StringBuilder message = new StringBuilder("The generated sources differ from the reference directory " + reference + ".");
+            check.missing().forEach(path -> message.append("\nMissing generated file ").append(path).append(" (the reference has it)"));
+            check.extra().forEach(path -> message.append("\nExtra generated file ").append(path).append(" (no reference file)"));
+            if (check.unifiedDiff() != null) {
+                message.append('\n').append(check.unifiedDiff());
+            }
+            message.append("\nReview the differences, then set refresh to true once to rewrite the reference directory.");
+            throw new MojoFailureException(message.toString());
+        }
     }
 
     private static URL url(Path path) {
@@ -645,6 +707,12 @@ public class GenerateMojo extends AbstractMojo {
         }
         put(map, "beanConstructor", beanConstructor);
         put(map, "inputStyle", inputStyle);
+        if (referenceDirectory != null) {
+            map.put("referenceDirectory", referenceDirectory);
+        }
+        if (refresh) {
+            map.put("refresh", "true");
+        }
         if (scalarWireForms != null) {
             scalarWireForms.forEach((key, value) -> map.put("scalarWireForms." + key, value));
         }
