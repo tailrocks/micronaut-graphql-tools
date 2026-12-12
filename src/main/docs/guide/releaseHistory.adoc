@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Not released yet
+
+These changes are on `master` after 1.0.0-M10.
+
+=== What this release changes
+
+* Late WebSocket handshake (#1509): a WebSocket handshake that completes after its subscription was cancelled, or after the handshake timed out, is now closed by the client: with 1000 after a cancel, with 4408 after a timeout. Before, such a socket stayed open with no owner until the server closed it.
+
 == 1.0.0-M10
 
 Released as 1.0.0-M10.

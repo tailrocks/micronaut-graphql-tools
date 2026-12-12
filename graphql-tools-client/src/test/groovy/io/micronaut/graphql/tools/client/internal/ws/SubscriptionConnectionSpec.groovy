@@ -383,7 +383,7 @@ class SubscriptionConnectionSpec extends Specification {
         def subscriber = Mock(Subscriber)
         def transport = Mock(Subscription)
         Function decoder = { node -> null }
-        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(client, io.micronaut.http.HttpRequest.GET('/subscriptions'), codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
         connection.start()
 
         when:
