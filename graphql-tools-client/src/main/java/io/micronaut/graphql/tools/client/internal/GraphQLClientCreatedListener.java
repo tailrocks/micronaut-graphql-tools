@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.internal;
 
+import io.micronaut.aop.Introduced;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.event.BeanCreatedEvent;
 import io.micronaut.context.event.BeanCreatedEventListener;
@@ -29,9 +30,9 @@ import jakarta.inject.Singleton;
  */
 @Internal
 @Singleton
-public final class GraphQLClientCreatedListener implements BeanCreatedEventListener<Object> {
+public final class GraphQLClientCreatedListener implements BeanCreatedEventListener<Introduced> {
 
-    // the listener sees the creation of every bean, so it looks ServiceEndpoints up only for a GraphQL client
+    // the listener sees the creation of every introduction proxy (declarative clients of any kind), so it looks ServiceEndpoints up only for a GraphQL client
     private final BeanContext beanContext;
 
     GraphQLClientCreatedListener(BeanContext beanContext) {
@@ -39,8 +40,8 @@ public final class GraphQLClientCreatedListener implements BeanCreatedEventListe
     }
 
     @Override
-    public Object onCreated(BeanCreatedEvent<Object> event) {
-        BeanDefinition<Object> definition = event.getBeanDefinition();
+    public Introduced onCreated(BeanCreatedEvent<Introduced> event) {
+        BeanDefinition<Introduced> definition = event.getBeanDefinition();
         if (definition.hasAnnotation(GraphQLClient.class)) {
             beanContext.getBean(ServiceEndpoints.class).requireServiceUrls(definition.getAnnotationMetadata());
         }
