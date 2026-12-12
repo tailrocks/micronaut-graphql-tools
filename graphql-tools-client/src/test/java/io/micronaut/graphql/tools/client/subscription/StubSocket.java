@@ -38,6 +38,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>A connection that never sent a message has no entry here and nobody closes it on its behalf: a test that expects the client to close
  * such a session must wait on the connection of a label that was sent, otherwise it would time out instead of failing clearly.
+ *
+ * <p>The results of a subscription are written back to back, with no pause. A client that closes its socket while a later result is
+ * still on its way answers that result with a TCP reset, and the reset can discard the close frame (and the complete message) before
+ * this server reads them: the connection then ends with 1006 instead of the code that the client sent. A test that cancels after
+ * some results must therefore subscribe for exactly that many ({@code count}), and end with {@code hang}.
  */
 @ServerWebSocket(value = "/subscriptions", subprotocols = "graphql-transport-ws")
 public class StubSocket {
