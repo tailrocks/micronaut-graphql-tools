@@ -35,7 +35,7 @@ concurrency:
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
-  # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise.
+  # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise. The only job-level `if:` is `${{ !cancelled() }}` on a job that needs `dependency-cache`, so a failed seed does not skip the jobs (see `dependency-cache` below).
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
   # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
@@ -84,6 +84,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -193,6 +195,8 @@ jobs:
   check-library:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -241,6 +245,8 @@ jobs:
   graphql-java-compat:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -285,6 +291,8 @@ jobs:
   build-tools:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     name: build tools (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
@@ -322,6 +330,8 @@ jobs:
   kotlin-corpus:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     name: kotlin corpus (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
@@ -356,6 +366,8 @@ jobs:
   post-compile-corpus:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     name: post-compile corpus (Java 21, graphql-java default)
     timeout-minutes: 45
     steps:
@@ -385,6 +397,8 @@ jobs:
   compile-time-budget:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     name: compile-time budget (Java 25, graphql-java default)
     timeout-minutes: 40
     steps:
@@ -453,6 +467,8 @@ jobs:
   native:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -521,6 +537,8 @@ jobs:
   native-groovy-smoke:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -620,6 +638,8 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -726,7 +746,7 @@ jobs:
           echo "consumer-name guard passed."
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
-  # and it is green only when every job of this file succeeded. Add a job to `needs:`, never to the ruleset.
+  # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.
   # The ruleset also requires the branch to be up to date with master, so a green run is a run on top of the current master.
   required:
     name: required checks
@@ -762,7 +782,8 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          not_success=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"')
+          # The seed job is an optimisation: its failure alone does not fail the gate, because every job that needs it runs without it.
+          not_success=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and (.key != "dependency-cache" or .value.result != "failure")) | "\(.key)=\(.value.result)"')
           if [ -n "$not_success" ]; then
             echo "Gated jobs not successful: $not_success" >&2
             exit 1
