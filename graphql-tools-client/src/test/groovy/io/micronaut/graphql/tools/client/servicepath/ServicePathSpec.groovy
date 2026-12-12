@@ -163,6 +163,21 @@ class ServicePathSpec extends Specification {
         recorder.lastCookie() == 'k=v'
     }
 
+    void "a session of a client of a URL with a path matches its cookies against the path of that URL"() {
+        given:
+        def session = clients.literalDefault.newSession([
+                GraphQLSession.Cookie.of('k', 'v', '/shops/foo'),
+                GraphQLSession.Cookie.of('other', 'v', '/other'),
+        ])
+
+        when:
+        session.executeBlocking(GraphQLRequest.builder().document('{ a }').build())
+
+        then:
+        recorder.lastPath() == '/shops/foo/graphql'
+        recorder.lastCookie() == 'k=v'
+    }
+
     void "a builder client requests the endpoint it was given, whatever the path of that URL"() {
         given:
         def client = GraphQLHttpClient.builder()

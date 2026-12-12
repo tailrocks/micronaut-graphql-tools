@@ -103,8 +103,21 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String serverPath(AnnotationMetadata metadata) {
-        String basePath = service(metadata).map(configuration -> configuration.getPath().orElse("")).orElse("");
+        String basePath = service(metadata).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(metadata));
         return join(basePath, member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
+    }
+
+    private static String urlPath(AnnotationMetadata metadata) {
+        String id = id(metadata);
+        if (!id.startsWith("http://") && !id.startsWith("https://")) {
+            return "";
+        }
+        String path = URI.create(id).getRawPath();
+        return path == null ? "" : path;
+    }
+
+    private static String id(AnnotationMetadata metadata) {
+        return metadata.stringValue(Client.class, "id").filter(value -> !value.isEmpty()).orElse("");
     }
 
     /**
@@ -121,8 +134,7 @@ public final class ServiceEndpoints {
     }
 
     private Optional<ServiceHttpClientConfiguration> service(AnnotationMetadata metadata) {
-        String id = metadata.stringValue(Client.class, "id").filter(value -> !value.isEmpty()).orElse("");
-        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id));
+        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id(metadata)));
     }
 
     private static void requireNoUrlPath(ServiceHttpClientConfiguration configuration) {
