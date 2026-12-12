@@ -233,6 +233,16 @@ type Query {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    def "a DataLoader parameter compiles with groovyc and matches the golden snapshot"() {
+        given:
+        def files = generate(SCHEMA, base().dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>'])
+                .resolverFields(['Book.reviews']).environmentParameter(true).typeMappings([Instant: 'java.time.Instant']).build())
+
+        expect:
+        new GoldenFiles().assertMatches('groovy-data-loader', files.findAll { it.path().contains('/resolver/') })
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
     @Unroll
     def "the options #name produce sources that groovyc compiles"() {
         expect:

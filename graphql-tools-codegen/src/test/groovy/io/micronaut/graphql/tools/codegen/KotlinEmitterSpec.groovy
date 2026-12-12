@@ -138,6 +138,20 @@ type Subscription {
         compiledInBatch('server')
     }
 
+    def "the injected parameters keep clear of a loader that is named source or environment"() {
+        given:
+        def files = emitFiles(CONTRACTS, contractOptions().dataLoaderParameters(['Book.reviews': 'source<Long, Review>',
+                'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build())
+        def contract = files.find { it.path().endsWith('BookResolver.kt') }.content()
+
+        expect:
+        contract.contains('_source: Book')
+        contract.contains('source: DataLoader<Long, Review>')
+        contract.contains('environment: DataLoader<Long, Review>')
+        contract.contains('_environment: DataFetchingEnvironment')
+        compiledInBatch('ro-data-loader-names')
+    }
+
     def "modelFinality OPEN writes an open bean class with final overrides and equals by class, and FINAL keeps the final class"() {
         given:
         def schema = write('finality.graphqls', 'interface Node { id: ID! }\ntype Query { book: Book }\ntype Book implements Node { id: ID! title: String! }\n')
@@ -273,6 +287,8 @@ type Query {
             'ro-class'                     : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('java.util.concurrent.CompletableFuture').build() }],
             'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
             'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
+            'ro-data-loader'               : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() }],
+            'ro-data-loader-names'         : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build() }],
             'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
             'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
             'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],
@@ -865,7 +881,7 @@ type Query { product: Product }'''
         given:
         def path = name == 'flow' ? 'com/example/resolver/TicksSubscriptionResolver.kt' : 'com/example/resolver/BookQueryResolver.kt'
         // the element wrapping of a list on a type resolver (a nullable list included) is only visible in the Book type contract
-        def paths = name == 'data-fetcher-result' ? [path, 'com/example/resolver/BookResolver.kt'] : [path]
+        def paths = name in ['data-fetcher-result', 'data-loader'] ? [path, 'com/example/resolver/BookResolver.kt'] : [path]
         def files = emitDelta('kotlin-return-options-' + name, VARIANTS['ro-' + name][1].call('com.example'), CONTRACTS, *paths)
 
         expect:
@@ -873,6 +889,7 @@ type Query { product: Product }'''
         name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<Review>>')
         name != 'data-fetcher-result' || file(files, 'com/example/resolver/BookResolver.kt').contains('List<DataFetcherResult<String?>>?')
         // suspend alone leaves the subscription at its default type, which is not suspend
+        name != 'data-loader' || file(files, 'com/example/resolver/BookResolver.kt').contains('reviewLoader: DataLoader<Long, Review>')
         name != 'suspend' || !file(files, 'com/example/resolver/TicksSubscriptionResolver.kt').contains('suspend')
         // an option that wraps or adds only where it is selected leaves the non-null list contract alone
         name != 'optional' || !file(files, 'com/example/resolver/BooksQueryResolver.kt').contains('Optional')
@@ -882,6 +899,7 @@ type Query { product: Product }'''
         name                  | shape
         'completion-stage'    | 'CompletionStage<Book?>'
         'environment'         | 'book(id: String, environment: DataFetchingEnvironment)'
+        'data-loader'         | 'bookLoader: DataLoader<String, Book>,'
         'throws'              | '@Throws(Exception::class)'
         'optional'            | 'Optional<Book>'
         'data-fetcher-result' | 'DataFetcherResult<Book?>'

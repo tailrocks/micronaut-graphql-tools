@@ -125,6 +125,7 @@ class OptionsSpec extends Specification {
         'client with server nullable' | Options.builder().mode(Mode.CLIENT).nullableAnnotation('io.micronaut.core.annotation.Nullable').build()
         'server with client nullable' | Options.builder().nullableAnnotation('org.jspecify.annotations.Nullable').build()
         'client, nullable none'    | Options.builder().mode(Mode.CLIENT).nullableAnnotation('').build()
+        'data loader parameters'   | Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
         'empty includes'           | Options.builder().includes([]).build()
         'empty element and spaces' | Options.builder().excludes(['', ' a b ']).interfaceTypes(['A']).build()
         'an empty mapping key'     | Options.builder().typeMappings(['': 'a.B']).build()
@@ -298,6 +299,12 @@ class OptionsSpec extends Specification {
         base().kotlinSuspend(true).language(Language.GROOVY).build()                       | 'kotlinSuspend'
         base().subscriptionReturnType('kotlinx.coroutines.flow.Flow').build()              | 'subscriptionReturnType'
         base().mode(Mode.CLIENT).language(Language.KOTLIN).build()                         | 'mode'
+        base().dataLoaderParameters(['Book.author': 'authorLoader']).build()               | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long>']).build()         | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book.author': 'class<Long, Author>']).build()        | 'dataLoaderParameters.Book.author'
+        base().dataLoaderParameters(['Book': 'authorLoader<Long, Author>']).build()        | 'dataLoaderParameters.Book'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).mode(Mode.CLIENT).build() | 'dataLoaderParameters'
+        base().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).generateBindingIndex(true).build() | 'dataLoaderParameters'
     }
 
     def "valid options of every language and a full set validate cleanly"() {
@@ -451,22 +458,35 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 6 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
-        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
                 it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 6).collect { options."${it.name}"() } as Object[]) == options
         withoutOpen != null
-        withoutOpen.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
         withoutReference != null
-        withoutReference.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
         options.referenceDirectory() == null
         !options.refresh()
+    }
+
+    def "the canonical constructor before dataLoaderParameters is deprecated and gives an empty map"() {
+        given:
+        def options = Options.builder().packageName('com.example').openInterfaceTypes(['Node']).build()
+        def count = Options.getRecordComponents().length
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+                it.parameterTypes.last() == Boolean.TYPE && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        options.dataLoaderParameters().isEmpty()
     }
 
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {

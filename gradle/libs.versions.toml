@@ -35,8 +35,8 @@ archunit = "1.5.1"
 # The Maven plugin (#195): the Maven line it is compiled against and supports (3.9.x; a plugin built against 3.9.11 runs on any later 3.9
 # and on Maven 4), the annotations of the mojo, and the testing harness that binds a <configuration> to the mojo
 maven = "3.9.11"
-maven-plugin-annotations = "3.15.2"
-maven-plugin-testing-harness = "3.4.0"
+maven-plugin-annotations = "3.16.0"
+maven-plugin-testing-harness = "3.5.1"
 
 # The Kotlin compiler of the codegen tests, which compiles Kotlin callers of the generated client sources: the Kotlin of the test suites
 # (the root build declares the plugin at the same version); the Micronaut BOM manages the 1.9 line of Kotlin.
@@ -53,7 +53,7 @@ apollo-kotlin = "5.2.0"
 # KotlinPoet of the Kotlin emitter of the code generator, at the version that micronaut-platform 4.10.25 manages. The platform manages
 # `com.squareup:kotlinpoet`, whose Maven POM is the metadata artifact of a multiplatform library and holds no class, so a Maven consumer of the
 # generator (the Maven plugin) needs the JVM artifact, which the platform does not manage.
-kotlinpoet = "2.0.0"
+kotlinpoet = "2.4.0"
 
 # test oracle for the scalar SPI: the date/time scalars many graphql-java applications use
 graphql-java-datetime = "6.0.0"

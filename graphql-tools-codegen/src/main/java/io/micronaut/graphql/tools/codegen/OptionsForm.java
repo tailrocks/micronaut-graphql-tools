@@ -37,6 +37,7 @@ final class OptionsForm {
     private static final String SCALAR_WIRE_FORMS = "scalarWireForms.";
     private static final String SCALAR_CODECS = "scalarCodecs.";
     private static final String IDENTIFIER_MAPPINGS = "identifierMappings.";
+    private static final String DATA_LOADER_PARAMETERS = "dataLoaderParameters.";
 
     private OptionsForm() {
     }
@@ -85,6 +86,7 @@ final class OptionsForm {
         put(map, "unmappedScalars", o.unmappedScalars(), defaults.unmappedScalars());
         o.scalarCodecs().forEach((key, value) -> map.put(SCALAR_CODECS + key, value));
         o.identifierMappings().forEach((key, value) -> map.put(IDENTIFIER_MAPPINGS + key, value));
+        o.dataLoaderParameters().forEach((key, value) -> map.put(DATA_LOADER_PARAMETERS + key, value));
         put(map, "nameConstants", o.nameConstants(), defaults.nameConstants());
         putList(map, "includes", o.includes(), defaults.includes());
         putList(map, "excludes", o.excludes(), defaults.excludes());
@@ -179,6 +181,7 @@ final class OptionsForm {
         reader.enumValue("unmappedScalars", UnmappedScalars.values(), b::unmappedScalars);
         reader.keyed(SCALAR_CODECS, b::scalarCodecs);
         reader.keyed(IDENTIFIER_MAPPINGS, b::identifierMappings);
+        reader.keyed(DATA_LOADER_PARAMETERS, b::dataLoaderParameters);
         reader.enumValue("nameConstants", NameConstants.values(), b::nameConstants);
         reader.list("includes", b::includes);
         reader.list("excludes", b::excludes);

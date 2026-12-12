@@ -194,6 +194,16 @@ public abstract class io.micronaut.graphql.tools.client.ScalarCodec<T> implement
   public static <T> io.micronaut.core.type.Argument<T> using(io.micronaut.core.type.Argument<T>, java.lang.Class<? extends io.micronaut.graphql.tools.client.ScalarCodec<?>>);
 }
 
+public final class io.micronaut.graphql.tools.client.Upload {
+  public boolean isStream();
+  public java.lang.String getContentType();
+  public java.lang.String getFileName();
+  public static io.micronaut.graphql.tools.client.Upload ofBytes(java.lang.String, java.lang.String, byte[]);
+  public static io.micronaut.graphql.tools.client.Upload ofPath(java.nio.file.Path);
+  public static io.micronaut.graphql.tools.client.Upload ofPath(java.nio.file.Path, java.lang.String, java.lang.String);
+  public static io.micronaut.graphql.tools.client.Upload ofStream(java.lang.String, java.lang.String, java.io.InputStream, long);
+}
+
 public interface io.micronaut.graphql.tools.client.annotation.GraphQLClient extends java.lang.annotation.Annotation {
   public abstract java.lang.Class<? extends io.micronaut.http.client.HttpClientConfiguration> configuration();
   public abstract java.lang.String endpoint();
@@ -237,6 +247,7 @@ public class io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
   public static final java.lang.String MISSING_OPERATION = "missing-operation";
   public static final java.lang.String NO_DATA = "no-data";
   public static final java.lang.String UNSUPPORTED_SIGNATURE = "unsupported-signature";
+  public static final java.lang.String UPLOAD_ERROR = "upload-error";
 }
 
 public class io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException extends io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException {
