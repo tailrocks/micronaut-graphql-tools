@@ -6,7 +6,8 @@ These changes are on `master` after 1.0.0-M10.
 
 === What this release changes
 
-* Performance report (#99): the guide page `performance` reports the 1.0 candidate against the baseline, on the floor and default graphql-java legs, with the commands to reproduce it.
+* Late WebSocket handshake (#1509): a WebSocket handshake that completes after its subscription was cancelled, or after the handshake timed out, is now closed by the client: with 1000 after a cancel, with 4408 after a timeout. Before, such a socket stayed open with no owner until the server closed it.
+* Performance report (#99): the guide page `performance` reports the 1.0 candidate against the baseline, on the floor, default and ceiling graphql-java legs, with the commands to reproduce it.
 
 == 1.0.0-M10
 

@@ -38,6 +38,24 @@ def expect(name, mutate, passes, needle=""):
 
 
 expect("the real workflow passes", lambda t: t, True)
+
+
+def edit_job(job, old, new):
+    def mutate(text):
+        start = text.index(f"\n  {job}:\n")
+        end = start + 1 + re.search(r"\n  \S", text[start + 1:]).start()
+        body = text[start:end]
+        if old not in body:
+            raise SystemExit(f"fixture: `{old}` is not in job {job}")
+        return text[:start] + body.replace(old, new, 1) + text[end:]
+    return mutate
+
+
+SEED_IF = "    if: ${{ !cancelled() }}\n"
+expect("a job that needs the seed without the cancelled guard fails", edit_job("build", SEED_IF, ""), False, "must have exactly")
+expect("the cancelled guard with another condition fails", edit_job("build", SEED_IF, "    if: ${{ !cancelled() && always() }}\n"), False, "`if:`")
+expect("the cancelled guard on the seed job itself fails", edit_job("dependency-cache", "    name: dependency cache\n", "    name: dependency cache\n" + SEED_IF), False, "`if:`")
+expect("the cancelled guard on a job without the seed need fails", edit_job("consumer-name-guard", "    timeout-minutes: 5\n", SEED_IF + "    timeout-minutes: 5\n"), False, "`if:`")
 expect("a new step without the skip condition fails", insert_step("build", "      - run: echo new\n"), False, "must have `if:")
 expect("a new named step without the skip condition fails", insert_step("docs", "      - name: New step\n        run: echo new\n"), False, "New step")
 expect("only the old edited condition fails", insert_step("build", "      - run: echo new\n        if: github.event.action != 'edited'\n"), False, "must have `if:")

@@ -75,6 +75,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private final Subscriber<? super GraphQLResponse<R>> subscriber;
 
     private final ArrayDeque<GraphQLResponse<R>> queue = new ArrayDeque<>();
+    private final HandshakeAbandonment abandonment = new HandshakeAbandonment();
     private final AtomicLong requested = new AtomicLong();
     private final AtomicInteger wip = new AtomicInteger();
     private final AtomicInteger pendingPongs = new AtomicInteger();
@@ -113,6 +114,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 }
                 timer = scheduler.schedule(ackTimeout, this::handshakeTimedOut);
             }
+            handshake.setAttribute(HandshakeAbandonment.ATTRIBUTE, abandonment);
             client.connect(GraphQLWsEndpoint.class, handshake).subscribe(new Handshake());
         } catch (RuntimeException e) {
             finish(Failures.handshake(e));
@@ -160,8 +162,8 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 send(current, COMPLETE);
             }
             close(current, new CloseReason(NORMAL, "Subscription cancelled"));
-        } else if (pending != null) {
-            pending.cancel();
+        } else {
+            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"), pending);
         }
     }
 
@@ -339,9 +341,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         synchronized (this) {
             pending = connecting;
         }
-        if (pending != null) {
-            pending.cancel();
-        }
+        abandonHandshake(new CloseReason(ACK_TIMEOUT, "Connection initialisation timeout"), pending);
     }
 
     private void ackTimedOut() {
@@ -499,8 +499,8 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                     send(current, COMPLETE);
                 }
                 close(current, new CloseReason(NORMAL, "Subscription failed"));
-            } else if (pending != null) {
-                pending.cancel();
+            } else {
+                abandonHandshake(new CloseReason(NORMAL, "Subscription failed"), pending);
             }
         }
         drain();
@@ -523,7 +523,18 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 send(current, COMPLETE);
             }
             close(current, new CloseReason(NORMAL, "Subscription cancelled"));
-        } else if (pending != null) {
+        } else {
+            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"), pending);
+        }
+    }
+
+    /**
+     * Ends a handshake that has no session yet: the endpoint is told, so that it closes the socket when the handshake completes, and the
+     * pending handshake is cancelled.
+     */
+    private void abandonHandshake(CloseReason reason, @Nullable Subscription pending) {
+        abandonment.abandon(reason);
+        if (pending != null) {
             pending.cancel();
         }
     }

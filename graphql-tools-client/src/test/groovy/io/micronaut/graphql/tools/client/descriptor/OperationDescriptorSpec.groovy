@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.descriptor
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.OperationDescriptor
@@ -50,12 +50,10 @@ import java.nio.charset.StandardCharsets
 
 class OperationDescriptorSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'                  : port,
-            'micronaut.http.services.library.url'    : "http://localhost:$port",
-    ])
-    @Shared ApplicationContext context = server.applicationContext
+    @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared ApplicationContext context = server.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of(['micronaut.http.services.library.url': "http://localhost:${server.port}"]))
+    }
     @Shared LibraryController library = context.getBean(LibraryController)
     @Shared ObjectMapper mapper = context.getBean(ObjectMapper)
     @Shared GraphQLHttpClient client = context.getBean(Holder).client
@@ -270,7 +268,7 @@ class OperationDescriptorSpec extends Specification {
         given:
         def operation = find('9')
         def http = HttpClient.newHttpClient()
-        def request = HttpRequest.newBuilder(URI.create("http://localhost:$port/library/graphql"))
+        def request = HttpRequest.newBuilder(URI.create("http://localhost:${server.port}/library/graphql"))
                 .header('Content-Type', 'application/json')
                 .POST(HttpRequest.BodyPublishers.ofString(
                         mapper.writeValueAsString([query: operation.document, operationName: operation.name, variables: operation.variables])))

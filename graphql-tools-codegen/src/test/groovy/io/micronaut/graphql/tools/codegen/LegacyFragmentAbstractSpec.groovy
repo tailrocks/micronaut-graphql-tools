@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.codegen
 
-import io.micronaut.core.io.socket.SocketUtils
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.IgnoreIf
 import spock.lang.Shared
@@ -131,11 +130,12 @@ class LegacyFragmentAbstractSpec extends Specification {
         loader = compiled.isolated('codegen.client.server.classpath')
         previous = Thread.currentThread().contextClassLoader
         Thread.currentThread().contextClassLoader = loader
-        int port = SocketUtils.findAvailableTcpPort()
         def application = loader.loadClass('io.micronaut.context.ApplicationContext')
-        def server = application.run(loader.loadClass('io.micronaut.runtime.server.EmbeddedServer'),
-                ['micronaut.server.port': port, 'micronaut.http.services.stub.url': "http://localhost:${port}".toString()])
-        context = server.applicationContext
+        def server = application.run(loader.loadClass('io.micronaut.runtime.server.EmbeddedServer'), ['micronaut.server.port': -1])
+        context = server.applicationContext.tap {
+            it.environment.addPropertySource(loader.loadClass('io.micronaut.context.env.PropertySource')
+                    .of(['micronaut.http.services.stub.url': "http://localhost:${server.port}".toString()]))
+        }
     }
 
     def cleanupSpec() {
