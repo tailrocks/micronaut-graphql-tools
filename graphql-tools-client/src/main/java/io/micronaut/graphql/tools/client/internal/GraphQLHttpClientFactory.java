@@ -35,23 +35,24 @@ import java.util.Map;
 
 /**
  * Creates the {@link GraphQLHttpClient} of an injection point. The transport is the HTTP client that the registry returns for the
- * service of {@link GraphQLClient}, so discovery, load balancing, filters and TLS apply as for any Micronaut HTTP client.
+ * service of {@link GraphQLClient}, so discovery, load balancing, filters and TLS apply as for any Micronaut HTTP client. The request path is the endpoint, which Micronaut puts under the base
+ * path of the service, {@code micronaut.http.services.<id>.path}, see {@link ServiceEndpoints}.
  */
 @Internal
 @Factory
 final class GraphQLHttpClientFactory {
 
-    static final String DEFAULT_ENDPOINT = "/graphql";
-
     @Prototype
     GraphQLHttpClient graphQLHttpClient(@Nullable InjectionPoint<?> injectionPoint, HttpClientRegistry<?> registry, GraphQLCodec codec,
-                                        GraphQLClientConfiguration configuration, List<ClientRequestObserver> observers) {
+                                        GraphQLClientConfiguration configuration, List<ClientRequestObserver> observers,
+                                        ServiceEndpoints endpoints) {
         AnnotationMetadata metadata = injectionPoint == null ? AnnotationMetadata.EMPTY_METADATA : injectionPoint.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLClient.class)) {
             throw new ConfigurationException("A GraphQLHttpClient is injected with @GraphQLClient(\"<service id>\"), for example "
                     + "@Inject @GraphQLClient(\"books\") GraphQLHttpClient client");
         }
-        return create(registry.getClient(metadata), codec, endpoint(metadata), path(metadata), configuration.sessionCookieLimits(),
+        return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, endpoints.httpPath(metadata),
+                endpoints.serverPath(metadata), configuration.sessionCookieLimits(),
                 DefaultGraphQLHttpClient.snapshotObservers(observers), Map.of(), Clock.systemUTC());
     }
 
@@ -65,27 +66,5 @@ final class GraphQLHttpClientFactory {
                                                    CookieJar.Limits cookieLimits, Map<String, String> sessionHeaders, Clock sessionClock,
                                                    @Nullable HttpClient ownedTransport) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, sessionHeaders, sessionClock, ownedTransport);
-    }
-
-    /**
-     * Returns the path to request on the transport of a client: empty when {@code @GraphQLClient(endpoint)} is set, because the
-     * transport was created with that path, and {@code /graphql} otherwise.
-     *
-     * @param metadata the annotation metadata of the client
-     * @return the path
-     */
-    static String endpoint(AnnotationMetadata metadata) {
-        boolean endpointGiven = metadata.stringValue(GraphQLClient.class, "endpoint").filter(path -> !path.isEmpty()).isPresent();
-        return endpointGiven ? "" : DEFAULT_ENDPOINT;
-    }
-
-    /**
-     * Returns the path of the endpoint on the server: the {@code endpoint} member of {@code @GraphQLClient}, and {@code /graphql} when it is empty.
-     *
-     * @param metadata the annotation metadata of the client
-     * @return the path
-     */
-    static String path(AnnotationMetadata metadata) {
-        return metadata.stringValue(GraphQLClient.class, "endpoint").filter(path -> !path.isEmpty()).orElse(DEFAULT_ENDPOINT);
     }
 }

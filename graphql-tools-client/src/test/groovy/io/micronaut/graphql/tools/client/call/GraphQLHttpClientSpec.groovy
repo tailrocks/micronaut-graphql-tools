@@ -56,7 +56,8 @@ class GraphQLHttpClientSpec extends Specification {
             'micronaut.http.services.slow.read-timeout' : '300ms',
             'micronaut.http.services.balanced.urls'     : ["http://localhost:$port", "http://localhost:$secondPort"],
             'micronaut.http.services.dead.url'          : "http://localhost:$deadPort",
-            'micronaut.http.services.prefixed.url'      : "http://localhost:$port/api",
+            'micronaut.http.services.prefixed.url'      : "http://localhost:$port",
+            'micronaut.http.services.prefixed.path'     : '/api',
     ]).applicationContext
 
     @Shared Clients clients = context.getBean(Clients)
@@ -414,11 +415,11 @@ class GraphQLHttpClientSpec extends Specification {
         server.last().uri() == '/api/graphql?query=%7B%20a%20%7D'
     }
 
-    void "the path of the service url is not used, the endpoint of the annotation is"() {
+    void "the endpoint of the annotation is requested under the path of the service"() {
         when:
         clients.prefixed.executeBlocking(query())
 
         then:
-        server.last().uri() == '/graphql'
+        server.last().uri() == '/api/graphql'
     }
 }

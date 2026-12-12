@@ -19,6 +19,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration;
+import io.micronaut.graphql.tools.client.internal.ServiceEndpoints;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.TaskScheduler;
@@ -40,9 +41,11 @@ public final class SubscriptionTransports {
     private final GraphQLCodec codec;
     private final TaskScheduler scheduler;
     private final GraphQLClientConfiguration.Subscriptions subscriptions;
+    private final ServiceEndpoints endpoints;
 
     SubscriptionTransports(WebSocketClientRegistry<?> registry, GraphQLCodec codec, @Named(TaskExecutors.SCHEDULED) TaskScheduler scheduler,
-                           GraphQLClientConfiguration.Subscriptions subscriptions) {
+                           GraphQLClientConfiguration.Subscriptions subscriptions, ServiceEndpoints endpoints) {
+        this.endpoints = endpoints;
         this.registry = registry;
         this.codec = codec;
         this.scheduler = scheduler;
@@ -54,8 +57,8 @@ public final class SubscriptionTransports {
      * @return a client that opens one connection for each subscription, on the service and the WebSocket endpoint of the interface
      */
     public DefaultGraphQLWebSocketClient create(AnnotationMetadata metadata) {
-        return new DefaultGraphQLWebSocketClient(registry.getWebSocketClient(GraphQLWebSocketClientFactory.registryMetadata(metadata)), codec,
+        return new DefaultGraphQLWebSocketClient(registry.getWebSocketClient(endpoints.transportMetadata(metadata)), codec,
                 scheduler, subscriptions.getConnectionAckTimeout(), subscriptions.getMaxPendingResults(),
-                GraphQLWebSocketClientFactory.path(metadata));
+                endpoints.webSocketPath(metadata));
     }
 }

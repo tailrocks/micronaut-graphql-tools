@@ -282,8 +282,8 @@ final class OperationPlan {
         this.responseType = codec.responseType(dataType, unwrap);
     }
 
-    static OperationPlan of(MethodInvocationContext<Object, Object> context, HttpClientRegistry<?> registry, GraphQLCodec codec,
-                            ConversionService conversionService, ClientRequestObserver[] observers,
+    static OperationPlan of(MethodInvocationContext<Object, Object> context, HttpClientRegistry<?> registry, ServiceEndpoints endpoints,
+                            GraphQLCodec codec, ConversionService conversionService, ClientRequestObserver[] observers,
                             @Nullable SubscriptionTransports transports) {
         AnnotationMetadata metadata = context.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLOperation.class)) {
@@ -297,9 +297,8 @@ final class OperationPlan {
                     + "io.micronaut.graphql.tools:micronaut-graphql-tools-processor to the module that declares the client (annotationProcessor, ksp or kapt), "
                     + "and make sure that it ran on this interface.");
         }
-        DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(metadata), codec,
-                GraphQLHttpClientFactory.endpoint(metadata), GraphQLHttpClientFactory.path(metadata), CookieJar.Limits.DEFAULT, observers,
-                Map.of(), Clock.systemUTC());
+        DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(endpoints.transportMetadata(metadata)), codec,
+                endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, Map.of(), Clock.systemUTC());
         return new OperationPlan(context, client, codec, conversionService, document, transports);
     }
 

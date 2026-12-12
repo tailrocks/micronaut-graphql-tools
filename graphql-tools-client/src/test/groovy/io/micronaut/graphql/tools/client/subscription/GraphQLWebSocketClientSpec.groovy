@@ -63,7 +63,10 @@ class GraphQLWebSocketClientSpec extends Specification {
     @Shared @AutoCleanup ServerSocket silent = new ServerSocket(0)
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run([
             'micronaut.http.services.stub.url'                                    : "http://localhost:$port",
-            'micronaut.http.services.prefixed.url'                                : "http://localhost:$port/api",
+            'micronaut.http.services.prefixed.url'                                : "http://localhost:$port",
+            'micronaut.http.services.prefixed.path'                               : '/api',
+            'micronaut.http.services.based.url'                                   : "http://localhost:$port",
+            'micronaut.http.services.based.path'                                  : '/ws-base/',
             'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '30s',
     ])
 
@@ -424,9 +427,31 @@ class GraphQLWebSocketClientSpec extends Specification {
         StubSocket.connections(label).size() == 2
     }
 
-    void "the endpoint is resolved against the path of the service"() {
-        expect:
-        collect(clients.prefixed.subscribe(ticks(count: 1), payload(label())))*.data() == [new Tick(1)]
+    void "the WebSocket endpoint is resolved against the path of the service"() {
+        given:
+        def label = label()
+
+        when:
+        collect(clients.prefixed.subscribe(ticks(count: 1), payload(label)))
+
+        then:
+        StubSocket.connection(label).path == '/api/subscriptions'
+    }
+
+    void "the handshake goes under the path of the service, for the default endpoint and for the endpoint of the annotation"() {
+        given:
+        def label = label()
+
+        when:
+        collect(client.subscribe(ticks(count: 1), payload(label)))
+
+        then:
+        StubSocket.connection(label).path == path
+
+        where:
+        client                    || path
+        clients.basedDefault      || '/ws-base/graphql'
+        clients.basedEndpoint     || '/ws-base/stream/graphql'
     }
 
     void "the WebSocket endpoint is the exact path of the handshake, whatever the HTTP endpoint is"() {
