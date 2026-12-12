@@ -154,7 +154,10 @@ class ArchitectureRulesSpec extends Specification {
 
     void "no class of the client reflects"() {
         expect:
-        noClasses().should(reflects(false))
+        // The one exception is JdkTransportCookies (#1518): Micronaut core 4.10.16 gives no other way to stop its JDK transport from keeping
+        // cookies, and the client ships the native-image metadata for exactly the two fields it reads and writes (reflect-config.json).
+        noClasses().that().doNotHaveFullyQualifiedName('io.micronaut.graphql.tools.client.internal.JdkTransportCookies')
+                .should(reflects(false))
                 .because('reflection needs native-image metadata and the client has none: the codec reads and writes through the Serde API (#684)')
                 .check(clientClasses())
     }

@@ -3,6 +3,8 @@ description: >-
   Installs the tools in mise.toml with mise (the JDK, and the CLI tools) and, optionally, sets up Gradle with its cache.
   The cache is written from master only: a pull request restores master's cache and never writes one, so a pull request
   cannot put anything into the cache that master or a later run reads.
+  Gradle also reads a seeded, read-only dependency cache (GRADLE_RO_DEP_CACHE): one dependency of every leg that the
+  `dependency-cache` job of gradle.yml downloaded once, keyed by the files that declare the dependencies.
 inputs:
   jdk:
     description: >-
@@ -15,6 +17,18 @@ inputs:
   gradle:
     description: Set up Gradle (cache and the Gradle home) as well.
     default: 'true'
+  dependency-seed:
+    description: >-
+      `use` restores the seeded dependency cache and makes Gradle read it; `lookup` only checks whether the entry of this commit's
+      dependency declarations exists (the job that seeds it; Gradle then downloads from the repositories into its own home); `skip` does neither.
+    default: use
+outputs:
+  seed-key:
+    description: The cache key of the seeded dependency cache for the current dependency declarations.
+    value: ${{ steps.seed-key.outputs.key }}
+  seed-hit:
+    description: "'true' when the entry for exactly this key exists."
+    value: ${{ steps.seed.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -45,3 +59,38 @@ runs:
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
         cache-read-only: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/1.0.x' }}
+        # The local build cache was two entries of 3.4 GB of the 10.5 GB the repository holds (the limit is 10 GB): GitHub evicted the
+        # dependency entries of the jobs, and the next pull request downloaded everything from Maven Central again. The dependencies
+        # are the cached part that matters; the build outputs are rebuilt (or come from the remote build cache where its secrets exist).
+        gradle-home-cache-excludes: caches/build-cache-1
+    # Gradle looks in GRADLE_RO_DEP_CACHE/modules-2 before it downloads, and keeps what it downloads in its own home, so the seed
+    # cannot clash with the entries that setup-gradle restores (a second copy of modules-2 into the Gradle home would).
+    # The key is the hash of every file that declares a dependency or a repository, not of the commit: a pull request that does not
+    # touch them reads the entry that master wrote. The sample builds under test-suite-build are left out (they resolve their own,
+    # against the build under test). The leading `v1` resets the seeds: raise it when the entry has to be rebuilt from nothing.
+    - name: Compute the key of the dependency seed
+      id: seed-key
+      if: inputs.gradle == 'true' && inputs.dependency-seed != 'skip'
+      shell: bash
+      run: echo "key=gradle-dependency-seed-v1-${RUNNER_OS}-${HASH}" >> "$GITHUB_OUTPUT"
+      env:
+        HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts', '.github/gradle/resolve-all-dependencies.init.gradle.kts') }}
+    - name: Restore the seeded dependency cache
+      id: seed
+      if: inputs.gradle == 'true' && inputs.dependency-seed != 'skip'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/gradle-ro-dep-cache
+        key: ${{ steps.seed-key.outputs.key }}
+        # With `lookup` a restore key would report a partial match as a hit of the exact entry: only an exact key is looked up.
+        restore-keys: ${{ inputs.dependency-seed == 'use' && format('gradle-dependency-seed-v1-{0}-', runner.os) || '' }}
+        lookup-only: ${{ inputs.dependency-seed == 'lookup' }}
+    - name: Make Gradle read the seeded dependency cache
+      if: inputs.gradle == 'true' && inputs.dependency-seed == 'use' && steps.seed.outputs.cache-matched-key != ''
+      shell: bash
+      run: |
+        echo "GRADLE_RO_DEP_CACHE=$HOME/gradle-ro-dep-cache" >> "$GITHUB_ENV"
+        echo "Gradle reads the seeded dependency cache $MATCHED_KEY (exact match: $EXACT)"
+      env:
+        MATCHED_KEY: ${{ steps.seed.outputs.cache-matched-key }}
+        EXACT: ${{ steps.seed.outputs.cache-hit }}
