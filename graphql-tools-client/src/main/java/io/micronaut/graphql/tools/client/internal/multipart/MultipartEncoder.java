@@ -25,6 +25,7 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.multipart.MultipartBody;
 import io.micronaut.json.tree.JsonNode;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -77,8 +78,25 @@ public final class MultipartEncoder {
             }
             body.addPart(part, upload.getFileName(), type, path.toFile());
         } else {
-            InputStream stream = upload.asStream();
-            body.addPart(part, upload.getFileName(), type, stream, upload.getStreamLength());
+            body.addPart(part, upload.getFileName(), type, readStream(upload));
+        }
+    }
+
+    /**
+     * Reads the stream of an upload to its end and closes it, whether the read succeeds or fails. The bytes are kept for the body, so
+     * the transports never see the stream: the Netty encoder reads a stream part into memory too, and it never closes the stream.
+     */
+    private static byte[] readStream(Upload upload) {
+        try (InputStream stream = upload.asStream()) {
+            byte[] content = stream.readAllBytes();
+            if (content.length != upload.getStreamLength()) {
+                throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR, "The stream of the upload '" + upload.getFileName()
+                        + "' holds " + content.length + " bytes, not the " + upload.getStreamLength() + " that were declared");
+            }
+            return content;
+        } catch (IOException e) {
+            throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
+                    "The stream of the upload '" + upload.getFileName() + "' could not be read: " + e.getMessage(), e);
         }
     }
 

@@ -29,7 +29,6 @@ import jakarta.inject.Singleton;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -115,8 +114,6 @@ final class MultipartBodyWriter implements MessageBodyWriter<MultipartBody> {
                 out.write(data);
             } else if (content instanceof File file) {
                 Files.copy(file.toPath(), out);
-            } else if (content instanceof InputStream stream) {
-                stream.transferTo(out);
             } else if (content instanceof String text) {
                 out.write(bytes(text));
             } else {

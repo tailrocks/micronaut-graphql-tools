@@ -70,7 +70,7 @@ The content type defaults to `application/octet-stream`. A file name with a quot
 
 === Retry rule
 
-The client never repeats a request by itself, and a stream cannot be read twice. A request that holds a stream is therefore not retried: when it is sent a second time, for example by a Micronaut `@Retryable` method that calls the client again with the same `Upload`, the client fails at once with `upload-error` before anything is sent, instead of sending a stream that is already read. A request that holds bytes or a path can be sent again, so a retry of it is safe. Use bytes or a path for a request that you retry, or create a new `Upload` for each attempt.
+The client never repeats a request by itself, and a stream cannot be read twice. The client reads a stream to its end and closes it when it builds the request, also when the read fails, so the caller does not close it. A request that holds a stream is therefore not retried: when it is sent a second time, for example by a Micronaut `@Retryable` method that calls the client again with the same `Upload`, the client fails at once with `upload-error` before anything is sent, instead of sending a stream that is already read. A request that holds bytes or a path can be sent again, so a retry of it is safe. Use bytes or a path for a request that you retry, or create a new `Upload` for each attempt.
 
 == An operation descriptor
 

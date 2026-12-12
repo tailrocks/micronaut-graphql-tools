@@ -20,6 +20,8 @@ dependencies {
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
     testImplementation(mn.micronaut.http.client)
+    // the JDK HTTP transport: the upload specs send through it, because it finds the multipart writer that the standalone client lacks
+    testImplementation(mn.micronaut.http.client.jdk)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.websocket)
     testImplementation(mn.reactor)

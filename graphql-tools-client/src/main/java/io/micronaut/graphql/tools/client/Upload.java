@@ -47,9 +47,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * otherwise the factory throws an {@code IllegalArgumentException}.</p>
  *
  * <p>Limits: the file name is sent as UTF-8 in the {@code Content-Disposition} header, with no RFC 5987 encoding, so a server that
- * reads the header as ASCII may garble a non-ASCII name. The length of a stream must be the number of bytes that it holds: a shorter
- * stream makes a malformed body. The path of a file in the {@code map} part joins the variable names with a dot, so a key that holds a
- * dot is ambiguous. The {@code getBytes}, {@code getPath}, {@code getStreamLength} and {@code asStream} methods are for
+ * reads the header as ASCII may garble a non-ASCII name. The length of a stream must be the number of bytes that it holds; a stream of
+ * another length fails the request with {@link GraphQLClientException#UPLOAD_ERROR}. The path of a file in the {@code map} part joins
+ * the variable names with a dot, so a key that holds a dot is ambiguous. The {@code getBytes}, {@code getPath}, {@code getStreamLength}
+ * and {@code asStream} methods are for
  * the client and are not API; they are public only because the encoder is in another package.</p>
  *
  * <p>An {@code Upload} can only be sent in the body of a POST request, so a query that is sent with {@code method = GET} cannot carry one.</p>
@@ -104,9 +105,9 @@ public final class Upload {
     }
 
     /**
-     * Creates a file from an input stream. The stream is read once, when the request is sent, and the client does not close it before
-     * that; this {@code Upload} cannot be sent twice. The stream counts as read when the request is built, so a request that fails
-     * before it is sent also uses it up.
+     * Creates a file from an input stream. The client reads the stream once, to its end, when it builds the request, and closes the
+     * stream after reading it, also when the read fails. The client owns the stream from then on: the caller must not read or close it.
+     * This {@code Upload} cannot be sent twice, and a request that fails before it is sent also uses the stream up.
      *
      * @param fileName    the file name that the server sees
      * @param contentType the media type of the content, or {@code null} for {@code application/octet-stream}
