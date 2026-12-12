@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package example.client;
+package example.transport;
 
+import example.client.RequestRecorder;
 import example.codegen.legacy.model.AllBooksQuery;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLSession;
@@ -32,7 +33,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * The cookies of the library on the JDK HTTP transport: the library's cookie jar is the only store, so a session replays the cookie that a
  * response set once, and a client without a session replays none. The server sets the cookie through the {@code X-Test-Set-Cookie}
- * response filter of {@link LegacyEnvelopeTest}. Runs only when the task selects the JDK transport (serdeTestJdk, nativeSerdeJdkTest).
+ * response filter of {@link example.client.LegacyEnvelopeTest}. Runs only when the task selects the JDK transport (serdeTestJdk, nativeSerdeJdkTest). It is not a guide example, so it lives outside {@code example.client}; it
+ * runs in the Java and Kotlin suites because each builds its own native image with the reflection metadata of the JDK transport.
  */
 @MicronautTest
 class JdkTransportCookiesTest {
