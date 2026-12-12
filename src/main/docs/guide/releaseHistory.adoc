@@ -1,14 +1,19 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
-== Not released yet
+== 1.0.0-M10
 
-These changes are on `master` after 1.0.0-M9.
+Released as 1.0.0-M10.
+
+=== Breaking changes
+
+* A GraphQL client whose service has a path in `micronaut.http.services.<id>.url` or `urls` fails with a `ConfigurationException`; move the path to `micronaut.http.services.<id>.path` (#1520, BC-74).
+* The endpoint of a client goes under `micronaut.http.services.<id>.path`, also when `endpoint` is set; a configuration that repeated the base path in `endpoint` must drop it (#1520, BC-75).
 
 === What this release changes
 
 * JDK transport cookies (#1518): on the JDK HTTP transport (`micronaut-http-client-jdk`) the client no longer lets the JDK `HttpClient` keep cookies next to its own cookie jar. On Micronaut core 4.10.16, which installs a cookie manager in the JDK client without a setting to turn it off, a session sent its cookie twice (`Cookie: sid=a; sid=a`) and a client without a session sent cookies that earlier responses or sessions had set; a consumer got this when 1.0.0-M9 stopped raising its core to 4.10.37. The client now turns that cookie manager off for the transport it uses, so the jar of a session is the only cookie store. On JDK 26 and later, writing the final field of the core client reports a one-time JVM warning, and the Netty transport and core 4.10.37 are unchanged. Closes #1518.
 * Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
-* Service path (#1520): the endpoint of a client, and the WebSocket endpoint of a subscription, goes under `micronaut.http.services.<id>.path`, with exactly one slash between them, whether or not `endpoint` is set. Before, a client with an `endpoint` dropped that path (`/admin/api/graphql.json` instead of `/shops/acme/admin/api/graphql.json`), because `endpoint` is an alias of `@Client(path)`, which replaces the service path. A path in the URL of the service (`micronaut.http.services.<id>.url`) fails the creation of a GraphQL client with a `ConfigurationException` that says to move it to `micronaut.http.services.<id>.path`; before, it was dropped. A plain `@Client` of the same service is not affected. The cookies of a session are matched against the service path and the endpoint.
+* Service path (#1520, BC-74, BC-75): the endpoint of a client, and the WebSocket endpoint of a subscription, goes under `micronaut.http.services.<id>.path`, with exactly one slash between them, whether or not `endpoint` is set. Before, a client with an `endpoint` dropped that path (`/admin/api/graphql.json` instead of `/shops/acme/admin/api/graphql.json`), because `endpoint` is an alias of `@Client(path)`, which replaces the service path. A path in the URL of the service (`micronaut.http.services.<id>.url`) fails the creation of a GraphQL client with a `ConfigurationException` that says to move it to `micronaut.http.services.<id>.path`; before, it was dropped. A plain `@Client` of the same service is not affected. The cookies of a session are matched against the service path and the endpoint.
 
 == 1.0.0-M9
 

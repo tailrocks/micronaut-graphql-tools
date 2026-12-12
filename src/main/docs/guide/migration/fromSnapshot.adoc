@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70` belong to 1.0.0-M8, and `BC-67` and `BC-73` belong to 1.0.0-M9. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70` belong to 1.0.0-M8, `BC-67` and `BC-73` belong to 1.0.0-M9, and `BC-74` and `BC-75` belong to 1.0.0-M10. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -82,6 +82,8 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-69 type-name prefix or suffix on an open interface (#1482) | A generated open interface of an object type that `interfaceTypes` selects is named by its schema name in `@GraphQLType(name)` when a type-name prefix or suffix changes the generated name. The generated output of such a project changes; a binding that failed before now succeeds. | Regenerate the sources. Nothing to change for a project without a type-name prefix or suffix.
 | BC-70 name collisions and property names in generated models (#1478) | When the language is Kotlin, every model, input and interface is checked for two fields that make one accessor with equal JVM types (`name` and `Name`), which fails generation with `name-collision`. A Java model or interface with `modelStyle` `BEAN` is checked too, a field that makes `getClass` fails with `object-method-name`, and a field such as `Title` follows Micronaut `NameUtils.decapitalize`. A guarded Groovy model property takes the name that Groovy derives from its getter. Groovy is not checked for accessor collisions yet. Before, such Kotlin and Java schemas generated classes that did not compile. | Rename one field with `identifierMappings`, or read the property under its new name.
 | BC-73 subscription handshake timeout (#1073) | The WebSocket handshake of a subscription must complete within `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, default 10 seconds. A handshake that does not complete in time fails the stream with `GraphQLConnectionTimeoutException`, and the client cancels the handshake. Before, the handshake waited without a limit of its own. | Raise `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` for a server whose handshake takes longer than the default.
+| BC-74 service path in the URL (#1520) | A GraphQL client whose service has a path in `micronaut.http.services.<id>.url` or `urls` fails with a `ConfigurationException`. Before, the path was dropped. | Move the path to `micronaut.http.services.<id>.path`.
+| BC-75 endpoint goes under the service path (#1520) | With `micronaut.http.services.<id>.path` set, the endpoint of a client goes under it. Before, an `endpoint` replaced the path. | Drop the base path from `endpoint`.
 |===
 
 == Entries for 1.0.0-M1
@@ -1472,3 +1474,31 @@ What changes: the WebSocket handshake of a subscription is bounded by `micronaut
 How to migrate: for a server whose handshake takes longer than 10 seconds, raise `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`. See <<clientSubscriptions,Subscriptions>> for the key.
 
 Status: breaking by design; the key is the way to keep a slow handshake, not an opt-out to the old unbounded wait.
+
+== Entries for 1.0.0-M10
+
+=== BC-74: a path in the URL of a client service fails (#1520)
+
+What changes: a GraphQL client, that is an injected `HttpClient` or WebSocket client or a declarative interface, whose service has a path in `micronaut.http.services.<id>.url` or `urls` fails with a `ConfigurationException`: `The URL of the service 'shop' has the path /shops/acme: move /shops/acme to micronaut.http.services.shop.path`. A declarative interface reports the error at its first call. Before, Micronaut dropped the path of the URL and the client called the endpoint on the host alone. A plain `@Client` of the same service is not affected.
+
+How to migrate: split the URL into the host and the path. For `url: https://api.example.com/shops/acme`, write:
+
+[source,yaml]
+----
+micronaut:
+  http:
+    services:
+      shop:
+        url: https://api.example.com
+        path: /shops/acme
+----
+
+Status: breaking by design; no opt-out. The failure replaces a request to the wrong address.
+
+=== BC-75: the endpoint goes under the service path (#1520)
+
+What changes: the endpoint of a client, and the WebSocket endpoint of a subscription, goes under `micronaut.http.services.<id>.path`, with exactly one slash between them, whether or not `endpoint` is set. Before, an `endpoint` replaced that path, because `endpoint` is an alias of `@Client(path)`. With the path `/shops/acme` and the endpoint `/admin/api/graphql.json`, the client called `/admin/api/graphql.json` and now calls `/shops/acme/admin/api/graphql.json`. A client without `endpoint` already called the endpoint `/graphql` under the path.
+
+How to migrate: if `endpoint` repeated the base path to compensate (`endpoint: /shops/acme/admin/api/graphql.json`), drop it from the endpoint (`endpoint: /admin/api/graphql.json`) and keep it in `micronaut.http.services.<id>.path`. A client that sets no service path is not affected.
+
+Status: breaking by design; no opt-out.
