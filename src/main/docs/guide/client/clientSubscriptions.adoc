@@ -38,7 +38,7 @@ A server that refuses the credentials closes the connection with the close code 
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="rejected", indent="0"]
 
-A server that never answers `connection_init` is not waited for forever. After `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` (10 seconds by default) the client closes the connection with the close code 4408 and fails the stream with a `GraphQLConnectionTimeoutException`.
+A server that never completes the WebSocket handshake, or never answers `connection_init`, is not waited for forever. The key `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` (10 seconds by default) bounds both waits: the handshake must complete within it, and then `connection_ack` must arrive within it. When the `connection_ack` wait passes, the client closes the connection with the close code 4408. A handshake that has not completed has no connection to close, so the client cancels it. Either way the stream fails with a `GraphQLConnectionTimeoutException`.
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="ack-timeout", indent="0"]
 
@@ -51,7 +51,7 @@ snippet::example.client.SubscriptionClientTest[project-base="test-suite", source
 | The server closes with 4403
 | `GraphQLConnectionRejectedException`, code `connection-rejected`
 
-| No `connection_ack` within the timeout
+| The WebSocket handshake, or the `connection_ack` after it, does not complete within the timeout
 | `GraphQLConnectionTimeoutException`, code `connection-ack-timeout`
 
 | A result arrives while the pending-result queue is already at its limit
@@ -93,7 +93,7 @@ An application that calls such an endpoint migrates in one of two ways. The firs
 
 == Configuration
 
-* `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` is how long a subscription waits for `connection_ack` after it sent `connection_init`. The default is 10 seconds.
+* `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` is how long a subscription waits for its WebSocket handshake to complete, and then for `connection_ack` after it sent `connection_init`. Each of the two waits is bounded by it. The default is 10 seconds.
 * `micronaut.graphql.tools.client.subscriptions.max-pending-results` is the maximum number of results waiting in each subscription's delivery queue. It must be positive and defaults to 64 per subscription. The client fails the subscription if a result arrives while the queue is already at the limit, even if the subscriber has requested results that the delivery loop has not yet removed from the queue.
 * The handshake, the connect and read timeouts, TLS and the proxy are the settings of `micronaut.http.services.<id>.*` that apply to the HTTP client of the service.
 

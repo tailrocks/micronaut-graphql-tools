@@ -1,6 +1,6 @@
 This page is for applications built on `1.0.0-SNAPSHOT`. No release was published before `1.0.0-M1`, so no published API breaks here. The changes matter for snapshot builds and for anyone who moves to the milestone releases.
 
-The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70` belong to 1.0.0-M8, and `BC-67` is not released yet. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
+The numbers `BC-01` to `BC-19` are the ones of 1.0.0-M1, `BC-20` is the one of 1.0.0-M2, `BC-21` to `BC-33` are the ones of 1.0.0-M3, `BC-34` to `BC-39` and `BC-49` are the ones of 1.0.0-M4, the other numbers up to `BC-54` belong to 1.0.0-M5, `BC-55` to `BC-64` belong to 1.0.0-M7, `BC-65`, `BC-66`, `BC-68`, `BC-69` and `BC-70` belong to 1.0.0-M8, and `BC-67` and `BC-73` are not released yet. `BC-48` is not used: the issue that reserved it (#511) made no breaking change. Every entry below is on `master` now; each one sits under the release that carries it.
 
 Changes BC-01, BC-02, BC-04, BC-05, BC-06, BC-10, BC-11, BC-13, BC-15 and BC-17 have no opt-out. There is no legacy mode and no warning period for them. Each startup failure names its fix in the message.
 
@@ -81,6 +81,7 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | BC-68 unregister of a loader bean's name throws (#1392) | `unregister(String)` on the registry of an execution throws `IllegalArgumentException` when a loader bean serves the name, and the message names the name and the bean class. Before, the call returned without an error and the bean loader stayed registered. | Remove the call for a bean's name, or unregister only the loaders that application code registered.
 | BC-69 type-name prefix or suffix on an open interface (#1482) | A generated open interface of an object type that `interfaceTypes` selects is named by its schema name in `@GraphQLType(name)` when a type-name prefix or suffix changes the generated name. The generated output of such a project changes; a binding that failed before now succeeds. | Regenerate the sources. Nothing to change for a project without a type-name prefix or suffix.
 | BC-70 name collisions and property names in generated models (#1478) | When the language is Kotlin, every model, input and interface is checked for two fields that make one accessor with equal JVM types (`name` and `Name`), which fails generation with `name-collision`. A Java model or interface with `modelStyle` `BEAN` is checked too, a field that makes `getClass` fails with `object-method-name`, and a field such as `Title` follows Micronaut `NameUtils.decapitalize`. A guarded Groovy model property takes the name that Groovy derives from its getter. Groovy is not checked for accessor collisions yet. Before, such Kotlin and Java schemas generated classes that did not compile. | Rename one field with `identifierMappings`, or read the property under its new name.
+| BC-73 subscription handshake timeout (#1073) | The WebSocket handshake of a subscription must complete within `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, default 10 seconds. A handshake that does not complete in time fails the stream with `GraphQLConnectionTimeoutException`, and the client cancels the handshake. Before, the handshake waited without a limit of its own. | Raise `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` for a server whose handshake takes longer than the default.
 |===
 
 == Entries for 1.0.0-M1
@@ -1463,3 +1464,11 @@ What changes: a Kotlin class that serves a field of an object type through a pro
 How to migrate: declare the guard on the property of the class, with the use-site target a method-only annotation needs, for example `@get:Secured("ADMIN") override val level: Int?`. The value is yours to review: the check only requires the annotation type.
 
 Status: breaking by design; no opt-out.
+
+=== BC-73: subscription handshake timeout (#1073)
+
+What changes: the WebSocket handshake of a subscription is bounded by `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, the key that already bounds `connection_ack`. Its default is 10 seconds. A handshake that does not complete within the timeout fails the stream with `GraphQLConnectionTimeoutException`, and the client cancels the handshake. Before, the handshake had no limit of its own and waited for as long as the HTTP client allowed. No new key is added.
+
+How to migrate: for a server whose handshake takes longer than 10 seconds, raise `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`. See <<clientSubscriptions,Subscriptions>> for the key.
+
+Status: breaking by design; the key is the way to keep a slow handshake, not an opt-out to the old unbounded wait.

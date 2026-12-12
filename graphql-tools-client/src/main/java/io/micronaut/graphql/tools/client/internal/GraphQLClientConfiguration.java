@@ -125,15 +125,17 @@ public class GraphQLClientConfiguration {
         private int maxPendingResults = DEFAULT_MAX_PENDING_RESULTS;
 
         /**
-         * @return how long a subscription waits for {@code connection_ack} after it sent {@code connection_init}
+         * @return how long a subscription waits for its WebSocket handshake, and then for {@code connection_ack} after it sent
+         * {@code connection_init}
          */
         public Duration getConnectionAckTimeout() {
             return connectionAckTimeout;
         }
 
         /**
-         * Sets how long a subscription waits for {@code connection_ack} after it sent {@code connection_init}; when it passes, the
-         * subscription fails with a {@code GraphQLConnectionTimeoutException}. Default: 10 seconds.
+         * Sets how long a subscription waits for its WebSocket handshake to complete, and then for {@code connection_ack} after it sent
+         * {@code connection_init}; when either wait passes, the subscription fails with a {@code GraphQLConnectionTimeoutException}.
+         * Default: 10 seconds.
          *
          * @param connectionAckTimeout the timeout, positive
          */
