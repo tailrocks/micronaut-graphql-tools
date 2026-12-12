@@ -1,0 +1,11 @@
+# The writer of a volume is served by a resolver contract that takes the DataLoader of the writers as a parameter (#1300).
+type Volume {
+  id: ID!
+  writerId: Int!
+  writer: Writer
+}
+
+type Writer {
+  id: Int!
+  name: String!
+}

@@ -143,6 +143,7 @@ final class Lowering {
     private final Set<Integer> usedOmissionFields = new HashSet<>();
     private final Set<Integer> usedResolverFields = new HashSet<>();
     private final Set<Integer> usedAsyncFields = new HashSet<>();
+    private final DataLoaders dataLoaders;
     private final Set<Integer> usedResultFields = new HashSet<>();
     private final Map<String, List<Field>> contracted = new HashMap<>();
 
@@ -153,11 +154,10 @@ final class Lowering {
     private Lowering(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
                      Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
-        this.nonRepeatable = nonRepeatable;
-        this.operations = operations;
+        this.dataLoaders = new DataLoaders(options.dataLoaderParameters(), names, name -> schema.types.containsKey(name) ? mapping(name) : null, this::error);
+        this.nonRepeatable = nonRepeatable; this.operations = operations;
         this.inherited = inherited;
-        this.schema = schema;
-        this.diagnostics = diagnostics;
+        this.schema = schema; this.diagnostics = diagnostics;
         this.text = new NodeText(options.commentsAsDescriptions(), options.directiveAnnotations().containsKey(NodeText.DEPRECATED));
         this.selectedObjects = selectedObjects(options, schema);
     }
@@ -382,6 +382,7 @@ final class Lowering {
                 }
             }
         }
+        diagnostics.addAll(dataLoaders.unused());
         if (options.mode() != Mode.CLIENT) {
             for (int i = 0; i < options.asyncResolverFields().size(); i++) {
                 if (!usedAsyncFields.contains(i)) {
@@ -1517,9 +1518,8 @@ final class Lowering {
     private ContractMethod contractMethod(Operation operation, String owner, Field field, List<Argument> arguments) {
         boolean subscription = operation == Operation.SUBSCRIPTION;
         ResultShape result = subscription ? ResultShape.NONE : resultShape(owner, field);
-        return new ContractMethod(field.name(), new Coordinate(owner, field.sdlName()), field.type(), arguments,
-                wrapper(subscription, owner, field), result, !subscription && options.optionalForNullable() && field.type().isNullable(),
-                options.environmentParameter(), options.throwsException(), field.docs(), field.directives(), field.origin());
+        return new ContractMethod(field.name(), new Coordinate(owner, field.sdlName()), field.type(), arguments, wrapper(subscription, owner, field), result,
+                !subscription && options.optionalForNullable() && field.type().isNullable(), options.environmentParameter(), options.throwsException(), field.docs(), field.directives(), field.origin(), dataLoaders.lower(owner, field));
     }
 
     private Wrapper wrapper(boolean subscription, String owner, Field field) {

@@ -176,13 +176,29 @@ val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") 
     resourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/resources"))
     doFirst { cleanOutputs() }
 }
+// A DataLoader parameter in a generated resolver contract (#1300): the contract of Volume.writer takes the loader of the writers.
+val generateDataLoaderParameters = tasks.register<GenerateServerCode>("generateDataLoaderParameters") {
+    description = "Generates a resolver contract whose method takes a DataLoader parameter."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/generator"))
+    generatorOptions.set(listOf(
+        "packageName=example.dataloaderparameters",
+        "resolverFields.size=1", "resolverFields.0=Volume.writer", "resolverReturnType=COMPLETION_STAGE",
+        "dataLoaderParameters.Volume.writer=writerLoader<Integer, Writer>"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/dataLoaderParameters/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/dataLoaderParameters/resources"))
+    doFirst { cleanOutputs() }
+}
 sourceSets.test {
     java.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
     java.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
     java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    java.srcDir(generateDataLoaderParameters.flatMap { it.sourcesDirectory })
     resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters"))
 }
 tasks.named<Delete>("clean") {
     delete(guideInputOutput)
@@ -231,7 +247,7 @@ tasks.named<JavaCompile>("compileJava") {
 
 tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
-        dirs.from(files(sharedSchema, rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/query")))
+        dirs.from(files(sharedSchema, rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/query"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/query")))
         moduleDir.set(layout.projectDirectory)
     })
 }

@@ -51,6 +51,7 @@ class OptionsDocumentationSpec extends Specification {
                 Options.builder().mode(Mode.CLIENT).duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                         .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
                 Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
+                Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build().toMap() +
                 Options.builder().schemaMaxTokens(500000).build().toMap() +
                 Options.builder().modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).build().toMap() +
                 Options.builder().referenceDirectory('reviewed/java').refresh(true).build().toMap()
