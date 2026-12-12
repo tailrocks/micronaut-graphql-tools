@@ -50,6 +50,28 @@ Without a type, the data is a `Map` of the response:
 
 snippet::example.client.LowLevelClientTest[project-base="test-suite", source="serdeTest", tags="dynamic-query", indent="0"]
 
+== Uploading a file
+
+A variable of the `Upload` scalar takes an api:io.micronaut.graphql.tools.client.Upload[]: a file as bytes, as an input stream or as a path, with a file name and a content type. It can be a variable, a field of an input object, or an element of a list. A request that holds at least one `Upload` is sent as `multipart/form-data` in the format of the https://github.com/jaydenseric/graphql-multipart-request-spec[GraphQL multipart request specification], the format that the <<fileUpload,upload module>> reads on the server: an `operations` part with `null` where each file goes, a `map` part that names the path of each file (for example `variables.input.pages.1`), and one part for each file. A request without an `Upload` is sent as JSON, as before. An `Upload` is sent in the body of a POST request, so a query with `method = GET` that carries one fails with `upload-error` before anything is sent.
+
+snippet::example.client.LowLevelClientTest[project-base="test-suite", source="serdeTest", tags="upload-file", indent="0"]
+
+The three forms differ in how the content is read:
+
+* `Upload.ofBytes(fileName, contentType, bytes)` keeps the bytes in memory.
+* `Upload.ofPath(path)` or `Upload.ofPath(path, fileName, contentType)` sends the file at the path when the request is sent. The file name defaults to the name of the file. On the JDK transport the body is held in memory before it is sent, so the file is read into memory there (see below).
+* `Upload.ofStream(fileName, contentType, stream, length)` sends an input stream of a known length.
+
+The JDK transport (`micronaut-http-client-jdk`) holds the whole multipart body in memory before it sends it, so a large file costs its size in heap there.
+
+A client that the standalone builder creates, `GraphQLHttpClient.builder()` without `httpClient(...)`, takes its transport from `HttpClient.create(URL)`. When the JDK transport is the HTTP client on the class path, a standalone client cannot send an upload: the application context registers the writer for the multipart body, and a client created outside it does not have that writer, so the request fails before anything is sent. A request without an upload is still sent. On the Netty transport, a client created with the standalone builder sends uploads. A client created through dependency injection sends uploads on both transports. To send uploads on the JDK transport, pass to `httpClient(...)` an `HttpClient` that dependency injection created, for example one injected with `@Client`.
+
+The content type defaults to `application/octet-stream`. A file name with a quote, a backslash or a control character, and a content type that is not a media type, are rejected with an `IllegalArgumentException`. The file name is sent as UTF-8 without RFC 5987 encoding. The length of a stream must be the number of bytes that it holds. The `map` part joins the names of the variables with a dot, so a key that holds a dot is ambiguous.
+
+=== Retry rule
+
+The client never repeats a request by itself, and a stream cannot be read twice. The client reads a stream to its end and closes it when it builds the request, also when the read fails, so the caller does not close it. A request that holds a stream is therefore not retried: when it is sent a second time, for example by a Micronaut `@Retryable` method that calls the client again with the same `Upload`, the client fails at once with `upload-error` before anything is sent, instead of sending a stream that is already read. A request that holds bytes or a path can be sent again, so a retry of it is safe. Use bytes or a path for a request that you retry, or create a new `Upload` for each attempt.
+
 == An operation descriptor
 
 An api:io.micronaut.graphql.tools.client.OperationDescriptor[] describes one operation: its name (`getName()`), its kind (`getKind()`: `OperationType.QUERY`, `MUTATION` or `SUBSCRIPTION`), its document (`getDocument()`), the SHA-256 hash of the document (`getHash()`), its variables as a typed object (`getVariables()`), the type of its result (`getResultType()`) and the response key of its one root field (`getRootField()`, `null` when the operation selects more than one). The request classes that the <<codegen,code generator>> writes in client mode implement it, so a generated operation runs without a generated interface, and you can write a descriptor by hand for a document of your own. A descriptor sends nothing by itself.

@@ -38,6 +38,7 @@ Released as 1.0.0-M8.
 * WebSocket pong in the client (#1475): the client answers a `ping` of the `graphql-transport-ws` protocol with a `pong` that echoes the payload of the ping when it has one. A ping without a payload still gets a pong without a `payload` key.
 * Extendable bean models (#1393): the opt-in option `modelFinality` `OPEN` writes the server-mode bean model classes of Java and Kotlin without `final`. The default `FINAL` leaves every generated file unchanged. See the Code Generation page.
 * Shared cache invalidation (#1294): a new, optional API. `GraphQLSharedLoaderCache` drops one key, several keys or all entries of a shared DataLoader cache by loader name. See the DataLoader page.
+* The client sends a file for an `Upload` variable: `Upload.ofBytes`, `Upload.ofStream` and `Upload.ofPath` build the file, and a request that holds one is sent as the multipart request of the GraphQL multipart request specification; a request without a file is the same JSON as before, and a stream is never sent twice and is closed by the client after it is read (#1147).
 
 ==== Fixes
 
