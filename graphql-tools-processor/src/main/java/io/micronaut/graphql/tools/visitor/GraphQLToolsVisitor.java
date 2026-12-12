@@ -264,8 +264,14 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // is a failure, not a check: it is made whatever the setting of checks, because the annotation that the startup would need is
     // already lost from the compiled class. It needs the schema directory, as every compile-time rule does.
     private static void recordHandWrittenGuards(Compilation current, ClassElement element) {
-        if (current.failed || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()
-                || !HandWrittenGuards.applies(element)) {
+        if (current.failed || !current.options.errors().isEmpty() || !HandWrittenGuards.applies(element)) {
+            return;
+        }
+        // a property that two or more interfaces declare, one of them guarded, fails the KSP build; it needs no schema
+        if (ElementTypeModel.isKsp(element)) {
+            current.guardFindings.addAll(HandWrittenGuards.repeatedDeclarations(element));
+        }
+        if (current.options.schemaDirs().isEmpty()) {
             return;
         }
         try {
@@ -296,7 +302,10 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             current.internalFailure = null;
         }
         for (Finding finding : current.guardFindings) {
-            if (declaredForField(current, finding.coordinate())
+            // a resolver can serve the field in place of the property, but it cannot remove the duplicate introspection method of a
+            // repeated declaration, so that failure is reported whatever resolver declares the coordinate
+            boolean structural = BindingCode.HAND_WRITTEN_REPEATED_DECLARATION.getCode().equals(finding.code());
+            if (!structural && declaredForField(current, finding.coordinate())
                     || !current.reportedTypes.add(finding.coordinate() + finding.sentence())) {
                 continue;
             }

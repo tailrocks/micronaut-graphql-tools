@@ -1866,4 +1866,99 @@ class CorpusRunnerSpec extends Specification {
         new Corpus(root).problems.any { it.contains('is listed twice') }
     }
 
+    // ------------------------------------------------------------------------------------------------ compile.unchecked-impossible
+
+    static class FailingCompiler implements CaseCompiler {
+        final List<String> errors
+
+        FailingCompiler(List<String> errors) {
+            this.errors = errors
+        }
+
+        Language getLanguage() { Language.KOTLIN }
+
+        CompiledCase compile(CorpusCase corpusCase, Path work) {
+            return errors.empty ? new CompiledCase(true, Files.createDirectories(work), []) : new CompiledCase(false, work, errors)
+        }
+    }
+
+    /** the case `exception/ksp-repeated-declaration`, in Kotlin, without a startup verdict: its escape hatch fails as well */
+    private Path impossibleCorpus(String name = 'exception/ksp-repeated-declaration', String reason = 'ksp-repeated-declaration',
+                                  Map<String, String> more = [:]) {
+        Map<String, String> files = [
+                (name + '/case.properties')           : "description=x\ncompile.unchecked-impossible=${reason}\n".toString(),
+                (name + '/schema.graphqls')           : 'type Query { a: String }\n',
+                (name + '/kotlin/example/A.kt')       : 'package example\n',
+                (name + '/expected/compile.txt')      : 'hand-written-repeated-declaration Hand.level -\n',
+                'corpus-divergences.txt'              : 'max-entries: 0\n',
+                'corpus-soundness-exceptions.txt'     : 'max-entries: 0\n',
+                'corpus-language-differences.txt'     : 'max-entries: 0\n',
+        ]
+        files.putAll(more)
+        files.each { path, text ->
+            Path file = dir.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.writeString(file, text)
+        }
+        return dir
+    }
+
+    private static CorpusRunner impossibleRunner(Corpus corpus, List<String> uncheckedErrors, Verdict compile) {
+        return new CorpusRunner(corpus, [new FailingCompiler(uncheckedErrors)], new StubBinder('runtime', Verdict.bound()),
+                new StubCompileTimeBinder(compile))
+    }
+
+    void "a case whose escape hatch cannot compile is judged by its checked compilation alone, once the unchecked build fails with the error of the reason"() {
+        given:
+        Path root = impossibleCorpus()
+        Corpus corpus = new Corpus(root)
+        Verdict hand = Verdict.failed([new Finding('hand-written-repeated-declaration', 'Hand.level')])
+
+        expect:
+        corpus.problems == []
+
+        and: 'the failing escape hatch and the recorded compile verdict pass'
+        impossibleRunner(corpus, ['e: [ksp] [hand-written-repeated-declaration] Hand.level: x'], hand).run(corpus.byName('exception/ksp-repeated-declaration'), Language.KOTLIN)
+
+        when: 'the checked compilation reports something else'
+        impossibleRunner(corpus, ['e: [ksp] [hand-written-repeated-declaration] Hand.level: x'], Verdict.bound())
+                .run(corpus.byName('exception/ksp-repeated-declaration'), Language.KOTLIN)
+
+        then:
+        AssertionError e = thrown()
+        e.message.contains('verdict differs from expected/compile.txt')
+    }
+
+    void "the escape hatch of a case with compile.unchecked-impossible must fail with the error of its reason, and must not compile"() {
+        given:
+        Corpus corpus = new Corpus(impossibleCorpus())
+        Verdict hand = Verdict.failed([new Finding('hand-written-repeated-declaration', 'Hand.level')])
+
+        expect: 'a different failure is a different problem'
+        message { impossibleRunner(corpus, ['java.lang.ClassFormatError: Duplicate method name'], hand).run(corpus.byName('exception/ksp-repeated-declaration'), Language.KOTLIN) }
+                .contains('fails, but not with hand-written-repeated-declaration')
+
+        and: 'a build that compiles means the setting is not needed'
+        message { impossibleRunner(corpus, [], hand).run(corpus.byName('exception/ksp-repeated-declaration'), Language.KOTLIN) }
+                .contains('the sources compile with the checks off')
+    }
+
+    void "compile.unchecked-impossible is an allow-list of reasons, belongs to the case of its reason, has no startup verdict and records its error"() {
+        expect: 'an unknown reason'
+        new Corpus(impossibleCorpus('exception/ksp-repeated-declaration', 'anything')).problems.any { it.contains("unknown compile setting 'compile.unchecked-impossible'") }
+    }
+
+    void "compile.unchecked-impossible on another case, with a startup verdict or without its error is a problem"() {
+        expect:
+        new Corpus(impossibleCorpus('a/b')).problems.any { it.contains('belongs to the case exception/ksp-repeated-declaration') }
+
+        and:
+        new Corpus(impossibleCorpus('exception/ksp-repeated-declaration', 'ksp-repeated-declaration',
+                ['exception/ksp-repeated-declaration/expected/runtime.txt': 'ok\n'])).problems.any { it.contains('has no startup to judge') }
+
+        and:
+        new Corpus(impossibleCorpus('exception/ksp-repeated-declaration', 'ksp-repeated-declaration',
+                ['exception/ksp-repeated-declaration/expected/compile.txt': 'ok\n'])).problems.any { it.contains('must report hand-written-repeated-declaration') }
+    }
+
 }
