@@ -23,6 +23,7 @@ import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -69,6 +70,11 @@ public class RequestRecorder {
     @Nullable
     public String header(String name) {
         return last == null ? null : last.getHeaders().get(name);
+    }
+
+    /** Every value of the header of the last request, so that a repeated header shows as repeated. */
+    public List<String> headers(String name) {
+        return last == null ? List.of() : last.getHeaders().getAll(name);
     }
 
 }

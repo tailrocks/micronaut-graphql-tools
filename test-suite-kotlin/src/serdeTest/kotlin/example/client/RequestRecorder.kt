@@ -64,5 +64,8 @@ class RequestRecorder {
     fun requests(): Int = requests.get()
 
     fun header(name: String): String? = last?.headers?.get(name)
+
+    /** Every value of the header of the last request, so that a repeated header shows as repeated. */
+    fun headers(name: String): List<String> = last?.headers?.getAll(name) ?: emptyList()
 }
 // end::recorder[]
