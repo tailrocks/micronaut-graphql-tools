@@ -68,6 +68,15 @@ final class CorpusCase {
     static final String PROCESSOR = 'processor'
     static final String UNCHECKED_SCHEMA_DIRS = 'unchecked-schema-dirs'
     static final String PROCESSOR_ABSENT = 'absent'
+    /**
+     * {@code compile.unchecked-impossible=<reason>}: no build of the case compiles with {@code checks=false}, because the failure is
+     * not the processor's alone: the value is a reason of {@link #UNCHECKED_IMPOSSIBLE_REASONS}, the key of a list of one reason and
+     * the error that the escape-hatch build fails with. The case has no startup verdict (no {@code expected/runtime.txt}), as there is no
+     * build to start; the runner asserts that the build fails with that error and compares the checked compilation with {@code compile.txt}.
+     */
+    static final String UNCHECKED_IMPOSSIBLE = 'unchecked-impossible'
+    /** the allow-list of {@link #UNCHECKED_IMPOSSIBLE}: the reason, and the code of the error that the unchecked build reports for it */
+    static final Map<String, String> UNCHECKED_IMPOSSIBLE_REASONS = ['ksp-repeated-declaration': 'hand-written-repeated-declaration'].asImmutable()
 
     final String name
     final Path dir
@@ -141,9 +150,10 @@ final class CorpusCase {
                 String value = properties.getProperty(key)
                 boolean valid = setting == 'schema-dirs' ? CompileOptions.DIRS.contains(value)
                         : setting == PROCESSOR ? value in ['present', PROCESSOR_ABSENT]
-                        : setting == UNCHECKED_SCHEMA_DIRS ? value == 'none' : setting.startsWith('option.')
+                        : setting == UNCHECKED_SCHEMA_DIRS ? value == 'none'
+                        : setting == UNCHECKED_IMPOSSIBLE ? UNCHECKED_IMPOSSIBLE_REASONS.containsKey(value) : setting.startsWith('option.')
                 if (!valid) {
-                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.${UNCHECKED_SCHEMA_DIRS}=none, compile.option.<key>)".toString())
+                    problems.add("${PROPERTIES}: unknown compile setting '${key}' (known: compile.schema-dirs=${CompileOptions.DIRS.join('|')}, compile.processor=present|${PROCESSOR_ABSENT}, compile.${UNCHECKED_SCHEMA_DIRS}=none, compile.${UNCHECKED_IMPOSSIBLE}=${UNCHECKED_IMPOSSIBLE_REASONS.keySet().join('|')}, compile.option.<key>)".toString())
                 } else {
                     compile.put(setting, value)
                 }
@@ -267,6 +277,16 @@ final class CorpusCase {
         return compile.get(UNCHECKED_SCHEMA_DIRS) == 'none'
     }
 
+    /** @return the reason that no build of the case compiles with the checks off ({@link #UNCHECKED_IMPOSSIBLE}), or {@code null} */
+    String uncheckedImpossible() {
+        return compile.get(UNCHECKED_IMPOSSIBLE)
+    }
+
+    /** @return the code of the error that the unchecked build of the case fails with, for a case with {@link #uncheckedImpossible()} */
+    String uncheckedImpossibleCode() {
+        return UNCHECKED_IMPOSSIBLE_REASONS.get(uncheckedImpossible())
+    }
+
     /** @return whether the case is compiled without the processor: nothing is checked at compile time and the startup sees what a build without it produces */
     boolean processorAbsent() {
         return compile.get(PROCESSOR) == PROCESSOR_ABSENT
@@ -377,8 +397,20 @@ final class CorpusCase {
             }
         }
         languages.each { Language language ->
-            if (expected(language, 'runtime.txt') == null) {
+            if (uncheckedImpossible() != null) {
+                if (expected(language, 'runtime.txt') != null) {
+                    problems.add("${EXPECTED}/runtime.txt: a case with compile.${UNCHECKED_IMPOSSIBLE} has no startup to judge".toString())
+                }
+            } else if (expected(language, 'runtime.txt') == null) {
                 problems.add("no expected runtime verdict for ${language.dir} (${EXPECTED}/runtime.txt)".toString())
+            }
+        }
+        if (uncheckedImpossible() != null) {
+            if (name != 'exception/' + uncheckedImpossible()) {
+                problems.add("compile.${UNCHECKED_IMPOSSIBLE}=${uncheckedImpossible()} belongs to the case exception/${uncheckedImpossible()}".toString())
+            }
+            if (!expected(Language.KOTLIN, 'compile.txt')?.contains(uncheckedImpossibleCode())) {
+                problems.add("${EXPECTED}/compile.txt must report ${uncheckedImpossibleCode()}, the error of compile.${UNCHECKED_IMPOSSIBLE}=${uncheckedImpossible()}".toString())
             }
         }
         expectedFiles.each { Language language, Map<String, String> own ->
