@@ -14,7 +14,7 @@ The id can also be a URL: `@GraphQLClient("https://books.example.com")` calls th
 
 == The endpoint
 
-The path of the endpoint is the `endpoint` member of `@GraphQLClient`, and `/graphql` when it is empty. A path in the service URL is not used. `webSocketEndpoint` names the path of subscriptions, which `GraphQLWebSocketClient` uses (see <<clientSubscriptions,Subscriptions>>).
+The path of the endpoint is the `endpoint` member of `@GraphQLClient`, and `/graphql` when it is empty. The endpoint is resolved under the path of the service URL, with exactly one slash between them: with `micronaut.http.services.<id>.url` set to `http://host:8080/shops/foo` and the endpoint `/admin/api/graphql.json`, the client calls `http://host:8080/shops/foo/admin/api/graphql.json`, and the same for a URL that ends in a slash or an endpoint without a leading slash. When the URLs of a service have different paths, the client fails to start with a `ConfigurationException`. `webSocketEndpoint` names the path of subscriptions, which `GraphQLWebSocketClient` uses (see <<clientSubscriptions,Subscriptions>>).
 
 == Settings of the HTTP client
 

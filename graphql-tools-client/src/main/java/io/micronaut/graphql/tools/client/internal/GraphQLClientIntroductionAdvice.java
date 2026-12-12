@@ -53,6 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<Object, Object> {
 
     private final HttpClientRegistry<?> registry;
+    private final ServiceEndpoints endpoints;
     private final GraphQLCodec codec;
     private final ConversionService conversionService;
     private final ClientRequestObserver[] observers;
@@ -60,10 +61,12 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
     private final SubscriptionTransports transports;
     private final ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan> plans = new ConcurrentHashMap<>();
 
-    GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, GraphQLCodec codec, ConversionService conversionService,
-                                    List<ClientRequestObserver> observers, @Nullable SubscriptionTransports transports) {
+    GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, ServiceEndpoints endpoints, GraphQLCodec codec,
+                                    ConversionService conversionService, List<ClientRequestObserver> observers,
+                                    @Nullable SubscriptionTransports transports) {
         this.transports = transports;
         this.registry = registry;
+        this.endpoints = endpoints;
         this.codec = codec;
         this.conversionService = conversionService;
         this.observers = DefaultGraphQLHttpClient.snapshotObservers(observers);
@@ -123,7 +126,7 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
         ExecutableMethod<Object, Object> method = context.getExecutableMethod();
         OperationPlan plan = plans.get(method);
         if (plan == null) {
-            plan = OperationPlan.of(context, registry, codec, conversionService, observers, transports);
+            plan = OperationPlan.of(context, registry, endpoints, codec, conversionService, observers, transports);
             OperationPlan existing = plans.putIfAbsent(method, plan);
             if (existing != null) {
                 plan = existing;

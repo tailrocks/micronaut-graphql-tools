@@ -50,4 +50,20 @@ public final class OtherSockets {
             super(mapper);
         }
     }
+
+    /** A WebSocket endpoint under the path of a service URL, at the default endpoint of a client. */
+    @ServerWebSocket(value = "/ws-base/graphql", subprotocols = "graphql-transport-ws")
+    public static class PrefixedDefault extends StubSocket {
+        public PrefixedDefault(io.micronaut.serde.ObjectMapper mapper) {
+            super(mapper);
+        }
+    }
+
+    /** A WebSocket endpoint under the path of a service URL, at the {@code endpoint} of a client. */
+    @ServerWebSocket(value = "/ws-base/stream/graphql", subprotocols = "graphql-transport-ws")
+    public static class PrefixedEndpoint extends StubSocket {
+        public PrefixedEndpoint(io.micronaut.serde.ObjectMapper mapper) {
+            super(mapper);
+        }
+    }
 }

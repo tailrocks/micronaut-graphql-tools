@@ -414,11 +414,11 @@ class GraphQLHttpClientSpec extends Specification {
         server.last().uri() == '/api/graphql?query=%7B%20a%20%7D'
     }
 
-    void "the path of the service url is not used, the endpoint of the annotation is"() {
+    void "the endpoint of the annotation is requested under the path of the service url"() {
         when:
         clients.prefixed.executeBlocking(query())
 
         then:
-        server.last().uri() == '/graphql'
+        server.last().uri() == '/api/graphql'
     }
 }

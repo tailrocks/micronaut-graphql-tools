@@ -7,6 +7,7 @@ These changes are on `master` after 1.0.0-M9.
 === What this release changes
 
 * Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
+* Service URL path (#1520): the endpoint of a client, and the WebSocket endpoint of a subscription, is requested under the path of the service URL, with exactly one slash between them. With `micronaut.http.services.<id>.url` set to `http://host:8080/shops/foo` and the endpoint `/admin/api/graphql.json`, the client called `http://host:8080/admin/api/graphql.json`; it now calls `http://host:8080/shops/foo/admin/api/graphql.json`. A URL without a path, and a client built with `GraphQLHttpClient.builder()`, are unchanged. The cookies of a session are matched against the same full path. When the URLs of one service have different paths, the client now fails with a `ConfigurationException` instead of dropping them.
 
 == 1.0.0-M9
 
