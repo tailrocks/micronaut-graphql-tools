@@ -38,9 +38,10 @@ Each side ran twice (`base`, `default`, `base`, `default` in that order for the 
 
 What limits these numbers:
 
-* The property, root and type-resolver rows are a few nanoseconds of work per field, so the time is dominated by the graphql-java field-fetch dispatch and by argument conversion, not by this library's code. Their allocation (B/op) is the part the library controls.
+* The per-field rows (`propertyFetch` to `listOfInputsArgument`) call the library's data fetcher directly: `BenchmarkCases.fetch` looks up the fetcher and builds its `DataFetchingEnvironment` before the measurement, so the timed work is the library's fetcher, with its argument conversion where the field has arguments, and no graphql-java execution. Their time and their B/op are the library's.
 * The query rows (`query1kObjects`, `query10kObjects`) are bounded by graphql-java execution of about 1,000 or 10,000 objects. Their B/op is almost all graphql-java's own allocation.
-* The large differences between the baseline and the `default` or `ceiling` legs come mostly from the graphql-java version (21.3 against 22.4 or 26.2), not from a change in this repository. Only the `floor` leg (21.5) is close enough to the baseline (21.3) to compare the library's code on the same graphql-java line; that comparison is in <<regressions>>.
+* For the query rows, the large differences between the baseline and the `default` or `ceiling` legs come mostly from the graphql-java version (21.3 against 22.4 or 26.2), not from a change in this repository. Only the `floor` leg (21.5) is close enough to the baseline (21.3) to compare the library's code on the same graphql-java line; that comparison is in <<regressions>>.
+* The per-field rows are about the same on the three legs and lower than the baseline on each (for example `propertyFetch`, 14.0 ns against 3.5 ns), so their gain comes from the library's fetchers, not from the graphql-java version.
 * `interfaceResolution` and `unionResolution` have overlapping ranges, or one run with a 27 percent error on the `default` leg; no difference is measured for them.
 
 == Allocation
