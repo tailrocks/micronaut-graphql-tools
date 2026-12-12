@@ -109,7 +109,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 - Open the PR ready for review, not as a draft. Do not merge it yourself.
 - Merge: squash only. Merge commits and rebase merges are disabled. Resolve every review conversation first.
 - Required status check: `required checks` only. It is green when every job in its `needs:` list in `gradle.yml`
-  succeeded, except that a failed `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
+  succeeded, except that a failed or timed-out (cancelled) `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
   included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
   are scheduled or manual and never gate. The ruleset requires the branch to be up to date with `master`, so a PR is tested

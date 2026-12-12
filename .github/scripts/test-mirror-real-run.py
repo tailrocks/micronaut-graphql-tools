@@ -156,8 +156,11 @@ expect("an extra green job of the real run passes", mirror(runs_doc(run(1, 10, m
 seed_failed = [job("dependency cache", "failure")]
 expect("a failed dependency cache job alone does not fail the mirror",
        mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=seed_failed)}), True)
-expect("a cancelled dependency cache job fails the mirror",
-       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("dependency cache", "cancelled")])}), False, "cancelled")
+seed_timed_out = [job("dependency cache", "cancelled")]
+expect("a timed-out (cancelled) dependency cache job alone does not fail the mirror",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=seed_timed_out)}), True)
+expect("a timed-out dependency cache job does not hide another failed job",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",)}, extra=seed_timed_out)}), False, "docs (Java 25)")
 expect("a failed dependency cache job does not hide another failed job",
        mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",)}, extra=seed_failed)}), False, "docs (Java 25)")
 expect("a real run without jobs fails",mirror(runs_doc(run(1, 10, mine)), {1: {"total_count": 0, "jobs": []}}), False, "missing")

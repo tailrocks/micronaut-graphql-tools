@@ -105,7 +105,7 @@ for _ in $(seq 1 "$attempts"); do
     | ($real.jobs | map(select(.name as $n | any($exempt[]; . == $n) | not))) as $gated
     | {expected: ($expected | length),
        missing: ($expected - ($gated | map(.name))),
-       not_success: ($gated | map(select((.status != "completed" or .conclusion != "success") and (.name != "dependency cache" or .conclusion != "failure")) | "\(.name)=\(.status):\(.conclusion)"))}')
+       not_success: ($gated | map(select((.status != "completed" or .conclusion != "success") and (.name != "dependency cache" or (.conclusion != "failure" and .conclusion != "cancelled"))) | "\(.name)=\(.status):\(.conclusion)"))}')
   echo "gated jobs of the real run: $verdict"
   if [ "$(printf '%s' "$verdict" | jq '.expected')" -eq 0 ]; then
     fail "No gated job found in this run: cannot mirror the real run."
