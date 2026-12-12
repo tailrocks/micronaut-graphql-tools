@@ -52,6 +52,8 @@ val visitor by configurations.creating {
     }
 }
 dependencies {
+    // the processor module declares micronaut-inject without a version and publishes no BOM (#1505), so this configuration brings the core BOM of the build
+    visitor(platform(libs.micronaut.core))
     visitor(projects.micronautGraphqlToolsProcessor)
 }
 tasks.named<JavaCompile>("compileTestJava") {
