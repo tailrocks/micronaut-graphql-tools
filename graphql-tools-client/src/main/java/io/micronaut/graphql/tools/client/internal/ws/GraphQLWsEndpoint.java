@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.client.internal.ws;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.ClientWebSocket;
@@ -43,12 +44,17 @@ public abstract class GraphQLWsEndpoint implements AutoCloseable {
     private WsListener listener;
 
     /**
-     * Called when the handshake is complete.
+     * Called when the handshake is complete. A handshake whose subscription has ended is closed here, since nothing else will.
      *
      * @param session the session
+     * @param request the handshake request, which carries the state of the subscription
      */
     @OnOpen
-    public void onOpen(WebSocketSession session) {
+    public void onOpen(WebSocketSession session, HttpRequest<?> request) {
+        HandshakeAbandonment abandonment = request.getAttribute(HandshakeAbandonment.ATTRIBUTE, HandshakeAbandonment.class).orElse(null);
+        if (abandonment != null && abandonment.opened(session)) {
+            return;
+        }
         dispatch(session);
     }
 

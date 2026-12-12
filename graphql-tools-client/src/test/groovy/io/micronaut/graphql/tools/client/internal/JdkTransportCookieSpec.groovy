@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.client.internal
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.context.env.PropertySource
 import io.micronaut.core.annotation.AnnotationMetadata
-import io.micronaut.core.io.socket.SocketUtils
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLSession
@@ -39,12 +39,13 @@ import java.util.function.Consumer
  */
 class JdkTransportCookieSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'test.jdk-transport'               : true,
-            'micronaut.server.port'            : port,
-            'micronaut.http.services.stub.url' : "http://localhost:$port",
-    ]).applicationContext
+    @Shared @AutoCleanup EmbeddedServer serving = ApplicationContext.run(EmbeddedServer, [
+            'test.jdk-transport'       : true,
+            'micronaut.server.port'    : -1,
+    ])
+    @Shared @AutoCleanup ApplicationContext context = serving.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of(['micronaut.http.services.stub.url': "http://localhost:${serving.port}"]))
+    }
 
     @Shared Clients clients = context.getBean(Clients)
     @Shared StubController server = context.getBean(StubController)
@@ -103,7 +104,7 @@ class JdkTransportCookieSpec extends Specification {
         given:
         def transport = context.getBean(HttpClientRegistry).getClient(AnnotationMetadata.EMPTY_METADATA)
         def built = GraphQLHttpClient.builder()
-                .endpoint(URI.create("http://localhost:$port/graphql"))
+                .endpoint(URI.create("http://localhost:${serving.port}/graphql"))
                 .objectMapper(context.getBean(ObjectMapper))
                 .httpClient(transport)
                 .build()
