@@ -30,6 +30,7 @@ import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputDirectory;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.IgnoreEmptyDirectories;
 import org.gradle.api.tasks.InputFiles;
@@ -68,6 +69,22 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
 
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
 
+    /**
+     * A refresh writes the reference directory, which is an input of the task and not an output. A cached result would skip that
+     * write, and an up-to-date result would too: a reference directory that was deleted after a refresh ran, with the outputs still in
+     * place, would stay missing. So a refresh is never restored from the cache and never up to date. The reference directory is not
+     * made an output instead, because a check only reads it, and an input that is also an output of the same task breaks its
+     * fingerprint.
+     */
+    public GenerateGraphQLTask() {
+        getOutputs().doNotCacheIf("the refresh writes the reference directory, which is not an output of the task",
+                task -> refreshes((GenerateGraphQLTask) task));
+        getOutputs().upToDateWhen(task -> !refreshes((GenerateGraphQLTask) task));
+    }
+
+    private static boolean refreshes(GenerateGraphQLTask task) {
+        return Boolean.parseBoolean(task.getOptions().get().get("refresh"));
+    }
 
     /**
      * The schema directories. The worker selects the schema files in them with the options {@code includes} and {@code excludes},
@@ -225,6 +242,17 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
      */
     @OutputDirectory
     public abstract DirectoryProperty getOutputDirectory();
+
+    /**
+     * The reviewed directory of the spec, when it has one. As an input, a changed reference file runs the task again. A refresh writes
+     * the directory, so the next build runs the task once more and writes the same files; then it is up to date.
+     *
+     * @return the directory, unset when the spec has no reference directory
+     */
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    @Optional
+    public abstract DirectoryProperty getReferenceInput();
 
     /**
      * The directory that receives the resources generated for this spec, including its type mappings file and codegen version stamp.

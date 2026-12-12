@@ -93,6 +93,7 @@ final class OptionsValidator {
         annotationOptions();
         modelInterfaceOptions();
         beanOptions();
+        referenceOptions();
         if (options.typeContracts() == TypeContracts.NONE && !options.resolverFields().isEmpty()) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "resolverFields",
                     "The option resolverFields selects fields for a type contract, so it needs typeContracts PER_TYPE or PER_FIELD, not NONE."));
@@ -308,6 +309,17 @@ final class OptionsValidator {
         if (!options.modelInterfaces().isEmpty() && options.mode() == Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "mode",
                     "modelInterfaces: the option adds interfaces to the models of a server, so it needs mode SERVER, not CLIENT"));
+        }
+    }
+
+    private void referenceOptions() {
+        if (options.referenceDirectory() != null && options.referenceDirectory().isBlank()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_VALUE, "referenceDirectory",
+                    "The option referenceDirectory is blank; set the directory of the reviewed sources, or remove the option."));
+        }
+        if (options.refresh() && options.referenceDirectory() == null) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "refresh",
+                    "The option refresh rewrites the reference directory, so it needs referenceDirectory."));
         }
     }
 
