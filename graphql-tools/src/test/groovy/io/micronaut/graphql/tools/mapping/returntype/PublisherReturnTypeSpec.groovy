@@ -20,7 +20,6 @@ import graphql.ExecutionResult
 import graphql.execution.DataFetcherResult
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
@@ -33,20 +32,15 @@ import spock.lang.Unroll
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.binding.internal.schema.WrapperRules
 
+/**
+ * The startup rules for publishers (a Publisher on a non-list field, in a list, on a property, a subscription that is not a
+ * Publisher) are corpus cases under wrapper/ (subscription-*, publisher-*). This spec keeps the subscription events, which
+ * are a live stream of results and not a JSON result.
+ */
 class PublisherReturnTypeSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "PublisherReturnTypeSpec"
-    static final String SPEC_NAME_QUERY = "PublisherReturnTypeSpecQuery"
-    static final String SPEC_NAME_MUTATION = "PublisherReturnTypeSpecMutation"
-    static final String SPEC_NAME_NOT_PUBLISHER = "PublisherReturnTypeSpecNotPublisher"
-    static final String SPEC_NAME_IN_LIST = "PublisherReturnTypeSpecInList"
-    static final String SPEC_NAME_QUERY_LIST = "PublisherReturnTypeSpecQueryList"
-    static final String SPEC_NAME_OBJECT_FIELD = "PublisherReturnTypeSpecObjectField"
-    static final String SPEC_NAME_WRAPPED_PUBLISHER = "PublisherReturnTypeSpecWrappedPublisher"
 
     @Language("GraphQL")
     static final String SCHEMA = """
@@ -101,205 +95,6 @@ type Item {
         "subscription { wrappedItems { name label } }" | [[wrappedItems: [name: 'c', label: 'c@event-c']]]
     }
 
-    @Unroll
-    void "a Publisher of many values on a non-list #operation field fails at startup"() {
-        given:
-        startContext(schema, specName)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message.startsWith("[unsupported-return-type] The return type of the method or property is not supported for this field: " +
-                WrapperRules.multiValuePublisherNeedsList('Int'))
-        e.cause.mappingContext.graphQlObjectType == objectType
-        e.cause.mappingContext.graphQlField == 'events'
-
-        where:
-        operation  | objectType | specName           | schema
-        'query'    | 'Query'    | SPEC_NAME_QUERY    | """
-schema {
-  query: Query
-}
-
-type Query {
-  events: Int
-}
-"""
-        'mutation' | 'Mutation' | SPEC_NAME_MUTATION | """
-schema {
-  query: Query
-  mutation: Mutation
-}
-
-type Query {
-  hello: String
-}
-
-type Mutation {
-  events: Int
-}
-"""
-    }
-
-    void "a subscription field that does not return a Publisher fails at startup"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-  subscription: Subscription
-}
-
-type Query {
-  hello: String
-}
-
-type Subscription {
-  ticks: Int
-}
-"""
-        startContext(schema, SPEC_NAME_NOT_PUBLISHER)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message == """[unsupported-return-type] The return type of the method or property is not supported for this field: a field of the subscription type must return ${Publisher.name} (optionally inside a CompletionStage), found ${Integer.name}. Fix: change the return type to Publisher<T> (for example Flux<T>).
-  GraphQL coordinate: Subscription.ticks (line 12, column 3)
-  Mapped class: ${NotPublisherSubscription.name}
-  Mapped method: ticks()"""
-    }
-
-    void "a subscription field that returns a list of Publishers fails at startup"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-  subscription: Subscription
-}
-
-type Query {
-  hello: String
-}
-
-type Subscription {
-  ticks: [Int]
-}
-"""
-        startContext(schema, SPEC_NAME_IN_LIST)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message == """[unsupported-return-type] The return type of the method or property is not supported for this field: a field of the subscription type must return ${Publisher.name} (optionally inside a CompletionStage), found ${List.name}. Fix: change the return type to Publisher<T> (for example Flux<T>).
-  GraphQL coordinate: Subscription.ticks (line 12, column 3)
-  Mapped class: ${InListSubscription.name}
-  Mapped method: ticks()"""
-    }
-
-    void "a Publisher as a list element of a query field fails at startup"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  numbers: [Int]
-}
-"""
-        startContext(schema, SPEC_NAME_QUERY_LIST)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message == """[unsupported-return-type] The return type of the method or property is not supported for this field: ${WrapperRules.publisherInList()}
-  GraphQL coordinate: Query.numbers (line 7, column 3)
-  Mapped class: ${QueryListOfPublishers.name}
-  Mapped method: numbers()"""
-    }
-
-    void "a Publisher of many values on a non-list field of an object type fails at startup"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-}
-
-type Query {
-  item: Item
-}
-
-type Item {
-  name: String!
-  ticks: Int
-}
-"""
-        startContext(schema, SPEC_NAME_OBJECT_FIELD)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message.startsWith("[unsupported-return-type] The return type of the method or property is not supported for this field: " +
-                WrapperRules.multiValuePublisherNeedsList('Int'))
-        e.cause.mappingContext.graphQlObjectType == 'Item'
-        e.cause.mappingContext.graphQlField == 'ticks'
-        e.cause.mappingContext.mappedClass == ItemTicksResolver
-    }
-
-    void "a DataFetcherResult around the Publisher of a subscription field is not supported"() {
-        given:
-        @Language("GraphQL")
-        String schema = """
-schema {
-  query: Query
-  subscription: Subscription
-}
-
-type Query {
-  hello: String
-}
-
-type Subscription {
-  ticks: Int
-}
-"""
-        startContext(schema, SPEC_NAME_WRAPPED_PUBLISHER)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNSUPPORTED_RETURN_TYPE
-        e.cause.message.startsWith("[unsupported-return-type] The return type of the method or property is not supported for this field: a field of the " +
-                "subscription type must return ${Publisher.name} (optionally inside a CompletionStage), found " +
-                "${DataFetcherResult.name}.")
-    }
-
     @Requires(property = 'spec.name', value = SPEC_NAME)
     @Singleton
     @GraphQLRootResolver
@@ -345,94 +140,6 @@ type Subscription {
 
         Item(String name) {
             this.name = name
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_QUERY)
-    @Singleton
-    @GraphQLRootResolver
-    static class PublisherQuery {
-        Publisher<Integer> events() {
-            return Flux.just(1)
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_MUTATION)
-    @Singleton
-    @GraphQLRootResolver
-    static class PublisherMutation {
-        String hello() {
-            return 'hello'
-        }
-
-        Publisher<Integer> events() {
-            return Flux.just(1)
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_NOT_PUBLISHER)
-    @Singleton
-    @GraphQLRootResolver
-    static class NotPublisherSubscription {
-        String hello() {
-            return 'hello'
-        }
-
-        Integer ticks() {
-            return 1
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_IN_LIST)
-    @Singleton
-    @GraphQLRootResolver
-    static class InListSubscription {
-        String hello() {
-            return 'hello'
-        }
-
-        List<Publisher<Integer>> ticks() {
-            return []
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_QUERY_LIST)
-    @Singleton
-    @GraphQLRootResolver
-    static class QueryListOfPublishers {
-        List<Publisher<Integer>> numbers() {
-            return []
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_OBJECT_FIELD)
-    @Singleton
-    @GraphQLRootResolver
-    static class ObjectFieldQuery {
-        Item item() {
-            return new Item('item')
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_OBJECT_FIELD)
-    @Singleton
-    @GraphQLTypeResolver(Item)
-    static class ItemTicksResolver {
-        Publisher<Integer> ticks(Item item) {
-            return Flux.just(1)
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_WRAPPED_PUBLISHER)
-    @Singleton
-    @GraphQLRootResolver
-    static class WrappedPublisherSubscription {
-        String hello() {
-            return 'hello'
-        }
-
-        DataFetcherResult<Publisher<Integer>> ticks() {
-            return null
         }
     }
 

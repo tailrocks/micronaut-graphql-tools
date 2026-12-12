@@ -30,11 +30,14 @@ dependencies {
     testImplementation(mn.micronaut.inject.java)
     // JavaParser: compiles the sources of GraphQLToolsVisitorSpec and ParameterNamesSpec in memory
     testImplementation(mn.micronaut.inject.java.test)
+    // the error cases of the binding corpus throw a ConstraintViolationException, which the library maps when the Jakarta Validation API is on the class path (#32); the violations are fakes, so the API is enough
+    testImplementation("jakarta.validation:jakarta.validation-api")
     // the single-value return types of the binding corpus (#428)
     testImplementation(mnRxjava3.rxjava3)
     testImplementation(mnRxjava2.rxjava2)
-    // the runtime converter registrar used when the corpus executes RxJava 3 publishers
+    // the runtime converter registrars used when the corpus executes RxJava 3 and RxJava 2 single-value types
     testRuntimeOnly(mnRxjava3.micronaut.rxjava3)
+    testRuntimeOnly(mnRxjava2.micronaut.rxjava2)
     // the corpus compiles Groovy cases in process, and Micronaut's AST transformation writes their bean definitions
     testImplementation(mn.micronaut.inject.groovy)
     // the Kotlin side of the corpus compiles its cases in a batched TestKit build

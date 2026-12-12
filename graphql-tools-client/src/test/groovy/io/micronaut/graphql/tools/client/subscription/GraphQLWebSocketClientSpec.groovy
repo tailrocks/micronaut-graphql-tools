@@ -25,7 +25,15 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
+import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration
+import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
+import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient
+import io.micronaut.http.client.LoadBalancer
+import io.micronaut.inject.qualifiers.Qualifiers
 import io.micronaut.runtime.server.EmbeddedServer
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.TaskScheduler
+import io.micronaut.websocket.WebSocketClientRegistry
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import reactor.core.publisher.Flux
@@ -35,6 +43,7 @@ import spock.lang.Specification
 import spock.lang.Unroll
 import spock.util.concurrent.PollingConditions
 
+import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -42,10 +51,13 @@ import java.util.concurrent.TimeUnit
 class GraphQLWebSocketClientSpec extends Specification {
 
     @Shared int port = SocketUtils.findAvailableTcpPort()
+    /** Accepts no HTTP request: the TCP connection opens, and the WebSocket handshake never completes. */
+    @Shared @AutoCleanup ServerSocket silent = new ServerSocket(0)
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
             'micronaut.server.port'                                               : port,
             'micronaut.http.services.stub.url'                                    : "http://localhost:$port",
             'micronaut.http.services.prefixed.url'                                : "http://localhost:$port/api",
+            'micronaut.http.services.silent.url'                                  : "http://localhost:${silent.localPort}",
             'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '400ms',
     ]).applicationContext
 
@@ -137,6 +149,44 @@ class GraphQLWebSocketClientSpec extends Specification {
         closeCodeOf(label) == 4408
     }
 
+    void "a handshake that does not complete within the timeout is a GraphQLConnectionTimeoutException"() {
+        when:
+        collect(clients.silent.subscribe(ticks(), payload(label())))
+
+        then:
+        def e = thrown(GraphQLConnectionTimeoutException)
+        e.code == 'connection-ack-timeout'
+        e.timeout == Duration.ofMillis(400)
+    }
+
+    void "an acknowledgement in time cancels the timeout: nothing fails once the timeout has passed"() {
+        given:
+        def label = label()
+        def subscription = new CompletableFuture<Subscription>()
+        def results = new java.util.concurrent.LinkedBlockingQueue<GraphQLResponse<Tick>>()
+        def failures = new java.util.concurrent.LinkedBlockingQueue<Throwable>()
+
+        when:
+        clients.stub.subscribe(ticks(end: 'hang', count: 1), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s); s.request(1) }
+            void onNext(GraphQLResponse<Tick> t) { results << t }
+            void onError(Throwable t) { failures << t }
+            void onComplete() { failures << new IllegalStateException('the stream completed') }
+        })
+        def first = results.poll(5, TimeUnit.SECONDS)
+
+        then:
+        first.data() == new Tick(1)
+
+        when: "one second passes, more than the timeout of 400ms, with the stream still open"
+        def failure = failures.poll(1, TimeUnit.SECONDS)
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+
+        then:
+        failure == null
+        closeCodeOf(label) == 1000
+    }
+
     @Unroll
     void "the close code #code is a GraphQLSubscriptionException with the code"() {
         when:
@@ -187,6 +237,38 @@ class GraphQLWebSocketClientSpec extends Specification {
         connection.received.last() == '{"id":"1","type":"complete"}'
     }
 
+    void "cancelling before connection_ack closes the connection with 1000, sends no subscribe and signals nothing"() {
+        given:
+        def label = label()
+        def subscription = new CompletableFuture<Subscription>()
+        def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
+        // the spec's acknowledgement timeout (400ms) also bounds the handshake: a client with a long one keeps the cancel ahead of
+        // both timers on a slow machine
+        def subscriptions = context.getBean(GraphQLClientConfiguration.Subscriptions)
+        def patient = new DefaultGraphQLWebSocketClient(
+                context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
+                context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
+                Duration.ofSeconds(30), subscriptions.maxPendingResults, '/subscriptions')
+
+        when: "the subscriber cancels while the server has not acknowledged the connection"
+        patient.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s) }
+            void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
+            void onError(Throwable t) { signals << 'error' }
+            void onComplete() { signals << 'complete' }
+        })
+        new PollingConditions(timeout: 5, delay: 0.01).eventually {
+            assert StubSocket.connections(label).size() == 1
+        }
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+
+        then:
+        def connection = StubSocket.connection(label)
+        connection.closed.get(5, TimeUnit.SECONDS) == 1000
+        connection.received.every { !it.contains('"type":"subscribe"') }
+        signals.isEmpty()
+    }
+
     void "a ping is answered with a pong"() {
         given:
         def label = label()
@@ -197,6 +279,20 @@ class GraphQLWebSocketClientSpec extends Specification {
         connection.closed.get(5, TimeUnit.SECONDS)
 
         then:
+        connection.received.contains('{"type":"pong"}')
+    }
+
+    void "a ping before connection_ack is answered with a pong, and the subscription proceeds after the acknowledgement"() {
+        given:
+        def label = label()
+
+        when:
+        def results = collect(clients.stub.subscribe(ticks(), payload(label, [mode: 'ping-first'])))
+        def connection = StubSocket.connection(label)
+        connection.closed.get(5, TimeUnit.SECONDS)
+
+        then:
+        results*.data() == [new Tick(1), new Tick(2), new Tick(3)]
         connection.received.contains('{"type":"pong"}')
     }
 
@@ -211,6 +307,33 @@ class GraphQLWebSocketClientSpec extends Specification {
         def e = thrown(GraphQLSubscriptionException)
         e.closeCode == 4400
         closeCodeOf(label) == 4400
+    }
+
+    void "messages with another id are ignored: the stream carries only the results of its own id"() {
+        given:
+        def label = label()
+
+        when:
+        def results = collect(clients.stub.subscribe(ticks(end: 'foreign'), payload(label)))
+
+        then:
+        results*.data() == [new Tick(1), new Tick(2), new Tick(3)]
+        results.every { it.errors().isEmpty() }
+        closeCodeOf(label) == 1000
+    }
+
+    void "a next message without a payload fails the stream with decode-error and completes the operation"() {
+        given:
+        def label = label()
+
+        when:
+        collect(clients.stub.subscribe(ticks(end: 'next-no-payload'), payload(label)))
+
+        then:
+        def e = thrown(io.micronaut.graphql.tools.client.exceptions.GraphQLClientException)
+        e.code == io.micronaut.graphql.tools.client.exceptions.GraphQLClientException.DECODE_ERROR
+        closeCodeOf(label) == 1000
+        StubSocket.connection(label).received.last() == '{"id":"1","type":"complete"}'
     }
 
     void "a server that answers another subprotocol, or none, fails with the offered and the negotiated subprotocol"() {

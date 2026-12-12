@@ -62,12 +62,35 @@ type Query {
 }
 '''
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     def "the inputs are beans that match the golden snapshot and compile"() {
         given:
         def files = generate(options())
 
         expect:
         new GoldenFiles().assertMatches('input-beans-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "with inputStyle BEAN, an input with capitalised fields is a bean that matches the golden snapshot and compiles"() {
+        given:
+        def files = generate(options(), CAPITALISED_INPUT)
+
+        expect:
+        new GoldenFiles().assertMatchesOnly('input-bc70-bean-java', files, 'com/example/model/BookInput.java')
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
@@ -206,6 +229,26 @@ type Query {
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
+    // the runtime's selection of the generated constructor is checked by GeneratedInputConstructorSpec in graphql-tools
+    def "the binding index lists the creator parameter names of the constructor, in its order, for a field whose name differs"() {
+        given:
+        def names = ['xAxis', 'Title', 'aB', 'AB1', 'URL']
+        def files = generate(options().toBuilder().generateBindingIndex(true).build(),
+                "input Odd { ${names.collect { it + ': String' }.join(' ')} }\ntype Query { q(i: Odd): Int }\n")
+        def index = files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.java') }.content()
+        def compiled = ClientCompilation.checked(dir, files, [:], null)
+        assert compiled.success: compiled.toString()
+        def loader = compiled.loader()
+        def arguments = BeanIntrospector.forClassLoader(loader).getIntrospection(loader.loadClass('com.example.model.Odd'))
+                .constructorArguments*.name
+        def listed = (index =~ /(?s)registrar\.input\("Odd",.*?List\.of\(([^)]*)\)/)[0][1].split(/,\s*/)*.replace('"', '')
+
+        expect:
+        listed == arguments
+        listed.contains('title')
+        !listed.contains('Title')
+    }
+
     def "an explicit RECORD writes the files of the default, and modelStyle BEAN does not turn an input into a bean"() {
         expect:
         generate(Options.builder().packageName('com.example').inputStyle(InputStyle.RECORD).build()) ==
@@ -219,6 +262,42 @@ type Query {
         generate(Options.builder().packageName('com.example').compatibility(Compatibility.THIRD_PARTY_CODEGEN).build()) ==
                 generate(Options.builder().packageName('com.example').compatibility(Compatibility.THIRD_PARTY_CODEGEN)
                         .beanConstructor(BeanConstructor.NONE).inputStyle(InputStyle.RECORD).build())
+    }
+
+    def "an enum field and mapped custom scalar fields keep their types in the fields, the accessors and the all-args constructor"() {
+        given:
+        def schema = '''scalar Instant
+scalar Money
+
+enum Level { LOW HIGH }
+
+input Alert {
+  level: Level!
+  at: Instant
+  fee: Money!
+}
+
+type Query {
+  alert(input: Alert): Int
+}
+'''
+        def mapped = options().toBuilder().typeMappings([Instant: 'java.time.Instant', Money: 'java.math.BigDecimal']).build()
+        def loader = load(generate(mapped, schema))
+        def alert = loader.loadClass('com.example.model.Alert')
+        def level = loader.loadClass('com.example.model.Level')
+        def made = alert.getConstructor(level, java.time.Instant, java.math.BigDecimal)
+                .newInstance(level.enumConstants[1], java.time.Instant.EPOCH, java.math.BigDecimal.ONE)
+
+        expect:
+        alert.getMethod('getLevel').returnType == level
+        alert.getMethod('setLevel', level)
+        alert.getMethod('getAt').returnType == java.time.Instant
+        alert.getMethod('getFee').returnType == java.math.BigDecimal
+        alert.getMethod('setFee', java.math.BigDecimal)
+        made.level == level.enumConstants[1]
+        made.at == java.time.Instant.EPOCH
+        made.fee == java.math.BigDecimal.ONE
+        alert.getConstructor().newInstance().level == null
     }
 
     def "the output is deterministic"() {

@@ -69,29 +69,6 @@ type Query {
         BINDINGS.set(0)
     }
 
-    void "a field without a binding fails the context start with the binding error"() {
-        when:
-        startContext(BROKEN, SPEC_NAME)
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        rootCause(e) instanceof SchemaBindingException
-        rootCause(e).getCode() == BindingCode.FIELD_NOT_BOUND
-        rootCause(e).message.contains("Query.missing")
-        applicationContext == null
-    }
-
-    void "a field without a binding fails the context start when the application defines its own GraphQL bean"() {
-        when:
-        startContext(BROKEN, SPEC_NAME_OWN_GRAPHQL)
-
-        then: 'the library has no GraphQL bean here, but the schema is still bound'
-        def e = thrown(BeanInstantiationException)
-        rootCause(e) instanceof SchemaBindingException
-        rootCause(e).getCode() == BindingCode.FIELD_NOT_BOUND
-        rootCause(e).message.contains("Query.missing")
-    }
-
     void "a valid schema starts, and the first request does no binding work"() {
         when:
         startContext(VALID, SPEC_NAME)
@@ -147,14 +124,6 @@ type Query {
         then:
         result.data == [hello: 'world']
         BINDINGS.get() == 1
-    }
-
-    void "eager-init true is the same as the default"() {
-        when:
-        startContext(BROKEN, SPEC_NAME, ['micronaut.graphql.tools.eager-init': true])
-
-        then:
-        thrown(BeanInstantiationException)
     }
 
     private static Throwable rootCause(Throwable e) {

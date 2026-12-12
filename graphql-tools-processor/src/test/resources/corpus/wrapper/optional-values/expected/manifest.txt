@@ -1,0 +1,11 @@
+Item -> object ; example.Item ; - ; -
+Item.missingNote: String -> property ; example.Item#missingNote ; java.util.Optional<java.lang.String> ; java.lang.String
+Item.name: String! -> property ; example.Item#name ; java.lang.String ; java.lang.String
+Item.note: String -> property ; example.Item#note ; java.util.Optional<java.lang.String> ; java.lang.String
+Query -> object ; - ; - ; -
+Query.absent: String -> root ; example.Query#absent() ; java.util.Optional<java.lang.String> ; java.lang.String
+Query.asyncItem: Item -> root ; example.Query#asyncItem() ; java.util.concurrent.CompletionStage<java.util.Optional<example.Item>> ; example.Item
+Query.names: [String]! -> root ; example.Query#names() ; java.util.List<java.util.Optional<java.lang.String>> ; java.util.List<java.util.Optional<java.lang.String>>
+Query.present: String -> root ; example.Query#present() ; java.util.Optional<java.lang.String> ; java.lang.String
+Query.wrapped: String -> root ; example.Query#wrapped() ; graphql.execution.DataFetcherResult<java.util.Optional<java.lang.String>> ; java.lang.String
+String -> scalar ; String ; - ; -

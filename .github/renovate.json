@@ -139,6 +139,51 @@
       ],
       "semanticCommitType": "build",
       "semanticCommitScope": "deps"
+    },
+    {
+      "description": "KotlinPoet follows the version micronaut-platform manages (catalog note); moves are made by hand with a codegen golden refresh.",
+      "matchPackageNames": [
+        "/^com\\.squareup:kotlinpoet/"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The Maven plugin is compiled against and supports the 3.9.x line (it runs on later 3.9 and on Maven 4).",
+      "matchPackageNames": [
+        "org.apache.maven:maven-core",
+        "org.apache.maven:maven-compat",
+        "org.apache.maven:maven-plugin-api"
+      ],
+      "allowedVersions": "/^3\\.9\\./"
+    },
+    {
+      "description": "apollo-compiler is the differential-test oracle (LegacyOracle); it stays on the 2.x line.",
+      "matchPackageNames": [
+        "com.apollographql.apollo:apollo-compiler"
+      ],
+      "allowedVersions": "< 3"
+    },
+    {
+      "description": "micronaut-serde 3 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.serde/"
+      ],
+      "allowedVersions": "< 3"
+    },
+    {
+      "description": "micronaut-rxjava3 4 and micronaut-reactor 4 are Micronaut 5 generation majors and belong to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.rxjava3/",
+        "/^io\\.micronaut\\.reactor/"
+      ],
+      "allowedVersions": "< 4"
+    },
+    {
+      "description": "micronaut-logging 2 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.logging/"
+      ],
+      "allowedVersions": "< 2"
     }
   ]
 }

@@ -15,6 +15,7 @@
  */
 package example.client;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
@@ -25,15 +26,28 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutExce
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException;
+import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration;
+import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient;
+import io.micronaut.http.client.LoadBalancer;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.websocket.WebSocketClient;
+import io.micronaut.websocket.WebSocketClientRegistry;
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 import reactor.core.publisher.Flux;
 
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +60,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,6 +89,22 @@ class SubscriptionClientTest {
     @Inject
     @GraphQLClient(id = "/", webSocketEndpoint = "/legacy-subscriptions")
     GraphQLWebSocketClient legacy;
+
+    @Inject
+    GraphQLClientConfiguration.Subscriptions subscriptions;
+
+    @Inject
+    GraphQLCodec codec;
+
+    @Inject
+    WebSocketClientRegistry<?> webSocketClients;
+
+    @Inject
+    BeanContext beanContext;
+
+    @Inject
+    @Named(TaskExecutors.SCHEDULED)
+    TaskScheduler scheduler;
 
     private static final Duration WAIT = Duration.ofSeconds(10);
     private static final String COMPLETE = "{\"id\":\"1\",\"type\":\"complete\"}";
@@ -135,6 +166,42 @@ class SubscriptionClientTest {
         assertEquals(Duration.ofSeconds(3), timeout.getTimeout());
         // end::ack-timeout[]
         assertEquals("connection-ack-timeout", timeout.getCode());
+    }
+
+    @Test
+    void aServerThatNeverAnswersTheUpgradeTimesOutTheHandshake() throws Exception {
+        try (ServerSocket silent = new ServerSocket(0)) {
+            AtomicReference<Socket> accepted = new AtomicReference<>();
+            Thread acceptor = new Thread(() -> {
+                try {
+                    accepted.set(silent.accept());
+                } catch (IOException closedByTheTest) {
+                    // the socket is closed by the test
+                }
+            }, "silent-upgrade-server");
+            acceptor.setDaemon(true);
+            acceptor.start();
+            WebSocketClient transport = webSocketClients.resolveWebSocketClient(null,
+                    LoadBalancer.fixed(URI.create("ws://localhost:" + silent.getLocalPort())), null, beanContext);
+            try {
+                GraphQLWebSocketClient handshaking = new DefaultGraphQLWebSocketClient(transport, codec, scheduler,
+                        subscriptions.getConnectionAckTimeout(), 2, "/graphql-ws");
+
+                GraphQLConnectionTimeoutException timeout = assertThrows(GraphQLConnectionTimeoutException.class,
+                        () -> Flux.from(handshaking.subscribe(ticks(false))).blockLast(WAIT));
+
+                assertEquals(subscriptions.getConnectionAckTimeout(), timeout.getTimeout());
+                assertEquals("connection-ack-timeout", timeout.getCode());
+                acceptor.join(WAIT.toMillis());
+                assertNotNull(accepted.get(), "the server socket accepted the TCP connection");
+            } finally {
+                transport.close();
+                Socket socket = accepted.get();
+                if (socket != null) {
+                    socket.close();
+                }
+            }
+        }
     }
 
     @Test

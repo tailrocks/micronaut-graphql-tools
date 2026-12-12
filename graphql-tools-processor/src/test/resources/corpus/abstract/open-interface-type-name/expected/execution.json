@@ -1,0 +1,11 @@
+{
+  "data": {
+    "tags": [
+      {
+        "__typename": "Tag",
+        "id": "1",
+        "label": "first"
+      }
+    ]
+  }
+}

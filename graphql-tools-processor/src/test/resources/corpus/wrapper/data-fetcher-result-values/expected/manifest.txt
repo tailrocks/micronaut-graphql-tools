@@ -1,0 +1,8 @@
+Item -> object ; example.Item ; - ; -
+Item.label: String! -> resolver ; example.ItemResolver#label(example.Item, graphql.schema.DataFetchingEnvironment) ; java.lang.String ; java.lang.String
+Item.name: String! -> property ; example.Item#name ; java.lang.String ; java.lang.String
+Query -> object ; - ; - ; -
+Query.asyncItem: Item! -> root ; example.Query#asyncItem() ; java.util.concurrent.CompletionStage<graphql.execution.DataFetcherResult<example.Item>> ; example.Item
+Query.item: Item -> root ; example.Query#item() ; graphql.execution.DataFetcherResult<example.Item> ; example.Item
+Query.items: [Item!]! -> root ; example.Query#items() ; java.util.List<graphql.execution.DataFetcherResult<example.Item>> ; java.util.List<example.Item>
+String -> scalar ; String ; - ; -

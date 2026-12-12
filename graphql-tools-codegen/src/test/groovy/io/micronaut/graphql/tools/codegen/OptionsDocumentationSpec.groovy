@@ -51,7 +51,8 @@ class OptionsDocumentationSpec extends Specification {
                 Options.builder().mode(Mode.CLIENT).duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                         .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
                 Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
-                Options.builder().schemaMaxTokens(500000).build().toMap()
+                Options.builder().schemaMaxTokens(500000).build().toMap() +
+                Options.builder().modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).build().toMap()
         def names = map.keySet().collect { it.replaceFirst('\\..*', '') } as Set
 
         expect:
@@ -65,5 +66,25 @@ class OptionsDocumentationSpec extends Specification {
 
         expect:
         Options.getRecordComponents()*.name.every { table.contains("`${it}`") }
+    }
+
+    def "the README and the guide give the values and the default of each bean option"() {
+        given:
+        def readme = Files.readString(Paths.get(System.getProperty('codegen.readme'))).readLines()
+        def guide = Files.readString(Paths.get(System.getProperty('codegen.repository'))
+                .resolve('src/main/docs/guide/codegen/generatorOptions.adoc')).readLines()
+        def defaults = Options.builder().build()
+        def expected = [
+                beanConstructor: [BeanConstructor.values()*.name(), defaults.beanConstructor().name()],
+                inputStyle     : [InputStyle.values()*.name(), defaults.inputStyle().name()],
+        ]
+
+        expect:
+        expected.every { option, value ->
+            [readme, guide].every { lines ->
+                def row = lines.find { it.startsWith("| `${option}` |") }
+                row != null && value[0].every { row.contains("`${it}`") } && row.contains("| `${value[1]}`;")
+            }
+        }
     }
 }

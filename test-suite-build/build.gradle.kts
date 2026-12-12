@@ -70,6 +70,8 @@ val buildToolsTest by tasks.registering(Test::class) {
     systemProperty("sample.gradle-user-home", gradle.gradleUserHomeDir.absolutePath)
     systemProperty("sample.graphql-tools.version", providers.gradleProperty("projectVersion").get())
     systemProperty("sample.micronaut.platform", libs.versions.micronaut.platform.get())
+    systemProperty("sample.micronaut.core-floor", libs.versions.micronaut.core.floor.get())
+    systemProperty("sample.offline", gradle.startParameter.isOffline.toString())
     systemProperty("sample.micronaut-gradle-plugin", pluginPin("io.micronaut.application"))
     systemProperty("sample.kotlin", pluginPin("org.jetbrains.kotlin.jvm"))
     systemProperty("sample.apollo-kotlin", libs.versions.apollo.kotlin.get())

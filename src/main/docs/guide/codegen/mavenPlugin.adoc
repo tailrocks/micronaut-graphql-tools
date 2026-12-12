@@ -77,6 +77,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `namesPackage` | `micronaut.graphql.tools.codegen.names.package` | `<packageName>.names`
 | `generatedAnnotation` | `micronaut.graphql.tools.codegen.generated.annotation` | `javax.annotation.processing.Generated`
 | `modelStyle` | `micronaut.graphql.tools.codegen.model.style` | `RECORD`, `BEAN` with the preset of `compatibility`
+| `modelFinality` | `micronaut.graphql.tools.codegen.model.finality` | `FINAL`
 | `interfaceTypes` | none (a list) | empty
 | `openInterfaceTypes` | none (a list) | empty
 | `sealedAbstractTypes` | `micronaut.graphql.tools.codegen.sealed.abstract.types` | `AUTO`

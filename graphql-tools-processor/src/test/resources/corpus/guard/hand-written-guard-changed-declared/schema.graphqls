@@ -1,0 +1,18 @@
+directive @admin on FIELD_DEFINITION
+directive @auditor on FIELD_DEFINITION
+
+interface PA {
+  x: Int @admin
+}
+
+interface PD implements PA {
+  x: Int @auditor
+}
+
+type HandPD implements PD & PA {
+  x: Int
+}
+
+type Query {
+  node: HandPD
+}

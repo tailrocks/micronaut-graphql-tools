@@ -1,0 +1,9 @@
+Book -> object ; example.Book ; - ; -
+Book.author: String -> resolver ; example.BookResolver#author(example.Book) ; java.lang.String ; java.lang.String
+Book.pages: Int -> property ; example.Book#pages ; java.lang.Integer ; java.lang.Integer
+Book.title: String -> property ; example.Book#title ; java.lang.String ; java.lang.String
+Int -> scalar ; Int ; - ; -
+Query -> object ; - ; - ; -
+Query.book: Book -> root ; example.Query#book() ; example.Book ; example.Book
+Query.shelf: String -> root ; example.Query#shelf() ; java.lang.String ; java.lang.String
+String -> scalar ; String ; - ; -

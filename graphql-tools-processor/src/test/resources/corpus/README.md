@@ -9,7 +9,7 @@ Issue #142.
 
 ```
 <category>/<case>/
-  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  message-absent=<text>  config.<key>=<value>  compile.processor=absent
+  case.properties            description=...  tags=lang:all,area:...  environments=  runtime.without=<jar name prefixes>  message-contains=<text>  message-once=<text>  startup-phase=context.start|lookup  message-absent=<text>  config.<key>=<value>  compile.processor=absent  compile.unchecked-schema-dirs=none  compile.unchecked-impossible=<reason>
   schema.graphqls            one or more *.graphqls files (merged into one TypeDefinitionRegistry)
   execution.graphql          optional query to run after a successful startup
   java/example/*.java        sources per language; a language directory is a language the case covers
@@ -46,6 +46,10 @@ A case whose verdict does not depend on the source language (arity, wrapper reje
 a Kotlin directory. `config.<key>` is runtime configuration (`config.micronaut.graphql.tools.strict=false`); the checks-on compilation also gets
 `config.micronaut.graphql.tools.resolver-accessor-prefixes` as the visitor option `micronaut.graphql.tools.processor.resolver.accessor.prefixes`.
 
+A case that says `compile.unchecked-schema-dirs=none` compiles its checks-off build (the one the startup judges) without the schema directories. A failure that `checks=false` cannot switch off (`hand-written-guard-not-declared`) is reported by every build that has the schema, whatever `checks` says, so the escape hatch that must compile the sources is a build without the schema; the startup still reports the finding. The checked build keeps the schema, and `compile.option.micronaut.graphql.tools.processor.checks=false` there shows that the setting does not switch the failure off.
+
+A case that says `compile.unchecked-impossible=<reason>` has no escape hatch: no build of its sources compiles with `checks=false`, so there is nothing to start and no `expected/runtime.txt` (one is a problem). The value is an allow-list of reasons, each with the error that the unchecked build fails with; today the only one is `ksp-repeated-declaration` (a Kotlin class that inherits one property from two `@Introspected` interfaces: the processor reports `hand-written-repeated-declaration`, and without that check Micronaut's introspection writer under KSP fails with `ClassFormatError: Duplicate method name`, micronaut-core#12262). It belongs to the case `exception/<reason>` only. The runner asserts that the unchecked build fails with the error of the reason (a build that compiles, or fails with another error, fails the case) and compares the checked compilation with `expected/compile.txt`, which must report that error; the soundness and completeness rules have no startup verdict to compare and do not apply. A new reason needs an entry in `CorpusCase.UNCHECKED_IMPOSSIBLE_REASONS` and a reviewed justification, because the first compilation of every other case has to succeed.
+
 A case that says `compile.processor=absent` is compiled without the processor on the compiler path, as a build that never registered it: Java and Groovy compile in a class loader whose class path has no output of the processor module, and the Kotlin batch leaves the visitor out of the unchecked subproject and builds no checked one. Such a case has no compile-time verdict (`expected/compile.txt` is a layout problem), and its `runtime.txt` is what the startup says about classes that the build did not record (`marker/no-processor-type-resolver`, `marker/no-processor-root-markers`).
 
 `execution.graphql` contains one operation. The runner sends it to the started GraphQL instance. `expected/execution.json` contains the JSON object returned by `ExecutionResult.toSpecification()`. The runner compares parsed JSON values. Object key order does not matter. Array order does. The parser accepts at most 128 nested object or array levels and reports deeper documents with a nesting-depth error. A query and its expected result must appear together. Use `expected/<lang>/execution.json` when one language returns a different result.
@@ -53,6 +57,8 @@ A case that says `compile.processor=absent` is compiled without the processor on
 `message-contains` checks a startup failure message. Each nonblank line in its value must appear literally in that message; leading and trailing spaces are significant. Use the Java properties escape `\ ` to include a leading or trailing space, and `\n` to require multiple fragments. Blank or whitespace-only lines are ignored. Cases without the property skip this check.
 
 `message-once` has the same syntax, but each fragment must occur exactly once in the startup failure message. Use it to guard against a duplicated line.
+
+`startup-phase` (optional) names where the startup failure is thrown. `context.start` means the failure is thrown by `ApplicationContext.start()` itself (the binding ran while the context started); it does not mean `eager-init`, the cause can be any binding failure. `lookup` means it is thrown later, by `getBean`, a GraphQL execution or the manifest read. Absent means either. The case must expect a binding failure in `expected/runtime.txt`: a `startup-phase` on a case that binds is a case problem, reported when the corpus is loaded. The runner reads the phase of the failure from `CorpusStartup`, so it applies to the Java leg and to the post-compile leg alike.
 
 `message-absent` has the same syntax, but no fragment may occur in the startup failure message (a startup that does not fail has no message and fails the check). Use it to guard against a malformed or doubled line.
 
@@ -140,6 +146,7 @@ case under `exception/` that shows it:
 | `conflicting-class-mapping` | reports `mapping-conflict` when two classes bind one input type or enum to different Java classes, before the strict checks |
 | `dictionary-member-wins` | lets a `SchemaMappingDictionary` entry name the class of a union member or interface implementation that `@GraphQLType(name)` maps to a disjoint class: the member binds and nothing is reported (`incorrect-member-mapping`); the visitor cannot see the dictionary |
 | `dictionary-entry-wins` | lets a `SchemaMappingDictionary` entry win over two classes that match one object type by name (`ambiguous-type-class`); the visitor cannot see the dictionary |
+| `ksp-repeated-declaration` | does nothing: no build of the sources compiles with the checks off, so there is no startup to judge (`compile.unchecked-impossible`; `hand-written-repeated-declaration` is a KSP-only compile error) |
 
 The ceiling must equal the number of entries, so a new exception shows as a raised ceiling in the review. An entry is stale and
 fails when the compile side no longer reports the error or the startup reports it now, an unknown reason fails, and an exception
@@ -221,6 +228,7 @@ checked compilation (the compile-time check reads the schema directory, so it co
 | `shuffle-definitions`, `extensions-first`, `shuffle-files`, `shuffle-across-files` | equivalent | the same |
 
 A breaking mutant of an element that the unchanged case does not bind (an unreachable type, an ignored method) is skipped: it is no drift.
+A breaking `change-list-wrapping` or `retype-scalar` mutant is also skipped when its field is claimed by a `GraphQLRuntimeWiringCustomizer` or its method returns `java.lang.Void`, because the manifest then has no Java value type to compare with the schema.
 A mutant whose schema is not a valid schema is counted as invalid. A breaking mutant that the startup binds is reported as a bug, and so is a
 startup finding of a per-class code that the compile-time check misses ([Parity](#what-the-runner-asserts) completeness). The manifest is
 compared with the arguments of each field in alphabetical order, because it prints the field as the schema writes it and the arguments bind by

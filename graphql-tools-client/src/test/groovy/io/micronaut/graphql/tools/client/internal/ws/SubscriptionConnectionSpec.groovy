@@ -17,16 +17,23 @@ package io.micronaut.graphql.tools.client.internal.ws
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutException
+import io.micronaut.graphql.tools.client.exceptions.GraphQLSubprotocolException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.scheduling.TaskScheduler
+import io.micronaut.websocket.WebSocketClient
 import io.micronaut.websocket.WebSocketSession
+import org.reactivestreams.Publisher
 import org.reactivestreams.Subscriber
+import org.reactivestreams.Subscription
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 
+import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.function.Function
@@ -233,5 +240,138 @@ class SubscriptionConnectionSpec extends Specification {
         then:
         0 * subscriber.onError(_)
         0 * session.close(_)
+    }
+
+    void "a pong echoes the ping payload and carries no payload key when the ping has none"() {
+        given:
+        def sent = []
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        connection.onMessage('{"type":"ping","payload":{"trace":"abc"}}')
+        connection.onMessage('{"type":"ping"}')
+
+        then:
+        def pongs = sent.findAll { it.startsWith('{"type":"pong"') }
+        pongs.size() == 2
+        codec.writeTree(codec.readTree(pongs[0]).get('payload')) == '{"trace":"abc"}'
+        codec.readTree(pongs[1]).get('payload') == null
+    }
+
+    void "a pong echoes a non-object ping payload and omits the payload key for an explicit null"() {
+        given:
+        def sent = []
+        def session = Mock(WebSocketSession) {
+            isOpen() >> true
+            sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
+        }
+        Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.onOpen(session)
+        connection.onMessage('{"type":"connection_ack"}')
+
+        when:
+        connection.onMessage(ping)
+
+        then:
+        sent.findAll { it.startsWith('{"type":"pong"') } == [expectedPong]
+
+        where:
+        ping                                        | expectedPong
+        '{"type":"ping","payload":"plain"}'         | '{"type":"pong","payload":"plain"}'
+        '{"type":"ping","payload":null}'            | '{"type":"pong"}'
+    }
+
+    void "a handshake that names the subprotocol that the server answered fails with that subprotocol"() {
+        when:
+        def e = Failures.handshake(new IllegalStateException(
+                "Invalid subprotocol. Actual: ${actual}. Expected one of: graphql-transport-ws"))
+
+        then:
+        e instanceof GraphQLSubprotocolException
+        e.offered == 'graphql-transport-ws'
+        e.negotiated == negotiated
+
+        where:
+        actual       | negotiated
+        'graphql-ws' | 'graphql-ws'
+        'null'       | ''
+    }
+
+    void "a handshake whose message names a non-101 status fails with that status"() {
+        when:
+        def e = Failures.handshake(new IllegalStateException('Invalid handshake response getStatus: 404 Not Found'))
+
+        then:
+        def t = e as GraphQLTransportException
+        t.status == 404
+        t.message == '[transport-error] The server did not upgrade the connection to a WebSocket: Invalid handshake response getStatus: 404 Not Found'
+    }
+
+    void "a failure with no handshake message is a transport failure"() {
+        when:
+        def e = Failures.handshake(new IOException('Connection reset by peer'))
+
+        then:
+        e instanceof GraphQLTransportException
+        e.status == GraphQLTransportException.NO_STATUS
+        e.message == '[transport-error] The connection failed: Connection reset by peer'
+    }
+
+    void "a subscriber that cancels in onSubscribe starts no handshake and schedules no timer"() {
+        given:
+        def client = Mock(WebSocketClient)
+        def scheduler = Mock(TaskScheduler)
+        Function decoder = { node -> null }
+        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        connection.cancel()
+
+        when:
+        connection.start()
+
+        then:
+        0 * scheduler._
+        0 * client._
+    }
+
+    void "a handshake timeout cancels the handshake whether it subscribed before or after the timeout (#order)"() {
+        given:
+        Runnable timeout = null
+        Subscriber handshake = null
+        def scheduler = Mock(TaskScheduler) {
+            schedule(_, _) >> { args -> timeout = args[1]; null }
+        }
+        def client = Mock(WebSocketClient) {
+            connect(_, _) >> { args -> ({ Subscriber s -> handshake = s } as Publisher) }
+        }
+        def subscriber = Mock(Subscriber)
+        def transport = Mock(Subscription)
+        Function decoder = { node -> null }
+        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.start()
+
+        when:
+        if (order == 'subscribed first') {
+            handshake.onSubscribe(transport)
+            timeout.run()
+        } else {
+            timeout.run()
+            handshake.onSubscribe(transport)
+        }
+
+        then:
+        1 * subscriber.onError({ it instanceof GraphQLConnectionTimeoutException })
+        1 * transport.cancel()
+        (order == 'subscribed first' ? 1 : 0) * transport.request(1)
+
+        where:
+        order << ['subscribed first', 'timed out first']
     }
 }

@@ -68,7 +68,7 @@ final class RuntimeBinder implements Binder {
             return Verdict.bound((String) result.get('manifest'), (String) result.get('responses'),
                     (Map<String, Object>) result.get('execution'), message)
         }
-        return Verdict.failed(findings, message)
+        return Verdict.failed(findings, message, (String) result.get('phase'))
     }
 
     /**
