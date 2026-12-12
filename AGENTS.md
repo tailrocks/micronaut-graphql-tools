@@ -37,7 +37,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Benchmarks | `./gradlew :test-suite-benchmarks:check` | Hot path, allocation or startup changes |
 | Public API snapshot | `./gradlew apiCheck` (part of `check`); after an intended signature change `./gradlew apiDump`, then review and commit the `api/` files | Changes to a public or protected member of a published module (JDK 17, 21 or 25; same listing on every JDK and leg) |
 | Build logic tests | `./gradlew buildSrcTest` (part of the root `check`) | Changes under `buildSrc` |
-| Dependency seed | `./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies -PgraphqlJavaLeg=<leg>` | A new kind of file that declares dependencies or repositories: add its path to the key hash in `.github/actions/setup-build/action.yml`, or a change to it does not rebuild the seed (needs the network; CI job `dependency cache`, which every other job needs) |
+| Dependency seed | `./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies -PgraphqlJavaLeg=<leg>` | A new kind of file that declares dependencies or repositories: add its path to the key hash in `.github/actions/setup-build/action.yml`, or a change to it does not rebuild the seed (needs the network; CI job `dependency cache`, which the other jobs read; a failure of it does not skip them) |
 | Workflow lint | `mise exec -- jactionlint` and `python3 .github/scripts/check-gate.py` | Any change under `.github/` |
 | Vulnerability audit | `.github/scripts/vulnerability-audit.sh` (needs `osv-scanner` from mise, the network and JDK 25) | Dependency changes; the canary workflow runs it weekly and on demand (job `vulnerability audit`); accepted findings go in `osv-scanner.toml` with a reason |
 | Module lists | `python3 .github/scripts/check-modules.py` | Adding or renaming a module, or editing a list of modules (the `actionlint` job runs it) |
@@ -109,8 +109,8 @@ Run the checks that cover what you changed, and before you push run the full bui
 - Open the PR ready for review, not as a draft. Do not merge it yourself.
 - Merge: squash only. Merge commits and rebase merges are disabled. Resolve every review conversation first.
 - Required status check: `required checks` only. It is green when every job in its `needs:` list in `gradle.yml`
-  succeeded. A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
-  included), has no `if:` and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
+  succeeded, except that a failed `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
+  included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
   are scheduled or manual and never gate. The ruleset requires the branch to be up to date with `master`, so a PR is tested
   on top of the current `master`; after another PR merges, update your branch and let `required checks` run again.

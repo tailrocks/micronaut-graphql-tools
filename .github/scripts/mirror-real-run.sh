@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verdict of the `required checks` job on a title or body edit of a pull request (see MAINTAINING.md, "One gate"): the edit run skips
 # every step of every gated job, so it may be green only when the newest real run of THIS pull request on this commit has every gated job
-# green. The consumer-name guard is the one job the edit run still runs fresh (its verdict comes from the `needs` of the edit run), so a
+# green. A failed `dependency cache` job (the seed, an optimisation the other jobs run without) does not count. The consumer-name guard is the one job the edit run still runs fresh (its verdict comes from the `needs` of the edit run), so a
 # real run that failed only because of that guard is recovered by correcting the text. Everything else fails: no matching run, a run
 # that is still going when the wait ends, and any gated job that is absent, skipped, cancelled, timed out or red.
 #
@@ -105,7 +105,7 @@ for _ in $(seq 1 "$attempts"); do
     | ($real.jobs | map(select(.name as $n | any($exempt[]; . == $n) | not))) as $gated
     | {expected: ($expected | length),
        missing: ($expected - ($gated | map(.name))),
-       not_success: ($gated | map(select(.status != "completed" or .conclusion != "success") | "\(.name)=\(.status):\(.conclusion)"))}')
+       not_success: ($gated | map(select((.status != "completed" or .conclusion != "success") and (.name != "dependency cache" or .conclusion != "failure")) | "\(.name)=\(.status):\(.conclusion)"))}')
   echo "gated jobs of the real run: $verdict"
   if [ "$(printf '%s' "$verdict" | jq '.expected')" -eq 0 ]; then
     fail "No gated job found in this run: cannot mirror the real run."

@@ -3,7 +3,8 @@
 
 Reads .github/workflows/*.yml as text (no YAML library: the files keep the layout this script relies on) and fails when:
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
-  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `always()`): a conditional job can be skipped on a pull request and run on master;
+  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `always()`, and a job that needs `dependency-cache` has exactly
+     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on master;
   3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
   4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
@@ -21,6 +22,8 @@ from pathlib import Path
 workflows = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "workflows"
 SKIP_ON_EDIT = "(github.event.action != 'edited' || github.event.changes.base != null)"
 EDIT_EXEMPT = ("consumer-name-guard", "required")
+SEED_NEED = "needs: [dependency-cache]"
+SEED_IF = "if: ${{ !cancelled() }}"
 problems = []
 
 
@@ -108,6 +111,9 @@ for name, body in jobs.items():
             problems.append("the `required` job must have exactly `if: always()`: a skipped gate reads as a pass")
         if not any(re.match(r"^\s+run:\s*\.github/scripts/mirror-real-run\.sh\s*$", l) for l in body):
             problems.append("the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: an edit run would pass with every other step skipped")
+    elif SEED_NEED in [l.strip() for l in body]:
+        if conditions != [SEED_IF]:
+            problems.append(f"job `{name}` needs `dependency-cache` and must have exactly `{SEED_IF}` (no other `if:`): otherwise a failed seed skips it")
     elif conditions:
         problems.append(f"job `{name}` has an `if:`: a gated job must run on every event, so remove the condition")
     if any(re.match(r"^    continue-on-error:", l) for l in body):
