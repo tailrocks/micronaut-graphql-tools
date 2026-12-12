@@ -154,7 +154,7 @@ final class Lowering {
     private Lowering(Options options, MergedSchema schema, Map<String, String> inherited, OperationDocuments.Parsed operations,
                      Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
-        this.dataLoaders = new DataLoaders(options.dataLoaderParameters(), names, this::error);
+        this.dataLoaders = new DataLoaders(options.dataLoaderParameters(), names, name -> schema.types.containsKey(name) ? mapping(name) : null, this::error);
         this.nonRepeatable = nonRepeatable;
         this.operations = operations;
         this.inherited = inherited;

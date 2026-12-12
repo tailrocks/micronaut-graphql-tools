@@ -194,6 +194,33 @@ type Subscription {
         contract.contains('DataFetchingEnvironment __environment')
     }
 
+    def "a loader entry that names a mapped custom scalar takes the class that typeMappings gives it"() {
+        given:
+        def schema = 'scalar Date\ntype Query { events(day: Date): [String!]! }\n'
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(write('scalar.graphqls', schema)).withOutputDirectory(dir.resolve('out'))
+                .withOptions(base().typeMappings([Date: 'java.time.LocalDate']).dataLoaderParameters(['Query.events': 'dayLoader<Date, String>']).build())
+                .build().generate()
+        def contract = result.files().find { it.path().endsWith('EventsQueryResolver.java') }.content()
+
+        expect:
+        result.diagnostics().findAll { it.isError() }.empty
+        contract.contains('DataLoader<LocalDate, String> dayLoader')
+        !contract.contains('com.example.model.Date')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
+    def "the injected parameters keep clear of a loader that is named source or environment"() {
+        given:
+        def files = generate(base().dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>'])
+                .environmentParameter(true).build())
+        def contract = files.find { it.path().endsWith('BookResolver.java') }.content()
+
+        expect:
+        contract.contains('reviews(Book _source, @Nullable Integer first, DataLoader<Long, Review> source, DataFetchingEnvironment environment)')
+        contract.replaceAll(/\s+/, ' ').contains('editors(Book source, @Nullable Integer first, DataLoader<Long, Review> environment, DataFetchingEnvironment _environment)')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
     def "a contract with each return wrapper binds in strict mode"() {
         given:
         def work = Files.createDirectories(dir.resolve('work'))

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 /** Lowers one entry of the option {@code dataLoaderParameters} to the {@code DataLoader} parameter of a contract method. */
 final class DataLoaders {
@@ -37,12 +38,14 @@ final class DataLoaders {
 
     private final Map<String, String> entries;
     private final Map<String, Names> names;
+    private final Function<String, String> mappings;
     private final ErrorSink errors;
     private final Set<String> used = new HashSet<>();
 
-    DataLoaders(Map<String, String> entries, Map<String, Names> names, ErrorSink errors) {
+    DataLoaders(Map<String, String> entries, Map<String, Names> names, Function<String, String> mappings, ErrorSink errors) {
         this.entries = entries;
         this.names = names;
+        this.mappings = mappings;
         this.errors = errors;
     }
 
@@ -89,15 +92,18 @@ final class DataLoaders {
         if (name.indexOf('.') > 0) {
             return new TypeRef.Mapped(name, false);
         }
+        String mapped = mappings.apply(name);
         Names generated = names.get(name);
-        if (generated != null) {
+        if (mapped != null) {
+            return new TypeRef.Mapped(mapped, false);
+        } else if (generated != null) {
             return new TypeRef.Reference(generated, false);
         } else if (JAVA_LANG_TYPES.contains(name)) {
             return new TypeRef.Mapped("java.lang." + name, false);
         }
         errors.error(Diagnostic.INVALID_OPTION_VALUE, "The option " + option + " names the type '" + name + "' for the field '" + key + "' ("
-                + field.origin() + "), which is neither a qualified class name, a type of the schema that the generator produces, nor a"
-                + " java.lang class such as Long.", field.origin());
+                + field.origin() + "), which is neither a qualified class name, a type of the schema (a generated one or one that typeMappings maps"
+                + " to a class), nor a java.lang class such as Long.", field.origin());
         return null;
     }
 

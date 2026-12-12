@@ -26,6 +26,7 @@ import com.squareup.kotlinpoet.ParameterizedTypeName;
 import com.squareup.kotlinpoet.PropertySpec;
 import com.squareup.kotlinpoet.TypeName;
 import com.squareup.kotlinpoet.TypeSpec;
+import io.micronaut.graphql.tools.codegen.internal.InjectedParameterNames;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
@@ -462,9 +463,9 @@ final class KotlinEmitter implements Emitter {
                 builder.addAnnotation(AnnotationSpec.builder(SCHEMA_COORDINATE).addMember("%S", method.coordinate().toString()).build());
             }
             directiveAnnotations(method.directives(), options, null).forEach(builder::addAnnotation);
-            String sourceName = source == null ? null : parameterName("source", method, null);
+            InjectedParameterNames injected = InjectedParameterNames.of(method, source != null);
             if (source != null) {
-                builder.addParameter(sourceName, source);
+                builder.addParameter(injected.source(), source);
             }
             for (Argument argument : method.arguments()) {
                 ParameterSpec.Builder parameter = ParameterSpec.builder(argument.name(), types.component(argument.type()));
@@ -486,7 +487,7 @@ final class KotlinEmitter implements Emitter {
                         types.component(loader.value())));
             }
             if (method.environment()) {
-                builder.addParameter(parameterName("environment", method, sourceName), ENVIRONMENT);
+                builder.addParameter(injected.environment(), ENVIRONMENT);
             }
             if (method.throwsException()) {
                 builder.addAnnotation(AnnotationSpec.builder(THROWS).addMember("%T::class", EXCEPTION).build());
@@ -674,17 +675,6 @@ final class KotlinEmitter implements Emitter {
             }
         }
         return builder.build();
-    }
-
-    private static String parameterName(String base, ContractMethod method, String taken) {
-        String name = base;
-        while (true) {
-            String candidate = name;
-            if (method.arguments().stream().noneMatch(it -> it.name().equals(candidate)) && !candidate.equals(taken)) {
-                return candidate;
-            }
-            name = "_" + name;
-        }
     }
 
     private static AnnotationSpec deprecated(Docs docs) {

@@ -138,6 +138,20 @@ type Subscription {
         compiledInBatch('server')
     }
 
+    def "the injected parameters keep clear of a loader that is named source or environment"() {
+        given:
+        def files = emitFiles(CONTRACTS, contractOptions().dataLoaderParameters(['Book.reviews': 'source<Long, Review>',
+                'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build())
+        def contract = files.find { it.path().endsWith('BookResolver.kt') }.content()
+
+        expect:
+        contract.contains('_source: Book')
+        contract.contains('source: DataLoader<Long, Review>')
+        contract.contains('environment: DataLoader<Long, Review>')
+        contract.contains('_environment: DataFetchingEnvironment')
+        compiledInBatch('ro-data-loader-names')
+    }
+
     def "modelFinality OPEN writes an open bean class with final overrides and equals by class, and FINAL keeps the final class"() {
         given:
         def schema = write('finality.graphqls', 'interface Node { id: ID! }\ntype Query { book: Book }\ntype Book implements Node { id: ID! title: String! }\n')
@@ -274,6 +288,7 @@ type Query {
             'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
             'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
             'ro-data-loader'               : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() }],
+            'ro-data-loader-names'         : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build() }],
             'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
             'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
             'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],
