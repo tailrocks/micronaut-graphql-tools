@@ -1479,7 +1479,7 @@ Status: breaking by design; the key is the way to keep a slow handshake, not an 
 
 === BC-74: a path in the URL of a client service fails (#1520)
 
-What changes: a GraphQL client, that is an injected `HttpClient` or WebSocket client or a declarative interface, whose service has a path in `micronaut.http.services.<id>.url` or `urls` fails with a `ConfigurationException`: `The URL of the service 'shop' has the path /shops/acme: move /shops/acme to micronaut.http.services.shop.path`. A declarative interface reports the error at its first call. Before, Micronaut dropped the path of the URL and the client called the endpoint on the host alone. A plain `@Client` of the same service is not affected.
+What changes: a GraphQL client, that is an injected `HttpClient` or WebSocket client or a declarative interface, whose service has a path in `micronaut.http.services.<id>.url` or `urls` fails with a `ConfigurationException`: `The URL of the service 'shop' has the path /shops/acme: move /shops/acme to micronaut.http.services.shop.path`. A declarative interface reports the error when its bean is created, as an injected client does. Before, Micronaut dropped the path of the URL and the client called the endpoint on the host alone. A plain `@Client` of the same service is not affected.
 
 How to migrate: split the URL into the host and the path. For `url: https://api.example.com/shops/acme`, write:
 

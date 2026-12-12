@@ -454,6 +454,22 @@ class GraphQLWebSocketClientSpec extends Specification {
         clients.basedEndpoint     || '/ws-base/stream/graphql'
     }
 
+    void "a declarative subscription sends the handshake under the path of the service, for the default endpoint and for the endpoint of the annotation"() {
+        given:
+        def label = label()
+
+        when:
+        collect(context.getBean(client).field(1, null, label))
+
+        then:
+        StubSocket.connection(label).path == path
+
+        where:
+        client                 || path
+        BasedTicks.Default     || '/ws-base/graphql'
+        BasedTicks.Endpoint    || '/ws-base/stream/graphql'
+    }
+
     void "the WebSocket endpoint is the exact path of the handshake, whatever the HTTP endpoint is"() {
         given:
         def label = label()
