@@ -273,6 +273,7 @@ val serdeTestJdkOnCoreFloorTask = tasks.register<Test>("serdeTestJdkOnCoreFloor"
     testClassesDirs = serdeTest.output.classesDirs
     classpath = files(serdeTest.output, sourceSets.main.get().output, serdeTestJdkFloorRuntime)
     systemProperty("graphql.test.http-client", "jdk")
+    systemProperty("graphql.test.core-floor", "true")
     useJUnitPlatform()
     shouldRunAfter(serdeTestJdkTask)
 }
@@ -302,6 +303,7 @@ graalvmNative.binaries.named("serdeJdkTest") {
         configurations.getByName("nativeImageSerdeJdkTestClasspathInternal").filter { it.path.contains("org.graalvm.buildtools") }
     })
     runtimeArgs.add("-Dgraphql.test.http-client=jdk")
+    runtimeArgs.add("-Dgraphql.test.core-floor=true")
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts
