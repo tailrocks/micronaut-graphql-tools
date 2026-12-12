@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.call
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLMediaTypes
@@ -45,20 +45,21 @@ import java.util.function.Consumer
 
 class GraphQLHttpClientSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared int secondPort = SocketUtils.findAvailableTcpPort()
-    @Shared int deadPort = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup EmbeddedServer second = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': secondPort])
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'                     : port,
-            'micronaut.http.services.stub.url'          : "http://localhost:$port",
-            'micronaut.http.services.slow.url'          : "http://localhost:$port",
-            'micronaut.http.services.slow.read-timeout' : '300ms',
-            'micronaut.http.services.balanced.urls'     : ["http://localhost:$port", "http://localhost:$secondPort"],
-            'micronaut.http.services.dead.url'          : "http://localhost:$deadPort",
-            'micronaut.http.services.prefixed.url'      : "http://localhost:$port",
-            'micronaut.http.services.prefixed.path'     : '/api',
-    ]).applicationContext
+    @Shared @AutoCleanup EmbeddedServer serving = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared @AutoCleanup EmbeddedServer second = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    // nothing listens here: the port comes from a socket that is opened and closed at once, so no server ever binds it
+    @Shared int deadPort = new ServerSocket(0).withCloseable { it.localPort }
+    @Shared @AutoCleanup ApplicationContext context = serving.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of([
+                'micronaut.http.services.stub.url'          : "http://localhost:${serving.port}",
+                'micronaut.http.services.slow.url'          : "http://localhost:${serving.port}",
+                'micronaut.http.services.slow.read-timeout' : '300ms',
+                'micronaut.http.services.balanced.urls'     : ["http://localhost:${serving.port}", "http://localhost:${second.port}"],
+                'micronaut.http.services.dead.url'          : "http://localhost:$deadPort",
+                'micronaut.http.services.prefixed.url'      : "http://localhost:${serving.port}",
+                'micronaut.http.services.prefixed.path'     : '/api',
+        ]))
+    }
 
     @Shared Clients clients = context.getBean(Clients)
     @Shared StubController server = context.getBean(StubController)
@@ -346,7 +347,7 @@ class GraphQLHttpClientSpec extends Specification {
 
     void "a blocking call on an event loop thread fails with its own code, and one on a worker thread works"() {
         given:
-        def http = context.createBean(HttpClient, new URL("http://localhost:$port"))
+        def http = context.createBean(HttpClient, new URL("http://localhost:${serving.port}"))
 
         expect:
         http.toBlocking().retrieve('/blocks-on-the-event-loop') == 'blocking-on-event-loop'

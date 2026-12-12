@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.declarative
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.call.StubController
@@ -39,13 +39,13 @@ import java.util.concurrent.ExecutionException
 
 class DeclarativeClientSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'            : port,
-            'micronaut.http.services.decl.url' : "http://localhost:$port",
-            'micronaut.http.services.stub.url' : "http://localhost:$port",
-    ])
-    @Shared ApplicationContext context = server.applicationContext
+    @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared ApplicationContext context = server.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of([
+                'micronaut.http.services.decl.url' : "http://localhost:${server.port}",
+                'micronaut.http.services.stub.url' : "http://localhost:${server.port}",
+        ]))
+    }
     @Shared BookClient books = context.getBean(BookClient)
     @Shared BrokenClient broken = context.getBean(BrokenClient)
     @Shared StubClient stub = context.getBean(StubClient)

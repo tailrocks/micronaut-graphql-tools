@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.call
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.GraphQLSession.Cookie
@@ -30,11 +30,10 @@ import java.util.function.Consumer
 
 class GraphQLSessionSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'            : port,
-            'micronaut.http.services.stub.url' : "http://localhost:$port",
-    ]).applicationContext
+    @Shared @AutoCleanup EmbeddedServer serving = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared @AutoCleanup ApplicationContext context = serving.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of(['micronaut.http.services.stub.url': "http://localhost:${serving.port}"]))
+    }
 
     @Shared Clients clients = context.getBean(Clients)
     @Shared StubController server = context.getBean(StubController)

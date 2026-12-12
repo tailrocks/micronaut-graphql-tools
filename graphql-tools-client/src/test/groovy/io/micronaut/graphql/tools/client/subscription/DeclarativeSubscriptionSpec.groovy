@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.subscription
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
+import io.micronaut.context.env.PropertySource
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.declarative.BrokenClient
@@ -31,12 +31,13 @@ import java.util.concurrent.TimeUnit
 
 class DeclarativeSubscriptionSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'                : port,
-            'micronaut.http.services.stub.url'     : "http://localhost:$port",
-            'micronaut.http.services.decl.url'     : "http://localhost:$port",
-    ]).applicationContext
+    @Shared @AutoCleanup EmbeddedServer serving = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared @AutoCleanup ApplicationContext context = serving.applicationContext.tap {
+        it.environment.addPropertySource(PropertySource.of([
+                'micronaut.http.services.stub.url'     : "http://localhost:${serving.port}",
+                'micronaut.http.services.decl.url'     : "http://localhost:${serving.port}",
+        ]))
+    }
 
     @Shared TickClient ticks = context.getBean(TickClient)
     @Shared BrokenClient broken = context.getBean(BrokenClient)
