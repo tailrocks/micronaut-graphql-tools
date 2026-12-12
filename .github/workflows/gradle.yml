@@ -58,9 +58,7 @@ jobs:
       # A pull request from a fork neither builds nor saves a seed: its Gradle logic is not trusted, and entries it could save under
       # ever new keys would use up the repository's cache quota and evict the seed of master. Its jobs read master's seed or download.
       - name: Resolve every dependency of every leg
-        if: >-
-          (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
         # outlasts Gradle's own retries is retried by the wrapper for up to 40 minutes of the 45 of this job.
         env:
@@ -70,18 +68,14 @@ jobs:
             .github/scripts/retry-on-download-failure.sh ./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies --no-daemon --no-parallel --max-workers=2 -PgraphqlJavaLeg="$leg"
           done
       - name: Copy the dependency cache
-        if: >-
-          (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # Gradle's own copy minus the lock files: the read-only cache is read without locking (Gradle documents seeding it from a build like this).
         run: |
           mkdir -p "$HOME/gradle-ro-dep-cache"
           rsync -a --exclude='*.lock' --exclude='gc.properties' "$HOME/.gradle/caches/modules-2" "$HOME/gradle-ro-dep-cache/"
           du -sh "$HOME/gradle-ro-dep-cache/modules-2"
       - name: Save the dependency cache
-        if: >-
-          (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/gradle-ro-dep-cache
