@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Not released yet
+
+These changes are on `master` after 1.0.0-M10.
+
+=== What this release changes
+
+* Performance report (#99): the guide page `performance` reports the 1.0 candidate against the baseline, on the floor and default graphql-java legs, with the commands to reproduce it.
+
 == 1.0.0-M10
 
 Released as 1.0.0-M10.
