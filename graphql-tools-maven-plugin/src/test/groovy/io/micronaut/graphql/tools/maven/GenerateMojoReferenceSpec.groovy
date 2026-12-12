@@ -119,4 +119,20 @@ class GenerateMojoReferenceSpec extends Specification {
         e.message.contains('symbolic link')
         Files.readString(outside) == 'keep\n'
     }
+
+    def "a reference directory that is a symbolic link fails the goal, and nothing outside it is written"() {
+        given:
+        def outside = Files.createDirectories(dir.resolve('outside'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        Files.createSymbolicLink(dir.resolve('reviewed'), outside)
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('is a symbolic link')
+        Files.readString(outside.resolve('victim.txt')) == 'keep\n'
+        Files.list(outside).withCloseable { it.count() } == 1
+    }
 }

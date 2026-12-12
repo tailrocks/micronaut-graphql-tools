@@ -37,8 +37,11 @@ import java.util.stream.Stream;
  * <p>The comparison is file by file. Line endings are LF on every platform: a CRLF in the reference or in the output is read as
  * LF. The version stamp of the generator is not compared, because it changes with every release of the library.</p>
  *
- * <p>A symbolic link below the reference directory is rejected with an {@link IllegalArgumentException}: a check or a refresh never
- * reads or writes a file outside the directory.</p>
+ * <p>A symbolic link is rejected with an {@link IllegalArgumentException}, whether it is the reference directory itself or an entry
+ * below it: a check or a refresh never reads or writes a file outside the directory. The directory is used by its own absolute path,
+ * the same path for the check and for the refresh. Only the directory itself is tested, not its parent directories: a parent that is
+ * a link, such as {@code /var} on macOS, is the way the build host names the directory, and it is not an entry of the reviewed
+ * tree.</p>
  */
 public final class GeneratedReference {
 
@@ -56,11 +59,11 @@ public final class GeneratedReference {
      * @param referenceDirectory the directory of the reviewed files
      * @param files              the generated files
      * @return the result, which passes when there is no missing file, no extra file and no difference
-     * @throws IllegalArgumentException when the reference directory holds a symbolic link
+     * @throws IllegalArgumentException when the reference directory is a symbolic link or holds one
      */
     public static Check check(Path referenceDirectory, List<GeneratedFile> files) {
         Map<String, String> generated = generated(files);
-        Map<String, String> reference = read(referenceDirectory);
+        Map<String, String> reference = read(root(referenceDirectory));
         List<String> missing = new ArrayList<>();
         List<String> extra = new ArrayList<>();
         String firstDifference = null;
@@ -86,10 +89,10 @@ public final class GeneratedReference {
      *
      * @param referenceDirectory the directory of the reviewed files, created when it does not exist
      * @param files              the generated files
-     * @throws IllegalArgumentException when the reference directory holds a symbolic link, or a generated path leaves it
+     * @throws IllegalArgumentException when the reference directory is a symbolic link or holds one, or a generated path leaves it
      */
     public static void refresh(Path referenceDirectory, List<GeneratedFile> files) {
-        Path root = referenceDirectory.toAbsolutePath().normalize();
+        Path root = root(referenceDirectory);
         Map<String, String> generated = generated(files);
         Map<String, String> existing = read(root);
         try {
@@ -125,7 +128,7 @@ public final class GeneratedReference {
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-        for (Map.Entry<String, String> entry : read(referenceDirectory).entrySet()) {
+        for (Map.Entry<String, String> entry : read(root(referenceDirectory)).entrySet()) {
             sha.update((entry.getKey() + "\0" + entry.getValue() + "\0").getBytes(StandardCharsets.UTF_8));
         }
         StringBuilder hex = new StringBuilder();
@@ -133,6 +136,14 @@ public final class GeneratedReference {
             hex.append(String.format("%02x", b));
         }
         return hex.toString();
+    }
+
+    private static Path root(Path referenceDirectory) {
+        Path root = referenceDirectory.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(root)) {
+            throw new IllegalArgumentException("The reference directory " + root + " is a symbolic link; use the directory it points to, or replace the link with a directory");
+        }
+        return root;
     }
 
     private static Map<String, String> generated(List<GeneratedFile> files) {
@@ -148,13 +159,12 @@ public final class GeneratedReference {
         return result;
     }
 
-    private static Map<String, String> read(Path directory) {
+    private static Map<String, String> read(Path root) {
         Map<String, String> result = new TreeMap<>();
-        if (!Files.isDirectory(directory)) {
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             return result;
         }
         try {
-            Path root = directory.toRealPath();
             List<Path> entries;
             try (Stream<Path> walk = Files.walk(root)) {
                 entries = walk.toList();

@@ -84,4 +84,27 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "a reference directory that is a symbolic link fails the task and nothing outside it is written on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        def outside = Files.createDirectories(project.resolve('outside'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        Files.createSymbolicLink(project.resolve('reviewed'), outside.toAbsolutePath())
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; referenceDirectory = "reviewed"; refresh = true }'))
+
+        when:
+        def failed = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        failed.task(':generateGraphQL').outcome == TaskOutcome.FAILED
+        failed.output.contains('is a symbolic link')
+        Files.readString(outside.resolve('victim.txt')) == 'keep\n'
+        Files.list(outside).withCloseable { it.count() } == 1
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

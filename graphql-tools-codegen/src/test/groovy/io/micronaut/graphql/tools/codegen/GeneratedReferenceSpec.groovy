@@ -193,6 +193,65 @@ class GeneratedReferenceSpec extends Specification {
         Files.readString(outside.resolve('b.txt')) == 'keep\n'
     }
 
+    def "a reference directory that is a symbolic link is rejected by a check and by a refresh, and nothing outside it is touched"() {
+        given:
+        def outside = Files.createDirectories(dir.resolve('outside-root'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        def reference = dir.resolve('reviewed')
+        Files.createSymbolicLink(reference, outside)
+        def files = [new GeneratedFile('pkg/A.java', 'generated\n')]
+
+        when:
+        GeneratedReference.refresh(reference, files)
+
+        then:
+        def refreshed = thrown(IllegalArgumentException)
+        refreshed.message.contains('is a symbolic link')
+        Files.readString(outside.resolve('victim.txt')) == 'keep\n'
+        !Files.exists(outside.resolve('pkg'))
+
+        when:
+        GeneratedReference.check(reference, files)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        GeneratedReference.digest(reference)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
+    def "a reference directory that is a dangling symbolic link is rejected, and the link target is not created"() {
+        given:
+        def target = dir.resolve('not-there')
+        def reference = dir.resolve('reviewed-dangling')
+        Files.createSymbolicLink(reference, target)
+
+        when:
+        GeneratedReference.refresh(reference, [new GeneratedFile('A.java', 'x\n')])
+
+        then:
+        thrown(IllegalArgumentException)
+        !Files.exists(target)
+    }
+
+    def "a reference directory under a parent that is a symbolic link is used through that parent"() {
+        given:
+        def real = Files.createDirectories(dir.resolve('real-parent'))
+        def parent = dir.resolve('parent-link')
+        Files.createSymbolicLink(parent, real)
+        def reference = parent.resolve('reviewed')
+
+        when:
+        GeneratedReference.refresh(reference, [new GeneratedFile('A.java', 'x\n')])
+
+        then:
+        Files.readString(real.resolve('reviewed/A.java')) == 'x\n'
+        GeneratedReference.check(reference, [new GeneratedFile('A.java', 'x\n')]).passed()
+    }
+
     def "a generated path that leaves the reference directory is rejected"() {
         when:
         GeneratedReference.refresh(dir.resolve('reference-escape'), [new GeneratedFile('../escaped.txt', 'x\n')])
