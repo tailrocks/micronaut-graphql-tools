@@ -35,9 +35,10 @@ public final class UploadScan implements AutoCloseable {
 
     private static final ThreadLocal<UploadScan> CURRENT = new ThreadLocal<>();
 
-    private final String nonce = UUID.randomUUID().toString();
-    private final List<Upload> uploads = new ArrayList<>();
-    private final Map<Upload, Integer> positions = new IdentityHashMap<>();
+    // Allocated by the first register(), so a request without a file pays nothing for the upload feature.
+    private String nonce;
+    private List<Upload> uploads;
+    private Map<Upload, Integer> positions;
 
     private UploadScan() {
     }
@@ -66,6 +67,11 @@ public final class UploadScan implements AutoCloseable {
      * @return the placeholder of the file
      */
     String register(Upload upload) {
+        if (uploads == null) {
+            nonce = UUID.randomUUID().toString();
+            uploads = new ArrayList<>();
+            positions = new IdentityHashMap<>();
+        }
         Integer position = positions.get(upload);
         if (position == null) {
             position = uploads.size();
@@ -75,12 +81,17 @@ public final class UploadScan implements AutoCloseable {
         return prefix() + position;
     }
 
+    /**
+     * The prefix of the placeholders; only meaningful once a file was registered.
+     *
+     * @return the prefix
+     */
     String prefix() {
         return "\u0000upload:" + nonce + ":";
     }
 
     List<Upload> uploads() {
-        return uploads;
+        return uploads == null ? List.of() : uploads;
     }
 
     /**
@@ -89,7 +100,7 @@ public final class UploadScan implements AutoCloseable {
      * @return {@code true} when no {@link Upload} was met
      */
     public boolean isEmpty() {
-        return uploads.isEmpty();
+        return uploads == null;
     }
 
     @Override
