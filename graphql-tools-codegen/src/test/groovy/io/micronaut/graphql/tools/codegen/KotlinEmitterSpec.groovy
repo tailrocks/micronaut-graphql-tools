@@ -772,6 +772,20 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         file(files, 'com/example/model/Book.kt').contains('val ')
     }
 
+    def "openInterfaceTypes keeps the named interface open, and the other interface and the union stay sealed"() {
+        given:
+        def schema = 'interface Node { id: ID! }\ninterface Named { id: ID! }\nunion Result = Product | Folder\n' +
+                'type Product implements Node & Named { id: ID! }\ntype Folder implements Node & Named { id: ID! }\n'
+        def files = emitFiles(schema, options().toBuilder().openInterfaceTypes(['Node']).build())
+        def content = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        content('Node').contains('public interface Node')
+        !content('Node').contains('sealed')
+        content('Named').contains('sealed interface Named')
+        content('Result').contains('sealed interface Result')
+    }
+
     def "an object type that interfaceTypes selects is an interface, and NEVER writes plain interfaces"() {
         given:
         def files = emit('kotlin-interface-types', options().toBuilder().interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build())

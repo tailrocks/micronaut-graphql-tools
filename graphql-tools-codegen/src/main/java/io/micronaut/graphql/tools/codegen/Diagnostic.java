@@ -99,7 +99,10 @@ public record Diagnostic(Severity severity, String code, String message, String 
     /** The code of a {@code typeMappings} entry that names no type or field of the schema. A warning. */
     public static final String UNUSED_TYPE_MAPPING = "unused-type-mapping";
 
-    /** The code of an {@code interfaceTypes} entry that names no object type of the schema. A warning. */
+    /**
+     * The code of an {@code interfaceTypes} entry that names no object type, or an {@code openInterfaceTypes} entry that names no
+     * interface type, of the schema. A warning.
+     */
     public static final String UNUSED_INTERFACE_TYPE = "unused-interface-type";
 
     /** The code of an {@code omissionFields} entry that selects no nullable field of an input type. A warning. */

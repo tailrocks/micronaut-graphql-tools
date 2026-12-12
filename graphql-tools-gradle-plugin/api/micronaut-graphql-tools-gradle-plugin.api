@@ -31,6 +31,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getModelAnnotations();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getModelInterfaces();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getOmissionFields();
+  public abstract org.gradle.api.provider.ListProperty<java.lang.String> getOpenInterfaceTypes();
   public abstract org.gradle.api.provider.ListProperty<java.lang.String> getResolverFields();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getDataLoaderParameters();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getDirectiveAnnotations();

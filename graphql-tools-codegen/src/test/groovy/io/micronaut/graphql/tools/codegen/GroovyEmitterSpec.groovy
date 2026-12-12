@@ -324,6 +324,16 @@ type Query {
                 .contains('public non-sealed interface Note extends Node')
     }
 
+    def "openInterfaceTypes keeps the named interface open and the other sealed types sealed"() {
+        given:
+        def files = generate(SCHEMA, base().openInterfaceTypes(['Node']).build())
+        def content = { String name -> files.find { it.path() == "com/example/model/${name}.groovy" }.content() }
+
+        expect:
+        !content('Node').contains('sealed')
+        content('SearchResult').contains('sealed interface SearchResult')
+    }
+
     def "an interface declares getters, so that a Groovy property implements it"() {
         given:
         def node = load().loadClass('com.example.model.Node')

@@ -155,6 +155,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private List<String> interfaceTypes;
 
+    /** The SDL interface types that are generated as plain interfaces, not sealed. */
+    @Parameter
+    private List<String> openInterfaceTypes;
+
     /** Whether unions and interfaces are sealed interfaces: {@code AUTO} or {@code NEVER}. */
     @Parameter(property = PROPERTY + "sealed.abstract.types", defaultValue = "AUTO")
     private String sealedAbstractTypes;
@@ -597,6 +601,7 @@ public class GenerateMojo extends AbstractMojo {
         putClassName(map, "generatedAnnotation", generatedAnnotation);
         put(map, "modelStyle", modelStyle);
         putList(map, "interfaceTypes", interfaceTypes);
+        putList(map, "openInterfaceTypes", openInterfaceTypes);
         put(map, "sealedAbstractTypes", sealedAbstractTypes);
         put(map, "inputOmission", inputOmission);
         putList(map, "omissionFields", omissionFields);

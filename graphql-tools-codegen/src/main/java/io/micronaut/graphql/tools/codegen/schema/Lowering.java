@@ -155,8 +155,7 @@ final class Lowering {
                      Predicate<String> nonRepeatable, List<Diagnostic> diagnostics) {
         this.options = options;
         this.dataLoaders = new DataLoaders(options.dataLoaderParameters(), names, name -> schema.types.containsKey(name) ? mapping(name) : null, this::error);
-        this.nonRepeatable = nonRepeatable;
-        this.operations = operations;
+        this.nonRepeatable = nonRepeatable; this.operations = operations;
         this.inherited = inherited;
         this.schema = schema; this.diagnostics = diagnostics;
         this.text = new NodeText(options.commentsAsDescriptions(), options.directiveAnnotations().containsKey(NodeText.DEPRECATED));
@@ -450,6 +449,7 @@ final class Lowering {
                         "interfaceTypes." + i, null));
             }
         }
+        OpenInterfaceTypes.check(options, schema, diagnostics);
     }
 
     private static boolean applies(MergedType type, String directive) {
@@ -897,7 +897,7 @@ final class Lowering {
         register(type, "interface type");
         abstractTypes.add(new AbstractType(AbstractType.Kind.INTERFACE, generated,
                 text.docs(type.base, description(type), type.directives), components(type, fields(type)), generatedNames(directlyImplemented(type)), members,
-                sealed(members, implementing.size()), text.directives(type.directives), type.origin));
+                !options.openInterfaceTypes().contains(type.name) && sealed(members, implementing.size()), text.directives(type.directives), type.origin));
     }
 
     private void unionType(MergedType type, List<AbstractType> abstractTypes) {

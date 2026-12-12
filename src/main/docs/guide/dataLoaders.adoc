@@ -144,6 +144,8 @@ snippet::example.tck.CatalogEvents[project-base="test-suite", source="test", tag
 * For a `partitioned` loader a key is dropped in every partition. There is no call to drop a key in one partition only.
 * The cache drops what the application names. It does not watch the source: call the bean when the source changes. In a cluster each instance has its own cache, so call it on every instance.
 
+To empty the shared caches before each test, call `invalidateAll()` from a test lifecycle hook, as shown in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
+
 == Options of one loader
 
 A loader is created with the default `DataLoaderOptions`. To change the options of one loader, register a api:io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer[] bean: `getLoaderName()` names the loader (its `@Named` qualifier, or the class name with a lower-case first letter), and `customize` gets the options and returns the options that the loader uses.

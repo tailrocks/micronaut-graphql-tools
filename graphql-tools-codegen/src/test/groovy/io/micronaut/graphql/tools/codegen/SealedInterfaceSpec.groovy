@@ -228,6 +228,45 @@ type Product { id: ID! }
         explicitRoot << [false, true]
     }
 
+    def "openInterfaceTypes keeps the named interface open, and the other interface and the union stay sealed"() {
+        given:
+        def schema = 'interface Node { id: ID! }\ninterface Named { id: ID! }\nunion Result = Product | Folder\n' +
+                'type Product implements Node & Named { id: ID! }\ntype Folder implements Node & Named { id: ID! }\n'
+        def result = run(schema, base().openInterfaceTypes(['Node']).build())
+        def content = { String name -> result.files().find { it.path() == "com/example/model/${name}.java" }.content() }
+
+        expect:
+        result.diagnostics().empty
+        content('Node').contains('public interface Node')
+        !content('Node').contains('sealed')
+        content('Named').contains('sealed interface Named')
+        content('Result').contains('sealed interface Result')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
+    def "an open interface that implements a sealed interface is non-sealed and still a member of it"() {
+        given:
+        def schema = 'interface A { id: ID! }\ninterface B implements A { id: ID! }\ntype Product implements B & A { id: ID! }\n'
+        def result = run(schema, base().openInterfaceTypes(['B']).build())
+        def content = { String name -> result.files().find { it.path() == "com/example/model/${name}.java" }.content() }
+
+        expect:
+        content('B').contains('non-sealed interface B extends A')
+        content('A').contains('sealed interface A')
+        new JavaInMemoryCompiler().assertCompiles(result.files())
+    }
+
+    def "an openInterfaceTypes entry that names no interface is reported with a diagnostic that names the option"() {
+        given:
+        def schema = 'interface Node { id: ID! }\nunion Result = Product\ntype Product implements Node { id: ID! }\n'
+        def diagnostics = run(schema, base().openInterfaceTypes(['Product', 'Missing']).build()).diagnostics()
+                .findAll { it.code() == Diagnostic.UNUSED_INTERFACE_TYPE }
+
+        expect:
+        diagnostics.size() == 2
+        diagnostics.every { it.message().contains('openInterfaceTypes') }
+    }
+
     def "sealedAbstractTypes NEVER writes plain interfaces and every member still implements them"() {
         given:
         def files = generate(SCHEMA, base().sealedAbstractTypes(SealedAbstractTypes.NEVER).build())

@@ -76,6 +76,7 @@ reference; this is the summary.
 | `inputStyle` | `RECORD` or `BEAN` | `RECORD`; `BEAN` writes an input as a class with getters and setters (Java) or a data class with `var` properties (Kotlin), independent of `modelStyle`; Groovy inputs are mutable in both; server mode only |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
+| `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing | empty |
 | `inputOmission` | `NONE` or `ARGUMENT_VALUE` | `NONE`; `ARGUMENT_VALUE` writes an `ArgumentValue` component for each selected nullable input field; server mode only |
 | `omissionFields` | list of `Type.field` selectors, `*` for either part | empty: every nullable field of every input type; needs `inputOmission` `ARGUMENT_VALUE` |
 | `typeNamePrefix`, `typeNameSuffix` | string | empty; around the name of every generated type (object, interface, input, enum and union types, and in client mode the operation types) and of its `<Type>Names` class; resolver contracts keep their template names |
@@ -368,7 +369,7 @@ With `warningsAsErrors` `true` every warning in the table below is promoted to a
 | `unused-scalar-wire-form` | warning | Client mode: a `scalarWireForms` entry names no custom scalar that an operation reaches |
 | `unmapped-scalar-object` | warning | Client mode with `unmappedScalars` `OBJECT`: a custom scalar has no class, so it is `Object` |
 | `invalid-scalar-codec` | error | Client mode: a `scalarCodecs` class is not a public, non-final `ScalarCodec` subclass or has no public constructor without parameters |
-| `unused-interface-type` | warning | An `interfaceTypes` entry names no object type of the schema, or names a directive that no object type applies |
+| `unused-interface-type` | warning | An `interfaceTypes` entry names no object type of the schema, or names a directive that no object type applies; an `openInterfaceTypes` entry names no interface type of the schema |
 | `unused-resolver-field` | warning | A `resolverFields` entry matches no field of a generated object or interface type |
 | `unused-async-resolver-field` | warning | An `asyncResolverFields` entry matches no method of a resolver contract |
 | `unused-data-fetcher-result-field` | warning | A `dataFetcherResultFields` entry selects no field of the schema; an entry that selects a field that cannot carry the wrapper is the error `invalid-option-value` |
