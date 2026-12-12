@@ -534,7 +534,7 @@ public final class io.micronaut.graphql.tools.codegen.ir.ContractMethod extends 
   public final java.lang.String toString();
   public io.micronaut.graphql.tools.codegen.Origin origin();
   public io.micronaut.graphql.tools.codegen.ir.ContractMethod(java.lang.String, io.micronaut.graphql.tools.codegen.ir.shared.Coordinate, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef, java.util.List<io.micronaut.graphql.tools.codegen.ir.Argument>, io.micronaut.graphql.tools.codegen.ir.shared.Wrapper, io.micronaut.graphql.tools.codegen.ir.shared.ResultShape, boolean, boolean, boolean, io.micronaut.graphql.tools.codegen.ir.shared.Docs, java.util.List<io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective>, io.micronaut.graphql.tools.codegen.Origin);
-  public io.micronaut.graphql.tools.codegen.ir.ContractMethod(java.lang.String, io.micronaut.graphql.tools.codegen.ir.shared.Coordinate, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef, java.util.List<io.micronaut.graphql.tools.codegen.ir.Argument>, io.micronaut.graphql.tools.codegen.ir.shared.Wrapper, io.micronaut.graphql.tools.codegen.ir.shared.ResultShape, boolean, boolean, boolean, io.micronaut.graphql.tools.codegen.ir.shared.Docs, java.util.List<io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective>, io.micronaut.graphql.tools.codegen.Origin, java.util.List<io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter>);
+  public io.micronaut.graphql.tools.codegen.ir.ContractMethod(java.lang.String, io.micronaut.graphql.tools.codegen.ir.shared.Coordinate, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef, java.util.List<io.micronaut.graphql.tools.codegen.ir.Argument>, io.micronaut.graphql.tools.codegen.ir.shared.Wrapper, io.micronaut.graphql.tools.codegen.ir.shared.ResultShape, boolean, boolean, boolean, io.micronaut.graphql.tools.codegen.ir.shared.Docs, java.util.List<io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective>, io.micronaut.graphql.tools.codegen.Origin, java.util.List<io.micronaut.graphql.tools.codegen.ir.ContractMethod$DataLoaderParameter>);
   public io.micronaut.graphql.tools.codegen.ir.shared.Coordinate coordinate();
   public io.micronaut.graphql.tools.codegen.ir.shared.Docs docs();
   public io.micronaut.graphql.tools.codegen.ir.shared.ResultShape result();
@@ -542,15 +542,15 @@ public final class io.micronaut.graphql.tools.codegen.ir.ContractMethod extends 
   public io.micronaut.graphql.tools.codegen.ir.shared.Wrapper wrapper();
   public java.lang.String name();
   public java.util.List<io.micronaut.graphql.tools.codegen.ir.Argument> arguments();
-  public java.util.List<io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter> dataLoaders();
+  public java.util.List<io.micronaut.graphql.tools.codegen.ir.ContractMethod$DataLoaderParameter> dataLoaders();
   public java.util.List<io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective> directives();
 }
 
-public final class io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter extends java.lang.Record {
+public static final class io.micronaut.graphql.tools.codegen.ir.ContractMethod$DataLoaderParameter extends java.lang.Record {
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
-  public io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter(java.lang.String, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef);
+  public io.micronaut.graphql.tools.codegen.ir.ContractMethod$DataLoaderParameter(java.lang.String, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef, io.micronaut.graphql.tools.codegen.ir.shared.TypeRef);
   public io.micronaut.graphql.tools.codegen.ir.shared.TypeRef key();
   public io.micronaut.graphql.tools.codegen.ir.shared.TypeRef value();
   public java.lang.String name();

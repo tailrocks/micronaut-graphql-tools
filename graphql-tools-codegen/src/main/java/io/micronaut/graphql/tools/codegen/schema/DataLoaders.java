@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen.schema;
 
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.Origin;
-import io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter;
+import io.micronaut.graphql.tools.codegen.ir.ContractMethod.DataLoaderParameter;
 import io.micronaut.graphql.tools.codegen.ir.Field;
 import io.micronaut.graphql.tools.codegen.ir.shared.Names;
 import io.micronaut.graphql.tools.codegen.ir.shared.TypeRef;

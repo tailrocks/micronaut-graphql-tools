@@ -30,7 +30,7 @@ import io.micronaut.graphql.tools.codegen.internal.InjectedParameterNames;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
-import io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter;
+import io.micronaut.graphql.tools.codegen.ir.ContractMethod.DataLoaderParameter;
 import io.micronaut.graphql.tools.codegen.ir.EnumType;
 import io.micronaut.graphql.tools.codegen.ir.EnumValue;
 import io.micronaut.graphql.tools.codegen.ir.Field;

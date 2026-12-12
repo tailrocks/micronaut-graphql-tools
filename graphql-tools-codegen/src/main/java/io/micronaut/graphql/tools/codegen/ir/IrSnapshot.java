@@ -213,7 +213,7 @@ public final class IrSnapshot {
 
     private static String dataLoaders(ContractMethod method) {
         StringBuilder text = new StringBuilder();
-        for (DataLoaderParameter loader : method.dataLoaders()) {
+        for (ContractMethod.DataLoaderParameter loader : method.dataLoaders()) {
             text.append(" dataloader ").append(loader.name()).append('<').append(type(loader.key())).append(", ")
                     .append(type(loader.value())).append('>');
         }

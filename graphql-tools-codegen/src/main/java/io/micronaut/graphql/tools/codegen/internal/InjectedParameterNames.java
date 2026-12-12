@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen.internal;
 
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
-import io.micronaut.graphql.tools.codegen.ir.DataLoaderParameter;
+import io.micronaut.graphql.tools.codegen.ir.ContractMethod.DataLoaderParameter;
 
 import java.util.HashSet;
 import java.util.Set;

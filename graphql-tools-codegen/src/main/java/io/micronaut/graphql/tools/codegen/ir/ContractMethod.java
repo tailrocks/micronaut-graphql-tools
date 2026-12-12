@@ -74,4 +74,23 @@ public record ContractMethod(String name, Coordinate coordinate, TypeRef returns
         directives = List.copyOf(directives);
         dataLoaders = List.copyOf(dataLoaders);
     }
+
+    /**
+     * A {@code DataLoader<Key, Value>} parameter of a contract method, from the option {@code dataLoaderParameters}.
+     *
+     * @param name  the name of the loader, which is the name of the parameter
+     * @param key   the key type
+     * @param value the value type
+     */
+    public record DataLoaderParameter(String name, TypeRef key, TypeRef value) {
+
+        /**
+         * Creates the parameter.
+         */
+        public DataLoaderParameter {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
+        }
+    }
 }
