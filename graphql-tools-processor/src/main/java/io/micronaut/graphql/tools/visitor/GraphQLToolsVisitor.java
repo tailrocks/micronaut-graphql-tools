@@ -302,7 +302,10 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             current.internalFailure = null;
         }
         for (Finding finding : current.guardFindings) {
-            if (declaredForField(current, finding.coordinate())
+            // a resolver can serve the field in place of the property, but it cannot remove the duplicate introspection method of a
+            // repeated declaration, so that failure is reported whatever resolver declares the coordinate
+            boolean structural = BindingCode.HAND_WRITTEN_REPEATED_DECLARATION.getCode().equals(finding.code());
+            if (!structural && declaredForField(current, finding.coordinate())
                     || !current.reportedTypes.add(finding.coordinate() + finding.sentence())) {
                 continue;
             }
