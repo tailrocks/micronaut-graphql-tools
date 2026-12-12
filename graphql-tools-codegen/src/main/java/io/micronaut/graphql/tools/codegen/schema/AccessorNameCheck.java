@@ -28,11 +28,9 @@ import io.micronaut.graphql.tools.codegen.ir.Field;
 import io.micronaut.graphql.tools.codegen.ir.InputField;
 import io.micronaut.graphql.tools.codegen.ir.InputType;
 import io.micronaut.graphql.tools.codegen.ir.ModelType;
-import io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective;
 import io.micronaut.graphql.tools.codegen.ir.shared.Names;
 import io.micronaut.graphql.tools.codegen.ir.shared.ResultShape;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +39,8 @@ import java.util.stream.Stream;
 /**
  * Reports the fields of a generated server type whose bean members would not compile: two fields with one accessor, an accessor that
  * `java.lang.Object` already has, and a Java bean input whose creator parameter would be a keyword. A Java type has bean accessors
- * with the style `BEAN`; every Kotlin and Groovy type reads its properties through JVM accessors, which each language names and
- * overloads by its own rules.
+ * with the style `BEAN`; every Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own
+ * rules. Groovy is not checked.
  */
 final class AccessorNameCheck {
 
@@ -57,18 +55,20 @@ final class AccessorNameCheck {
     static void check(Options options, List<InputType> inputs, List<ModelType> models, List<AbstractType> abstractTypes,
                       List<Diagnostic> diagnostics) {
         AccessorNameCheck check = new AccessorNameCheck(options, diagnostics);
+        // Groovy is not checked: whether Groovy skips an accessor that the class declares is not verified, and a failure of the
+        // generation must be certain
+        if (options.language() == Language.GROOVY) {
+            return;
+        }
         boolean java = options.language() == Language.JAVA;
         if (!java || options.modelStyle() == ModelStyle.BEAN) {
-            Map<String, AbstractType> abstractsByName = new HashMap<>();
-            abstractTypes.forEach(type -> abstractsByName.put(type.names().qualifiedName(), type));
             for (ModelType type : models) {
-                check.accessors(type.names(), properties(type.fields())
-                        .map(field -> check.property(field, check.groovyWritesGetter(field, type.implemented(), abstractsByName)))
-                        .toList(), type.origin());
+                check.accessors(type.names(), properties(type.fields()).map(check::property).toList(), type.origin());
             }
-            // the emitter writes the getters of an interface itself, in every language
+            // the emitter writes the getters of an interface itself, in Kotlin and in a Java bean style; a Java record interface
+            // declares name() and Name(), which do not clash, and is not checked
             abstractTypes.forEach(type -> check.accessors(type.names(),
-                    properties(type.fields()).map(field -> check.property(field, true)).toList(), type.origin()));
+                    properties(type.fields()).map(check::property).toList(), type.origin()));
         }
         if (!java || options.inputStyle() == InputStyle.BEAN) {
             for (InputType type : inputs) {
@@ -85,35 +85,22 @@ final class AccessorNameCheck {
         return fields.stream().filter(field -> field.arguments().isEmpty());
     }
 
-    private boolean groovyWritesGetter(Field field, List<Names> implemented, Map<String, AbstractType> abstractsByName) {
-        List<AppliedDirective> directives = new ArrayList<>(field.directives());
-        directives.addAll(BeanAccessors.interfaceDirectives(field.name(), implemented, abstractsByName));
-        return BeanAccessors.groovyWritesGetter(directives, options);
-    }
-
-    private Property property(Field field, boolean explicitGetter) {
+    private Property property(Field field) {
         String jvmType = field.result() == ResultShape.VALUE ? "graphql.execution.DataFetcherResult"
                 : KotlinJvmTypes.jvmType(field.type());
-        return property(field.sdlName(), field.name(), jvmType, explicitGetter);
+        return property(field.sdlName(), field.name(), jvmType);
     }
 
     private Property property(InputField field) {
         String jvmType = field.omission() ? "io.micronaut.graphql.tools.input.ArgumentValue" : KotlinJvmTypes.jvmType(field.type());
-        return property(field.sdlName(), field.name(), jvmType, BeanAccessors.groovyWritesGetter(field.directives(), options));
+        return property(field.sdlName(), field.name(), jvmType);
     }
 
-    private Property property(String sdlName, String identifier, String jvmType, boolean explicitGetter) {
+    private Property property(String sdlName, String identifier, String jvmType) {
         String written = "get" + BeanAccessors.suffix(identifier);
-        List<String> getters = switch (options.language()) {
-            case JAVA -> List.of(written);
-            // Kotlin keeps a name such as isOpen as the name of its getter
-            case KOTLIN -> List.of(identifier.length() > 2 && identifier.startsWith("is")
-                    && !Character.isLowerCase(identifier.charAt(2)) ? identifier : written);
-            // Groovy writes a getter for the property too, and a guarded property takes the name that the written getter makes
-            case GROOVY -> explicitGetter
-                    ? Stream.of(written, "get" + BeanAccessors.groovySuffix(BeanAccessors.propertyOfGetter(identifier))).distinct().toList()
-                    : List.of("get" + BeanAccessors.groovySuffix(identifier));
-        };
+        // Kotlin keeps a name such as isOpen as the name of its getter
+        List<String> getters = List.of(options.language() == Language.KOTLIN && identifier.length() > 2 && identifier.startsWith("is")
+                && !Character.isLowerCase(identifier.charAt(2)) ? identifier : written);
         // Kotlin overloads on the return type of the JVM signature, Java and Groovy sources cannot
         return new Property(sdlName, identifier, getters.stream()
                 .map(getter -> new Accessor(getter, options.language() == Language.KOTLIN ? jvmType : "")).toList());
@@ -124,12 +111,10 @@ final class AccessorNameCheck {
         for (Property property : properties) {
             String key = owner.sdlName() + "." + property.sdlName();
             for (Accessor accessor : property.accessors()) {
-                // Kotlin overloads Object.getClass; in Groovy the property of such a field is the keyword class, which is reported
+                // Kotlin overloads Object.getClass
                 if (accessor.name().equals("getClass") && options.language() != Language.KOTLIN) {
-                    if (options.language() == Language.JAVA) {
-                        error(Diagnostic.OBJECT_METHOD_NAME, "The field '" + key + "' (" + origin + ") generates the accessor getClass,"
-                                + " which clashes with a method of java.lang.Object. " + Lowering.RENAME_ADVICE + key + ".", origin);
-                    }
+                    error(Diagnostic.OBJECT_METHOD_NAME, "The field '" + key + "' (" + origin + ") generates the accessor getClass,"
+                            + " which clashes with a method of java.lang.Object. " + Lowering.RENAME_ADVICE + key + ".", origin);
                     continue;
                 }
                 Property first = seen.putIfAbsent(accessor, property);

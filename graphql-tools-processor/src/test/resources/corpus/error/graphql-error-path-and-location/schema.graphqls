@@ -1,0 +1,5 @@
+type Query {
+  ok: String
+  emptyPath: String
+  withPath: String
+}

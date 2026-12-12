@@ -43,7 +43,10 @@ import org.dataloader.MappedBatchLoaderWithContext;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -163,6 +166,64 @@ public final class DataLoaderTable {
 
     Entry entry(String name) {
         return byName.get(name);
+    }
+
+    /**
+     * Drops keys from the shared cache of a loader, in every partition.
+     *
+     * @param name the name of the loader
+     * @param keys the loader keys
+     * @throws IllegalArgumentException when no loader has the name, or the loader is not shared
+     */
+    public void invalidateKeys(String name, Collection<?> keys) {
+        Set<Object> copy = new HashSet<>(keys);
+        SharedLoaderStore<Object, Object> store = sharedStore(name);
+        if (!copy.isEmpty()) {
+            store.invalidateMatching(stored -> copy.contains(ContextualBatchLoaders.unwrapKey(stored)));
+        }
+    }
+
+    /**
+     * Drops every key of the shared cache of a loader.
+     *
+     * @param name the name of the loader
+     * @throws IllegalArgumentException when no loader has the name, or the loader is not shared
+     */
+    public void invalidateAll(String name) {
+        sharedStore(name).invalidateAll();
+    }
+
+    /** Drops every key of every shared cache. */
+    public void invalidateAll() {
+        for (Entry entry : entries) {
+            if (entry.shared() != null) {
+                entry.shared().invalidateAll();
+            }
+        }
+    }
+
+    private SharedLoaderStore<Object, Object> sharedStore(String name) {
+        Entry entry = byName.get(name);
+        if (entry == null) {
+            throw new IllegalArgumentException("No batch loader is named '" + name + "'. The loaders that exist are: "
+                    + names(Arrays.asList(entries), false) + ".");
+        }
+        if (entry.shared() == null) {
+            throw new IllegalArgumentException("The loader '" + name + "' is not shared, so it has no cache to invalidate. The shared loaders are: "
+                    + names(Arrays.asList(entries), true) + ".");
+        }
+        return entry.shared();
+    }
+
+    private static List<String> names(List<Entry> list, boolean onlyShared) {
+        List<String> names = new ArrayList<>();
+        for (Entry entry : list) {
+            if (!onlyShared || entry.shared() != null) {
+                names.add(entry.name());
+            }
+        }
+        Collections.sort(names);
+        return names;
     }
 
     /**

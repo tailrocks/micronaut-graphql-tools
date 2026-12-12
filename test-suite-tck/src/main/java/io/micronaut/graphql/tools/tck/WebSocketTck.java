@@ -686,7 +686,7 @@ public final class WebSocketTck {
             actual = cancelledOperations(env);
         }
         expect(expected, actual, "operations cancelled");
-        // nothing cancels twice and nothing else is cancelled late: the list stays
+        // negative check: a late or repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelledOperations(env), "operations cancelled, a moment later");
     }
@@ -699,7 +699,7 @@ public final class WebSocketTck {
             actual = cancelled(env);
         }
         expect(expected, actual, "streams cancelled");
-        // nothing cancels twice: the count stays
+        // negative check: a repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelled(env), "streams cancelled, a moment later");
     }

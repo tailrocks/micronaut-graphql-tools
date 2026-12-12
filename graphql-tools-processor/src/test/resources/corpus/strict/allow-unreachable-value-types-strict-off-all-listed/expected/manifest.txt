@@ -1,0 +1,7 @@
+!unreachable-type Orphan
+!unreachable-value-type Filter
+!unreachable-value-type Long
+!unreachable-value-type Size
+Query -> object ; - ; - ; -
+Query.label: String -> root ; example.Query#label() ; java.lang.String ; java.lang.String
+String -> scalar ; String ; - ; -

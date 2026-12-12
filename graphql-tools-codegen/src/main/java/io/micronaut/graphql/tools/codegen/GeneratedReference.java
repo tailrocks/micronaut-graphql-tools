@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,9 @@ import java.util.stream.Stream;
  *
  * <p>The comparison is file by file. Line endings are LF on every platform: a CRLF in the reference or in the output is read as
  * LF. The version stamp of the generator is not compared, because it changes with every release of the library.</p>
+ *
+ * <p>A symbolic link below the reference directory is rejected with an {@link IllegalArgumentException}: a check or a refresh never
+ * reads or writes a file outside the directory.</p>
  */
 public final class GeneratedReference {
 
@@ -52,6 +56,7 @@ public final class GeneratedReference {
      * @param referenceDirectory the directory of the reviewed files
      * @param files              the generated files
      * @return the result, which passes when there is no missing file, no extra file and no difference
+     * @throws IllegalArgumentException when the reference directory holds a symbolic link
      */
     public static Check check(Path referenceDirectory, List<GeneratedFile> files) {
         Map<String, String> generated = generated(files);
@@ -81,6 +86,7 @@ public final class GeneratedReference {
      *
      * @param referenceDirectory the directory of the reviewed files, created when it does not exist
      * @param files              the generated files
+     * @throws IllegalArgumentException when the reference directory holds a symbolic link, or a generated path leaves it
      */
     public static void refresh(Path referenceDirectory, List<GeneratedFile> files) {
         Path root = referenceDirectory.toAbsolutePath().normalize();
@@ -93,7 +99,10 @@ public final class GeneratedReference {
                 }
             }
             for (Map.Entry<String, String> entry : generated.entrySet()) {
-                Path target = root.resolve(entry.getKey());
+                Path target = root.resolve(entry.getKey()).normalize();
+                if (!target.startsWith(root)) {
+                    throw new IllegalArgumentException("The generated path " + entry.getKey() + " is outside the reference directory " + root);
+                }
                 Files.createDirectories(target.getParent());
                 Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8);
             }
@@ -144,9 +153,20 @@ public final class GeneratedReference {
         if (!Files.isDirectory(directory)) {
             return result;
         }
-        Path root = directory.toAbsolutePath().normalize();
-        try (Stream<Path> walk = Files.walk(root)) {
-            for (Path file : walk.filter(Files::isRegularFile).toList()) {
+        try {
+            Path root = directory.toRealPath();
+            List<Path> entries;
+            try (Stream<Path> walk = Files.walk(root)) {
+                entries = walk.toList();
+            }
+            for (Path file : entries) {
+                if (Files.isSymbolicLink(file)) {
+                    throw new IllegalArgumentException("The reference directory " + root + " holds the symbolic link " + root.relativize(file)
+                            + "; replace it with a regular file or directory");
+                }
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
                 String path = root.relativize(file).toString().replace('\\', '/');
                 if (CodegenVersionFile.PATH.equals(path)) {
                     continue;

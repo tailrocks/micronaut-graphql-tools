@@ -1,0 +1,20 @@
+type Query {
+  hello: String
+  item: Item
+  payload: Payload
+}
+
+type Item {
+  name: String
+  label: String
+}
+
+union Payload = Item | Other
+
+type Other {
+  code: Int
+}
+
+type Orphan {
+  id: ID
+}

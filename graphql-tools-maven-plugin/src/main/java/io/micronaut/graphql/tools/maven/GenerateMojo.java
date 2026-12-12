@@ -382,6 +382,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "client.schema")
     private String clientSchema;
 
+    /** Whether a generated bean model class can be extended: {@code FINAL} or {@code OPEN}. {@code OPEN} needs mode {@code SERVER}, {@code modelStyle} {@code BEAN} and language {@code JAVA} or {@code KOTLIN}. In Java, a permitted member of a sealed interface is {@code non-sealed} under {@code sealedAbstractTypes} {@code AUTO}. */
+    @Parameter(property = PROPERTY + "model.finality", defaultValue = "FINAL")
+    private String modelFinality;
+
     /** What to do with a type defined in more than one schema file: {@code ERROR} or {@code MERGE}. */
     @Parameter(property = PROPERTY + "duplicate.types", defaultValue = "ERROR")
     private String duplicateTypes;
@@ -445,7 +449,7 @@ public class GenerateMojo extends AbstractMojo {
             fingerprinted.put("publishTypeMappings", Boolean.toString(publishTypeMappings));
             if (options.referenceDirectory() != null && !options.refresh()) {
                 // a changed reference file changes the fingerprint, so the check runs again; a refresh writes the files and needs no digest
-                fingerprinted.put("referenceDigest", GeneratedReference.digest(referencePath(options)));
+                fingerprinted.put("referenceDigest", referenceDigest(options));
             }
             // a directory that does not exist is an error of the generator, so it must change the fingerprint and never pass as up to date
             fingerprinted.put("missingOperationDirectories", operationRoots.entrySet().stream()
@@ -465,6 +469,9 @@ public class GenerateMojo extends AbstractMojo {
         }
         if (schemaFiles.isEmpty()) {
             getLog().warn("No schema file in " + schemaRoot + " matches the includes " + options.includes() + ".");
+            if (options.referenceDirectory() != null) {
+                referenceCheck(options, List.of());
+            }
             reconcile(outputRoot, fingerprint, Map.of());
             registerMappingOutput(outputRoot);
             return;
@@ -491,7 +498,7 @@ public class GenerateMojo extends AbstractMojo {
                     + " error(s); they are logged above.");
         }
         if (options.referenceDirectory() != null) {
-            referenceCheck(options, result);
+            referenceCheck(options, result.files());
         }
         Map<String, String> files = new LinkedHashMap<>();
         for (GeneratedFile file : result.files()) {
@@ -506,6 +513,14 @@ public class GenerateMojo extends AbstractMojo {
         registerMappingOutput(outputRoot);
     }
 
+    private String referenceDigest(Options options) throws MojoFailureException {
+        try {
+            return GeneratedReference.digest(referencePath(options));
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
+        }
+    }
+
     private Path referencePath(Options options) {
         return project.getBasedir().toPath().resolve(options.referenceDirectory()).toAbsolutePath().normalize();
     }
@@ -514,13 +529,18 @@ public class GenerateMojo extends AbstractMojo {
      * Checks the generated files against the reference directory, or rewrites it when {@code refresh} is set. A difference fails the goal
      * with the missing and extra files and the unified diff of the first differing file.
      */
-    private void referenceCheck(Options options, GenerationResult result) throws MojoFailureException {
+    private void referenceCheck(Options options, List<GeneratedFile> generated) throws MojoFailureException {
         Path reference = referencePath(options);
-        if (options.refresh()) {
-            GeneratedReference.refresh(reference, result.files());
-            return;
+        GeneratedReference.Check check;
+        try {
+            if (options.refresh()) {
+                GeneratedReference.refresh(reference, generated);
+                return;
+            }
+            check = GeneratedReference.check(reference, generated);
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
         }
-        GeneratedReference.Check check = GeneratedReference.check(reference, result.files());
         if (!check.passed()) {
             StringBuilder message = new StringBuilder("The generated sources differ from the reference directory " + reference + ".");
             check.missing().forEach(path -> message.append("\nMissing generated file ").append(path).append(" (the reference has it)"));
@@ -704,6 +724,7 @@ public class GenerateMojo extends AbstractMojo {
         put(map, "clientId", clientId);
         put(map, "clientSchema", clientSchema);
         put(map, "duplicateTypes", duplicateTypes);
+        put(map, "modelFinality", modelFinality);
         put(map, "duplicateOperations", duplicateOperations);
         put(map, "deprecatedRequiredInputs", deprecatedRequiredInputs);
         if (schemaMaxTokens != null) {

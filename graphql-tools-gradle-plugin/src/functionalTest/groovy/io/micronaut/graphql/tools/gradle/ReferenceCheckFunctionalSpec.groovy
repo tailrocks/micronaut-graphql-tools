@@ -58,4 +58,30 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         where:
         gradle << GRADLE_VERSIONS
     }
+
+    @Unroll
+    def "a refresh is not restored from the build cache, so it writes the reference directory again on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; referenceDirectory = "reviewed"; refresh = true }'))
+
+        when:
+        def first = build(gradle, 'generateGraphQL')
+
+        then:
+        first.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        exists('reviewed')
+
+        when:
+        project.resolve('reviewed').toFile().deleteDir()
+        def second = build(gradle, 'clean', 'generateGraphQL')
+
+        then:
+        second.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        exists('reviewed')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
 }

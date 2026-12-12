@@ -18,7 +18,8 @@ package io.micronaut.graphql.tools.client.exceptions;
 import java.time.Duration;
 
 /**
- * The server did not answer {@code connection_init} with {@code connection_ack} within the timeout. The client closed the connection.
+ * The WebSocket handshake or the {@code connection_ack} of a subscription did not complete within the timeout. The client closed the
+ * connection, or cancelled the handshake when it had not completed.
  *
  * @since 1.0.0
  */

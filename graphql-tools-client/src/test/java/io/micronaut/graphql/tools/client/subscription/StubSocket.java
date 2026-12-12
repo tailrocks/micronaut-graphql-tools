@@ -127,6 +127,9 @@ public class StubSocket {
                     session.close(new CloseReason(Integer.parseInt(mode.substring(6)), "closed"));
                 } else if (mode.equals("unknown")) {
                     session.sendSync("{\"type\":\"surprise\"}");
+                } else if (mode.equals("ping-first")) {
+                    session.sendSync("{\"type\":\"ping\"}");
+                    session.sendSync("{\"type\":\"connection_ack\"}");
                 } else {
                     session.sendSync("{\"type\":\"connection_ack\"}");
                     if (mode.equals("ping")) {
@@ -139,6 +142,12 @@ public class StubSocket {
                 Map<String, Object> variables = (Map<String, Object>) payload.get("variables");
                 int count = variables == null || variables.get("count") == null ? 3 : ((Number) variables.get("count")).intValue();
                 String end = variables == null || variables.get("end") == null ? "complete" : (String) variables.get("end");
+                if (end.equals("foreign")) {
+                    // frames of another subscription, sent before the own results: the client must ignore all three
+                    session.sendSync("{\"id\":\"2\",\"type\":\"complete\"}");
+                    session.sendSync("{\"id\":\"2\",\"type\":\"error\",\"payload\":[{\"message\":\"foreign\"}]}");
+                    session.sendSync("{\"id\":\"2\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":99}}}");
+                }
                 if (variables != null && variables.get("label") != null) {
                     // a subscription without a connection payload names its connection in the variables instead
                     LABELS.computeIfAbsent(String.valueOf(variables.get("label")), label -> new CopyOnWriteArrayList<>()).add(connection);
@@ -147,9 +156,10 @@ public class StubSocket {
                     session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":" + i + "}}}");
                 }
                 switch (end) {
-                    case "complete" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"complete\"}");
+                    case "complete", "foreign" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"complete\"}");
                     case "error" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"error\",\"payload\":[{\"message\":\"boom\"}]}");
                     case "next-errors" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"errors\":[{\"message\":\"bad\"}],\"data\":null}}");
+                    case "next-no-payload" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\"}");
                     case "close" -> session.close(new CloseReason(1000, "done"));
                     default -> {
                     }

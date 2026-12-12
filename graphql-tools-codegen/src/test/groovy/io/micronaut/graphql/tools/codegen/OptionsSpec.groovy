@@ -342,7 +342,7 @@ class OptionsSpec extends Specification {
     static Options everything() {
         Options.builder().language(Language.KOTLIN).mode(Mode.SERVER).packageName('com.example.api').modelPackage('com.example.m')
                 .resolverPackage('com.example.r').namesPackage('com.example.n').generatedAnnotation('jakarta.annotation.Generated')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['PetInput.*', '*.note']).typeNamePrefix('Gql').typeNameSuffix('Dto')
                 .nullableAnnotation('org.jspecify.annotations.Nullable').rootContracts(RootContracts.NONE)
                 .contractNameTemplate('{Operation}{Field}Contract').typeContractNameTemplate('{Type}{Field}Contract').kotlinSuspend(true)
@@ -450,11 +450,24 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 4 &&
-                it.parameterTypes.last() == boolean && it.getAnnotation(Deprecated) }
+                it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
         old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 4).collect { options."${it.name}"() } as Object[]) == options
+    }
+
+    def "the canonical constructor before referenceDirectory and refresh is deprecated and gives their defaults"() {
+        given:
+        def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 2 &&
+                it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 2).collect { options."${it.name}"() } as Object[]) == options
+        options.referenceDirectory() == null
+        !options.refresh()
     }
 
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {

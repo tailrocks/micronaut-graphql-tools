@@ -59,6 +59,7 @@ compileTime:
 codegen:
   title: Code Generation
   generatorOptions: Options
+  bindingIndex: Binding Index
   gradlePlugin: Gradle Plugin
   mavenPlugin: Maven Plugin
   distribution: Distribution
@@ -76,6 +77,7 @@ exceptions: Exceptions
 migration:
   title: Migration
   fromSnapshot: Migrating from 1.0.0-SNAPSHOT
+  from1to2: Migrating from 1.x to 2.x
   fromGraphqlJavaTools: Migrating from graphql-java-tools
   fromGeneratedClient: Migrating from a generated-types client
   fromOtherClients: Migrating from other GraphQL clients

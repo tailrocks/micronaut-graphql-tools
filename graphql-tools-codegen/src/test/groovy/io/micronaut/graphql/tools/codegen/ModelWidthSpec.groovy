@@ -135,6 +135,33 @@ class ModelWidthSpec extends Specification {
         !wide(Language.KOTLIN, ModelStyle.BEAN, fields(300, 'String'))
     }
 
+    def "a Kotlin bean writes equals and toString as flat statements above 32 properties and as one expression up to 32"() {
+        when:
+        def flat = bean(33)
+        def named = bean(32, '\n  length: String')
+        def chained = bean(32)
+
+        then:
+        flat.contains('if (!Objects.equals(this.f1, other.f1))')
+        flat.contains('= buildString {')
+        flat.contains('append(this@W.f1)')
+        !flat.contains('append(f1)')
+        !flat.contains(' && ')
+        named.contains('append(this@W.length)')
+        !named.contains('append(length)')
+        chained.contains('return Objects.equals(this.f1, other.f1) && ')
+        !chained.contains('buildString')
+    }
+
+    def "a Kotlin record model above 32 properties is a data class that writes no equals override under the default options"() {
+        given:
+        def record = generate(Language.KOTLIN, ModelStyle.RECORD, fields(33, 'String')).files()
+                .find { it.path().endsWith('model/W.kt') }.content()
+
+        expect:
+        record.contains('data class W(') && !record.contains('override fun equals')
+    }
+
     @Unroll
     def "a Groovy #style class of 254 properties loads and one more is an error"() {
         given:
@@ -160,6 +187,11 @@ class ModelWidthSpec extends Specification {
     private boolean wide(Language language, ModelStyle style, String body, Map mappings = [:], String definitions = '',
                          BeanConstructor constructor = BeanConstructor.NONE) {
         generate(language, style, body, mappings, definitions, constructor).diagnostics()*.code().contains(Diagnostic.MODEL_TOO_WIDE)
+    }
+
+    private String bean(int count, String extra = '') {
+        generate(Language.KOTLIN, ModelStyle.BEAN, fields(count, 'String') + extra).files()
+                .find { it.path().endsWith('model/W.kt') }.content()
     }
 
     private static String fields(int count, String type) {

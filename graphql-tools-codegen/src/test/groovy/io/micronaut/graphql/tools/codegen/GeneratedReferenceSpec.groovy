@@ -153,6 +153,55 @@ class GeneratedReferenceSpec extends Specification {
         check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+a\n'
     }
 
+    def "a symbolic link in the reference directory is rejected, and a refresh writes nothing through it"() {
+        given:
+        def outside = dir.resolve('outside.txt')
+        Files.writeString(outside, 'keep\n')
+        def reference = dir.resolve('reference-link')
+        Files.createDirectories(reference)
+        Files.createSymbolicLink(reference.resolve('a.txt'), outside)
+        def files = [new GeneratedFile('a.txt', 'generated\n')]
+
+        when:
+        GeneratedReference.refresh(reference, files)
+
+        then:
+        def refreshed = thrown(IllegalArgumentException)
+        refreshed.message.contains('symbolic link a.txt')
+        Files.readString(outside) == 'keep\n'
+
+        when:
+        GeneratedReference.check(reference, files)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
+    def "a symbolic link to a directory in the reference directory is rejected"() {
+        given:
+        def outside = Files.createDirectories(dir.resolve('outside-dir'))
+        Files.writeString(outside.resolve('b.txt'), 'keep\n')
+        def reference = dir.resolve('reference-dir-link')
+        Files.createDirectories(reference)
+        Files.createSymbolicLink(reference.resolve('sub'), outside)
+
+        when:
+        GeneratedReference.refresh(reference, [new GeneratedFile('sub/b.txt', 'generated\n')])
+
+        then:
+        thrown(IllegalArgumentException)
+        Files.readString(outside.resolve('b.txt')) == 'keep\n'
+    }
+
+    def "a generated path that leaves the reference directory is rejected"() {
+        when:
+        GeneratedReference.refresh(dir.resolve('reference-escape'), [new GeneratedFile('../escaped.txt', 'x\n')])
+
+        then:
+        thrown(IllegalArgumentException)
+        !Files.exists(dir.resolve('escaped.txt'))
+    }
+
     private List<GeneratedFile> generate(ClientStyle style, String name) {
         def schema = dir.resolve("${name}.graphqls")
         Files.writeString(schema, 'type Query { book(id: ID!): Book }\ntype Book { id: ID! title: String }\n')

@@ -26,6 +26,7 @@ import io.micronaut.graphql.tools.codegen.InputOmission
 import io.micronaut.graphql.tools.codegen.InputStyle
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
+import io.micronaut.graphql.tools.codegen.ModelFinality
 import io.micronaut.graphql.tools.codegen.ModelStyle
 import io.micronaut.graphql.tools.codegen.NameConstants
 import io.micronaut.graphql.tools.codegen.OperationPackages
@@ -162,6 +163,7 @@ class GenerateMojoSpec extends Specification {
             <warningsAsErrors>true</warningsAsErrors>
             <referenceDirectory>reviewed/java</referenceDirectory>
             <refresh>true</refresh>
+            <modelFinality>OPEN</modelFinality>
         ''')
         def optionNames = Options.recordComponents*.name as Set
         def pom = Files.newBufferedReader(dir.resolve('pom.xml')).withCloseable { new MavenXpp3Reader().read(it) }
@@ -192,8 +194,9 @@ class GenerateMojoSpec extends Specification {
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
-                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true)
-                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN).build()
+                .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).modelFinality(ModelFinality.OPEN)
+                .beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
+                .referenceDirectory('reviewed/java').refresh(true).build()
     }
 
     def "the string form of the parameters is the string form of the options"() {

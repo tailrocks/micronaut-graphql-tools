@@ -19,6 +19,8 @@ import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.graphql.tools.annotation.GraphQLType;
+import io.micronaut.graphql.tools.internal.model.GraphQLBeanIntrospectionRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -161,5 +163,16 @@ class GeneratedBindingTest {
     @Test
     void aBooleanFieldWhoseNameStartsWithIsBindsUnderItsSchemaName() {
         assertEquals(Map.of("shelf", Map.of("id", "s1", "isOpen", true, "label", "Atlas")), data("{ shelf(id: \"s1\") { id isOpen label } }"));
+    }
+
+    @Test
+    void anOpenInterfaceTypeWithATypeNameSuffixUsesItsSchemaName() {
+        Class<?> generated = example.typenamesuffix.model.CaptionDto.class;
+        assertEquals("Caption", generated.getAnnotation(GraphQLType.class).name());
+        var candidate = new GraphQLBeanIntrospectionRegistry().getContractCandidates().stream()
+            .filter(it -> it.className().equals(generated.getName()))
+            .findFirst().orElseThrow();
+        assertEquals("CaptionDto", candidate.simpleName());
+        assertEquals("Caption", candidate.declaredName());
     }
 }

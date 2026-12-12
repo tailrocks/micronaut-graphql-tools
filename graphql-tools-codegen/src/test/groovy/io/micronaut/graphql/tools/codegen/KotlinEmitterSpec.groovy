@@ -138,6 +138,30 @@ type Subscription {
         compiledInBatch('server')
     }
 
+    def "modelFinality OPEN writes an open bean class with final overrides and equals by class, and FINAL keeps the final class"() {
+        given:
+        def schema = write('finality.graphqls', 'interface Node { id: ID! }\ntype Query { book: Book }\ntype Book implements Node { id: ID! title: String! }\n')
+        def open = bean(schema, ModelFinality.OPEN)
+        def closed = bean(schema, ModelFinality.FINAL)
+
+        expect:
+        open.contains('open class Book')
+        open =~ /final override lateinit var id: String/
+        open.contains('this::class != other::class')
+        open.contains('val that = other as Book')
+        !closed.contains('open class')
+        !(closed =~ /final override|override final/)
+        closed.contains('if (other !is Book)')
+        !closed.contains('this::class')
+    }
+
+    private String bean(Path schema, ModelFinality finality) {
+        def options = Options.builder().language(Language.KOTLIN).packageName('com.example').modelStyle(ModelStyle.BEAN)
+                .modelFinality(finality).build()
+        GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out' + finality)).withOptions(options)
+                .build().generate().files().find { it.path() == 'com/example/model/Book.kt' }.content()
+    }
+
     def "the output is identical for every order of the schema files"() {
         given:
         def first = write('a.graphqls', 'type Query { a: Alpha }\ntype Alpha { id: ID! }\n')
@@ -197,6 +221,20 @@ type Entry implements Titled & Identified {
 
 type Query {
   entry: Entry
+}
+'''
+
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
 }
 '''
 
@@ -652,6 +690,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         file(files, 'com/example/model/Book.kt') =~ /(?s)public constructor\(\s+id: String,\s+title: String,\s+rating: Int\?,\s+\) : this\(\)/
         compiledInBatch('bean-constructor')
         book.constructors.size() == 2
+        book.methods*.name.containsAll(['setId', 'setTitle', 'setRating'])
         book.getConstructor().newInstance().rating == null
         made.id == 'b1'
         made.title == 'Dune'
@@ -667,6 +706,34 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).beanConstructor(BeanConstructor.NONE)
                 .inputStyle(InputStyle.RECORD).build()) ==
                 emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build())
+    }
+
+    def "with inputStyle unset, an input with capitalised fields is an immutable data class pinned by the golden"() {
+        given:
+        def files = emitDelta('input-bc70-default-kotlin', contractOptions().build(), CAPITALISED_INPUT, 'com/example/model/BookInput.kt')
+
+        expect:
+        file(files, 'com/example/model/BookInput.kt').contains('public val Title: String,')
+        !file(files, 'com/example/model/BookInput.kt').contains('var ')
+    }
+
+    def "inputStyle BEAN makes an input with capitalised fields a data class with var properties, pinned by the golden"() {
+        given:
+        def files = emitDelta('input-bc70-bean-kotlin', contractOptions().inputStyle(InputStyle.BEAN).build(), CAPITALISED_INPUT,
+                'com/example/model/BookInput.kt')
+
+        expect:
+        file(files, 'com/example/model/BookInput.kt').contains('public var Title: String,')
+        !file(files, 'com/example/model/BookInput.kt').contains('val ')
+    }
+
+    def "a bean with beanConstructor unset writes a class without a primary constructor, pinned by the default golden"() {
+        given:
+        def files = emitDelta('bean-default-kotlin', contractOptions().modelStyle(ModelStyle.BEAN).build(), BOOK, 'com/example/model/Book.kt')
+
+        expect:
+        file(files, 'com/example/model/Book.kt').contains('public class Book {')
+        !file(files, 'com/example/model/Book.kt').contains('constructor(')
     }
 
     def "inputStyle BEAN writes a data class with var properties and keeps the primary constructor and its defaults"() {
@@ -697,6 +764,31 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         files.find { it.path() == 'com/example/model/Product.kt' }.content().contains('public interface Product')
         !files.any { it.content().contains('sealed') }
         compiledInBatch('interface-types')
+    }
+
+    def "a type-name suffix names an open interface by its schema name"() {
+        given:
+        def files = emitFiles(SCHEMA, options().toBuilder().interfaceTypes(['Product']).typeNameSuffix('Dto')
+                .sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+        def product = files.find { it.path() == 'com/example/model/ProductDto.kt' }.content()
+
+        expect:
+        product.contains('public interface ProductDto')
+        product.contains('@GraphQLType(name = "Product")')
+    }
+
+    def "an SDL interface and an unsuffixed open interface are never annotated with a type name"() {
+        given:
+        def schema = '''interface Node { id: ID! }
+type Product implements Node { id: ID! name: String }
+type Query { product: Product }'''
+        def suffixed = emitFiles(schema, options().toBuilder().interfaceTypes(['Product']).typeNameSuffix('Dto')
+                .sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+        def plain = emitFiles(schema, options().toBuilder().interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build())
+
+        expect:
+        !suffixed.find { it.path() == 'com/example/model/NodeDto.kt' }.content().contains('GraphQLType')
+        !plain.find { it.path() == 'com/example/model/Product.kt' }.content().contains('GraphQLType')
     }
 
     def "an interface chain drops the inherited supertype and every repeated property, including a repeat that carries its own documentation"() {

@@ -132,6 +132,20 @@ type Subscription {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     static final String BOOK = '''type Book {
   id: ID!
   title: String!
@@ -158,6 +172,40 @@ type Query {
         expect:
         files == today
         new GoldenFiles().assertMatches('bean-constructor-groovy', files)
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "beanConstructor ALL_ARGS gives the Groovy bean the positional constructor in schema order and a setter for each property"() {
+        given:
+        def book = new GroovyInMemoryCompiler().load(generate(BOOK, base().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build()))
+                .loadClass('com.example.model.Book')
+        def made = book.getConstructor(String, String, Integer).newInstance('b1', 'Dune', 5)
+
+        expect:
+        made.getId() == 'b1'
+        made.getTitle() == 'Dune'
+        made.getRating() == 5
+        book.getMethod('setId', String)
+        book.getMethod('setTitle', String)
+        book.getMethod('setRating', Integer)
+    }
+
+    def "a Groovy bean with beanConstructor unset matches the default golden"() {
+        given:
+        def files = generate(BOOK, base().modelStyle(ModelStyle.BEAN).build())
+
+        expect:
+        new GoldenFiles().assertMatchesOnly('bean-default-groovy', files, 'com/example/model/Book.groovy')
+    }
+
+    def "inputStyle changes nothing in Groovy for capitalised input fields, which match one golden in both styles"() {
+        given:
+        def today = generate(CAPITALISED_INPUT, base().build())
+        def files = generate(CAPITALISED_INPUT, base().inputStyle(InputStyle.BEAN).build())
+
+        expect:
+        files == today
+        new GoldenFiles().assertMatchesOnly('input-bc70-groovy', today, 'com/example/model/BookInput.groovy')
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
@@ -309,6 +357,28 @@ type Query {
         'aB'    | 'AB'     | 'AB'     | true
         'xURL'  | 'XURL'   | 'XURL'   | true
         'AB1'   | 'aB1'    | 'AB1'    | true
+    }
+
+    def "with the default options a guarded input field keeps its name, and a guarded model property takes its getter's name"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+input BookInput { Title: String @admin aB: String }
+type Pet { AB1: String @admin id: ID }
+type Query { pet(input: BookInput): Pet }
+'''
+        def files = generate(schema, base().directiveAnnotations([admin: 'groovy.transform.Memoized']).build())
+        def input = files.find { it.path() == 'com/example/model/BookInput.groovy' }.content()
+        def pet = files.find { it.path() == 'com/example/model/Pet.groovy' }.content()
+
+        expect:
+        input.contains('    @Nullable String Title;')
+        !input.contains('String title;')
+        input =~ /(?s)@Memoized\s+public [^\n]*getTitle\(\)/
+        pet.contains('final @Nullable String aB1;')
+        pet.contains('@GraphQLField("AB1")')
+        !pet.contains('String AB1;')
+        pet =~ /(?s)@Memoized\s+public [^\n]*getAB1\(\)/
+        new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
     def "a method-only annotation on an input field and on a union member field is on an explicit getter, never on the final field"() {
@@ -464,6 +534,16 @@ type Item implements Node { value: String! }
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(file).withOutputDirectory(dir.resolve('out')).withOptions(options).build().generate()
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty(): result.diagnostics().toString()
         result.files()
+    }
+
+    def "a type-name suffix names an open interface by its schema name"() {
+        given:
+        def files = generate(SCHEMA, base().interfaceTypes(['@open']).typeNameSuffix('Dto').build())
+        def note = files.find { it.path() == 'com/example/model/NoteDto.groovy' }.content()
+
+        expect:
+        note =~ /@GraphQLType\(\s*name = "Note"\s*\)/
+        note.contains('interface NoteDto')
     }
 
     private static Options.Builder base() {

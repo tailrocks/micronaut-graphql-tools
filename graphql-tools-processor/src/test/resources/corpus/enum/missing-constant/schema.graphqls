@@ -13,6 +13,7 @@ type Book {
 }
 
 enum Genre {
+  ZINE
   FICTION
   POETRY
 }

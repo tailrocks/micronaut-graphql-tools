@@ -15,30 +15,27 @@
  */
 package io.micronaut.graphql.tools
 
-import io.micronaut.graphql.tools.input.ArgumentValue
-import io.micronaut.graphql.tools.manifest.BindingManifest
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.config.CheckSeverity
-import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
+import io.micronaut.graphql.tools.exceptions.SchemaBindingException
+import io.micronaut.graphql.tools.manifest.BindingManifest
 import io.micronaut.graphql.tools.binding.internal.finding.DefaultSeverities
 import io.micronaut.graphql.tools.binding.internal.finding.Severity
+import io.micronaut.graphql.tools.config.CheckSeverity
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
+import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator
 import org.slf4j.LoggerFactory
 
-import static io.micronaut.graphql.tools.StrictModeSpec.ItemResolver
-import static io.micronaut.graphql.tools.StrictModeSpec.Query
-import static io.micronaut.graphql.tools.StrictModeSpec.Color
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator
-
 /**
- * Per-check severity (#86): the defaults, the strict shorthand, explicit entries, the validation of the settings and
- * the allow lists. The four checks of {@link StrictModeSpec}'s schema stand for the strict checks; the corpus has one
- * case per check and severity.
+ * What the binding corpus cannot say about per-check severity (#86, #1433): the WARN log lines of a check at warn, the enum
+ * binding of the settings and the default severity table. The verdicts (which check fails, which is listed in the manifest,
+ * the validation of the settings, the removed keys, allow.findings) are cases under {@code severity/} and {@code startup/}
+ * of the corpus of the processor module. The allow.findings and spelling rows of the checks that also fail at compile time
+ * (unbound-resolver-method, unbound-enum-constant) stay here: the corpus soundness check cannot relax those codes at startup.
  */
 class CheckSeveritySpec extends AbstractSpec {
 
@@ -46,11 +43,11 @@ class CheckSeveritySpec extends AbstractSpec {
     static final String PREFIX = 'micronaut.graphql.tools.'
 
     static final Map<String, String> LINES = [
-            'unbound-resolver-method': "!unbound-resolver-method ${Query.name}#helper(java.lang.String)",
-            'unbound-enum-constant'  : "!unbound-enum-constant ${Color.name}#BLUE",
+            'unbound-resolver-method': "!unbound-resolver-method ${StrictModeSpec.Query.name}#helper(java.lang.String)",
+            'unbound-enum-constant'  : "!unbound-enum-constant ${StrictModeSpec.Color.name}#BLUE",
             'unused-dictionary-entry': "!unused-dictionary-entry Ghost = ${StrictModeSpec.Item.name}",
     ]
-    static final String LEGACY = "!unbound-resolver-method ${ItemResolver.name}#legacyName(${StrictModeSpec.Item.name})"
+    static final String LEGACY = "!unbound-resolver-method ${StrictModeSpec.ItemResolver.name}#legacyName(${StrictModeSpec.Item.name})"
 
     ListAppender<ILoggingEvent> appender
 
@@ -80,25 +77,20 @@ class CheckSeveritySpec extends AbstractSpec {
 
     void "the default table has every check at fail, and nothing else"() {
         expect:
-        DefaultSeverities.TABLE.keySet() == BindingCode.values().findAll { it.isCheck() }.toSet()
-        DefaultSeverities.TABLE.values().every { it == Severity.FAIL }
+        DefaultSeverities.TABLE.keySet() ==
+                BindingCode.values().findAll { it.isCheck() }.toSet()
+        DefaultSeverities.TABLE.values().every {
+            it == Severity.FAIL
+        }
         BindingCode.values().findAll { it.isCheck() }.every {
-            DefaultSeverities.of(it, true) == Severity.FAIL && DefaultSeverities.of(it, false) == Severity.WARN
+            DefaultSeverities.of(it, true) ==
+                    Severity.FAIL &&
+                    DefaultSeverities.of(it, false) ==
+                    Severity.WARN
         }
     }
 
-    void "with no settings every check fails"() {
-        when:
-        def failure = startFailure([:])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.STRICT_FINDINGS
-        failure.codes.toSet() == [BindingCode.UNBOUND_RESOLVER_METHOD, BindingCode.UNBOUND_ENUM_CONSTANT,
-                                  BindingCode.UNUSED_DICTIONARY_ENTRY] as Set
-    }
-
-    void "with strict false every check warns: the startup goes on, each warning has its code, the manifest lists the findings"() {
+    void "with strict false every check warns once in the log with its code"() {
         when:
         def failure = startFailure([(PREFIX + 'strict'): false])
 
@@ -106,121 +98,46 @@ class CheckSeveritySpec extends AbstractSpec {
         failure == null
         appender.list.findAll { it.level == Level.WARN }*.formattedMessage.collect { it.substring(0, it.indexOf(']') + 1) }
                 .sort() == ['[unbound-enum-constant]', '[unbound-resolver-method]', '[unused-dictionary-entry]']
-        applicationContext.getBean(BindingManifest).diagnostics.toSet() == (LINES.values() + [LEGACY]).toSet()
     }
 
-    void "an explicit fail wins over strict false"() {
+    void "an explicit fail wins over strict false: the other checks are warnings in the log"() {
         when:
         def failure = startFailure([(PREFIX + 'strict'): false, (PREFIX + 'checks.unbound-enum-constant'): 'fail'])
 
-        then: 'only that check fails; the others are warnings'
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.STRICT_FINDINGS
-        failure.codes == [BindingCode.UNBOUND_ENUM_CONSTANT]
+        then:
+        failure != null
         appender.list.findAll { it.level == Level.WARN }.size() == 2
     }
 
-    void "an explicit warn or ignore wins over a strict default for that check only"() {
+    void "a check at warn logs one WARN line that names the setting, a check at ignore logs nothing (#code)"() {
         when:
-        def failure = startFailure([
-                (PREFIX + 'checks.unbound-enum-constant')  : 'ignore',
-                (PREFIX + 'checks.unused-dictionary-entry'): 'warn'])
-
-        then: 'the other check still fails'
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.STRICT_FINDINGS
-        failure.codes.toSet() == [BindingCode.UNBOUND_RESOLVER_METHOD] as Set
-    }
-
-    void "each severity of each check: fail fails, warn logs and lists, ignore does nothing and lists nothing (#code, #severity)"() {
-        when:
-        def settings = [(PREFIX + 'checks.' + code): severity] + others(code)
-        def failure = startFailure(settings)
+        def failure = startFailure([(PREFIX + 'checks.' + code): 'warn'] + others(code))
 
         then:
-        if (severity == 'fail') {
-            assert failure.getCode() == BindingCode.STRICT_FINDINGS
-            assert failure.codes.contains(BindingCode.fromCode(code))
-        } else {
-            assert failure == null
-            def lines = applicationContext.getBean(BindingManifest).diagnostics.findAll { it.startsWith('!' + code + ' ') }
-            def warned = appender.list.findAll {
-                it.level == Level.WARN && it.formattedMessage.startsWith("[${code}] ")
-            }
-            if (severity == 'warn') {
-                assert !lines.isEmpty()
-                assert warned.size() == 1
-                assert warned[0].formattedMessage.startsWith("[${code}] micronaut.graphql.tools.checks.${code} is warn, so the startup goes on:")
-            } else {
-                assert lines.isEmpty()
-                assert warned.isEmpty()
-            }
-        }
+        failure == null
+        def warned = appender.list.findAll { it.level == Level.WARN && it.formattedMessage.startsWith("[${code}] ") }
+        warned.size() == 1
+        warned[0].formattedMessage.startsWith("[${code}] micronaut.graphql.tools.checks.${code} is warn, so the startup goes on:")
 
         where:
-        [code, severity] << ['unbound-resolver-method', 'unbound-enum-constant', 'unused-dictionary-entry'].collectMany { c ->
-            ['fail', 'warn', 'ignore'].collect { [c, it] }
-        }
+        code << ['unbound-resolver-method', 'unbound-enum-constant', 'unused-dictionary-entry']
+    }
+
+    void "a check at ignore logs no WARN line (#code)"() {
+        when:
+        def failure = startFailure([(PREFIX + 'checks.' + code): 'ignore'] + others(code))
+
+        then:
+        failure == null
+        appender.list.findAll { it.level == Level.WARN && it.formattedMessage.startsWith("[${code}] ") }.isEmpty()
+
+        where:
+        code << ['unbound-resolver-method', 'unbound-enum-constant', 'unused-dictionary-entry']
     }
 
     private static Map others(String code) {
         ['unbound-resolver-method', 'unbound-enum-constant', 'unused-dictionary-entry']
                 .findAll { it != code }.collectEntries { [(PREFIX + 'checks.' + it): 'ignore'] }
-    }
-
-    void "an unknown check, a failure code and an invalid severity fail the startup with all problems named"() {
-        when:
-        def failure = startFailure([
-                (PREFIX + 'checks.unbound-method'): 'warn',
-                (PREFIX + 'checks.field-not-bound'): 'warn',
-                (PREFIX + 'checks.unbound-enum-constant'): 'sometimes'])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.INVALID_CHECK_SETTING
-        failure.problems.size() == 3
-        failure.message.startsWith('[invalid-check-setting] The checks setting is invalid:')
-        failure.message.contains('micronaut.graphql.tools.checks.unbound-method: not a code of the registry')
-        failure.message.contains('micronaut.graphql.tools.checks.field-not-bound: a failure code, not a check')
-        failure.message.contains('"sometimes" is not a severity; use fail, warn, ignore.')
-    }
-
-    void "each removed key fails the startup, names its replacement and has its code (#key)"() {
-        when:
-        def failure = startFailure([(PREFIX + key): value])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.REMOVED_CONFIGURATION_KEY
-        failure.message.startsWith('[removed-configuration-key] ')
-        failure.message.contains("${PREFIX}${key} was removed; use ${PREFIX}${replacement}")
-
-        where:
-        key                              | value        || replacement
-        'unreachable-types'              | 'ignore'     || 'checks.unreachable-type'
-        'allow-unreachable'              | ['Orphan']   || 'allow.unreachable'
-        'input.unmapped-properties'      | 'ignore'     || 'checks.unmapped-input-property'
-        'inert-directives'               | ['auth']     || 'allow.inert-directives'
-        'schema-customizer-directives'   | ['audit']    || 'allow.schema-customizer-directives'
-        'unwired-directives'             | 'ignore'     || 'checks.unwired-directive'
-    }
-
-    void "the removed input.detect-omission fails the startup and names ArgumentValue"() {
-        when:
-        def failure = startFailure([(PREFIX + 'input.detect-omission'): true])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.REMOVED_CONFIGURATION_KEY
-        failure.message.contains("${PREFIX}input.detect-omission was removed; declare ArgumentValue")
-    }
-
-    void "all removed keys are named in one error"() {
-        when:
-        def failure = startFailure([(PREFIX + 'unreachable-types'): 'fail', (PREFIX + 'allow-unreachable'): ['A']])
-
-        then:
-        failure.problems.size() == 2
     }
 
     void "a manifest line pasted into allow.findings silences exactly that finding"() {
@@ -253,16 +170,6 @@ class CheckSeveritySpec extends AbstractSpec {
         appender.list.findAll { it.level == Level.WARN }.isEmpty()
     }
 
-    void "an allow.findings entry that matches no finding is stale and fails the startup"() {
-        when:
-        def failure = startFailure([(PREFIX + 'allow.findings'): LINES.values().toList() + [LEGACY, '!unbound-resolver-method example.Gone#method()']])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.INVALID_ALLOW_FINDINGS
-        failure.problems == ['micronaut.graphql.tools.allow.findings: "!unbound-resolver-method example.Gone#method()" matches no finding.']
-    }
-
     void "an allow.findings entry for a check at ignore has no effect and fails the startup"() {
         when:
         def failure = startFailure([(PREFIX + 'checks.unbound-enum-constant'): 'ignore',
@@ -273,19 +180,6 @@ class CheckSeveritySpec extends AbstractSpec {
         failure.getCode() == BindingCode.INVALID_ALLOW_FINDINGS
         failure.problems[0].contains('has no effect, micronaut.graphql.tools.checks.unbound-enum-constant is ignore')
         failure.message.startsWith('[invalid-allow-findings] ')
-    }
-
-    void "an allow.findings entry that is not the line of a check fails the startup (#entry)"() {
-        when:
-        def failure = startFailure([(PREFIX + 'allow.findings'): [entry]])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.INVALID_ALLOW_FINDINGS
-        failure.message.contains("\"${entry}\" is not a line of the binding manifest that a check writes")
-
-        where:
-        entry << ['unbound-resolver-method x', '!no-such-check x', '!field-not-bound Query.x', '!precedence-ambiguity Item.name', '!unbound-resolver-method', '~ignored x']
     }
 
     void "check names are accepted in the forms Micronaut normalizes"() {
@@ -341,15 +235,5 @@ class CheckSeveritySpec extends AbstractSpec {
         def message = messages.join('\n')
         message.contains('micronaut.graphql.tools.precedence')
         message.contains('fail, resolver-first or property-first')
-    }
-
-    void "manifest.record is removed and fails the startup with its replacement"() {
-        when:
-        def failure = startFailure([(PREFIX + 'manifest.record'): true])
-
-        then:
-        failure instanceof SchemaBindingException
-        failure.getCode() == BindingCode.REMOVED_CONFIGURATION_KEY
-        failure.message.contains('micronaut.graphql.tools.manifest.record was removed; use micronaut.graphql.tools.manifest.enabled')
     }
 }

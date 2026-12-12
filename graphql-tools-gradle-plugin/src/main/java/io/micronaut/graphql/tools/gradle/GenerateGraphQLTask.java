@@ -69,6 +69,12 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
 
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
 
+    /** A refresh writes the reference directory, which is an input, not an output: a cached result would skip that write. */
+    public GenerateGraphQLTask() {
+        getOutputs().doNotCacheIf("the refresh writes the reference directory, which is not an output of the task",
+                task -> Boolean.parseBoolean(((GenerateGraphQLTask) task).getOptions().get().get("refresh")));
+    }
+
 
     /**
      * The schema directories. The worker selects the schema files in them with the options {@code includes} and {@code excludes},

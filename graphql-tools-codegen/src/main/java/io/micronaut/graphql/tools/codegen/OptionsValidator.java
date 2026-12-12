@@ -171,6 +171,12 @@ final class OptionsValidator {
                     "The option subscriptionReturnType " + Options.KOTLIN_FLOW + " is a Kotlin type, so it needs language KOTLIN, not "
                     + options.language() + "."));
         }
+        if (options.modelFinality() == ModelFinality.OPEN && (options.mode() != Mode.SERVER || options.modelStyle() != ModelStyle.BEAN
+                || options.language() == Language.GROOVY)) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "modelFinality",
+                    "The option modelFinality OPEN opens the bean models of a server, so it needs mode SERVER, modelStyle BEAN and language JAVA or KOTLIN, not "
+                            + options.mode() + ", " + options.modelStyle() + " and " + options.language() + "."));
+        }
         if (options.schemaMaxTokens() != null && options.schemaMaxTokens() < 1) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_VALUE, "schemaMaxTokens",
                     "The option schemaMaxTokens must be positive, not " + options.schemaMaxTokens() + "."));

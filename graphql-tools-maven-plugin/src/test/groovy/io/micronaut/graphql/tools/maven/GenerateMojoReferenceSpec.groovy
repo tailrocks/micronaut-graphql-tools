@@ -77,4 +77,46 @@ class GenerateMojoReferenceSpec extends Specification {
         thrown(MojoFailureException)
         !Files.exists(dir.resolve('target/generated-sources/graphql-tools/.graphql-tools-generated'))
     }
+
+    def "a check fails the goal when no schema file matches any more, because every reference file is missing"() {
+        given:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+        Files.delete(dir.resolve('src/main/resources/graphql/schema.graphqls'))
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE).mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('Missing generated file example/api/model/Pet.java')
+    }
+
+    def "a refresh removes the reference files when no schema file matches any more"() {
+        given:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+        assert Files.exists(dir.resolve('reviewed/example/api/model/Pet.java'))
+        Files.delete(dir.resolve('src/main/resources/graphql/schema.graphqls'))
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>').mojo.execute()
+
+        then:
+        !Files.exists(dir.resolve('reviewed/example/api/model/Pet.java'))
+    }
+
+    def "a symbolic link in the reference directory fails the goal"() {
+        given:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+        def outside = dir.resolve('outside.txt')
+        Files.writeString(outside, 'keep\n')
+        Files.createSymbolicLink(dir.resolve('reviewed/link.txt'), outside)
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + REFERENCE + '<refresh>true</refresh>').mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('symbolic link')
+        Files.readString(outside) == 'keep\n'
+    }
 }
