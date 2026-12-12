@@ -102,6 +102,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              ClientRequestObserver[] observers, Map<String, String> defaultSessionHeaders, Clock sessionClock) {
+        JdkTransportCookies.keepNone(transport);
         this.transport = transport;
         this.codec = codec;
         this.endpoint = endpoint;

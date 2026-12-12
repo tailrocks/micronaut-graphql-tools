@@ -1,0 +1,10 @@
+[
+  {
+    "name": "io.micronaut.http.client.jdk.AbstractJdkHttpClient",
+    "condition": {"typeReachable": "io.micronaut.http.client.jdk.AbstractJdkHttpClient"},
+    "fields": [
+      {"name": "client"},
+      {"name": "cookieManager", "allowWrite": true}
+    ]
+  }
+]

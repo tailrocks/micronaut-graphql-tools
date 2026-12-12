@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Not released yet
+
+These changes are on `master` after 1.0.0-M9.
+
+=== What this release changes
+
+* JDK transport cookies (#1518): on the JDK HTTP transport (`micronaut-http-client-jdk`) the client no longer lets the JDK `HttpClient` keep cookies next to its own cookie jar. On Micronaut core 4.10.16, which installs a cookie manager in the JDK client without a setting to turn it off, a session sent its cookie twice (`Cookie: sid=a; sid=a`) and a client without a session sent cookies that earlier responses or sessions had set; a consumer got this when 1.0.0-M9 stopped raising its core to 4.10.37. The client now turns that cookie manager off for the transport it uses, so the jar of a session is the only cookie store. On JDK 26 and later, writing the final field of the core client reports a one-time JVM warning, and the Netty transport and core 4.10.37 are unchanged. Closes #1518.
+
 == 1.0.0-M9
 
 Not released yet. These changes are on `master` after 1.0.0-M8.
