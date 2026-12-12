@@ -1,5 +1,7 @@
 The library's runtime bytecode targets Java 17. The annotation processor module, `graphql-tools-processor`, targets Java 21 for now, so its javac must run on JDK 21 or later. The library is tested on JDK 17, 21 and 25, with the graphql-java floor, default and ceiling legs on 25, and natively on Oracle GraalVM 25.
 
+The published modules require Micronaut core 4.10.16, the oldest release that the tests of the client run on, and the client requires Micronaut Serialization 2.16.2. The other modules are tested on the newer core line that the build uses, and the client on both. The modules carry no Micronaut BOM: an application on Micronaut core 4.10.16 or newer keeps its own core versions when it adds a module, also those of core modules that the library does not use. An application on an older core gets the core modules that the library uses raised to 4.10.16.
+
 Required versus canary:
 
 * Required (blocks merges): JDK 17, 21 and 25, the graphql-java floor, default and ceiling legs.

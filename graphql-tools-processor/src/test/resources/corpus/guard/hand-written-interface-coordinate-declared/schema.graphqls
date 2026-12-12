@@ -1,0 +1,13 @@
+directive @admin on FIELD_DEFINITION
+
+interface PA {
+  x: Int @admin
+}
+
+type HandPA implements PA {
+  x: Int
+}
+
+type Query {
+  node: HandPA
+}

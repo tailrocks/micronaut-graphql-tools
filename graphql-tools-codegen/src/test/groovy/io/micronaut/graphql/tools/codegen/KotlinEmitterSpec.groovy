@@ -224,6 +224,20 @@ type Query {
 }
 '''
 
+    static final String CAPITALISED_INPUT = '''input BookInput {
+  Title: String!
+  aB: String
+}
+
+type Book {
+  id: ID!
+}
+
+type Query {
+  book(input: BookInput): Book
+}
+'''
+
     static final String BOOK = '''type Book {
   id: ID!
   title: String!
@@ -676,6 +690,7 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         file(files, 'com/example/model/Book.kt') =~ /(?s)public constructor\(\s+id: String,\s+title: String,\s+rating: Int\?,\s+\) : this\(\)/
         compiledInBatch('bean-constructor')
         book.constructors.size() == 2
+        book.methods*.name.containsAll(['setId', 'setTitle', 'setRating'])
         book.getConstructor().newInstance().rating == null
         made.id == 'b1'
         made.title == 'Dune'
@@ -691,6 +706,34 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).beanConstructor(BeanConstructor.NONE)
                 .inputStyle(InputStyle.RECORD).build()) ==
                 emitFiles(SCHEMA, contractOptions().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build())
+    }
+
+    def "with inputStyle unset, an input with capitalised fields is an immutable data class pinned by the golden"() {
+        given:
+        def files = emitDelta('input-bc70-default-kotlin', contractOptions().build(), CAPITALISED_INPUT, 'com/example/model/BookInput.kt')
+
+        expect:
+        file(files, 'com/example/model/BookInput.kt').contains('public val Title: String,')
+        !file(files, 'com/example/model/BookInput.kt').contains('var ')
+    }
+
+    def "inputStyle BEAN makes an input with capitalised fields a data class with var properties, pinned by the golden"() {
+        given:
+        def files = emitDelta('input-bc70-bean-kotlin', contractOptions().inputStyle(InputStyle.BEAN).build(), CAPITALISED_INPUT,
+                'com/example/model/BookInput.kt')
+
+        expect:
+        file(files, 'com/example/model/BookInput.kt').contains('public var Title: String,')
+        !file(files, 'com/example/model/BookInput.kt').contains('val ')
+    }
+
+    def "a bean with beanConstructor unset writes a class without a primary constructor, pinned by the default golden"() {
+        given:
+        def files = emitDelta('bean-default-kotlin', contractOptions().modelStyle(ModelStyle.BEAN).build(), BOOK, 'com/example/model/Book.kt')
+
+        expect:
+        file(files, 'com/example/model/Book.kt').contains('public class Book {')
+        !file(files, 'com/example/model/Book.kt').contains('constructor(')
     }
 
     def "inputStyle BEAN writes a data class with var properties and keeps the primary constructor and its defaults"() {

@@ -122,6 +122,9 @@ final class GradleSample {
         List<String> all = new ArrayList<>(arguments);
         all.add("--console=plain");
         all.add("--stacktrace");
+        if (Environment.OFFLINE) {
+            all.add("--offline");
+        }
         all.addAll(List.of(tasks));
         return GradleRunner.create()
                 .withProjectDir(dir.toFile())

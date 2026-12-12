@@ -101,6 +101,14 @@ public enum BindingCode {
     KOTLIN_NULLABILITY_LOOSE("kotlin-nullability-loose", false, true,
             "A Kotlin return type is non-null where the schema field is nullable, or a Kotlin parameter or input property "
                     + "is nullable where the schema requires a value; the compiler reports it as a warning."),
+    /** Failure: a Kotlin class serves a field through a property it inherits from a guarded interface and does not declare the guard itself. */
+    HAND_WRITTEN_GUARD_NOT_DECLARED("hand-written-guard-not-declared", false, true,
+            "A Kotlin class serves a field through a property that it inherits from a guarded interface, or from an interface that "
+                    + "adds or changes a directive of the field, and it does not declare a guard on the property itself."),
+    /** Failure: a Kotlin class inherits two or more interface declarations of one property, one of them guarded, under KSP. */
+    HAND_WRITTEN_REPEATED_DECLARATION("hand-written-repeated-declaration", false, true,
+            "A Kotlin class inherits two or more interface declarations of one property, one of them guarded, and KSP builds it: "
+                    + "the introspection of the class fails to load at runtime, so the build fails at build time instead."),
     /** Failure: a class that must be introspected is not. */
     CLASS_NOT_INTROSPECTED("class-not-introspected", false, true,
             "A class that backs an input or enum type has no bean introspection."),

@@ -41,6 +41,10 @@ class GeneratedBindingsBehaviorTest {
         return result.getData();
     }
 
+    private static Map<String, Object> execute(ApplicationContext context, String query) {
+        return GraphQL.newGraphQL(context.getBean(GraphQLSchema.class)).build().execute(query).toSpecification();
+    }
+
     @Test
     void aStrictSchemaFingerprintMismatchFailsStartup() {
         BeanInstantiationException failure = assertThrows(BeanInstantiationException.class, () -> {
@@ -107,6 +111,28 @@ class GeneratedBindingsBehaviorTest {
         try (ApplicationContext context = ApplicationContext.run(Map.of("test.generated-bindings.advised-resolver", true))) {
             assertEquals("advised: Cosmos (1980) by Carl",
                     ((Map<?, ?>) data(context, "{ book(id: \"b2\") { summary } }").get("book")).get("summary"));
+        }
+    }
+
+    @Test
+    void aQueryAnswersTheSameWithAndWithoutTheGeneratedBindingIndex() {
+        String[] queries = {
+                "{ book(id: \"b1\") { id title subtitle genre year } }",
+                "{ books(filter: { genre: SCIENCE }) { title } }",
+                "{ book(id: \"b1\") { author { name born } } }",
+                "{ book(id: \"b1\") { reviews(first: 1) { id stars text } } }",
+                "{ search(text: \"Engines\") { __typename ... on Book { title } ... on Author { name } } }",
+                "{ book(id: \"b1\") { noSuchField } }"
+        };
+        try (ApplicationContext indexed = ApplicationContext.run();
+             ApplicationContext ordinary = ApplicationContext.run(Map.of(
+                     "micronaut.graphql.tools.strict", false,
+                     "test.generated-bindings.mismatch", true))) {
+            assertFalse(indexed.getBean(BindingManifest.class).getSelectedGeneratedBindingsProjection().isEmpty());
+            assertTrue(ordinary.getBean(BindingManifest.class).getSelectedGeneratedBindingsProjection().isEmpty());
+            for (String query : queries) {
+                assertEquals(execute(ordinary, query), execute(indexed, query), query);
+            }
         }
     }
 

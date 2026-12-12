@@ -1,0 +1,3 @@
+customizer-loader-batches-both
+customizer-loader-each-batches-once
+customizer-loader-replaced-registry
