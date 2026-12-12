@@ -86,6 +86,32 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
     }
 
     @Unroll
+    def "a refresh is never up to date, so a reference directory deleted alone is written again on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; referenceDirectory = "reviewed"; refresh = true }'))
+
+        when:
+        def first = build(gradle, 'generateGraphQL')
+
+        then:
+        first.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        exists('reviewed')
+
+        when:
+        project.resolve('reviewed').toFile().deleteDir()
+        def second = build(gradle, 'generateGraphQL')
+
+        then:
+        second.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        exists('reviewed')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
     def "a reference directory that is a symbolic link fails the task and nothing outside it is written on Gradle #gradle"() {
         given:
         settings()
@@ -103,6 +129,47 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         failed.output.contains('is a symbolic link')
         Files.readString(outside.resolve('victim.txt')) == 'keep\n'
         Files.list(outside).withCloseable { it.count() } == 1
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    @Unroll
+    def "a reference directory below a symbolic link parent fails the task and nothing outside it is written on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        def outside = Files.createDirectories(project.resolve('outside'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        Files.createSymbolicLink(project.resolve('refs'), outside.toAbsolutePath())
+        write('build.gradle.kts', kotlinBuild("codegen { packageName = \"example\"; referenceDirectory = \"refs/reviewed\"; refresh = ${refresh} }"))
+
+        when:
+        def failed = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        failed.task(':generateGraphQL').outcome == TaskOutcome.FAILED
+        failed.output.contains('below the symbolic link')
+        Files.list(outside).withCloseable { it.map { it.fileName.toString() }.toList() } == ['victim.txt']
+
+        where:
+        [gradle, refresh] << [GRADLE_VERSIONS, [true, false]].combinations()
+    }
+
+    @Unroll
+    def "a reference directory outside the project fails the task on Gradle #gradle"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; referenceDirectory = "../elsewhere"; refresh = true }'))
+
+        when:
+        def failed = buildAndFail(gradle, 'generateGraphQL')
+
+        then:
+        failed.task(':generateGraphQL').outcome == TaskOutcome.FAILED
+        failed.output.contains('is not inside the project directory')
+        !Files.exists(project.resolveSibling('elsewhere'))
 
         where:
         gradle << GRADLE_VERSIONS

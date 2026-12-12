@@ -35,8 +35,8 @@ class GeneratedReferenceSpec extends Specification {
         expect:
         def files = generate(style, style.name())
         def reference = dir.resolve("reference-${style.name()}")
-        GeneratedReference.refresh(reference, files)
-        def check = GeneratedReference.check(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
+        def check = GeneratedReference.check(dir, reference, files)
         check.passed()
         check.missing().empty
         check.extra().empty
@@ -51,13 +51,13 @@ class GeneratedReferenceSpec extends Specification {
         given:
         def files = generate(ClientStyle.APOLLO_LEGACY, 'changed')
         def reference = dir.resolve('reference-changed')
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
         def target = files.find { it.path().endsWith('.java') }.path()
         def edited = Files.readString(reference.resolve(target)) + '// a reviewed edit\n'
         Files.writeString(reference.resolve(target), edited)
 
         when:
-        def check = GeneratedReference.check(reference, files)
+        def check = GeneratedReference.check(dir, reference, files)
 
         then:
         !check.passed()
@@ -71,14 +71,14 @@ class GeneratedReferenceSpec extends Specification {
         given:
         def files = generate(ClientStyle.DEFAULT, 'names')
         def reference = dir.resolve('reference-names')
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
         def removed = files.find { it.path().endsWith('.java') }.path()
         Files.delete(reference.resolve(removed))
         Files.createDirectories(reference.resolve('stale'))
         Files.writeString(reference.resolve('stale/Old.java'), 'class Old {}\n')
 
         when:
-        def check = GeneratedReference.check(reference, files)
+        def check = GeneratedReference.check(dir, reference, files)
 
         then:
         !check.passed()
@@ -90,13 +90,13 @@ class GeneratedReferenceSpec extends Specification {
         given:
         def files = generate(ClientStyle.DEFAULT, 'crlf')
         def reference = dir.resolve('reference-crlf')
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
         def target = files.first().path()
         Files.writeString(reference.resolve(target), Files.readString(reference.resolve(target)).replace('\n', '\r\n'),
                 StandardCharsets.UTF_8)
 
         expect:
-        GeneratedReference.check(reference, files).passed()
+        GeneratedReference.check(dir, reference, files).passed()
     }
 
     def "a refresh removes a reference file that is not generated, and the check passes afterwards"() {
@@ -107,23 +107,23 @@ class GeneratedReferenceSpec extends Specification {
         Files.writeString(reference.resolve('stale/Old.java'), 'class Old {}\n')
 
         when:
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
 
         then:
         !Files.exists(reference.resolve('stale/Old.java'))
-        GeneratedReference.check(reference, files).passed()
+        GeneratedReference.check(dir, reference, files).passed()
     }
 
     def "a version stamp in the reference directory is not compared"() {
         given:
         def files = generate(ClientStyle.DEFAULT, 'stamp')
         def reference = dir.resolve('reference-stamp')
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
         Files.createDirectories(reference.resolve(CodegenVersionFile.PATH).parent)
         Files.writeString(reference.resolve(CodegenVersionFile.PATH), 'stamp\n')
 
         expect:
-        GeneratedReference.check(reference, files).passed()
+        GeneratedReference.check(dir, reference, files).passed()
     }
 
     def "the diff of newline-terminated files counts no phantom line after the final newline"() {
@@ -133,7 +133,7 @@ class GeneratedReferenceSpec extends Specification {
         Files.writeString(reference.resolve('a.txt'), 'a\n')
 
         when:
-        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'b\n')])
+        def check = GeneratedReference.check(dir, reference, [new GeneratedFile('a.txt', 'b\n')])
 
         then:
         check.unifiedDiff() == '--- reference/a.txt\n+++ generated/a.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n'
@@ -146,7 +146,7 @@ class GeneratedReferenceSpec extends Specification {
         Files.writeString(reference.resolve('a.txt'), 'a')
 
         when:
-        def check = GeneratedReference.check(reference, [new GeneratedFile('a.txt', 'a\n')])
+        def check = GeneratedReference.check(dir, reference, [new GeneratedFile('a.txt', 'a\n')])
 
         then:
         !check.passed()
@@ -163,7 +163,7 @@ class GeneratedReferenceSpec extends Specification {
         def files = [new GeneratedFile('a.txt', 'generated\n')]
 
         when:
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
 
         then:
         def refreshed = thrown(IllegalArgumentException)
@@ -171,7 +171,7 @@ class GeneratedReferenceSpec extends Specification {
         Files.readString(outside) == 'keep\n'
 
         when:
-        GeneratedReference.check(reference, files)
+        GeneratedReference.check(dir, reference, files)
 
         then:
         thrown(IllegalArgumentException)
@@ -186,7 +186,7 @@ class GeneratedReferenceSpec extends Specification {
         Files.createSymbolicLink(reference.resolve('sub'), outside)
 
         when:
-        GeneratedReference.refresh(reference, [new GeneratedFile('sub/b.txt', 'generated\n')])
+        GeneratedReference.refresh(dir, reference, [new GeneratedFile('sub/b.txt', 'generated\n')])
 
         then:
         thrown(IllegalArgumentException)
@@ -202,7 +202,7 @@ class GeneratedReferenceSpec extends Specification {
         def files = [new GeneratedFile('pkg/A.java', 'generated\n')]
 
         when:
-        GeneratedReference.refresh(reference, files)
+        GeneratedReference.refresh(dir, reference, files)
 
         then:
         def refreshed = thrown(IllegalArgumentException)
@@ -211,13 +211,13 @@ class GeneratedReferenceSpec extends Specification {
         !Files.exists(outside.resolve('pkg'))
 
         when:
-        GeneratedReference.check(reference, files)
+        GeneratedReference.check(dir, reference, files)
 
         then:
         thrown(IllegalArgumentException)
 
         when:
-        GeneratedReference.digest(reference)
+        GeneratedReference.digest(dir, reference)
 
         then:
         thrown(IllegalArgumentException)
@@ -230,31 +230,79 @@ class GeneratedReferenceSpec extends Specification {
         Files.createSymbolicLink(reference, target)
 
         when:
-        GeneratedReference.refresh(reference, [new GeneratedFile('A.java', 'x\n')])
+        GeneratedReference.refresh(dir, reference, [new GeneratedFile('A.java', 'x\n')])
 
         then:
         thrown(IllegalArgumentException)
         !Files.exists(target)
     }
 
-    def "a reference directory under a parent that is a symbolic link is used through that parent"() {
+    def "a reference directory below a parent that is a symbolic link inside the base directory is rejected, and nothing outside is touched"() {
         given:
-        def real = Files.createDirectories(dir.resolve('real-parent'))
-        def parent = dir.resolve('parent-link')
-        Files.createSymbolicLink(parent, real)
-        def reference = parent.resolve('reviewed')
+        def outside = Files.createDirectories(dir.resolve('outside-parent'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        def base = Files.createDirectories(dir.resolve('project'))
+        Files.createSymbolicLink(base.resolve('refs'), outside)
+        def reference = base.resolve('refs/reviewed')
+        def files = [new GeneratedFile('pkg/A.java', 'generated\n')]
 
         when:
-        GeneratedReference.refresh(reference, [new GeneratedFile('A.java', 'x\n')])
+        GeneratedReference.refresh(base, reference, files)
 
         then:
-        Files.readString(real.resolve('reviewed/A.java')) == 'x\n'
-        GeneratedReference.check(reference, [new GeneratedFile('A.java', 'x\n')]).passed()
+        def refreshed = thrown(IllegalArgumentException)
+        refreshed.message.contains('below the symbolic link')
+        Files.list(outside).withCloseable { it.map { it.fileName.toString() }.toList() } == ['victim.txt']
+
+        when:
+        GeneratedReference.check(base, reference, files)
+
+        then:
+        thrown(IllegalArgumentException)
+
+        when:
+        GeneratedReference.digest(base, reference)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
+    def "a reference directory below a base directory that a host-level symbolic link names is used"() {
+        given:
+        def real = Files.createDirectories(dir.resolve('real-host'))
+        def host = dir.resolve('host-link')
+        Files.createSymbolicLink(host, real)
+        def base = Files.createDirectories(real.resolve('project'))
+        def viaLink = host.resolve('project')
+        def reference = viaLink.resolve('reviewed')
+
+        when:
+        GeneratedReference.refresh(viaLink, reference, [new GeneratedFile('A.java', 'x\n')])
+
+        then:
+        Files.readString(base.resolve('reviewed/A.java')) == 'x\n'
+        GeneratedReference.check(viaLink, reference, [new GeneratedFile('A.java', 'x\n')]).passed()
+    }
+
+    def "a reference directory outside the base directory, or the base directory itself, is rejected"() {
+        given:
+        def base = Files.createDirectories(dir.resolve('project-bounds'))
+
+        when:
+        GeneratedReference.refresh(base, base.resolve(relative), [new GeneratedFile('A.java', 'x\n')])
+
+        then:
+        def e = thrown(IllegalArgumentException)
+        e.message.contains('is not inside the project directory')
+        !Files.exists(dir.resolve('sibling'))
+
+        where:
+        relative << ['../sibling', '.', 'reviewed/../..', '../project-bounds-other']
     }
 
     def "a generated path that leaves the reference directory is rejected"() {
         when:
-        GeneratedReference.refresh(dir.resolve('reference-escape'), [new GeneratedFile('../escaped.txt', 'x\n')])
+        GeneratedReference.refresh(dir, dir.resolve('reference-escape'), [new GeneratedFile('../escaped.txt', 'x\n')])
 
         then:
         thrown(IllegalArgumentException)

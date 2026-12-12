@@ -135,4 +135,37 @@ class GenerateMojoReferenceSpec extends Specification {
         Files.readString(outside.resolve('victim.txt')) == 'keep\n'
         Files.list(outside).withCloseable { it.count() } == 1
     }
+
+    def "a reference directory below a symbolic link parent inside the project fails the goal, and nothing outside it is written"() {
+        given:
+        def outside = Files.createDirectories(dir.resolve('outside-parent'))
+        Files.writeString(outside.resolve('victim.txt'), 'keep\n')
+        Files.createSymbolicLink(dir.resolve('refs'), outside)
+        def reference = '<referenceDirectory>refs/reviewed</referenceDirectory>'
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + reference + '<refresh>true</refresh>', SCHEMA).mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('below the symbolic link')
+        Files.list(outside).withCloseable { it.map { it.fileName.toString() }.toList() } == ['victim.txt']
+
+        when:
+        MojoProject.create(rule, dir, CONFIG + reference, SCHEMA).mojo.execute()
+
+        then:
+        thrown(MojoFailureException)
+        Files.list(outside).withCloseable { it.count() } == 1
+    }
+
+    def "a reference directory outside the project fails the goal"() {
+        when:
+        MojoProject.create(rule, dir, CONFIG + '<referenceDirectory>../elsewhere</referenceDirectory><refresh>true</refresh>', SCHEMA).mojo.execute()
+
+        then:
+        def e = thrown(MojoFailureException)
+        e.message.contains('is not inside the project directory')
+        !Files.exists(dir.resolveSibling('elsewhere'))
+    }
 }

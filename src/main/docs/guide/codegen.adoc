@@ -422,6 +422,8 @@ The preset is a bridge. Once the implementations compile against the generated c
 
 The generator writes the same bytes for the same schema, options and version, so the generated sources can be checked against reviewed copies. Set `referenceDirectory` to a directory, relative to the project, that holds the reviewed files at their generated paths. The build compares the generated files with it, file by file, with LF line endings on every platform. It lists a reference file that the generator does not produce as missing, and a generated file with no reference file as extra. For the first file that differs, the build prints a unified diff and fails.
 
+The reference directory must be inside the project directory, and no directory from the project directory down to it, and no entry below it, may be a symbolic link: the check and the refresh never read or write outside the project, and the build fails otherwise. The project directory itself and its parents may be links.
+
 The option is off by default. Its procedure has two steps, and only the refresh step changes the reference.
 
 . Refresh. Set `refresh` to `true` and run the build once. The generated files are written to the reference directory, and the reference files that the generator no longer produces are removed. Review the files in version control.

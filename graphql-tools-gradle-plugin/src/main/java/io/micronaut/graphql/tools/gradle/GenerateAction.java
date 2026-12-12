@@ -108,14 +108,14 @@ public abstract class GenerateAction implements WorkAction<GenerateParameters> {
         if (options.referenceDirectory() == null) {
             return;
         }
-        Path reference = parameters.getProjectDirectory().get().getAsFile().toPath().resolve(options.referenceDirectory())
-                .toAbsolutePath().normalize();
+        Path project = parameters.getProjectDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
+        Path reference = project.resolve(options.referenceDirectory()).normalize();
         try {
             if (options.refresh()) {
-                GeneratedReference.refresh(reference, result.files());
+                GeneratedReference.refresh(project, reference, result.files());
                 return;
             }
-            GeneratedReference.Check check = GeneratedReference.check(reference, result.files());
+            GeneratedReference.Check check = GeneratedReference.check(project, reference, result.files());
             if (!check.passed()) {
                 StringBuilder message = new StringBuilder("The generated sources differ from the reference directory " + reference + ".");
                 check.missing().forEach(path -> message.append("\nMissing generated file ").append(path).append(" (the reference has it)"));

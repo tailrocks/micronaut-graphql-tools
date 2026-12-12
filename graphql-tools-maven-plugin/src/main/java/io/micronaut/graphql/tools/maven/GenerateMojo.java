@@ -515,7 +515,7 @@ public class GenerateMojo extends AbstractMojo {
 
     private String referenceDigest(Options options) throws MojoFailureException {
         try {
-            return GeneratedReference.digest(referencePath(options));
+            return GeneratedReference.digest(project.getBasedir().toPath(), referencePath(options));
         } catch (IllegalArgumentException e) {
             throw new MojoFailureException(e.getMessage(), e);
         }
@@ -534,10 +534,10 @@ public class GenerateMojo extends AbstractMojo {
         GeneratedReference.Check check;
         try {
             if (options.refresh()) {
-                GeneratedReference.refresh(reference, generated);
+                GeneratedReference.refresh(project.getBasedir().toPath(), reference, generated);
                 return;
             }
-            check = GeneratedReference.check(reference, generated);
+            check = GeneratedReference.check(project.getBasedir().toPath(), reference, generated);
         } catch (IllegalArgumentException e) {
             throw new MojoFailureException(e.getMessage(), e);
         }
