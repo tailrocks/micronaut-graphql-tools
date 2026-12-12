@@ -153,7 +153,14 @@ expect("a missing matrix leg fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs
 expect("a missing job fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=["actionlint"])}), False, "actionlint")
 expect("an extra red job of the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job", "failure")])}), False, "new job")
 expect("an extra green job of the real run passes", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job")])}), True)
-expect("a real run without jobs fails", mirror(runs_doc(run(1, 10, mine)), {1: {"total_count": 0, "jobs": []}}), False, "missing")
+seed_failed = [job("dependency cache", "failure")]
+expect("a failed dependency cache job alone does not fail the mirror",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=seed_failed)}), True)
+expect("a cancelled dependency cache job fails the mirror",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("dependency cache", "cancelled")])}), False, "cancelled")
+expect("a failed dependency cache job does not hide another failed job",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",)}, extra=seed_failed)}), False, "docs (Java 25)")
+expect("a real run without jobs fails",mirror(runs_doc(run(1, 10, mine)), {1: {"total_count": 0, "jobs": []}}), False, "missing")
 expect("an edit run without gated jobs fails", mirror(runs_doc(run(1, 10, mine)), {1: green}, edit_jobs={"total_count": 0, "jobs": []}), False, "No gated job")
 expect("a cancelled real run fails", mirror(runs_doc(run(1, 10, mine, conclusion="cancelled")), {1: green}), False, "cancelled")
 expect("a skipped real run fails", mirror(runs_doc(run(1, 10, mine, conclusion="skipped")), {1: green}), False, "skipped")
