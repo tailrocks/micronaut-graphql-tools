@@ -144,9 +144,9 @@ When the processor of the compile-time checks is declared (`annotationProcessor`
 The plugin, the generator (`micronaut-graphql-tools-codegen`), the runtime and client libraries, the processor and the BOM are released together, and generated code compiles against the library of its own version. The generation task checks this before it runs: every GraphQL tools artifact that the generator class path, the compile class path and the annotation processor path resolve to must have the version of the plugin. A build that resolves another version fails with a message that names the configuration, the artifact and its version, and the command that finds the declaration:
 
 ----
-The GraphQL tools artifacts of this build do not have one version. The plugin io.micronaut.graphql.tools is 1.0.0-M8, but
+The GraphQL tools artifacts of this build do not have one version. The plugin io.micronaut.graphql.tools is 1.0.0-M9, but
   compileClasspath: micronaut-graphql-tools-client 1.0.1
-resolves to another version. Import io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-M8 and drop the explicit versions, or use the plugin of the version of that artifact. Find the declaration with: gradle dependencyInsight --configuration compileClasspath --dependency micronaut-graphql-tools-client
+resolves to another version. Import io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-M9 and drop the explicit versions, or use the plugin of the version of that artifact. Find the declaration with: gradle dependencyInsight --configuration compileClasspath --dependency micronaut-graphql-tools-client
 ----
 
 Import the BOM and declare the library, the processor and the client without a version, and the plugin adds the generator and the client library at its own version. `GradlePluginConsumerTest` builds such a consumer with Gradle TestKit: it applies the plugin by its marker from a repository that holds nothing but the published artifacts of the build, resolves the generator, the processor, the client library and the BOM at one version, and compiles the generated client models. The scenarios of `GradlePluginConsumerTest` declare the client library or the processor at another version, in the Kotlin DSL and in the Groovy DSL, and assert the failure on the compile class path and on the annotation processor path.
