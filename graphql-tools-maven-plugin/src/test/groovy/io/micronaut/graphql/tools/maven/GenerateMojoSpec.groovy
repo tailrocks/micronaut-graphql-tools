@@ -107,6 +107,7 @@ class GenerateMojoSpec extends Specification {
             <generatedAnnotation>jakarta.annotation.Generated</generatedAnnotation>
             <modelStyle>BEAN</modelStyle>
             <interfaceTypes><interfaceType>Node</interfaceType><interfaceType>Entity</interfaceType></interfaceTypes>
+            <openInterfaceTypes><openInterfaceType>Node</openInterfaceType></openInterfaceTypes>
             <sealedAbstractTypes>NEVER</sealedAbstractTypes>
             <inputOmission>ARGUMENT_VALUE</inputOmission>
             <omissionFields><omissionField>BookInput.*</omissionField><omissionField>*.note</omissionField></omissionFields>
@@ -175,7 +176,7 @@ class GenerateMojoSpec extends Specification {
         built.mojo.options() == Options.builder().referenceDirectory('reviewed/java').refresh(true)
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('example.api').modelPackage('example.m')
                 .resolverPackage('example.r').namesPackage('example.n').generatedAnnotation('jakarta.annotation.Generated')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['BookInput.*', '*.note']).typeNamePrefix('Gql').typeNameSuffix('Dto')
                 .nullableAnnotation('example.Nullable').rootContracts(RootContracts.NONE).contractNameTemplate('{Operation}{Field}').typeContractNameTemplate('{Type}Contract')
                 .kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow')

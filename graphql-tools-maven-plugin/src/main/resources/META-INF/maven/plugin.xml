@@ -163,6 +163,13 @@
           <description>The selectors of the object types that are generated as non-sealed interfaces: an SDL type name, or a directive name with a leading @ for every object type that applies it.</description>
         </parameter>
         <parameter>
+          <name>openInterfaceTypes</name>
+          <type>java.util.List</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The SDL interface types that are generated as non-sealed interfaces, while every other interface and union keeps sealedAbstractTypes.</description>
+        </parameter>
+        <parameter>
           <name>sealedAbstractTypes</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -582,6 +589,7 @@
         <generatedAnnotation implementation="java.lang.String" default-value="javax.annotation.processing.Generated">${micronaut.graphql.tools.codegen.generated.annotation}</generatedAnnotation>
         <modelStyle implementation="java.lang.String">${micronaut.graphql.tools.codegen.model.style}</modelStyle>
         <interfaceTypes implementation="java.util.List"/>
+        <openInterfaceTypes implementation="java.util.List"/>
         <sealedAbstractTypes implementation="java.lang.String" default-value="AUTO">${micronaut.graphql.tools.codegen.sealed.abstract.types}</sealedAbstractTypes>
         <inputOmission implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.input.omission}</inputOmission>
         <omissionFields implementation="java.util.List"/>

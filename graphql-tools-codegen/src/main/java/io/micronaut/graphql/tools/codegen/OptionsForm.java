@@ -111,6 +111,7 @@ final class OptionsForm {
         }
         put(map, "beanConstructor", o.beanConstructor(), defaults.beanConstructor());
         put(map, "inputStyle", o.inputStyle(), defaults.inputStyle());
+        putList(map, "openInterfaceTypes", o.openInterfaceTypes(), defaults.openInterfaceTypes());
         if (o.referenceDirectory() != null) {
             map.put("referenceDirectory", o.referenceDirectory());
         }
@@ -202,6 +203,7 @@ final class OptionsForm {
         reader.enumValue("modelFinality", ModelFinality.values(), b::modelFinality);
         reader.enumValue("beanConstructor", BeanConstructor.values(), b::beanConstructor);
         reader.enumValue("inputStyle", InputStyle.values(), b::inputStyle);
+        reader.list("openInterfaceTypes", b::openInterfaceTypes);
         reader.string("referenceDirectory", b::referenceDirectory);
         reader.bool("refresh", b::refresh);
         reader.rejectUnknown();

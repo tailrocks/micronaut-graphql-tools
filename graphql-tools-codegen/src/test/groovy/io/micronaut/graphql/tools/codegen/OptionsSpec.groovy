@@ -353,6 +353,7 @@ class OptionsSpec extends Specification {
                 .modelAnnotations(['@com.example.Documented(since = "1")']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
+                .openInterfaceTypes(['Node'])
                 .typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'java.time.Instant', 'DateTime': 'java.time.OffsetDateTime'])
                 .typeMappingsFromDependencies(false)
                 .identifierMappings(['Book.case': 'caseValue'])
@@ -446,26 +447,24 @@ class OptionsSpec extends Specification {
         Language.KOTLIN | ModelStyle.RECORD | '.kt'
     }
 
-    def "the canonical constructor before beanConstructor and inputStyle is deprecated and gives their defaults"() {
+    def "the canonical constructors before inputStyle, openInterfaceTypes and referenceDirectory are deprecated and give their defaults"() {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 4 &&
+        def count = Options.getRecordComponents().length
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-
-        expect:
-        old != null
-        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 4).collect { options."${it.name}"() } as Object[]) == options
-    }
-
-    def "the canonical constructor before referenceDirectory and refresh is deprecated and gives their defaults"() {
-        given:
-        def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == Options.getRecordComponents().length - 2 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+                it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(Options.getRecordComponents().length - 2).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen != null
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference != null
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
         options.referenceDirectory() == null
         !options.refresh()
     }
