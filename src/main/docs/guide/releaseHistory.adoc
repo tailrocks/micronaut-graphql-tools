@@ -6,6 +6,7 @@ These changes are on `master` after 1.0.0-M9.
 
 === What this release changes
 
+* JDK transport cookies (#1518): on the JDK HTTP transport (`micronaut-http-client-jdk`) the client no longer lets the JDK `HttpClient` keep cookies next to its own cookie jar. On Micronaut core 4.10.16, which installs a cookie manager in the JDK client without a setting to turn it off, a session sent its cookie twice (`Cookie: sid=a; sid=a`) and a client without a session sent cookies that earlier responses or sessions had set; a consumer got this when 1.0.0-M9 stopped raising its core to 4.10.37. The client now turns that cookie manager off for the transport it uses, so the jar of a session is the only cookie store. On JDK 26 and later, writing the final field of the core client reports a one-time JVM warning, and the Netty transport and core 4.10.37 are unchanged. Closes #1518.
 * Blocking calls and `ForkJoinPool` (#1512): a blocking call of the client (`executeBlocking`, the blocking methods of a declarative client, and the same calls of a session) waits with a latch instead of `CompletableFuture.get()`. Made from a `ForkJoinPool` worker, `get()` waits through `ForkJoinPool.managedBlock` and the pool added compensating threads, so a pool of parallelism 2 ran 12 calls at once. Now a pool of parallelism N runs at most N blocking calls. Interruption, cancellation and the exceptions of a failed call are unchanged.
 
 == 1.0.0-M9

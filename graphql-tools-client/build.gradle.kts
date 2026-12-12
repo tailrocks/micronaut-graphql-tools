@@ -1,5 +1,9 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
 
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
@@ -110,4 +114,38 @@ val testWithoutWebSocket by tasks.registering(Test::class) {
 }
 tasks.named("check") {
     dependsOn(testWithoutWebSocket)
+}
+
+// The published modules require the floor of the Micronaut core line (`micronaut-core-floor`), and a consumer on the floor runs this client
+// on that core: its JDK HTTP transport differs from the one of the core that the build uses (4.10.16 installs a cookie manager in the
+// JDK HttpClient, 4.10.37 does not). The same test classes run on a class path whose io.micronaut modules are at the floor.
+val coreFloorTestRuntimeClasspath by configurations.registering {
+    description = "The test runtime class path with the io.micronaut modules at the floor of the core line."
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(configurations.testRuntimeClasspath.get())
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+    }
+    resolutionStrategy.eachDependency {
+        if (requested.group == "io.micronaut") {
+            useVersion(libs.versions.micronaut.core.floor.get())
+            because("a consumer on the floor of the core line runs the client on that core")
+        }
+    }
+}
+val testOnCoreFloor by tasks.registering(Test::class) {
+    description = "Runs the tests of this module on the floor of the Micronaut core line."
+    group = "verification"
+    val test = sourceSets.test.get()
+    testClassesDirs = test.output.classesDirs
+    classpath = files(test.output, sourceSets.main.get().output, coreFloorTestRuntimeClasspath)
+    filter.excludeTestsMatching(absentWebSocketSpec)
+    shouldRunAfter(tasks.test)
+}
+tasks.named("check") {
+    dependsOn(testOnCoreFloor)
 }

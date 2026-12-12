@@ -123,7 +123,7 @@ How a response is told apart from a failure is on the <<clientResponses,Errors>>
 
 == Sessions
 
-The client keeps no cookies, because one client is shared by every caller. A caller that needs a cookie session, for example a login followed by calls that depend on it, starts a `GraphQLSession` with `newSession()`. A session is itself a `GraphQLHttpClient`: it has the same methods, and it also stores the cookies that the responses of its calls set, sends them on its next calls, and sends fixed headers that `newSession(Map<String, String>)` takes. The code that starts the session owns it and decides how long it lives; two sessions share nothing, and the client that started them never keeps a cookie.
+The client keeps no cookies, because one client is shared by every caller. A caller that needs a cookie session, for example a login followed by calls that depend on it, starts a `GraphQLSession` with `newSession()`. A session is itself a `GraphQLHttpClient`: it has the same methods, and it also stores the cookies that the responses of its calls set, sends them on its next calls, and sends fixed headers that `newSession(Map<String, String>)` takes. The code that starts the session owns it and decides how long it lives; two sessions share nothing, and the client that started them never keeps a cookie. This holds on the JDK HTTP transport too: the client turns off the cookie manager that Micronaut core 4.10.16 installs in the JDK `HttpClient`, so the cookie jar of a session is the only cookie store, a session sends each cookie once and a client without a session sends none.
 
 [source,java]
 ----
