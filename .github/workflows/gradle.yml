@@ -36,8 +36,52 @@ jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
   # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise.
+  # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
+  # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
+  # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
+  # files that declare dependencies: a run on unchanged declarations finds master's entry and ends after the lookup, and a pull request that
+  # changes them builds its own entry (scoped to the pull request) before the jobs start. It needs no secret, so a fork pull request runs it too.
+  dependency-cache:
+    runs-on: ubuntu-latest
+    name: dependency cache
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+      - uses: ./.github/actions/setup-build
+        id: setup
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          jdk: '25'
+          tools: java
+          dependency-seed: lookup
+      - name: Resolve every dependency of every leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
+        # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
+        # outlasts Gradle's own retries is retried by the wrapper for up to 40 minutes of the 45 of this job.
+        env:
+          RETRY_BUDGET_SECONDS: '2400'
+        run: |
+          for leg in floor default ceiling; do
+            .github/scripts/retry-on-download-failure.sh ./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies --no-daemon --no-parallel --max-workers=2 -PgraphqlJavaLeg="$leg"
+          done
+      - name: Copy the dependency cache
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
+        # Gradle's own copy minus the lock files: the read-only cache is read without locking (Gradle documents seeding it from a build like this).
+        run: |
+          mkdir -p "$HOME/gradle-ro-dep-cache"
+          rsync -a --exclude='*.lock' --exclude='gc.properties' "$HOME/.gradle/caches/modules-2" "$HOME/gradle-ro-dep-cache/"
+          du -sh "$HOME/gradle-ro-dep-cache/modules-2"
+      - name: Save the dependency cache
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/gradle-ro-dep-cache
+          key: ${{ steps.setup.outputs.seed-key }}
+
   build:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     strategy:
       fail-fast: false
       matrix:
@@ -146,6 +190,7 @@ jobs:
 
   check-library:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     strategy:
       fail-fast: false
       matrix:
@@ -193,6 +238,7 @@ jobs:
   # the HTTP client of the test application, so they add no call into graphql-java. The build job still runs them.
   graphql-java-compat:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     strategy:
       fail-fast: false
       matrix:
@@ -236,6 +282,7 @@ jobs:
   # so it runs on the default leg only.
   build-tools:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     name: build tools (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
@@ -272,6 +319,7 @@ jobs:
   # (plugin portal, Maven Central); it runs on the default graphql-java leg only.
   kotlin-corpus:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     name: kotlin corpus (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
@@ -305,6 +353,7 @@ jobs:
   # The verdicts do not depend on the JDK, so JDK 21 only.
   post-compile-corpus:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     name: post-compile corpus (Java 21, graphql-java default)
     timeout-minutes: 45
     steps:
@@ -333,6 +382,7 @@ jobs:
 
   compile-time-budget:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     name: compile-time budget (Java 25, graphql-java default)
     timeout-minutes: 40
     steps:
@@ -400,6 +450,7 @@ jobs:
   # Native image tests on Oracle GraalVM from mise.toml (it provides native-image).
   native:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -467,6 +518,7 @@ jobs:
   # GraphQL responses (#276).
   native-groovy-smoke:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -565,6 +617,7 @@ jobs:
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
   docs:
     runs-on: ubuntu-latest
+    needs: [dependency-cache]
     strategy:
       fail-fast: false
       matrix:
@@ -676,7 +729,7 @@ jobs:
   required:
     name: required checks
     if: always()
-    needs: [actionlint, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
