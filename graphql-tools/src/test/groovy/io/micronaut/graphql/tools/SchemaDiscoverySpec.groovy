@@ -294,7 +294,7 @@ class SchemaDiscoverySpec extends Specification {
                          'micronaut.graphql.tools.schema.max-tokens': 5], loader)
 
         then:
-        def e = thrown(Exception)
+        def e = thrown(BeanInstantiationException)
         def failure = causes(e).find { it instanceof SchemaBindingException } as SchemaBindingException
         failure.code == BindingCode.SCHEMA_INVALID
         failure.message.contains('micronaut.graphql.tools.schema.max-tokens')
@@ -310,7 +310,7 @@ class SchemaDiscoverySpec extends Specification {
                          'micronaut.graphql.tools.schema.max-tokens': value], getClass().classLoader)
 
         then:
-        def e = thrown(Exception)
+        def e = thrown(BeanInstantiationException)
         causes(e).any { it.message?.contains('micronaut.graphql.tools.schema.max-tokens must be positive') }
 
         where:

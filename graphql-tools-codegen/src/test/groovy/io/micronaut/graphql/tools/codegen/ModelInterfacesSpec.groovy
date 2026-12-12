@@ -211,6 +211,31 @@ class ModelInterfacesSpec extends Specification {
         rejected.diagnostics()*.message() == ["modelInterfaces: 'io.micronaut.core.naming.NameUtils' is a class, not an interface"]
     }
 
+    def "a generated Java model with Serializable listed round-trips through Java serialization to an equal object"() {
+        given:
+        def result = generate(base(Language.JAVA).modelInterfaces(['java.io.Serializable']).build())
+        assertCompiles(Language.JAVA, result.files(), [], 'serial')
+        def loader = new URLClassLoader([dir.resolve('serial-classes').toUri().toURL()] as URL[], getClass().classLoader)
+        def pet = loader.loadClass(qualifiedName(result, 'Pet'))
+        def original = pet.declaredConstructors.first().newInstance('1', 'Rex')
+
+        when:
+        def bytes = new ByteArrayOutputStream()
+        new ObjectOutputStream(bytes).withCloseable { it.writeObject(original) }
+        def copy = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())) {
+            @Override
+            protected Class<?> resolveClass(ObjectStreamClass description) {
+                Class.forName(description.name, false, loader)
+            }
+        }.withCloseable { it.readObject() }
+
+        then:
+        Serializable.isAssignableFrom(pet)
+        !copy.is(original)
+        copy == original
+        copy.hashCode() == original.hashCode()
+    }
+
     @Unroll
     def "a bean input implements the listed interfaces and compiles, in #language"() {
         given:
