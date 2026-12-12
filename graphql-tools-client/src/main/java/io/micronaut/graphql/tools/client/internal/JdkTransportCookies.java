@@ -75,6 +75,8 @@ final class JdkTransportCookies {
                 return;
             }
             installed.setCookiePolicy(CookiePolicy.ACCEPT_NONE);
+            // the transport may be shared: drop what an earlier user of it already stored, or the JDK client would still send it
+            installed.getCookieStore().removeAll();
             Field managerField = jdkClient.getDeclaredField(MANAGER_FIELD);
             managerField.setAccessible(true);
             if (managerField.get(transport) != DISCARDING) {
