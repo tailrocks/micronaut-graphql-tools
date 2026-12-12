@@ -63,8 +63,10 @@ class GraphQLWebSocketClientSpec extends Specification {
     @Shared @AutoCleanup ServerSocket silent = new ServerSocket(0)
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run([
             'micronaut.http.services.stub.url'                                    : "http://localhost:$port",
-            'micronaut.http.services.prefixed.url'                                : "http://localhost:$port/api",
-            'micronaut.http.services.based.url'                                   : "http://localhost:$port/ws-base",
+            'micronaut.http.services.prefixed.url'                                : "http://localhost:$port",
+            'micronaut.http.services.prefixed.path'                               : '/api',
+            'micronaut.http.services.based.url'                                   : "http://localhost:$port",
+            'micronaut.http.services.based.path'                                  : '/ws-base/',
             'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '30s',
     ])
 
@@ -436,7 +438,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         StubSocket.connection(label).path == '/api/subscriptions'
     }
 
-    void "the handshake goes under the path of the service URL, for the default endpoint and for the endpoint of the annotation"() {
+    void "the handshake goes under the path of the service, for the default endpoint and for the endpoint of the annotation"() {
         given:
         def label = label()
 

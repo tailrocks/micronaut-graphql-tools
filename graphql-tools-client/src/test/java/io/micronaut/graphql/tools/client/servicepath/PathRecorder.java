@@ -34,10 +34,12 @@ import java.util.List;
 public class PathRecorder {
 
     private final List<String> paths = new ArrayList<>();
+    private String lastCookie;
 
     @RequestFilter
     public synchronized HttpResponse<String> record(HttpRequest<?> request) {
         paths.add(request.getPath());
+        lastCookie = request.getHeaders().get("Cookie");
         return HttpResponse.ok("{\"data\":{\"a\":1}}").contentType(MediaType.of("application/graphql-response+json"));
     }
 
@@ -46,5 +48,12 @@ public class PathRecorder {
      */
     public synchronized String lastPath() {
         return paths.get(paths.size() - 1);
+    }
+
+    /**
+     * @return the Cookie header of the last request, or null
+     */
+    public synchronized String lastCookie() {
+        return lastCookie;
     }
 }

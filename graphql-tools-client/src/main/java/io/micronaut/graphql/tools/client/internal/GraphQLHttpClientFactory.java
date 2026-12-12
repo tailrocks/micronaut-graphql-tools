@@ -35,8 +35,8 @@ import java.util.Map;
 
 /**
  * Creates the {@link GraphQLHttpClient} of an injection point. The transport is the HTTP client that the registry returns for the
- * service of {@link GraphQLClient}, so discovery, load balancing, filters and TLS apply as for any Micronaut HTTP client. The request path is the endpoint under the
- * path of the service URL, see {@link ServiceEndpoints}.
+ * service of {@link GraphQLClient}, so discovery, load balancing, filters and TLS apply as for any Micronaut HTTP client. The request path is the endpoint, which Micronaut puts under the base
+ * path of the service, {@code micronaut.http.services.<id>.path}, see {@link ServiceEndpoints}.
  */
 @Internal
 @Factory
@@ -51,8 +51,8 @@ final class GraphQLHttpClientFactory {
             throw new ConfigurationException("A GraphQLHttpClient is injected with @GraphQLClient(\"<service id>\"), for example "
                     + "@Inject @GraphQLClient(\"books\") GraphQLHttpClient client");
         }
-        String path = endpoints.httpPath(metadata);
-        return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, path, path, configuration.sessionCookieLimits(),
+        return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, endpoints.httpPath(metadata),
+                endpoints.serverPath(metadata), configuration.sessionCookieLimits(),
                 DefaultGraphQLHttpClient.snapshotObservers(observers), Map.of(), Clock.systemUTC());
     }
 

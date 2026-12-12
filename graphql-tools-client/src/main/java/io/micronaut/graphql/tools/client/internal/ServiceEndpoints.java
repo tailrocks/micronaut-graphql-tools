@@ -28,22 +28,18 @@ import jakarta.inject.Singleton;
 
 import java.lang.annotation.Annotation;
 import java.net.URI;
-import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.Optional;
-import java.util.Set;
 
 /**
- * Resolves the request paths of a {@link GraphQLClient}: the endpoint of the annotation, or {@code /graphql}, under the path of the
- * service URL. Micronaut sends a request whose path starts with a slash to the root of the host, so a service URL such as
- * {@code http://host/shops/foo} loses {@code /shops/foo} unless the client puts it back in front of the endpoint.
+ * Resolves the request paths of a {@link GraphQLClient}. The base path of a service is {@code micronaut.http.services.<id>.path}, as
+ * for any Micronaut client, and the endpoint goes under it. The endpoint is not given to Micronaut as the {@code path} of
+ * {@link Client}, because that replaces the base path of the service.
  */
 @Internal
 @Singleton
 public final class ServiceEndpoints {
 
-    /** The endpoint of a client that sets neither {@code endpoint} nor {@code webSocketEndpoint}. */
-    public static final String DEFAULT_ENDPOINT = "/graphql";
+    private static final String DEFAULT_ENDPOINT = "/graphql";
 
     private final BeanContext beanContext;
 
@@ -52,13 +48,15 @@ public final class ServiceEndpoints {
     }
 
     /**
-     * Returns the metadata to look the transport up with: the {@code path} of {@link Client} is hidden, because a client path replaces
-     * the path of the service in Micronaut, and the endpoint is sent as a request path under the path of the service instead.
+     * Returns the metadata to look the transport up with: the {@code path} of {@link Client} is hidden, so the registry keeps the base
+     * path of the service, and the endpoint is sent as the path of each request.
      *
      * @param metadata the annotation metadata of the client
      * @return the metadata for the registry
+     * @throws ConfigurationException when a URL of the service has a path, which Micronaut drops
      */
     public AnnotationMetadata transportMetadata(AnnotationMetadata metadata) {
+        service(metadata).ifPresent(ServiceEndpoints::requireNoUrlPath);
         return new AnnotationMetadataDelegate() {
             @Override
             public AnnotationMetadata getAnnotationMetadata() {
@@ -76,67 +74,66 @@ public final class ServiceEndpoints {
     }
 
     /**
-     * Returns the path of the GraphQL endpoint over HTTP: the {@code endpoint} member of {@code @GraphQLClient}, or {@code /graphql},
-     * under the path of the service URL.
+     * Returns the path of the request over HTTP: the {@code endpoint} member of {@code @GraphQLClient}, or {@code /graphql}. The
+     * transport puts the base path of the service in front of it.
      *
      * @param metadata the annotation metadata of the client
      * @return the path, which starts with a slash
      */
     public String httpPath(AnnotationMetadata metadata) {
-        return join(basePath(metadata), member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
+        return join("", member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
     }
 
     /**
-     * Returns the path of the GraphQL endpoint over WebSocket: the {@code webSocketEndpoint} member of {@code @GraphQLClient}, else its
-     * {@code endpoint} member, else {@code /graphql}, under the path of the service URL.
+     * Returns the path of the handshake over WebSocket: the {@code webSocketEndpoint} member of {@code @GraphQLClient}, else its
+     * {@code endpoint} member, else {@code /graphql}. The transport puts the base path of the service in front of it.
      *
      * @param metadata the annotation metadata of the client
      * @return the path, which starts with a slash
      */
     public String webSocketPath(AnnotationMetadata metadata) {
-        return join(basePath(metadata), member(metadata, "webSocketEndpoint").or(() -> member(metadata, "endpoint")).orElse(DEFAULT_ENDPOINT));
+        return join("", member(metadata, "webSocketEndpoint").or(() -> member(metadata, "endpoint")).orElse(DEFAULT_ENDPOINT));
+    }
+
+    /**
+     * Returns the path of the endpoint on the server, which the cookies of a session are matched against: the base path of the
+     * service and {@link #httpPath(AnnotationMetadata)}.
+     *
+     * @param metadata the annotation metadata of the client
+     * @return the path, which starts with a slash
+     */
+    public String serverPath(AnnotationMetadata metadata) {
+        String basePath = service(metadata).map(configuration -> configuration.getPath().orElse("")).orElse("");
+        return join(basePath, member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
     }
 
     /**
      * Joins a base path and an endpoint with exactly one slash between them.
      *
-     * @param basePath the path of the service URL, empty or starting with a slash and not ending with one
+     * @param basePath the base path of the service, with or without slashes at its ends, or empty
      * @param endpoint the endpoint, with or without a leading slash
      * @return the path, which starts with a slash
      */
     static String join(String basePath, String endpoint) {
-        return basePath + "/" + endpoint.replaceFirst("^/+", "");
+        String base = basePath.replaceAll("^/+|/+$", "");
+        String path = endpoint.replaceFirst("^/+", "");
+        return base.isEmpty() ? "/" + path : "/" + base + "/" + path;
     }
 
-    /**
-     * Returns the path that the URLs of a service share, without a trailing slash; empty for a URL without a path.
-     *
-     * @param serviceId the id of the service, for the message
-     * @param urls      the URLs of the service
-     * @return the path
-     * @throws ConfigurationException when the URLs have different paths
-     */
-    static String basePath(String serviceId, Collection<URI> urls) {
-        Set<String> paths = new LinkedHashSet<>();
-        for (URI url : urls) {
-            String path = url.getRawPath() == null ? "" : url.getRawPath().replaceFirst("/+$", "");
-            paths.add(path);
-        }
-        if (paths.size() > 1) {
-            throw new ConfigurationException("The URLs of the service '" + serviceId + "' have different paths " + paths
-                    + ", so the endpoint of a GraphQL client cannot be placed under one of them");
-        }
-        return paths.isEmpty() ? "" : paths.iterator().next();
-    }
-
-    private String basePath(AnnotationMetadata metadata) {
+    private Optional<ServiceHttpClientConfiguration> service(AnnotationMetadata metadata) {
         String id = metadata.stringValue(Client.class, "id").filter(value -> !value.isEmpty()).orElse("");
-        if (id.startsWith("http://") || id.startsWith("https://")) {
-            return basePath(id, Set.of(URI.create(id)));
+        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id));
+    }
+
+    private static void requireNoUrlPath(ServiceHttpClientConfiguration configuration) {
+        for (URI url : configuration.getUrls()) {
+            String path = url.getRawPath();
+            if (path != null && !path.isEmpty() && !"/".equals(path)) {
+                String id = configuration.getServiceId();
+                throw new ConfigurationException("The URL of the service '" + id + "' has the path " + path + ": move " + path
+                        + " to micronaut.http.services." + id + ".path");
+            }
         }
-        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id))
-                .map(configuration -> basePath(id, configuration.getUrls()))
-                .orElse("");
     }
 
     private static Optional<String> member(AnnotationMetadata metadata, String name) {

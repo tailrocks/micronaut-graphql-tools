@@ -165,7 +165,7 @@ The request is the one of the <<clientLowLevel,low-level client>>: POST with the
 | The service id or the URL of the server. Both are aliases of each other and of `@Client(id)`, so `@GraphQLClient("books")` reads the configuration under `micronaut.http.services.books`.
 
 | `endpoint`
-| The path of the GraphQL endpoint, under the path of the service URL.
+| The path of the GraphQL endpoint, under `micronaut.http.services.<id>.path`. It does not replace that path, as `@Client(path)` does.
 
 | `webSocketEndpoint`
 | The path of the WebSocket endpoint that subscriptions use. Empty means the value of `endpoint`.

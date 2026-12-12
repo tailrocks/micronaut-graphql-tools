@@ -21,7 +21,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
 /**
- * The injected clients of the service URL path spec.
+ * The injected clients of the service path spec.
  */
 @Singleton
 public class InjectedClients {
@@ -31,7 +31,7 @@ public class InjectedClients {
     public GraphQLHttpClient plainDefault;
 
     @Inject
-    @GraphQLClient(id = "plain", endpoint = "/admin/api/graphql.json")
+    @GraphQLClient(id = "plain", endpoint = "/admin/api/2026-07/graphql.json")
     public GraphQLHttpClient plainEndpoint;
 
     @Inject
@@ -39,11 +39,11 @@ public class InjectedClients {
     public GraphQLHttpClient shopDefault;
 
     @Inject
-    @GraphQLClient(id = "shop", endpoint = "/admin/api/graphql.json")
+    @GraphQLClient(id = "shop", endpoint = "/admin/api/2026-07/graphql.json")
     public GraphQLHttpClient shopEndpoint;
 
     @Inject
-    @GraphQLClient(id = "shop", endpoint = "admin/api/graphql.json")
+    @GraphQLClient(id = "shop", endpoint = "admin/api/2026-07/graphql.json")
     public GraphQLHttpClient shopRelativeEndpoint;
 
     @Inject
@@ -51,10 +51,14 @@ public class InjectedClients {
     public GraphQLHttpClient slashDefault;
 
     @Inject
-    @GraphQLClient(id = "slash", endpoint = "/admin/api/graphql.json")
+    @GraphQLClient(id = "slash", endpoint = "/admin/api/2026-07/graphql.json")
     public GraphQLHttpClient slashEndpoint;
 
     @Inject
-    @GraphQLClient(id = "slash", endpoint = "admin/api/graphql.json")
+    @GraphQLClient(id = "slash", endpoint = "admin/api/2026-07/graphql.json")
     public GraphQLHttpClient slashRelativeEndpoint;
+
+    @Inject
+    @GraphQLClient("${service-path.literal}")
+    public GraphQLHttpClient literalDefault;
 }

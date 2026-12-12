@@ -20,11 +20,11 @@ import io.micronaut.graphql.tools.client.annotation.GraphQLOperation;
 import io.micronaut.graphql.tools.client.internal.GraphQLOperationMetadata;
 
 /**
- * Declarative clients of the services of the service URL path spec, which differ in the path of the service URL and in the endpoint.
+ * Declarative clients of the services of the service path spec, which differ in the {@code path} of the service and in the endpoint.
  */
 public interface ShopClients {
 
-    /** The service URL has no path; the endpoint is the default one. */
+    /** The service URL has no path and the service has no {@code path}; the endpoint is the default one. */
     @GraphQLClient("plain")
     interface PlainDefault {
 
@@ -33,8 +33,8 @@ public interface ShopClients {
         Integer data();
     }
 
-    /** The service URL has no path. */
-    @GraphQLClient(id = "plain", endpoint = "/admin/api/graphql.json")
+    /** The service has no {@code path}. */
+    @GraphQLClient(id = "plain", endpoint = "/admin/api/2026-07/graphql.json")
     interface PlainEndpoint {
 
         @GraphQLOperation("query A { a }")
@@ -42,7 +42,7 @@ public interface ShopClients {
         Integer data();
     }
 
-    /** The service URL has the path {@code /shops/foo}; the endpoint is the default one. */
+    /** The service {@code path} is {@code /shops/acme}; the endpoint is the default one. */
     @GraphQLClient("shop")
     interface ShopDefault {
 
@@ -51,8 +51,8 @@ public interface ShopClients {
         Integer data();
     }
 
-    /** The service URL has the path {@code /shops/foo}. */
-    @GraphQLClient(id = "shop", endpoint = "/admin/api/graphql.json")
+    /** The service {@code path} is {@code /shops/acme}. */
+    @GraphQLClient(id = "shop", endpoint = "/admin/api/2026-07/graphql.json")
     interface ShopEndpoint {
 
         @GraphQLOperation("query A { a }")
@@ -60,8 +60,8 @@ public interface ShopClients {
         Integer data();
     }
 
-    /** The service URL has the path {@code /shops/foo}; the endpoint has no leading slash. */
-    @GraphQLClient(id = "shop", endpoint = "admin/api/graphql.json")
+    /** The service {@code path} is {@code /shops/acme}; the endpoint has no leading slash. */
+    @GraphQLClient(id = "shop", endpoint = "admin/api/2026-07/graphql.json")
     interface ShopRelativeEndpoint {
 
         @GraphQLOperation("query A { a }")
@@ -69,9 +69,27 @@ public interface ShopClients {
         Integer data();
     }
 
-    /** The service URL has the path {@code /shops/foo/}. */
-    @GraphQLClient(id = "slash", endpoint = "/admin/api/graphql.json")
+    /** The service {@code path} is {@code /shops/acme/}. */
+    @GraphQLClient(id = "slash", endpoint = "/admin/api/2026-07/graphql.json")
     interface SlashEndpoint {
+
+        @GraphQLOperation("query A { a }")
+        @GraphQLOperationMetadata(document = "query A { a }", operationName = "A", payload = "field")
+        Integer data();
+    }
+
+    /** The id is a URL with a path. */
+    @GraphQLClient("${service-path.literal}")
+    interface LiteralDefault {
+
+        @GraphQLOperation("query A { a }")
+        @GraphQLOperationMetadata(document = "query A { a }", operationName = "A", payload = "field")
+        Integer data();
+    }
+
+    /** The URL of the service has a path. */
+    @GraphQLClient(id = "bad", endpoint = "/admin/api/2026-07/graphql.json")
+    interface BadEndpoint {
 
         @GraphQLOperation("query A { a }")
         @GraphQLOperationMetadata(document = "query A { a }", operationName = "A", payload = "field")

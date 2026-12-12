@@ -297,9 +297,8 @@ final class OperationPlan {
                     + "io.micronaut.graphql.tools:micronaut-graphql-tools-processor to the module that declares the client (annotationProcessor, ksp or kapt), "
                     + "and make sure that it ran on this interface.");
         }
-        String path = endpoints.httpPath(metadata);
         DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(endpoints.transportMetadata(metadata)), codec,
-                path, path, CookieJar.Limits.DEFAULT, observers, Map.of(), Clock.systemUTC());
+                endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, Map.of(), Clock.systemUTC());
         return new OperationPlan(context, client, codec, conversionService, document, transports);
     }
 

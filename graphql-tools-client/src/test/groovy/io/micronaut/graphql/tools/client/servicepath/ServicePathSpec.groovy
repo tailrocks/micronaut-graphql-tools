@@ -16,19 +16,24 @@
 package io.micronaut.graphql.tools.client.servicepath
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
+import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.http.HttpMethod
+import io.micronaut.http.HttpRequest
 import io.micronaut.runtime.server.EmbeddedServer
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 
 /**
- * The endpoint of a client is resolved against the path of its service URL, as a plain Micronaut client does, and not against the root
- * of the host.
+ * A client resolves its endpoint under the base path of its service, {@code micronaut.http.services.<id>.path}, as a plain Micronaut
+ * client does, whether or not the annotation sets an endpoint. A path in the service URL is a configuration error.
  */
 class ServicePathSpec extends Specification {
+
+    private static final String ENDPOINT = '/admin/api/2026-07/graphql.json'
 
     @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, [
             'micronaut.server.port'     : -1,
@@ -36,9 +41,13 @@ class ServicePathSpec extends Specification {
     ])
     @Shared int port = server.port
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run([
-            'micronaut.http.services.plain.url': "http://localhost:$port",
-            'micronaut.http.services.shop.url' : "http://localhost:$port/shops/foo",
-            'micronaut.http.services.slash.url': "http://localhost:$port/shops/foo/",
+            'micronaut.http.services.plain.url' : "http://localhost:$port",
+            'micronaut.http.services.shop.url'  : "http://localhost:$port",
+            'micronaut.http.services.shop.path' : '/shops/acme',
+            'micronaut.http.services.slash.url' : "http://localhost:$port",
+            'micronaut.http.services.slash.path': '/shops/acme/',
+            'micronaut.http.services.bad.url'   : "http://localhost:$port/shops/foo",
+            'service-path.literal'              : "http://localhost:$port/shops/foo",
     ])
     @Shared PathRecorder recorder = server.applicationContext.getBean(PathRecorder)
     @Shared InjectedClients clients = context.getBean(InjectedClients)
@@ -48,28 +57,28 @@ class ServicePathSpec extends Specification {
         recorder.lastPath()
     }
 
-    void "an injected client requests the endpoint under the path of the service URL"() {
+    void "an injected client requests the endpoint under the path of the service"() {
         expect:
         pathOf(client) == path
 
         where:
         client                         || path
         clients.plainDefault           || '/graphql'
-        clients.plainEndpoint          || '/admin/api/graphql.json'
-        clients.shopDefault            || '/shops/foo/graphql'
-        clients.shopEndpoint           || '/shops/foo/admin/api/graphql.json'
-        clients.shopRelativeEndpoint   || '/shops/foo/admin/api/graphql.json'
-        clients.slashDefault           || '/shops/foo/graphql'
-        clients.slashEndpoint          || '/shops/foo/admin/api/graphql.json'
-        clients.slashRelativeEndpoint  || '/shops/foo/admin/api/graphql.json'
+        clients.plainEndpoint          || ENDPOINT
+        clients.shopDefault            || '/shops/acme/graphql'
+        clients.shopEndpoint           || '/shops/acme' + ENDPOINT
+        clients.shopRelativeEndpoint   || '/shops/acme' + ENDPOINT
+        clients.slashDefault           || '/shops/acme/graphql'
+        clients.slashEndpoint          || '/shops/acme' + ENDPOINT
+        clients.slashRelativeEndpoint  || '/shops/acme' + ENDPOINT
     }
 
-    void "a GET request keeps the path of the service URL too"() {
+    void "a GET request goes under the path of the service too"() {
         expect:
-        pathOf(clients.shopEndpoint, HttpMethod.GET) == '/shops/foo/admin/api/graphql.json'
+        pathOf(clients.shopEndpoint, HttpMethod.GET) == '/shops/acme' + ENDPOINT
     }
 
-    void "a declarative client requests the endpoint under the path of the service URL"() {
+    void "a declarative client requests the endpoint under the path of the service"() {
         given:
         def client = context.getBean(type)
 
@@ -82,11 +91,76 @@ class ServicePathSpec extends Specification {
         where:
         type                                || path
         ShopClients.PlainDefault            || '/graphql'
-        ShopClients.PlainEndpoint           || '/admin/api/graphql.json'
-        ShopClients.ShopDefault             || '/shops/foo/graphql'
-        ShopClients.ShopEndpoint            || '/shops/foo/admin/api/graphql.json'
-        ShopClients.ShopRelativeEndpoint    || '/shops/foo/admin/api/graphql.json'
-        ShopClients.SlashEndpoint           || '/shops/foo/admin/api/graphql.json'
+        ShopClients.PlainEndpoint           || ENDPOINT
+        ShopClients.ShopDefault             || '/shops/acme/graphql'
+        ShopClients.ShopEndpoint            || '/shops/acme' + ENDPOINT
+        ShopClients.ShopRelativeEndpoint    || '/shops/acme' + ENDPOINT
+        ShopClients.SlashEndpoint           || '/shops/acme' + ENDPOINT
+    }
+
+    void "a GraphQL client and a plain client of one service request the same path"() {
+        given:
+        def plain = context.getBean(PlainClients)
+
+        when:
+        plain.shop.toBlocking().exchange(HttpRequest.POST(ENDPOINT, '{}'))
+        def plainPath = recorder.lastPath()
+
+        then:
+        plainPath == '/shops/acme' + ENDPOINT
+        pathOf(clients.shopEndpoint) == plainPath
+    }
+
+    void "a client of a URL with a path requests the path of the URL, as a plain client does"() {
+        given:
+        def plain = context.getBean(PlainClients)
+
+        when:
+        plain.literal.toBlocking().exchange(HttpRequest.POST('/graphql', '{}'))
+        def plainPath = recorder.lastPath()
+
+        then:
+        plainPath == '/shops/foo/graphql'
+        pathOf(clients.literalDefault) == plainPath
+        context.getBean(ShopClients.LiteralDefault).data() == 1
+        recorder.lastPath() == plainPath
+    }
+
+    void "a service whose URL has a path is a configuration error for a GraphQL client, and not for a plain client"() {
+        when:
+        context.getBean(BadClients).http
+
+        then:
+        def e = thrown(Exception)
+        causes(e).any { it instanceof ConfigurationException && it.message == MOVE }
+
+        when:
+        context.getBean(BadClients).webSocket
+
+        then:
+        def ws = thrown(Exception)
+        causes(ws).any { it instanceof ConfigurationException && it.message == MOVE }
+
+        when:
+        context.getBean(ShopClients.BadEndpoint).data()
+
+        then:
+        def declarative = thrown(Exception)
+        causes(declarative).any { it instanceof ConfigurationException && it.message == MOVE }
+
+        expect:
+        context.getBean(PlainClients).bad.toBlocking().exchange(HttpRequest.POST('/graphql', '{}')).status().code == 200
+    }
+
+    void "a session matches its cookies against the path of the service and the endpoint"() {
+        given:
+        def session = clients.shopEndpoint.newSession([GraphQLSession.Cookie.of('k', 'v', '/shops/acme')])
+
+        when:
+        session.executeBlocking(GraphQLRequest.builder().document('{ a }').build())
+
+        then:
+        recorder.lastCookie() == 'k=v'
     }
 
     void "a builder client requests the endpoint it was given, whatever the path of that URL"() {
@@ -103,6 +177,16 @@ class ServicePathSpec extends Specification {
         client?.close()
 
         where:
-        endpoint << ['/graphql', '/shops/foo/admin/api/graphql.json', '/shops/foo/']
+        endpoint << ['/graphql', '/shops/acme' + ENDPOINT, '/shops/acme/']
+    }
+
+    private static final String MOVE = "The URL of the service 'bad' has the path /shops/foo: move /shops/foo to micronaut.http.services.bad.path"
+
+    private static List<Throwable> causes(Throwable failure) {
+        List<Throwable> all = []
+        for (Throwable t = failure; t != null && !all.contains(t); t = t.cause) {
+            all << t
+        }
+        all
     }
 }
