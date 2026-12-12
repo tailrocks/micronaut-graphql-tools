@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client.subscription
 
 import io.micronaut.context.ApplicationContext
-import io.micronaut.core.io.socket.SocketUtils
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
@@ -50,18 +49,37 @@ import java.util.concurrent.TimeUnit
 
 class GraphQLWebSocketClientSpec extends Specification {
 
-    @Shared int port = SocketUtils.findAvailableTcpPort()
+    /**
+     * The acknowledgement timeout of the clients that exist to assert it. The timeout also bounds the WebSocket handshake, so no other
+     * test may depend on it: the shared clients wait 30 seconds, and a slow machine does not fail a test that is not about timeouts.
+     */
+    private static final Duration IMPATIENT = Duration.ofMillis(400)
+
+    // the server binds a free port itself, and the clients learn it: a port that is probed and released can be taken by another JVM
+    // before the server binds it
+    @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
+    @Shared int port = server.port
     /** Accepts no HTTP request: the TCP connection opens, and the WebSocket handshake never completes. */
     @Shared @AutoCleanup ServerSocket silent = new ServerSocket(0)
-    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run(EmbeddedServer, [
-            'micronaut.server.port'                                               : port,
+    @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run([
             'micronaut.http.services.stub.url'                                    : "http://localhost:$port",
             'micronaut.http.services.prefixed.url'                                : "http://localhost:$port/api",
-            'micronaut.http.services.silent.url'                                  : "http://localhost:${silent.localPort}",
-            'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '400ms',
-    ]).applicationContext
+            'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout' : '30s',
+    ])
 
     @Shared Clients clients = context.getBean(Clients)
+
+    void setupSpec() {
+        // the first connection loads the client and the server classes: the tests with an impatient client start from a warm path
+        collect(clients.stub.subscribe(ticks(count: 1), payload(label())))
+    }
+
+    private DefaultGraphQLWebSocketClient impatientClient(int serverPort) {
+        new DefaultGraphQLWebSocketClient(
+                context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$serverPort")), null, context),
+                context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
+                IMPATIENT, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults, '/subscriptions')
+    }
 
     private static GraphQLRequest<Tick> ticks(Map variables = [:]) {
         GraphQLRequest.builder(Tick).document('subscription Ticks($count: Int, $end: String) { ticks }').operationName('Ticks').variables(variables).build()
@@ -140,23 +158,23 @@ class GraphQLWebSocketClientSpec extends Specification {
         def label = label()
 
         when:
-        collect(clients.stub.subscribe(ticks(), payload(label, [mode: 'silent'])))
+        collect(impatientClient(port).subscribe(ticks(), payload(label, [mode: 'silent'])))
 
         then:
         def e = thrown(GraphQLConnectionTimeoutException)
         e.code == 'connection-ack-timeout'
-        e.timeout == Duration.ofMillis(400)
+        e.timeout == IMPATIENT
         closeCodeOf(label) == 4408
     }
 
     void "a handshake that does not complete within the timeout is a GraphQLConnectionTimeoutException"() {
         when:
-        collect(clients.silent.subscribe(ticks(), payload(label())))
+        collect(impatientClient(silent.localPort).subscribe(ticks(), payload(label())))
 
         then:
         def e = thrown(GraphQLConnectionTimeoutException)
         e.code == 'connection-ack-timeout'
-        e.timeout == Duration.ofMillis(400)
+        e.timeout == IMPATIENT
     }
 
     void "an acknowledgement in time cancels the timeout: nothing fails once the timeout has passed"() {
@@ -167,7 +185,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         def failures = new java.util.concurrent.LinkedBlockingQueue<Throwable>()
 
         when:
-        clients.stub.subscribe(ticks(end: 'hang', count: 1), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+        impatientClient(port).subscribe(ticks(end: 'hang', count: 1), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
             void onSubscribe(Subscription s) { subscription.complete(s); s.request(1) }
             void onNext(GraphQLResponse<Tick> t) { results << t }
             void onError(Throwable t) { failures << t }
@@ -228,7 +246,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         def label = label()
 
         when:
-        def results = Flux.from(clients.stub.subscribe(ticks(end: 'hang', count: 2), payload(label))).take(1).collectList().block(Duration.ofSeconds(10))
+        def results = Flux.from(clients.stub.subscribe(ticks(end: 'hang', count: 1), payload(label))).take(1).collectList().block(Duration.ofSeconds(10))
         def connection = StubSocket.connection(label)
 
         then:
@@ -242,23 +260,20 @@ class GraphQLWebSocketClientSpec extends Specification {
         def label = label()
         def subscription = new CompletableFuture<Subscription>()
         def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
-        // the spec's acknowledgement timeout (400ms) also bounds the handshake: a client with a long one keeps the cancel ahead of
-        // both timers on a slow machine
-        def subscriptions = context.getBean(GraphQLClientConfiguration.Subscriptions)
-        def patient = new DefaultGraphQLWebSocketClient(
-                context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
-                context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
-                Duration.ofSeconds(30), subscriptions.maxPendingResults, '/subscriptions')
 
         when: "the subscriber cancels while the server has not acknowledged the connection"
-        patient.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+        clients.stub.subscribe(ticks(), [mode: 'silent'], { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
             void onSubscribe(Subscription s) { subscription.complete(s) }
             void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
             void onError(Throwable t) { signals << 'error' }
             void onComplete() { signals << 'complete' }
         })
+        // the server has seen the connection_init, so the client has a session that awaits the acknowledgement. The connection that the
+        // server registered at the handshake is not enough: the client may still be completing its side of the handshake, and a cancel
+        // in that window is the handshake cancel, which the last test covers
         new PollingConditions(timeout: 5, delay: 0.01).eventually {
             assert StubSocket.connections(label).size() == 1
+            assert StubSocket.connection(label).received.size() == 1
         }
         subscription.get(5, TimeUnit.SECONDS).cancel()
 
@@ -451,7 +466,9 @@ class GraphQLWebSocketClientSpec extends Specification {
         def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
 
         when:
-        clients.stub.subscribe(ticks(end: 'hang', count: 3), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+        // one result: the stub writes its results back to back, and a result that is still on its way when the client closes its socket
+        // resets the connection, which can discard the close frame before the server reads it (see StubSocket)
+        clients.stub.subscribe(ticks(end: 'hang', count: 1), payload(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
             void onSubscribe(Subscription s) { s.request(Long.MAX_VALUE) }
             void onNext(GraphQLResponse<Tick> t) { signals << 'next'; throw new IllegalStateException('subscriber failed') }
             void onError(Throwable t) { signals << 'error' }

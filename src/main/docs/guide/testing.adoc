@@ -47,6 +47,23 @@ snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="te
 
 snippet::example.tester.TesterHandlingSpec[project-base="test-suite", source="test", tags="context", indent="0"]
 
+[[resetSharedCaches]]
+== Resetting shared caches between tests
+
+A shared cache of a batch loader (see <<sharedCache,Sharing a cache across executions>>) lives as long as the application context, so the values that one test loads are still there for the next test of the same context. Inject api:io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache[] and call `invalidateAll()` in a lifecycle hook that runs before each test. It empties the shared cache of every loader; the next load of a key calls the batch function again.
+
+The example is a test class in the test suite of each language: a JUnit 5 `@BeforeEach` method in Java and Kotlin, and a Spock `setup()` method in Groovy. Each test runs a document with the tester, as described in the "Run a document" section.
+
+snippet::example.tester.TesterResetSpec[project-base="test-suite", source="test", tags="reset", indent="0"]
+
+The rules:
+
+* The reset runs before each test, so a test does not read a value that an earlier test loaded. The per-execution caches are not part of the reset: each request starts with its own.
+* Tests that run at the same time on one application context share the shared cache, and a reset in one of them empties it for the others. Give such tests unique keys, or run them one after another.
+* A reset does not stop a load that is in progress: the result of that load is not stored, and its executions still get the result.
+* The reset is a call to the application's bean. The testing module adds no code for it and needs no extension.
+
+
 == What it does not do
 
 The tester does not start a server, so it does not test the transport (the route, the content types or the WebSocket protocol); use Micronaut's HTTP client for that. It runs one operation at a time and has no subscription support.
