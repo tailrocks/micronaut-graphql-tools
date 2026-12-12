@@ -89,6 +89,8 @@ Each method has a second form that takes a customizer, a `Consumer<MutableHttpRe
 
 The reactive and the `CompletableFuture` variants complete on the event loop of the HTTP client, so a continuation that you attach must not block. `executeBlocking` called on an event loop thread, for example from a controller that returns a reactive type, throws a `GraphQLClientException` with the code `blocking-on-event-loop` and sends nothing; call it from a thread that may block, such as a `@ExecuteOn(TaskExecutors.BLOCKING)` method.
 
+A blocking call occupies the calling thread until the response arrives. The library waits with a plain latch and does not ask a `ForkJoinPool` to compensate for the blocked worker, so a pool of parallelism N, such as the common pool, a parallel stream or a parallel test run, makes at most N blocking calls at once and does not add threads. This holds for `executeBlocking` of the client and of a session and for the blocking methods of a declarative client. Interrupting the thread cancels the call and fails it with a `GraphQLTransportException`, and the interrupt flag stays set.
+
 == The request
 
 A request is sent with POST by default. The body is JSON with the keys `query`, `operationName`, `variables` and `extensions` only, and a key without a value is left out. The `Content-Type` is `application/json` and the `Accept` header is `application/graphql-response+json, application/json;q=0.9`. The client sets the request attributes `graphql.operation.name` and `graphql.operation.type` (see `GraphQLClientAttributes`) for a filter to read.

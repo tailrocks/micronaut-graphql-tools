@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
@@ -274,8 +275,21 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         }
     }
 
+    /**
+     * Waits for the future on the calling thread. The wait is a latch, not {@code CompletableFuture.get()}: on a {@code ForkJoinPool}
+     * worker {@code get()} waits through {@code ForkJoinPool.managedBlock}, which makes the pool add threads, so a pool of parallelism N
+     * would run more than N blocking calls at once. A latch parks the thread and the pool does not compensate for it.
+     *
+     * @param future the future to wait for
+     * @param <R>    the type of the result
+     * @return the result of the future
+     */
     static <R> R await(CompletableFuture<R> future) {
+        CountDownLatch done = new CountDownLatch(1);
+        future.whenComplete((value, failure) -> done.countDown());
         try {
+            done.await();
+            // the future is complete, so get() returns or throws at once and does not wait
             return future.get();
         } catch (InterruptedException e) {
             future.cancel(true);
