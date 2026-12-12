@@ -10,7 +10,7 @@ These changes are on `master` after 1.0.0-M9.
 
 == 1.0.0-M9
 
-Not released yet. These changes are on `master` after 1.0.0-M8.
+Released as 1.0.0-M9.
 
 === Breaking changes
 
