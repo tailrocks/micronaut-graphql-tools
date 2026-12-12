@@ -1,0 +1,17 @@
+directive @admin on FIELD_DEFINITION
+
+interface Staged {
+  level: Int @admin
+}
+
+interface OpenStage implements Staged {
+  level: Int @admin
+}
+
+type HandOpenStage implements OpenStage & Staged {
+  level: Int
+}
+
+type Query {
+  node: HandOpenStage
+}

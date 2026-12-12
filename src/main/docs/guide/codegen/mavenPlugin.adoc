@@ -77,6 +77,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `namesPackage` | `micronaut.graphql.tools.codegen.names.package` | `<packageName>.names`
 | `generatedAnnotation` | `micronaut.graphql.tools.codegen.generated.annotation` | `javax.annotation.processing.Generated`
 | `modelStyle` | `micronaut.graphql.tools.codegen.model.style` | `RECORD`, `BEAN` with the preset of `compatibility`
+| `modelFinality` | `micronaut.graphql.tools.codegen.model.finality` | `FINAL`
 | `interfaceTypes` | none (a list) | empty
 | `sealedAbstractTypes` | `micronaut.graphql.tools.codegen.sealed.abstract.types` | `AUTO`
 | `inputOmission` | `micronaut.graphql.tools.codegen.input.omission` | `NONE`
@@ -107,6 +108,8 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `typeMappings` | none (a map) | empty
 | `typeMappingsFromDependencies` | `micronaut.graphql.tools.codegen.type.mappings.from.dependencies` | `true`
 | `generateBindingIndex` | `micronaut.graphql.tools.codegen.generate.binding.index` | `false`; server mode only
+| `beanConstructor` | `micronaut.graphql.tools.codegen.bean.constructor` | `NONE`; `ALL_ARGS` needs `modelStyle` `BEAN`; server mode only
+| `inputStyle` | `micronaut.graphql.tools.codegen.input.style` | `RECORD`; `BEAN` writes the inputs as beans; server mode only
 | `scalarWireForms` | none (a map) | empty, plus the presets of client mode
 | `unmappedScalars` | `micronaut.graphql.tools.codegen.unmapped.scalars` | `ERROR`
 | `scalarCodecs` | none (a map) | empty

@@ -140,11 +140,21 @@ final class CorpusRunner {
         try {
             CaseCompiler compiler = compilers.get(language)
             CompiledCase compiled = compiler.compile(corpusCase, work.resolve('unchecked'))
-            if (!compiled.success) {
+            if (!compiled.success && corpusCase.uncheckedImpossible() == null) {
                 // the first of the two compilations: the escape hatch (checks=false) must compile every case, failing or not
                 throw new AssertionError("${label(corpusCase, language)}: the sources do not compile with the checks off (checks=false):\n  ${compiled.errors.join('\n  ')}".toString())
             }
             BindRequest request = new BindRequest(corpusCase, language, compiler, compiled, work)
+            if (corpusCase.uncheckedImpossible() != null) {
+                List<String> failures = uncheckedImpossibleFailures(corpusCase, compiled)
+                if (failures.empty && !update) {
+                    failures.addAll(compareCompile(corpusCase, language, compileTimeBinder.bind(request)))
+                }
+                if (!failures.empty) {
+                    throw new AssertionError("${label(corpusCase, language)}:\n  ${failures.join('\n  ')}".toString())
+                }
+                return
+            }
             Verdict runtime = runtimeBinder.bind(request)
             Verdict compile = compileTimeBinder.bind(request)
             if (update) {
@@ -201,6 +211,9 @@ final class CorpusRunner {
                         "    - missing: ${missingMessage.join(' | ')}\n    - actual: ${actual}").toString())
             }
         }
+        if (corpusCase.startupPhase != null && runtime.startupPhase != corpusCase.startupPhase) {
+            failures.add("${CorpusCase.STARTUP_PHASE} is ${corpusCase.startupPhase} in case.properties, but the startup failure is at ${runtime.startupPhase ?: 'no binding failure'}".toString())
+        }
         String expectedManifest = corpusCase.expected(language, 'manifest.txt')
         if (expectedManifest != null) {
             if (!runtime.bound) {
@@ -237,6 +250,17 @@ final class CorpusRunner {
                 }
             }
         }
+        failures.addAll(compareCompile(corpusCase, language, compile))
+        if (compile.available) {
+            failures.addAll(Parity.check(corpusCase.name, language, runtime, compile, corpus.divergences,
+                    Parity.relaxedCodes(corpusCase.config), corpus.exceptions, corpusCase.checksOff(), corpusCase))
+        }
+        return failures
+    }
+
+    /** @return the differences between the checked compilation and the recorded {@code compile.txt}, none if the backend is unavailable */
+    private List<String> compareCompile(CorpusCase corpusCase, Language language, Verdict compile) {
+        List<String> failures = []
         String compileFile = compilers.get(language).compileVerdictFile(corpusCase)
         Verdict expectedCompile = corpusCase.expectedVerdict(language, compileFile)
         if (compile.available) {
@@ -245,10 +269,23 @@ final class CorpusRunner {
             } else if (expectedCompile.lines() != compile.lines()) {
                 failures.add("${compileTimeBinder.name} verdict differs from expected/${compileFile}:\n${diff(expectedCompile.lines(), compile.lines())}".toString())
             }
-            failures.addAll(Parity.check(corpusCase.name, language, runtime, compile, corpus.divergences,
-                    Parity.relaxedCodes(corpusCase.config), corpus.exceptions, corpusCase.checksOff(), corpusCase))
         }
         return failures
+    }
+
+    /**
+     * A case with {@code compile.unchecked-impossible} has no build to start: the escape hatch (checks=false) fails as well, with the
+     * error that the reason names, and a startup verdict does not exist.
+     */
+    private static List<String> uncheckedImpossibleFailures(CorpusCase corpusCase, CompiledCase compiled) {
+        String code = corpusCase.uncheckedImpossibleCode()
+        if (compiled.success) {
+            return ["compile.${CorpusCase.UNCHECKED_IMPOSSIBLE}=${corpusCase.uncheckedImpossible()}, but the sources compile with the checks off (checks=false): drop the setting and record a startup verdict".toString()]
+        }
+        if (!compiled.errors.any { it.contains('[' + code + ']') }) {
+            return ["compile.${CorpusCase.UNCHECKED_IMPOSSIBLE}=${corpusCase.uncheckedImpossible()}: the compilation with the checks off fails, but not with ${code}:\n  ${compiled.errors.join('\n  ')}".toString()]
+        }
+        return []
     }
 
     private static List<String> missingMessageFragments(CorpusCase corpusCase, Verdict runtime) {

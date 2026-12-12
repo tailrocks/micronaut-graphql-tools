@@ -39,6 +39,9 @@ import java.util.Objects;
  * errors in Java and in Groovy with {@code @CompileStatic}. The lookup by name, {@code DataFetchingEnvironment#getDataLoader(String)},
  * stays: it is not checked before the application runs, and fails at the call when no loader has the name.</p>
  *
+ * <p>In Kotlin the key and value types are inferred from the bean, so a use of the loader with other types is a compile error too
+ * (a {@code DataLoader<String, String>} for a bean of {@code BatchLoader<Long, String>} is a return type mismatch).</p>
+ *
  * <p>The factory is named after the interface that the key and value types are read from: {@link #ofBatch},
  * {@link #ofBatchWithContext}, {@link #ofMapped} and {@link #ofMappedWithContext}. A factory of an interface that the bean
  * does not implement is a compile error. A bean that implements several of the interfaces is served as the first of them, in

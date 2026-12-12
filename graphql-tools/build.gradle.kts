@@ -27,8 +27,6 @@ dependencies {
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(libs.jetbrains.annotations)
-    // ErrorHandlingSpec: the mapping of ConstraintViolationException (#32)
-    testImplementation(mnValidation.validation)
     // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and the binding module.
     testImplementation(libs.archunit)
     // InputPropertiesSpec: a Jackson annotation on an input class has no effect (BC-23). Annotations only, no databind.
@@ -54,6 +52,8 @@ val visitor by configurations.creating {
     }
 }
 dependencies {
+    // the processor module declares micronaut-inject without a version and publishes no BOM (#1505), so this configuration brings the core BOM of the build
+    visitor(platform(libs.micronaut.core))
     visitor(projects.micronautGraphqlToolsProcessor)
 }
 tasks.named<JavaCompile>("compileTestJava") {

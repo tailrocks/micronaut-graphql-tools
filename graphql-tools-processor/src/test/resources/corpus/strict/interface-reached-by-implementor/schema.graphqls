@@ -1,0 +1,15 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item: Item
+}
+
+interface Node {
+  name: String
+}
+
+type Item implements Node {
+  name: String
+}

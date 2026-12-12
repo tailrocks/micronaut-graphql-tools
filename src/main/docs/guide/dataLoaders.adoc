@@ -31,7 +31,7 @@ A resolver that needs the loader inside its body, for a loop or a branch, can us
 
 snippet::example.tck.DataLoaderHandleScenario[project-base="test-suite", source="test", tags="handle", indent="0"]
 
-* A misspelled class, a class that is no batch loader, and a key or value type that the bean does not have are compile errors in Java and in Groovy with `@CompileStatic`. A factory of an interface that the bean does not implement is a compile error too. Use the factory that names the interface of the bean: `ofBatch`, `ofBatchWithContext`, `ofMapped` or `ofMappedWithContext`.
+* A misspelled class, a class that is no batch loader, and a key or value type that the bean does not have are compile errors in Java and in Groovy with `@CompileStatic`. A factory of an interface that the bean does not implement is a compile error too. Use the factory that names the interface of the bean: `ofBatch`, `ofBatchWithContext`, `ofMapped` or `ofMappedWithContext`. In Kotlin the key and value types of the handle are inferred from the bean, so a loader that is used with other types (for a bean of `BatchLoader<Long, String>`, a `DataLoader<String, String>`) is a compile error too.
 * The handle returns the loader of the current execution, the same loader that a lookup by the bean's name and a typed parameter return.
 * When the application has at least one loader bean or `GraphQLContextContributor`, a class that is not a batch loader bean of the application throws an `IllegalArgumentException` at the call, which names the class and the loader beans. When it has neither, the library sets no registry, and the handle throws an `IllegalArgumentException`, for any class, that says no data loaders are registered for the execution and names the fix: declare the class as a batch loader bean, or add a `GraphQLContextContributor` that registers its loader.
 * A class that several beans have, for example two `@Named` beans of one class from a factory, is ambiguous: the handle throws an `IllegalArgumentException` that names the class and each bean. Look those loaders up by name.
@@ -131,41 +131,18 @@ class TenantPartitioner implements GraphQLSharedCachePartitioner {
 
 Data that a shared loader keeps can change outside any request, for example when a change event arrives or a scheduled job refreshes it. Inject api:io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache[] and drop the stale entries by loader name (the `@Named` qualifier, or the class name with a lower-case first letter):
 
-[source,java]
-----
-@Singleton
-class CatalogEvents {
-
-    private final GraphQLSharedLoaderCache cache;
-
-    CatalogEvents(GraphQLSharedLoaderCache cache) {
-        this.cache = cache;
-    }
-
-    void onCategoryChanged(String categoryId) {
-        cache.invalidate("categoryLoader", categoryId);
-    }
-
-    void onCategoriesChanged(List<String> categoryIds) {
-        cache.invalidate("categoryLoader", categoryIds);
-    }
-
-    void onCatalogReloaded() {
-        cache.invalidateAll("categoryLoader");
-    }
-}
-----
+snippet::example.tck.CatalogEvents[project-base="test-suite", source="test", tags="invalidation", indent="0"]
 
 * `invalidate(loader, key)` and `invalidate(loader, keys)` drop those keys, and the next load of such a key calls the batch function. Other keys stay cached. The key is the key that the batch function receives, compared with `equals`.
 * `invalidateAll(loader)` empties the cache of that loader only. `invalidateAll()` empties the caches of all shared loaders.
 * A name that no loader has, or a loader that is not shared, fails with an `IllegalArgumentException` that names the loader and lists the loaders that exist.
 * The calls are safe from any thread, including a message listener, and do not touch the per-execution caches of executions in flight: such an execution keeps the values it already loaded.
 * A load that is in progress while its key is dropped does not store its result, so a value read before the change is never written after it. The executions that already wait for that load still get its result.
+* `invalidate(loader, key)` with a `Collection` argument is the call for several keys, so a loader whose keys are themselves collections cannot drop one key of that type. `invalidateAll()` empties the loaders one after the other, so it is not atomic across loaders.
 * For a `partitioned` loader a key is dropped in every partition. There is no call to drop a key in one partition only.
 * The cache drops what the application names. It does not watch the source: call the bean when the source changes. In a cluster each instance has its own cache, so call it on every instance.
 
-To empty the shared caches before each test, call the same bean from a test lifecycle hook, as shown in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
-
+To empty the shared caches before each test, call `invalidateAll()` from a test lifecycle hook, as shown in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
 
 == Options of one loader
 
@@ -211,9 +188,17 @@ Application code reaches the registry of an execution through `request.getExecut
 * Each execution has its own registry, its own loaders, caches and batches.
 * Using the registry after its execution has ended is not supported.
 
+== Adding loaders from an execution-input customizer
+
+The supported route is a merge: the `ExecutionInput` that a `GraphQLExecutionInputCustomizer` receives already carries the library's registry when the application has loader beans, so the customizer registers its loaders in `input.getDataLoaderRegistry()` and returns the same input. The library adds no SPI for this, because the registry is already in the input and a second extension point would only repeat the customizer. The library's loaders and the loaders of the customizer then batch together in one execution, each loader in its own batch call.
+
+snippet::example.tck.CustomizerLoaderExample[project-base="test-suite", source="test", tags="customizer-loader", indent="0"]
+
+A resolver reads the loader of the customizer with `DataFetchingEnvironment#getDataLoader("editionLoader")`, and a `Book.author(Book, DataLoader<Long, Author>)` parameter keeps getting the library's loader. The names follow <<registryNames,the rules for names>>: a customizer that registers a name which a loader bean serves is rejected with an `IllegalArgumentException`. `DataLoaderKey` is built from the class of a loader bean, so a loader that a customizer registers has no typed handle; read it by name.
+
 == Replacing the registry
 
-A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoaderRegistry` replaces the library's registry for that execution. The library's loaders are then unavailable: a resolver with a `DataLoader` parameter returns a field error (`extensions.code` is `DATA_LOADER_UNAVAILABLE`) that names the customizer. `DataFetchingEnvironment#getDataLoader(String)` serves the customizer's own registry as usual.
+A `GraphQLExecutionInputCustomizer` that returns an input with another `DataLoaderRegistry` replaces the library's registry for that execution. The library's loaders are then unavailable: a resolver with a `DataLoader` parameter returns a field error (`extensions.code` is `DATA_LOADER_UNAVAILABLE`) that names the customizer. `DataFetchingEnvironment#getDataLoader(String)` serves the customizer's own registry as usual. The log names the customizer too. Do not replace the registry to add a loader: register it in the registry of the input, as the previous section shows.
 
 == Context contributors
 

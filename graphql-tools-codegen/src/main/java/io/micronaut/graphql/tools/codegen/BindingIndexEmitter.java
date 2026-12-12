@@ -120,7 +120,8 @@ final class BindingIndexEmitter {
         }
         for (InputType input : ir.inputs()) {
             register.addStatement("registrar.input($S, $T.class, $L, $S, $L)", input.names().sdlName(),
-                    JavaTypes.className(input.names()), javaInputOrder(input), input.origin().toString(),
+                    JavaTypes.className(input.names()), javaInputOrder(input, options.inputStyle() == InputStyle.BEAN && !groovy),
+                    input.origin().toString(),
                     javaInputConstructor(input, options, javaTypes));
         }
         for (EnumType enumeration : ir.enums()) {
@@ -215,10 +216,11 @@ final class BindingIndexEmitter {
         return CodeBlock.of("$T.of($L)", List.class, values.build());
     }
 
-    private static CodeBlock javaInputOrder(InputType input) {
+    private static CodeBlock javaInputOrder(InputType input, boolean creatorNames) {
         CodeBlock.Builder values = CodeBlock.builder();
         for (int i = 0; i < input.fields().size(); i++) {
-            values.add("$L$S", i == 0 ? "" : ", ", input.fields().get(i).name());
+            String name = input.fields().get(i).name();
+            values.add("$L$S", i == 0 ? "" : ", ", creatorNames ? JavaEmitter.creatorParameter(name) : name);
         }
         return CodeBlock.of("$T.of($L)", List.class, values.build());
     }

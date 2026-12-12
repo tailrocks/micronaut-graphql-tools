@@ -68,10 +68,14 @@ val generateServerCode = tasks.register<GenerateServerCode>("generateServerCode"
     schemaDirectory.set(sharedSchema)
     generatorOptions.set(listOf(
         "packageName=example.generated", "modelStyle=BEAN", "rootContracts=PER_TYPE", "typeContracts=PER_FIELD",
+        // the three lines that make the generated beans mutable with constructors: bean models, an all-args constructor, bean inputs
+        "beanConstructor=ALL_ARGS", "inputStyle=BEAN",
         "interfaceTypes.size=1", "interfaceTypes.0=@open",
         "inputOmission=ARGUMENT_VALUE",
         "resolverFields.size=1", "resolverFields.0=Book.summary",
-        "identifierMappings.Query.class=classValue"))
+        "identifierMappings.Query.class=classValue",
+        // an input field whose Java name differs from its SDL name: the query variable still uses the SDL name `minYear`
+        "identifierMappings.BookFilter.minYear=fromYear"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/serverCode/java"))
@@ -99,7 +103,7 @@ val generateCapitalizedBean = tasks.register<GenerateServerCode>("generateCapita
     description = "Generates a focused bean model for property-name introspection tests."
     schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/capitalized-bean"))
     generatorOptions.set(listOf(
-        "packageName=example.generated.probe", "modelStyle=BEAN",
+        "packageName=example.generated.probe", "modelStyle=BEAN", "inputStyle=BEAN",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
@@ -114,12 +118,28 @@ val generateGuardedModels = tasks.register<GenerateServerCode>("generateGuardedM
     schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/java-guards"))
     generatorOptions.set(listOf(
         "packageName=example.guarded", "modelStyle=BEAN",
+        // bean inputs: the guard of an input field must stay visible on the introspected property, as it does on a bean model
+        "beanConstructor=ALL_ARGS", "inputStyle=BEAN",
         "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")",
         "directiveAnnotations.auditor=io.micronaut.security.annotation.Secured(\"AUDITOR\")"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/java"))
     resourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/resources"))
+    doFirst { cleanOutputs() }
+}
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "modelStyle=BEAN",
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
     doFirst { cleanOutputs() }
 }
 sourceSets.main {
@@ -132,6 +152,8 @@ sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
     resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
+    java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 
 abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {

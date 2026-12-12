@@ -204,6 +204,26 @@ type Query {
         !e.message.contains('[plainLoader')
     }
 
+    void "a null key in a collection fails, and an immutable collection of keys works"() {
+        given:
+        startContext(SCHEMA, SPEC, CONFIG)
+        get('category', 'x', 'a')
+
+        when:
+        cache().invalidate('categoryLoader', List.of('a'))
+
+        then: 'an immutable list is accepted'
+        get('category', 'x', 'a').data.category == ['a#2']
+
+        when:
+        cache().invalidate('categoryLoader', ['a', null])
+
+        then:
+        def e = thrown(IllegalArgumentException)
+        e.message.contains('null')
+        get('category', 'x', 'a').data.category == ['a#2']
+    }
+
     @Requires(property = 'spec.name', value = SPEC)
     @Singleton
     @Named('categoryLoader')

@@ -29,6 +29,7 @@ import graphql.language.ScalarTypeDefinition;
 import graphql.language.Type;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
+import io.micronaut.graphql.tools.codegen.BeanConstructor;
 import io.micronaut.graphql.tools.codegen.ClientStyle;
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.Language;
@@ -97,6 +98,7 @@ final class Lowering {
     static final String TYPE_CONSTANT = "TYPE";
     static final String FIELD_SUFFIX = "_FIELD";
 
+    static final String RENAME_ADVICE = "Rename it in the schema, or map it with the option identifierMappings.";
     private static final int MAX_CONSTRUCTOR_SLOTS = 254;
     private static final int MAX_KOTLIN_DEFAULT_METHOD_SLOTS = 255;
     private static final String OBJECT = "java.lang.Object";
@@ -119,8 +121,6 @@ final class Lowering {
     private static final String TYPE_RESOLVER = "io.micronaut.graphql.tools.resolver.TypeResolver";
 
     private static final Set<String> ROOT_TYPE_NAMES = Set.of("Query", "Mutation", "Subscription");
-
-    private static final String RENAME_ADVICE = "Rename it in the schema, or map it with the option identifierMappings.";
 
     private static final Set<String> OBJECT_METHODS = Set.of(
             "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait");
@@ -230,6 +230,7 @@ final class Lowering {
         }
         collisions();
         DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
+        AccessorNameCheck.check(options, inputs, models, abstractTypes, diagnostics);
         checkOptionEntries();
         return new Ir(enums, inputs, models, abstractTypes, scalars, contracts, nameClasses, List.of(), List.of());
     }
@@ -818,10 +819,13 @@ final class Lowering {
 
     private void checkModelWidth(MergedType type, List<Field> fields) {
         boolean groovy = options.language() == Language.GROOVY;
-        if (options.modelStyle() != ModelStyle.RECORD && !groovy) {
+        boolean bean = options.modelStyle() != ModelStyle.RECORD;
+        if (bean && !groovy && options.beanConstructor() != BeanConstructor.ALL_ARGS) {
             return;
         }
         boolean kotlin = options.language() == Language.KOTLIN;
+        // a Kotlin bean has a secondary constructor and no copy method, so only its parameter slots count
+        boolean kotlinRecord = kotlin && !bean;
         int slots = 0;
         int components = 0;
         for (Field field : fields) {
@@ -837,10 +841,10 @@ final class Lowering {
                 }
             }
         }
-        int methodSlots = kotlin && components > 0 ? slots + defaultMaskCount(components) + 2 : slots;
-        int maximum = kotlin ? MAX_KOTLIN_DEFAULT_METHOD_SLOTS : MAX_CONSTRUCTOR_SLOTS;
+        int methodSlots = kotlinRecord && components > 0 ? slots + defaultMaskCount(components) + 2 : slots;
+        int maximum = kotlinRecord ? MAX_KOTLIN_DEFAULT_METHOD_SLOTS : MAX_CONSTRUCTOR_SLOTS;
         if (methodSlots > maximum) {
-            String message = kotlin
+            String message = kotlinRecord
                     ? "The Kotlin object type '" + type.name + "' (" + type.origin + ") has " + components
                             + " model components and its generated copy$default method takes " + methodSlots
                             + " JVM parameter slots, exceeding the limit of " + maximum

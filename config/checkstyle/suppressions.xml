@@ -19,4 +19,6 @@
     <suppress checks="DesignForExtension" files=".*[\\/]src[\\/]test[\\/]java[\\/].*" />
     <!-- Test sources only: fixtures declare their nested types among their members, so InnerTypeLast does not apply. -->
     <suppress checks="InnerTypeLast" files=".*[\\/]src[\\/]test[\\/]java[\\/].*" />
+    <!-- The creator parameter AB is the Java property name of the field aB, which the generated-constructor test needs as written. -->
+    <suppress checks="ParameterName" files="internal[\\/]input[\\/]GeneratedInputFixtures\.java" />
 </suppressions>

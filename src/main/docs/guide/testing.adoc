@@ -54,7 +54,7 @@ A shared cache of a batch loader (see <<sharedCache,Sharing a cache across execu
 
 The example is a test class in the test suite of each language: a JUnit 5 `@BeforeEach` method in Java and Kotlin, and a Spock `setup()` method in Groovy. Each test runs a document with the tester, as described in the "Run a document" section.
 
-snippet::example.tester.TesterResetTest[project-base="test-suite", source="test", tags="reset", indent="0"]
+snippet::example.tester.TesterResetSpec[project-base="test-suite", source="test", tags="reset", indent="0"]
 
 The rules:
 

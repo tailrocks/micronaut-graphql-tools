@@ -365,7 +365,7 @@ class SharedLoaderStoreSpec extends Specification {
         await(store.resolve(['one:b'], { throw new AssertionError('must be cached') })) == ['one:b': 'v']
     }
 
-    def "concurrent loads and invalidations never store a value that was invalidated while its load ran"() {
+    def "concurrent loads and invalidations from several threads neither deadlock nor lose an answer, and an invalidated key loads again"() {
         given:
         def store = new SharedLoaderStore<String, String>('names', 50, null, { now.get() }, [counts])
         def generation = new AtomicInteger()

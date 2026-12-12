@@ -211,11 +211,79 @@ val generateModelInterfaces = tasks.register<GenerateServerCode>("generateModelI
     resourcesDirectory.set(modelInterfacesOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// The open interface of a type whose generated name carries a type-name suffix; its SDL name is the name without the suffix (#1084).
+val typeNameSuffixOutput = layout.buildDirectory.dir("type-name-suffix")
+val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
+    description = "Generates an open interface whose generated name carries a type-name suffix."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-name-suffix"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typenamesuffix",
+        "typeNameSuffix=Dto",
+        "interfaceTypes.size=1", "interfaceTypes.0=@open"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(typeNameSuffixOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(typeNameSuffixOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
+    description = "Generates the models whose object type carries a mapped guard directive."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typeguard",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/kotlin"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeGuards/resources"))
+    doFirst { cleanOutputs() }
+}
+// The guide inputs again with inputStyle BEAN (data classes with var properties); test sources, in a package of their own.
+val inputBeansOutput = layout.buildDirectory.dir("input-beans")
+val generateInputBeans = tasks.register<GenerateServerCode>("generateInputBeans") {
+    description = "Generates the guide inputs as beans (data classes with var properties) for the option inputStyle."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/guide-inputs"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.inputbeans",
+        "inputStyle=BEAN",
+        "inputOmission=ARGUMENT_VALUE",
+        "omissionFields.size=2", "omissionFields.0=ContactPatch.*", "omissionFields.1=Address.city"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(inputBeansOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(inputBeansOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
+// Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.
+val generateTypeField = tasks.register<GenerateServerCode>("generateTypeField") {
+    description = "Generates the name constants of two types that both have a field named type."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-field"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.typefield",
+        "nameConstants=FIELDS"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/kotlin"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/typeField/resources"))
+    doFirst { cleanOutputs() }
+}
 kotlin.sourceSets.test {
     kotlin.srcDir(generateModelInterfaces.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateInputBeans.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
+}
+sourceSets.test {
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 kotlin.sourceSets.main {
     kotlin.srcDir(generateServerCode.flatMap { it.sourcesDirectory })
