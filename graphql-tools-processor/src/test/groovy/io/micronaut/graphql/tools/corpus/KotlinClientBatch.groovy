@@ -117,13 +117,7 @@ pluginManagement {
 rootProject.name = "corpus-kotlin-client"
 ${cases.collect { "include(\"${projectName(it)}\")" }.join('\n')}
 """)
-        Files.writeString(buildDir.resolve('build.gradle.kts'), """\
-plugins {
-    id("org.jetbrains.kotlin.jvm") version "${KotlinBatchCompiler.KOTLIN}" apply false
-    id("com.google.devtools.ksp") version "${KotlinBatchCompiler.KSP}" apply false
-    id("org.jetbrains.kotlin.kapt") version "${KotlinBatchCompiler.KOTLIN}" apply false
-}
-""")
+        Files.writeString(buildDir.resolve('build.gradle.kts'), KotlinBatchCompiler.rootBuildScript(KotlinBatchCompiler.KOTLIN, KotlinBatchCompiler.KSP))
         Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve(KotlinBatchCompiler.VISITOR_SERVICE.substring('META-INF/services/'.length())),

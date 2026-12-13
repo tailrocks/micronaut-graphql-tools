@@ -592,7 +592,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // bind it to a field of its own, in another class of this compilation (the rule of the startup then decides) or in another
     // module, so the check is a note, and none when an implementation is in this compilation. A note does not fail a build that
     // turns warnings into errors. The note is on the method, whose element was read by check() of the same visit; the list is
-    // cleared at each finish, so an element is never reported after the finish that follows its read.
+    // cleared at each finish, so an element is never reported after the finish that follows its read (javac; under KSP the note has no
+    // element, see where it is recorded).
     private static void reportContractNotes(Compilation current, VisitorContext context) {
         Set<String> seen = new HashSet<>();
         for (ContractNote note : current.contractNotes) {
@@ -729,7 +730,11 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             current.deferred.add(result);
         }
         for (ResolverClassFindings.ContractWarning warning : result.contractWarnings()) {
-            MethodElement method = warning.finding().member() == null ? null : model.elementOf(warning.finding().member());
+            // under KSP the note is written in finish(), after the visit that read the method, and a KSP2 element of an earlier round
+            // throws "PSI has changed since creation" when it is used (#638), so the note is on no element there, as the deferred
+            // findings are
+            MethodElement method = warning.finding().member() == null || ElementTypeModel.isKsp(element) ? null
+                    : model.elementOf(warning.finding().member());
             current.contractNotes.add(new ContractNote(warning, method));
         }
         Set<Finding> inferredReturnFailures = new HashSet<>(result.inferredReturnFailures());
