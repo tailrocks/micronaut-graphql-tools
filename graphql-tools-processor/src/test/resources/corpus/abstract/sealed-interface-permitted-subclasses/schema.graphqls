@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [SealedNode!]!
+}
+
+interface SealedNode {
+  title: String!
+}
+
+type Mu implements SealedNode {
+  title: String!
+}
+
+type Nu implements SealedNode {
+  title: String!
+}

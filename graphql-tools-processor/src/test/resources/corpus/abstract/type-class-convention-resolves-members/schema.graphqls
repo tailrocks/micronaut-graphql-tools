@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [ConventionResult!]!
+}
+
+union ConventionResult = Alpha | Beta
+
+type Alpha {
+  title: String!
+}
+
+type Beta {
+  title: String!
+}

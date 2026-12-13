@@ -1,0 +1,1 @@
+{ test { testString testBoolean1 testBoolean2 testInt1 testInt2 testFloat1 testFloat2 testID } required { testString testBoolean1 testBoolean2 testInt1 testInt2 testFloat1 testFloat2 testID } }

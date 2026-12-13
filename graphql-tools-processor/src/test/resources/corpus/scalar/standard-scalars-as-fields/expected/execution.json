@@ -1,0 +1,1 @@
+{"data":{"test":{"testString":"test","testBoolean1":true,"testBoolean2":false,"testInt1":2147483647,"testInt2":-2147483648,"testFloat1":3.4028235E38,"testFloat2":1.4E-45,"testID":"id"},"required":{"testString":"test","testBoolean1":true,"testBoolean2":false,"testInt1":2147483647,"testInt2":-2147483648,"testFloat1":3.4028235E38,"testFloat2":1.4E-45,"testID":"id"}}}

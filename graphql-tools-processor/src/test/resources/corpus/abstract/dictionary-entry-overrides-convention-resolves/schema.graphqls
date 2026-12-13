@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OverrideResult!]!
+}
+
+union OverrideResult = Eta | Theta
+
+type Eta {
+  title: String!
+}
+
+type Theta {
+  title: String!
+}

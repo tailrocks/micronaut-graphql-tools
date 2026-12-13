@@ -1,0 +1,11 @@
+schema {
+  query: Query
+}
+
+type Query {
+  labelled(input: LabelInput): String!
+}
+
+input LabelInput {
+  label: String
+}
