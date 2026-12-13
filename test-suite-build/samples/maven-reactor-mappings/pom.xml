@@ -24,6 +24,8 @@
   <properties>
     <jdk.version>25</jdk.version>
     <release.version>25</release.version>
+    <!-- the library needs Micronaut core 5.3 or newer, while the platform parent manages an older core -->
+    <micronaut.core.version>@micronaut.core@</micronaut.core.version>
     <micronaut.graphql.tools.version>1.0.0-SNAPSHOT</micronaut.graphql.tools.version>
   </properties>
 

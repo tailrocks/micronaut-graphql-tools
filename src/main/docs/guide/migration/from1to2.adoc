@@ -33,6 +33,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Applications that pin the Micronaut core or platform.
 | Use Micronaut core 5.3.0 or newer. The library builds and tests against 5.3.1 and the 5.2.10 platform.
 
+| Micronaut core 5.3.0 or newer with a Maven build whose `micronaut-parent` platform manages an older core (5.2.x in the 5.2.10 platform). Maven takes the nearest core version, so the platform wins over the library.
+| Maven applications that inherit from `micronaut-parent`.
+| Set the `micronaut.core.version` property of the POM to 5.3.0 or newer, as the <<codegenMavenPluginSetup,Maven plugin guide>> shows.
+
 | Groovy 5. Groovy 4 is not a leg of the 2.x line.
 | Groovy applications, Groovy code that uses the generated sources, Spock tests.
 | Move to Groovy 5. Take the version from the Micronaut BOM.

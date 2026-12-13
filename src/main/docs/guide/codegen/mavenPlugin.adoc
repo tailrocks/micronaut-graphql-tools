@@ -16,6 +16,16 @@ include::{samples}/maven-plugin-java/pom.xml[tags=plugin]
 
 The plugin needs Maven 3.9 or later and a JDK 17 or later. The plugin has the version of the library and is published to the same repository.
 
+The library needs Micronaut core 5.3.0 or newer. A Maven build that takes its versions from the `micronaut-parent` platform POM gets the core of that platform, which can be older (5.2.x in the 5.2.10 platform), and then the application fails at startup with a `NoSuchMethodError`. Set the `micronaut.core.version` property to a core of 5.3.0 or newer:
+
+[source,xml]
+----
+<properties>
+  <!-- the library needs Micronaut core 5.3 or newer, while the platform parent manages an older core -->
+  <micronaut.core.version>5.3.1</micronaut.core.version>
+</properties>
+----
+
 [[codegenMavenPluginGenerated]]
 == What the goal generates
 
