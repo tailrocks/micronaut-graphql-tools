@@ -16,47 +16,11 @@
 package io.micronaut.graphql.tools.mapping.scalar
 
 import graphql.scalars.ExtendedScalars
-import graphql.schema.GraphQLScalarType
-import io.micronaut.context.annotation.Bean
-import io.micronaut.context.annotation.Factory
-import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.AbstractSpec
-import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
-import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping
-import jakarta.inject.Singleton
 
-import java.time.LocalDate
-
-/** Direct mapping contracts and the negative diagnostic assertion that the corpus cannot express. */
+/** Direct mapping contracts, unit rows with no startup. The negative diagnostic row moved to startup/broken-unrelated-scalar-bean (#807). */
 class GraphQLScalarMappingSpec extends AbstractSpec {
-
-    static final String BROKEN_BARE = 'GraphQLScalarMappingSpec.brokenBare'
-
-    void "a broken unrelated GraphQLScalarType bean does not hide the missing mapping error"() {
-        given:
-        startContext('''
-scalar LocalDate
-
-schema { query: Query }
-
-type Query {
-  today: LocalDate
-}
-''', BROKEN_BARE)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.code == BindingCode.SCALAR_MAPPING_NOT_PROVIDED
-        e.cause.scalarName == 'LocalDate'
-        !e.cause.message.contains('Found a GraphQLScalarType bean')
-    }
 
     void "a mapping must declare output or input classes"() {
         when:
@@ -77,29 +41,6 @@ type Query {
         mapping.isOutputClass(Long)
         !mapping.isInputClass(Number)
         !mapping.isOutputClass(Number)
-    }
-
-    @Requires(property = 'spec.name', value = BROKEN_BARE)
-    @Factory
-    static class BrokenScalarTypes {
-
-        @Bean
-        @Singleton
-        GraphQLScalarType brokenScalar() {
-            throw new IllegalStateException('broken scalar bean')
-        }
-
-    }
-
-    @Requires(property = 'spec.name', value = BROKEN_BARE)
-    @Singleton
-    @GraphQLRootResolver
-    static class Query {
-
-        LocalDate today() {
-            null
-        }
-
     }
 
 }

@@ -1,0 +1,1 @@
+{ nulls: count(input: {total: null, flag: null, label: null}) omitted: count(input: {}) }
