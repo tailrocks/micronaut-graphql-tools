@@ -1437,7 +1437,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 // corpus: startup/unwrapped-directive-wiring
 [source,text]
 ----
-[unwrapped-directive-wiring] SchemaDirectiveWiring beans that no SchemaDirective bean wraps: example.UpperWiring (Definition: example.WiringFactory).
+[unwrapped-directive-wiring] SchemaDirectiveWiring beans that no SchemaDirective bean wraps: example.UpperWiring (Definition: graphql.schema.idl.SchemaDirectiveWiring Factory: example.WiringFactory#upperWiring).
   The library applies a wiring only through a SchemaDirective: wrap each one in SchemaDirective.named(name, wiring) (called where the directive is applied) or SchemaDirective.everyElement(names, wiring) (called for every schema element), injecting the bean into the SchemaDirective's factory method, or remove the bean.
 ----
 
