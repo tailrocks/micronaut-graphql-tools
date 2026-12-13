@@ -57,7 +57,7 @@ Loader creation takes a short monitor and does no I/O; a batch function is never
 
 The library does not dispatch loaders itself: graphql-java does, and the library only makes the loaders visible to it.
 
-* On the floor leg (graphql-java 21.x) the `DataLoaderDispatcherInstrumentation` of graphql-java tracks the registry that the execution input carries, and treats only its own empty registry instance as "no data loaders". The lazy registry is not that instance, so the loaders created during the execution are dispatched, level by level.
+* On the floor leg (graphql-java 23.1) and the default leg (graphql-java 26.0) graphql-java dispatches the loaders that an execution creates. A loader that a contributor registers forms one batch per execution on both legs, as `LazyDataLoaderRegistryRulesSpec` shows.
 * From graphql-java 22 the execution selects a `DataLoaderDispatchStrategy`: `NO_OP` for the empty registry (an application without loader beans), and the per-level strategy for any other registry. Newer lines of graphql-java can dispatch from a thread that is not the one that fetched the field. The batch function wrapper installs the context there.
 * The tests of the library run these checks on the floor, default and ceiling legs.
 
@@ -166,8 +166,8 @@ A loader that a subscription operation creates has caching off. The loader of a 
 
 The loaders of a subscription live as long as the subscription, and each event dispatches the loads that it makes while its fields execute. Loads of one event batch together only as far as graphql-java dispatches them together, which depends on its line, and an event can dispatch more than one batch. Loads of events that finish one after the other are never in one batch; events whose fields still run when the next event arrives (an async field that has not completed) execute at the same time and can share a batch, because they use the same loader. For one event, graphql-java behaves as follows:
 
-* On graphql-java 21.5 and 22.4 (the floor and default legs) the subscription execution strategy is not the one that graphql-java batches per level, so graphql-java dispatches the registry after every data fetcher returns. Three `load` calls in three fetchers of one event reach the batch function as three batches of one key.
-* On graphql-java 26.2 (the ceiling leg) the per-level dispatch also covers the events, and the same three calls reach the batch function as one batch of three keys. A query batches the loads of one level on every line.
+* On graphql-java 23.1 (the floor leg) graphql-java dispatches the registry after every data fetcher returns: the subscription execution selects `FallbackDataLoaderDispatchStrategy`. Three `load` calls in three fetchers of one event reach the batch function as three batches of one key. `SubscriptionBatchSpec` checks this on the floor leg.
+* On graphql-java 26.0 and 26.2 (the default and ceiling legs), which no longer have `FallbackDataLoaderDispatchStrategy`, the per-level dispatch also covers the events, and the same three calls reach the batch function as one batch of three keys. `SubscriptionBatchSpec` checks this on those legs. A query batches the loads of one level on every leg.
 
 The library does not change this: the dispatch is graphql-java's, and the library only makes the loaders visible to it. To get one batch on every line, load all the keys of an event in one fetcher with `DataLoader#loadMany`, for example in the fetcher of the list field of the event payload, or resolve the data before the publisher emits the event. The loads inside one fetcher are queued before graphql-java dispatches, so `loadMany` gives one batch per event.
 
