@@ -248,5 +248,5 @@ that no mutant of a full run falls under is stale and fails, so the list may onl
 `-Pmutation.seed` (default 89) seeds the choice of the sampled cases and the shuffles, and `-Pmutation.limit` is the size of the sample (`0`
 is every mutant; the default for `test` is 100, and for `corpusMutation` 0). The time per mutant is in `build/corpus/mutations.txt`, with
 its outcome (`ok`, `FAIL`, `invalid`, `skipped`). Time budget: a mutant takes about 0.7 s, so the sample takes about a minute and the full run
-(about 2,400 mutants of 150 units) about 30 minutes, which is why it runs nightly in the canary workflow and not in `test`. Like the corpus, it runs on
+(4,717 mutants on seed 89) about an hour, which is why it runs nightly in the canary workflow and not in `test`. The task `corpusMutation` has a limit of 90 minutes of its own, where the other test tasks have 55, and the canary job 105. Like the corpus, it runs on
 the default graphql-java leg only.
