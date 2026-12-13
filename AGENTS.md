@@ -112,8 +112,8 @@ Run the checks that cover what you changed, and before you push run the full bui
   succeeded, except that a failed or timed-out (cancelled) `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
   included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
-  are scheduled or manual and never gate. The ruleset requires the branch to be up to date with `master`, so a PR is tested
-  on top of the current `master`; after another PR merges, update your branch and let `required checks` run again.
+  are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `master`: a PR is tested
+  on the merge with the `master` of the start of its run, and updating the branch is optional. If `master` goes red after a merge, fix it or revert the offending merge promptly.
 - No admin bypass: a red, cancelled or pending check blocks the merge.
 
 ## Model routing
