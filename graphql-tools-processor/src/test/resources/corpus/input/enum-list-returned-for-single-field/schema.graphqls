@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  tint: Color
+}
+
+enum Color {
+  RED
+  GREEN
+}

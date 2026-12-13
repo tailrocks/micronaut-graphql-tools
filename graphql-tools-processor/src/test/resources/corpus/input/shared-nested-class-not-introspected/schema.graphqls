@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  diamond(a: A, b: B): String
+}
+
+input A {
+  shared: Shared
+}
+
+input B {
+  shared: Shared
+}
+
+input Shared {
+  text: String
+}

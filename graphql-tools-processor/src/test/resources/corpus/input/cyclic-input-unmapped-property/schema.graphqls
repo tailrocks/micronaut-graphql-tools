@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  cycle(outer: Outer): String
+}
+
+input Outer {
+  inner: Inner
+}
+
+input Inner {
+  back: Outer
+  text: String
+}
