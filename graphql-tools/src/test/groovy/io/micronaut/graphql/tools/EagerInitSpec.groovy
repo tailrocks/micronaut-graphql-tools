@@ -21,14 +21,11 @@ import graphql.schema.GraphQLSchema
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 
 import java.util.concurrent.atomic.AtomicInteger
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.binding.BindingCode
 
 class EagerInitSpec extends AbstractSpec {
 
@@ -95,20 +92,12 @@ type Query {
         BINDINGS.get() == 1
     }
 
-    void "with eager-init false nothing is bound at startup, and a broken binding fails on the first lookup"() {
+    void "with eager-init false nothing is bound at startup, even for a broken binding"() {
         when:
         startContext(BROKEN, SPEC_NAME, ['micronaut.graphql.tools.eager-init': false])
 
-        then:
+        then: 'the failure on the first lookup is the corpus case startup/eager-init-false-field-not-bound-on-lookup'
         BINDINGS.get() == 0
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        rootCause(e) instanceof SchemaBindingException
-        rootCause(e).getCode() == BindingCode.FIELD_NOT_BOUND
     }
 
     void "with eager-init false a valid schema is bound on first use"() {
@@ -124,13 +113,6 @@ type Query {
         then:
         result.data == [hello: 'world']
         BINDINGS.get() == 1
-    }
-
-    private static Throwable rootCause(Throwable e) {
-        while (e.cause != null && !e.cause.is(e)) {
-            e = e.cause
-        }
-        return e
     }
 
     @Requires(property = 'spec.name', pattern = 'EagerInitSpec(|\\.ownGraphQL)')
