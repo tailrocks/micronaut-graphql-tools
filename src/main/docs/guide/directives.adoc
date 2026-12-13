@@ -50,7 +50,7 @@ public GraphQLTypeDefinitionRegistryCustomizer validationDirectives() {
 }
 ----
 
-Use extended-validation 22.0 with graphql-java 23.0 (the floor leg) and 24.0 with 26.2 (the ceiling leg). Version 21.0 calls a `GraphQLCodeRegistry` method that graphql-java 22.4 and later removed. The library's tests run all three pairings.
+Use extended-validation 22.0 with graphql-java 23.1 (the floor leg) and 24.0 with 26.2 (the ceiling leg). Version 21.0 calls a `GraphQLCodeRegistry` method that graphql-java 22.4 and later removed. The library's tests run all three pairings.
 
 == The order of wirings
 

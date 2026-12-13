@@ -68,10 +68,10 @@ graphql-java-extended-validation = "24.0"
 # graphql-java legs, selected with -PgraphqlJavaLeg, see build.gradle.kts. The default leg pins nothing: graphql-java
 # is whatever micronaut-graphql manages (26.0 for the Micronaut 5.2.10 platform), the libraries above go with it. `latest` resolves the newest release
 # of each library, see build.gradle.kts (the canary only).
-# floor: the oldest supported line. Raised from 21.5 to 23.0 (the newest patch of the oldest minor that has
+# floor: the oldest supported line. Raised from 21.5 to 23.1 (the newest patch of the oldest minor that has
 # graphql/schema/SingletonPropertyDataFetcher, which the Micronaut 5 GraphQL module's bean event listener links against;
-# 22.0 to 22.3 lack it). Companions: the newest release of each library that links against 23.0.
-floor-graphql-java = "23.0"
+# 22.0 to 22.4 lack it). Companions: the newest release of each library that links against 23.1.
+floor-graphql-java = "23.1"
 floor-extended-scalars = "22.0"
 floor-java-dataloader = "3.2.2"
 floor-extended-validation = "22.0"
