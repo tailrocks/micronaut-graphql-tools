@@ -290,7 +290,7 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // The JDK transport on the floor of the core line (#1522): the same test classes on the class path of serdeTestJdkOnCoreFloor, in a native image.
-// The cookie tests of JdkTransportCookies run only here and in serdeTestJdk (the property selects the transport); HttpClientImplementationTest
+// The cookie tests of the JDK transport run only here and in serdeTestJdk (the property selects the transport); HttpClientImplementationTest
 // fails when the image has the Netty client instead. The image gets the property as a run argument (systemProperties of the binary would be a build-time option), so a run never falls back to the Netty client.
 // The binary name ends in "Test": the plugin names the run task of a test binary after the binary only then (nativeSerdeJdkTest).
 graalvmNative.registerTestBinary("serdeJdkTest") {
