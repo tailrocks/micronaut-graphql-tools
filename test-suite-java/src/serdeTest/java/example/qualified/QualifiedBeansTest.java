@@ -55,7 +55,9 @@ class QualifiedBeansTest extends AbstractTest {
         assertEquals(2, applicationContext.getBeansOfType(GraphQL.class).size());
         assertEquals(2, applicationContext.getBeansOfType(GraphQLSchema.class).size());
         assertNotSame(adminGraphQL, graphQL);
-        assertSame(schema, graphQL.getGraphQLSchema());
+        // micronaut-graphql 5 replaces the GraphQL bean with a transformed copy (its own default property fetcher), so the schema
+        // instance differs and the types are the same
+        assertSame(schema.getQueryType(), graphQL.getGraphQLSchema().getQueryType());
         assertNotNull(schema.getQueryType().getFieldDefinition("allBooks"));
     }
 
