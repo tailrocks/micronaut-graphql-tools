@@ -99,6 +99,45 @@ Merge with "Squash and merge" only.
 
 The 1.0 line stays on the micronaut-build plugin 7.6.x (`io.micronaut.build.shared.settings` in `settings.gradle.kts`) and on Micronaut 4.10.x, for the whole line, release candidates included. Patch updates inside 7.6.x and 4.10.x are allowed. micronaut-build 8.x comes with Micronaut 5, so that move belongs to the 2.0 line.
 
+### 2.0 baselines
+
+The 2.0 line (Micronaut 5) keeps every baseline of the 1.0 line that this section does not change. Issue #633 recorded the five rulings below. Each entry gives the ruling, what the branch does now and the evidence. Where the build and a ruling differ, the build is stated and the difference is named.
+
+1. Bytecode: Java 25, JDK 25 only.
+   - Ruling: #633 first chose `--release 17`. A later fact on #633 amends it: the Micronaut 5 artifacts are Java 25 bytecode (`micronaut-core` 5.3.1 has class-file version 69 and declares `org.gradle.jvm.version=25` in its Gradle module metadata), so a `--release 17` compile cannot resolve or read them. The target is set by the dependency, not chosen. The 1.0 line keeps Java 17.
+   - Build: micronaut-build 8 defaults `javaVersion` to 25, and `buildSrc/src/main/kotlin/io.micronaut.build.internal.graphql-tools-common.gradle.kts` sets `options.release` from it. The test-module convention plugin sets source and target compatibility 25. Every job of `.github/workflows/gradle.yml` runs on JDK 25; the JDK 17 and 21 legs are removed (#641). `mise.toml` pins Oracle GraalVM 25, and `mise.jdk25.toml` and `mise.jdk27.toml` are the only overlays.
+   - Trial: the `--release 17` compile was not rerun for this record; the evidence is the class-file version and the module metadata above.
+2. graphql-java legs: floor 21.5 and ceiling 26.2 stay.
+   - Build: `gradle/libs.versions.toml` holds `floor-graphql-java = "21.5"` and `ceiling-graphql-java = "26.2"`. The default leg pins nothing: it uses the graphql-java version that `micronaut-graphql` 5.1.0 manages (26.0 for the Micronaut 5.2.10 platform).
+   - CI: the `build` job runs `-PgraphqlJavaLeg=floor`, `default` and `ceiling`, the `graphql-java compat` job runs the ceiling leg against main code compiled on the default leg, and `dependency-cache` resolves the three legs. The result of each leg is the result of that job on the pull request; this section records no pass or fail of its own.
+   - Amendment rule of #633: if the floor leg fails on Micronaut 5, the floor becomes the lowest 2.x minor that passes it, and the change is recorded here. No amendment is recorded: the floor is still 21.5.
+3. Nullability: JSpecify on the 2.0 line, Micronaut annotations on the 1.0 line.
+   - Ruling: no dual annotation on one line.
+   - Build, partly done: the code that has to follow a Micronaut 5 signature does (the tests and the `GraphQLInvocation` of the Kotlin corpus read the nullable parameters that Micronaut 5 declares with JSpecify). The `client` module exposes `org.jspecify:jspecify` as an API dependency, and the code generator writes JSpecify annotations in client mode (`nullableAnnotation` defaults to `org.jspecify.annotations.Nullable` there). The library sources of the other modules still import `io.micronaut.core.annotation.Nullable` and `NonNull`, and the `nullableAnnotation` default in server mode is `io.micronaut.core.annotation.Nullable`. The move of those sources to JSpecify has not landed; it belongs to #637.
+4. Kotlin Maven sample: ruling is to drop it; the branch has not dropped it yet.
+   - Reason of the ruling: Micronaut Platform 5 does not support Kotlin with Maven. Kotlin stays covered by the Gradle samples (`kotlin-ksp`, `kotlin-kapt` and their client and generated variants in `test-suite-build/samples`).
+   - Build: `test-suite-build/samples/kotlin-kapt-maven` (`KotlinKaptMavenSampleTest`) and `samples/maven-plugin-kotlin` (`KotlinMavenPluginSampleTest`) are still there. Their removal or replacement is #644. No trial of either sample on Micronaut 5 is recorded here.
+   - The 1.0 line keeps its Kotlin Maven sample.
+5. Groovy and Kotlin toolchains.
+   - Groovy 5 is the only Groovy leg of the library and its suites. `groovy = "5.1.3"` in `gradle/libs.versions.toml` is the version of the core BOM. Spock is the Groovy 5 build (2.4-groovy-5.0) that the platform manages.
+   - One exception: the Gradle plugin tests run on the Groovy 4 that Gradle embeds, and a Spock build runs only on the Groovy line it names. They use `spock-core-groovy4` (`2.4-groovy-4.0`, strictly) from the catalog. The processor tests keep the Groovy 4 jar of `gradleTestKit()` off their class path, so that the Groovy 5 compiler is the one that runs.
+   - Kotlin is 2.3.21 with KSP 2.3.13 (the plugin versions in the root `build.gradle.kts`; `kotlin-compiler` in the catalog follows them).
+   - kapt stays. `test-suite-codegen-kotlin` runs with `-Pcodegen.kotlin.processor=ksp|kapt`, the build samples `kotlin-kapt`, `kotlin-kapt-generated` and `kotlin-kapt-maven` apply `org.jetbrains.kotlin.kapt`, and the `build` job on the default leg compares the binding manifests of the KSP and kapt runs and fails on a difference. This follows the condition of #633 (kapt stays only if it builds on Kotlin 2.3), as far as that CI job shows; no separate trial is recorded here.
+
+Items that refer to this decision:
+
+| Item | Area | What it carries |
+|---|---|---|
+| #636 | Build | micronaut-build 8, catalogs, Java 25 target, Gradle plugin 5, Shadow 9 |
+| #637 | Runtime | The runtime port, including the JSpecify move of item 3 |
+| #638 | Processor | The compile-time visitor on KSP2, kapt and Groovy 5 |
+| #641 | CI | JDK 25 only, the graphql-java legs of item 2 |
+| #639 | Tests | JUnit 6, Spock 2.4 and the Groovy 4 exception of item 5 |
+| #644 | Build samples | The Maven plugin 5 and the replacement of the Kotlin Maven sample (item 4) |
+| #646 | Docs | The line table and the [migration page](src/main/docs/guide/migration/from1to2.adoc) |
+
+This decision does not schedule the `1.0.0-RC1` cut.
+
 ## Branch model
 
 Until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4. Micronaut 5 work does not start before that tag.
