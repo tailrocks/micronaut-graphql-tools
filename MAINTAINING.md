@@ -114,15 +114,15 @@ The 2.0 line (Micronaut 5) keeps every baseline of the 1.0 line that this sectio
 3. Nullability: JSpecify on the 2.0 line, Micronaut annotations on the 1.0 line.
    - Ruling: no dual annotation on one line.
    - Build, partly done: the code that has to follow a Micronaut 5 signature does (the tests and the `GraphQLInvocation` of the Kotlin corpus read the nullable parameters that Micronaut 5 declares with JSpecify). The `client` module exposes `org.jspecify:jspecify` as an API dependency, and the code generator writes JSpecify annotations in client mode (`nullableAnnotation` defaults to `org.jspecify.annotations.Nullable` there). The library sources of the other modules still import `io.micronaut.core.annotation.Nullable` and `NonNull`, and the `nullableAnnotation` default in server mode is `io.micronaut.core.annotation.Nullable`. The move of those sources to JSpecify has not landed; it belongs to #637.
-4. Kotlin Maven sample: ruling is to drop it; the branch has not dropped it yet.
+4. Kotlin Maven sample: dropped on the 2.0 line (#644).
    - Reason of the ruling: Micronaut Platform 5 does not support Kotlin with Maven. Kotlin stays covered by the Gradle samples (`kotlin-ksp`, `kotlin-kapt` and their client and generated variants in `test-suite-build/samples`).
-   - Build: `test-suite-build/samples/kotlin-kapt-maven` (`KotlinKaptMavenSampleTest`) and `samples/maven-plugin-kotlin` (`KotlinMavenPluginSampleTest`) are still there. Their removal or replacement is #644. No trial of either sample on Micronaut 5 is recorded here.
+   - Build: `test-suite-build/samples/kotlin-kapt-maven` (`KotlinKaptMavenSampleTest`) and `samples/maven-plugin-kotlin` (`KotlinMavenPluginSampleTest`, the Kotlin output of the code generator Maven plugin) are removed, with the Kotlin Maven snippets of the guide (`compileTime/setup.adoc`, `options.adoc`, `buildManifest.adoc`, and the Kotlin section of `codegen/mavenPlugin.adoc`, now a note). `migration/from1to2.adoc` states that Kotlin with Maven is not a supported 2.x setup. The Maven plugin still accepts `language` set to `KOTLIN`; no 2.x test covers it.
    - The 1.0 line keeps its Kotlin Maven sample.
 5. Groovy and Kotlin toolchains.
    - Groovy 5 is the only Groovy leg of the library and its suites. `groovy = "5.1.3"` in `gradle/libs.versions.toml` is the version of the core BOM. Spock is the Groovy 5 build (2.4-groovy-5.0) that the platform manages.
    - One exception: the Gradle plugin tests run on the Groovy 4 that Gradle embeds, and a Spock build runs only on the Groovy line it names. They use `spock-core-groovy4` (`2.4-groovy-4.0`, strictly) from the catalog. The processor tests keep the Groovy 4 jar of `gradleTestKit()` off their class path, so that the Groovy 5 compiler is the one that runs.
    - Kotlin is 2.3.21 with KSP 2.3.13 (the plugin versions in the root `build.gradle.kts`; `kotlin-compiler` in the catalog follows them).
-   - kapt stays. `test-suite-codegen-kotlin` runs with `-Pcodegen.kotlin.processor=ksp|kapt`, the build samples `kotlin-kapt`, `kotlin-kapt-generated` and `kotlin-kapt-maven` apply `org.jetbrains.kotlin.kapt`, and the `build` job on the default leg compares the binding manifests of the KSP and kapt runs and fails on a difference. This follows the condition of #633 (kapt stays only if it builds on Kotlin 2.3), as far as that CI job shows; no separate trial is recorded here.
+   - kapt stays. `test-suite-codegen-kotlin` runs with `-Pcodegen.kotlin.processor=ksp|kapt`, the Gradle build samples `kotlin-kapt` and `kotlin-kapt-generated` apply `org.jetbrains.kotlin.kapt`, and the `build` job on the default leg compares the binding manifests of the KSP and kapt runs and fails on a difference. This follows the condition of #633 (kapt stays only if it builds on Kotlin 2.3), as far as that CI job shows; no separate trial is recorded here.
 
 Items that refer to this decision:
 
@@ -133,7 +133,7 @@ Items that refer to this decision:
 | #638 | Processor | The compile-time visitor on KSP2, kapt and Groovy 5 |
 | #641 | CI | JDK 25 only, the graphql-java legs of item 2 |
 | #639 | Tests | JUnit 6, Spock 2.4 and the Groovy 4 exception of item 5 |
-| #644 | Build samples | The Maven plugin 5 and the replacement of the Kotlin Maven sample (item 4) |
+| #644 | Build samples | The Maven plugin 5 and the drop of the Kotlin Maven sample (item 4) |
 | #646 | Docs | The line table and the [migration page](src/main/docs/guide/migration/from1to2.adoc) |
 
 This decision does not schedule the `1.0.0-RC1` cut.

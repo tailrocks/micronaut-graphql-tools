@@ -73,7 +73,6 @@ The tests that build these snippets are `KotlinKspLooseNullabilityTest` (the def
 |javac (Maven) |`-A<name>=<value>` in `compilerArgs` of `maven-compiler-plugin`
 |KSP2 |`ksp { arg("<name>", "<value>") }`
 |kapt (Gradle) |`kapt { arguments { arg("<name>", "<value>") } }`
-|kapt (Maven) |`annotationProcessorArg` of the `kapt` execution of `kotlin-maven-plugin`
 |Groovy compiler |a system property of the compiler JVM: `-D<name>=<value>` in the `jvmArgs` of the forked `compileGroovy` task (Gradle), or `properties-maven-plugin` in the Maven JVM
 |===
 

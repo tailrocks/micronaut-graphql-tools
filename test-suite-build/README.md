@@ -33,15 +33,15 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
 - `samples/multi-module-maven`: a Maven reactor with `schema` (the schema file) and two modules with resolvers that read it and
   pass `schema.dirs` and `module.dir`. `MultiModuleMavenSampleTest` builds it, and builds it again with the snippet removed from the
   module built last: Maven compiles the reactor in one JVM, so without the check that module would pass against the schema of the one before it.
-- `samples/maven-plugin-<language>` (`maven-plugin-java`, `maven-plugin-kotlin`, `maven-plugin-groovy`): Maven projects that declare the
+- `samples/maven-plugin-<language>` (`maven-plugin-java` and `maven-plugin-groovy`): Maven projects that declare the
   `generate` goal of `micronaut-graphql-tools-maven-plugin` (the tagged `plugin` snippet of the guide) and compile with their language. The
   Java sample compiles the enum, the records, the sealed interfaces and the name constants that the goal
-  generated for its two schema files (and a removed schema file or type leaves no stale source), the Groovy sample compiles the Groovy output
+  generated for its two schema files (and a removed schema file or type leaves no stale source), and the Groovy sample compiles the Groovy output
   of the goal for the same two schema files (the enum, the classes with properties, the sealed interfaces and the name constants, with no stale source
-  or class after a removal), and the Kotlin sample compiles the Kotlin output for the same two schema files (the enum, the data classes, the sealed interfaces and the name objects, with no stale source after a removal). `MavenPluginSampleContract`
+  or class after a removal). There is no Kotlin sample on the 2.x line. `MavenPluginSampleContract`
   asserts the goal runs at `generate-sources`, an unchanged run is skipped and a changed schema runs again, `-Dmicronaut.graphql.tools.codegen.package.name`
   and `.skip` bind, a missing option and a syntax error fail with their diagnostics; the Groovy sample shows that GMavenPlus ignores the
-  compile source roots (the `sources` snippet is required), and the Kotlin sample records that the Kotlin plugin reads them even with `sourceDirs`. The Java sample also asserts that a schema edit rewrites only the affected file (the log counts and the modification times of the others), the Kotlin sample that `kotlin-maven-plugin` compiled the project and the generated directory into Kotlin classes and that an edit runs the goal again, and the Groovy sample that GMavenPlus compiled them into Groovy classes.
+  compile source roots (the `sources` snippet is required). The Java sample also asserts that a schema edit rewrites only the affected file (the log counts and the modification times of the others), and the Groovy sample that GMavenPlus compiled them into Groovy classes.
 - `samples/maven-reactor-mappings`: a Maven reactor with a generated mapping producer, a producer with only a hand-authored mapping, an ordinary dependency and a consumer. `MavenReactorMappingsSampleTest` builds through `generate-sources` before any module compiles, verifies generated and compiled hand-authored mappings, then cleans before asserting that a removed mapping is no longer available.
 - `samples/kotlin-ksp-generated` and `samples/kotlin-kapt-generated`: Kotlin projects that apply the Gradle plugin with `language = Language.KOTLIN`, so
   the generator writes Kotlin sources into the Kotlin source set, and that declare the processor of the compile-time checks (KSP2 or kapt). A
@@ -74,9 +74,8 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   (`client-a`, `client-b`) that generate from one canonical schema and set of operations, a module with three generation units (`units`), a module with
   one client in each style (`styles`), a module with a flat and a split package layout of one legacy client (`packages`) and a module that maps a custom scalar (`scalars`). `ClientLayoutsSampleTest` compiles all of them.
 - `groovy-dsl` of `samples/client-layouts` and `modes/groovy-dsl` of `samples/gradle-plugin-client`: the Groovy DSL scripts of the same builds. `GradleDslSamplesTest` replaces the Kotlin DSL scripts of a copy with them and builds it, so the Groovy variants of the client, styles, packages, units, canonical and scalar snippets of the guide are built too.
-- `samples/<name>-maven` (`java-maven`, `kotlin-kapt-maven`, `groovy-maven`): Maven projects with a Micronaut 4 parent.
-  Java passes the option as a `-A` compiler argument and puts the processor on `annotationProcessorPaths`; Kotlin passes
-  `annotationProcessorArgs` to the `kapt` execution of `kotlin-maven-plugin`; Groovy puts the processor on the `provided`
+- `samples/<name>-maven` (`java-maven` and `groovy-maven`): Maven projects with a Micronaut 5 parent.
+  Java passes the option as a `-A` compiler argument and puts the processor on `annotationProcessorPaths`; Groovy puts the processor on the `provided`
   scope and sets the option as a system property of the Maven JVM with `properties-maven-plugin`. The library comes from
   `build/repo` as a snapshot repository, and the library BOM manages the processor version.
 - `src/test/java/.../build`: `GradleSampleContract` is what every Gradle sample must show: the option arrives (the
@@ -107,8 +106,8 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   passes. The specs record the clean and incremental times, with the JDK and the machine load, in `outcomes.txt`; they assert no time.
   `KotlinKspLooseNullabilityTest` and `JavaMavenLooseNullabilityTest` cover the processor option `loose.nullability`: the `kotlin-ksp`
   sample (`-PgraphqlLooseNullability`) passes by default and with `warn` and fails with `fail` on `Query.book`, a non-null return type at a nullable
-  field; the `java-maven` sample (`-Dgraphql.looseNullability`) accepts every value and fails on a bad one. Maven cannot show the effect: kapt reads
-  Kotlin classes as Java stubs. The guide page of the options includes their tagged snippets.
+  field; the `java-maven` sample (`-Dgraphql.looseNullability`) accepts every value and fails on a bad one. Only KSP reads Kotlin nullability: kapt reads
+  Kotlin classes as Java stubs. There is no Kotlin Maven sample of the compile-time checks on the 2.x line. The guide page of the options includes their tagged snippets.
   `MultiModuleGradleSampleTest` adds, on top of the contract: every module compiles and `app` starts and answers a query through
   the resolvers of both feature modules; a schema edit reruns `books` and `authors` and leaves `model` and `app` up to date; a
   wrong argument type, a wrong argument name, or a model enum that drifts from the schema fails the compile task of the module

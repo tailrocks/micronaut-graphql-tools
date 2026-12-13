@@ -41,6 +41,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Kotlin applications.
 | Move to Kotlin 2.3 and the KSP2 plugin that matches it. Keep `kapt` only if you use it today; both processors produce the same bindings.
 
+| Kotlin with Maven is not a supported 2.x setup. Micronaut Platform 5 does not support Kotlin with Maven, so the 2.x line drops its Kotlin Maven sample (`kotlin-kapt-maven`) and the guide no longer shows the compile-time checks with `kotlin-maven-plugin` and kapt. The code generator Maven plugin drops its Kotlin sample and documents no Kotlin output either (`language` set to `KOTLIN` in `micronaut-graphql-tools-maven-plugin`); the Gradle plugin keeps it. The 1.x line keeps those samples and snippets.
+| Kotlin applications that build with Maven, with the compile-time checks or with the code generator Maven plugin.
+| Build the Kotlin application with Gradle, with KSP2 (or kapt), where the compile-time checks of the library are set up and tested (<<compileTimeSetup,Set up the build>>), and generate Kotlin sources with the Gradle plugin (<<codegenGradlePluginSetup,Gradle plugin>>). Java and Groovy applications can stay on Maven. If you must stay on Maven with Kotlin, you are outside what the 2.x line tests: stay on 1.x, which is Micronaut 4.
+
 | JUnit 6, Spock 2.4 for Groovy 5 (`2.4-groovy-5.0`) and `micronaut-test` 5.
 | Tests of the application.
 | Move the test dependencies to the versions that the Micronaut 5 platform manages. A test that Gradle itself runs on its embedded Groovy 4, such as a Gradle plugin test, needs the Spock build `2.4-groovy-4.0`, because a Spock build runs only on the Groovy line it names.

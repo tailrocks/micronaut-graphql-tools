@@ -89,15 +89,6 @@ include::{samples}/java-maven/pom.xml[tags=bom]
 include::{samples}/java-maven/pom.xml[tags=processor;!client-dirs;!client-checks]
 ----
 
-=== Maven with Kotlin and kapt
-
-The processor goes on the `annotationProcessorPaths` of the `kapt` execution of `kotlin-maven-plugin`, next to the Micronaut processor that kapt needs.
-
-[source,xml]
-----
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=processor;!client-dirs;!client-checks]
-----
-
 === Maven with Groovy
 
 The processor goes on the `provided` scope. The Groovy compiler reads the option from a system property of the Maven JVM, which `properties-maven-plugin` sets.
@@ -108,6 +99,8 @@ include::{samples}/groovy-maven/pom.xml[tags=processor;!client-dirs;!client-chec
 
 include::{samples}/groovy-maven/pom.xml[tags=schema-dirs;!client-dirs;!client-checks]
 ----
+
+Kotlin with Maven is not a supported setup of the 2.x line: Micronaut Platform 5 does not support it, and the guide has no snippet for it. Use Gradle with KSP2 or kapt for a Kotlin application (<<from1to2,Migrating from 1.x to 2.x>>).
 
 [[compileTimePostCompile]]
 == Verify the whole application after compilation
@@ -205,19 +198,6 @@ include::{samples}/java-maven/pom.xml[tags=client-dirs]
 include::{samples}/java-maven/pom.xml[tags=client-checks-property]
 
 include::{samples}/java-maven/pom.xml[tags=client-checks]
-----
-
-=== A client with Maven and Kotlin and kapt
-
-[source,xml]
-----
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-dependency]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-dirs]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-checks-property]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-checks]
 ----
 
 === A client with Maven and Groovy
