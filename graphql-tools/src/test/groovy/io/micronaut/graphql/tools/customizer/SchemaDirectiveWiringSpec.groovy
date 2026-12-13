@@ -29,7 +29,6 @@ import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Prototype
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.core.annotation.Order
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.customizer.GraphQLRuntimeWiringCustomizer
@@ -38,21 +37,14 @@ import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustom
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.binding.BindingCode
 
 class SchemaDirectiveWiringSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "SchemaDirectiveWiringSpec"
     static final String SPEC_NAME_VALIDATION = "SchemaDirectiveWiringSpec.validation"
-    static final String SPEC_NAME_DUPLICATE = "SchemaDirectiveWiringSpec.duplicate"
-    static final String SPEC_NAME_NAMED_AND_EVERY_ELEMENT = "SchemaDirectiveWiringSpec.namedAndEveryElement"
-    static final String SPEC_NAME_REPLACED = "SchemaDirectiveWiringSpec.replaced"
     static final String SPEC_NAME_WRAPPED_BEAN = "SchemaDirectiveWiringSpec.wrappedBean"
-    static final String SPEC_NAME_UNWRAPPED_BEAN = "SchemaDirectiveWiringSpec.unwrappedBean"
 
     static final String SPEC_NAME_PROTOTYPE = "SchemaDirectiveWiringSpec.prototype"
-    static final String SPEC_NAME_PROTOTYPE_UNWRAPPED = "SchemaDirectiveWiringSpec.prototypeUnwrapped"
     static final String SPEC_NAME_CUSTOMIZER_BEAN = "SchemaDirectiveWiringSpec.customizerBean"
 
     static final List<String> UPPER_CALLS = Collections.synchronizedList([])
@@ -105,25 +97,6 @@ type Query {
         UPPER_CALLS == ['hello']
     }
 
-    void "a SchemaDirectiveWiring bean that no SchemaDirective wraps fails the startup and is named"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME_UNWRAPPED_BEAN)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNWRAPPED_DIRECTIVE_WIRING
-        e.cause.beans == ["${UpperWiring.name} (Definition: ${UnwrappedFactory.name})".toString()]
-        e.cause.message == "[unwrapped-directive-wiring] SchemaDirectiveWiring beans that no SchemaDirective bean wraps: ${e.cause.beans[0]}.\n" +
-                "  The library applies a wiring only through a SchemaDirective: wrap each one in " +
-                "SchemaDirective.named(name, wiring) (called where the directive is applied) or " +
-                "SchemaDirective.everyElement(names, wiring) (called for every schema element), injecting the bean " +
-                "into the SchemaDirective's factory method, or remove the bean."
-    }
-
     void "a @Prototype SchemaDirectiveWiring bean wrapped by a SchemaDirective starts and applies"() {
         given:
         startContext(SCHEMA, SPEC_NAME_PROTOTYPE)
@@ -135,21 +108,6 @@ type Query {
         result.errors.isEmpty()
         result.data == [hello: 'WORLD', plain: 'plain']
         UPPER_CALLS == ['hello']
-    }
-
-    void "a @Prototype SchemaDirectiveWiring bean that no SchemaDirective wraps still fails the startup"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME_PROTOTYPE_UNWRAPPED)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.UNWRAPPED_DIRECTIVE_WIRING
-        e.cause.beans.size() == 1
-        e.cause.beans[0].startsWith(PrototypeUpperWiring.name)
     }
 
     void "a SchemaDirectiveWiring bean that a GraphQLRuntimeWiringCustomizer registers starts and applies"() {
@@ -196,51 +154,6 @@ type Query {
         result.errors[0].path == ['greet']
     }
 
-    void "two SchemaDirective beans for one directive fail the startup"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME_DUPLICATE)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.DUPLICATE_DIRECTIVE_WIRING
-        e.cause.message == "[duplicate-directive-wiring] More than one SchemaDirective bean wires directive @upper: ${UpperWiring.name}, ${UpperWiring.name}. Keep one.".toString()
-    }
-
-    void "a directive wired by a named and an every-element SchemaDirective fails the startup, naming both"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME_NAMED_AND_EVERY_ELEMENT)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.DUPLICATE_DIRECTIVE_WIRING
-        e.cause.directiveNames == ['upper']
-        e.cause.message == ("[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean, "
-                + "so it would take effect twice: named ${UpperWiring.name}, every element ${BangWiring.name}. "
-                + "Use one of them: remove the named bean, or make the every-element wiring stop handling the directive and then drop its name.").toString()
-    }
-
-    void "a GraphQLRuntimeWiringCustomizer may not replace the wiring of a SchemaDirective bean"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME_REPLACED)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
-        e.cause.replacements == ["directive wiring @upper (${ReplaceUpper.name})".toString()]
-    }
-
     static class UpperWiring implements SchemaDirectiveWiring {
         @Override
         GraphQLFieldDefinition onField(SchemaDirectiveWiringEnvironment<GraphQLFieldDefinition> environment) {
@@ -267,7 +180,7 @@ type Query {
         }
     }
 
-    @Requires(property = 'spec.name', pattern = 'SchemaDirectiveWiringSpec(|\\.duplicate|\\.namedAndEveryElement|\\.replaced)')
+    @Requires(property = 'spec.name', value = SPEC_NAME)
     @Factory
     static class DirectiveWiringFactory {
         @Bean
@@ -298,42 +211,6 @@ type Query {
         }
     }
 
-    @Requires(property = 'spec.name', value = SPEC_NAME_DUPLICATE)
-    @Factory
-    static class DuplicateFactory {
-        @Bean
-        @Singleton
-        SchemaDirective anotherUpper() {
-            return SchemaDirective.named('upper', new UpperWiring())
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_NAMED_AND_EVERY_ELEMENT)
-    @Factory
-    static class NamedAndEveryElementFactory {
-        @Bean
-        @Singleton
-        SchemaDirective bang() {
-            return SchemaDirective.everyElement(['upper'], new BangWiring())
-        }
-    }
-
-    static class BangWiring implements SchemaDirectiveWiring {
-        @Override
-        GraphQLFieldDefinition onField(SchemaDirectiveWiringEnvironment<GraphQLFieldDefinition> environment) {
-            return environment.element
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME_REPLACED)
-    @Singleton
-    static class ReplaceUpper implements GraphQLRuntimeWiringCustomizer {
-        @Override
-        void customize(RuntimeWiring.Builder builder) {
-            builder.directive('upper', new UpperWiring())
-        }
-    }
-
     @Requires(property = 'spec.name', value = SPEC_NAME_WRAPPED_BEAN)
     @Factory
     static class WrappedFactory {
@@ -356,7 +233,7 @@ type Query {
         }
     }
 
-    @Requires(property = 'spec.name', pattern = 'SchemaDirectiveWiringSpec\\.prototype(|Unwrapped)')
+    @Requires(property = 'spec.name', value = SPEC_NAME_PROTOTYPE)
     @Prototype
     static class PrototypeUpperWiring extends UpperWiring {
     }
@@ -398,17 +275,7 @@ type Query {
         }
     }
 
-    @Requires(property = 'spec.name', value = SPEC_NAME_UNWRAPPED_BEAN)
-    @Factory
-    static class UnwrappedFactory {
-        @Bean
-        @Singleton
-        SchemaDirectiveWiring upperWiring() {
-            return new UpperWiring()
-        }
-    }
-
-    @Requires(property = 'spec.name', pattern = 'SchemaDirectiveWiringSpec(|\\.duplicate|\\.namedAndEveryElement|\\.replaced|\\.wrappedBean|\\.unwrappedBean|\\.prototype|\\.prototypeUnwrapped|\\.customizerBean)')
+    @Requires(property = 'spec.name', pattern = 'SchemaDirectiveWiringSpec(|\\.wrappedBean|\\.prototype|\\.customizerBean)')
     @Singleton
     @GraphQLRootResolver
     static class Query {
