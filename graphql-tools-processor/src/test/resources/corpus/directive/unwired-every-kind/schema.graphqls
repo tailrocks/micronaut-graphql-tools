@@ -1,0 +1,44 @@
+schema @onSchema {
+  query: Query
+}
+
+extend schema @onSchemaExt
+
+directive @onSchema on SCHEMA
+directive @onSchemaExt on SCHEMA
+directive @onIface on INTERFACE
+directive @onIfaceField on FIELD_DEFINITION
+directive @onIfaceArg on ARGUMENT_DEFINITION
+directive @onUnion on UNION
+directive @onExt on OBJECT
+directive @onExtField on FIELD_DEFINITION
+directive @onInputExt on INPUT_FIELD_DEFINITION
+directive @onScalar on SCALAR
+directive @onDirArg on ARGUMENT_DEFINITION
+directive @meta(x: Int @onDirArg) on FIELD_DEFINITION
+directive @rep repeatable on FIELD_DEFINITION
+
+type Query {
+  r: String @rep @rep
+}
+
+extend type Query @onExt {
+  e: String @onExtField
+}
+
+interface Node @onIface {
+  id: ID @onIfaceField
+  f(a: Int @onIfaceArg): String
+}
+
+union U @onUnion = Query
+
+input In {
+  a: String
+}
+
+extend input In {
+  b: String @onInputExt
+}
+
+scalar Sc @onScalar
