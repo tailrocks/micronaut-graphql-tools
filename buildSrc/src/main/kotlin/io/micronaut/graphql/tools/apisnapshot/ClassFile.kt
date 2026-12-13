@@ -37,6 +37,9 @@ internal class ClassFileInfo(
     val packageSegments: List<String> get() = name.split('/').dropLast(1)
     val nested: Boolean get() = innerAccess != null
 
+    /** The `info.<Module>ModuleInfo` class of the Micronaut module descriptor, which the build generates and no one writes. */
+    val generatedModuleInfo: Boolean get() = "info" in packageSegments && simpleFileName.endsWith("ModuleInfo")
+
     /** The binary name of the class that encloses this one, by the `$` convention, or null for a top-level class. */
     val outerName: String? get() = if (nested) name.substringBeforeLast('$') else null
 
