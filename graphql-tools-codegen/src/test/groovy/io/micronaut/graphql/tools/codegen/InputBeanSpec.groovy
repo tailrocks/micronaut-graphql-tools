@@ -305,6 +305,8 @@ type Query {
         generate(options()) == generate(options())
     }
 
+    // The golden input-beans-java has no ArgumentValue, unlike input-beans-kotlin and input-beans-groovy: these options leave inputOmission at its
+    // default NONE, while the Kotlin and Groovy specs (and the Java bean suite) set inputOmission=ARGUMENT_VALUE with omissionFields BookInput.note (#1406).
     private static Options options() {
         Options.builder().packageName('com.example').inputStyle(InputStyle.BEAN).build()
     }

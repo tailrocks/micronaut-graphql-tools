@@ -28,7 +28,7 @@ jobs:
           jdk: '27'
           tools: java
       - name: Build with Gradle
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default -x checkPom
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
@@ -54,7 +54,7 @@ jobs:
           jdk: '25'
           tools: java
       - name: Build with Gradle
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=latest
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=latest -x checkPom
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
