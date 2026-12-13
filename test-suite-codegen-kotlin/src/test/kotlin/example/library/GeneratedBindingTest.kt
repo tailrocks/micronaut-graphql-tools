@@ -112,7 +112,7 @@ class GeneratedBindingTest {
     fun aMutationOverAGeneratedInputAndASubscriptionOverAGeneratedDataClass() {
         val subscription = graphQL.execute("subscription { bookAdded { title } }")
         assertTrue(subscription.errors.isEmpty(), subscription.errors.toString())
-        val events = subscription.getData<Publisher<ExecutionResult>>()
+        val events = subscription.getData<Publisher<ExecutionResult>>()!!
         val received = Flux.from(events).take(1).collectList().toFuture()
         val added = data("mutation { addBook(input: { title: \"Orbits\", genre: SCIENCE, authorId: \"a2\", year: 2001 }) { title genre author { name } } }")
         assertEquals(mapOf("addBook" to mapOf("title" to "Orbits", "genre" to "SCIENCE", "author" to mapOf("name" to "Carl"))), added)
