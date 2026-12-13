@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
+
+=== What this release changes
+
+* Late WebSocket handshake after a timeout (#1509): a handshake that completes just after the handshake timed out is closed with 4408. Before, the client recorded the abandoned handshake only after it signalled the timeout error, so a socket that opened in between was closed with 1000, the code for a cancel.
+
 == 1.0.0-RC1
 
 Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
