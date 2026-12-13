@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
+
+=== What this release changes
+
+* Wiring replacements on strict graphql-java (#1454): a `GraphQLRuntimeWiringCustomizer` that replaces a scalar, a type resolver, a default data fetcher or an enum values provider of the library now fails the startup with `runtime-wiring-override` that lists every replacement, on every graphql-java line. Before, the strict builder of graphql-java 25 and later let a raw `StrictModeWiringException` escape for the first of them. A customizer no longer reads the library's data fetchers, scalars, type resolvers or enum values providers through the builder it gets.
+
 == 1.0.0-RC1
 
 Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
