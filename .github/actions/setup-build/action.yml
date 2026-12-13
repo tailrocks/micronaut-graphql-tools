@@ -8,7 +8,7 @@ description: >-
 inputs:
   jdk:
     description: >-
-      Temurin line to use (17, 21, 25 or 27), selected with MISE_ENV through mise.jdk<N>.toml. Empty selects the Oracle
+      Temurin line to use (25 or 27), selected with MISE_ENV through mise.jdk<N>.toml. Empty selects the Oracle
       GraalVM of mise.toml, which also provides native-image.
     default: ''
   tools:
@@ -37,11 +37,9 @@ runs:
       shell: bash
       run: |
         case "$INPUT_JDK" in
-          17) mise_env=jdk17 ;;
-          21) mise_env=jdk21 ;;
           25) mise_env=jdk25 ;;
           27) mise_env=jdk27 ;;
-          *) echo "::error::jdk must be 17, 21, 25 or 27, not '$INPUT_JDK'"; exit 1 ;;
+          *) echo "::error::jdk must be 25 or 27, not '$INPUT_JDK'"; exit 1 ;;
         esac
         echo "MISE_ENV=$mise_env" >> "$GITHUB_ENV"
       env:

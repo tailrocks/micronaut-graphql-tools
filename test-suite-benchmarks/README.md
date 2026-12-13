@@ -65,7 +65,7 @@ Nothing here is a library API. The module is not in the BOM (`graphql-tools-bom`
 
 ## Build and test
 
-Run from the repository root. JDK 21 or 25.
+Run from the repository root. JDK 25.
 
 ```
 ./gradlew :test-suite-benchmarks:jmh

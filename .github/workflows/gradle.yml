@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
-  # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
+  # Every job runs on JDK 25 (Micronaut 5 is Java 25 bytecode, so there is no older JDK leg). Job names are role-based, so a version
   # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise. The only job-level `if:` is `${{ !cancelled() }}` on a job that needs `dependency-cache`, so a failed seed does not skip the jobs (see `dependency-cache` below).
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
@@ -96,8 +96,6 @@ jobs:
             graphql-java: default
           - java: '25'
             graphql-java: ceiling
-          - java: '21'
-            graphql-java: default
     name: build (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
     timeout-minutes: 75
     steps:
@@ -110,7 +108,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true' || '' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true' || '' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
@@ -118,7 +116,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Compare generated Kotlin bindings under KSP2 and kapt
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (matrix.java == '25' && matrix.graphql-java == 'default')
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (matrix.graphql-java == 'default')
         shell: bash
         run: |
           set -o pipefail
@@ -190,52 +188,6 @@ jobs:
             test-suite-codegen-kotlin/build/kapt/test-results/test/TEST-*.xml
             test-suite-codegen-kotlin/build/kapt/reports/tests/test/
             ${{ runner.temp }}/kotlin-processor-parity/*.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  check-library:
-    runs-on: ubuntu-latest
-    needs: [dependency-cache]
-    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        java: ['17']
-        # the default graphql-java leg only
-        graphql-java: [default]
-    # The library modules (graphql-tools, graphql-tools-binding, graphql-tools-processor, graphql-tools-scalars, graphql-tools-micrometer, graphql-tools-opentelemetry, graphql-tools-upload, graphql-tools-security, graphql-tools-testing, graphql-tools-client, graphql-tools-codegen, graphql-tools-maven-plugin, graphql-tools-gradle-plugin) compile to release 17 (see buildSrc); the test-suite-* modules
-    # need Java 21 and cannot run here.
-    name: check library (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
-        with:
-          jdk: ${{ matrix.java }}
-          tools: java
-      - name: Build with Gradle
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest
-        env:
-          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
-          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
-          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
-          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
-          PREDICTIVE_TEST_SELECTION: 'false'
-      - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
-          path: |
-            **/build/test-results/test/TEST-*.xml
-            **/build/test-results/serdeTest/TEST-*.xml
-            **/build/reports/tests/test/
-            **/build/reports/tests/serdeTest/
-            **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -365,13 +317,12 @@ jobs:
   # The compile-time budget (#418): the gradle-profiler scenarios of test-suite-build/profiler run against the samples, and the job
   # fails when a median build time exceeds the budget in compile-time-budget.properties. The profiler release is pinned by checksum.
   # Recompiles every Java and Groovy corpus unit (about 460, sequential): too long for the jobs above, so it is its own task and job.
-  # The verdicts do not depend on the JDK, so JDK 21 only.
   post-compile-corpus:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
     if: ${{ !cancelled() }}
-    name: post-compile corpus (Java 21, graphql-java default)
+    name: post-compile corpus (Java 25, graphql-java default)
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -379,7 +330,7 @@ jobs:
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          jdk: '21'
+          jdk: '25'
           tools: java
       - name: Run the post-compile corpus
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -754,7 +705,7 @@ jobs:
   required:
     name: required checks
     if: always()
-    needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, dependency-cache, build, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
