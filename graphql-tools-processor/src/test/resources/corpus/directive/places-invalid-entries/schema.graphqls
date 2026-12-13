@@ -1,0 +1,13 @@
+schema @audit {
+  query: Query
+}
+
+directive @audit on SCHEMA
+directive @doc on ARGUMENT_DEFINITION
+directive @meta(x: Int @doc) on FIELD_DEFINITION
+directive @fedKey on FIELD_DEFINITION
+directive @fedLink on FIELD_DEFINITION
+
+type Query {
+  r: String @meta(x: 1) @fedKey @fedLink
+}

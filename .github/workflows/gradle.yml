@@ -67,6 +67,9 @@ jobs:
           for leg in floor default ceiling; do
             .github/scripts/retry-on-download-failure.sh ./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies --no-daemon --no-parallel --max-workers=2 -PgraphqlJavaLeg="$leg"
           done
+          # `buildSrcTest` runs the tests of buildSrc as a build of their own (a copy of buildSrc is its root project), and no build above runs
+          # the test classpaths of buildSrc, so resolve them as that build does. The init script path is absolute: -I is read from --project-dir.
+          .github/scripts/retry-on-download-failure.sh ./gradlew -I "$PWD/.github/gradle/resolve-all-dependencies.init.gradle.kts" resolveAllDependencies --project-dir buildSrc --no-daemon --no-parallel --max-workers=2
       - name: Copy the dependency cache
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # Gradle's own copy minus the lock files: the read-only cache is read without locking (Gradle documents seeding it from a build like this).
@@ -108,15 +111,38 @@ jobs:
         with:
           jdk: ${{ matrix.java }}
           tools: java
+      # `checkPom` runs in this one job (the default leg on JDK 25: the leg whose POM is published; `release.yml` checks it again before it publishes) and is
+      # left out of every other job with `-x checkPom`. It downloads each dependency POM itself, outside Gradle's cache and the seed, with no retry, so a
+      # job that runs it fetches them all from Maven Central, and an HTTP 429 there fails the job as "declares a non-resolvable dependency".
+      # Here the POMs come from a cache: see `Restore the POMs of checkPom` (the key and the save follow the seeded dependency cache of setup-build).
+      - name: Restore the POMs of checkPom
+        id: checkpom-poms
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.java == '25' && matrix.graphql-java == 'default'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/checkpom-poms
+          key: checkpom-poms-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts') }}
+          restore-keys: checkpom-poms-v1-${{ runner.os }}-
+      # The directory exists even when the build cache answers checkPom and nothing downloads, so the save below has a path.
+      - name: Create the POM directory of checkPom
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.java == '25' && matrix.graphql-java == 'default'
+        run: mkdir -p "$HOME/checkpom-poms"
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true' || '' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
           GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
+      # A master run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
+      - name: Save the POMs of checkPom
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/checkpom-poms
+          key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
       - name: Compare generated Kotlin bindings under KSP2 and kapt
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (matrix.java == '25' && matrix.graphql-java == 'default')
         shell: bash
@@ -218,7 +244,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
@@ -265,7 +291,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}

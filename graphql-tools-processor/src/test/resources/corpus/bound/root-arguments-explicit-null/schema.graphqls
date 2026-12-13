@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  hello(input: HelloInput, inputList: [HelloInput], inputString: String, inputStringList: [String]): String
+}
+
+input HelloInput {
+  firstName: String
+  lastName: String
+}

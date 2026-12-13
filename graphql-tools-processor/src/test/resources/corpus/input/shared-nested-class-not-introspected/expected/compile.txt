@@ -1,0 +1,1 @@
+warning class-not-introspected A.shared schema.graphqls:10:3

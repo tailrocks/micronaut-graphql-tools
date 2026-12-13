@@ -1,0 +1,50 @@
+scalar Long
+scalar Short
+scalar BigDecimal
+scalar BigInteger
+
+schema {
+  query: Query
+}
+
+type Query {
+  standard: StandardFields
+  extended: ExtendedFields
+  standardAsync: StandardAsyncFields
+  extendedAsync: ExtendedAsyncFields
+}
+
+type StandardFields {
+  testString: String!
+  testBoolean1: Boolean!
+  testBoolean2: Boolean!
+  testInt1: Int!
+  testInt2: Int!
+  testFloat1: Float!
+  testFloat2: Float!
+  testID: ID!
+}
+
+type ExtendedFields {
+  testLong1: Long!
+  testLong2: Long!
+  testShort1: Short!
+  testShort2: Short!
+  testBigDecimal: BigDecimal!
+  testBigInteger: BigInteger!
+}
+
+type StandardAsyncFields {
+  testString: String!
+  testBoolean: Boolean!
+  testInt: Int!
+  testFloat: Float!
+  testID: ID!
+}
+
+type ExtendedAsyncFields {
+  testLong: Long!
+  testShort: Short!
+  testBigDecimal: BigDecimal!
+  testBigInteger: BigInteger!
+}

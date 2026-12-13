@@ -1,0 +1,1 @@
+incorrect-class-mapping Query.omitted(a:) schema.graphqls:6:11

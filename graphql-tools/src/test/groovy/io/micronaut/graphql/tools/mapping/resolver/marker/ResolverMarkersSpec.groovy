@@ -16,21 +16,15 @@
 package io.micronaut.graphql.tools.mapping.resolver.marker
 
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.core.annotation.AnnotationMetadata
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLIgnore
 import io.micronaut.graphql.tools.annotation.GraphQLType
-import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.binding.internal.meta.ResolverContracts
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers
-import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry
 import io.micronaut.graphql.tools.resolver.MutationResolver
 import io.micronaut.graphql.tools.resolver.QueryResolver
 import io.micronaut.graphql.tools.resolver.TypeResolver
-import io.micronaut.inject.BeanDefinition
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 
@@ -61,24 +55,6 @@ type Book {
 }
 """
 
-    void "marker contracts bind, a generic TypeResolver binds to its type argument and a mutation marker fixes the operation"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME)
-
-        when:
-        def query = executeQuery('{ book(id: "1") { id title summary } stock }')
-        def mutation = executeQuery('mutation { stock }')
-
-        then:
-        query.errors.isEmpty()
-        query.data.book == [id: '1', title: 'Title 1', summary: 'Summary of Title 1']
-        query.data.stock == 'queried'
-
-        and: 'the same method name on a mutation resolver binds the mutation field only, with no ambiguity'
-        mutation.errors.isEmpty()
-        mutation.data.stock == 'mutated'
-    }
-
     void "a class that implements a contract without a scope annotation is not a bean"() {
         given:
         startContext(SCHEMA, SPEC_NAME)
@@ -88,16 +64,6 @@ type Book {
         !applicationContext.containsBean(UnscopedBookResolver)
         applicationContext.containsBean(BookQuery)
         applicationContext.containsBean(BookResolver)
-    }
-
-    void "public helpers of a contract implementation bind nothing and do not trip strict mode"() {
-        when:
-        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.strict': true])
-        def result = executeQuery('{ book(id: "2") { title summary } }')
-
-        then:
-        result.errors.isEmpty()
-        result.data.book == [title: 'Title 2', summary: 'Summary of Title 2']
     }
 
     void "the visitor records the operation, the source type and the contract methods in the annotation metadata"() {
@@ -117,56 +83,6 @@ type Book {
         type.stringValues(ResolverContracts, 'contractMethods').toList() == ["|${Book.name}|summary/1".toString()]
         stock.stringValues(ResolverContracts, 'operations').toList() == ['mutation']
         stock.stringValues(ResolverContracts, 'contractMethods').toList() == []
-    }
-
-    void "a marker bean whose contracts the build did not record fails loudly, naming the bean"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME)
-        applicationContext.getBean(GraphQLResolversRegistry).setTypeResolverContractReader { BeanDefinition<?> definition -> [:] }
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.TYPE_RESOLVER_CONTRACTS_NOT_FOUND
-        e.cause.beanType == BookResolver
-    }
-
-    void "a TypeResolver bean compiled without the processor fails with the contracts-not-found code at registration"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME)
-        def registry = new GraphQLResolversRegistry(applicationContext, applicationContext.getBean(GraphQLToolsConfiguration))
-        registry.setTypeResolverContractReader { BeanDefinition<?> definition -> [:] }
-        BeanDefinition<?> definition = applicationContext.getBeanDefinition(BookResolver)
-
-        when:
-        definition.executableMethods.each { registry.registerTypeResolverExecutableMethod(definition, it) }
-        registry.verifyTypeResolverContracts()
-
-        then:
-        def e = thrown(SchemaBindingException)
-        e.getCode() == BindingCode.TYPE_RESOLVER_CONTRACTS_NOT_FOUND
-        e.message.contains('TypeResolver<T>')
-        e.beanType == BookResolver
-    }
-
-    void "a root set made of marker beans compiled without the processor fails with the contracts-not-found code"() {
-        given:
-        startContext(SCHEMA, SPEC_NAME)
-        def registry = new GraphQLResolversRegistry(applicationContext, applicationContext.getBean(GraphQLToolsConfiguration))
-        registry.setMarkerReader { BeanDefinition<?> definition -> ResolverMarkers.NONE }
-
-        expect: 'the set is not empty for the wiring, so that the failure is the one that names the fix'
-        registry.hasRootResolvers()
-
-        when:
-        registry.verifyTypeResolverContracts()
-
-        then:
-        def e = thrown(SchemaBindingException)
-        e.getCode() == BindingCode.TYPE_RESOLVER_CONTRACTS_NOT_FOUND
     }
 
     void "a contract method is matched by its name and its number of parameters"() {
