@@ -1,0 +1,18 @@
+schema {
+  query: Query
+}
+
+type Query {
+  book: Book
+  novel: Novel
+}
+
+type Book {
+  title: String!
+  summary: String!
+}
+
+type Novel {
+  title: String!
+  summary: String!
+}

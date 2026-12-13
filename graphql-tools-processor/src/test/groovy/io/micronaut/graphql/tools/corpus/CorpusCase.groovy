@@ -214,6 +214,18 @@ final class CorpusCase {
         return list(root).findAll { Files.isDirectory(it) && it.fileName.toString().startsWith(MODULE_PREFIX) }
     }
 
+    /** @return the Java sources inside the kotlin directory: the Java classes of a module that mixes both languages (Kotlin leg only) */
+    List<Path> mixedJavaSources() {
+        Path root = dir.resolve(Language.KOTLIN.dir)
+        if (!Files.isDirectory(root)) {
+            return []
+        }
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(Language.JAVA.extension) }
+                    .sorted().collect(Collectors.toList())
+        }
+    }
+
     private static List<Path> sourcesIn(Path root, Language language) {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(language.extension) }
@@ -346,8 +358,9 @@ final class CorpusCase {
                 }
             }
             try (Stream<Path> files = Files.walk(root)) {
-                files.filter { Files.isRegularFile(it) && !it.fileName.toString().endsWith(language.extension) }
-                        .forEach { problems.add("orphan file ${dir.relativize(it)}: only ${language.extension} sources belong in ${language.dir}/".toString()) }
+                files.filter { Files.isRegularFile(it) && !it.fileName.toString().endsWith(language.extension)
+                            && !(language == Language.KOTLIN && it.fileName.toString().endsWith(Language.JAVA.extension)) }
+                        .forEach { problems.add("orphan file ${dir.relativize(it)}: only ${language.extension} sources (and, in kotlin/, Java sources of a mixed module) belong in ${language.dir}/".toString()) }
             }
         }
         if (hasTag('lang:all') && languages.size() != Language.values().length) {

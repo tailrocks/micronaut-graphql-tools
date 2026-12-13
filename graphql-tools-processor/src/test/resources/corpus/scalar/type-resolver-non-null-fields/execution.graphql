@@ -1,0 +1,6 @@
+{
+  standard { testString testBoolean1 testBoolean2 testInt1 testInt2 testFloat1 testFloat2 testID }
+  extended { testLong1 testLong2 testShort1 testShort2 testBigDecimal testBigInteger }
+  standardAsync { testString testBoolean testInt testFloat testID }
+  extendedAsync { testLong testShort testBigDecimal testBigInteger }
+}

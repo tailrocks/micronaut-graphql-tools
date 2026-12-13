@@ -1,0 +1,10 @@
+schema {
+  query: Query
+}
+
+type Query {
+  testSet: [String]
+  testQueue: [String]
+  testIterable: [String]
+  testIterator: [String]
+}

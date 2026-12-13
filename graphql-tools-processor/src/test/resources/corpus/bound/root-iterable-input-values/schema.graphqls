@@ -1,0 +1,14 @@
+schema {
+  query: Query
+}
+
+type Query {
+  hello(input: HelloInput): String
+}
+
+input HelloInput {
+  testList: [String]
+  testSet: [String]
+  testQueue: [String]
+  testIterable: [String]
+}
