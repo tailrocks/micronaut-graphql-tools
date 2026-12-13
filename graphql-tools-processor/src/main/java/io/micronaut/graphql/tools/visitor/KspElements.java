@@ -16,10 +16,16 @@
 package io.micronaut.graphql.tools.visitor;
 
 import com.google.devtools.ksp.symbol.ClassKind;
+import com.google.devtools.ksp.symbol.Origin;
+import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.EnumConstantElement;
+import io.micronaut.kotlin.processing.visitor.KotlinClassNativeElement;
 import io.micronaut.kotlin.processing.visitor.KotlinEnumConstantNativeElement;
 
-/** The native symbol kind distinguishes enum entries from nested declarations that Micronaut's KSP enum element also returns. */
+/**
+ * What the native KSP symbol says that Micronaut's element does not: the kind of an enum entry, which Micronaut's KSP enum element
+ * mixes with nested declarations, and the language of a class, because KSP wraps a Java class in the same element as a Kotlin one.
+ */
 final class KspElements {
 
     private KspElements() {
@@ -28,5 +34,19 @@ final class KspElements {
     static boolean isEnumEntry(EnumConstantElement element) {
         return !(element.getNativeType() instanceof KotlinEnumConstantNativeElement nativeConstant)
                 || nativeConstant.getDeclaration().getClassKind() == ClassKind.ENUM_ENTRY;
+    }
+
+    /**
+     * Whether the KSP element wraps a class that was written in Java: a Java source of a mixed module, or a Java class file.
+     *
+     * @param element the class element
+     * @return whether the class was written in Java
+     */
+    static boolean isJavaDeclaration(ClassElement element) {
+        if (!(element.getNativeType() instanceof KotlinClassNativeElement nativeClass)) {
+            return false;
+        }
+        Origin origin = nativeClass.getDeclaration().getOrigin();
+        return origin == Origin.JAVA || origin == Origin.JAVA_LIB;
     }
 }

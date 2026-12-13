@@ -1,0 +1,9 @@
+schema {
+  query: Query
+}
+
+directive @upper on FIELD_DEFINITION
+
+type Query {
+  hello: String @upper
+}

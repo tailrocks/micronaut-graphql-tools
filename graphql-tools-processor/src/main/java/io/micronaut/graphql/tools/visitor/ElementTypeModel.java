@@ -306,10 +306,11 @@ final class ElementTypeModel implements TypeModel {
 
     /**
      * @param type a class element
-     * @return whether the class is Kotlin: a KSP element, or a kapt stub that carries the Kotlin metadata
+     * @return whether the class is written in Kotlin: a KSP element whose declaration is not Java (KSP reads the Java classes of a
+     * mixed module with the same element type), or a kapt stub that carries the Kotlin metadata
      */
     static boolean isKotlin(ClassElement type) {
-        return isKsp(type) || kotlinStub(type);
+        return isKsp(type) && !KspElements.isJavaDeclaration(type) || kotlinStub(type);
     }
 
     // only the KSP elements carry the nullability of a Kotlin type; under kapt a Kotlin class is read as Java stubs

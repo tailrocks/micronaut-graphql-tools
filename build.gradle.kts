@@ -72,6 +72,20 @@ if (graphqlJavaLeg != "default" || graphqlJavaCompileLeg != "default") {
     }
 }
 
+// `checkPom` does not use Gradle's dependency cache: micronaut-build's PomChecker downloads every dependency POM itself (java.net.URL, no retry)
+// into its `pomsDirectory` and reuses a POM already there. CI points every checkPom task at one cached directory with
+// `-PcheckPom.pomsDirectory=<dir>`, so the POMs come from the cache and not from Maven Central (HTTP 429). Each task gets its own subdirectory:
+// the downloader writes a POM straight into its final path, so two tasks that fetch the same POM at once would read a half-written file.
+// Without the property every task keeps its default directory under its build directory.
+providers.gradleProperty("checkPom.pomsDirectory").orNull?.let { sharedPomsDirectory ->
+    allprojects {
+        val projectDirectoryName = path.removePrefix(":").ifEmpty { "root" }.replace(':', '_')
+        tasks.withType<io.micronaut.build.pom.PomChecker>().configureEach {
+            pomsDirectory.fileValue(File(rootProject.file(sharedPomsDirectory), projectDirectoryName))
+        }
+    }
+}
+
 subprojects {
     if (name.endsWith("-bom")) {
         return@subprojects

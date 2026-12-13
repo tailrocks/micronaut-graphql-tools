@@ -151,6 +151,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             element.annotate(AnnotationNames.KOTLIN_CLASS);
         }
         if (current != null) {
+            recordResolverCoordinates(current, element);
             recordHandWrittenGuards(current, element);
         }
         if (current != null && current.options.checks()) {
@@ -279,7 +280,6 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             if (schema.isEmpty()) {
                 return;
             }
-            recordDeclaredCoordinates(current, element);
             String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
             current.guardFindings.addAll(HandWrittenGuards.findings(schema.get(), element, declared,
                     current.options.typeClassConvention()));
@@ -318,8 +318,23 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // only a warning depends on these reads, so a failure is left to the check of the class, which reports it
     private static void recordPropertyInputs(Compilation current, ClassElement element) {
         try {
-            recordDeclaredCoordinates(current, element);
             checkTypeProperties(current, element);
+        } catch (RuntimeException e) {
+            if (isControlFlow(e)) {
+                throw e;
+            }
+        }
+    }
+
+    // The coordinates that a registered resolver declares settle the guard findings of a Kotlin class, whatever the language of the
+    // resolver (a Java resolver of a mixed module declares them too) and whatever the setting of checks, which does not switch the
+    // guard rule off. Only a failed read is ignored: a failure is left to the check of the class, which reports it.
+    private static void recordResolverCoordinates(Compilation current, ClassElement element) {
+        if (!current.options.checks() && current.options.schemaDirs().isEmpty()) {
+            return;
+        }
+        try {
+            recordDeclaredCoordinates(current, element);
         } catch (RuntimeException e) {
             if (isControlFlow(e)) {
                 throw e;

@@ -189,7 +189,10 @@ subprojects {
         }
         String project = projectName(corpusCase)
         Path root = buildDir.resolve(project)
-        boolean ok = result.task(":${project}:compileKotlin")?.outcome in [TaskOutcome.SUCCESS, TaskOutcome.UP_TO_DATE, TaskOutcome.FROM_CACHE]
+        List<String> compiled = corpusCase.mixedJavaSources().empty ? ['compileKotlin'] : ['compileKotlin', 'compileJava']
+        boolean ok = compiled.every {
+            result.task(":${project}:${it}")?.outcome in [TaskOutcome.SUCCESS, TaskOutcome.UP_TO_DATE, TaskOutcome.FROM_CACHE]
+        }
         if (!ok) {
             return new CompiledCase(false, root, [failures.getOrDefault(project, 'compileKotlin did not run or failed: ' + result.output.readLines().takeRight(20).join('\n'))])
         }
@@ -291,8 +294,12 @@ ${projects.collect { "include(\"${it}\")" }.join('\n')}
         }
         long start = System.nanoTime()
         List<String> tasks = cases.collectMany {
-            it.processorAbsent() ? [":${projectName(it)}:compileKotlin".toString()]
-                    : [":${projectName(it)}:compileKotlin".toString(), ":${checkedName(it)}:${processor.task}".toString()]
+            // a module that mixes Java and Kotlin compiles its Java classes after Kotlin, and the startup needs them
+            List<String> compile = [":${projectName(it)}:compileKotlin".toString()]
+            if (!it.mixedJavaSources().empty) {
+                compile.add(":${projectName(it)}:compileJava".toString())
+            }
+            it.processorAbsent() ? compile : compile + [":${checkedName(it)}:${processor.task}".toString()]
         }
         GradleRunner runner = GradleRunner.create()
                 .withProjectDir(buildDir.toFile())
@@ -349,6 +356,14 @@ ${projects.collect { "include(\"${it}\")" }.join('\n')}
         Path sources = Files.createDirectories(project.resolve('src/main/kotlin'))
         c.sources(Language.KOTLIN).each { Path file ->
             Path target = sources.resolve(c.dir.resolve(Language.KOTLIN.dir).relativize(file).toString())
+            Files.createDirectories(target.parent)
+            Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+        // a Java source in the kotlin/ directory is a Java class of a module that mixes both languages: KSP reads it as a source
+        // declaration of its own origin, and javac compiles it after Kotlin
+        Path kotlinRoot = c.dir.resolve(Language.KOTLIN.dir)
+        c.mixedJavaSources().each { Path file ->
+            Path target = project.resolve('src/main/java').resolve(kotlinRoot.relativize(file).toString())
             Files.createDirectories(target.parent)
             Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
         }

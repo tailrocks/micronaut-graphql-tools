@@ -1,9 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Renovate reads this file from the default branch only. It proposes updates on the default branch and on 1.0.x (baseBranchPatterns), each with its own Micronaut-major bounds (the packageRules scoped by matchBaseBranches, one rule per module family). 1.0.x is Micronaut 4 for good. The default branch is still Micronaut 4, so its bounds equal those of 1.0.x; #636 (the Micronaut 5 move) replaces the default-branch bounds with the Micronaut 5 majors and takes master and 2.0.x out of the Micronaut 4 rules. #632 renames master to 2.0.x: both names are listed so the rename needs no edit here. See MAINTAINING.md, Dependency upgrades."
+  ],
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
     ":gitSignOff"
+  ],
+  "baseBranchPatterns": [
+    "$default",
+    "1.0.x"
   ],
   "ignorePresets": [
     "workarounds:javaLTSVersions"
@@ -43,20 +50,97 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Micronaut 4 only: core, platform, test, graphql, docs and the Gradle plugins stay below Micronaut 5.",
+      "description": "All Micronaut modules go in one PR per base branch.",
       "matchPackageNames": [
         "/^io\\.micronaut/"
       ],
-      "allowedVersions": "< 5",
       "groupName": "micronaut"
     },
     {
+      "description": "Micronaut 4 core family (core, platform, test, graphql, security, validation, kotlin, application and aot plugins) stays on major 4.",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut:/",
+        "/^io\\.micronaut\\.(platform|test|graphql|security|validation|kotlin):/",
+        "/^io\\.micronaut\\.(application|aot)$/"
+      ],
+      "allowedVersions": "< 5"
+    },
+    {
+      "description": "micronaut-micrometer stays on its major 5 (the Micronaut 4 generation).",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.micrometer:/"
+      ],
+      "allowedVersions": "< 6"
+    },
+    {
+      "description": "micronaut-tracing stays on its major 7 (the Micronaut 4 generation).",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.tracing:/"
+      ],
+      "allowedVersions": "< 8"
+    },
+    {
+      "description": "micronaut-serde and micronaut-rxjava2 stay on their Micronaut 4 generation majors (serde 2, rxjava2 2).",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.(serde|rxjava2):/"
+      ],
+      "allowedVersions": "< 3"
+    },
+    {
+      "description": "micronaut-rxjava3 and micronaut-reactor stay on their Micronaut 4 generation major 3.",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.(rxjava3|reactor):/"
+      ],
+      "allowedVersions": "< 4"
+    },
+    {
+      "description": "micronaut-logging stays on its Micronaut 4 generation major 1.",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.logging:/"
+      ],
+      "allowedVersions": "< 2"
+    },
+    {
       "description": "micronaut-build (io.micronaut.build.shared.settings) stays on the 7.x line that Micronaut 4 uses.",
+      "matchBaseBranches": [
+        "master",
+        "2.0.x",
+        "1.0.x"
+      ],
       "matchPackageNames": [
         "io.micronaut.build.shared.settings"
       ],
-      "allowedVersions": "< 8",
-      "groupName": "micronaut"
+      "allowedVersions": "< 8"
     },
     {
       "description": "Groovy stays on the 4.0.x line that Micronaut 4 supports.",
@@ -162,28 +246,6 @@
         "com.apollographql.apollo:apollo-compiler"
       ],
       "allowedVersions": "< 3"
-    },
-    {
-      "description": "micronaut-serde 3 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
-      "matchPackageNames": [
-        "/^io\\.micronaut\\.serde/"
-      ],
-      "allowedVersions": "< 3"
-    },
-    {
-      "description": "micronaut-rxjava3 4 and micronaut-reactor 4 are Micronaut 5 generation majors and belong to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
-      "matchPackageNames": [
-        "/^io\\.micronaut\\.rxjava3/",
-        "/^io\\.micronaut\\.reactor/"
-      ],
-      "allowedVersions": "< 4"
-    },
-    {
-      "description": "micronaut-logging 2 is a Micronaut 5 generation major and belongs to the 2.0 line (MAINTAINING.md branch model); the 1.0 line stays on Micronaut 4.",
-      "matchPackageNames": [
-        "/^io\\.micronaut\\.logging/"
-      ],
-      "allowedVersions": "< 2"
     }
   ]
 }
