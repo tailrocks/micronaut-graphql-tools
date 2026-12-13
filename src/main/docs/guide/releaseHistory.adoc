@@ -1,14 +1,24 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
-== Not released yet
+== 1.0.0-RC1
 
-These changes are on `master` after 1.0.0-M10.
+The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 1.0.0-M10. Every breaking change of the 1.0 line since 1.0.0-M1, BC-01 to BC-75, is listed by release on the <<breaks,Breaking Changes>> page, and <<fromSnapshot,Migrating from 1.0.0-SNAPSHOT>> gives the migration of each.
 
 === What this release changes
 
+* Native test of the JDK transport (#1522): the Java and Kotlin suites run the cookie tests of the JDK HTTP transport in a native image, with the `io.micronaut` modules at the floor of the core line (4.10.16) and no Netty client.
 * Service path of a declarative client (#1523): a declarative `@GraphQLClient` interface whose service URL has a path fails with the `ConfigurationException` when its bean is created, not at its first call. The message shows a percent-encoded path decoded, such as `/shops x` for `/shops%20x`.
 * Late WebSocket handshake (#1509): a WebSocket handshake that completes after its subscription was cancelled, or after the handshake timed out, is now closed by the client: with 1000 after a cancel, with 4408 after a timeout. Before, such a socket stayed open with no owner until the server closed it.
 * Performance report (#99): the guide page `performance` reports the 1.0 candidate against the baseline, on the floor, default and ceiling graphql-java legs, with the commands to reproduce it.
+
+=== Known limitations
+
+* On the JDK HTTP client of Micronaut core 4.10.16 a redirect without a `Location` header fails inside the JDK, so its `GraphQLTransportException` has no status, headers or body; see <<clientErrorHandling,Error handling>>.
+* Start-up binding time and retained heap, and the query execution of the `floor` graphql-java leg, measured higher than the baseline in the <<performance,performance report>>; the causes are not known yet and are tracked by #1533 and #1534. They do not affect correctness.
 
 == 1.0.0-M10
 
