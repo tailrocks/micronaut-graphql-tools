@@ -40,10 +40,12 @@ dependencies {
     testRuntimeOnly(mnRxjava2.micronaut.rxjava2)
     // the corpus compiles Groovy cases in process, and Micronaut's AST transformation writes their bean definitions
     testImplementation(mn.micronaut.inject.groovy)
+    // JsonOutput of the corpus runner: Groovy 5 ships it in its own module, which the Groovy 4 jar of the Gradle distribution used to bring
+    testImplementation("org.apache.groovy:groovy-json")
     // the Kotlin side of the corpus compiles its cases in a batched TestKit build
     // TestKit without the Groovy 4 jar of the Gradle distribution: it would shadow the Groovy 5 of the Micronaut platform on this module's
     // Groovy compile and test classpaths, and the TestKit client does not need it (the builds it starts run on the distribution itself)
-    testImplementation(gradleTestKit().files.filter { !it.name.startsWith("groovy") })
+    testImplementation((gradleTestKit() as org.gradle.api.artifacts.FileCollectionDependency).files.filter { !it.name.startsWith("groovy") })
     // the client corpus exercises the property metadata produced by Micronaut Serialization
     testRuntimeOnly(mnSerde.micronaut.serde.processor)
     testRuntimeOnly(mnLogging.logback.classic)
