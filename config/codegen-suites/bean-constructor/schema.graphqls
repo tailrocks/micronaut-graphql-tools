@@ -1,0 +1,10 @@
+type Query {
+  gift: Gift
+}
+
+type Gift {
+  id: ID!
+  label: String!
+  note: String
+  quantity: Int!
+}

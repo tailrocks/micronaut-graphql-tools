@@ -39,7 +39,7 @@ change when one is added.
 
 Each case is compiled once per language with the visitor on the compiler path and the options of the case, as a build passes them:
 `-A` options for javac, system properties for the Groovy compiler (in process), `ksp { arg }` for Kotlin (one Gradle TestKit build for
-all the cases, the Gradle task `corpusKotlin`; `-Pcorpus.kotlin.processor=kapt` applies kapt for the `lang:all` cases, the nightly run).
+all the cases, the Gradle task `corpusKotlin`; `-Pcorpus.kotlin.processor=kapt` applies kapt for the `lang:all` cases and the Kotlin-only cases tagged `kapt:yes` (`kotlin/subscription-flow`), the nightly run).
 The findings must equal `expected/compile.txt`, and, when the compilation passes, the metadata of every interface must equal
 `expected/metadata.txt`. Structure is checked too: an orphan or unknown file, a missing verdict, a language that defines other interfaces
 than the others, and a client code with no case. The corpus runs on the default graphql-java leg only (the positions of a syntax
