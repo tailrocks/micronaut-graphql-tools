@@ -1,0 +1,5 @@
+# Commits of 1.0.x that need no port to the 2.0 line, one per line: <full sha> <reason>.
+# For commits of the protected branch whose message can no longer take the trailer `Port: not-applicable`.
+5430fa2ef138c42ca0eb87604ceefd56cbb0eb33 1.0.x copy of #1539, which is on master
+d99a3ef1badc614152a7befc911727602d723aef the version of the 1.0 line
+c1abc85da5782d734a6be01705033cdcc1adb55c 1.0.x copy of #1546, which is on master
