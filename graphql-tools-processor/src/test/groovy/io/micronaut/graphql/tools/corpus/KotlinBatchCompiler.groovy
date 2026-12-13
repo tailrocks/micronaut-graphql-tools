@@ -364,13 +364,13 @@ repositories {
 
 // Java and Kotlin target 21, whatever JDK runs the build (as test-suite-kotlin does)
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         javaParameters.set(true)
         // the module name is part of the JVM name of an internal member (name\$module): both subprojects of a case use one name,
         // so that the checked compilation and the started application see the same method
