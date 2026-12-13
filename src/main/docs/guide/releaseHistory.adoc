@@ -10,6 +10,7 @@ Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` 
 
 === What this release changes
 
+* Future argument of an input type (#1550): the compile-time check no longer unwraps a `java.util.concurrent.Future<T>` argument like a `CompletionStage<T>` and judges `T`. The startup never did: it rejects the argument with `[incorrect-class-mapping]`, so a build that compiled with no finding failed at start-up, and a wrong `T` got a different finding on each side. A `Future<T>` argument is not supported (see <<inputs,Inputs>>); `CompletionStage<T>` and `CompletableFuture<T>` are unchanged.
 * Native test of the JDK transport (#1522): the Java and Kotlin suites run the cookie tests of the JDK HTTP transport in a native image, with the `io.micronaut` modules at the floor of the core line (4.10.16) and no Netty client.
 * Service path of a declarative client (#1523): a declarative `@GraphQLClient` interface whose service URL has a path fails with the `ConfigurationException` when its bean is created, not at its first call. The message shows a percent-encoded path decoded, such as `/shops x` for `/shops%20x`.
 * Late WebSocket handshake (#1509): a WebSocket handshake that completes after its subscription was cancelled, or after the handshake timed out, is now closed by the client: with 1000 after a cancel, with 4408 after a timeout. Before, such a socket stayed open with no owner until the server closed it.
