@@ -1,0 +1,17 @@
+directive @tag(a: Int, b: Int) on FIELD_DEFINITION
+
+interface Base {
+  x: Int @tag(a: 1, b: 2)
+}
+
+interface Tagged implements Base {
+  x: Int @tag(b: 3, a: 1)
+}
+
+type HandTagged implements Tagged & Base {
+  x: Int
+}
+
+type Query {
+  node: HandTagged
+}

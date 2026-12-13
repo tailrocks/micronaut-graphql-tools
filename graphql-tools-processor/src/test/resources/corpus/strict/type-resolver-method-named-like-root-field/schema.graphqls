@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  book: Book
+  ping: String
+}
+
+type Book {
+  title: String
+}

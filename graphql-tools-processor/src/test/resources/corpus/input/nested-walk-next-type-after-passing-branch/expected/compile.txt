@@ -1,0 +1,1 @@
+warning class-not-introspected Top.second schema.graphqls:11:3
