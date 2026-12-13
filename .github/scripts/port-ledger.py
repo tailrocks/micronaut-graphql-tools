@@ -4,7 +4,9 @@
 Every non-merge commit of --source after --since is checked against --target. It is ported when:
   1. a commit of --target says `cherry picked from commit <its full sha>` (`git cherry-pick -x`);
   2. it says `cherry picked from commit <X>` itself, and X is an ancestor of --target (a backport of a fix of the other line);
-  3. its message has the trailer `Port: not-applicable` (the fix does not apply to the other line).
+  3. its message has the trailer `Port: not-applicable` (the fix does not apply to the other line);
+  4. --target lists its full sha in .github/port-ledger.txt (`<sha> <reason>` per line), for a commit of a
+     protected branch whose message can no longer take the trailer.
 
 Prints each missing commit as `<short sha> <subject>` and exits 1 when there is one, 0 otherwise. Pure git, no network.
 --since defaults to the merge-base of --source and --target, which is the cut of the line branch.
@@ -16,6 +18,7 @@ import sys
 
 CHERRY_PICK = re.compile(r"cherry picked from commit ([0-9a-f]{40})")
 NOT_APPLICABLE = re.compile(r"^Port: not-applicable\s*$", re.MULTILINE)
+EXEMPTIONS = ".github/port-ledger.txt"
 
 
 def git(*args):
@@ -24,6 +27,13 @@ def git(*args):
 
 def is_ancestor(ancestor, rev):
     return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, rev], capture_output=True).returncode == 0
+
+
+def exemptions(target):
+    listed = subprocess.run(["git", "show", f"{target}:{EXEMPTIONS}"], capture_output=True, text=True)
+    if listed.returncode != 0:
+        return set()
+    return {line.split()[0] for line in listed.stdout.splitlines() if line.strip() and not line.startswith("#")}
 
 
 def is_ported(sha, ported_from_target, target):
@@ -45,7 +55,7 @@ def main():
 
     since = args.since or git("merge-base", args.source, args.target).strip()
     shas = git("rev-list", "--no-merges", "--reverse", f"{since}..{args.source}").split()
-    ported_from_target = set(CHERRY_PICK.findall(git("log", "--format=%B", args.target)))
+    ported_from_target = set(CHERRY_PICK.findall(git("log", "--format=%B", args.target))) | exemptions(args.target)
 
     missing = [sha for sha in shas if not is_ported(sha, ported_from_target, args.target)]
     for sha in missing:

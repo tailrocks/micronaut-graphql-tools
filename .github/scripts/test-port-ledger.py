@@ -69,6 +69,19 @@ with tempfile.TemporaryDirectory() as tmp:
     git(repo, "checkout", "-q", "master")
     expect("a commit with the Port: not-applicable trailer passes", repo, True)
 
+    repo = new_repo(tmp, "listed")
+    git(repo, "checkout", "-q", "1.0.x")
+    listed = commit(repo, "legacy.txt", "chore: a 1.0 version bump")
+    unlisted = commit(repo, "other.txt", "fix: another 1.0 defect")
+    git(repo, "checkout", "-q", "master")
+    (repo / ".github").mkdir()
+    commit(repo, ".github/port-ledger.txt", f"# exempt\n{listed} the version of the 1.0 line\n")
+    expect("a commit listed in .github/port-ledger.txt on the target passes, an unlisted one fails", repo, False,
+           "fix: another 1.0 defect")
+    code, out = ledger(repo)
+    if "a 1.0 version bump" in out:
+        failures.append(f"listed commit still reported\n{out}")
+
 if failures:
     for f in failures:
         print(f"FAIL {f}", file=sys.stderr)
