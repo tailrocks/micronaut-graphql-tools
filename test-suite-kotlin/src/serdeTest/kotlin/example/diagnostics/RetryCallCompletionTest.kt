@@ -85,12 +85,12 @@ class RetryCompletionHttpClientRegistry : HttpClientRegistry<HttpClient> {
 
         override fun toBlocking(): BlockingHttpClient = error("This fixture expects a non-blocking call")
 
-        override fun <I, O, E> exchange(
+        override fun <I : Any, O : Any, E : Any> exchange(
             request: HttpRequest<I>,
-            bodyType: Argument<O>,
+            bodyType: Argument<O>?,
             errorType: Argument<E>
         ): Publisher<HttpResponse<O>> {
-            check(bodyType.type == ByteArray::class.java && errorType.type == ByteArray::class.java)
+            check(bodyType?.type == ByteArray::class.java && errorType.type == ByteArray::class.java)
             @Suppress("UNCHECKED_CAST")
             return responsePublisher() as Publisher<HttpResponse<O>>
         }
@@ -98,12 +98,12 @@ class RetryCompletionHttpClientRegistry : HttpClientRegistry<HttpClient> {
 
     override fun getClient(annotationMetadata: AnnotationMetadata): HttpClient = transport
 
-    override fun getClient(versionSelection: HttpVersionSelection, host: String, path: String): HttpClient = transport
+    override fun getClient(httpVersion: HttpVersionSelection, clientId: String, path: String?): HttpClient = transport
 
     override fun resolveClient(
         injectionPoint: InjectionPoint<*>?,
-        loadBalancer: LoadBalancer,
-        configuration: HttpClientConfiguration,
+        loadBalancer: LoadBalancer?,
+        configuration: HttpClientConfiguration?,
         beanContext: BeanContext
     ): HttpClient = transport
 
