@@ -43,6 +43,9 @@ public final class GraphQLCodec {
 
     private static final Argument<Map<String, Object>> MAP = Argument.mapOf(String.class, Object.class);
     private static final Argument<JsonNode> TREE = Argument.of(JsonNode.class);
+    // the serializer of a request reads no type argument, so one argument serves every data type
+    @SuppressWarnings("rawtypes")
+    private static final Argument<GraphQLRequest> REQUEST = Argument.of(GraphQLRequest.class);
     private static final Argument<OperationRequest> OPERATION = Argument.of(OperationRequest.class);
     private static final Argument<OperationVariables> VARIABLES = Argument.of(OperationVariables.class);
 
@@ -79,7 +82,7 @@ public final class GraphQLCodec {
      */
     public byte[] encode(GraphQLRequest<?> request) {
         try {
-            return mapper.writeValueAsBytes(Argument.of(GraphQLRequest.class, request.getDataType()), request);
+            return mapper.writeValueAsBytes(REQUEST, request);
         } catch (IOException e) {
             throw new GraphQLClientException(GraphQLClientException.DECODE_ERROR, "The request cannot be encoded: " + e.getMessage(), e);
         }

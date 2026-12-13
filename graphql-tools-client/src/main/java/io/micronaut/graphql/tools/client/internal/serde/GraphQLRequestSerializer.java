@@ -20,6 +20,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.serde.Encoder;
 import io.micronaut.serde.Serializer;
+import io.micronaut.serde.config.SerializationConfiguration;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
@@ -56,8 +57,56 @@ final class GraphQLRequestSerializer implements Serializer<GraphQLRequest<?>> {
         object.finishStructure();
     }
 
-    @SuppressWarnings("unchecked")
     private static void encodeMap(Encoder encoder, EncoderContext context, Map<String, Object> map) throws IOException {
+        if (onlyScalars(map) && (map.size() == 1 || !context.getFeatures().contains(SerializationConfiguration.Feature.WRITE_SORTED_MAP_ENTRIES))) {
+            writeScalars(encoder, map);
+        } else {
+            encodeWithMapSerializer(encoder, context, map);
+        }
+    }
+
+    /**
+     * Whether every value is null or a value that Micronaut Serialization writes with one call of the encoder, whatever its
+     * configuration: a string, a boolean or a primitive number wrapper.
+     */
+    private static boolean onlyScalars(Map<String, Object> map) {
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            Object value = entry.getValue();
+            if (value != null && !(value instanceof String || value instanceof Integer || value instanceof Long || value instanceof Boolean
+                    || value instanceof Double || value instanceof Float || value instanceof Short || value instanceof Byte)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Writes the entries in the order of the map, as the map serializer of Micronaut Serialization does with its default
+     * inclusion of null values. It spares the serializer that {@code createSpecific} builds for every call, which is most of
+     * what a request of scalar variables allocates.
+     */
+    private static void writeScalars(Encoder encoder, Map<String, Object> map) throws IOException {
+        Encoder object = encoder.encodeObject(MAP);
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            object.encodeKey(entry.getKey());
+            switch (entry.getValue()) {
+                case null -> object.encodeNull();
+                case String value -> object.encodeString(value);
+                case Integer value -> object.encodeInt(value);
+                case Long value -> object.encodeLong(value);
+                case Boolean value -> object.encodeBoolean(value);
+                case Double value -> object.encodeDouble(value);
+                case Float value -> object.encodeFloat(value);
+                case Short value -> object.encodeShort(value);
+                case Byte value -> object.encodeByte(value);
+                default -> throw new IllegalStateException("Not a scalar: " + entry.getValue().getClass().getName());
+            }
+        }
+        object.finishStructure();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void encodeWithMapSerializer(Encoder encoder, EncoderContext context, Map<String, Object> map) throws IOException {
         Serializer<Map<String, Object>> serializer = (Serializer<Map<String, Object>>) context.findSerializer(MAP);
         serializer.createSpecific(context, MAP).serialize(encoder, context, MAP, map);
     }
