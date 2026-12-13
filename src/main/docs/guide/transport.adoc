@@ -86,7 +86,7 @@ graphql:
 * The library's handler serves the endpoint. It keeps the operations of each connection apart, runs the events of a subscription off the event loop and cancels the stream when the client sends `complete` or closes the connection. See <<subscriptions,Subscriptions>>.
 * api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] beans accept or reject a connection at `connection_init`.
 
-The deprecated Apollo sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library sets the `enabled` default itself, so the keep-alive sender of `micronaut-graphql` is not a bean, and an application with no WebSocket server starts without an error, until the application sets `graphql.graphql-apollo-ws.enabled=true` (see <<subscriptions,Subscriptions>>). With the Apollo support on, `graphql.graphql-apollo-ws.keep-alive-enabled=false` switches the sender off.
+The deprecated Apollo `graphql-ws` sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library serves it itself, because `micronaut-graphql` 5 removed it, and removes it in a later major release (see <<subscriptions,Subscriptions>>).
 
 A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
 

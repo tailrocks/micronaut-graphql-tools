@@ -101,6 +101,7 @@ public class LibraryGraphQLWsHandler {
     private final GraphQLWsConfiguration configuration;
     private final TaskScheduler scheduler;
     private final JsonMapper json;
+    private final WsSupport support;
     private final List<GraphQLConnectionInterceptor> interceptors;
     @Nullable
     private final Executor interceptorExecutor;
@@ -123,6 +124,7 @@ public class LibraryGraphQLWsHandler {
         this.configuration = configuration;
         this.scheduler = scheduler;
         this.json = json;
+        this.support = new WsSupport(invocation, json);
         this.interceptors = interceptors;
         // the interceptors may block, so they run on the execution executor whichever invocation the application uses
         this.interceptorExecutor = invocation instanceof LibraryGraphQLInvocation library ? library.executor()
@@ -170,7 +172,7 @@ public class LibraryGraphQLWsHandler {
         }
         switch (type) {
             case "connection_init" -> connectionInit(parsed, session, state);
-            case "ping" -> send(session, pong(parsed.get("payload"))).subscribe();
+            case "ping" -> support.send(session, pong(parsed.get("payload"))).subscribe();
             case "pong" -> { }
             case "subscribe" -> subscribe(parsed, session, state);
             case "complete" -> {
@@ -247,7 +249,7 @@ public class LibraryGraphQLWsHandler {
             return;
         }
         state.acknowledge(result.getAttributes());
-        send(session, Map.of("type", "connection_ack")).subscribe();
+        support.send(session, Map.of("type", "connection_ack")).subscribe();
     }
 
     @SuppressWarnings("unchecked")
@@ -272,49 +274,22 @@ public class LibraryGraphQLWsHandler {
             return;
         }
         AtomicBoolean failed = new AtomicBoolean();
-        Mono<Void> operation = Flux.from(execute(data, state))
-                .flatMap(result -> result.getData() instanceof Publisher<?> events ? asResults(events).map(this::customizeErrors) : Flux.just(result))
+        Mono<Void> operation = Flux.from(support.execute(data, state))
+                .flatMap(result -> result.getData() instanceof Publisher<?> events ? WsSupport.asResults(events).map(support::customizeErrors) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
-                .then(Mono.defer(() -> failed.get() ? Mono.empty() : finish(state, id, handle, () -> send(session, Map.of("id", id, "type", "complete")))));
+                .then(Mono.defer(() -> failed.get() ? Mono.empty() : finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete")))));
         handle.update(operation
                 .onErrorResume(SubscriptionFailure.class, failure -> {
-                    List<Map<String, Object>> errors = customizeErrors(failure.errors()).stream().map(GraphQLError::toSpecification).toList();
+                    List<Map<String, Object>> errors = support.customizeErrors(failure.errors()).stream().map(GraphQLError::toSpecification).toList();
                     // an error message carries at least one error: a customizer that drops them all ends the operation as completed
-                    return finish(state, id, handle, () -> errors.isEmpty() ? send(session, Map.of("id", id, "type", "complete")) : send(session, error(id, errors)));
+                    return finish(state, id, handle, () -> errors.isEmpty() ? support.send(session, Map.of("id", id, "type", "complete")) : support.send(session, error(id, errors)));
                 })
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
-                    return finish(state, id, handle, () -> send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
+                    return finish(state, id, handle, () -> support.send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
                 })
                 .doFinally(signal -> state.finished(id, handle))
                 .subscribe());
-    }
-
-    private Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state) {
-        ConvertibleValues<Object> attributes = ConvertibleValues.of(state.attributes());
-        if (invocation instanceof LibraryGraphQLInvocation library) {
-            return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes);
-        }
-        return invocation.invoke(data, state.upgradeRequest(), null);
-    }
-
-    @SuppressWarnings("unchecked")
-    /** The outer result went through the errors customizers of the library's invocation; each event is a response of its own. */
-    private ExecutionResult customizeErrors(ExecutionResult result) {
-        return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result) : result;
-    }
-
-    private List<GraphQLError> customizeErrors(List<GraphQLError> errors) {
-        return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build()).getErrors();
-    }
-
-    private static Flux<ExecutionResult> asResults(Publisher<?> events) {
-        return Flux.from((Publisher<Object>) events).map(event -> {
-            if (event instanceof ExecutionResult result) {
-                return result;
-            }
-            throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
-        });
     }
 
     /**
@@ -331,13 +306,13 @@ public class LibraryGraphQLWsHandler {
             // the operation did not execute (it does not parse or validate): an error message ends it, as the protocol says
             failed.set(true);
             free.run();
-            return send(session, error(id, result.getErrors().stream().map(GraphQLError::toSpecification).toList()));
+            return support.send(session, error(id, result.getErrors().stream().map(GraphQLError::toSpecification).toList()));
         }
         Map<String, Object> next = new LinkedHashMap<>();
         next.put("id", id);
         next.put("type", "next");
         next.put("payload", result.toSpecification());
-        return send(session, next);
+        return support.send(session, next);
     }
 
     private static Map<String, Object> error(String id, List<?> errors) {
@@ -359,64 +334,6 @@ public class LibraryGraphQLWsHandler {
             pong.put("payload", pingPayload);
         }
         return pong;
-    }
-
-    private Mono<Void> send(WebSocketSession session, Map<String, Object> message) {
-        if (!session.isOpen()) {
-            return Mono.empty();
-        }
-        try {
-            return Mono.from(session.send(write(message))).then();
-        } catch (IOException e) {
-            return Mono.error(e);
-        }
-    }
-
-    /**
-     * The mapper may omit a null map value, and then the map that holds nothing else, so a data object with only a null
-     * field would lose its payload. A message that holds a null map value is written as a tree, which keeps every null;
-     * any other message goes to the mapper as it is, without a copy.
-     */
-    private String write(Map<String, Object> message) throws IOException {
-        return json.writeValueAsString(holdsNullMapValue(message) ? tree(message) : message);
-    }
-
-    private static boolean holdsNullMapValue(@Nullable Object value) {
-        if (value instanceof Map<?, ?> map) {
-            for (Object entry : map.values()) {
-                if (entry == null || holdsNullMapValue(entry)) {
-                    return true;
-                }
-            }
-        } else if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (holdsNullMapValue(item)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private JsonNode tree(@Nullable Object value) throws IOException {
-        if (value == null) {
-            return JsonNode.nullNode();
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, JsonNode> fields = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                fields.put(String.valueOf(entry.getKey()), tree(entry.getValue()));
-            }
-            return JsonNode.createObjectNode(fields);
-        }
-        if (value instanceof List<?> list) {
-            List<JsonNode> items = new ArrayList<>(list.size());
-            for (Object item : list) {
-                items.add(tree(item));
-            }
-            return JsonNode.createArrayNode(items);
-        }
-        return json.writeValueToTree(value);
     }
 
     private static void invalid(WebSocketSession session) {

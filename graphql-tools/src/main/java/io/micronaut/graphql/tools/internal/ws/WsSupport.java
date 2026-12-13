@@ -1,0 +1,140 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.internal.ws;
+
+import graphql.ExecutionResult;
+import graphql.ExecutionResultImpl;
+import graphql.GraphQLError;
+import io.micronaut.configuration.graphql.GraphQLInvocation;
+import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.convert.value.ConvertibleValues;
+import io.micronaut.graphql.tools.execution.GraphQLTransport;
+import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
+import io.micronaut.json.JsonMapper;
+import io.micronaut.json.tree.JsonNode;
+import io.micronaut.websocket.WebSocketSession;
+import org.reactivestreams.Publisher;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What the WebSocket handlers of the library share: running an operation through the invocation of the application, applying
+ * the errors customizers to the events of a subscription, and writing a message to a session.
+ */
+@Internal
+final class WsSupport {
+
+    private final GraphQLInvocation invocation;
+    private final JsonMapper json;
+
+    WsSupport(GraphQLInvocation invocation, JsonMapper json) {
+        this.invocation = invocation;
+        this.json = json;
+    }
+
+    Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state) {
+        ConvertibleValues<Object> attributes = ConvertibleValues.of(state.attributes());
+        if (invocation instanceof LibraryGraphQLInvocation library) {
+            return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes);
+        }
+        return invocation.invoke(data, state.upgradeRequest(), null);
+    }
+
+    /** The outer result went through the errors customizers of the library's invocation; each event is a response of its own. */
+    ExecutionResult customizeErrors(ExecutionResult result) {
+        return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result) : result;
+    }
+
+    List<GraphQLError> customizeErrors(List<GraphQLError> errors) {
+        return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build()).getErrors();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Flux<ExecutionResult> asResults(Publisher<?> events) {
+        return Flux.from((Publisher<Object>) events).map(event -> {
+            if (event instanceof ExecutionResult result) {
+                return result;
+            }
+            throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
+        });
+    }
+
+    Mono<Void> send(WebSocketSession session, Map<String, Object> message) {
+        if (!session.isOpen()) {
+            return Mono.empty();
+        }
+        try {
+            return Mono.from(session.send(write(message))).then();
+        } catch (IOException e) {
+            return Mono.error(e);
+        }
+    }
+
+    /**
+     * The mapper may omit a null map value, and then the map that holds nothing else, so a data object with only a null
+     * field would lose its payload. A message that holds a null map value is written as a tree, which keeps every null;
+     * any other message goes to the mapper as it is, without a copy.
+     */
+    private String write(Map<String, Object> message) throws IOException {
+        return json.writeValueAsString(holdsNullMapValue(message) ? tree(message) : message);
+    }
+
+    private static boolean holdsNullMapValue(@Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            for (Object entry : map.values()) {
+                if (entry == null || holdsNullMapValue(entry)) {
+                    return true;
+                }
+            }
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (holdsNullMapValue(item)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private JsonNode tree(@Nullable Object value) throws IOException {
+        if (value == null) {
+            return JsonNode.nullNode();
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, JsonNode> fields = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                fields.put(String.valueOf(entry.getKey()), tree(entry.getValue()));
+            }
+            return JsonNode.createObjectNode(fields);
+        }
+        if (value instanceof List<?> list) {
+            List<JsonNode> items = new ArrayList<>(list.size());
+            for (Object item : list) {
+                items.add(tree(item));
+            }
+            return JsonNode.createArrayNode(items);
+        }
+        return json.writeValueToTree(value);
+    }
+}

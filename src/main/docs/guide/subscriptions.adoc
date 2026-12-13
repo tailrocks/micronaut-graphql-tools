@@ -19,9 +19,14 @@ graphql:
 
 The library replaces the handler of `micronaut-graphql` for this endpoint, with `@Replaces`, whenever the endpoint is enabled. That handler cannot open a connection on Micronaut Core 4.10 (it asks the codec for an abstract message type, so a client that connects is closed with `1011`), and it keeps the running operations in one map for all connections, so a client that reconnects and reuses an operation id is closed with `4409`. The library's handler reads the message as text and keeps its state per connection.
 
-The deprecated Apollo `graphql-ws` sub-protocol (`graphql.graphql-apollo-ws.enabled`) stays with the transport. Its operations reach the library's invocation too, so they run on the executor like every other operation.
+[WARNING]
+====
+The Apollo `graphql-ws` sub-protocol (`subscriptions-transport-ws`) is deprecated by its authors, and so is its support here. `micronaut-graphql` 5 removed its handler, so the library serves it itself, with the messages and the settings that `micronaut-graphql` 4 had, for clients that cannot move to `graphql-transport-ws` yet. The library removes it in a later major release.
+====
 
-`micronaut-graphql` guards its beans for that protocol with a condition that reads a missing `graphql.graphql-apollo-ws.enabled` as enabled, while its controller reads it as disabled. Its keep-alive sender (`GraphQLApolloWsKeepAlive`, a `@Scheduled` bean) would exist by default and fail at startup in a context that has no server to broadcast on (a `NoSuchBeanException` for a bean of the server, in a native image too). The library therefore sets `graphql.graphql-apollo-ws.enabled` to `false` as a default of the lowest precedence, so the sender is not a bean until the application sets the property to `true`. With the Apollo support on, `graphql.graphql-apollo-ws.keep-alive-enabled=false` turns the sender off.
+The protocol is off by default. `graphql.graphql-apollo-ws.enabled=true` turns it on, `graphql.graphql-apollo-ws.path` (default `/graphql-ws`) is its path, and the sub-protocol is `graphql-ws`. A client that connects with it is answered with that sub-protocol, and the handshake of a client that asks only for `graphql-transport-ws` is served by the endpoint of that protocol. Both protocols cannot share one path: give one of them another path when both are on. The operations of the Apollo protocol reach the library's invocation too, so they run on the executor like every other operation, with the context of the connection. The messages are `connection_init` (answered with `connection_ack`, and `ka` when the keep-alive is on), `start` (answered with `data` or `error` messages and `complete`), `stop` and `connection_terminate`; a message that is not of a known type is answered with `connection_error`.
+
+The keep-alive sender of the Apollo protocol (`ka` every `graphql.graphql-apollo-ws.keep-alive-interval`, default `15s`) is a bean only while the Apollo support is on, because it needs the broadcaster that only a server provides, so a context without a server starts without an error. `graphql.graphql-apollo-ws.keep-alive-enabled=false` turns the sender off.
 
 == Writing a subscription
 

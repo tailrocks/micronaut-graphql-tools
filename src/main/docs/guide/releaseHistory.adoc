@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 2.0.0
+
+Unreleased. The 2.0 line builds on Micronaut 5.
+
+=== What this release changes
+
+* Apollo `graphql-ws` sub-protocol (#637): `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including the `ka` keep-alive. It is deprecated, not removed: a later major release removes it. Move clients to `graphql-transport-ws`.
+
 == 1.0.0-RC1
 
 Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
