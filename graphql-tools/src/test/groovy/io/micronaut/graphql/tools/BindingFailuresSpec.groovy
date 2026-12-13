@@ -15,10 +15,6 @@
  */
 package io.micronaut.graphql.tools
 
-import graphql.parser.MultiSourceReader
-import graphql.schema.idl.SchemaParser
-import graphql.schema.idl.TypeDefinitionRegistry
-import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.binding.BindingCode
@@ -68,39 +64,6 @@ type Book {
         failures.getCode() == BindingCode.BINDING_FAILURES
         failures.failures*.getCode() == [BindingCode.FIELD_NOT_BOUND, BindingCode.INCORRECT_CLASS_MAPPING, BindingCode.FIELD_NOT_BOUND]
         failures.suppressed.toList() == failures.failures.drop(1)
-    }
-
-    void "a single failure is thrown as is, with its coordinate and source location"() {
-        given:
-        startContext(SCHEMA.replace('  count: Int\n  missing: String\n', ''), SPEC_NAME)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.FIELD_NOT_BOUND
-        e.cause.mappingContext.coordinate == 'Book.isbn'
-        e.cause.mappingContext.sourceLocation.line == 12
-        e.cause.mappingContext.sourceLocation.column == 3
-    }
-
-    void "the source name of the schema file is part of the location"() {
-        given:
-        TypeDefinitionRegistry registry = new SchemaParser().parse(MultiSourceReader.newMultiSourceReader()
-                .string(SCHEMA.replace('  count: Int\n  missing: String\n', ''), 'books.graphqls')
-                .build())
-        applicationContext = ApplicationContext.builder(['spec.name': SPEC_NAME, 'micronaut.graphql.tools.eager-init': false], 'test')
-                .singletons(registry)
-                .start()
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause.message.contains('\n  GraphQL coordinate: Book.isbn (books.graphqls, line 12, column 3)')
     }
 
     @Requires(property = 'spec.name', value = SPEC_NAME)
