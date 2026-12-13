@@ -1,1 +1,1 @@
-ok
+warning unsupported-return-type Book.title schema.graphqls:11:3

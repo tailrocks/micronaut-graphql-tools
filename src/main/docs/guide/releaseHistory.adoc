@@ -127,6 +127,7 @@ Server and startup validation:
 * An empty `@GraphQLTypeResolver` value is reported at startup for Kotlin as it is for Java and Groovy (#1187).
 * The execution timeout scheduler is no longer wrapped by the executor metrics binder, so an execution timeout works with executor metrics enabled (#1172).
 * A reactive type held by a bean property is reported at compile time as a warning, as the startup already reports it (#1189).
+* A return type that a bean property holds and the field does not take (an `Optional` at a non-null field), and an enum constant that the schema enum lacks on an enum that a bean property returns, are reported at compile time as warnings, as the startup already reports them (#1504).
 * A request with an unparseable body or unparseable variables is answered with `400` (#1173, BC-56).
 
 Code generation:

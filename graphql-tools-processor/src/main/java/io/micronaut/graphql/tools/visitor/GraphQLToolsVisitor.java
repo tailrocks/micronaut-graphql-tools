@@ -238,8 +238,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
     }
 
-    // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
-    // class to another type, so the report is a warning. A class without its own introspection waits for a @GraphQLModels that a
+    // the startup binds the type of a property like the type of a method (a wrapper the field does not take, a reactive type that a
+    // property cannot hold, the constants of an enum) and fails on it; a runtime dictionary can map the class to another type, so the
+    // report is a warning. A class without its own introspection waits for a @GraphQLModels that a
     // later visit can still add, and a coordinate that a resolver declares explicitly wins over the property, so both are
     // settled when the compilation finishes
     private static void checkTypeProperties(Compilation current, ClassElement element) {
@@ -373,7 +374,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     private static void settlePropertyFindings(Compilation current) {
         for (PropertyFinding property : current.propertyFindings) {
             if (declaredForField(current, property.finding().coordinate())
-                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
+                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())
+                    // an enum that several properties return is reported once, as the startup reports it
+                    || !current.reportedTypes.add(property.finding().code() + " " + property.finding().coordinate())) {
                 continue;
             }
             current.pending.add(new Pending(current.checked, property.finding(), null, true));

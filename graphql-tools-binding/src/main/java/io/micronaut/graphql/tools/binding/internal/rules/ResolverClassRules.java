@@ -701,7 +701,7 @@ public final class ResolverClassRules {
      * declared type, then, where the field type is a list, the wrappers of the element type with {@code fieldLevel}
      * false, down to the innermost element.
      */
-    private static ReturnVerdict fieldReturn(TypeModel model, TypeDefinitionRegistry registry, TypeRef declared,
+    static ReturnVerdict fieldReturn(TypeModel model, TypeDefinitionRegistry registry, TypeRef declared,
                                              Type<?> fieldType, boolean fieldLevel, boolean subscription,
                                              boolean singleResult, boolean suspend) {
         ReturnVerdict verdict = returnAdaptation(model, registry, declared, fieldType, fieldLevel, subscription,
