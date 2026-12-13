@@ -89,15 +89,13 @@ public final class GraphQLRuntimeWiringCustomizers {
         return null;
     }
 
-    /**
-     * Applies the customizers after the library's own wiring. Each customizer gets a builder of its own, which holds
-     * the wiring factory, code registry, field visibility and comparator registry of the shared builder but no
-     * data fetcher, scalar, type resolver or enum values provider. Whatever the customizer registers is compared with
-     * the shared wiring here, so every replacement is collected whether the graphql-java line rejects a replacement
-     * in its builder or not, and the shared builder only receives what is new, so it is never handed a duplicate of
-     * the library's wiring. A customizer cannot read the library's data fetchers, scalars, type resolvers or enum values
-     * providers through the builder it gets.
-     */
+    // Applies the customizers after the library's own wiring. Each customizer gets a builder of its own, which holds
+    // the wiring factory, code registry, field visibility and comparator registry of the shared builder but no
+    // data fetcher, scalar, type resolver or enum values provider. Whatever the customizer registers is compared with
+    // the shared wiring here, so every replacement is collected whether the graphql-java line rejects a replacement
+    // in its builder or not, and the shared builder only receives what is new, so it is never handed a duplicate of
+    // the library's wiring. A customizer cannot read the library's data fetchers, scalars, type resolvers or enum values
+    // providers through the builder it gets.
     static void apply(RuntimeWiring.Builder builder,
                       List<GraphQLRuntimeWiringCustomizer> customizers,
                       TypeDefinitionRegistry registry,
@@ -197,10 +195,8 @@ public final class GraphQLRuntimeWiringCustomizers {
             return restored;
         }
 
-        /**
-         * Names what {@code added}, the wiring a customizer registered on a builder of its own, registers again with
-         * another instance than this snapshot holds, in the order of the replacement message.
-         */
+        // Names what added, the wiring a customizer registered on a builder of its own, registers again with
+        // another instance than this snapshot holds, in the order of the replacement message.
         List<String> replacedBy(Snapshot added, Map<String, Set<String>> fieldsByType, Set<String> claimed) {
             List<String> replaced = new ArrayList<>();
             added.dataFetchers.forEach((type, fields) -> fields.forEach((field, dataFetcher) -> {
@@ -244,11 +240,9 @@ public final class GraphQLRuntimeWiringCustomizers {
             return held != null && held != registered;
         }
 
-        /**
-         * Hands the builder what {@code added} registers and this snapshot does not hold, and what a customizer
-         * changed in the settings the customizer's builder started with. A registration of something this snapshot
-         * holds is not handed over: it is a replacement, which the caller reports.
-         */
+        // Hands the builder what added registers and this snapshot does not hold, and what a customizer
+        // changed in the settings the customizer's builder started with. A registration of something this snapshot
+        // holds is not handed over: it is a replacement, which the caller reports.
         void addNewTo(RuntimeWiring.Builder builder, Snapshot added, RuntimeWiring registered, RuntimeWiring current) {
             Map<String, TypeRuntimeWiring.Builder> types = new TreeMap<>();
             added.dataFetchers.forEach((type, fields) -> fields.forEach((field, dataFetcher) -> {

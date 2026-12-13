@@ -52,6 +52,9 @@ public sealed interface TypeRef permits TypeRef.Builtin, TypeRef.Mapped, TypeRef
 
         /**
          * Creates the reference.
+         *
+         * @param scalar the built-in scalar
+         * @param nullable whether the type is nullable
          */
         public Builtin {
             Objects.requireNonNull(scalar, "scalar");
@@ -72,6 +75,11 @@ public sealed interface TypeRef permits TypeRef.Builtin, TypeRef.Mapped, TypeRef
 
         /**
          * Creates the reference.
+         *
+         * @param className the Java class the scalar maps to
+         * @param nullable whether the type is nullable
+         * @param scalar the GraphQL scalar name
+         * @param wire the wire form of the scalar
          */
         public Mapped {
             Objects.requireNonNull(className, "className");
@@ -111,6 +119,9 @@ public sealed interface TypeRef permits TypeRef.Builtin, TypeRef.Mapped, TypeRef
 
         /**
          * Creates the reference.
+         *
+         * @param target the names of the referenced type
+         * @param nullable whether the type is nullable
          */
         public Reference {
             Objects.requireNonNull(target, "target");
@@ -127,6 +138,9 @@ public sealed interface TypeRef permits TypeRef.Builtin, TypeRef.Mapped, TypeRef
 
         /**
          * Creates the reference.
+         *
+         * @param element the element type
+         * @param nullable whether the list is nullable
          */
         public ListOf {
             Objects.requireNonNull(element, "element");
