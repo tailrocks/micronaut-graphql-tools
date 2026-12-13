@@ -1,0 +1,14 @@
+schema @audit {
+  query: Query
+}
+
+directive @audit on SCHEMA
+directive @typeDir on OBJECT
+
+type Query {
+  r: String
+}
+
+type schema @typeDir {
+  a: String
+}
