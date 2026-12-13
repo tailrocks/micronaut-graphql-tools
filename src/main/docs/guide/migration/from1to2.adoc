@@ -95,11 +95,14 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | With KSP2 (2.3.x), several `kspKotlin` tasks that run at once in one Gradle daemon can produce no output for some modules, with a build that still succeeds. The library's processors then generate no beans or checks for those modules (issue #1571).
 | Multi-module Kotlin builds that run `kspKotlin` in parallel with about six or more modules at a time.
 | Let one `kspKotlin` task run at a time with a shared build service. See <<kspParallel,Multi-module builds and parallel KSP>>.
+| The 2.0 line needs graphql-java 23.0 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
+| Applications and libraries that pin graphql-java below 23.0 with the 2.0 line.
+| Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages.
 |===
 
 == Unchanged
 
-The graphql-java range stays floor 21.5 and ceiling 26.2. The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
+The graphql-java ceiling stays 26.2, and the floor is 23.0 (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
 
 == Related pages
 
