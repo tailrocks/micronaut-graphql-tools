@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [NamedResult!]!
+}
+
+union NamedResult = Gamma | Delta
+
+type Gamma {
+  title: String!
+}
+
+type Delta {
+  title: String!
+}

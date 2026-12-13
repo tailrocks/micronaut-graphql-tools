@@ -1,0 +1,13 @@
+schema {
+  query: Query
+}
+
+type Query {
+  plain: String
+  failing: Item
+  failingMany: [Item]
+}
+
+type Item {
+  name: String!
+}

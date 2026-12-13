@@ -1,0 +1,3 @@
+unmapped-input-property BasketInput.giftWrap -
+unmapped-input-property ItemInput.discount -
+unmapped-input-property ItemInput.legacyCode -

@@ -1,0 +1,24 @@
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+  required: RequiredTest
+}
+
+type Test {
+  testString: String
+  testBoolean: Boolean
+  testInt: Int
+  testFloat: Float
+  testID: ID
+}
+
+type RequiredTest {
+  testString: String!
+  testBoolean: Boolean!
+  testInt: Int!
+  testFloat: Float!
+  testID: ID!
+}

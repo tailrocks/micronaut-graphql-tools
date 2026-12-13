@@ -1,0 +1,21 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [SealedResult!]!
+}
+
+union SealedResult = Iota | Kappa | Lambda
+
+type Iota {
+  title: String!
+}
+
+type Kappa {
+  title: String!
+}
+
+type Lambda {
+  title: String!
+}
