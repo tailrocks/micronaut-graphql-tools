@@ -116,7 +116,9 @@ type Query {
         def e = thrown(BeanInstantiationException)
         e.cause instanceof SchemaBindingException
         e.cause.getCode() == BindingCode.UNWRAPPED_DIRECTIVE_WIRING
-        e.cause.beans == ["${UpperWiring.name} (Definition: ${UnwrappedFactory.name})".toString()]
+        e.cause.beans.size() == 1
+        e.cause.beans[0].startsWith("${UpperWiring.name} (Definition: ".toString())
+        e.cause.beans[0].contains("${UnwrappedFactory.name}#upperWiring".toString())
         e.cause.message == "[unwrapped-directive-wiring] SchemaDirectiveWiring beans that no SchemaDirective bean wraps: ${e.cause.beans[0]}.\n" +
                 "  The library applies a wiring only through a SchemaDirective: wrap each one in " +
                 "SchemaDirective.named(name, wiring) (called where the directive is applied) or " +

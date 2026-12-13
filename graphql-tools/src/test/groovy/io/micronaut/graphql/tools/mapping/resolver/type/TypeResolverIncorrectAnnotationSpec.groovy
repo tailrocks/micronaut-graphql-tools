@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.mapping.resolver.type
 
 import jakarta.inject.Singleton
 import io.micronaut.context.annotation.Requires
-import io.micronaut.context.exceptions.BeanContextException
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
@@ -52,10 +51,9 @@ type User {
         startContext(schema, SPEC_NAME)
 
         then:
-        def e = thrown(BeanContextException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.INCORRECT_ANNOTATION
-        e.cause.message == "[incorrect-annotation] Empty value member for @GraphQLTypeResolver annotation in ${UserResolver.class.name} class."
+        def e = thrown(SchemaBindingException)
+        e.getCode() == BindingCode.INCORRECT_ANNOTATION
+        e.message == "[incorrect-annotation] Empty value member for @GraphQLTypeResolver annotation in ${UserResolver.class.name} class."
     }
 
     @Requires(property = 'spec.name', value = SPEC_NAME)

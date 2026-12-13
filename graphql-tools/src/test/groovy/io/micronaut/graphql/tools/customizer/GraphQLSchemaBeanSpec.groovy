@@ -56,7 +56,7 @@ type Query {
 
         then:
         schema.queryType.getFieldDefinition('hello') != null
-        getGraphQLBean().graphQLSchema.is(schema)
+        sameSchema(getGraphQLBean().graphQLSchema, schema)
         executeQuery('{ hello }').data == [hello: 'world']
     }
 
@@ -69,7 +69,7 @@ type Query {
 
         then:
         graphQLs.size() == 1
-        getGraphQLBean().is(OwnGraphQLFactory.CREATED)
+        sameEngine(getGraphQLBean(), OwnGraphQLFactory.CREATED)
         executeQuery('{ hello }').data == [hello: 'own']
     }
 
@@ -82,8 +82,8 @@ type Query {
 
         then:
         graphQLs.size() == 1
-        getGraphQLBean().is(OwnGraphQLFromLibrarySchemaFactory.CREATED)
-        getGraphQLBean().graphQLSchema.is(applicationContext.getBean(GraphQLSchema))
+        sameEngine(getGraphQLBean(), OwnGraphQLFromLibrarySchemaFactory.CREATED)
+        sameSchema(getGraphQLBean().graphQLSchema, applicationContext.getBean(GraphQLSchema))
         executeQuery('{ hello }').data == [hello: 'world']
     }
 
@@ -97,7 +97,7 @@ type Query {
         then:
         schemas.size() == 1
         schemas.first().is(OwnSchemaFactory.CREATED)
-        getGraphQLBean().graphQLSchema.is(OwnSchemaFactory.CREATED)
+        sameSchema(getGraphQLBean().graphQLSchema, OwnSchemaFactory.CREATED)
         executeQuery('{ hello }').data == [hello: 'own']
     }
 

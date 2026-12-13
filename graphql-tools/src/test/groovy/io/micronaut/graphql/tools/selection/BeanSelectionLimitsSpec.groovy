@@ -147,16 +147,16 @@ type Query { hello: String }
         rootConfiguration(e).message.contains('Fix: remove @Secondary')
     }
 
-    void "Micronaut itself finds no single unqualified bean beside a qualified secondary invocation"() {
+    void "Micronaut 5 resolves an unqualified invocation beside a qualified secondary one to the qualified one"() {
         given:
         Map config = ['spec.name': 'BeanSelectionLimitsSpec.namedSecondary', 'micronaut.graphql.tools.eager-init': false]
         def context = io.micronaut.context.ApplicationContext.run(config, 'test')
 
         when:
-        context.getBean(GraphQLInvocation)
+        def bean = context.getBean(GraphQLInvocation)
 
-        then:
-        thrown(io.micronaut.context.exceptions.NonUniqueBeanException)
+        then: 'Micronaut 4 found two equal candidates (NonUniqueBeanException) here'
+        bean.label == 'named'
 
         cleanup:
         context?.close()
