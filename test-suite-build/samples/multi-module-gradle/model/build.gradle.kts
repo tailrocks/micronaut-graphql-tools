@@ -5,8 +5,8 @@ plugins {
 val graphqlToolsVersion = providers.gradleProperty("graphqlToolsVersion").get()
 
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 micronaut {

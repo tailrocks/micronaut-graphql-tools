@@ -11,14 +11,16 @@ plugins {
 extra["licenseSourceSets"] = "test"
 pluginManager.apply("io.micronaut.build.internal.graphql-tools-license")
 
-// micronaut-build 7.6.6 sets only sourceCompatibility and targetCompatibility from micronautBuild.javaVersion
-// (default 17). Set `release` too, so the shipped modules cannot use APIs newer than that Java version.
+// micronaut-build 8 defaults javaVersion to 25, and every Micronaut 5 jar is Java 25 bytecode (class version 69, Gradle metadata
+// `org.gradle.jvm.version=25`), so a `--release 17` compile cannot resolve or read them: the 2.0.x modules target Java 25.
+// micronaut-build sets sourceCompatibility and targetCompatibility from javaVersion; set `release` too, so the modules
+// cannot use APIs newer than that Java version.
 tasks.withType<JavaCompile>().configureEach {
     val micronautBuild = project.extensions.getByType<io.micronaut.build.MicronautBuildExtension>()
     options.release = provider { micronautBuild.javaVersion.get().toInt() }
 }
 
-// micronaut-build 7.6.6 sets maxErrors = 1 and maxWarnings = 10 on the checkstyle extension, and Gradle fails a checkstyle task
+// micronaut-build 8.2.9 sets maxErrors = 1 and maxWarnings = 10 on the checkstyle extension, and Gradle fails a checkstyle task
 // only when the error count is above maxErrors, so a single error passed silently. Any error now fails checkstyleMain and
 // checkstyleTest; warnings keep the plugin limit of 10. The Micronaut plugin sets its values and disables checkstyleTest in an
 // afterEvaluate block registered when it applies the checkstyle plugin; this block is registered later, so it runs after and wins.
@@ -40,17 +42,7 @@ dependencies {
     "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
 }
 
-// The Micronaut BOMs manage Groovy 4.0.28, which cannot read JDK 27 class files; 4.0.33 is the newest 4.0.x.
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "org.apache.groovy") {
-            useVersion(libs.findVersion("groovy").get().requiredVersion)
-            because("Groovy 4.0.33 reads JDK 27 class files; the BOM's 4.0.28 does not")
-        }
-    }
-}
-
-// What a consumer sees of the Micronaut core line (#1505). micronaut-build 7.6.6 makes `implementation` extend its `globalBoms`
+// What a consumer sees of the Micronaut core line (#1505). micronaut-build 8.2.9 makes `implementation` extend its `globalBoms`
 // configuration, which holds platform(io.micronaut:micronaut-core-bom:<micronaut>), so `runtimeElements` published the BOM as a platform
 // dependency (and the POM imported it): a consumer on an older core got every io.micronaut module lifted to this build's version, also
 // the modules that the library does not use. And versionMapping resolves the published versions from `runtimeClasspath`, which pins

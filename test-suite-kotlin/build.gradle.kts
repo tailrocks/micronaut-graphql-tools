@@ -69,8 +69,8 @@ application {
 }
 
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 // The Micronaut BOM pins kotlin-stdlib and kotlin-reflect to the Kotlin it was built with. Code compiled by a newer Kotlin needs the matching runtime library
@@ -86,7 +86,7 @@ configurations.matching { !it.name.startsWith("ksp") }.configureEach {
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         javaParameters.set(true)
     }
 }

@@ -3,11 +3,11 @@ import io.micronaut.build.docs.PublishGuideTask
 plugins {
     id("io.micronaut.build.internal.parent")
 
-    id("io.micronaut.application") version "4.6.2" apply false
-    id("com.gradleup.shadow") version "8.3.11" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.1.21" apply false
-    id("com.google.devtools.ksp") version "2.1.21-2.0.2" apply false
-    id("io.micronaut.aot") version "4.6.2" apply false
+    id("io.micronaut.application") version "5.1.0" apply false
+    id("com.gradleup.shadow") version "9.6.1" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.3.21" apply false
+    id("com.google.devtools.ksp") version "2.3.13" apply false
+    id("io.micronaut.aot") version "5.1.0" apply false
 }
 
 val guideInputProcessor = providers.gradleProperty("codegen.kotlin.processor").getOrElse("ksp")
