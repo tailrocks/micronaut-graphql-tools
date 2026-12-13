@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
+
+=== What this release changes
+
+* Unbound enum constants of type class properties (#1576): the compile-time check now reports `unbound-enum-constant` for an enum that a type class property returns, as the startup does, also when the class is reached only through an interface, a union or a `DataFetcherResult`. Before, it checked only the enums of resolver method arguments and return types, so the build passed and the application failed at startup.
+
 == 1.0.0-RC1
 
 Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
