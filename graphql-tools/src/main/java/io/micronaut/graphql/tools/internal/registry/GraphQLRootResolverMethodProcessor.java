@@ -39,7 +39,7 @@ public final class GraphQLRootResolverMethodProcessor implements ExecutableMetho
     }
 
     @Override
-    public void process(BeanDefinition<?> beanDefinition, ExecutableMethod<?, ?> method) {
+    public <B> void process(BeanDefinition<B> beanDefinition, ExecutableMethod<B, ?> method) {
         graphQLResolversRegistry.registerRootResolverExecutableMethod(beanDefinition, (ExecutableMethod<Object, ?>) method);
     }
 

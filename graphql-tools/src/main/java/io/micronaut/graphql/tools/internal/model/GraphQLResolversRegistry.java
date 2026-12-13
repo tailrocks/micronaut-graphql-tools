@@ -311,8 +311,8 @@ public final class GraphQLResolversRegistry {
             return;
         }
         introductionBeansRegistered = true;
-        Collection<BeanDefinition<?>> roots = definitionsOf(GraphQLRootResolver.class);
-        Collection<BeanDefinition<?>> types = definitionsOf(GraphQLTypeResolver.class);
+        Collection<BeanDefinition<Object>> roots = definitionsOf(GraphQLRootResolver.class);
+        Collection<BeanDefinition<Object>> types = definitionsOf(GraphQLTypeResolver.class);
         registerUnseen(GraphQLRootResolver.class, roots, seenRootResolvers, this::registerRootResolverExecutableMethod);
         registerUnseen(GraphQLTypeResolver.class, types, seenTypeResolvers, this::registerTypeResolverExecutableMethod);
         Set<BeanDefinition<?>> coordinateBeans = new LinkedHashSet<>(roots);
@@ -322,13 +322,13 @@ public final class GraphQLResolversRegistry {
                 this::registerSchemaCoordinateExecutableMethod);
     }
 
-    private Collection<BeanDefinition<?>> definitionsOf(Class<? extends Annotation> annotation) {
+    private Collection<BeanDefinition<Object>> definitionsOf(Class<? extends Annotation> annotation) {
         return beanContext.getBeanDefinitions(Qualifiers.byStereotype(annotation));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void registerUnseen(Class<? extends Annotation> annotation,
-                                Collection<BeanDefinition<?>> definitions,
+                                Collection<? extends BeanDefinition<?>> definitions,
                                 Set<BeanDefinition<?>> seen,
                                 BiConsumer<BeanDefinition<?>, ExecutableMethod<Object, ?>> register) {
         for (BeanDefinition<?> beanDefinition : definitions) {
