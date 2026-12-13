@@ -1,0 +1,1 @@
+{ book(id: "1") { summary author { bio } } }
