@@ -1,4 +1,5 @@
-// Resolves every resolvable configuration of every project (and of every build script), so that one CI job downloads each
+// Resolves every resolvable configuration of every project (and of every build script), and the Groovy compiler classpath of every
+// GroovyCompile task, so that one CI job downloads each
 // dependency once and the other jobs read them from the seeded dependency cache (see the `dependency-cache` job of gradle.yml).
 //
 // The workflow passes this file with `-I`; nothing here runs unless it is passed on the command line:
@@ -41,6 +42,22 @@ allprojects {
                         }
                     }
                 }
+            // The Groovy compiler classpath of a GroovyCompile task is not a configuration of the project: Gradle infers it at execution
+            // time from the task's classpath, in a detached configuration that adds groovy-ant and Ant itself. Resolve it here too, so
+            // the jobs that compile Groovy read Ant from the seed instead of downloading it.
+            owner.tasks.withType(GroovyCompile::class.java).filter { !it.source.isEmpty }.forEach { task ->
+                try {
+                    task.groovyClasspath.files
+                    resolved++
+                } catch (e: Exception) {
+                    if (downloadFailure.containsMatchIn(e.stackTraceToString())) {
+                        if (firstDownloadFailure == null) firstDownloadFailure = e
+                    } else {
+                        skipped++
+                        logger.warn("Skipped ${task.path} Groovy classpath: ${e.message?.lineSequence()?.firstOrNull()}")
+                    }
+                }
+            }
             logger.lifecycle("${owner.path}: resolved $resolved configurations, skipped $skipped")
             firstDownloadFailure?.let { throw it }
         }
