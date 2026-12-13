@@ -658,6 +658,9 @@ jobs:
       - name: Test which changes skip the native images
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-classify-changes.py
+      - name: Test the port ledger
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-port-ledger.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.

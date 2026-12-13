@@ -120,6 +120,15 @@ Rules for both lines:
 - The release candidate is the last version a maintainer tool publishes on a line. The final `1.0.0` and `2.0.0` are tagged by a human maintainer, never by automation.
 - `1.0.x` is supported as long as Micronaut 4.10.x receives releases.
 
+## Porting fixes between 1.0.x and the 2.0 line
+
+- **Where a change goes.** A fix that applies to both lines is made on `1.0.x` first, then forward-ported to the 2.0 line. A defect found only on the 2.0 line is fixed there. A feature or refactor goes to the 2.0 line only.
+- **Forward-port.** Cherry-pick the squash commit of the `1.0.x` pull request with `-x` and `-s`: `git cherry-pick -x -s <sha>`. `-x` appends `(cherry picked from commit <sha>)` to the message, and the ledger finds the port by that line. Open the pull request with the label `port: forward`. Squash merge keeps the body, so the line stays in the commit on the target.
+- **Not applicable.** A fix that does not apply to the other line gets the trailer `Port: not-applicable` in its commit message (on the `1.0.x` commit, or in the pull request body that becomes it), with the reason as the subject or body text. Open the pull request with the label `port: not-applicable`.
+- **Ledger.** `.github/scripts/port-ledger.py --source origin/1.0.x --target origin/master` lists each `1.0.x` commit since the cut that the target has neither ported nor marked, and exits 1 when there is one. Once master is renamed `2.0.x`, pass `--target origin/2.0.x`. The weekly audit (`port-ledger` job in `canary.yml`) runs it, and so does a maintainer before each `2.0.0-RC1` tag, who resolves what it lists first.
+- **Closing.** The original issue closes with its last port or its `not-applicable` mark.
+- The labels `port: forward` and `port: not-applicable` are created in the GitHub UI, like the other labels.
+
 ## Dependency upgrades
 
 Renovate is configured in `.github/renovate.json`. Review its pull requests like any other: the same green `required checks` rule applies.
