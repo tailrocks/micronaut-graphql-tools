@@ -59,6 +59,7 @@ and test it.
 | [`docs-examples-groovy`](docs-examples-groovy/README.md) | `:micronaut-docs-examples-groovy` | The guide examples in Groovy, with a test that runs the quickstart. |
 | [`test-suite-tck`](test-suite-tck/README.md) | `:test-suite-tck` | The execution-behaviour scenarios that the example suites run. |
 | [`test-suite-benchmarks`](test-suite-benchmarks/README.md) | `:test-suite-benchmarks` | JMH benchmarks and the allocation gate. |
+| [`test-suite-benchmarks-client`](test-suite-benchmarks-client/README.md) | `:test-suite-benchmarks-client` | JMH benchmarks of the GraphQL client: codec, loopback call, cold start. |
 | [`test-suite-java`](test-suite-java/README.md) | `:test-suite-java` | The example application in Java, with its tests. |
 | [`test-suite-serde`](test-suite-serde/README.md) | `:test-suite-serde` | The null-field checks on Micronaut Serialization, with their native test. |
 | [`test-suite-codegen-java`](test-suite-codegen-java/README.md) | `:test-suite-codegen-java` | An application whose contracts and models are generated, and the tests that bind them. |

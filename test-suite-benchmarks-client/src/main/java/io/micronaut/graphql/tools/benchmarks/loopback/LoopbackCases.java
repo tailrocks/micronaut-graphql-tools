@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.benchmarks.loopback;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.PropertySource;
-import io.micronaut.graphql.tools.benchmarks.BenchmarkCases;
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases;
 import io.micronaut.graphql.tools.benchmarks.loopback.LoopbackModels.BookData;
 import io.micronaut.graphql.tools.benchmarks.loopback.LoopbackModels.RawRequest;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
@@ -72,7 +72,7 @@ public final class LoopbackCases implements AutoCloseable {
         return CLIENT_DECLARATIVE_LOOPBACK.equals(name) || CLIENT_LOW_LEVEL_LOOPBACK.equals(name) || CLIENT_RAW_LOOPBACK.equals(name);
     }
 
-    public BenchmarkCases.Op op(String name) {
+    public ClientCases.Op op(String name) {
         return switch (name) {
             case CLIENT_DECLARATIVE_LOOPBACK -> declarative();
             case CLIENT_LOW_LEVEL_LOOPBACK -> lowLevel();
@@ -81,12 +81,12 @@ public final class LoopbackCases implements AutoCloseable {
         };
     }
 
-    private BenchmarkCases.Op declarative() {
+    private ClientCases.Op declarative() {
         DeclarativeLoopClient client = context.getBean(DeclarativeLoopClient.class);
         return () -> checked(client.book("b-1"));
     }
 
-    private BenchmarkCases.Op lowLevel() {
+    private ClientCases.Op lowLevel() {
         GraphQLHttpClient client = context.getBean(LowLevelLoopClient.class).client();
         GraphQLRequest<BookData> request = GraphQLRequest.builder(BookData.class)
                 .document(DOCUMENT)
@@ -99,7 +99,7 @@ public final class LoopbackCases implements AutoCloseable {
         };
     }
 
-    private BenchmarkCases.Op raw() {
+    private ClientCases.Op raw() {
         RawLoopClient client = context.getBean(RawLoopClient.class);
         RawRequest request = new RawRequest(DOCUMENT, "Book", Map.of("id", "b-1"));
         return () -> checked(client.post(request).data().book());

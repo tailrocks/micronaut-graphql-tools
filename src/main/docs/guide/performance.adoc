@@ -68,12 +68,30 @@ With the manifest on, the binding time changed by +1.5 to +9.9 percent and the r
 
 The retained heap figures of the previous version of this page (6.20 MB for 100 rings, 33.61 MB for 20,000 rings and so on) came from an earlier candidate and are replaced by the values above.
 
+[[startup-classpath]]
+=== Cause of the start-up difference (#1533)
+
+The start-up benchmark jar of the candidate held the GraphQL client, Micronaut Serialization, the Netty server and the HTTP client, which the client benchmarks (commits `d3af3bdab` and `30b76743a`) had added to `test-suite-benchmarks`. `BindingBenchmark` and `RetainedHeapBenchmark` start a full application context, so every bean of the classpath is in the timed region and in the retained heap, whatever the schema size. The reference commit has none of these dependencies.
+
+Measured on 2026-12-14 with the 100-field ring schema, three cold-JVM jars run in alternating rounds on one machine (Apple M1 Max, Oracle GraalVM 25.0.5.1, manifest off, `default` leg): the candidate as it was, the same code with those four dependencies off the runtime classpath, and the reference `e0e820c52`; then the candidate as it was, the candidate after the split below, and the reference. The machine was shared: the one-minute load average was 20 to 40 on 10 cores during every run, so wall-clock time is not usable here. The binding time of the candidate was 124 ms above the same code without the dependencies (median of 36 paired rounds, higher in 26 of 36), but in the last run it was 66 ms below the split jar (higher in 4 of 12), and the spread of a single JVM was 650 ms (interquartile range). The CPU time of the JVM, user plus system, over the two benchmarks, was the stable figure:
+
+[cols="2,1,1,1"]
+|===
+|Paired runs |CPU time difference (median) |Candidate higher in |Reference against the other jar
+|candidate - without the four dependencies, 15 rounds |+0.44 s |15 of 15 |without dependencies - reference: -0.18 s (lower in 10 of 15)
+|candidate - after the split, 12 rounds |+0.34 s |11 of 12 |after the split - reference: +0.13 s (higher in 11 of 12)
+|candidate - reference, 12 and 15 rounds |+0.43 s and +0.38 s |12 of 12 and 11 of 15 |
+|===
+
+The retained heap is bimodal on this schema (the heap in use after a full collection depends on when the collector ran): the candidate reached about 9.0 MB in half of its runs, which neither the reference nor the jar without the dependencies reached (0 of 36 reference runs, 0 of 36 runs without the dependencies and 0 of 12 after the split; their high mode is 8.0 to 8.3 MB), and its low mode was 6.8 MB against 6.1 to 6.3 MB. So the dependencies cost about 0.5 to 1 MB of retained heap and a few tenths of a second of CPU over the two benchmarks, which start several contexts, independent of the schema.
+
+The change: the client benchmarks, the loopback server and the cold-start clients moved to the module `test-suite-benchmarks-client`, so the start-up jar of `test-suite-benchmarks` has no Netty and no client classes. Its classes of `io/micronaut/http/client` and `io/micronaut/serde` (140 and 100 entries, from Micronaut Security and tracing) are the same count as the reference jar's; the candidate's had 261 and 390, and 2,703 of `io/netty`. The jar after the split matched the reference within 0.13 s of CPU and 0.1 MB of retained heap in the paired run; that remainder is inside the other differences between the two commits (600 commits apart) and was not pursued. The table above was measured before the split and is not re-measured: rerun `startup-report.py` for current figures.
+
 [[regressions]]
 == Regressions against the baseline
 
-The following changes are measured and not explained. Each is tracked by an issue; no cause has been established.
+The following change is measured and not explained. It is tracked by an issue; no cause has been established. The start-up difference of #1533 is explained and fixed, see <<startup-classpath>>.
 
-* #1533: start-up binding time is 2 to 10 percent higher, and retained heap 2 to 15 percent higher for the rings schemas, against the start-up reference commit `e0e820c52` on the same machine. The range of commits between `e0e820c52` and `2a4d553da` was not bisected.
 * #1534: on the `floor` leg (graphql-java 21.5), `query1kObjects` is 930 to 939 us against 888 to 895 us for the baseline (4 to 5 percent higher), and `query10kObjects` is 9318 to 9417 us against 8717 to 8745 us (7 to 8 percent higher). Both runs on each side agree. The baseline is graphql-java 21.3, so the cause may be the version change (21.3 to 21.5) or a change in this repository; this was not separated.
 
 The nightly `Performance nightly` job runs on shared CI runners and reports every row as slower than the previous night, including rows with no change in the code path (for example `propertyFetch`). That is a runner difference, not a regression; compare nightly runs only with the allocation and retained heap figures.

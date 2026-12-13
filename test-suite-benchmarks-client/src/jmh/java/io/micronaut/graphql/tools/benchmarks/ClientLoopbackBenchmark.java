@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.benchmarks;
 
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases;
 import io.micronaut.graphql.tools.benchmarks.loopback.LoopbackCases;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -37,9 +38,9 @@ import java.util.concurrent.TimeUnit;
 public class ClientLoopbackBenchmark {
 
     private LoopbackCases cases;
-    private BenchmarkCases.Op declarative;
-    private BenchmarkCases.Op lowLevel;
-    private BenchmarkCases.Op raw;
+    private ClientCases.Op declarative;
+    private ClientCases.Op lowLevel;
+    private ClientCases.Op raw;
 
     @Setup
     public void prepare() {

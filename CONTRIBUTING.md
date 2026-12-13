@@ -425,6 +425,12 @@ in use before the start. JMH's text summary adds the forks up for a secondary re
 the JSON. Both are measured cold, one fresh JVM per sample, only by `scripts/startup-report.py` (see below): the
 `./gradlew :test-suite-benchmarks:jmh` task excludes them, and `ContextStartBenchmark`, `FirstRequestBenchmark` and `StartAndFirstRequestBenchmark` too, because its warm-up would start contexts in the same JVM first (run those three from the jar, below).
 
+The benchmarks of the GraphQL client (its codec, a blocking call of an embedded server, its cold start) are the module `test-suite-benchmarks-client`, not
+this one: they need the client, Micronaut Serialization, the Netty server and the HTTP client, and a start-up benchmark starts a context that holds every bean of its
+classpath, so a jar with those dependencies binds slower and retains more heap than the reference commit (#1533). Do not add them to `test-suite-benchmarks`. The
+allocation gates of the client stay in `test-suite-benchmarks` (one baselines file); its `allocationTest` source set is the only one that has the client module on its classpath.
+Run them with `./gradlew :test-suite-benchmarks-client:jmh`; the nightly workflow does.
+
 The benchmark jar generates the 1,600-field ring schema only, as before, so the other start-up benchmarks bind the same
 schema as before. Each other size is generated into a jar of its own (`-PlargeFields=<fields>`, one size per build; add
 `-PlargeShape=interfaces` for the interface-heavy schema, 3,000 fields by default; `-PlargeUnreturnedShared=true` leaves its `shared` root field out, so the interface `Shared` is one that no field returns; the dictionary maps `Shared`, which has no introspection, and the benchmarks fail at start if it does not), so
