@@ -172,19 +172,22 @@ public final class TypeClassDerivation {
     }
 
     /**
-     * A property is read, never invoked, so the startup rejects a reactive type that a property holds: a
-     * {@code Publisher} is only adapted from a method.
+     * What the startup finds in the properties of a class that backs an object type. A property is read, never invoked, so
+     * the startup rejects a reactive type that a property holds: a {@code Publisher} is only adapted from a method. It also
+     * binds the enum that a property ends in, so a constant of that enum without a schema value is a finding of the class,
+     * whichever field or interface return reaches it.
      *
      * @param schema     the schema
      * @param model      the type model
      * @param type       a class with a bean introspection
      * @param declared   the name that {@code @GraphQLType} declares, or empty
      * @param convention the naming convention of the type classes, or {@code null} for none
-     * @return a finding for each property that holds a reactive type, for a field of an object type that the class matches
+     * @return a finding for each property that holds a reactive type, and for each unbound constant of an enum that a
+     * property of an introspected class ends in, for a field of an object type that the class matches
      */
-    public static List<Finding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
+    public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
-        List<Finding> findings = new ArrayList<>();
+        List<PropertyFinding> findings = new ArrayList<>();
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -203,11 +206,20 @@ public final class TypeClassDerivation {
                 }
                 ReturnVerdict verdict = ResolverClassRules.returnAdaptation(model, schema.registry(), property.type(),
                         field.getType(), true, false, false, false);
+                String coordinate = object.getName() + "." + fieldName;
                 if (verdict.failure() == null && verdict.reactive() != ReturnVerdict.Reactive.NONE) {
-                    String coordinate = object.getName() + "." + fieldName;
-                    findings.add(new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(), coordinate,
-                            "the return type of " + property.accessorText() + " cannot be bound to " + coordinate + ": "
-                                    + WrapperRules.publisherOnProperty(), null, null, location(schema, coordinate), null));
+                    findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
+                            coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
+                            + ": " + WrapperRules.publisherOnProperty(), null, null, location(schema, coordinate), null)));
+                } else if (type.introspected()) {
+                    InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
+                    if (leaf != null) {
+                        InputBindingFindings enums = new InputBindingFindings(schema, model);
+                        enums.returned(property.accessorText(), leaf.type(), leaf.schemaType(), coordinate,
+                                field.getSourceLocation());
+                        enums.checks().stream().filter(it -> BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(it.code()))
+                                .forEach(it -> findings.add(new PropertyFinding(coordinate, it)));
+                    }
                 }
             }
         }
@@ -402,5 +414,12 @@ public final class TypeClassDerivation {
     }
 
     private record Added(String interfaceName, List<String> directives) {
+    }
+
+    /**
+     * @param field   the coordinate of the field that the property of the class serves
+     * @param finding what the startup finds in the property
+     */
+    public record PropertyFinding(String field, Finding finding) {
     }
 }

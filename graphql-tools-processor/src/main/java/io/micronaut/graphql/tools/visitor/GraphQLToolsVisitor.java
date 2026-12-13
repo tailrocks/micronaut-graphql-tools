@@ -255,9 +255,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
         ModelCoverage.Missed uncovered = element.hasStereotype(INTROSPECTED) ? null
                 : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
-        for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
-                current.options.typeClassConvention())) {
-            current.propertyFindings.add(new PropertyFinding(finding, uncovered));
+        for (TypeClassDerivation.PropertyFinding property : TypeClassDerivation.propertyFindings(schema.get(), current.model,
+                current.model.of(element), declared, current.options.typeClassConvention())) {
+            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered));
         }
     }
 
@@ -385,13 +385,19 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 coordinate.substring(dot + 1)).stream().anyMatch(it -> declaredByRegisteredResolver(current, it));
     }
 
-    private static void settlePropertyFindings(Compilation current) {
+    private static void settlePropertyFindings(Compilation current, VisitorContext context) {
         for (PropertyFinding property : current.propertyFindings) {
-            if (declaredForField(current, property.finding().coordinate())
+            if (declaredForField(current, property.field())
                     || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
                 continue;
             }
-            current.pending.add(new Pending(current.checked, property.finding(), null, true));
+            Finding finding = property.finding();
+            if (!BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(finding.code())) {
+                current.pending.add(new Pending(current.checked, finding, null, true));
+            } else if (current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
+                // an error, as for an enum that a resolver method returns; the report has no element, as in reportDeferred
+                reportChecked(current, context, finding, null);
+            }
         }
         current.propertyFindings.clear();
     }
@@ -510,7 +516,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             return;
         }
         checkTypeClasses(current, context);
-        settlePropertyFindings(current);
+        settlePropertyFindings(current, context);
         settleGuardFindings(current, context);
         reportDeferred(current, context);
         reportContractNotes(current, context);
@@ -811,7 +817,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(Finding finding, @Nullable ModelCoverage.Missed uncovered) {
+    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered) {
     }
 
     private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
