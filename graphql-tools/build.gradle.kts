@@ -29,8 +29,6 @@ dependencies {
     testImplementation(libs.jetbrains.annotations)
     // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and the binding module.
     testImplementation(libs.archunit)
-    // InputPropertiesSpec: a Jackson annotation on an input class has no effect (BC-23). Annotations only, no databind.
-    testImplementation(mn.jackson.annotations)
     // DocsCoverageSpec reads spring-configuration-metadata.json with groovy.json.JsonSlurper
     testImplementation(mn.groovy.json)
     testImplementation(mnLogging.logback.classic)
