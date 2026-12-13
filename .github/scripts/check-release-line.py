@@ -14,6 +14,8 @@ import re
 import subprocess
 import sys
 
+# The default branch before the rename of #632. A 2.0.Z tag is covered by its line branch `2.0.x`, so after the rename nothing else
+# is needed: the fetch of the vanished `master` fails and counts as "not an ancestor". 1.0.Z tags must come from `1.0.x` then.
 DEFAULT_BRANCH = "master"
 TAG_PATTERN = re.compile(r"(\d+)\.(\d+)\.\d+(?:-(?:M[1-9][0-9]*|RC[1-9][0-9]*))?")
 VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.\d+(?:-\S+)?")
