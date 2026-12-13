@@ -13,16 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.graphql.tools.codegen;
+package io.micronaut.graphql.tools.codegen.internal;
 
-import io.micronaut.sourcegen.javapoet.AnnotationSpec;
-import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
+import io.micronaut.graphql.tools.codegen.Options;
 import io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The rule that gives a field of a generated Groovy model the name of its property, shared by the emitter and by the name checks
@@ -32,7 +29,7 @@ import java.util.Set;
  */
 public final class GroovyProperties {
 
-    static final String DEPRECATED_DIRECTIVE = "deprecated";
+    public static final String DEPRECATED_DIRECTIVE = "deprecated";
 
     private GroovyProperties() {
     }
@@ -61,39 +58,21 @@ public final class GroovyProperties {
      * @param options    the options of the generation
      * @return whether the field is guarded
      */
-    static boolean guarded(List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options) {
+    public static boolean guarded(List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options) {
         return mapped(directives, inherited).stream().anyMatch(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)
                 && options.directiveAnnotations().containsKey(directive.name()));
     }
 
-    private static List<AppliedDirective> mapped(List<AppliedDirective> directives, List<AppliedDirective> inherited) {
-        List<AppliedDirective> mapped = new ArrayList<>(directives);
-        inherited.stream().filter(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)).forEach(mapped::add);
-        return mapped;
-    }
-
     /**
-     * The annotations that go on the explicit getter of a field: those of its own directives and of the inherited ones, except the
-     * one of {@code @deprecated}, without repeats.
+     * The directives of the field followed by the inherited ones other than {@code @deprecated}.
      *
      * @param directives the applied directives of the field
      * @param inherited  the directives of the same-named fields of the interfaces that the type implements
-     * @param options    the options of the generation
-     * @return the annotations
+     * @return the directives to map
      */
-    static List<AnnotationSpec> guards(List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options) {
-        Set<String> written = new HashSet<>();
-        List<AnnotationSpec> guards = new ArrayList<>();
-        for (AppliedDirective directive : mapped(directives, inherited)) {
-            if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
-                continue;
-            }
-            for (AnnotationSpec annotation : JavaEmitter.directiveAnnotations(List.of(directive), options)) {
-                if (written.add(annotation.toString())) {
-                    guards.add(annotation);
-                }
-            }
-        }
-        return guards;
+    public static List<AppliedDirective> mapped(List<AppliedDirective> directives, List<AppliedDirective> inherited) {
+        List<AppliedDirective> mapped = new ArrayList<>(directives);
+        inherited.stream().filter(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)).forEach(mapped::add);
+        return mapped;
     }
 }

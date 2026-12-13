@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Field;
@@ -34,6 +35,8 @@ import io.micronaut.sourcegen.javapoet.TypeSpec;
 
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
@@ -106,7 +109,7 @@ final class GroovyClasses {
 
     private static void property(TypeSpec.Builder spec, String name, String sdlName, TypeName type, boolean mutable, Docs docs,
                                  List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options, boolean bindByName) {
-        List<AnnotationSpec> guards = GroovyProperties.guards(directives, inherited, options);
+        List<AnnotationSpec> guards = guards(directives, inherited, options);
         List<AnnotationSpec> onField = new ArrayList<>();
         for (AppliedDirective directive : directives) {
             if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
@@ -141,5 +144,30 @@ final class GroovyClasses {
             guards.forEach(getter::addAnnotation);
             spec.addMethod(getter.build());
         }
+    }
+
+    /**
+     * The annotations that go on the explicit getter of a field: those of its own directives and of the inherited ones, except the
+     * one of {@code @deprecated}, without repeats.
+     *
+     * @param directives the applied directives of the field
+     * @param inherited  the directives of the same-named fields of the interfaces that the type implements
+     * @param options    the options of the generation
+     * @return the annotations
+     */
+    private static List<AnnotationSpec> guards(List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options) {
+        Set<String> written = new HashSet<>();
+        List<AnnotationSpec> guards = new ArrayList<>();
+        for (AppliedDirective directive : GroovyProperties.mapped(directives, inherited)) {
+            if (directive.name().equals(GroovyProperties.DEPRECATED_DIRECTIVE)) {
+                continue;
+            }
+            for (AnnotationSpec annotation : JavaEmitter.directiveAnnotations(List.of(directive), options)) {
+                if (written.add(annotation.toString())) {
+                    guards.add(annotation);
+                }
+            }
+        }
+        return guards;
     }
 }

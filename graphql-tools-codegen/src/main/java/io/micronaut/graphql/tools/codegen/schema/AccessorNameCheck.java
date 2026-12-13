@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.codegen.schema;
 
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.InputStyle;
-import io.micronaut.graphql.tools.codegen.GroovyProperties;
+import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.Language;
 import io.micronaut.graphql.tools.codegen.ModelStyle;
 import io.micronaut.graphql.tools.codegen.Options;
