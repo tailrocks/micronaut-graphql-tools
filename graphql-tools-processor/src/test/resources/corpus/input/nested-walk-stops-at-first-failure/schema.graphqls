@@ -1,0 +1,28 @@
+schema {
+  query: Query
+}
+
+type Query {
+  open(top: Top, other: Other): String
+}
+
+input Top {
+  first: First
+  second: Second
+}
+
+input First {
+  leaf: Leaf
+}
+
+input Leaf {
+  size: Int
+}
+
+input Second {
+  text: String
+}
+
+input Other {
+  text: String
+}

@@ -1,0 +1,1 @@
+incorrect-class-mapping Query.tint schema.graphqls:6:3
