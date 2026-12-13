@@ -409,7 +409,7 @@ repositories {
     mavenCentral()
 }
 
-// Java and Kotlin target 21, whatever JDK runs the build (as test-suite-kotlin does)
+// Java and Kotlin target 25, the bytecode Micronaut 5 requires (as test-suite-kotlin does)
 java {
     sourceCompatibility = JavaVersion.toVersion("25")
     targetCompatibility = JavaVersion.toVersion("25")
