@@ -1,6 +1,23 @@
 This page binds a small schema to a resolver. Every class example is a snippet of the examples, shown in three tabs. The other blocks are plain blocks, the same for every language: the repository declarations of step 1 (build configuration, in the syntax of the build tool), the schema of step 2 (GraphQL) and the `curl` command of step 5 (a shell command).
 
-The library is for Micronaut 4. Micronaut Launch offers Micronaut 5 by default, so choose a Micronaut 4 version there. A Launch application that is already on Micronaut 5 has to be changed by hand: set the Micronaut Gradle plugins (`io.micronaut.application` and `io.micronaut.aot`) to a 4.x version, `micronautVersion` in `gradle.properties` to a 4.10 platform version, and `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` to a Gradle version that the 4.x plugin supports. The first query of this page ran on an empty application set up this way: plugins 4.6.2, `micronautVersion=4.10.25` and Gradle 8.14.3.
+The library has one line per Micronaut major. The code on this page is written for the 2.x line, which is Micronaut 5; the version in step 1 is the latest published one, from the 1.x line.
+
+[cols="1,1,1,1", options="header"]
+|===
+| Line | Branch | Micronaut | Latest version
+
+| 1.x
+| `1.0.x`
+| 4
+| `1.0.0-RC1`
+
+| 2.x
+| `master`, to be renamed `2.0.x`
+| 5
+| none published yet
+|===
+
+The coordinates and the BOM (`io.micronaut.graphql.tools:micronaut-graphql-tools-bom`) are the same on both lines. The 1.x line needs a Micronaut 4 application, JDK 17 or later: Micronaut Launch offers Micronaut 5 by default, so choose a Micronaut 4 version there. A Launch application that is already on Micronaut 5 has to be changed by hand for 1.x: set the Micronaut Gradle plugins (`io.micronaut.application` and `io.micronaut.aot`) to a 4.x version, `micronautVersion` in `gradle.properties` to a 4.10 platform version, and `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` to a Gradle version that the 4.x plugin supports. The first query of this page ran on an empty application set up this way: plugins 4.6.2, `micronautVersion=4.10.25` and Gradle 8.14.3. The 2.x line needs a Micronaut 5 application and JDK 25 or later; <<from1to2,Migrating from 1.x to 2.x>> lists what changes.
 
 1. Add the dependency. The macro renders the Gradle and Maven declarations:
 +

@@ -2,7 +2,7 @@
 
 [![Build Status](https://github.com/tailrocks/micronaut-graphql-tools/actions/workflows/gradle.yml/badge.svg)](https://github.com/tailrocks/micronaut-graphql-tools/actions/workflows/gradle.yml)
 
-Schema-first approach for building GraphQL applications with Micronaut 4, in Java, Kotlin and Groovy.
+Schema-first approach for building GraphQL applications with Micronaut, in Java, Kotlin and Groovy. The 1.x line is for Micronaut 4 and the 2.x line is for Micronaut 5 (see [Lines](#artifacts-and-versions)).
 
 This is not an official Micronaut module yet: it is developed here and is intended for later contribution to the Micronaut Foundation. Milestone previews (`1.0.0-M<n>`) are published to the GitHub Packages Maven registry of this repository (see [Release History](src/main/docs/guide/releaseHistory.adoc)); nothing is published to Maven Central.
 
@@ -21,7 +21,7 @@ The guide sources are in `src/main/docs/guide`, listed in [`toc.yml`](src/main/d
 
 ```groovy
 dependencies {
-    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-RC1")
+    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-RC1") // 1.x, Micronaut 4; see the line table below for 2.x
 }
 ```
 
@@ -92,12 +92,22 @@ guide is in `src/main/docs/guide`, and the build convention plugin is in `buildS
 | Annotation processor | `io.micronaut.graphql.tools:micronaut-graphql-tools-processor` |
 | BOM | `io.micronaut.graphql.tools:micronaut-graphql-tools-bom` |
 
-The repository has one line per Micronaut major (see the branch model in [MAINTAINING.md](MAINTAINING.md)). The `1.0.x` and `2.0.x` branches are planned: until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4.
+The repository has one line per Micronaut major (see the branch model in [MAINTAINING.md](MAINTAINING.md)). The group, the artifact names and the BOM are the same on both lines; the version selects the line.
 
-| Line | Branch | Micronaut | Status |
-|---|---|---|---|
-| 1.x | `1.0.x` (planned) | 4 | Fixes and security only |
-| 2.x | `2.0.x` (planned) | 5 | Development |
+| Line | Branch | Micronaut | JDK | Latest version | Status |
+|---|---|---|---|---|---|
+| 1.x | `1.0.x` | 4 | 17 or later | `1.0.0-RC1` | Fixes and security only |
+| 2.x | `master`, to be renamed `2.0.x` | 5 | 25 or later | none published (`2.0.0-SNAPSHOT` in the build) | Development |
+
+Import the BOM of your line, then name the modules without a version:
+
+```groovy
+dependencies {
+    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-RC1")) // 1.x, Micronaut 4
+}
+```
+
+The 2.x BOM has the same coordinates with a `2.0.0-*` version once the first 2.x milestone is tagged.
 
 The migration notes from 1.x to 2.x are on [from1to2.adoc](src/main/docs/guide/migration/from1to2.adoc).
 
