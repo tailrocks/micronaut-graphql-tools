@@ -35,6 +35,7 @@ final class HoldingProxy implements AutoCloseable {
     private final int upstreamPort;
     private final CountDownLatch released = new CountDownLatch(1);
     private final CompletableFuture<Void> started = new CompletableFuture<>();
+    private final CompletableFuture<Void> clientClosed = new CompletableFuture<>();
     private final ExecutorService threads = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task);
         thread.setDaemon(true);
@@ -63,6 +64,15 @@ final class HoldingProxy implements AutoCloseable {
      */
     CompletableFuture<Void> started() {
         return started;
+    }
+
+    /**
+     * Completes when the client closes its connection to the relay.
+     *
+     * @return the future that completes when the client side of a connection ends
+     */
+    CompletableFuture<Void> clientClosed() {
+        return clientClosed;
     }
 
     /** Lets the held bytes of the server through. */
@@ -99,6 +109,9 @@ final class HoldingProxy implements AutoCloseable {
         } catch (IOException | InterruptedException e) {
             // one side is gone: the other side ends with it
         } finally {
+            if (!fromServer) {
+                clientClosed.complete(null);
+            }
             closeQuietly(from);
             closeQuietly(to);
         }

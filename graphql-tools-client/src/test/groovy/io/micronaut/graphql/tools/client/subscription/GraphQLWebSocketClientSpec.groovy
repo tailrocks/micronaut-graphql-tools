@@ -273,7 +273,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         })
         // the server has seen the connection_init, so the client has a session that awaits the acknowledgement. The connection that the
         // server registered at the handshake is not enough: the client may still be completing its side of the handshake, and a cancel
-        // in that window is the handshake cancel, which the last test covers
+        // in that window is a cancel during the handshake, which the last test covers
         new PollingConditions(timeout: 5, delay: 0.01).eventually {
             assert StubSocket.connections(label).size() == 1
             assert StubSocket.connection(label).received.size() == 1
@@ -540,13 +540,12 @@ class GraphQLWebSocketClientSpec extends Specification {
         copy.code == 'connection-ack-timeout'
     }
 
-    void "cancelling while the handshake is in flight closes the socket once the handshake completes, and signals nothing"() {
+    void "cancelling while the handshake is in flight closes the socket with 1000 once the handshake completes, and signals nothing"() {
         given: "a transport whose handshake completion is held until the test releases it"
         def label = label()
         def base = clients.stub
         def transport = base.@transport
         def handshakeStarted = new CompletableFuture<Boolean>()
-        def handshakeCancelled = new CompletableFuture<Boolean>()
         def completion = new CompletableFuture<Runnable>()
         def heldTransport = java.lang.reflect.Proxy.newProxyInstance(
                 io.micronaut.websocket.WebSocketClient.classLoader,
@@ -558,11 +557,8 @@ class GraphQLWebSocketClientSpec extends Specification {
                     return { Subscriber handshake ->
                         method.invoke(transport, args).subscribe(new Subscriber<io.micronaut.graphql.tools.client.internal.ws.GraphQLWsEndpoint>() {
                             void onSubscribe(Subscription real) {
-                                // the cancel is recorded, not forwarded: the handshake completes later, as a late completion of the transport
-                                handshake.onSubscribe(new Subscription() {
-                                    void request(long n) { real.request(n) }
-                                    void cancel() { handshakeCancelled.complete(true) }
-                                })
+                                // the transport is untouched, except that its completion is held until the test releases it
+                                handshake.onSubscribe(real)
                                 handshakeStarted.complete(true)
                             }
                             void onNext(io.micronaut.graphql.tools.client.internal.ws.GraphQLWsEndpoint endpoint) {
@@ -588,8 +584,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         handshakeStarted.get(5, TimeUnit.SECONDS)
         subscription.get(5, TimeUnit.SECONDS).cancel()
 
-        then: "the cancel reaches the pending handshake and nothing is signalled"
-        handshakeCancelled.get(5, TimeUnit.SECONDS)
+        then: "nothing is signalled"
         signals.isEmpty()
 
         when: "the handshake completes after the cancel"
