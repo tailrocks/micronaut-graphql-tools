@@ -46,6 +46,8 @@ dependencies {
     // TestKit without the Groovy 4 jar of the Gradle distribution: it would shadow the Groovy 5 of the Micronaut platform on this module's
     // Groovy compile and test classpaths, and the TestKit client does not need it (the builds it starts run on the distribution itself)
     testImplementation((gradleTestKit() as org.gradle.api.artifacts.FileCollectionDependency).files.filter { !it.name.startsWith("groovy") })
+    // for reading the files of a test with Path.text
+    testImplementation("org.apache.groovy:groovy-nio")
     // the client corpus exercises the property metadata produced by Micronaut Serialization
     testRuntimeOnly(mnSerde.micronaut.serde.processor)
     testRuntimeOnly(mnLogging.logback.classic)
@@ -61,6 +63,13 @@ val corpusDir = layout.projectDirectory.dir("src/test/resources/corpus")
 // rewrites the expected files from the Java run instead of comparing; the diff is the review.
 val clientCorpusDir = layout.projectDirectory.dir("src/test/resources/client-corpus")
 tasks.withType<Test>().configureEach {
+    // The generated gradle-api jar of TestKit carries META-INF/groovy-release-info.properties of the Groovy 4.0.33 that Gradle embeds. The jar
+    // comes first on the class path, so Groovy reported 4.0.33 and Spock refused to compile the Groovy cases of the corpus. The Groovy
+    // jars go first.
+    doFirst {
+        val original = classpath
+        classpath = files(original.filter { it.name.startsWith("groovy") }, original.filter { !it.name.startsWith("groovy") })
+    }
     inputs.files(corpusDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("corpus")
     inputs.files(clientCorpusDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("clientCorpus")
     systemProperty("client.corpus.dir", clientCorpusDir.asFile.absolutePath)
