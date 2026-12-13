@@ -117,8 +117,8 @@ tasks.named("check") {
 }
 
 // The published modules require the floor of the Micronaut core line (`micronaut-core-floor`), and a consumer on the floor runs this client
-// on that core: its JDK HTTP transport differs from the one of the core that the build uses (4.10.16 installs a cookie manager in the
-// JDK HttpClient, 4.10.37 does not). The same test classes run on a class path whose io.micronaut modules are at the floor.
+// on that core. The same test classes run on a class path whose io.micronaut modules are at the floor, which proves the floor
+// (a floor below the release that the build's annotation processor needs fails these tests with a NoSuchMethodError).
 val coreFloorTestRuntimeClasspath by configurations.registering {
     description = "The test runtime class path with the io.micronaut modules at the floor of the core line."
     isCanBeConsumed = false

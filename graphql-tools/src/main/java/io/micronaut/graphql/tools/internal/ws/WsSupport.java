@@ -61,7 +61,12 @@ final class WsSupport {
         return invocation.invoke(data, state.upgradeRequest(), null);
     }
 
-    /** The outer result went through the errors customizers of the library's invocation; each event is a response of its own. */
+    /**
+     * Applies the errors customizers of the library's invocation to an outer result; each event is a response of its own.
+     *
+     * @param result the outer result
+     * @return the result with its errors customized, or the result itself when the invocation is not the library's
+     */
     ExecutionResult customizeErrors(ExecutionResult result) {
         return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result) : result;
     }

@@ -105,7 +105,8 @@
             <property name="accessModifiers" value="public, protected, package"/>
         </module>
         <module name="JavadocType"/>
-        <module name="JavadocStyle"/>
+        <!-- JavadocStyle (first sentence, HTML) was removed in Checkstyle 13. Its nearest successor, SummaryJavadoc, also requires a summary
+             sentence on every comment, which rejects the tag-only comments (`@return ...`) of this code base (365 comments), so no rule replaces it. -->
         <module name="MissingJavadocType"/>
 
         <!-- Checks for Naming Conventions.                  -->

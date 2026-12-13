@@ -264,8 +264,7 @@ val serdeTestJdkTask = tasks.register<Test>("serdeTestJdk") {
 }
 tasks.named("check") { dependsOn(serdeTestJdkTask) }
 // The JDK transport on the floor of the core line (#1522): the io.micronaut modules at micronaut-core-floor, as testOnCoreFloor of the client.
-// The JDK HttpClient of 4.10.16 installs the cookie manager that JdkTransportCookies works around, so this is the class path of a consumer
-// on the floor. Only the native binary below and the JVM task serdeTestJdkOnCoreFloor run it; the JVM task is for a local check.
+// This is the class path of a consumer on the floor. Only the native binary below and the JVM task serdeTestJdkOnCoreFloor run it; the JVM task is for a local check.
 val serdeTestJdkFloorRuntime = configurations.create("serdeTestJdkFloorRuntimeClasspath") {
     description = "The JDK transport class path of serdeTest with the io.micronaut modules at the floor of the core line."
     isCanBeConsumed = false

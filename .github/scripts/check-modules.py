@@ -2,10 +2,10 @@
 """Keeps the lists of modules equal to the modules of settings.gradle.kts (see MAINTAINING.md, "Module lists").
 
 settings.gradle.kts is the one source. A module is published unless it is a test suite (the benchmarks and the TCK are test suites too)
-(NOT_PUBLISHED_PREFIXES below); the published modules other than the BOM are the library modules, which compile to release 17.
+(NOT_PUBLISHED_PREFIXES below); the published modules other than the BOM are the library modules, which compile to Java 25 bytecode.
 Fails when one of these lists names a different set of modules:
   1. the publish init script (`publishable`) and the summary of release.yml: every published module and the BOM;
-  2. the JDK 17 `check` command in gradle.yml, AGENTS.md and CONTRIBUTING.md, and the module lists of the comments and rules around it;
+  2. the module list of the Java 25 target rule in AGENTS.md;
   3. the BOM README and the module list of the root README (table and artifact coordinates);
   4. the module layout of MAINTAINING.md and the module list of PackageDocumentationSpec.
 Adding a module needs one edit in settings.gradle.kts, plus none when it is a `test-suite-*` or `docs-examples-*` module; this script then
@@ -69,10 +69,6 @@ def artifacts_in(text):
     return re.findall(r"micronaut-graphql-tools(?:-[a-z]+)*(?![\w-])", text)
 
 
-def gradle_checks(text):
-    return [a for a in re.findall(r":(micronaut-graphql-tools(?:-[a-z]+)*):check", text)]
-
-
 library_artifacts = [artifact(m) for m in libraries]
 published_artifacts = [artifact(m) for m in published]
 
@@ -83,22 +79,9 @@ compare("publish-github-packages.init.gradle.kts", re.findall(r'"([^"]+)"', m.gr
 release = read(".github/workflows/release.yml")
 compare("release.yml", re.findall(r"echo \"- io\.micronaut\.graphql\.tools:(micronaut-graphql-tools(?:-[a-z]+)*):\$\{TAG\}", release), published_artifacts, "published-artifacts summary")
 
-gradle = read(".github/workflows/gradle.yml")
-compare("gradle.yml", gradle_checks(gradle), library_artifacts, "JDK 17 `check` command")
-rule = re.search(r"The library modules \(([^)]*)\)", gradle)
-compare("gradle.yml", re.findall(r"graphql-tools(?:-[a-z]+)*", rule.group(1)) if rule else [], libraries, "comment that lists the JDK 17 library modules")
-
 agents = read("AGENTS.md")
-compare("AGENTS.md", gradle_checks(agents), library_artifacts, "JDK 17 `check` command")
-rule = re.search(r"Library modules \(([^)]*)\) compile with", agents)
-compare("AGENTS.md", re.findall(r"graphql-tools(?:-[a-z]+)*", rule.group(1)) if rule else [], libraries, "`Java 17 target` rule")
-
-contributing = read("CONTRIBUTING.md")
-commands = [l for l in contributing.splitlines() if ":micronaut-graphql-tools:check" in l]
-if not commands:
-    problems.append("CONTRIBUTING.md: no JDK 17 `check` command found, so it cannot be checked")
-for line in commands:
-    compare("CONTRIBUTING.md", gradle_checks(line), library_artifacts, "JDK 17 `check` command")
+rule = re.search(r"Library modules \(([^)]*)\) compile to", agents)
+compare("AGENTS.md", re.findall(r"graphql-tools(?:-[a-z]+)*", rule.group(1)) if rule else [], libraries, "`Java 25 target` rule")
 
 bom = read("graphql-tools-bom/README.md")
 bullet = section(bom, r"- Manage the versions of", r"\n(?=- |\n|## )")

@@ -160,7 +160,7 @@ plugins {
             Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
         }
         ClientCaseCompiler.Setup setup = new ClientCaseCompiler.Setup(c, project)
-        String micronaut = System.getProperty('corpus.micronaut.platform', '4.10.25')
+        String micronaut = System.getProperty('corpus.micronaut.platform', '5.2.10')
         // every option in every compile: under kapt, javac copies an option into the system properties of the compiler JVM
         Map<String, String> values = new LinkedHashMap<>(setup.options)
         List<String> arguments = values.collect { String key, String value -> "arg(\"${key}\", \"${value.replace('\\', '/')}\")".toString() }

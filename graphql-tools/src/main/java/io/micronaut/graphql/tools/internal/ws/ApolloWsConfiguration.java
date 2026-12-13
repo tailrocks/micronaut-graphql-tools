@@ -31,7 +31,7 @@ import java.time.Duration;
  */
 @Internal
 @ConfigurationProperties(GraphQLConfiguration.PREFIX + "." + ApolloWsConfiguration.PREFIX)
-public class ApolloWsConfiguration implements Toggleable {
+public final class ApolloWsConfiguration implements Toggleable {
 
     static final String PREFIX = "graphql-apollo-ws";
     static final String ENABLED_CONFIG = GraphQLConfiguration.PREFIX + "." + PREFIX + ".enabled";

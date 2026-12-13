@@ -34,25 +34,16 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StatusMatrixTest implements TestPropertyProvider {
 
-    // On Micronaut core 4.10.16 the JDK HTTP client lets the JDK follow redirects: a 302 without a Location header fails inside the JDK
-    // before the library sees a status. The floor runs (graphql.test.core-floor) leave 302 out and aRedirectWithoutALocationHasNoStatusOnTheCoreFloor states that case.
-    private static final boolean JDK_ON_CORE_FLOOR = "jdk".equals(System.getProperty("graphql.test.http-client"))
-            && Boolean.getBoolean("graphql.test.core-floor");
-    private static final List<Integer> STATUSES = Stream.of(200, 299, 300, 302, 400, 401, 403, 404, 405, 429, 500, 502, 503)
-            .filter(s -> !(JDK_ON_CORE_FLOOR && s == 302))
-            .toList();
+    private static final List<Integer> STATUSES = List.of(200, 299, 300, 302, 400, 401, 403, 404, 405, 429, 500, 502, 503);
     private static final String GRAPHQL = "{\"data\":{\"a\":1}}";
     private static final List<String> NOT_GRAPHQL = List.of("{\"message\":\"Not GraphQL\"}", "<html>oops</html>", "Bad Gateway", "");
 
@@ -158,14 +149,6 @@ class StatusMatrixTest implements TestPropertyProvider {
         assertArrayEquals(json.getBytes(StandardCharsets.UTF_8), response.httpResponse().getBody(byte[].class).orElseThrow());
         assertEquals("GraphQLError[message=Unavailable, locations=[Location[line=2, column=3]], path=[a, 1], extensions={code=UNAVAILABLE}]",
                 error.toString());
-    }
-
-    @Test
-    void aRedirectWithoutALocationHasNoStatusOnTheCoreFloor() {
-        assumeTrue(JDK_ON_CORE_FLOOR, "only the JDK transport on Micronaut core 4.10.16 follows redirects in the JDK");
-        GraphQLTransportException e = assertThrows(GraphQLTransportException.class, () -> call(302, GRAPHQL));
-        assertEquals(GraphQLTransportException.NO_STATUS, e.getStatus());
-        assertTrue(e.getMessage().contains("Invalid redirection"), e.getMessage());
     }
 
     private GraphQLTransportException assertTransportFailure(int s, String raw) {
