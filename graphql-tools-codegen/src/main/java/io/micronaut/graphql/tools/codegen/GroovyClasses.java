@@ -34,10 +34,8 @@ import io.micronaut.sourcegen.javapoet.TypeSpec;
 
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The Groovy classes with properties that the Groovy emitter writes where Java has a record that the introspection cannot use.
@@ -56,7 +54,7 @@ final class GroovyClasses {
 
     private static final ClassName CANONICAL = ClassName.get("groovy.transform", "Canonical");
 
-    private static final String DEPRECATED_DIRECTIVE = "deprecated";
+    private static final String DEPRECATED_DIRECTIVE = GroovyProperties.DEPRECATED_DIRECTIVE;
 
     private GroovyClasses() {
     }
@@ -108,26 +106,17 @@ final class GroovyClasses {
 
     private static void property(TypeSpec.Builder spec, String name, String sdlName, TypeName type, boolean mutable, Docs docs,
                                  List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options, boolean bindByName) {
-        List<AppliedDirective> mapped = new ArrayList<>(directives);
-        inherited.stream().filter(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)).forEach(mapped::add);
-        Set<String> written = new HashSet<>();
-        List<AnnotationSpec> guards = new ArrayList<>();
+        List<AnnotationSpec> guards = GroovyProperties.guards(directives, inherited, options);
         List<AnnotationSpec> onField = new ArrayList<>();
-        for (AppliedDirective directive : mapped) {
-            for (AnnotationSpec annotation : JavaEmitter.directiveAnnotations(List.of(directive), options)) {
-                if (!written.add(annotation.toString())) {
-                    continue;
-                }
-                if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
-                    onField.add(annotation);
-                } else {
-                    guards.add(annotation);
-                }
+        for (AppliedDirective directive : directives) {
+            if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
+                JavaEmitter.directiveAnnotations(List.of(directive), options).stream()
+                        .filter(annotation -> !onField.contains(annotation)).forEach(onField::add);
             }
         }
         // a guarded field carries the name of the property that its getter makes, with @GraphQLField for the schema name: a field of
         // another name would be a second, unguarded property
-        String propertyName = bindByName && !guards.isEmpty() ? BeanAccessors.propertyOfGetter(name) : name;
+        String propertyName = GroovyProperties.propertyName(name, directives, inherited, options, bindByName);
         FieldSpec.Builder property = mutable ? FieldSpec.builder(type, propertyName) : FieldSpec.builder(type, propertyName, Modifier.FINAL);
         if (docs.description() != null) {
             property.addJavadoc(CodeBlock.of("$L\n", docs.description()));
