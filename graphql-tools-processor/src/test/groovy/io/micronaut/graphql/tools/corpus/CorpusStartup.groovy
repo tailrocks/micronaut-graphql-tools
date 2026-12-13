@@ -168,34 +168,34 @@ final class CorpusStartup {
                 kinds.put(matcher.group(1), matcher.group(2))
             }
             return failure.typeNames.collect { String type ->
-                [kinds.get(type) in ['enum', 'input', 'scalar'] ? 'unreachable-value-type' : 'unreachable-type', type, '-']
+                [kinds.get(type) in ['enum', 'input', 'scalar'] ? 'unreachable-value-type' : 'unreachable-type', type, '-'] as List<String>
             }
         } else if (failure instanceof UnwiredDirectivesException) {
-            return failure.unwiredDirectives.collect { String name -> ['unwired-directive', name, '-'] } +
-                    failure.invalidInertDirectives.collect { String name -> ['invalid-inert-directives', name, '-'] } +
+            return failure.unwiredDirectives.collect { String name -> ['unwired-directive', name, '-'] as List<String> } +
+                    failure.invalidInertDirectives.collect { String name -> ['invalid-inert-directives', name, '-'] as List<String> } +
                     failure.invalidSchemaCustomizerDirectives.collect { String name ->
-                        ['invalid-schema-customizer-directives', name, '-']
+                        ['invalid-schema-customizer-directives', name, '-'] as List<String>
                     }
         } else if (failure instanceof UnmappedInputPropertiesException) {
             return failure.unmappedProperties.collectMany { String type, Map.Entry<Class<?>, List<String>> entry ->
-                entry.value.collect { String property -> ['unmapped-input-property', type + '.' + property, '-'] }
+                entry.value.collect { String property -> ['unmapped-input-property', type + '.' + property, '-'] as List<String> }
             }
         } else if (failure instanceof InvalidSchemaCoordinateException) {
             return failure.problems.collect { String problem ->
                 Matcher matcher = (problem =~ SCHEMA_COORDINATE)
-                [failure.getCode().getCode(), matcher.find() ? matcher.group(1) : '-', '-']
+                [failure.getCode().getCode(), matcher.find() ? matcher.group(1) : '-', '-'] as List<String>
             }
         }
         String code = ((SchemaBindingException) failure).getCode().getCode()
         // the exceptions that list their findings as lines: the first token of a line is the coordinate or the class
         List<String> lines = listOf(failure, 'getProblems') ?: listOf(failure, 'getAmbiguities')
         if (lines != null) {
-            return lines.collect { String line -> [code, line.split(/[\s:]/)[0], '-'] }
+            return lines.collect { String line -> [code, line.split(/[\s:]/)[0], '-'] as List<String> }
         }
         // the exceptions that name the affected types or directives
         List<String> names = (listOf(failure, 'getGraphQlTypes') ?: listOf(failure, 'getDirectiveNames'))
         if (names != null && !names.empty) {
-            return names.collect { String name -> [code, name, '-'] }
+            return names.collect { String name -> [code, name, '-'] as List<String> }
         }
         return [[code, '-', '-']]
     }
