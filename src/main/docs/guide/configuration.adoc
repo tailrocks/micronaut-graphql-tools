@@ -5,6 +5,8 @@ The library reads its settings from `micronaut.graphql.tools`, in `application.y
 
 The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route. `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists it. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
 
+No library module ships an `application.yml`, `application.properties` or other application configuration file, and no prefix is bound by two classes, so the library's own keys never collide with those of the application. If your application defines one key in two sources, for example in `application.yml` and in `application.properties`, Micronaut does not refuse it: the source with the higher precedence wins (a property of the context over an environment-specific file, and a `.properties` file over a `.yml` file of the same name).
+
 == Keys at a glance
 
 The generated tables below list the type and the default of every key. This table adds the effect of each key and the page that explains it. Keys under `scalars` are on <<scalarSettings,Scalars>>.
