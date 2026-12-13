@@ -45,6 +45,26 @@ class BeanAccessorsSpec extends Specification {
                 NAMES.collect { NameUtils.getPropertyNameForGetter('get' + BeanAccessors.suffix(it)) }
     }
 
+    def "a Groovy type implements the getter of an interface field #field, unguarded and guarded, and reads it"() {
+        given:
+        def files = generate(Language.GROOVY, "directive @admin on FIELD_DEFINITION\ninterface N { ${field}: Int }\n" +
+                "type T implements N { ${field}: Int }\ntype G implements N { ${field}: Int @admin }\ntype D { ${field}: Int @admin }\ninput I { x: Int }",
+                Options.builder().directiveAnnotations([admin: 'java.lang.Deprecated'])
+                        .packageName('com.example').language(Language.GROOVY).build())
+        def loader = new GroovyInMemoryCompiler().load(files)
+
+        expect:
+        ['T', 'G', 'D'].every {
+            def type = loader.loadClass('com.example.model.' + it)
+            def value = type.getConstructors().find { it.parameterCount == 1 }.newInstance(7)
+            value."get${BeanAccessors.suffix(field)}"() == 7
+        }
+        files.find { it.path().endsWith('model/N.groovy') }.content().contains("get${BeanAccessors.suffix(field)}()")
+
+        where:
+        field << ['aB', 'xAxis', 'AB', 'Abc', 'a']
+    }
+
     def "Groovy fields that differ in the capitals of their accessors compile"() {
         expect:
         new GroovyInMemoryCompiler().assertCompiles(generate(Language.GROOVY, 'type T { aB: Int AB: Int }\ninput I { aB: Int AB: Int }'))
@@ -59,10 +79,10 @@ class BeanAccessorsSpec extends Specification {
                 "interface N ${fields}\ntype T implements N ${fields}\ninput I ${fields}"))
     }
 
-    private List<GeneratedFile> generate(Language language, String types) {
+    private List<GeneratedFile> generate(Language language, String types, Options options = null) {
         Path schema = Files.writeString(dir.resolve('schema.graphqls'), "${types}\ntype Query { q(i: I): T }\n")
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out'))
-                .withOptions(Options.builder().packageName('com.example').language(language).build()).build().generate()
+                .withOptions(options ?: Options.builder().packageName('com.example').language(language).build()).build().generate()
         assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty(): result.diagnostics().toString()
         result.files()
     }

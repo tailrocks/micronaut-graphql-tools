@@ -1,5 +1,13 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
+
+=== What this release changes
+
+* Groovy generator (#1461): a generated Groovy model that implements an interface field such as `aB` now has the getter the interface declares (`getAB`); before, Groovy wrote `getaB` and the model did not compile. The Java and Kotlin output is unchanged.
+
 == 1.0.0-RC1
 
 Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
