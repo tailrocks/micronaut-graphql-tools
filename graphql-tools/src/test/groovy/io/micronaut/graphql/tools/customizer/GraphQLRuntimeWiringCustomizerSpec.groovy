@@ -48,9 +48,9 @@ class GraphQLRuntimeWiringCustomizerSpec extends AbstractSpec {
     static final String SPEC_NAME_SHADOW = "GraphQLRuntimeWiringCustomizerSpec.shadow"
     static final String SPEC_NAME_SHADOW_UNBOUND_TWICE = "GraphQLRuntimeWiringCustomizerSpec.shadowUnboundTwice"
 
-    // Some graphql-java lines make RuntimeWiring.Builder reject a replaced data fetcher itself, at the first one; others
-    // accept it silently. Whether a class exists says nothing about that (StrictModeWiringException exists on 22.4,
-    // whose builder still accepts replacements), so the spec asks the builder.
+    // Some graphql-java lines make RuntimeWiring.Builder reject a data fetcher registered twice itself; others accept it
+    // silently. Whether a class exists says nothing about that (StrictModeWiringException exists on 22.4, whose builder
+    // still accepts it), so the spec asks the builder. Replacing what the library wired is reported the same on every line.
     static final boolean BUILDER_REJECTS_REPLACEMENTS = builderRejectsReplacedDataFetcher()
 
     static final List<String> CALLS = Collections.synchronizedList([])
@@ -120,7 +120,7 @@ scalar Long
         result.errors[0].message.contains("'secret'")
     }
 
-    void "replacing what the library wired fails the startup and names every replacement"() {
+    void "replacing what the library wired fails the startup and names every replacement on every graphql-java line"() {
         given:
         startContext(SCHEMA, SPEC_NAME_OVERRIDE)
 
@@ -129,26 +129,21 @@ scalar Long
 
         then:
         def e = thrown(BeanInstantiationException)
-        if (BUILDER_REJECTS_REPLACEMENTS) {
-            assert e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
-            assert e.cause.replacements == ["data fetcher of Query.hello (${ReplaceFetchers.name})".toString()]
-        } else {
-            assert e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
-            assert e.cause.replacements == [
-                    "data fetcher of Query.hello (${ReplaceFetchers.name})".toString(),
-                    "default data fetcher of Item (${ReplaceFetchers.name})".toString(),
-                    "wiring factory (${ReplaceFetchers.name})".toString(),
-                    "scalar Long (${ReplaceScalarAndTypeResolver.name})".toString(),
-                    "type resolver of Payload (${ReplaceScalarAndTypeResolver.name})".toString(),
-            ]
-            assert e.cause.message == """[runtime-wiring-override] GraphQLRuntimeWiringCustomizer beans may only add to the runtime wiring, but they replaced what the library wired:
+        e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+        e.cause.replacements == [
+                "data fetcher of Query.hello (${ReplaceFetchers.name})".toString(),
+                "default data fetcher of Item (${ReplaceFetchers.name})".toString(),
+                "wiring factory (${ReplaceFetchers.name})".toString(),
+                "scalar Long (${ReplaceScalarAndTypeResolver.name})".toString(),
+                "type resolver of Payload (${ReplaceScalarAndTypeResolver.name})".toString(),
+        ]
+        e.cause.message == """[runtime-wiring-override] GraphQLRuntimeWiringCustomizer beans may only add to the runtime wiring, but they replaced what the library wired:
   data fetcher of Query.hello (${ReplaceFetchers.name})
   default data fetcher of Item (${ReplaceFetchers.name})
   wiring factory (${ReplaceFetchers.name})
   scalar Long (${ReplaceScalarAndTypeResolver.name})
   type resolver of Payload (${ReplaceScalarAndTypeResolver.name})
   Bind these fields with the library, wrap data fetchers with a SchemaDirective bean, serve a field with the customizer's own data fetcher by returning its coordinate from GraphQLRuntimeWiringCustomizer#getClaimedFields() (or remove the registration to keep the library's binding), or change the built schema with a GraphQLSchemaCustomizer."""
-        }
     }
 
     void "replacing a bound data fetcher or type resolver through the code registry fails on every graphql-java line"() {

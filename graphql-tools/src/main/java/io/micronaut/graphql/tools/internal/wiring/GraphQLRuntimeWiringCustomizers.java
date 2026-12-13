@@ -43,15 +43,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Applies the runtime wiring customizers in their order. */
 @Internal
 public final class GraphQLRuntimeWiringCustomizers {
-
-    private static final Pattern DUPLICATE_ENUM_PROVIDER = Pattern.compile("The type (\\S+) already has a enum provider defined");
-    private static final Pattern DUPLICATE_FIELD = Pattern.compile("The field (\\S+) on type (\\S+) has already been defined");
 
     private GraphQLRuntimeWiringCustomizers() {
     }
@@ -94,6 +89,15 @@ public final class GraphQLRuntimeWiringCustomizers {
         return null;
     }
 
+    /**
+     * Applies the customizers after the library's own wiring. Each customizer gets a builder of its own, which holds
+     * the wiring factory, code registry, field visibility and comparator registry of the shared builder but no
+     * data fetcher, scalar, type resolver or enum values provider. Whatever the customizer registers is compared with
+     * the shared wiring here, so every replacement is collected whether the graphql-java line rejects a replacement
+     * in its builder or not, and the shared builder only receives what is new, so it is never handed a duplicate of
+     * the library's wiring. A customizer cannot read the library's data fetchers, scalars, type resolvers or enum values
+     * providers through the builder it gets.
+     */
     static void apply(RuntimeWiring.Builder builder,
                       List<GraphQLRuntimeWiringCustomizer> customizers,
                       TypeDefinitionRegistry registry,
@@ -108,52 +112,25 @@ public final class GraphQLRuntimeWiringCustomizers {
         }
         Map<String, Set<String>> fieldsByType = objectTypeFields(registry);
         List<String> replacements = new ArrayList<>();
-        Snapshot before = Snapshot.of(builder.build(), fieldsByType.keySet());
         for (GraphQLRuntimeWiringCustomizer customizer : customizers.subList(first, customizers.size())) {
             String by = " (" + customizer.getClass().getName() + ")";
-            try {
-                customizer.customize(builder);
-            } catch (RuntimeException e) {
-                String rejectedEnum = rejectedEnumValuesProvider(e);
-                if (rejectedEnum != null && before.hasEnumValuesProvider(rejectedEnum)) {
-                    replacements.add("enum values provider of " + rejectedEnum + by);
-                    throw new RuntimeWiringOverrideException(replacements);
-                }
-                String rejected = rejectedDuplicateField(e);
-                if (rejected == null || !before.hasDataFetcher(rejected) || claimed.containsKey(rejected)) {
-                    throw e;
-                }
-                replacements.add("data fetcher of " + rejected + by);
-                throw new RuntimeWiringOverrideException(replacements);
-            }
-            Snapshot after = Snapshot.of(builder.build(), fieldsByType.keySet());
-            if (before.restoreClearedDefaultDataFetchers(builder, after)) {
-                after = Snapshot.of(builder.build(), fieldsByType.keySet());
-            }
-            before.replacedIn(after, fieldsByType, claimed.keySet()).forEach(it -> replacements.add(it + by));
-            before = after;
+            RuntimeWiring shared = builder.build();
+            Snapshot before = Snapshot.of(shared, fieldsByType.keySet());
+            RuntimeWiring.Builder own = RuntimeWiring.newRuntimeWiring()
+                    .wiringFactory(shared.getWiringFactory())
+                    .codeRegistry(shared.getCodeRegistry())
+                    .fieldVisibility(shared.getFieldVisibility())
+                    .comparatorRegistry(shared.getComparatorRegistry());
+            customizer.customize(own);
+            RuntimeWiring registered = own.build();
+            Snapshot added = Snapshot.of(registered, fieldsByType.keySet());
+            before.replacedBy(added, fieldsByType, claimed.keySet()).forEach(it -> replacements.add(it + by));
+            before.addNewTo(builder, added, registered, shared);
+            before.restoreClearedDefaultDataFetchers(builder, Snapshot.of(builder.build(), fieldsByType.keySet()));
         }
         if (!replacements.isEmpty()) {
             throw new RuntimeWiringOverrideException(replacements);
         }
-    }
-
-    @Nullable
-    private static String rejectedEnumValuesProvider(RuntimeException e) {
-        if (!e.getClass().getName().equals("graphql.schema.idl.errors.StrictModeWiringException")) {
-            return null;
-        }
-        Matcher matcher = DUPLICATE_ENUM_PROVIDER.matcher(String.valueOf(e.getMessage()));
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    @Nullable
-    private static String rejectedDuplicateField(RuntimeException e) {
-        if (!e.getClass().getName().equals("graphql.schema.idl.errors.StrictModeWiringException")) {
-            return null;
-        }
-        Matcher matcher = DUPLICATE_FIELD.matcher(String.valueOf(e.getMessage()));
-        return matcher.matches() ? matcher.group(2) + "." + matcher.group(1) : null;
     }
 
     private static Map<String, Set<String>> objectTypeFields(TypeDefinitionRegistry registry) {
@@ -208,15 +185,6 @@ public final class GraphQLRuntimeWiringCustomizers {
             );
         }
 
-        boolean hasEnumValuesProvider(String type) {
-            return enumValuesProviders.containsKey(type);
-        }
-
-        boolean hasDataFetcher(String coordinate) {
-            int dot = coordinate.indexOf('.');
-            return dataFetchers.getOrDefault(coordinate.substring(0, dot), Map.of()).containsKey(coordinate.substring(dot + 1));
-        }
-
         boolean restoreClearedDefaultDataFetchers(RuntimeWiring.Builder builder, Snapshot after) {
             boolean restored = false;
             for (Map.Entry<String, DataFetcher> entry : defaultDataFetchers.entrySet()) {
@@ -229,43 +197,101 @@ public final class GraphQLRuntimeWiringCustomizers {
             return restored;
         }
 
-        List<String> replacedIn(Snapshot after, Map<String, Set<String>> fieldsByType, Set<String> claimed) {
+        /**
+         * Names what {@code added}, the wiring a customizer registered on a builder of its own, registers again with
+         * another instance than this snapshot holds, in the order of the replacement message.
+         */
+        List<String> replacedBy(Snapshot added, Map<String, Set<String>> fieldsByType, Set<String> claimed) {
             List<String> replaced = new ArrayList<>();
-            dataFetchers.forEach((type, fields) -> fields.forEach((field, dataFetcher) -> {
-                if (after.dataFetchers.getOrDefault(type, Map.of()).get(field) != dataFetcher) {
+            added.dataFetchers.forEach((type, fields) -> fields.forEach((field, dataFetcher) -> {
+                if (replaces(dataFetchers.getOrDefault(type, Map.of()).get(field), dataFetcher)) {
                     replaced.add("data fetcher of " + type + "." + field);
                 }
             }));
-            defaultDataFetchers.forEach((type, dataFetcher) -> {
-                if (after.defaultDataFetchers.get(type) != dataFetcher) {
+            added.defaultDataFetchers.forEach((type, dataFetcher) -> {
+                if (replaces(defaultDataFetchers.get(type), dataFetcher)) {
                     replaced.add("default data fetcher of " + type);
                 }
             });
-            if (after.wiringFactory != wiringFactory) {
+            if (added.wiringFactory != wiringFactory) {
                 replaced.add("wiring factory");
             }
-            scalars.forEach((name, scalar) -> {
-                if (after.scalars.get(name) != scalar) {
+            added.scalars.forEach((name, scalar) -> {
+                if (replaces(scalars.get(name), scalar)) {
                     replaced.add("scalar " + name);
                 }
             });
-            typeResolvers.forEach((type, typeResolver) -> {
-                if (after.typeResolvers.get(type) != typeResolver) {
+            added.typeResolvers.forEach((type, typeResolver) -> {
+                if (replaces(typeResolvers.get(type), typeResolver)) {
                     replaced.add("type resolver of " + type);
                 }
             });
-            directiveWirings.forEach((name, wiring) -> {
-                if (after.directiveWirings.get(name) != wiring) {
+            added.directiveWirings.forEach((name, wiring) -> {
+                if (replaces(directiveWirings.get(name), wiring)) {
                     replaced.add("directive wiring @" + name);
                 }
             });
-            enumValuesProviders.forEach((type, provider) -> {
-                if (after.enumValuesProviders.get(type) != provider) {
+            added.enumValuesProviders.forEach((type, provider) -> {
+                if (replaces(enumValuesProviders.get(type), provider)) {
                     replaced.add("enum values provider of " + type);
                 }
             });
-            replaced.addAll(replacedThroughCodeRegistry(after, fieldsByType, claimed));
+            replaced.addAll(replacedThroughCodeRegistry(added, fieldsByType, claimed));
             return replaced;
+        }
+
+        private static boolean replaces(@Nullable Object held, Object registered) {
+            return held != null && held != registered;
+        }
+
+        /**
+         * Hands the builder what {@code added} registers and this snapshot does not hold, and what a customizer
+         * changed in the settings the customizer's builder started with. A registration of something this snapshot
+         * holds is not handed over: it is a replacement, which the caller reports.
+         */
+        void addNewTo(RuntimeWiring.Builder builder, Snapshot added, RuntimeWiring registered, RuntimeWiring current) {
+            Map<String, TypeRuntimeWiring.Builder> types = new TreeMap<>();
+            added.dataFetchers.forEach((type, fields) -> fields.forEach((field, dataFetcher) -> {
+                if (!dataFetchers.getOrDefault(type, Map.of()).containsKey(field)) {
+                    types.computeIfAbsent(type, TypeRuntimeWiring::newTypeWiring).dataFetcher(field, dataFetcher);
+                }
+            }));
+            added.defaultDataFetchers.forEach((type, dataFetcher) -> {
+                if (!defaultDataFetchers.containsKey(type)) {
+                    types.computeIfAbsent(type, TypeRuntimeWiring::newTypeWiring).defaultDataFetcher(dataFetcher);
+                }
+            });
+            added.typeResolvers.forEach((type, typeResolver) -> {
+                if (!typeResolvers.containsKey(type)) {
+                    types.computeIfAbsent(type, TypeRuntimeWiring::newTypeWiring).typeResolver(typeResolver);
+                }
+            });
+            added.enumValuesProviders.forEach((type, provider) -> {
+                if (!enumValuesProviders.containsKey(type)) {
+                    types.computeIfAbsent(type, TypeRuntimeWiring::newTypeWiring).enumValues(provider);
+                }
+            });
+            types.values().forEach(builder::type);
+            added.scalars.forEach((name, scalar) -> {
+                if (!scalars.containsKey(name)) {
+                    builder.scalar(scalar);
+                }
+            });
+            added.directiveWirings.forEach((name, wiring) -> {
+                if (!directiveWirings.containsKey(name)) {
+                    builder.directive(name, wiring);
+                }
+            });
+            registered.getDirectiveWiring().forEach(builder::directiveWiring);
+            if (registered.getFieldVisibility() != current.getFieldVisibility()) {
+                builder.fieldVisibility(registered.getFieldVisibility());
+            }
+            if (registered.getComparatorRegistry() != current.getComparatorRegistry()) {
+                builder.comparatorRegistry(registered.getComparatorRegistry());
+            }
+            if (added.codeRegistry != codeRegistry) {
+                builder.codeRegistry(added.codeRegistry);
+            }
         }
 
         private List<String> replacedThroughCodeRegistry(Snapshot after, Map<String, Set<String>> fieldsByType,
