@@ -1,0 +1,30 @@
+extend type Query {
+  shelf: Shelf
+}
+
+# A shelf
+#
+# The shelf
+type Shelf {
+  # dropped by the blank comment line
+  #
+  # the name
+  name: String
+  """sdl wins"""
+  # ignored
+  tag: String
+  level: Level
+  # the count
+  count(
+    # arg
+    n: Int
+  ): Int
+}
+
+enum Level {
+  # low one
+  LOW
+  """high sdl"""
+  # ignored
+  HIGH
+}
