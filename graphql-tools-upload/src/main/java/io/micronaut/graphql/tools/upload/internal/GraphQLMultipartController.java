@@ -43,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,8 +123,8 @@ public final class GraphQLMultipartController {
         for (CompletedPart part : parts) {
             if (part instanceof CompletedFileUpload file) {
                 try {
-                    file.discard();
-                } catch (RuntimeException e) {
+                    file.close();
+                } catch (IOException | RuntimeException e) {
                     LOG.debug("The upload '{}' could not be discarded", file.getName(), e);
                 }
             }
