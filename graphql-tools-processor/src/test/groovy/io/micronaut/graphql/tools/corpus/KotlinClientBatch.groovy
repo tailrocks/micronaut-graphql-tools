@@ -58,9 +58,12 @@ final class KotlinClientBatch implements ClientCaseCompiler {
         return Language.KOTLIN
     }
 
-    /** The cases this backend builds: every case with Kotlin sources under KSP, the {@code lang:all} cases under kapt (the nightly run). */
+    /**
+     * The cases this backend builds: every case with Kotlin sources under KSP, the {@code lang:all} cases and the cases tagged
+     * {@code kapt:yes} (a Kotlin-only case that kapt must process too) under kapt (the nightly run).
+     */
     static boolean covers(KotlinBatchCompiler.Processor processor, ClientCorpusCase corpusCase) {
-        return corpusCase.languages().contains(Language.KOTLIN) && (processor == KotlinBatchCompiler.Processor.KSP || corpusCase.hasTag('lang:all'))
+        return corpusCase.languages().contains(Language.KOTLIN) && (processor == KotlinBatchCompiler.Processor.KSP || corpusCase.hasTag('lang:all') || corpusCase.hasTag('kapt:yes'))
     }
 
     static String projectName(ClientCorpusCase corpusCase) {
@@ -198,6 +201,9 @@ dependencies {
 ${classpath}
     ))
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
+    // for the cases with a kotlinx.coroutines.flow.Flow method, in the version that the Micronaut platform manages
+    implementation(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
     ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
     ${processor.configuration}("${processor.micronaut}")
     ${processor.configuration}("io.micronaut.serde:micronaut-serde-processor")
