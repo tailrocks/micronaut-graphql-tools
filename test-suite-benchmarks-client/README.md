@@ -20,11 +20,33 @@ more heap than the reference commit (#1533); that module must not have them.
 - `scripts/client-coldstart-ab.py`: interleaved cold forks of the declarative and the plain client jars, medians and a bootstrap interval (budget: at most +5 ms median).
 - The allocation gates of the cases above are in `test-suite-benchmarks` (`src/allocationTest/java`, baselines in `allocation-baselines.properties`), which has this module on the classpath of that source set only.
 
+## Who uses it
+
+Maintainers and CI. The CI `check` runs `jmhSmokeTest`, and the nightly performance workflow (`perf-nightly.yml`) runs `:test-suite-benchmarks-client:jmh`. The allocation gates of the client run in `test-suite-benchmarks`. No application depends on this module.
+
+## Public and internal
+
+Nothing here is a library API. The module is not published and not in the BOM (`graphql-tools-bom`).
+
 ## Relation to other modules
 
 - Depends on `micronaut-graphql-tools-client`, Micronaut Serialization, the Netty server, the HTTP client and `micronaut-inject`.
 - JMH is the benchmark framework. `:test-suite-benchmarks-client:jmh` runs the warm benchmarks (results in `build/results/jmh/results.json`); `:test-suite-benchmarks-client:jmhJar` builds the jar.
 - `:test-suite-benchmarks-client:coldStartNativeImage -PcoldStartMode=declarative|plain` builds a native image of `ColdStartMain` (GraalVM JDK as `JAVA_HOME`, about 5 GB) and prints its size. The runtime classpath (without Logback) and the mode are inputs of the task: a change to `ColdStartMain`, the generated clients or a runtime dependency rebuilds the image, and an unchanged build reports UP-TO-DATE.
+
+## Build and test
+
+Run from the repository root. JDK 21 or 25.
+
+```
+./gradlew :test-suite-benchmarks-client:jmh
+./gradlew :test-suite-benchmarks-client:jmhSmokeTest
+./gradlew :test-suite-benchmarks-client:jmhJar
+./gradlew :test-suite-benchmarks-client:coldStartNativeImage -PcoldStartMode=declarative
+```
+
+- The allocation gates of the client cases run with `./gradlew :test-suite-benchmarks:allocationTest`.
+- The cold start compares two jars, one per `-PcoldStartMode`, with `scripts/client-coldstart-ab.py` as the next section shows.
 
 ## Measured cold start and native size of the client
 
