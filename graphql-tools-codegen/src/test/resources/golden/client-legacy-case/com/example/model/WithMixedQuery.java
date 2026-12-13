@@ -260,5 +260,9 @@ public final class WithMixedQuery implements OperationDescriptor<WithMixedQuery.
             @NonNull InputValue<MIxedInput> input,
             @NonNull InputValue<MIxedEnum> kind
     ) {
+        public Variables(@NonNull InputValue<MIxedInput> input, @NonNull InputValue<MIxedEnum> kind) {
+            this.input = input == null ? InputValue.omitted() : input;
+            this.kind = kind == null ? InputValue.omitted() : kind;
+        }
     }
 }

@@ -30,6 +30,10 @@ final class Models {
     private Models() {
     }
 
+    private static <T> InputValue<T> omittedIfNull(InputValue<T> value) {
+        return value == null ? InputValue.omitted() : value;
+    }
+
     @Serdeable
     record Book(String title, int pages, Long id) {
     }
@@ -48,6 +52,15 @@ final class Models {
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Readable(@NonNull InputValue<String> title, @NonNull InputValue<Integer> pages, @NonNull InputValue<List<String>> tags,
                     @NonNull InputValue<Readable> nested, @NonNull InputValue<List<Readable>> children) {
+
+        // the deserializer that Micronaut Serialization 3 generates passes null for a property that is not in the JSON
+        Readable {
+            title = Models.omittedIfNull(title);
+            pages = Models.omittedIfNull(pages);
+            tags = Models.omittedIfNull(tags);
+            nested = Models.omittedIfNull(nested);
+            children = Models.omittedIfNull(children);
+        }
     }
 
     enum Shelf {
@@ -61,6 +74,13 @@ final class Models {
                  @NonNull InputValue<Instant> moment,
                  @Serdeable.Serializable(using = MillisCodec.class) @Serdeable.Deserializable(using = MillisCodec.class)
                  @NonNull InputValue<List<Instant>> moments) {
+
+        Typed {
+            shelf = Models.omittedIfNull(shelf);
+            shelves = Models.omittedIfNull(shelves);
+            moment = Models.omittedIfNull(moment);
+            moments = Models.omittedIfNull(moments);
+        }
     }
 
     @Serdeable

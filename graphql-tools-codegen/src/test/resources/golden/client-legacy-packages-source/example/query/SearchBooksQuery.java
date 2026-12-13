@@ -196,5 +196,8 @@ public final class SearchBooksQuery implements OperationDescriptor<SearchBooksQu
     public record Variables(
             @NonNull InputValue<BookFilter> filter
     ) {
+        public Variables(@NonNull InputValue<BookFilter> filter) {
+            this.filter = filter == null ? InputValue.omitted() : filter;
+        }
     }
 }

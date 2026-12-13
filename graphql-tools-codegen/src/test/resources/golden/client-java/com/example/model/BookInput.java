@@ -23,4 +23,13 @@ public record BookInput(
         @NonNull InputValue<Status> status,
         @NonNull InputValue<BookInput> nested
 ) {
+    public BookInput(String title, @NonNull InputValue<String> subtitle, @NonNull InputValue<Integer> pages, @NonNull InputValue<List<String>> tags,
+            @NonNull InputValue<Status> status, @NonNull InputValue<BookInput> nested) {
+        this.title = title;
+        this.subtitle = subtitle == null ? InputValue.omitted() : subtitle;
+        this.pages = pages == null ? InputValue.omitted() : pages;
+        this.tags = tags == null ? InputValue.omitted() : tags;
+        this.status = status == null ? InputValue.omitted() : status;
+        this.nested = nested == null ? InputValue.omitted() : nested;
+    }
 }

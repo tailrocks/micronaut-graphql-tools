@@ -395,6 +395,8 @@ final class ClientEmitter implements Emitter {
                 ClassName self = JavaTypes.className(type.names());
                 ClientBuilders.add(spec, self, self.simpleName(), slots, self, null);
             }
+            List<ParameterSpec> components = new ArrayList<>();
+            Set<String> absentable = new HashSet<>();
             for (InputField field : type.fields()) {
                 ParameterSpec.Builder component = ParameterSpec.builder(valueType(field.type(), field.presence()), ClientIdentifiers.of(field.name()));
                 inputValueComponent(component, field.presence());
@@ -403,8 +405,14 @@ final class ClientEmitter implements Emitter {
                 if (field.docs().deprecation() != null) {
                     component.addAnnotation(JavaEmitter.DEPRECATED);
                 }
-                spec.addRecordComponent(component.build());
+                ParameterSpec built = component.build();
+                spec.addRecordComponent(built);
+                components.add(built);
+                if (field.presence() != Presence.REQUIRED) {
+                    absentable.add(built.name);
+                }
             }
+            omittedWhenAbsent(spec, components, absentable);
             add(type.names(), spec);
         }
 
@@ -434,6 +442,25 @@ final class ClientEmitter implements Emitter {
         private TypeName valueType(TypeRef type, Presence presence) {
             return presence == Presence.REQUIRED ? types.component(type, false)
                     : ParameterizedTypeName.get(INPUT_VALUE, types.wrapped(type));
+        }
+
+        // Micronaut Serialization 3 generates deserializers that pass null for a record component whose property is not in the JSON, and never
+        // asks the deserializer of the component for a default, so the canonical constructor turns that null into the omitted value
+        private void omittedWhenAbsent(TypeSpec.Builder spec, List<ParameterSpec> components, Set<String> absentable) {
+            if (absentable.isEmpty()) {
+                return;
+            }
+            MethodSpec.Builder constructor = MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC);
+            for (ParameterSpec component : components) {
+                constructor.addParameter(component);
+                if (absentable.contains(component.name)) {
+                    constructor.addStatement("this.$N = $N == null ? $T.omitted() : $N", component.name, component.name, INPUT_VALUE,
+                            component.name);
+                } else {
+                    constructor.addStatement("this.$N = $N", component.name, component.name);
+                }
+            }
+            spec.addMethod(constructor.build());
         }
 
         private void inputValueComponent(ParameterSpec.Builder component, Presence presence) {
@@ -709,13 +736,21 @@ final class ClientEmitter implements Emitter {
             Names variablesNames = operation.variablesType();
             TypeSpec.Builder variables = operation.variables().isEmpty() ? recordSpec(variablesNames) : sentRecordSpec(variablesNames);
             variables.addJavadoc("The variables of the operation {@code $L}.\n", operation.names().sdlName());
+            List<ParameterSpec> components = new ArrayList<>();
+            Set<String> absentable = new HashSet<>();
             for (Variable variable : operation.variables()) {
                 ParameterSpec.Builder component = ParameterSpec.builder(valueType(variable.type(), variable.presence()), ClientIdentifiers.of(variable.name()));
                 inputValueComponent(component, variable.presence());
                 wire(component, variable.type());
                 property(component, variable.name());
-                variables.addRecordComponent(component.build());
+                ParameterSpec built = component.build();
+                variables.addRecordComponent(built);
+                components.add(built);
+                if (variable.presence() != Presence.REQUIRED) {
+                    absentable.add(built.name);
+                }
             }
+            omittedWhenAbsent(variables, components, absentable);
             add(variablesNames, variables);
             TypeSpec.Builder request = request(operation, JavaTypes.className(variablesNames));
             if (options.clientStyle() == ClientStyle.APOLLO_LEGACY) {
