@@ -2,7 +2,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == 1.0.0-RC1
 
-The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+Released as 1.0.0-RC1. The release candidate of the 1.0 line. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
 
 === Breaking changes
 

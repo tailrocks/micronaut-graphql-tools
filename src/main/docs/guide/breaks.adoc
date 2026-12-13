@@ -85,7 +85,7 @@ Not numbered: the canonical constructor of the code generator `Options` has new 
 
 == 1.0.0-RC1
 
-No breaking change follows 1.0.0-M10. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page.
+Released as 1.0.0-RC1. No breaking change follows 1.0.0-M10. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page.
 
 == 1.0.0-M10
 
