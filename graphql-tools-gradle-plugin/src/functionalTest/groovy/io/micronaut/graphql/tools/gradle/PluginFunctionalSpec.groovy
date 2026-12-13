@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
-import org.junit.jupiter.api.Assumptions
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -26,7 +25,7 @@ import java.nio.file.Path
 
 /**
  * The shared setup of the TestKit scenarios: a sample project that resolves the generator from the build repository, a runner for a
- * given Gradle version, and the rule that Gradle 8.14 needs a JDK that it supports.
+ * given Gradle version. Every scenario runs on the JDK of the build (25 or newer), the JDK that Micronaut 5 needs.
  */
 abstract class PluginFunctionalSpec extends Specification {
 
@@ -56,7 +55,7 @@ type Book {
             rootProject.name = "sample"
             buildCache { local { directory = file("${buildCache.toString().replace('\\', '/')}") } }
         """.stripIndent())
-        write('gradle.properties', "org.gradle.caching=true\norg.gradle.vfs.watch=false\n" + javaHome())
+        write('gradle.properties', "org.gradle.caching=true\norg.gradle.vfs.watch=false\n")
     }
 
     protected void schema(String text = SCHEMA, String file = 'src/main/resources/graphql/schema.graphqls') {
@@ -99,10 +98,6 @@ type Book {
     }
 
     protected GradleRunner runner(String gradle, String... arguments) {
-        if (gradle == LOWEST) {
-            Assumptions.assumeTrue(!javaHome().isEmpty() || Runtime.version().feature() <= 24,
-                    "Gradle ${LOWEST} needs a JDK 24 or older and none is available")
-        }
         GradleRunner.create()
                 .withGradleVersion(gradle)
                 .withProjectDir(project.toFile())
@@ -117,10 +112,5 @@ type Book {
 
     protected static String repository() {
         new File(System.getProperty('plugin.repository')).toURI().toString()
-    }
-
-    private static String javaHome() {
-        def home = System.getProperty('plugin.compat-java-home')
-        Runtime.version().feature() <= 24 || !home ? '' : "org.gradle.java.home=${home.replace('\\', '/')}\n"
     }
 }

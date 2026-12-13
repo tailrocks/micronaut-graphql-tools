@@ -90,7 +90,7 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
             dependencies { ksp("$PROCESSOR") }
             tasks.register("report") {
                 doLast {
-                    println("KSP=" + (project.extensions.getByName("ksp") as com.google.devtools.ksp.gradle.KspExtension).arguments)
+                    println("KSP=" + (tasks.getByName("kspKotlin") as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.get().flatMap { it.asArguments() })
                     ${inputsOf('kspKotlin')}
                 }
             }

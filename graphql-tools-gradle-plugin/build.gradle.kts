@@ -6,8 +6,8 @@ plugins {
 // The Gradle plugin of the code generator (#204): a thin adapter that maps the `graphqlTools { codegen { } }` extension onto the
 // options of the generator and runs the generator in an isolated worker. The generator is compile-only here: it is resolved from
 // the `graphqlToolsCodegenClasspath` configuration of the project that applies the plugin, so it is never on the build-script
-// classpath or on the application's classpath. The plugin compiles with --release 17 against the Gradle API of the wrapper and
-// uses only API that Gradle 8.14 has too.
+// classpath or on the application's classpath. The plugin compiles to Java 25 bytecode against the Gradle API of the wrapper and
+// is exercised on Gradle 9.1, the lowest Gradle that runs on JDK 25, by the TestKit scenarios.
 dependencies {
     compileOnly(mn.micronaut.core)
     compileOnly(project(":micronaut-graphql-tools-codegen"))
@@ -76,7 +76,7 @@ tasks.withType<Jar>().configureEach {
 tasks.withType<PublishToMavenRepository>().configureEach { onlyIf { publication.name != "pluginMaven" } }
 tasks.withType<PublishToMavenLocal>().configureEach { onlyIf { publication.name != "pluginMaven" } }
 
-// TestKit scenarios (#204): they build real projects on Gradle 8.14 and on the current 9.x, so they run in their own task that
+// TestKit scenarios (#204): they build real projects on Gradle 9.1 and on the current 9.x, so they run in their own task that
 // `check` does not run; the CI job `build tools` runs it. The generator is published to the build repository of the root project
 // and the scenarios resolve it from there, as an application does.
 // The Kotlin and KSP versions of the scenarios are the ones of the root build, so that a bump moves them.
@@ -86,18 +86,8 @@ fun pluginPin(id: String): String =
         ?: throw GradleException("The root build.gradle.kts has no version for the plugin $id")
 
 val functionalTestRepository = rootProject.layout.buildDirectory.dir("repo")
-val lowestGradle = "8.14.3"
-
-// Gradle 8.14 does not run on JDK 25 or newer; the scenario that uses it runs that daemon on a JDK 21 when the build runs on a newer one.
-val compatJavaHome = providers.provider {
-    if (JavaVersion.current() <= JavaVersion.VERSION_24) {
-        System.getProperty("java.home")
-    } else {
-        System.getenv("JAVA_HOME_21_X64") ?: runCatching {
-            javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }.get().metadata.installationPath.asFile.absolutePath
-        }.getOrDefault("")
-    }
-}
+// The lowest Gradle that runs on JDK 25, which Micronaut 5 and this generator need; Gradle 8.14 does not run on it.
+val lowestGradle = "9.1.0"
 
 tasks.register<Test>("functionalTest") {
     description = "Builds sample projects with Gradle TestKit on the lowest and the current Gradle."
@@ -116,7 +106,6 @@ tasks.register<Test>("functionalTest") {
     systemProperty("plugin.repository-root", rootProject.projectDir.absolutePath)
     systemProperty("plugin.lowest-gradle", lowestGradle)
     systemProperty("plugin.current-gradle", gradle.gradleVersion)
-    systemProperty("plugin.compat-java-home", compatJavaHome.get())
     systemProperty("plugin.gradle-user-home", gradle.gradleUserHomeDir.absolutePath)
     systemProperty("plugin.kotlin", pluginPin("org.jetbrains.kotlin.jvm"))
     systemProperty("plugin.ksp", pluginPin("com.google.devtools.ksp"))
