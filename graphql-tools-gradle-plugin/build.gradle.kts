@@ -13,7 +13,8 @@ dependencies {
     compileOnly(project(":micronaut-graphql-tools-codegen"))
 
     testImplementation(project(":micronaut-graphql-tools-codegen"))
-    testImplementation(mnTest.micronaut.test.spock)
+    // Gradle compiles and runs these tests on its embedded Groovy 4: the Spock build for Groovy 4, strictly, because the platform manages the Groovy 5 build
+    testImplementation(libs.spock.core.groovy4)
     testRuntimeOnly(mnLogging.logback.classic)
 }
 
