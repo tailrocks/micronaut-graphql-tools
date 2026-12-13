@@ -25,6 +25,7 @@ import jakarta.inject.Inject;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,8 @@ public class ScalarsConfiguration implements Toggleable {
     private static final List<String> SCALAR_KEYS = List.of(ENABLED_KEY, "name", "format");
 
     private boolean enabled = DEFAULT_ENABLED;
-    private Map<String, ScalarConfiguration> scalars = Map.of();
+    // final, so that the configuration metadata does not list it as a key (a mutable field would be)
+    private final Map<String, ScalarConfiguration> scalars = new LinkedHashMap<>();
 
     /**
      * @return whether the module registers its scalars; when {@code false} it registers none
@@ -77,7 +79,7 @@ public class ScalarsConfiguration implements Toggleable {
      */
     @NonNull
     public Map<String, ScalarConfiguration> getScalars() {
-        return scalars;
+        return Collections.unmodifiableMap(scalars);
     }
 
     /**
@@ -96,12 +98,13 @@ public class ScalarsConfiguration implements Toggleable {
             if (scalar.isKnown()) {
                 rejectUnknownKeys(scalar, environment);
                 byId.put(scalar.getId(), scalar);
-            } else if (scalar.isConfigured() || !ENABLED_KEY.equals(scalar.getId())) {
+            } else if (scalar.wasConfigured() || !ENABLED_KEY.equals(scalar.getId())) {
                 throw new ConfigurationException("The key " + PREFIX + "." + scalar.getId() + " is not a standard scalar. The valid ids are: "
                         + Arrays.stream(StandardScalar.values()).map(StandardScalar::getId).collect(Collectors.joining(", ")) + ".");
             }
         }
-        this.scalars = Map.copyOf(byId);
+        this.scalars.clear();
+        this.scalars.putAll(byId);
     }
 
     private static void rejectUnknownKeys(ScalarConfiguration scalar, Environment environment) {
