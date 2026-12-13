@@ -29,6 +29,8 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.net.InetSocketAddress
@@ -144,6 +146,21 @@ class StatusMatrixTest : TestPropertyProvider {
         assertArrayEquals(json.toByteArray(), response.httpResponse().getBody(ByteArray::class.java).orElseThrow())
     }
 
+    @Test
+
+    fun aRedirectWithoutALocationHasNoStatusOnTheCoreFloor() {
+
+        assumeTrue(JDK_ON_CORE_FLOOR, "only the JDK transport on Micronaut core 4.10.16 follows redirects in the JDK")
+
+        val e = assertThrows(GraphQLTransportException::class.java) { call(302, GRAPHQL) }
+
+        assertEquals(GraphQLTransportException.NO_STATUS, e.status)
+
+        assertTrue(e.message!!.contains("Invalid redirection"), e.message)
+
+    }
+
+
     private fun assertTransportFailure(s: Int, raw: String): GraphQLTransportException {
         val e = assertThrows(GraphQLTransportException::class.java, { call(s, raw) }, "status $s")
         assertEquals(s, e.status)
@@ -153,7 +170,13 @@ class StatusMatrixTest : TestPropertyProvider {
     }
 
     companion object {
+        // On Micronaut core 4.10.16 the JDK HTTP client lets the JDK follow redirects: a 302 without a Location header fails inside the JDK
+        // before the library sees a status. The floor runs (graphql.test.core-floor) leave 302 out and
+        // aRedirectWithoutALocationHasNoStatusOnTheCoreFloor states that case.
+        private val JDK_ON_CORE_FLOOR = System.getProperty("graphql.test.http-client") == "jdk" &&
+            java.lang.Boolean.getBoolean("graphql.test.core-floor")
         private val STATUSES = listOf(200, 299, 300, 302, 400, 401, 403, 404, 405, 429, 500, 502, 503)
+            .filterNot { JDK_ON_CORE_FLOOR && it == 302 }
         private const val GRAPHQL = "{\"data\":{\"a\":1}}"
         private val NOT_GRAPHQL = listOf("{\"message\":\"Not GraphQL\"}", "<html>oops</html>", "Bad Gateway", "")
     }

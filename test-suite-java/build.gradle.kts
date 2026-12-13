@@ -246,6 +246,37 @@ val serdeTestJdkTask = tasks.register<Test>("serdeTestJdk") {
     shouldRunAfter(serdeTestTask)
 }
 tasks.named("check") { dependsOn(serdeTestJdkTask) }
+// The JDK transport on the floor of the core line (#1522): the io.micronaut modules at micronaut-core-floor, as testOnCoreFloor of the client.
+// The JDK HttpClient of 4.10.16 installs the cookie manager that JdkTransportCookies works around, so this is the class path of a consumer
+// on the floor. Only the native binary below and the JVM task serdeTestJdkOnCoreFloor run it; the JVM task is for a local check.
+val serdeTestJdkFloorRuntime = configurations.create("serdeTestJdkFloorRuntimeClasspath") {
+    description = "The JDK transport class path of serdeTest with the io.micronaut modules at the floor of the core line."
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(serdeTestJdkRuntime)
+    attributes {
+        serdeTestJdkRuntime.attributes.keySet().forEach { key ->
+            @Suppress("UNCHECKED_CAST")
+            attribute(key as Attribute<Any>, serdeTestJdkRuntime.attributes.getAttribute(key)!!)
+        }
+    }
+    resolutionStrategy.eachDependency {
+        if (requested.group == "io.micronaut" && !requested.name.endsWith("-bom")) { // the BOM would only move third-party versions
+            useVersion(libs.versions.micronaut.core.floor.get())
+            because("a consumer on the floor of the core line runs the client on that core")
+        }
+    }
+}
+val serdeTestJdkOnCoreFloorTask = tasks.register<Test>("serdeTestJdkOnCoreFloor") {
+    description = "Runs the tests of serdeTestJdk with the io.micronaut modules at the floor of the core line."
+    group = "verification"
+    testClassesDirs = serdeTest.output.classesDirs
+    classpath = files(serdeTest.output, sourceSets.main.get().output, serdeTestJdkFloorRuntime)
+    systemProperty("graphql.test.http-client", "jdk")
+    systemProperty("graphql.test.core-floor", "true")
+    useJUnitPlatform()
+    shouldRunAfter(serdeTestJdkTask)
+}
 graalvmNative.registerTestBinary("serdeTest") {
     usingSourceSet(serdeTest)
     forTestTask(serdeTestTask)
@@ -257,6 +288,22 @@ graalvmNative.binaries.named("serdeTest") {
     classpath.setFrom(serdeTest.runtimeClasspath, serdeTest.output, provider {
         configurations.getByName("nativeImageSerdeTestClasspathInternal").filter { it.path.contains("org.graalvm.buildtools") }
     })
+}
+
+// The JDK transport on the floor of the core line (#1522): the same test classes on the class path of serdeTestJdkOnCoreFloor, in a native image.
+// The cookie tests of JdkTransportCookies run only here and in serdeTestJdk (the property selects the transport); HttpClientImplementationTest
+// fails when the image has the Netty client instead. The image gets the property as a run argument (systemProperties of the binary would be a build-time option), so a run never falls back to the Netty client.
+// The binary name ends in "Test": the plugin names the run task of a test binary after the binary only then (nativeSerdeJdkTest).
+graalvmNative.registerTestBinary("serdeJdkTest") {
+    usingSourceSet(serdeTest)
+    forTestTask(serdeTestJdkTask)
+}
+graalvmNative.binaries.named("serdeJdkTest") {
+    classpath.setFrom(serdeTest.output, sourceSets.main.get().output, serdeTestJdkFloorRuntime, provider {
+        configurations.getByName("nativeImageSerdeJdkTestClasspathInternal").filter { it.path.contains("org.graalvm.buildtools") }
+    })
+    runtimeArgs.add("-Dgraphql.test.http-client=jdk")
+    runtimeArgs.add("-Dgraphql.test.core-floor=true")
 }
 
 // A class that drifts from the schema on purpose, compiled with the processor and the options of `main`: driftFixtureTest asserts

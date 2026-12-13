@@ -72,5 +72,10 @@ class RequestRecorder {
     String header(String name) {
         last == null ? null : last.headers.get(name)
     }
+
+    /** Every value of the header of the last request, so that a repeated header shows as repeated. */
+    List<String> headers(String name) {
+        last == null ? [] : last.headers.getAll(name)
+    }
 }
 // end::recorder[]

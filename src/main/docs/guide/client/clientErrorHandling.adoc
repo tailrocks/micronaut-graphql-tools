@@ -58,6 +58,8 @@ The same rules, status by status. "GraphQL body" is a body that is a GraphQL res
 | `GraphQLTransportException`
 |===
 
+On the JDK HTTP client of Micronaut core 4.10.16 the JDK follows redirects itself, so a 302 without a `Location` header (or another redirect status that the JDK follows) fails inside the JDK: the `GraphQLTransportException` then has no status (`NO_STATUS`), no headers and no body, and its message says `Invalid redirection`. The Netty HTTP client, and the JDK HTTP client on the newer core line, report the status, the headers and the body.
+
 A `GraphQLResponse` of a failure status still has `httpResponse()`, so an adapter reads the status and the headers (a `Retry-After` of a 429, a `WWW-Authenticate` of a 401) from it. When the exception is thrown instead, `getStatus()`, `getHeaders()` and `getBody()` give the same, and `getBody()` is the raw text that a proxy or a gateway sent.
 
 The media type of the response is not checked; the body is. A proxy or a gateway that answers 502 with a plain text body and the media type `application/json` is a transport failure like any other: the call ends at once with the exception, and the exception carries what the server sent.
