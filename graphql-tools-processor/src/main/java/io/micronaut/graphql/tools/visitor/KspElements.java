@@ -36,7 +36,12 @@ final class KspElements {
                 || nativeConstant.getDeclaration().getClassKind() == ClassKind.ENUM_ENTRY;
     }
 
-    /** @return whether the KSP element wraps a class that was written in Java: a Java source of a mixed module, or a Java class file */
+    /**
+     * Whether the KSP element wraps a class that was written in Java: a Java source of a mixed module, or a Java class file.
+     *
+     * @param element the class element
+     * @return whether the class was written in Java
+     */
     static boolean isJavaDeclaration(ClassElement element) {
         if (!(element.getNativeType() instanceof KotlinClassNativeElement nativeClass)) {
             return false;
