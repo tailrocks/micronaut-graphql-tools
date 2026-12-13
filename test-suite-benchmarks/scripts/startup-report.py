@@ -93,15 +93,17 @@ def print_change(results, previous, out, title="the previous run"):
                       f"({new - old:+.2f} {unit}, {100.0 * (new - old) / old:+.1f}%)\n")
 
 
-def build_jar(root, shape, size, target):
-    """The jar of one schema shape and size of the checkout `root`, copied to `target` (the next build replaces it)."""
+def build_jar(root, shape, size, target, gradle=None):
+    """The jar of one schema shape and size of the checkout `root`, copied to `target` (the next build replaces it).
+
+    `gradle` is the command that runs Gradle in `root` (default: the checkout's ./gradlew), for a machine that serialises builds."""
     libs = root / "test-suite-benchmarks" / "build" / "libs"
     # A jar of an earlier build (another project version or size) must not be taken for this one: remove them
     # first, so that the build recreates the jar, and take the newest below in any case.
     for stale in libs.glob("*-jmh.jar"):
         stale.unlink()
-    subprocess.run([str(root / "gradlew"), ":test-suite-benchmarks:jmhJar", f"-PlargeFields={size}", f"-PlargeShape={shape}",
-                    "--no-daemon"],
+    command = [gradle] if gradle else [str(root / "gradlew")]
+    subprocess.run([*command, ":test-suite-benchmarks:jmhJar", f"-PlargeFields={size}", f"-PlargeShape={shape}", "--no-daemon"],
                    cwd=root, check=True)
     jars = sorted(libs.glob("*-jmh.jar"), key=lambda p: p.stat().st_mtime)
     if not jars:
@@ -131,7 +133,7 @@ def merge(parts):
     return list(merged.values())
 
 
-def run_jmh(json_path, forks, cases_to_run, reference_root=None, reference_json=None):
+def run_jmh(json_path, forks, cases_to_run, reference_root=None, reference_json=None, gradle=None):
     """One jar per schema shape and size, so that the other cases are not on the classpath of the JVM that measures one.
 
     With a reference checkout both builds start one cold JVM per round in a rotating order, so they share the machine."""
@@ -145,7 +147,7 @@ def run_jmh(json_path, forks, cases_to_run, reference_root=None, reference_json=
             jars = {}
             for name, root in roots.items():
                 jars[name] = Path(tmp) / f"jmh-{name}-{shape}-{size}.jar"
-                build_jar(root, shape, size, jars[name])
+                build_jar(root, shape, size, jars[name], gradle)
             parts = {name: [] for name in names}
             for round_number in range(forks):
                 shift = round_number % len(names)
@@ -197,6 +199,8 @@ def main():
     parser.add_argument("--reference-root", type=lambda value: Path(value).resolve(), help="checkout of the reference commit: build it too, run both builds in turn and "
                                                           "print the change against it")
     parser.add_argument("--reference-json", help="keep the JMH JSON of the reference build in this file (default: next to --json)")
+    parser.add_argument("--gradle", help="command that runs one Gradle build in a checkout (it is run with the checkout as the working "
+                                         "directory and gets the task and -P arguments); default: the checkout's ./gradlew")
     parser.add_argument("--case", action="append", metavar="SHAPE:FIELDS",
                         help="run this case only, for example rings:100 (repeatable; default: every case)")
     args = parser.parse_args()
@@ -211,7 +215,7 @@ def main():
         json_path = args.json or str(Path(tempfile.mkdtemp(prefix="startup-report-")) / "jmh.json")
         reference_json = args.reference_json or str(Path(json_path).with_name("startup-reference.json"))
         selected = select_cases(args.case)
-        run_jmh(json_path, args.forks, selected, args.reference_root, reference_json)
+        run_jmh(json_path, args.forks, selected, args.reference_root, reference_json, args.gradle)
         print(f"JMH JSON: {json_path}")
         baseline = reference_json if args.reference_root else args.baseline
         baseline_title = "the reference build of this run" if args.reference_root else "the baseline run"
