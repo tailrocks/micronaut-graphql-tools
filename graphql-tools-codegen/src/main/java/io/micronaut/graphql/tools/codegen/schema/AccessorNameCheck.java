@@ -40,7 +40,8 @@ import java.util.stream.Stream;
  * Reports the fields of a generated server type whose bean members would not compile: two fields with one accessor, an accessor that
  * `java.lang.Object` already has, and a Java bean input whose creator parameter would be a keyword. A Java type has bean accessors
  * with the style `BEAN`; every Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own
- * rules. Groovy is not checked.
+ * rules. Groovy is not checked: it writes the getter of a property aB as getaB, a guarded model field is renamed to the property of its
+ * getter and an input field is not, so a check would have to repeat the guard rules of the emitter.
  */
 final class AccessorNameCheck {
 

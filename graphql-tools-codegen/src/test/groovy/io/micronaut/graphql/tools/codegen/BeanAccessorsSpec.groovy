@@ -65,6 +65,34 @@ class BeanAccessorsSpec extends Specification {
         field << ['aB', 'xAxis', 'AB', 'Abc', 'a']
     }
 
+    def "a guarded Groovy input field keeps its name: ABc and aBc are two properties, and no accessor is reported"() {
+        given:
+        def schema = 'directive @admin on INPUT_FIELD_DEFINITION\ninput I { ABc: Int @admin aBc: Int }\ntype T { x: Int }'
+        def options = Options.builder().packageName('com.example').language(Language.GROOVY).nameConstants(NameConstants.NONE)
+                .directiveAnnotations([admin: 'java.lang.Deprecated']).build()
+        def loader = new GroovyInMemoryCompiler().load(generate(Language.GROOVY, schema, options))
+        def type = loader.loadClass('com.example.model.I')
+
+        expect:
+        type.declaredFields*.name.findAll { !it.contains('$') && it != 'metaClass' }.toSet() == ['ABc', 'aBc'] as Set
+        type.declaredMethods*.name.findAll { it.startsWith('get') && it != 'getMetaClass' }.toSet() == ['getABc', 'getaBc'] as Set
+    }
+
+    def "the name constant, not an accessor, is what makes ABc and aBc of a Groovy input collide"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('schema.graphqls'),
+                'input I { ABc: Int aBc: Int }\ntype T { x: Int }\ntype Query { q(i: I): T }\n')
+
+        when:
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('out'))
+                .withOptions(Options.builder().packageName('com.example').language(Language.GROOVY).build()).build().generate()
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        result.diagnostics()[0].message().contains('the constant A_BC')
+        !result.diagnostics()[0].message().contains('getaBc')
+    }
+
     def "Groovy fields that differ in the capitals of their accessors compile"() {
         expect:
         new GroovyInMemoryCompiler().assertCompiles(generate(Language.GROOVY, 'type T { aB: Int AB: Int }\ninput I { aB: Int AB: Int }'))
