@@ -1,0 +1,12 @@
+unwired-directive onDirArg -
+unwired-directive onExt -
+unwired-directive onExtField -
+unwired-directive onIface -
+unwired-directive onIfaceArg -
+unwired-directive onIfaceField -
+unwired-directive onInputExt -
+unwired-directive onScalar -
+unwired-directive onSchema -
+unwired-directive onSchemaExt -
+unwired-directive onUnion -
+unwired-directive rep -

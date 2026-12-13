@@ -87,6 +87,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Standard scalar mappings | `example.scalars.ScalarsTest` | | Java, Kotlin |
 | Custom scalar mappings | `example.tck.GraphQLToolsTckTest` | `scalar-mappings`, `scalar-mappings-renamed` | Java, Kotlin |
 | Subscription | `example.tck.WebSocketTest` | `websocket` | Java, Kotlin |
+| Declarative subscription methods (Publisher, Flux, Flow) | `example.client.DeclarativeSubscriptionTest` | | Java, Kotlin |
 | Inherited resolver contracts | `example.contracts.InheritedContractTest` | | Java, Kotlin |
 | Directives | `example.directives.DirectiveWiringTest` | | Java, Kotlin |
 | Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details` | Java, Kotlin |
