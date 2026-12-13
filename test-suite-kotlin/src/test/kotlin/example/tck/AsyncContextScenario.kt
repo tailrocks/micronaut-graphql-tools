@@ -54,7 +54,7 @@ private val otherPool: ExecutorService = Executors.newSingleThreadExecutor { tas
 }
 
 // The element of the request: it sets the logging-context entry on every thread that the context is installed on.
-data class AsyncRequestElement(val value: String) : ThreadPropagatedContextElement<String?> {
+data class AsyncRequestElement(val value: String) : ThreadPropagatedContextElement<String> {
 
     override fun updateThreadContext(): String? {
         val previous = MDC.get(ASYNC_CONTEXT_KEY)

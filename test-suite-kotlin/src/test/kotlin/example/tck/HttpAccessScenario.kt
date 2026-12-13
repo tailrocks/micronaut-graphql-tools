@@ -59,7 +59,7 @@ class HttpAccessQueries {
 
     fun haMutationResponse(response: MutableHttpResponse<*>): Boolean = true
 
-    fun haSubscriptionRequestHeader(request: HttpRequest<*>): Publisher<String?> = Flux.just(request.headers.get("X-Tck"))
+    fun haSubscriptionRequestHeader(request: HttpRequest<*>): Publisher<String> = Flux.just(request.headers.get("X-Tck")!!)
 
     fun haSubscriptionOptionalResponse(response: Optional<MutableHttpResponse<*>>): Publisher<Boolean> =
         Flux.just(response.isPresent)

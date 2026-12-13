@@ -116,7 +116,7 @@ class GeneratedBindingTest {
         val received = Flux.from(events).take(1).collectList().toFuture()
         val added = data("mutation { addBook(input: { title: \"Orbits\", genre: SCIENCE, authorId: \"a2\", year: 2001 }) { title genre author { name } } }")
         assertEquals(mapOf("addBook" to mapOf("title" to "Orbits", "genre" to "SCIENCE", "author" to mapOf("name" to "Carl"))), added)
-        val event = received.orTimeout(10, TimeUnit.SECONDS).join()[0].getData<Map<String, Any?>>()
+        val event = received.orTimeout(10, TimeUnit.SECONDS).join()!![0].getData<Map<String, Any?>>()
         assertEquals(mapOf("bookAdded" to mapOf("title" to "Orbits")), event)
     }
 
