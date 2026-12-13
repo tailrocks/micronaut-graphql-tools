@@ -11,7 +11,7 @@ The 2.0 line, on `master`, builds on Micronaut 5. No 2.x version is published ye
 * Serde 3 reads a missing `InputValue` component as `null` (#640): generated records normalize it to `InputValue.omitted()`; a record of your own must do it in its constructor.
 * A late service address needs a `ServiceInstanceList` bean (#640): Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, at startup.
 * Strict graphql-java wiring (#637): every replacement of the library's wiring is reported, and a customizer's builder no longer holds the library's wiring.
-* A `@Secondary` application `GraphQLInvocation` wins over the library's one, and a created `GraphQL` bean is a transformed copy (#637).
+* A `GraphQL` bean that a factory creates is replaced by a transformed copy, so it is not the instance the factory returned (#637). An application `GraphQLInvocation` that is only `@Secondary` still fails the startup with the library's own message, as on 1.x.
 * Upload (#637): `CompletedFileUpload.discard()` is gone and `CompletedPart` is `Closeable`; close the part instead.
 
 === What this release changes
