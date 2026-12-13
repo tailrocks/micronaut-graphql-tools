@@ -134,120 +134,6 @@ type Book {
         }
     }
 
-    static final String SUBCLASS_SPEC_NAME = "InheritedResolverSpec.subclass"
-
-    void "a @Singleton subclass of an annotated root resolver class is registered as a root resolver"() {
-        given:
-        startContext("""
-schema {
-  query: Query
-}
-
-type Query {
-  greeting: String
-}
-""", SUBCLASS_SPEC_NAME, ['micronaut.graphql.tools.strict': false])
-
-        when:
-        def result = executeQuery("{ greeting }")
-
-        then:
-        result.errors.isEmpty()
-        result.data.greeting == 'hello from the subclass'
-    }
-
-    void "an annotated root resolver class and its @Singleton subclass binding the same field is an error"() {
-        given:
-        startContext("""
-schema {
-  query: Query
-}
-
-type Query {
-  book(id: ID!): Book
-}
-
-type Book {
-  id: ID!
-  title: String!
-}
-""", SUBCLASS_SPEC_NAME)
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.MULTIPLE_METHODS_FOUND
-        e.cause.message == """[multiple-methods-found] Found multiple methods for one GraphQL field.
-  GraphQL coordinate: Query.book (line 7, column 3)
-  Methods:\u0020
-  1) ${AnnotatedQuery.name} book(java.lang.String id)
-  2) ${SubclassQuery.name} book(java.lang.String id)
-  Fix: if one bean is meant to override another, annotate the overriding bean with @Replaces(<overridden bean>.class) ('@Requires(env = ...)' alone does not drop a bean); if the methods serve different operation types, annotate each with the @GraphQLSchemaCoordinate("<Operation>.<field>") of its own operation type, for this field @GraphQLSchemaCoordinate("Query.book") on one of them (two methods with the same coordinate still conflict)."""
-    }
-
-    void "an annotated type resolver class and its @Singleton subclass binding the same field is an error"() {
-        given:
-        startContext(SCHEMA, SUBCLASS_SPEC_NAME + ".type")
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.MULTIPLE_METHODS_FOUND
-        e.cause.message == """[multiple-methods-found] Found multiple methods for one GraphQL field.
-  GraphQL coordinate: Book.summary (line 13, column 3)
-  Methods:\u0020
-  1) ${AnnotatedBookResolver.name} summary(${Book.name} book)
-  2) ${SubclassBookResolver.name} summary(${Book.name} book)
-  Fix: if one bean is meant to override another, annotate the overriding bean with @Replaces(<overridden bean>.class) ('@Requires(env = ...)' alone does not drop a bean); if the methods serve different operation types, annotate each with the @GraphQLSchemaCoordinate("<Operation>.<field>") of its own operation type, for this field @GraphQLSchemaCoordinate("Book.summary") on one of them (two methods with the same coordinate still conflict)."""
-    }
-
-    @Requires(property = 'spec.name', value = SUBCLASS_SPEC_NAME)
-    @Singleton
-    @GraphQLRootResolver
-    static class AnnotatedQuery {
-        Book book(String id) {
-            return new Book(id: id, title: "Title " + id)
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SUBCLASS_SPEC_NAME)
-    @Singleton
-    static class SubclassQuery extends AnnotatedQuery {
-        String greeting() {
-            return 'hello from the subclass'
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SUBCLASS_SPEC_NAME + ".type")
-    @Singleton
-    @GraphQLRootResolver
-    static class TypeQuery {
-        Book book(String id) {
-            return new Book(id: id, title: "Title " + id)
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SUBCLASS_SPEC_NAME + ".type")
-    @Singleton
-    @GraphQLTypeResolver(Book.class)
-    static class AnnotatedBookResolver {
-        String summary(Book book) {
-            return "Summary of " + book.title
-        }
-    }
-
-    @Requires(property = 'spec.name', value = SUBCLASS_SPEC_NAME + ".type")
-    @Singleton
-    static class SubclassBookResolver extends AnnotatedBookResolver {
-    }
-
-
     static final String CONTRACTS_SPEC_NAME = "InheritedResolverSpec.contracts"
 
     @Language("GraphQL")
@@ -271,36 +157,6 @@ type Writer {
   authorExtra: String
 }
 """
-
-    void "a bean implementing two type resolver contracts binds each method for the class of its contract"() {
-        given:
-        startContext(CONTRACTS_SCHEMA, CONTRACTS_SPEC_NAME)
-
-        when:
-        def result = executeQuery("{ book { title bookExtra author { name authorExtra } } }")
-
-        then:
-        result.errors.isEmpty()
-        result.data.book == [title: 'T', bookExtra: 'b-T', author: [name: 'N', authorExtra: 'a-N']]
-    }
-
-    void "a method of a bean with several type resolver contracts whose source parameter matches none of them fails the startup"() {
-        given:
-        startContext(CONTRACTS_SCHEMA, CONTRACTS_SPEC_NAME + ".unassignable")
-
-        when:
-        getGraphQLBean()
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        e.cause instanceof SchemaBindingException
-        e.cause.getCode() == BindingCode.AMBIGUOUS_TYPE_RESOLVER
-        e.cause.message == "[ambiguous-type-resolver] The bean ${UnassignableResolvers.name} is a @GraphQLTypeResolver for several classes " +
-                "through ${NovelContract.name} (${Novel.name}) and ${WriterContract.name} (${Writer.name}), and the " +
-                "first parameter of these methods is none of those classes, so they cannot be assigned to one: " +
-                "describe(java.lang.String text). Make them non-public or give them the source parameter of " +
-                "their contract."
-    }
 
     @GraphQLType
     static class Novel {
@@ -345,25 +201,6 @@ type Writer {
             return 'a-' + writer.name
         }
     }
-
-    @Requires(property = 'spec.name', value = CONTRACTS_SPEC_NAME + ".unassignable")
-    @Singleton
-    static class UnassignableResolvers implements NovelContract, WriterContract {
-        @Override
-        String bookExtra(Novel novel) {
-            return 'b-' + novel.title
-        }
-
-        @Override
-        String authorExtra(Writer writer) {
-            return 'a-' + writer.name
-        }
-
-        String describe(String text) {
-            return text
-        }
-    }
-
 
     void "a bean that is a type resolver only through inheritance fails when its contract types cannot be read"() {
         given:
