@@ -91,6 +91,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Upload: `CompletedFileUpload.discard()` is removed from Micronaut, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
 | Resolvers and code that call `discard()` on an upload or a part.
 | Replace `discard()` with `close()`, for example in a try-with-resources block. A resolver still reads the file inside the resolver, because the module closes the parts when the response is complete.
+
+| With KSP2 (2.3.x), several `kspKotlin` tasks that run at once in one Gradle daemon can produce no output for some modules, with a build that still succeeds. The library's processors then generate no beans or checks for those modules (issue #1571).
+| Multi-module Kotlin builds that run `kspKotlin` in parallel with about six or more modules at a time.
+| Let one `kspKotlin` task run at a time with a shared build service. See <<kspParallel,Multi-module builds and parallel KSP>>.
 |===
 
 == Unchanged
