@@ -64,6 +64,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Applications with clients that still speak `graphql-ws`.
 | Nothing is required to keep it working. Move clients to `graphql-transport-ws` before the removal. See <<transport,Transports>>.
 
+| Excluding `micronaut-websocket` no longer leaves a working client. On 1.x the client ran queries and mutations without it, and only `GraphQLWebSocketClient` was missing. On Micronaut 5 the HTTP client needs the WebSocket module to start.
+| Applications that use the client and exclude `micronaut-websocket`.
+| Keep `micronaut-websocket`. `micronaut-http-client` brings it unless the build excludes it.
+
 | Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, when the context starts. A property source that a listener adds after the start has no effect, and the client fails with a `NoAvailableServiceException`.
 | Applications and tests that set a service address after the start, for example the random port of an embedded server.
 | Register a `ServiceInstanceList` bean with the service id, fill it when the address is known, and leave `url` and `urls` unset for that id. The client pages give the code: <<clientConfiguration,Configuration>> and <<clientTesting,Testing>>.
