@@ -165,19 +165,7 @@ Renovate is configured in `.github/renovate.json`. Review its pull requests like
 
 Renovate reads its configuration from the default branch only, so `.github/renovate.json` there serves both lines. `baseBranchPatterns` lists `$default` and `1.0.x`: both lines get update pull requests, titled with the base branch in parentheses and on `renovate/<branch>-...` branches. Each pull request targets its own line, runs the `required checks` of that line and automerges (patch, minor, digest and pin updates, squash) only when it is green; majors open a pull request and wait for a maintainer. A Renovate pull request is never forward-ported with `git cherry-pick -x -s`: each line receives its own.
 
-The Micronaut bounds are `packageRules` scoped with `matchBaseBranches`, one rule per module family, each capping the family at its own major (the Micronaut 4 generation):
-
-| Family | Allowed |
-| --- | --- |
-| core, platform, test, graphql, security, validation, kotlin, the `io.micronaut.application` and `io.micronaut.aot` plugins | `< 5` |
-| micrometer | `< 6` |
-| tracing | `< 8` |
-| serde, rxjava2 | `< 3` |
-| rxjava3, reactor | `< 4` |
-| logging | `< 2` |
-| `io.micronaut.build.shared.settings` | `< 8` |
-
-The bounds are majors only; the 4.10.x and 7.6.x pins of "Build plugin and Micronaut line" are kept by hand. `1.0.x` keeps these bounds for good, so a Micronaut 5 release is never proposed there. The default branch is still Micronaut 4, so it shares the rules. The Micronaut 5 move (#636) takes the default branch out of them (removes it from their `matchBaseBranches`) and adds a rule set with the Micronaut 5 majors scoped to it. The rename of `master` to `2.0.x` (#632) needs no edit: both names are already in `matchBaseBranches`, and `$default` follows the rename. The rules that are not Micronaut modules but follow its generation (Groovy 4.0.x, Shadow, Kotlin and KSP, Maven 3.9.x) apply to both lines and are reviewed in #636.
+Each release line has its own Micronaut bounds, set as `packageRules` scoped with `matchBaseBranches`. `1.0.x` stays on Micronaut 4 for good: its rules cap each Micronaut family at the 4 generation and disable major updates there, so only patch and minor updates land and a Micronaut 5 release is never proposed. The default branch (`$default`, Micronaut 5) caps each family at its Micronaut 5 major, for example `< 6` for the core family, `< 7` for micrometer, `< 9` for tracing and `< 4` for serde. Groovy and `io.micronaut.build.shared.settings` follow the same split. The rename of `master` to `2.0.x` needs no edit, because the rules name `$default`.
 
 Check an edit with `npx --yes --package renovate -- renovate-config-validator --strict` from the repository root.
 
