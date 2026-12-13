@@ -184,6 +184,7 @@ jobs:
             **/build/test-results/serdeTest/TEST-*.xml
             **/build/reports/tests/test/
             **/build/reports/tests/serdeTest/
+            **/build/reports/checkPom/
             test-suite-codegen-kotlin/build/reports/binding-manifest.txt
             test-suite-codegen-kotlin/build/kapt/reports/binding-manifest.txt
             test-suite-codegen-kotlin/build/kapt/test-results/test/TEST-*.xml
@@ -234,6 +235,7 @@ jobs:
             **/build/test-results/serdeTest/TEST-*.xml
             **/build/reports/tests/test/
             **/build/reports/tests/serdeTest/
+            **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -280,6 +282,7 @@ jobs:
             **/build/test-results/serdeTest/TEST-*.xml
             **/build/reports/tests/test/
             **/build/reports/tests/serdeTest/
+            **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
 
