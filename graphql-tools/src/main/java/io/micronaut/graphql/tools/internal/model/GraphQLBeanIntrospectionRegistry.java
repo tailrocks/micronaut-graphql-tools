@@ -73,6 +73,14 @@ public final class GraphQLBeanIntrospectionRegistry {
         interfaceToImplementation.clear();
 
         for (BeanIntrospection<Object> introspection : BeanIntrospector.SHARED.findIntrospections(GraphQLType.class)) {
+            if (introspection.getBeanType().isAnnotation()) {
+                // The annotation type that carries @GraphQLType as a meta-annotation is not a GraphQL type: its
+                // users are. Groovy's compile-time processing introspects such an annotation declaration (it has
+                // the @Introspected stereotype), Java and Kotlin do not. Taking it for a model class makes the
+                // annotation an unassignable implementation of the contract interface.
+                continue;
+            }
+
             typeIntrospections.put(introspection.getBeanType(), introspection);
 
             AnnotationValue<GraphQLType> annotationValue = introspection.getAnnotation(GraphQLType.class);
