@@ -1,0 +1,1 @@
+{ test { hello(testString: "test", testBoolean1: true, testBoolean2: false, testInt1: 123, testInt2: -123, testFloat1: 1.23, testFloat2: -1.23, testID: "id") } }

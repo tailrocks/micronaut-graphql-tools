@@ -1,0 +1,14 @@
+!unmapped-input-property example.ExtraBasket#giftWrap
+!unmapped-input-property example.ExtraItem#discount
+!unmapped-input-property example.ExtraItem#legacyCode
+BasketInput -> input ; example.ExtraBasket ; - ; -
+BasketInput.items: [ItemInput!] -> inputField ; example.ExtraBasket#items ; java.util.List<example.ExtraItem> ; java.util.List<example.ExtraItem>
+BasketInput.owner: String -> inputField ; example.ExtraBasket#owner ; java.lang.String ; java.lang.String
+Int -> scalar ; Int ; - ; -
+ItemInput -> input ; example.ExtraItem ; - ; -
+ItemInput.quantity: Int -> inputField ; example.ExtraItem#quantity ; java.lang.Integer ; java.lang.Integer
+ItemInput.sku: String! -> inputField ; example.ExtraItem#sku ; java.lang.String ; java.lang.String
+Query -> object ; - ; - ; -
+Query.basket(basket: BasketInput): String -> root ; example.Query#basket(example.ExtraBasket) ; java.lang.String ; java.lang.String
+Query.order(items: [ItemInput!]): String -> root ; example.Query#order(java.util.List<example.ExtraItem>) ; java.lang.String ; java.lang.String
+String -> scalar ; String ; - ; -

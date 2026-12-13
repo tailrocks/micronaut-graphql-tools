@@ -1,0 +1,1 @@
+{ createName: create(input: {name: "a"}) createEmail: create(input: {email: null}) renameName: rename(input: {name: "b"}) renameNone: rename(input: {}) }
