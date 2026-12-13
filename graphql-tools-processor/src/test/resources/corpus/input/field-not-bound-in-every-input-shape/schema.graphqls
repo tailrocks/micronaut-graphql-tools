@@ -1,0 +1,45 @@
+schema {
+  query: Query
+}
+
+type Query {
+  order(items: [ListItemInput!]): String
+  basket(basket: NestedBasketInput): String
+  tagged(basket: ValueBasketInput): String
+  shop: Shop
+}
+
+type Shop {
+  name: String
+  order(items: [ResolverItemInput!]): String
+}
+
+input ListItemInput {
+  sku: String!
+  quantity: Int
+}
+
+input NestedItemInput {
+  sku: String!
+  quantity: Int
+}
+
+input NestedBasketInput {
+  owner: String
+  items: [NestedItemInput!]
+}
+
+input ValueItemInput {
+  sku: String!
+  quantity: Int
+}
+
+input ValueBasketInput {
+  owner: String
+  items: [ValueItemInput!]
+}
+
+input ResolverItemInput {
+  sku: String!
+  quantity: Int
+}

@@ -1,0 +1,1 @@
+class-not-introspected Second schema.graphqls:22:1

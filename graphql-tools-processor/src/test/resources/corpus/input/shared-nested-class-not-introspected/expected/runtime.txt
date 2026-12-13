@@ -1,0 +1,1 @@
+class-not-introspected Shared schema.graphqls:17:1

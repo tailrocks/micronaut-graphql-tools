@@ -1,0 +1,15 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Phi implements OrderedNode {
+  title: String!
+}
