@@ -258,6 +258,22 @@ val generateInputBeans = tasks.register<GenerateServerCode>("generateInputBeans"
     resourcesDirectory.set(inputBeansOutput.map { it.dir("resources") })
     doFirst { cleanOutputs() }
 }
+// A bean model with an all-args constructor (the options modelStyle BEAN and beanConstructor ALL_ARGS); test sources, in a package of their own (#1406).
+val beanConstructorOutput = layout.buildDirectory.dir("bean-constructor")
+val generateBeanConstructor = tasks.register<GenerateServerCode>("generateBeanConstructor") {
+    description = "Generates a bean model with a no-argument and an all-args constructor."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/bean-constructor"))
+    generatorOptions.set(listOf(
+        "language=KOTLIN",
+        "packageName=example.beanconstructor",
+        "modelStyle=BEAN",
+        "beanConstructor=ALL_ARGS"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(beanConstructorOutput.map { it.dir("kotlin") })
+    resourcesDirectory.set(beanConstructorOutput.map { it.dir("resources") })
+    doFirst { cleanOutputs() }
+}
 tasks.named<Delete>("clean") {
     delete(guideInputOutput, guardOutput)
 }
@@ -281,6 +297,7 @@ kotlin.sourceSets.test {
     kotlin.srcDir(generateTypeNameSuffix.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
     kotlin.srcDir(generateTypeField.flatMap { it.sourcesDirectory })
+    kotlin.srcDir(generateBeanConstructor.flatMap { it.sourcesDirectory })
 }
 sourceSets.test {
     resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))

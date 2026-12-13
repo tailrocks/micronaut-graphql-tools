@@ -1,0 +1,37 @@
+schema {
+  query: Query
+}
+
+directive @auth on OBJECT | FIELD_DEFINITION | INPUT_FIELD_DEFINITION | ENUM_VALUE
+directive @cached(ttl: Int) on ARGUMENT_DEFINITION
+directive @unused on FIELD_DEFINITION
+directive @upper on FIELD_DEFINITION
+
+type Query {
+  me: User @auth
+  users: [User] @auth
+  items(limit: Int @cached(ttl: 10)): [String]
+  old: String @deprecated(reason: "use me")
+  shout: String @upper
+  amount: Long
+}
+
+type User @auth {
+  email: String @auth
+}
+
+enum Role {
+  ADMIN @auth
+  USER @deprecated
+}
+
+input Filter {
+  name: String @auth
+}
+
+input Pick @oneOf {
+  a: String
+  b: String
+}
+
+scalar Long @specifiedBy(url: "https://example.com/long")

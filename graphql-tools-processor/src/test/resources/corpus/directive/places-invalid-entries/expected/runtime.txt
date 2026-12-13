@@ -1,0 +1,3 @@
+invalid-inert-directives gone* -
+invalid-schema-customizer-directives deprecated -
+invalid-schema-customizer-directives missing -
