@@ -69,6 +69,10 @@ enum Color { RED GREEN }
          isAssignableTo: { String it -> it == name }] as JClass
     }
 
+    private static JClass anInterface(String name) {
+        [name: { name }, kind: { JClass.Kind.INTERFACE }, isAssignableTo: { String it -> it == name }] as JClass
+    }
+
     private static TypeModel modelOf(JClass... classes) {
         Map<String, JClass> byName = classes.collectEntries { [(it.name()): it] }
         [resolve: { TypeRef type ->
@@ -124,7 +128,7 @@ input RenameInput { id: Int! name: String! }
         checked.findings([]).findAll { it.code() == 'unmapped-input-property' }.empty
     }
 
-    void "an asynchronous argument is judged by what it wraps"() {
+    void "a CompletionStage argument is judged by what it wraps, and a Future argument is a wrong class that only the startup reports"() {
         given:
         def async = { String name, String wrapper -> [name: { name }, nameIsSynthetic: { false }, type: { ref(wrapper, ref('a.Filter')) },
                                                       annotations: { view([]) }] as io.micronaut.graphql.tools.binding.internal.model.JParameter }
@@ -134,8 +138,12 @@ input RenameInput { id: Int! name: String! }
 
         expect:
         check([search('java.util.concurrent.CompletionStage')], notIntrospected) == ['class-not-introspected Query.search']
-        check([search('java.util.concurrent.Future')], notIntrospected) == ['class-not-introspected Query.search']
-        check([search('java.util.concurrent.Future')], input('a.Filter', [property('text'), property('extra')])) ==
+        check([search('java.util.concurrent.CompletionStage')], input('a.Filter', [property('text'), property('extra')])) ==
                 ['unmapped-input-property Filter.extra']
+
+        and: 'the startup does not unwrap a Future, so Filter is never judged: incorrect-class-mapping on the argument'
+        def future = anInterface('java.util.concurrent.Future')
+        check([search('java.util.concurrent.Future')], notIntrospected, future) == []
+        check([search('java.util.concurrent.Future')], input('a.Filter', [property('text'), property('extra')]), future) == []
     }
 }

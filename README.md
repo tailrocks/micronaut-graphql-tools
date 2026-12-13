@@ -4,7 +4,7 @@
 
 Schema-first approach for building GraphQL applications with Micronaut 4, in Java, Kotlin and Groovy.
 
-This is not an official Micronaut module yet: it is developed here and is intended for later contribution to the Micronaut Foundation. Milestone previews (`1.0.0-M<n>`) are published to the GitHub Packages Maven registry of this repository (see [Release History](src/main/docs/guide/releaseHistory.adoc)); nothing is published to Maven Central.
+This is not an official Micronaut module yet: it is developed here and is intended for later contribution to the Micronaut Foundation. Milestone previews (`1.0.0-M<n>`) are published to the GitHub Packages Maven registry of this repository (see [Release History](src/main/docs/guide/releaseHistory.adoc)); nothing is published to Maven Central. To use a pre-release without a registry token, build it from its tag: see [Resolving a pre-release without credentials](src/main/docs/guide/compatibility.adoc).
 
 ## Documentation
 

@@ -7,6 +7,7 @@ Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
 === What this release changes
 
 * Unbound enum constants of type class properties (#1576): the compile-time check now reports `unbound-enum-constant` for an enum that a type class property returns, as the startup does, also when the class is reached only through an interface, a union or a `DataFetcherResult`. Before, it checked only the enums of resolver method arguments and return types, so the build passed and the application failed at startup.
+* Future argument of an input type (#1550): the compile-time check no longer unwraps a `java.util.concurrent.Future<T>` argument like a `CompletionStage<T>` and judges `T`. The startup never did: it rejects the argument with `[incorrect-class-mapping]`, so a build that compiled with no finding failed at start-up, and a wrong `T` got a different finding on each side. A `Future<T>` argument is not supported (see <<inputs,Inputs>>); `CompletionStage<T>` and `CompletableFuture<T>` are unchanged.
 
 == 1.0.0-RC1
 
