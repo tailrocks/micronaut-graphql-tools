@@ -1,0 +1,31 @@
+scalar Long
+scalar Short
+scalar BigDecimal
+scalar BigInteger
+
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+  required: RequiredTest
+}
+
+type Test {
+  testLong1: Long
+  testLong2: Long
+  testShort1: Short
+  testShort2: Short
+  testBigDecimal: BigDecimal
+  testBigInteger: BigInteger
+}
+
+type RequiredTest {
+  testLong1: Long!
+  testLong2: Long!
+  testShort1: Short!
+  testShort2: Short!
+  testBigDecimal: BigDecimal!
+  testBigInteger: BigInteger!
+}

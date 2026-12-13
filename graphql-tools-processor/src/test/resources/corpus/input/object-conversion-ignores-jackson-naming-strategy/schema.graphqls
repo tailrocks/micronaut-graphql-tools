@@ -1,0 +1,17 @@
+scalar LocalDate
+scalar DateTime
+
+schema {
+  query: Query
+}
+
+type Query {
+  register(input: RegistrationInput!): String!
+}
+
+input RegistrationInput {
+  email: String!
+  displayName: String
+  birthday: LocalDate
+  confirmedAt: DateTime
+}

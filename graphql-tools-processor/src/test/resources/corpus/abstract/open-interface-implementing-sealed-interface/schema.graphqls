@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OpenLayerNode!]!
+}
+
+interface OpenLayerNode {
+  title: String!
+}
+
+interface OpenLayerEntity implements OpenLayerNode {
+  title: String!
+}
+
+type Sigma implements OpenLayerEntity & OpenLayerNode {
+  title: String!
+}

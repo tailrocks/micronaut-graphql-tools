@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  rename(input: RenameW): String
+  create(input: CreateW): String
+}
+
+input RenameW {
+  name: String
+}
+
+input CreateW {
+  name: String
+  email: String
+}
