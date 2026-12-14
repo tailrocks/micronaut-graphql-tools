@@ -1,0 +1,3 @@
+{
+  shelf: __type(name: "Shelf") { description fields { name description } }
+}

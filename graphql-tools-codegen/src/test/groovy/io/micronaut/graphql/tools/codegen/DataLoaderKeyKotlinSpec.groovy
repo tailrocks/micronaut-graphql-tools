@@ -39,6 +39,8 @@ class AuthorLoader : BatchLoader<Long, String> {
     override fun load(keys: List<Long>): CompletionStage<List<String>> = TODO()
 }
 
+class NotALoader
+
 '''
 
     @TempDir Path dir
@@ -59,7 +61,7 @@ class AuthorLoader : BatchLoader<Long, String> {
         def source = HEADER + '''fun bad(registry: DataLoaderRegistry): DataLoader<String, String> =
     DataLoaderKey.ofBatch(AuthorLoader::class.java).get(registry)
 '''
-        def callLine = source.readLines().findIndexOf { it.contains('DataLoaderKey.ofBatch') } + 1
+        def callLine = lineOf(source, 'DataLoaderKey.ofBatch')
 
         when:
         def result = compile(source)
@@ -69,6 +71,49 @@ class AuthorLoader : BatchLoader<Long, String> {
         result.errors.size() == 1
         result.errors[0] =~ /Source\.kt:${callLine}:\d+: error:/
         result.errors[0].contains("DataLoader<String, String>")
+        result.errors[0].contains('[RETURN_TYPE_MISMATCH]')
+    }
+
+    def "a class that is no batch loader is a Kotlin compile error at the argument"() {
+        given:
+        def source = HEADER + '''fun bad(): DataLoaderKey<Long, String> = DataLoaderKey.ofBatch(NotALoader::class.java)
+'''
+
+        when:
+        def result = compile(source)
+
+        then: 'the argument is rejected, and the message names the class'
+        result.exit != 0
+        def mismatches = errorsOf(result, 'ARGUMENT_TYPE_MISMATCH')
+        mismatches.size() == 1
+        mismatches[0] =~ /Source\.kt:${lineOf(source, 'DataLoaderKey.ofBatch')}:\d+: error:/
+        mismatches[0].contains("Class<NotALoader>")
+    }
+
+    def "the factory of an interface that the bean does not implement is a Kotlin compile error at the argument"() {
+        given:
+        def source = HEADER + '''fun bad(): DataLoaderKey<Long, String> = DataLoaderKey.ofMapped(AuthorLoader::class.java)
+'''
+
+        when:
+        def result = compile(source)
+
+        then: 'the argument is rejected, and the message names the bean and the interface that the factory expects'
+        result.exit != 0
+        def mismatches = errorsOf(result, 'ARGUMENT_TYPE_MISMATCH')
+        mismatches.size() == 1
+        mismatches[0] =~ /Source\.kt:${lineOf(source, 'DataLoaderKey.ofMapped')}:\d+: error:/
+        mismatches[0].contains("Class<AuthorLoader>")
+        mismatches[0].contains("MappedBatchLoader")
+    }
+
+    /** The errors with a diagnostic factory name, as {@code -Xrender-internal-diagnostic-names} renders it in brackets. */
+    private static List<String> errorsOf(Map result, String factoryName) {
+        result.errors.findAll { it.contains("error: [${factoryName}]") }
+    }
+
+    private static int lineOf(String source, String fragment) {
+        source.readLines().findIndexOf { it.contains(fragment) } + 1
     }
 
     private Map compile(String source) {

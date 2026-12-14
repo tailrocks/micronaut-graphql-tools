@@ -9,7 +9,7 @@ Nothing is published to the Gradle Plugin Portal or to Maven Central. A build ge
 [[codegenDistributionRepository]]
 == From a repository
 
-The artifacts are published to the GitHub Packages repository of this project, with the marker artifact of the Gradle plugin. GitHub Packages needs a token with the `read:packages` scope even to download a public package, so the repository carries credentials.
+The artifacts are published to the GitHub Packages repository of this project, with the marker artifact of the Gradle plugin. GitHub Packages needs a token with the `read:packages` scope even to download a public package, so the repository carries credentials. A build without a token uses <<codegenDistributionMavenLocal,Maven Local>> or an <<codegenDistributionIncludedBuild,included build>> of a release tag, as <<prereleaseWithoutCredentials,Resolving a pre-release without credentials>> describes.
 
 In Gradle, declare the repository twice: in `pluginManagement` of `settings.gradle.kts` for the plugin, and in `dependencyResolutionManagement` (or in `repositories` of the project) for the generator and the library, because the plugin adds the generator to the dependencies of the project, not to the plugin repositories. The POM of the plugin imports the Micronaut BOM, so `mavenCentral()` belongs to `pluginManagement` as well. The version of the plugin is the version of the checkout or release that you use; the sample writes the version of a checkout:
 
