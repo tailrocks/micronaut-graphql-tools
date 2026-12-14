@@ -157,7 +157,7 @@ for name, body in jobs.items():
 
 # The heavy jobs: each computes its path class first (after the checkout) and every later step is gated on that class.
 HEAVY_CLASSES = {
-    "build": "library", "check-library": "library", "graphql-java-compat": "library", "kotlin-corpus": "library",
+    "build": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
     "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs",
 }
 for name, cls in HEAVY_CLASSES.items():

@@ -97,6 +97,13 @@ for name, paths, verdicts in CLASS_CASES:
 expect_class("an empty list runs every class", "library", [], True)
 expect_class("a docs-only change does not run the library jobs", "library", ["src/main/docs/guide/a.adoc", "README.md"], False)
 expect_class("a docs-only change runs the docs job", "docs", ["src/main/docs/guide/a.adoc", "README.md"], True)
+# check-library runs the docs specs of the modules (readmes, the guide): a docs-only change runs it, a CI-script change does not.
+expect_class("a guide page runs check-library", "librarydocs", ["src/main/docs/guide/errors.adoc"], True)
+expect_class("a module readme runs check-library", "librarydocs", ["graphql-tools-security/README.md"], True)
+expect_class("a root document runs check-library", "librarydocs", ["CONTRIBUTING.md"], True)
+expect_class("a CI script does not run check-library", "librarydocs", [".github/scripts/check-gate.py"], False)
+expect_class("a design note does not run check-library", "librarydocs", ["docs/notes.md"], False)
+expect_class("a library main source runs check-library", "librarydocs", ["graphql-tools/src/main/java/A.java"], True)
 expect_class("a library main source among documents runs the library jobs", "library", ["README.md", "graphql-tools/src/main/java/A.java"], True)
 
 # The heavy jobs read the scripts that the workflow runs, and no allowlist may skip one of them. The names come from gradle.yml itself.

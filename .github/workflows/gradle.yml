@@ -262,7 +262,8 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
-      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
+      # Decides from the changed paths whether the library checks have work: `classify-changes.py librarydocs` (the library class, but a
+      # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the library jobs apply
         id: gate
@@ -273,19 +274,19 @@ jobs:
           library=true
           if [ "$EVENT" = pull_request ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs)
             else
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
-          echo "library=$library" >> "$GITHUB_OUTPUT"
+          echo "librarydocs=$library" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -294,7 +295,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}

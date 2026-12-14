@@ -4,7 +4,9 @@
 Usage: git diff --name-only --no-renames HEAD^1 HEAD | python3 .github/scripts/classify-changes.py <class>
 Prints `true` (run the job's work) or `false` (skip it) on stdout and the reason on stderr. The classes:
   native       the native image jobs (`native`, `native-groovy-smoke`): the images are built from the main and test sources of the suites
-  library      `build`, `check-library`, `graphql-java-compat`, `kotlin-corpus`, `post-compile-corpus`
+  library      `build`, `graphql-java-compat`, `kotlin-corpus`, `post-compile-corpus`
+  librarydocs  `check-library`: the library class, but readmes, root documents and the guide also run it, because the docs specs of the
+               modules (ModuleReadmesSpec, PackageDocumentationSpec, DocsPageSpec, CodegenGuideSpec and others) read them
   buildtools   `build-tools`: the samples and the plugin scenarios, against the library published to build/repo
   docs         `docs`: the guide build and its snippet check
 
@@ -52,6 +54,7 @@ NATIVE_ALLOWED = [
 SKIP = {
     "native": [re.compile(p) for p in NATIVE_ALLOWED],
     "library": [re.compile(p) for p in MARKDOWN + GUIDE + DESIGN_NOTES + CI_ONLY],
+    "librarydocs": [re.compile(p) for p in DESIGN_NOTES + CI_ONLY],
     "docs": [re.compile(p) for p in MARKDOWN + DESIGN_NOTES + CI_ONLY + LIBRARY_TESTS],
     "buildtools": [re.compile(p) for p in MARKDOWN + GUIDE + DESIGN_NOTES + CI_ONLY + BUILD_TOOLS_UNRELATED],
 }
