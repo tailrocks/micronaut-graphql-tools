@@ -1,0 +1,8 @@
+* Java 25 bytecode and JDK 25 only (#636, #641): Micronaut 5 artifacts are class-file version 69. The Micronaut core floor is 5.3.0.
+* Groovy 5, Kotlin 2.3 with KSP2, JUnit 6 and Spock 2.4 (`2.4-groovy-5.0`).
+* Serde 3 reads a missing `InputValue` component as `null` (#640): generated records normalize it to `InputValue.omitted()`; a record of your own must do it in its constructor.
+* A late service address needs a `ServiceInstanceList` bean (#640): Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, at startup.
+* Strict graphql-java wiring (#637): every replacement of the library's wiring is reported, and a customizer's builder no longer holds the library's wiring.
+* A `GraphQL` bean that a factory creates is replaced by a transformed copy, so it is not the instance the factory returned (#637). An application `GraphQLInvocation` that is only `@Secondary` still fails the startup with the library's own message, as on 1.x.
+* Upload (#637): `CompletedFileUpload.discard()` is gone and `CompletedPart` is `Closeable`; close the part instead.
+* Apollo `graphql-ws` sub-protocol (#637): `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including the `ka` keep-alive. It is deprecated, not removed: a later major release removes it. Move clients to `graphql-transport-ws`.

@@ -545,6 +545,14 @@ older JDKs in the file are not read by the gate on JDK 25). Run the update on 25
 - Fill in the checklist of the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 - Send us a [pull request](https://help.github.com/articles/creating-a-pull-request).
 
+### Release notes
+
+Each change adds one release note, as its own file, so that two pull requests never edit the same line. A fix (`fix:`) or a feature (`feat:`) pull request adds exactly one new file under `src/main/docs/guide/release-notes/unreleased/`, named by its issue (`1589.adoc`). The file holds one line: the bullet of the release notes, for example `* Release notes (#1589): one fragment per change.`, with the issue of the change in the bullet. The release task sorts the files by issue, so a fragment never needs a place in the list.
+
+A pull request that is not a fix or a feature adds no file or one. For a fix or a feature that has no effect a user sees, add a line `No release notes: <reason>` to the pull request body; the check (`.github/scripts/check-release-note.py`, run by the `consumer-name guard` job of `gradle.yml`) then passes without a file. Editing the body re-runs the check at once. The label `no-release-notes` counts too, but a label change starts no run, so it takes effect only with the next push. Do not edit the `== Unreleased` section of `releaseHistory.adoc`: the check fails when a pull request changes a line of it. The guide shows the fragments of the Unreleased section (the page includes them when it is built), so `./gradlew publishGuide` shows your note before the release.
+
+The maintainer turns the fragments into a section of the release history when a release is cut (see [MAINTAINING.md](MAINTAINING.md#releases)): `./gradlew assembleReleaseNotes -PreleaseVersion=<version>`.
+
 ## Checkstyle
 
 We want to keep the code clean, following good practices about organization, Javadoc, and style as much as possible.

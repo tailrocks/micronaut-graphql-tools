@@ -4,23 +4,11 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 The 2.0 line, on `2.0.x`, builds on Micronaut 5. No 2.x version is published yet. <<from1to2,Migrating from 1.x to 2.x>> gives what to do for each change.
 
-=== Breaking changes
-
-* Java 25 bytecode and JDK 25 only (#636, #641): Micronaut 5 artifacts are class-file version 69. The Micronaut core floor is 5.3.0.
-* Groovy 5, Kotlin 2.3 with KSP2, JUnit 6 and Spock 2.4 (`2.4-groovy-5.0`).
-* Serde 3 reads a missing `InputValue` component as `null` (#640): generated records normalize it to `InputValue.omitted()`; a record of your own must do it in its constructor.
-* A late service address needs a `ServiceInstanceList` bean (#640): Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, at startup.
-* Strict graphql-java wiring (#637): every replacement of the library's wiring is reported, and a customizer's builder no longer holds the library's wiring.
-* A `GraphQL` bean that a factory creates is replaced by a transformed copy, so it is not the instance the factory returned (#637). An application `GraphQLInvocation` that is only `@Secondary` still fails the startup with the library's own message, as on 1.x.
-* Upload (#637): `CompletedFileUpload.discard()` is gone and `CompletedPart` is `Closeable`; close the part instead.
+Changes since the 1.0.0-RC1 cut. The Micronaut 5 entries (#636, #637, #640, #641) are the breaking ones.
 
 === What this release changes
 
-* Groovy generator (#1461): a generated Groovy model that implements an interface field such as `aB` now has the getter the interface declares (`getAB`); before, Groovy wrote `getaB` and the model did not compile. The Java and Kotlin output is unchanged.
-* Groovy guarded field next to a field of the same property (#1564): a Groovy model with a field that a directive annotation guards and another field that the guarded one is renamed onto (`ABc: Int @admin` next to `aBc: Int`, whose Groovy property is `aBc` for both) is rejected with a `name-collision` that names the Groovy property, also with `nameConstants=NONE`, instead of generating a duplicate field that does not compile.
-* Late WebSocket handshake after a timeout (#1509): a handshake that completes just after the handshake timed out is closed with 4408. Before, the client recorded the abandoned handshake only after it signalled the timeout error, so a socket that opened in between was closed with 1000, the code for a cancel.
-* Apollo `graphql-ws` sub-protocol (#637): `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including the `ka` keep-alive. It is deprecated, not removed: a later major release removes it. Move clients to `graphql-transport-ws`.
-* Future argument of an input type (#1550): the compile-time check no longer unwraps a `java.util.concurrent.Future<T>` argument like a `CompletionStage<T>` and judges `T`. The startup never did: it rejects the argument with `[incorrect-class-mapping]`, so a build that compiled with no finding failed at start-up, and a wrong `T` got a different finding on each side. A `Future<T>` argument is not supported (see <<inputs,Inputs>>); `CompletionStage<T>` and `CompletableFuture<T>` are unchanged.
+include::{unreleased-notes}[]
 
 == 1.0.0-RC1
 

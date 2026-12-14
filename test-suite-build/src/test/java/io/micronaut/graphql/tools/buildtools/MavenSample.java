@@ -113,7 +113,8 @@ final class MavenSample {
         List<String> command = new ArrayList<>();
         command.add(System.getProperty("sample.maven", "mvn"));
         command.addAll(List.of("-B", "-ntp",
-                // the library under test is a snapshot that every run publishes again
+                // the library under test is a snapshot that every run publishes again: -U refreshes it from the file repository,
+                // and the samples keep Central to releases, so Central is never asked for a snapshot
                 "-U",
                 // Maven Central answers HTTP 429 under load: retry it more often and further apart than the default of 3 at 5 s
                 "-Daether.connector.http.retryHandler.count=5",
