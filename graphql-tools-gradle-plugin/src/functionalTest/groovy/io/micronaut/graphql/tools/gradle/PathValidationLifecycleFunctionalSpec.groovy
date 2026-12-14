@@ -16,11 +16,19 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
+import spock.lang.TempDir
 import spock.lang.Unroll
 
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.jar.JarOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec {
+
+    @TempDir
+    Path workspaceRepository
 
     @Unroll
     def "Java applied after the plugin on an evaluated child wires generated roots on Gradle #gradle"() {
@@ -74,15 +82,16 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
     def "plugin applied to an evaluated child generates output on Gradle #gradle"() {
         given:
         settings()
+        def processorRepository = stubProcessorRepository()
         write('settings.gradle.kts', 'rootProject.name = "lifecycle"\ninclude("child")\n')
-        write('child/build.gradle.kts', '''
+        write('child/build.gradle.kts', """
             plugins { java }
-            dependencies { annotationProcessor("io.micronaut.graphql.tools:micronaut-graphql-tools-processor:0") }
+            dependencies { annotationProcessor("io.micronaut.graphql.tools:micronaut-graphql-tools-processor:${VERSION}") }
             tasks.register("reportCompilerArgs") {
                 val compile = tasks.named<JavaCompile>("compileJava")
                 doLast { compile.get().options.compilerArgumentProviders.forEach { println("ARGS=" + it.asArguments().toList()) } }
             }
-        ''')
+        """)
         schema(SCHEMA, 'child/src/custom/schema/schema.graphqls')
         write('build.gradle.kts', """
             import io.micronaut.graphql.tools.gradle.GraphQLToolsExtension
@@ -93,7 +102,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
             val child = project(":child")
             check(child.state.executed)
             child.pluginManager.apply("io.micronaut.graphql.tools")
-            child.repositories { exclusiveContent { forRepository { maven { url = uri("${repository()}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }; mavenCentral() }
+            child.repositories { maven { url = uri("${processorRepository}") }; maven { url = uri("${repository()}") }; mavenCentral() }
             child.extensions.configure<GraphQLToolsExtension> {
                 addRuntimeDependency.set(false)
                 codegen {
@@ -152,5 +161,27 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
 
         where:
         gradle << GRADLE_VERSIONS
+    }
+
+    /**
+     * A repository that holds an empty artifact of the processor at the version of the plugin: the processor must resolve for the
+     * unresolved-artifact check, and nothing runs it. The functional repository holds no processor.
+     */
+    private String stubProcessorRepository() {
+        def directory = workspaceRepository.resolve('io/micronaut/graphql/tools/micronaut-graphql-tools-processor/' + VERSION)
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.pom'), """<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.micronaut.graphql.tools</groupId>
+  <artifactId>micronaut-graphql-tools-processor</artifactId>
+  <version>${VERSION}</version>
+</project>
+""")
+        new JarOutputStream(Files.newOutputStream(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.jar'))).withCloseable {
+            it.putNextEntry(new ZipEntry('stub.txt'))
+            it.write('stub'.bytes)
+            it.closeEntry()
+        }
+        workspaceRepository.toUri().toString()
     }
 }

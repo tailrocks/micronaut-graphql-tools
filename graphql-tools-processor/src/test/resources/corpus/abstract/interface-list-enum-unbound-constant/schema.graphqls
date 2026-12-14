@@ -1,0 +1,28 @@
+schema {
+  query: Query
+}
+
+type Query {
+  shelf: Shelf!
+}
+
+type Shelf {
+  blocks: [Block!]!
+}
+
+interface Block {
+  id: String!
+  kind: BlockKind!
+}
+
+type BookListBlock implements Block {
+  id: String!
+  kind: BlockKind!
+}
+
+type BannerBlock implements Block {
+  id: String!
+  kind: BlockKind!
+}
+
+enum BlockKind { BOOKS }
