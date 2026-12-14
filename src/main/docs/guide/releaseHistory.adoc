@@ -4,7 +4,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 The 2.0 line, on `2.0.x`, builds on Micronaut 5. No 2.x version is published yet. <<from1to2,Migrating from 1.x to 2.x>> gives what to do for each change.
 
-Changes since the 1.0.0-RC1 cut. The Micronaut 5 entries (#636, #637, #640, #641) are the breaking ones.
+Changes since the 1.0.0-RC1 cut.
 
 === What this release changes
 
