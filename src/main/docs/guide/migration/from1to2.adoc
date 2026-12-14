@@ -60,6 +60,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 |===
 | Change | Who it affects | What to do
 
+| Micronaut 5's Jackson databind no longer reads `@Introspected` classes through bean introspection (Micronaut 4's `BeanIntrospectionModule` is gone). Jackson 3 reads a record or a bean by reflection.
+| Native images that use Jackson databind (not Micronaut Serialization) and return a record or a bean through the `JSON` scalar.
+| Annotate each such class with `@ReflectiveAccess`, or register it in reflection metadata. With Micronaut Serialization, `@Serdeable` is enough, as before.
+
 | Serde 3 reads a missing `InputValue` component as `null`. Its generated deserializers never call `Deserializer.getDefaultValue`, so the omitted value that `InputValue` uses as its default no longer arrives on its own. The generated input and variables records already turn `null` into `InputValue.omitted()` in a canonical constructor. An explicit JSON `null` is still `InputValue.nullValue()`.
 | Hand-written records with an `InputValue` component, used as input or variables of the client.
 | Write a canonical constructor that replaces `null` with `InputValue.omitted()` for each `InputValue` component. Generated records need no change.
