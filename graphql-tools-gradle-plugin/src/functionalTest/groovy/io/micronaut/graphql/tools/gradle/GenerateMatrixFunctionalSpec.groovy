@@ -335,7 +335,7 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
                 java
             }
             repositories {
-                maven { url = uri("${repository()}") }
+                exclusiveContent { forRepository { maven { url = uri("${repository()}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             dependencies {

@@ -49,7 +49,7 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
                 id 'io.micronaut.graphql.tools'
             }
             repositories {
-                maven { url = uri('${repository()}') }
+                exclusiveContent { forRepository { maven { url = uri('${repository()}') } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             graphqlTools {
@@ -70,7 +70,7 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
             sourceSets.main.java.srcDir 'src/custom/java'
             $applyPlugin
             repositories {
-                maven { url = uri('${repository()}') }
+                exclusiveContent { forRepository { maven { url = uri('${repository()}') } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             graphqlTools {

@@ -288,13 +288,9 @@ class GradlePluginConsumerTest {
         Files.deleteTree(repository);
         publishEmptyArtifact(repository, artifact, OTHER_VERSION);
         GradleSample sample = GradleSample.copyOf(sampleName, scenario);
-        if (!Files.read(sample.file("settings.gradle.kts")).contains("extraRepository")) {
-            Files.replace(sample.file("settings.gradle.kts"), "dependencyResolutionManagement {\n    repositories {\n        mavenCentral()",
-                    "dependencyResolutionManagement {\n    repositories {\n"
-                            + "        providers.gradleProperty(\"extraRepository\").orNull?.let { maven(url = it) }\n"
-                            + "        mavenCentral()");
-        }
-        return sample.withArguments("-PextraRepository=" + repository.toUri());
+        // the Kotlin settings take the repository into their exclusiveContent; GROOVY_SETTINGS reads the property
+        return sample.withRepositoryForTheGroup("maven(url = uri(\"" + repository.toUri() + "\"))")
+                .withArguments("-PextraRepository=" + repository.toUri());
     }
 
     /** The same consumer in the Groovy DSL: the build and the settings scripts of the Kotlin sample are replaced. */
