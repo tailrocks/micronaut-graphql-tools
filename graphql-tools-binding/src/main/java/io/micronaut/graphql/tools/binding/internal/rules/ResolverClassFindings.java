@@ -155,6 +155,7 @@ public final class ResolverClassFindings {
         List<MemberClassRules.AbstractReturn> abstractReturns = new ArrayList<>();
         List<Finding> inferredReturnFailures = new ArrayList<>();
         List<ContractWarning> contractWarnings = new ArrayList<>();
+        List<BoundClass> boundClasses = new ArrayList<>();
         boolean failed = false;
         // several methods that can bind one field are an ambiguity of the startup, which judges no argument of them
         Map<String, Integer> claims = new HashMap<>();
@@ -183,7 +184,8 @@ public final class ResolverClassFindings {
                     // the source type of the fields of the other types is a whole-program fact for this class
                     continue;
                 }
-                failed |= !bindField(schema, model, inputs, abstractReturns, failures, nullability, resolver, method, field, sourceType);
+                failed |= !bindField(schema, model, inputs, abstractReturns, boundClasses, failures, nullability, resolver, method,
+                        field, sourceType, rootField);
             }
             if (methodVerdict.coordinates().stream().map(SchemaCoordinates::typeName).distinct().count() > 1) {
                 strict.add(finding(resolver, method, BindingCode.ROOT_METHOD_SEVERAL_OPERATIONS, method.signature(),
@@ -239,11 +241,12 @@ public final class ResolverClassFindings {
         }
         return new ClassFindings(List.copyOf(failures), List.copyOf(strict), List.copyOf(nullability), blocked,
                 List.copyOf(abstractReturns), inputs.inputUses(), inputs.unmappedInputProperties(),
-                List.copyOf(inferredReturnFailures), List.copyOf(contractWarnings));
+                List.copyOf(inferredReturnFailures), List.copyOf(contractWarnings), List.copyOf(boundClasses));
     }
 
     private static ClassFindings only(List<Finding> findings) {
-        return new ClassFindings(findings, List.of(), List.of(), true, List.of(), List.of(), List.of(), List.of(), List.of());
+        return new ClassFindings(findings, List.of(), List.of(), true, List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of());
     }
 
     private static String operationNames(JClass resolver, JMethod method) {
@@ -302,9 +305,9 @@ public final class ResolverClassFindings {
      * @return whether the binding of the field did not fail, so that the startup goes on to the next field
      */
     private static boolean bindField(SchemaModel schema, TypeModel model, InputBindingFindings inputs,
-                                     List<MemberClassRules.AbstractReturn> abstractReturns, List<Finding> failures,
-                                     List<Finding> nullability, JClass resolver, JMethod method, FieldVerdict field,
-                                     @Nullable String sourceType) {
+                                     List<MemberClassRules.AbstractReturn> abstractReturns, List<BoundClass> boundClasses,
+                                     List<Finding> failures, List<Finding> nullability, JClass resolver, JMethod method,
+                                     FieldVerdict field, @Nullable String sourceType, boolean rootField) {
         String coordinate = field.coordinate();
         FieldDefinition definition = fieldDefinition(schema, SchemaCoordinates.typeName(coordinate),
                 SchemaCoordinates.fieldName(coordinate));
@@ -392,9 +395,24 @@ public final class ResolverClassFindings {
                 inputs.returned(method.signature(), leaf.type(), leaf.schemaType(), coordinate,
                         definition.getSourceLocation());
                 abstractReturn(schema, model, resolver, method, coordinate, leaf).ifPresent(abstractReturns::add);
+                if (rootField) {
+                    boundClass(schema, model, leaf).ifPresent(boundClasses::add);
+                }
             }
         }
         return true;
+    }
+
+    // the class that a root field returns for an object type: a root field is always bound, and the startup binds the object type
+    // to the class the field returns, whichever class the type name or the convention would pick
+    private static java.util.Optional<BoundClass> boundClass(SchemaModel schema, TypeModel model, InputBindingFindings.Leaf leaf) {
+        if (!(leaf.schemaType() instanceof graphql.language.TypeName name) || leaf.type().array() || leaf.type().primitive()
+                || !(schema.registry().getType(name.getName()).orElse(null) instanceof ObjectTypeDefinition)) {
+            return java.util.Optional.empty();
+        }
+        JClass returned = model.resolve(leaf.type());
+        return returned.kind() == JClass.Kind.INTERFACE ? java.util.Optional.empty()
+                : java.util.Optional.of(new BoundClass(name.getName(), returned.name()));
     }
 
     // a union or interface that a field returns as a Java interface and that no other field of the schema returns: the field
@@ -527,15 +545,19 @@ public final class ResolverClassFindings {
      * @param inferredReturnFailures unsupported return types at coordinates inferred from the source class's GraphQL type name
      * @param contractWarnings the methods of an interface contract that match no field of the interface and only a field of another
      *                         type: unbound unless an implementation of the whole compilation, annotated with the contract, binds them
+     * @param boundClasses    the object types that a root field returns, with the class it returns: the startup binds the type to
+     *                        that class
      */
     public record ClassFindings(List<Finding> failures, List<Finding> strict, List<Finding> nullability, boolean blocked,
                                 List<MemberClassRules.AbstractReturn> abstractReturns,
                                 List<InputBindingFindings.InputUse> inputUses,
                                 List<InputBindingFindings.UnmappedInputProperty> unmappedInputProperties,
-                                List<Finding> inferredReturnFailures, List<ContractWarning> contractWarnings) {
+                                List<Finding> inferredReturnFailures, List<ContractWarning> contractWarnings,
+                                List<BoundClass> boundClasses) {
 
         public ClassFindings {
             contractWarnings = List.copyOf(contractWarnings);
+            boundClasses = List.copyOf(boundClasses);
             inputUses = List.copyOf(inputUses);
             unmappedInputProperties = List.copyOf(unmappedInputProperties);
             inferredReturnFailures = List.copyOf(inferredReturnFailures);
@@ -562,6 +584,15 @@ public final class ResolverClassFindings {
                     .forEach(all::add);
             return dedupe(all);
         }
+    }
+
+    /**
+     * The class that the startup binds an object type to, because a root field returns it.
+     *
+     * @param typeName  the object type
+     * @param className the binary name of the class
+     */
+    public record BoundClass(String typeName, String className) {
     }
 
     /**

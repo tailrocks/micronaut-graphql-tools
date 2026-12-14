@@ -190,7 +190,6 @@ public final class TypeClassDerivation {
     public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
         List<PropertyFinding> findings = new ArrayList<>();
-        Set<String> mappable = neededTypeNames(schema.registry());
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -217,12 +216,12 @@ public final class TypeClassDerivation {
                 if (failure != null) {
                     findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
                             coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
-                            + ": " + failure, null, null, location(schema, coordinate), null), false));
+                            + ": " + failure, null, null, location(schema, coordinate), null)));
                     continue;
                 }
                 InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
                 if (leaf != null) {
-                    unboundConstants(schema, model, leaf, coordinate, mappable.contains(object.getName()), findings);
+                    unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
         }
@@ -232,7 +231,7 @@ public final class TypeClassDerivation {
     // the startup binds the enum that a property returns like the one that a method returns, and reports its constants that the
     // schema enum lacks
     private static void unboundConstants(SchemaModel schema, TypeModel model, InputBindingFindings.Leaf leaf, String coordinate,
-                                         boolean dictionaryMappable, List<PropertyFinding> findings) {
+                                         List<PropertyFinding> findings) {
         if (!(leaf.schemaType() instanceof TypeName name)
                 || !(schema.registry().getType(name.getName()).orElse(null) instanceof EnumTypeDefinition definition)
                 || leaf.type().array() || leaf.type().primitive()) {
@@ -251,8 +250,7 @@ public final class TypeClassDerivation {
             String member = enumClass.name() + "#" + constant;
             findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNBOUND_ENUM_CONSTANT.getCode(), member,
                     "the enum constant " + member + " has no value in the schema enum " + name.getName(), null, null, null,
-                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore"),
-                    dictionaryMappable));
+                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore")));
         }
     }
 
@@ -448,11 +446,10 @@ public final class TypeClassDerivation {
 
     /**
      * @param field   the coordinate of the field that the property of the class serves
-     * @param finding what the startup finds in the property
-     * @param dictionaryMappable whether the object type is a union member or implements an interface: the startup then takes its
-     *                           class from a {@code SchemaMappingDictionary} entry before it derives one, so the class that
-     *                           this finding came from may never back the type, which a visitor cannot see
+     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from; a
+     *                visitor reports it as an error only when it can prove that, because the class is matched to the object
+     *                type by its name, which the startup does not do for a class that a field returns
      */
-    public record PropertyFinding(String field, Finding finding, boolean dictionaryMappable) {
+    public record PropertyFinding(String field, Finding finding) {
     }
 }
