@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.security.GraphQLSecurity;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.token.RolesFinder;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +40,6 @@ final class SecuredDataFetcher implements DataFetcher<Object> {
     private final DataFetcher<Object> delegate;
     private final String coordinates;
     private final boolean authenticated;
-    private final Set<String> roles;
     private final List<String> requiredRoles;
     private final RolesFinder rolesFinder;
 
@@ -57,7 +57,6 @@ final class SecuredDataFetcher implements DataFetcher<Object> {
         this.delegate = delegate;
         this.coordinates = coordinates;
         this.authenticated = authenticated;
-        this.roles = roles;
         this.requiredRoles = List.copyOf(roles);
         this.rolesFinder = rolesFinder;
     }
@@ -84,8 +83,9 @@ final class SecuredDataFetcher implements DataFetcher<Object> {
         if (rolesFinder != null) {
             return !requiredRoles.isEmpty() && rolesFinder.hasAnyRequiredRoles(requiredRoles, authentication.getRoles());
         }
-        for (String role : authentication.getRoles()) {
-            if (roles.contains(role)) {
+        Collection<String> held = authentication.getRoles();
+        for (int i = 0; i < requiredRoles.size(); i++) {
+            if (held.contains(requiredRoles.get(i))) {
                 return true;
             }
         }
