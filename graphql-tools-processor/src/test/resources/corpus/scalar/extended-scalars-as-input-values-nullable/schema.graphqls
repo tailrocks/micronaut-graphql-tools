@@ -1,0 +1,25 @@
+scalar Long
+scalar Short
+scalar BigDecimal
+scalar BigInteger
+
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+}
+
+type Test {
+  hello(input: HelloInput): String
+}
+
+input HelloInput {
+  testLong1: Long
+  testLong2: Long
+  testShort1: Short
+  testShort2: Short
+  testBigDecimal: BigDecimal
+  testBigInteger: BigInteger
+}

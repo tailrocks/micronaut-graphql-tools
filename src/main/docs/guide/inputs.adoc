@@ -35,9 +35,12 @@ graphql-java coerces every value first: scalar values, enum constants, a `Map` p
 | `Set`, `SortedSet`, `Deque`, `Queue` | A new `LinkedHashSet` (the order of the list is kept), `TreeSet` or `LinkedList`.
 | An input class | A new instance, built from the class's introspection.
 | The class of a custom scalar | None when the scalar parsed an instance of it; otherwise the Micronaut `ConversionService`.
+| `CompletionStage<T>` (or a subtype such as `CompletableFuture<T>`) | The wrapper is peeled and `T` is converted as the row for its own type says.
 |===
 
 Any other declared collection fails the startup with `[unsupported-input-type]`.
+
+A `java.util.concurrent.Future<T>` argument is not supported: only `CompletionStage<T>` is peeled, so a `Future<Filter>` is a class that does not map to the input type `Filter` and the startup fails with `[incorrect-class-mapping]` on the argument, whether or not `Filter` itself is valid. The compile-time check reports nothing for it, the same as for any other wrong class of an input type, and `Filter` is not judged.
 
 == Input classes
 

@@ -5,7 +5,7 @@ The published modules require Micronaut core 4.10.16, the oldest release that th
 Required versus canary:
 
 * Required (blocks merges): JDK 17, 21 and 25, the graphql-java floor, default and ceiling legs.
-* Canary (never blocks a merge, runs on `master`, daily and on demand): JDK 27, the newest graphql-java, the newest Kotlin and native on the newest graphql-java.
+* Canary (never blocks a merge, runs on `2.0.x`, daily and on demand): JDK 27, the newest graphql-java, the newest Kotlin and native on the newest graphql-java.
 
 == Consuming milestone previews
 
@@ -14,6 +14,35 @@ The 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` rele
 GitHub Packages requires authentication to download, also for public packages. Create a personal access token (classic) with the `read:packages` scope, and hand it to the build:
 
 * Gradle: set `gpr.user` and `gpr.key` in `~/.gradle/gradle.properties`, or export `GITHUB_ACTOR` and `GITHUB_TOKEN`, and add the repository block of the quick start. Do not commit the token. In GitHub Actions of another repository the default `GITHUB_TOKEN` cannot read the package unless that repository has been granted access to it; store a classic token as a secret instead.
+* Without a token: see <<prereleaseWithoutCredentials,Resolving a pre-release without credentials>>.
 * Maven: add the repository to the POM, and a `<server>` with the same id, your GitHub user name and the token to `~/.m2/settings.xml`.
 
 Milestone previews carry no compatibility promise: names and behaviour can change between milestones.
+
+[[prereleaseWithoutCredentials]]
+== Resolving a pre-release without credentials
+
+A build that has no GitHub Packages token resolves a pre-release from a local checkout of its tag. This route needs no credentials and no network access to the registry. Maven Central publication waits on the decision of the line that the library is contributed on (#658).
+
+Clone the repository and check out the tag of the version. A checkout reports `1.0.0-SNAPSHOT`, so pass the tag name as `projectVersion` whenever you publish:
+
+[source,shell]
+----
+git clone https://github.com/tailrocks/micronaut-graphql-tools.git
+cd micronaut-graphql-tools
+git checkout 1.0.0-RC1
+----
+
+Then pick one of two ways:
+
+* Maven Local, for Maven and for Gradle. Publish the library modules, the BOM, the generator, the Gradle plugin with its marker and the Maven plugin to the local Maven repository of your machine only:
++
+[source,shell]
+----
+./gradlew publishToMavenLocal -PprojectVersion=1.0.0-RC1
+----
++
+Maven reads that repository without a declaration. Gradle declares `mavenLocal()` in `pluginManagement` and in the repositories of the project, as in <<codegenDistributionMavenLocal,From Maven Local>>.
+* An included build, for Gradle only. Nothing is published: the settings file includes the checkout, as in <<codegenDistributionIncludedBuild,From an included build>>, and the build compiles the library from it. The plugin needs no version, and the BOM version in the dependencies is the `projectVersion` of the checkout, `1.0.0-SNAPSHOT`, as in the sample.
+
+Use the tag name as the version of the dependencies and of the plugin in the Maven Local route. The tests of the sample application, `CodegenApplicationSampleTest`, run both routes in CI.

@@ -22,10 +22,6 @@
 
   <repositories>
     <repository>
-      <id>central</id>
-      <url>https://repo.maven.apache.org/maven2</url>
-    </repository>
-    <repository>
       <!-- the library under test: the test passes its location -->
       <id>graphql-tools</id>
       <url>${graphql.tools.repository}</url>
@@ -33,18 +29,22 @@
         <enabled>true</enabled>
       </snapshots>
     </repository>
-  </repositories>
-  <pluginRepositories>
-    <pluginRepository>
+    <repository>
       <id>central</id>
       <url>https://repo.maven.apache.org/maven2</url>
-    </pluginRepository>
+    </repository>
+  </repositories>
+  <pluginRepositories>
     <pluginRepository>
       <id>graphql-tools</id>
       <url>${graphql.tools.repository}</url>
       <snapshots>
         <enabled>true</enabled>
       </snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
     </pluginRepository>
   </pluginRepositories>
 

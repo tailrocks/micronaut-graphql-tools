@@ -6,5 +6,5 @@ contact_links:
     url: https://github.com/tailrocks/micronaut-graphql-tools#readme
     about: The usage guide and the compatibility table. Check them before you report a problem.
   - name: Contributing
-    url: https://github.com/tailrocks/micronaut-graphql-tools/blob/master/CONTRIBUTING.md
+    url: https://github.com/tailrocks/micronaut-graphql-tools/blob/2.0.x/CONTRIBUTING.md
     about: How to build, test and sign off commits (DCO) before you open a pull request.

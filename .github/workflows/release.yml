@@ -7,8 +7,8 @@ name: Release
 # always come from the ref that runs the workflow; the sources that are built and published are always the tag's tree.
 # It never runs on a release or a pull request.
 # Branches: the tagged commit must be on the line branch named by the tag (1.0.x for 1.0.Z and 1.0.0-RC1, 2.0.x for 2.0.0-M1 and
-# 2.0.0-RC1) or on master, and the major and minor of the tag must equal the projectVersion of that commit. A manual run may use the
-# workflow definition on master or on a line branch (<major>.<minor>.x). The rule is in .github/scripts/check-release-line.py,
+# 2.0.0-RC1), and the major and minor of the tag must equal the projectVersion of that commit. A manual run may use the
+# workflow definition on a line branch (<major>.<minor>.x). The rule is in .github/scripts/check-release-line.py,
 # which .github/scripts/test-release-tag.py runs against fixtures.
 # This workflow and the init script are temporary: they are kept through the 1.0 line and replaced at the Foundation contribution (#217).
 on:
@@ -51,9 +51,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            # A manual run must use the workflow definition on master or on a line branch (1.0.x, 2.0.x): another branch could change what is published.
-            if ! [[ "$REF" =~ ^refs/heads/(master|[0-9]+\.[0-9]+\.x)$ ]]; then
-              echo "::error::Run this workflow from master or a line branch such as 1.0.x (--ref), not from $REF." >&2
+            # A manual run must use the workflow definition on a line branch (1.0.x, 2.0.x): another branch could change what is published.
+            if ! [[ "$REF" =~ ^refs/heads/[0-9]+\.[0-9]+\.x$ ]]; then
+              echo "::error::Run this workflow from a line branch such as 2.0.x or 1.0.x (--ref), not from $REF." >&2
               exit 1
             fi
             tag="$INPUT_TAG"
@@ -81,7 +81,7 @@ jobs:
         id: sha
         working-directory: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Require the tagged commit to be on its line branch or on master
+      - name: Require the tagged commit to be on its line branch
         working-directory: source
         run: |
           set -euo pipefail

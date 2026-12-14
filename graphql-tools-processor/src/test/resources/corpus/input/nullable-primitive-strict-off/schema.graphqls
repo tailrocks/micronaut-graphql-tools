@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  order(line: LineInput!): String
+}
+
+input LineInput {
+  sku: String!
+  quantity: Int
+}

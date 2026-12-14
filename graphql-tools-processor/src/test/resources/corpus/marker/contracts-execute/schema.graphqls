@@ -1,0 +1,19 @@
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  book(id: ID!): Book
+  stock: String!
+}
+
+type Mutation {
+  stock: String!
+}
+
+type Book {
+  id: ID!
+  title: String!
+  summary: String!
+}

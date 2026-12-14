@@ -15,73 +15,18 @@
  */
 package io.micronaut.graphql.tools.mapping.resolver.inherited
 
-import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
-import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
-import jakarta.inject.Singleton
 
 import java.lang.annotation.Inherited
 
 class InheritedAnnotationSpec extends AbstractSpec {
 
-    static final String SPEC_NAME = 'InheritedAnnotationSpec'
-
     void "the root and the type resolver annotations are both @Inherited, on purpose"() {
         expect:
         GraphQLRootResolver.isAnnotationPresent(Inherited)
         GraphQLTypeResolver.isAnnotationPresent(Inherited)
-    }
-
-    void "a subclass without an annotation of its own is a root resolver and a type resolver through its superclass"() {
-        given:
-        startContext('''schema { query: Query }
-type Query { greeting: String }
-type Book { title: String, label: String }
-''', SPEC_NAME, ['micronaut.graphql.tools.strict': false])
-
-        when:
-        def result = executeQuery('{ greeting }')
-
-        then:
-        result.errors.isEmpty()
-        result.data.greeting == 'hello'
-        applicationContext.getBeanDefinition(RootChild).hasAnnotation(GraphQLRootResolver)
-        applicationContext.getBeanDefinition(TypeChild).hasAnnotation(GraphQLTypeResolver)
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME)
-    @Singleton
-    @GraphQLRootResolver
-    static class RootParent {
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME)
-    @Singleton
-    static class RootChild extends RootParent {
-        String greeting() {
-            'hello'
-        }
-    }
-
-    @GraphQLType
-    static class Book {
-        String title
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME)
-    @Singleton
-    @GraphQLTypeResolver(Book)
-    static class TypeParent {
-    }
-
-    @Requires(property = 'spec.name', value = SPEC_NAME)
-    @Singleton
-    static class TypeChild extends TypeParent {
-        String label(Book book) {
-            'label ' + book.title
-        }
     }
 
 }

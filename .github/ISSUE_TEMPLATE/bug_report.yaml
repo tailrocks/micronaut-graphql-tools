@@ -7,14 +7,14 @@ body:
       value: |
         Thanks for reporting a problem. Search the existing issues first, then fill in the fields below. A report without the versions and a way to reproduce it cannot be acted on, and it may be closed.
 
-        Do not report a security problem here. Use the private report described in [SECURITY.md](https://github.com/tailrocks/micronaut-graphql-tools/blob/master/SECURITY.md).
+        Do not report a security problem here. Use the private report described in [SECURITY.md](https://github.com/tailrocks/micronaut-graphql-tools/blob/2.0.x/SECURITY.md).
 
         If your question is about usage rather than a defect, check the [README](https://github.com/tailrocks/micronaut-graphql-tools#readme) first.
   - type: input
     id: library-version
     attributes:
       label: micronaut-graphql-tools version
-      description: The version or the commit SHA you use. The library is not published yet, so this is usually a commit on `master`.
+      description: The version or the commit SHA you use. The library is not published yet, so this is usually a commit on `2.0.x`.
       placeholder: "1.0.0-SNAPSHOT or a commit SHA"
     validations:
       required: true
@@ -86,7 +86,7 @@ body:
     id: steps-to-reproduce
     attributes:
       label: Steps To Reproduce
-      description: Steps to reproduce the behavior. Say whether it also happens on the latest `master`.
+      description: Steps to reproduce the behavior. Say whether it also happens on the latest `2.0.x`.
       placeholder: |
         1. In this environment...
         2. With this config...

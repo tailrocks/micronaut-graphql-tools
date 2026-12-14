@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  order(items: [ItemInput!]): String
+}
+
+input ItemInput {
+  sku: String!
+  quantity: Int
+}

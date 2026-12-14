@@ -1,0 +1,13 @@
+directive @admin on FIELD_DEFINITION
+
+interface Titled {
+  title: String @admin
+}
+
+type Book implements Titled {
+  title: String
+}
+
+type Query {
+  book: Book
+}

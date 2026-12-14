@@ -55,7 +55,7 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
                 id 'io.micronaut.graphql.tools'
             }
             repositories {
-                maven { url = uri('${new File(System.getProperty('plugin.repository')).toURI()}') }
+                exclusiveContent { forRepository { maven { url = uri('${new File(System.getProperty('plugin.repository')).toURI()}') } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             graphqlTools {
