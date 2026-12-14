@@ -23,6 +23,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.Toggleable;
 
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
@@ -41,7 +42,8 @@ public class ScalarConfiguration implements Toggleable {
     private boolean enabled = ScalarsConfiguration.DEFAULT_ENABLED;
     private String name;
     private String format;
-    private boolean configured;
+    // final, so that the configuration metadata does not list it as a key (a mutable field would be)
+    private final AtomicBoolean configured = new AtomicBoolean();
 
     /**
      * @param id the key of the scalar in the configuration
@@ -71,8 +73,8 @@ public class ScalarConfiguration implements Toggleable {
     /**
      * @return whether a property of this entry was set
      */
-    boolean isConfigured() {
-        return configured;
+    boolean wasConfigured() {
+        return configured.get();
     }
 
     /**
@@ -90,7 +92,7 @@ public class ScalarConfiguration implements Toggleable {
      * @param enabled {@code false} to register no mapping for the scalar
      */
     public void setEnabled(boolean enabled) {
-        this.configured = true;
+        this.configured.set(true);
         this.enabled = enabled;
     }
 
@@ -119,7 +121,7 @@ public class ScalarConfiguration implements Toggleable {
                     + "digits and underscores, not starting with a digit or with two underscores.");
         }
         this.name = name;
-        this.configured = true;
+        this.configured.set(true);
     }
 
     /**
@@ -146,7 +148,7 @@ public class ScalarConfiguration implements Toggleable {
             throw new ConfigurationException(key + " is set, but the scalar " + id + " has one wire format and cannot be configured.");
         }
         this.format = format;
-        this.configured = true;
+        this.configured.set(true);
     }
 
     private String key(String property) {

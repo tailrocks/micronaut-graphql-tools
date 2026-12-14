@@ -140,10 +140,15 @@ tasks.withType<Jar>().configureEach {
 // The generator is a build-time library: no Gradle API, no Maven API and no Micronaut runtime or injection on a main classpath, and
 // no other module of this repository. The BOMs that manage the versions are not dependencies. The check reads the resolved components by their identifier, as checkNoGraphQLJava of the
 // client does.
+// micronaut-module-info is a compile-only helper that the micronaut-build base module plugin adds to every module's compile classpath
+// (the generated module descriptor needs it). It is on compileClasspath only, not on runtimeClasspath, and not in the published POM,
+// so only that classpath may hold it. Any other io.micronaut dependency fails the check on either classpath.
+val compileOnlyBuildHelpers = setOf("io.micronaut:micronaut-module-info")
 val checkNoBuildToolOrRuntimeDependency = tasks.register("checkNoBuildToolOrRuntimeDependency") {
     description = "Fails when a main classpath of this module contains a Gradle, Maven or Micronaut runtime dependency."
     group = "verification"
-    val components = listOf("compileClasspath", "runtimeClasspath").map { name ->
+    val classpaths = listOf("compileClasspath", "runtimeClasspath")
+    val components = classpaths.associateWith { name ->
         configurations.named(name).map { configuration ->
             configuration.incoming.resolutionResult.allComponents.map { component ->
                 when (val id = component.id) {
@@ -154,12 +159,18 @@ val checkNoBuildToolOrRuntimeDependency = tasks.register("checkNoBuildToolOrRunt
             }
         }
     }
-    inputs.property("components", providers.provider { components.flatMap { it.get() } })
+    inputs.property("components", providers.provider { components.mapValues { (_, c) -> c.get() } })
     doLast {
         val self = "project ${project.path}"
-        val forbidden = components.flatMap { it.get() }.filter { !it.endsWith("-bom") && !it.endsWith(":micronaut-platform") && it != self }.filter {
-            it.startsWith("project ") || it.startsWith("org.gradle") || it.startsWith("dev.gradleplugins:") ||
-                it.startsWith("org.apache.maven") || it.startsWith("io.micronaut:") || it.startsWith("io.micronaut.graphql.tools:")
+        val forbidden = classpaths.flatMap { name ->
+            components.getValue(name).get()
+                .filter { !it.endsWith("-bom") && !it.endsWith(":micronaut-platform") && it != self }
+                .filter { !(name == "compileClasspath" && it in compileOnlyBuildHelpers) }
+                .filter {
+                    it.startsWith("project ") || it.startsWith("org.gradle") || it.startsWith("dev.gradleplugins:") ||
+                        it.startsWith("org.apache.maven") || it.startsWith("io.micronaut:") || it.startsWith("io.micronaut.graphql.tools:")
+                }
+                .map { "$it on $name" }
         }
         check(forbidden.isEmpty()) {
             "graphql-tools-codegen must not depend on Gradle, Maven, Micronaut runtime or another module of this repository, found: $forbidden"

@@ -281,7 +281,9 @@ class DocsCoverageSpec extends Specification {
             Paths.get(it).resolve('META-INF/spring-configuration-metadata.json')
         }.findAll { Files.isRegularFile(it) }
         def keys = files.collectMany { file ->
-            new JsonSlurper().parse(file.toFile()).properties.collect { it.name }
+            def parsed = new JsonSlurper().parse(file.toFile()) as Map
+            // get(), not parsed.properties: Groovy 5 reads that as the Map's bean properties, not the JSON member
+            ((List<Map>) parsed.get('properties')).collect { it.get('name') as String }
         }.findAll { it.startsWith(KEY_PREFIX) }
         assert !keys.empty: 'No generated configuration metadata found for ' + KEY_PREFIX
         keys.unique().sort()

@@ -16,4 +16,8 @@ public record SearchVariables(
         String text,
         @NonNull InputValue<PostFilter> filter
 ) {
+    public SearchVariables(String text, @NonNull InputValue<PostFilter> filter) {
+        this.text = text;
+        this.filter = filter == null ? InputValue.omitted() : filter;
+    }
 }

@@ -27,9 +27,15 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -168,14 +174,14 @@ final class CompileTimeWiring {
         invoke(kapt, "arguments", new Closure<Object>(kapt) {
             @SuppressWarnings("unused")
             public Object doCall(Object... ignored) {
-                invoke(getDelegate(), "arg", key, new Object[] {value.get()});
+                invoke(getDelegate(), "arg", key, new String[] {value.get()});
                 return null;
             }
         });
     }
 
     private static void invoke(Object target, String name, Object... arguments) {
-        for (Method method : target.getClass().getMethods()) {
+        for (Method method : callable(target.getClass())) {
             if (method.getName().equals(name) && method.getParameterCount() == arguments.length && accepts(method, arguments)) {
                 try {
                     method.invoke(target, arguments);
@@ -186,6 +192,32 @@ final class CompileTimeWiring {
             }
         }
         throw new MissingMethodException(target.getClass().getName() + " has no method " + name + " for the plugin to call");
+    }
+
+    /**
+     * The public methods of the class and of its interfaces that this plugin may call by reflection. The Kotlin plugin hands out
+     * the receiver of {@code kapt { arguments { ... } }} as a package-private class, whose public methods the JVM refuses to call
+     * from another package; the same methods on its public interface (KaptArguments) are callable.
+     */
+    private static List<Method> callable(Class<?> type) {
+        List<Method> methods = new ArrayList<>();
+        Set<Class<?>> seen = new HashSet<>();
+        Deque<Class<?>> pending = new ArrayDeque<>();
+        pending.add(type);
+        while (!pending.isEmpty()) {
+            Class<?> next = pending.poll();
+            if (!seen.add(next)) {
+                continue;
+            }
+            if (Modifier.isPublic(next.getModifiers())) {
+                methods.addAll(List.of(next.getMethods()));
+            }
+            if (next.getSuperclass() != null) {
+                pending.add(next.getSuperclass());
+            }
+            pending.addAll(List.of(next.getInterfaces()));
+        }
+        return methods;
     }
 
     private static boolean accepts(Method method, Object[] arguments) {

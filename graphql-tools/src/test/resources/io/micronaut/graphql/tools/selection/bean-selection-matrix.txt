@@ -47,7 +47,7 @@ plain,primary | invocation | inv_primary | all=LibraryGraphQLInvocation,inv_plai
 named,eachProperty | schema | Query | all=Query,each_a,each_b,named
 named,eachProperty | graphql | Query | all=Query,each_a,each_b,named
 named,eachProperty | invocation | ERROR NonUniqueBeanException | all=LibraryGraphQLInvocation,inv_each_a,inv_each_b,inv_named
-secondary | invocation | ERROR NonUniqueBeanException | all=LibraryGraphQLInvocation,inv_secondary
+secondary | invocation | inv_secondary | all=LibraryGraphQLInvocation,inv_secondary
 plain,secondary | invocation | inv_plain | all=LibraryGraphQLInvocation,inv_plain,inv_secondary
 plain,eachInvocation | schema | STARTUP-ERROR NonUniqueBeanException Multiple possible bean candidates found: [GraphQLSchema, GraphQLSchema]
 plain,eachInvocation | graphql | STARTUP-ERROR NonUniqueBeanException Multiple possible bean candidates found: [GraphQL, GraphQL]

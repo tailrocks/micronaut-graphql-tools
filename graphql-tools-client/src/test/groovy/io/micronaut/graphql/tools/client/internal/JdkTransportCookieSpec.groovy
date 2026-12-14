@@ -34,8 +34,9 @@ import spock.lang.Specification
 import java.util.function.Consumer
 
 /**
- * On the JDK HTTP transport, the library's cookie jar is the only cookie store. The JDK client of Micronaut core 4.10.16 installs a
- * cookie manager of its own, which kept the cookies of earlier responses and replayed them next to the jar's header.
+ * On the JDK HTTP transport, the library's cookie jar is the only cookie store. The JDK client of Micronaut core 4.10.16
+ * installed a cookie manager of its own, which kept the cookies of earlier responses and replayed them next to the jar's header; core 5
+ * installs none, so these tests pin the behaviour on the 5.x line.
  */
 class JdkTransportCookieSpec extends Specification {
 

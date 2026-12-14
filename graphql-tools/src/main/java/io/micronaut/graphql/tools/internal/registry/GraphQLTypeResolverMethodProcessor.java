@@ -38,7 +38,7 @@ public final class GraphQLTypeResolverMethodProcessor implements ExecutableMetho
         this.graphQLResolversRegistry = graphQLResolversRegistry;
     }
 
-    public void process(BeanDefinition<?> beanDefinition, ExecutableMethod<?, ?> method) {
+    public <B> void process(BeanDefinition<B> beanDefinition, ExecutableMethod<B, ?> method) {
         graphQLResolversRegistry.registerTypeResolverExecutableMethod(beanDefinition, (ExecutableMethod<Object, ?>) method);
     }
 

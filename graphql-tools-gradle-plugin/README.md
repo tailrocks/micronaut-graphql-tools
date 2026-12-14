@@ -25,7 +25,7 @@ graphqlTools {
 }
 ```
 
-The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option that is an enum takes a constant of an enum of the plugin (`import io.micronaut.graphql.tools.gradle.options.Mode`, then `mode = Mode.CLIENT`). A custom scalar of client mode is one block with its class, wire form and codec, `scalars { register("Big") { type = "java.lang.Long"; wireForm = ScalarWireForm.STRING } }` (Groovy: `scalars { Big { type = 'java.lang.Long' } }`), which the plugin turns into the generator options `typeMappings.Big`, `scalarWireForms.Big` and `scalarCodecs.Big`; `typeMappings` holds the field coordinates (`Type.field`) only, and a scalar name there fails the build. Gradle 8.14 and the current 9.x are supported.
+The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option that is an enum takes a constant of an enum of the plugin (`import io.micronaut.graphql.tools.gradle.options.Mode`, then `mode = Mode.CLIENT`). A custom scalar of client mode is one block with its class, wire form and codec, `scalars { register("Big") { type = "java.lang.Long"; wireForm = ScalarWireForm.STRING } }` (Groovy: `scalars { Big { type = 'java.lang.Long' } }`), which the plugin turns into the generator options `typeMappings.Big`, `scalarWireForms.Big` and `scalarCodecs.Big`; `typeMappings` holds the field coordinates (`Type.field`) only, and a scalar name there fails the build. Gradle 9.1 (the first Gradle that runs on JDK 25, which Micronaut 5 needs) and the current 9.x are supported.
 
 ## Responsibility
 
@@ -138,7 +138,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   `Options` record, the string form, the default version, the configurations and the language inference.
 - `test-suite-build/samples/schema-export-gradle`: a Java application that runs `exportGraphQLSchema` and verifies that both files
   include the schema customizer's change (`GradleSchemaExportSampleTest` in `test-suite-build`).
-- `src/functionalTest`: Gradle TestKit scenarios on the lowest supported Gradle (8.14) and the current one
+- `src/functionalTest`: Gradle TestKit scenarios on the lowest supported Gradle (9.1) and the current one
   (`./gradlew :micronaut-graphql-tools-gradle-plugin:functionalTest`; it publishes the generator to `build/repo` and needs the
   network; the CI job `build tools` runs it, `check` does not). They cover the Kotlin and Groovy DSL, the generator being absent
   from the build-script and application class paths, the version of the generator, up-to-date and build-cache behavior (second run
@@ -155,8 +155,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   configuration cache and the regeneration of the files of one changed document; `ClientLayoutsFunctionalSpec`: canonical sources read by two projects and
   separate generation units, one spec for each client; `ClientSourceSetsFunctionalSpec`: the generated client compiles in Java, Kotlin plus KSP, Kotlin plus kapt
   and Groovy projects, is reused from the build and configuration caches and recompiles only the classes of a changed operation).
-  Gradle 8.14 does not run on JDK 25 or newer, so on those JDKs its scenarios use a JDK 21 for the
-  daemon (`JAVA_HOME_21_X64` or a toolchain) and are skipped when there is none.
+  Every scenario runs on the JDK of the build (25 or newer): Gradle 8.14 does not run on it, so 9.1 is the floor.
 
 ## Who uses it
 

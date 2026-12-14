@@ -15,6 +15,11 @@ public record BookFilter(
         @NonNull InputValue<String> title,
         @NonNull InputValue<Genre> kind
 ) {
+    public BookFilter(@NonNull InputValue<String> title, @NonNull InputValue<Genre> kind) {
+        this.title = title == null ? InputValue.omitted() : title;
+        this.kind = kind == null ? InputValue.omitted() : kind;
+    }
+
     /**
      * Returns a new builder, which leaves every position that may be left out omitted.
      */

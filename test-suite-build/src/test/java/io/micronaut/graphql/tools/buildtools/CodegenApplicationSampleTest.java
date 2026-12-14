@@ -32,7 +32,7 @@ class CodegenApplicationSampleTest {
 
     private static final String SAMPLE = "codegen-application";
     private static final String PLACEHOLDER_VERSION = "1.0.0-SNAPSHOT";
-    private static final String PLACEHOLDER_PLATFORM = "4.10.25";
+    private static final String PLACEHOLDER_PLATFORM = "5.2.10";
     private static final String GITHUB_PACKAGES = "uri(\"https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools\")";
     private static final String INCLUDED = "includeBuild(\"../micronaut-graphql-tools\")";
 
@@ -67,6 +67,7 @@ class CodegenApplicationSampleTest {
         Path settings = sample.file("settings.gradle.kts");
         Files.write(settings, Files.read(settings).replace(INCLUDED, "includeBuild(\"" + root.toString().replace('\\', '/') + "\")"));
         pin(sample);
+        requireTheCoreFloor(sample);
 
         BuildResult built = assertRuns(sample, "included-build");
 
@@ -100,6 +101,18 @@ class CodegenApplicationSampleTest {
                 "a query reaches the resolvers that implement the generated contracts:\n" + built.getOutput());
         Report.record("codegen-application builds from " + mode + " and answers a query");
         return built;
+    }
+
+    /**
+     * The published modules require the floor of the core line in their metadata (#1505), which an included build does not read: it
+     * consumes the project variants, whose io.micronaut dependencies carry no version, so the platform of the application decides the
+     * core. The bean definitions that the library's processor generated call an API of the floor, so the application on an older
+     * platform needs the core at the floor, as a published module would make it.
+     */
+    private static void requireTheCoreFloor(GradleSample sample) {
+        Path build = sample.file("build.gradle.kts");
+        Files.write(build, Files.read(build) + "\ndependencies {\n    implementation(platform(\"io.micronaut:micronaut-core-bom:"
+                + Environment.MICRONAUT_CORE_FLOOR + "\"))\n}\n");
     }
 
     private static void useSettings(GradleSample sample, String mode) {

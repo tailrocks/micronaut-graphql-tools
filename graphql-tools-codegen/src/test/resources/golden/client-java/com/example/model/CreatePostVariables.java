@@ -16,4 +16,8 @@ public record CreatePostVariables(
         String title,
         @NonNull InputValue<String> body
 ) {
+    public CreatePostVariables(String title, @NonNull InputValue<String> body) {
+        this.title = title;
+        this.body = body == null ? InputValue.omitted() : body;
+    }
 }

@@ -193,5 +193,8 @@ public final class LibraryBooksQuery implements OperationDescriptor<LibraryBooks
     public record Variables(
             @NonNull InputValue<Genre> genre
     ) {
+        public Variables(@NonNull InputValue<Genre> genre) {
+            this.genre = genre == null ? InputValue.omitted() : genre;
+        }
     }
 }

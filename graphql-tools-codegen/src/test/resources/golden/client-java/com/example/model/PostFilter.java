@@ -18,4 +18,12 @@ public record PostFilter(
         @NonNull InputValue<OffsetDateTime> since,
         @NonNull InputValue<List<String>> tags
 ) {
+    public PostFilter(@NonNull InputValue<String> text, @NonNull InputValue<Integer> minLikes, @NonNull InputValue<Role> role,
+            @NonNull InputValue<OffsetDateTime> since, @NonNull InputValue<List<String>> tags) {
+        this.text = text == null ? InputValue.omitted() : text;
+        this.minLikes = minLikes == null ? InputValue.omitted() : minLikes;
+        this.role = role == null ? InputValue.omitted() : role;
+        this.since = since == null ? InputValue.omitted() : since;
+        this.tags = tags == null ? InputValue.omitted() : tags;
+    }
 }

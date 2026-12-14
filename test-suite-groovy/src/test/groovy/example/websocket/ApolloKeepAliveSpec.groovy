@@ -15,7 +15,7 @@
  */
 package example.websocket
 
-import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsKeepAlive
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsKeepAlive
 import io.micronaut.context.ApplicationContext
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
@@ -29,7 +29,7 @@ class ApolloKeepAliveSpec extends Specification {
 
     def 'the keep-alive sender of the Apollo protocol is not a bean while the Apollo support is off'() {
         expect:
-        applicationContext.getBeanDefinitions(GraphQLApolloWsKeepAlive).empty
+        applicationContext.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive).empty
     }
 
     def 'the Apollo support keeps its keep-alive sender'() {
@@ -38,7 +38,7 @@ class ApolloKeepAliveSpec extends Specification {
                 ['graphql.graphql-apollo-ws.enabled': true, 'micronaut.graphql.tools.eager-init': false]).start()
 
         expect:
-        !context.getBeanDefinitions(GraphQLApolloWsKeepAlive).empty
+        !context.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive).empty
 
         cleanup:
         context.close()

@@ -16,4 +16,12 @@ public record ReadingInput(
         @NonNull @Serdeable.Serializable(using = BigWire.class) @Serdeable.Deserializable(using = BigWire.class) InputValue<Long> big,
         @NonNull @Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) InputValue<List<YearMonth>> months
 ) {
+    public ReadingInput(
+            @NonNull @Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) InputValue<YearMonth> month,
+            @NonNull @Serdeable.Serializable(using = BigWire.class) @Serdeable.Deserializable(using = BigWire.class) InputValue<Long> big,
+            @NonNull @Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) InputValue<List<YearMonth>> months) {
+        this.month = month == null ? InputValue.omitted() : month;
+        this.big = big == null ? InputValue.omitted() : big;
+        this.months = months == null ? InputValue.omitted() : months;
+    }
 }

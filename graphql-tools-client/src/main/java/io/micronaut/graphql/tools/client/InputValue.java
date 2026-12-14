@@ -37,7 +37,10 @@ import java.util.Objects;
  * list, has no key to leave out and is written as {@code null}.
  *
  * <p>When Micronaut Serialization reads a generated input or variables record, a missing property becomes {@link #omitted()}, an
- * explicit JSON {@code null} becomes {@link #nullValue()}, and a non-null value becomes {@link #of(Object)}.
+ * explicit JSON {@code null} becomes {@link #nullValue()}, and a non-null value becomes {@link #of(Object)}. A generated record does this
+ * in its constructor, because Micronaut Serialization passes {@code null} for a missing record component. An input record of your own
+ * that Micronaut Serialization reads gets {@code null} for a missing {@code InputValue} component unless its constructor replaces it
+ * with {@link #omitted()} the same way.
  *
  * <p>The type is the client's counterpart of the {@code ArgumentValue} that a server resolver or input class declares; it is a separate
  * type because the client does not depend on the server runtime.</p>

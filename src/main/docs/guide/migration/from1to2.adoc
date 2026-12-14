@@ -1,4 +1,4 @@
-This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4 and the 2.x line is Micronaut 5. The `1.0.x` branch (Micronaut 4, fixes only) was cut from the `1.0.0-RC1` tag, and `2.0.x` is the default branch. `2.0.x` still builds on Micronaut 4 until the Micronaut 5 move (#636) lands. This page lists what is decided so far. It does not list migration steps yet; each behaviour change is added here as the 2.0 work lands.
+This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4. The 2.x line is Micronaut 5. The `1.0.x` branch (Micronaut 4, fixes only) was cut from the `1.0.0-RC1` tag, and `2.0.x` (Micronaut 5) is the default branch. Each change below states who it affects and what to do.
 
 == The two lines
 
@@ -7,50 +7,106 @@ This page is for applications that move from the 1.x line to the 2.x line. The 1
 | Line | Branch | Micronaut | Accepts
 
 | 1.x
-| `1.0.x` (planned)
+| `1.0.x`
 | 4
 | Fixes and security only
 
 | 2.x
-| `2.0.x` (planned)
+| `2.0.x` (default)
 | 5
 | Features, API changes, refactors, new modules and dependency majors
 |===
 
-The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micronaut 4 and the `2.x` versions are Micronaut 5. `1.0.x` is supported as long as Micronaut 4.10.x receives releases.
+The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micronaut 4 and the `2.x` versions are Micronaut 5. `1.0.x` is supported as long as Micronaut 4.10.x receives releases. The decision record of the 2.x baselines is the section "2.0 baselines" of `MAINTAINING.md` in the repository.
 
-== Baselines of the 2.0 line
+== Platform and toolchain
 
-Everything not listed as changing stays as on the 1.0 line.
-
-[cols="1,1,1", options="header"]
+[cols="2,3,3", options="header"]
 |===
-| Topic | 1.0 line | 2.0 line
+| Change | Who it affects | What to do
 
-| Java release of the library modules
-| 17
-| 17, compiled against the Micronaut 5 jars; consumers on JDK 17 and 21 stay supported
+| Java 25 bytecode, JDK 25 only. Micronaut 5 artifacts are class-file version 69, so the library modules cannot target an older release.
+| Every application, build and CI job.
+| Build and run on JDK 25 or later. Remove JDK 17 and 21 from your CI matrix for this library.
 
-| graphql-java range
-| floor 21.5, ceiling 26.2
-| floor 21.5, ceiling 26.2; the default leg is the version the Micronaut 5 transport manages
+| Micronaut core 5.3.0 or newer. The bean definitions that the 5.3 annotation processor generates call `DefaultAnnotationMetadata.ofDeclared`, which 5.0 to 5.2 lack. On an older core they fail at startup with a `NoSuchMethodError`.
+| Applications that pin the Micronaut core or platform.
+| Use Micronaut core 5.3.0 or newer. The library builds and tests against 5.3.1 and the 5.2.10 platform.
 
-| Nullability annotations
-| Micronaut annotations
-| JSpecify
+| Micronaut core 5.3.0 or newer with a Maven build whose `micronaut-parent` platform manages an older core (5.2.x in the 5.2.10 platform). Maven takes the nearest core version, so the platform wins over the library.
+| Maven applications that inherit from `micronaut-parent`.
+| Set the `micronaut.core.version` property of the POM to 5.3.0 or newer, as the <<codegenMavenPluginSetup,Maven plugin guide>> shows.
 
-| Groovy
-| Groovy 4
-| Groovy 5 only
+| Groovy 5. Groovy 4 is not a leg of the 2.x line.
+| Groovy applications, Groovy code that uses the generated sources, Spock tests.
+| Move to Groovy 5. Take the version from the Micronaut BOM.
 
-| Kotlin
-| Kotlin 2.1
-| Kotlin 2.3 with KSP2 only; the kapt sample stays only if it builds on Kotlin 2.3
+| Kotlin 2.3 with KSP2. The kapt processor is still supported.
+| Kotlin applications.
+| Move to Kotlin 2.3 and the KSP2 plugin that matches it. Keep `kapt` only if you use it today; both processors produce the same bindings.
 
-| Kotlin Maven sample
-| kept
-| dropped, because Micronaut Platform 5 does not support Kotlin with Maven; Kotlin stays covered by the Gradle samples
+| Kotlin with Maven is not a supported 2.x setup. Micronaut Platform 5 does not support Kotlin with Maven, so the 2.x line drops its Kotlin Maven sample (`kotlin-kapt-maven`) and the guide no longer shows the compile-time checks with `kotlin-maven-plugin` and kapt. The code generator Maven plugin drops its Kotlin sample and documents no Kotlin output either (`language` set to `KOTLIN` in `micronaut-graphql-tools-maven-plugin`); the Gradle plugin keeps it. The 1.x line keeps those samples and snippets.
+| Kotlin applications that build with Maven, with the compile-time checks or with the code generator Maven plugin.
+| Build the Kotlin application with Gradle, with KSP2 (or kapt), where the compile-time checks of the library are set up and tested (<<compileTimeSetup,Set up the build>>), and generate Kotlin sources with the Gradle plugin (<<codegenGradlePluginSetup,Gradle plugin>>). Java and Groovy applications can stay on Maven. If you must stay on Maven with Kotlin, you are outside what the 2.x line tests: stay on 1.x, which is Micronaut 4.
+
+| JUnit 6, Spock 2.4 for Groovy 5 (`2.4-groovy-5.0`) and `micronaut-test` 5.
+| Tests of the application.
+| Move the test dependencies to the versions that the Micronaut 5 platform manages. A test that Gradle itself runs on its embedded Groovy 4, such as a Gradle plugin test, needs the Spock build `2.4-groovy-4.0`, because a Spock build runs only on the Groovy line it names.
 |===
+
+== Behaviour changes
+
+[cols="2,3,3", options="header"]
+|===
+| Change | Who it affects | What to do
+
+| Micronaut 5's Jackson databind no longer reads `@Introspected` classes through bean introspection (Micronaut 4's `BeanIntrospectionModule` is gone). Jackson 3 reads a record or a bean by reflection.
+| Native images that use Jackson databind (not Micronaut Serialization) and return a record or a bean through the `JSON` scalar.
+| Annotate each such class with `@ReflectiveAccess`, or register it in reflection metadata. With Micronaut Serialization, `@Serdeable` is enough, as before.
+
+| Serde 3 reads a missing `InputValue` component as `null`. Its generated deserializers never call `Deserializer.getDefaultValue`, so the omitted value that `InputValue` uses as its default no longer arrives on its own. The generated input and variables records already turn `null` into `InputValue.omitted()` in a canonical constructor. An explicit JSON `null` is still `InputValue.nullValue()`.
+| Hand-written records with an `InputValue` component, used as input or variables of the client.
+| Write a canonical constructor that replaces `null` with `InputValue.omitted()` for each `InputValue` component. Generated records need no change.
+
+| The legacy Apollo `graphql-ws` sub-protocol is kept and deprecated. `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including `ka`. A later major release removes it.
+| Applications with clients that still speak `graphql-ws`.
+| Nothing is required to keep it working. Move clients to `graphql-transport-ws` before the removal. See <<transport,Transports>>.
+
+| Excluding `micronaut-websocket` no longer leaves a working client. On 1.x the client ran queries and mutations without it, and only `GraphQLWebSocketClient` was missing. On Micronaut 5 the HTTP client needs the WebSocket module to start.
+| Applications that use the client and exclude `micronaut-websocket`.
+| Keep `micronaut-websocket`. `micronaut-http-client` brings it unless the build excludes it.
+
+| Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, when the context starts. A property source that a listener adds after the start has no effect, and the client fails with a `NoAvailableServiceException`.
+| Applications and tests that set a service address after the start, for example the random port of an embedded server.
+| Register a `ServiceInstanceList` bean with the service id, fill it when the address is known, and leave `url` and `urls` unset for that id. The client pages give the code: <<clientConfiguration,Configuration>> and <<clientTesting,Testing>>.
+
+| Strict graphql-java wiring. With graphql-java 25 and later the runtime wiring builder fails at the first data fetcher, type resolver or enum values provider that is registered twice. The library now gives each `GraphQLRuntimeWiringCustomizer` its own builder and reports every replacement of the library's wiring in one error, on the strict and the non-strict lines alike. A customizer that registers the same coordinate twice itself still fails on a strict line.
+| Customizers that replace the library's wiring, or that read it.
+| Register only your own data fetchers, scalars, type resolvers and enum values providers. Do not read the library's from the builder that the customizer gets; the builder no longer holds them. Remove a duplicate that the error names.
+
+| A `GraphQL` bean that a factory creates is replaced by a transformed copy with its own default property fetcher. The bean is not the instance the factory returned, and its schema is not the schema bean instance.
+| Code and tests that compare a `GraphQL` or its schema by identity.
+| Compare by the query type of the schema (`graphQL.getGraphQLSchema().getQueryType()`) or by the types you expect. Do not use `==` on the bean.
+
+| The late WebSocket handshake of the client keeps its close codes: `1000` after a cancel and `4408` after a timeout. Micronaut 5 aborts the socket (`1006`) when the pending connect is cancelled, so the client no longer cancels the connect when a subscription ends. A handshake that completes later is closed with the right code, and one that never completes is bounded by a grace timer of the length of `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, after which the connect is cancelled.
+| Applications and servers that read the close code of a client socket.
+| Nothing changes for a code that reads `1000` and `4408`. Expect a pending connect to end up to one acknowledgement timeout after the subscription ends.
+
+| Upload: `CompletedFileUpload.discard()` is removed from Micronaut, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
+| Resolvers and code that call `discard()` on an upload or a part.
+| Replace `discard()` with `close()`, for example in a try-with-resources block. A resolver still reads the file inside the resolver, because the module closes the parts when the response is complete.
+
+| With KSP2 (2.3.x), several `kspKotlin` tasks that run at once in one Gradle daemon can produce no output for some modules, with a build that still succeeds. The library's processors then generate no beans or checks for those modules (issue #1571).
+| Multi-module Kotlin builds that run `kspKotlin` in parallel with about six or more modules at a time.
+| Let one `kspKotlin` task run at a time with a shared build service. See <<kspParallel,Multi-module builds and parallel KSP>>.
+| The 2.0 line needs graphql-java 23.0 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
+| Applications and libraries that pin graphql-java below 23.0 with the 2.0 line.
+| Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages.
+|===
+
+== Unchanged
+
+The graphql-java ceiling stays 26.2, and the floor is 23.1 (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
 
 == Related pages
 

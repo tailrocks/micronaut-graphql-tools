@@ -7,7 +7,7 @@ A test starts the application with `@MicronautTest` and points the service id at
 
 snippet::example.client.ServiceClientTest[project-base="test-suite", source="serdeTest", tags="discovery", indent="0"]
 
-A listener of the server start event then points the service id at the address the server really listens on:
+A `ServiceInstanceList` bean for the service id then supplies the address the server really listens on, once the server start event has fired. A property source added after the start would not do: Micronaut 5 reads `micronaut.http.services.<id>.urls` once, when the context starts. The test configures no `url` or `urls` for the id, so no list of the configuration competes with the bean:
 
 snippet::example.client.ServiceAddress[project-base="test-suite", source="serdeTest", tags="address", indent="0"]
 

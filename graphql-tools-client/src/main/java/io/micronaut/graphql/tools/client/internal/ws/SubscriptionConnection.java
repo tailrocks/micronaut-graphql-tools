@@ -88,7 +88,10 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private State state = State.CONNECTING;
     private WebSocketSession session;
     private ScheduledFuture<?> timer;
+    private ScheduledFuture<?> graceTimer;
     private Subscription connecting;
+    private boolean handshakeSettled;
+    private boolean handshakeAborted;
 
     SubscriptionConnection(WebSocketClient client, MutableHttpRequest<?> handshake, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
                            int maxPendingResults, String initMessage, String subscribeMessage, Function<JsonNode, GraphQLResponse<R>> decoder,
@@ -141,7 +144,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     public void cancel() {
         State previous;
         WebSocketSession current;
-        Subscription pending;
         synchronized (this) {
             if (cancelled || immediateFailure || terminated) {
                 return;
@@ -152,7 +154,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             cancelTimer();
             queue.clear();
             current = session;
-            pending = connecting;
         }
         if (previous == State.DONE) {
             return;
@@ -163,7 +164,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             }
             close(current, new CloseReason(NORMAL, "Subscription cancelled"));
         } else {
-            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"), pending);
+            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"));
         }
     }
 
@@ -329,10 +330,10 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     }
 
     /**
-     * The handshake did not complete in time: no session exists yet, so the pending handshake is cancelled instead of closed.
+     * The handshake did not complete in time: no session exists yet, so the handshake is abandoned instead of closed. It is not cancelled
+     * at once: a handshake that completes within the grace period is closed with the timeout code.
      */
     private void handshakeTimedOut() {
-        Subscription pending;
         synchronized (this) {
             if (state != State.CONNECTING) {
                 return;
@@ -341,13 +342,10 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             cancelTimer();
             failure = new GraphQLConnectionTimeoutException(ackTimeout);
             done = true;
-            // read after the end of the stream: a handshake that subscribed before it is cancelled here, and one that subscribes after
-            // it sees the end in onSubscribe and cancels itself
-            pending = connecting;
         }
         // before the failure is signalled: the subscriber can react to it at once, and a handshake that completes in the meantime must
         // find the timeout code, not the code of a cancel that this signal provokes
-        abandonHandshake(new CloseReason(ACK_TIMEOUT, "Connection initialisation timeout"), pending);
+        abandonHandshake(new CloseReason(ACK_TIMEOUT, "Connection initialisation timeout"));
         drain();
     }
 
@@ -487,7 +485,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
     private void invalidRequest(Throwable error) {
         WebSocketSession current;
-        Subscription pending;
         boolean active;
         boolean cleanup;
         synchronized (this) {
@@ -497,7 +494,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             cleanup = state != State.DONE;
             active = state == State.ACTIVE;
             current = session;
-            pending = connecting;
             selectImmediateFailureLocked(error);
         }
         if (cleanup) {
@@ -507,7 +503,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                 }
                 close(current, new CloseReason(NORMAL, "Subscription failed"));
             } else {
-                abandonHandshake(new CloseReason(NORMAL, "Subscription failed"), pending);
+                abandonHandshake(new CloseReason(NORMAL, "Subscription failed"));
             }
         }
         drain();
@@ -515,7 +511,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
     private void cancelAfterSubscriberFailure() {
         WebSocketSession current;
-        Subscription pending;
         State previous;
         synchronized (this) {
             previous = state;
@@ -523,7 +518,6 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             cancelTimer();
             queue.clear();
             current = session;
-            pending = connecting;
         }
         if (current != null) {
             if (previous == State.ACTIVE) {
@@ -531,18 +525,55 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             }
             close(current, new CloseReason(NORMAL, "Subscription cancelled"));
         } else {
-            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"), pending);
+            abandonHandshake(new CloseReason(NORMAL, "Subscription cancelled"));
         }
     }
 
     /**
-     * Ends a handshake that has no session yet: the endpoint is told, so that it closes the socket when the handshake completes, and the
-     * pending handshake is cancelled.
+     * Ends a handshake that has no session yet: the endpoint is told, so that it closes the socket when the handshake completes. The
+     * pending connect is not cancelled, because cancelling it aborts the socket and the server would not see the close code. A grace
+     * timer of the length of the ack timeout bounds the wait instead: a handshake that is still pending when it fires is cancelled.
      */
-    private void abandonHandshake(CloseReason reason, @Nullable Subscription pending) {
-        abandonment.abandon(reason);
+    private void abandonHandshake(CloseReason reason) {
+        if (!abandonment.abandon(reason)) {
+            return;
+        }
+        synchronized (this) {
+            if (!handshakeSettled) {
+                graceTimer = scheduler.schedule(ackTimeout, this::graceExpired);
+            }
+        }
+    }
+
+    /**
+     * The grace period of an abandoned handshake is over. The state of the abandonment decides, in one step, whether the handshake is
+     * still pending: a session that opened before is closed already, and one that opens later is closed by the endpoint.
+     */
+    private void graceExpired() {
+        Subscription pending;
+        synchronized (this) {
+            graceTimer = null;
+            if (handshakeSettled || !abandonment.expire()) {
+                return;
+            }
+            handshakeAborted = true;
+            pending = connecting;
+        }
         if (pending != null) {
             pending.cancel();
+        }
+    }
+
+    /**
+     * The connect completed, with an endpoint or with a failure: nothing is pending any more, so the grace timer is not needed.
+     */
+    private void handshakeSettled() {
+        synchronized (this) {
+            handshakeSettled = true;
+            if (graceTimer != null) {
+                graceTimer.cancel(false);
+                graceTimer = null;
+            }
         }
     }
 
@@ -632,12 +663,15 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
         @Override
         public void onSubscribe(Subscription s) {
-            boolean stop;
+            // not cancelled when the subscription ended: cancelling the connect aborts the socket on Micronaut 5, and the close code that
+            // the server sees (1000 after a cancel, 4408 after a timeout) is the contract. A handshake that completes after the end of
+            // the subscription is closed by the abandonment; one that is still pending after the grace period is aborted.
+            boolean abort;
             synchronized (SubscriptionConnection.this) {
                 connecting = s;
-                stop = cancelled || state == State.DONE;
+                abort = handshakeAborted;
             }
-            if (stop) {
+            if (abort) {
                 s.cancel();
             } else {
                 s.request(1);
@@ -646,11 +680,13 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
         @Override
         public void onNext(GraphQLWsEndpoint endpoint) {
+            handshakeSettled();
             endpoint.attach(SubscriptionConnection.this);
         }
 
         @Override
         public void onError(Throwable error) {
+            handshakeSettled();
             finish(Failures.handshake(error));
         }
 

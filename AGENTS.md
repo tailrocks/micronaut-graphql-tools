@@ -1,6 +1,6 @@
 # Agent instructions
 
-Micronaut GraphQL Tools is a generic, schema-first GraphQL library for Micronaut 4, with Java, Kotlin and Groovy as
+Micronaut GraphQL Tools is a generic, schema-first GraphQL library for Micronaut 5, with Java, Kotlin and Groovy as
 equal languages. `CONTRIBUTING.md` (setup, tests, docs, benchmarks) and `MAINTAINING.md` (repository rules) are the
 human guides. `.github/workflows/gradle.yml` is the source of truth for the checks: if this file and the workflow ever
 disagree, the workflow wins, and you should fix this file in the same change.
@@ -9,22 +9,22 @@ disagree, the workflow wins, and you should fix this file in the same change.
 
 - Tools: `mise install` installs Oracle GraalVM 25 (the default JDK and `native-image`) and `jactionlint`. If mise reports
   that the configuration is not trusted, run `mise trust` first.
-  For another JDK line, run `MISE_ENV=jdk17 mise install`, `MISE_ENV=jdk21 mise install` or `MISE_ENV=jdk25 mise install` once (Temurin).
+  Micronaut 5 needs JDK 25, so the build and every check run on it. For the Temurin JDK 25 instead of GraalVM, run
+  `MISE_ENV=jdk25 mise install` once; `MISE_ENV=jdk27 mise install` is the canary line.
 - Run Gradle through mise: `mise exec -- ./gradlew <task>` uses the default JDK. For another JDK line, set the same
-  `MISE_ENV` on the command, for example `MISE_ENV=jdk21 mise exec -- ./gradlew <task>`. The JDK of each check is in the table.
+  `MISE_ENV` on the command, for example `MISE_ENV=jdk25 mise exec -- ./gradlew <task>`.
 - Always use the Gradle wrapper (`./gradlew`). Do not install Gradle.
 
 ## Checks
 
-Run the checks that cover what you changed, and before you push run the full build on JDK 21 or 25.
+Run the checks that cover what you changed, and before you push run the full build on JDK 25.
 
 | Check | Command | When |
 | --- | --- | --- |
-| Full build, default leg | `./gradlew build` | Before every push (JDK 21 or 25) |
+| Full build, default leg | `./gradlew build` | Before every push (JDK 25) |
 | graphql-java floor leg | `./gradlew build -PgraphqlJavaLeg=floor` | Any change that touches graphql-java use (JDK 25) |
 | graphql-java ceiling leg | `./gradlew build -PgraphqlJavaLeg=ceiling` | Same (JDK 25) |
 | graphql-java compat leg | `./gradlew build -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default` | Changes to main code (JDK 25) |
-| Library on JDK 17 | `./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check` | Changes to the library, binding, processor, scalars, client, codegen, Maven plugin or Gradle plugin module (JDK 17) |
 | Example suites, JVM | `./gradlew :test-suite-java:test :test-suite-java:serdeTest :test-suite-serde:test :test-suite-kotlin:test :test-suite-kotlin:serdeTest :test-suite-groovy:test :test-suite-groovy:serdeTest` | Runtime and processor changes |
 | Generator suites across languages | `./gradlew :test-suite-codegen-manifests:check` | Changes to the generator, its emitters or `config/codegen-suites` (runs the Java, bean, Kotlin and Groovy suites first, then compares their binding manifests) |
 | Drift fixtures of the suites | `./gradlew :test-suite-java:driftFixtureTest :test-suite-kotlin:driftFixtureTest :test-suite-groovy:driftFixtureTest` | Changes to the processor or its registration (part of `check`; each runs a build of its own, `--no-daemon`) |
@@ -35,7 +35,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Generation performance | `./gradlew :test-suite-build:generationPerf -PgradleProfiler=<path to gradle-profiler>` | Changes to the generator, the Gradle plugin's generation task or `test-suite-build/profiler/generation.*` (JDK 25, needs a gradle-profiler install; prints the table of cold, warm, unchanged and edit times; nightly in the `compile-time` job) |
 | Guide | `./gradlew docs` (as the bullet below says) | Docs or `snippet::` changes; then check the log (below) |
 | Benchmarks | `./gradlew :test-suite-benchmarks:check :test-suite-benchmarks-client:check` | Hot path, allocation, startup or client changes |
-| Public API snapshot | `./gradlew apiCheck` (part of `check`); after an intended signature change `./gradlew apiDump`, then review and commit the `api/` files | Changes to a public or protected member of a published module (JDK 17, 21 or 25; same listing on every JDK and leg) |
+| Public API snapshot | `./gradlew apiCheck` (part of `check`); after an intended signature change `./gradlew apiDump`, then review and commit the `api/` files | Changes to a public or protected member of a published module (JDK 25; same listing on every leg) |
 | Build logic tests | `./gradlew buildSrcTest` (part of the root `check`) | Changes under `buildSrc` |
 | Dependency seed | `./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies -PgraphqlJavaLeg=<leg>` | A new kind of file that declares dependencies or repositories: add its path to the key hash in `.github/actions/setup-build/action.yml`, or a change to it does not rebuild the seed (needs the network; CI job `dependency cache`, which the other jobs read; a failure of it does not skip them) |
 | Workflow lint | `mise exec -- jactionlint` and `python3 .github/scripts/check-gate.py` | Any change under `.github/` |
@@ -56,7 +56,7 @@ Run the checks that cover what you changed, and before you push run the full bui
   It must print nothing (grep exits 1 when there is no match, so read the output, not the status).
 - Benchmarks: `:test-suite-benchmarks:check` runs a JMH smoke test and `allocationTest`, which fails when an operation allocates more
   than its baseline in `test-suite-benchmarks/allocation-baselines.properties`. A change that allocates more on purpose updates the
-  baselines for the three legs on JDK 21 and 25 (`./gradlew :test-suite-benchmarks:allocationTest -Pallocation.update
+  baselines for the three legs on JDK 25 (`./gradlew :test-suite-benchmarks:allocationTest -Pallocation.update
   -PgraphqlJavaLeg=<leg>`) and commits the file. Wall-clock numbers come from `./gradlew :test-suite-benchmarks:jmh`, or from the
   cold-start run that `CONTRIBUTING.md` describes (`:test-suite-benchmarks:jmhJar`), with the JDK, leg and JMH output quoted. Never claim a speedup without one.
 
@@ -72,13 +72,13 @@ Run the checks that cover what you changed, and before you push run the full bui
   unchanged (`CONTRIBUTING.md`). Outside the TCK, a new scenario in all three suites (`test-suite-java`, `-kotlin`, `-groovy`) is justified
   only when the behavior is language-specific; otherwise use a corpus case, a golden or a property test (see "Testing rules"). A processor-only change is tested in `graphql-tools-processor`; the three suites apply the processor and have a `src/driftFixture` source set for drift fixtures. A guide example exists in all three suites with the same class name and tags, and is included
   with `snippet::` (`checkClientExampleParity` compares the client examples of the three `serdeTest` source sets).
-- **Native.** Each runtime feature has a native test in `test-suite-java` and `test-suite-kotlin`; the Groovy example has the native smoke test. The generated-code suites (`test-suite-codegen-java`, `-java-bean`, `-kotlin`) run as `nativeTest` too; generated Groovy is JVM only. The client's native tests are the `serdeTest` source sets of those suites (`nativeSerdeTest`); the Groovy client has the client smoke test of `nativeSmokeTest`. The JDK HTTP transport has its own native test, `nativeSerdeJdkTest` (the same classes on the JDK client, on the core floor, with the cookie tests of `JdkTransportCookies`).
+- **Native.** Each runtime feature has a native test in `test-suite-java` and `test-suite-kotlin`; the Groovy example has the native smoke test. The generated-code suites (`test-suite-codegen-java`, `-java-bean`, `-kotlin`) run as `nativeTest` too; generated Groovy is JVM only. The client's native tests are the `serdeTest` source sets of those suites (`nativeSerdeTest`); the Groovy client has the client smoke test of `nativeSmokeTest`. The JDK HTTP transport has its own native test, `nativeSerdeJdkTest` (the same classes on the JDK client, on the core floor, with the cookie tests of the JDK transport).
 - **Client.** `graphql-tools-client` is a runtime library for applications that call a server. Its API names no graphql-java, graphql-tools, Jackson or Reactor type, and its main classpaths hold no graphql-java or graphql-tools runtime (`checkNoGraphQLJava`, part of `check`).
 - **No Jackson in the public API.** Use Micronaut Serialization (`micronaut-serde`). Build input conversion on
   compile-time metadata (`BeanIntrospection`, Serde), not on an `ObjectMapper`. Input conversion is built from the bean
   introspection at startup (#37) and uses no Jackson; add none. The library declares no Jackson dependency (#36).
 - **Dependencies.** Dependencies come from the Micronaut version catalog (`mn.*`) first; `gradle/libs.versions.toml` only holds what Micronaut does not manage; overrides need a recorded reason.
-- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 4 conventions on `1.0.x` and, until the Micronaut 5 move (#636), on `2.0.x`; Micronaut 5 conventions on `2.0.x` only (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on any branch before the 1.0.0-RC1 tag or on `1.0.x`.
+- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 5 conventions on the 2.0 line (`2.0.x`), Micronaut 4 conventions on `1.0.x` (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on `1.0.x` or on any branch before the 1.0.0-RC1 tag.
 - **Publishing.** Nothing goes to Maven Central or GitHub Releases, and there are no snapshots; milestone (`X.Y.Z-M<n>`) and release candidate (`X.Y.Z-RC<n>`) versions are
   published to this repository's GitHub Packages (Maven) by a tag-triggered workflow only (never publish by hand).
   The workflow runs only in this repository.
@@ -87,7 +87,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 - **No references outside the repository.** Do not link to or cite planning notes, or files and repositories outside this
   one. Exceptions: the licence header in `config/HEADER`, and the links the guides already use (DCO, mise, Conventional
   Commits, Checkstyle).
-- **Java 17 target.** Library modules (`graphql-tools`, `graphql-tools-binding`, `graphql-tools-processor`, `graphql-tools-scalars`, `graphql-tools-micrometer`, `graphql-tools-opentelemetry`, `graphql-tools-upload`, `graphql-tools-security`, `graphql-tools-testing`, `graphql-tools-client`, `graphql-tools-codegen`, `graphql-tools-maven-plugin`, `graphql-tools-gradle-plugin`) compile with `--release 17` (set in `buildSrc`). Do not use newer Java language or API features in library code.
+- **Java 25 target.** Library modules (`graphql-tools`, `graphql-tools-binding`, `graphql-tools-processor`, `graphql-tools-scalars`, `graphql-tools-micrometer`, `graphql-tools-opentelemetry`, `graphql-tools-upload`, `graphql-tools-security`, `graphql-tools-testing`, `graphql-tools-client`, `graphql-tools-codegen`, `graphql-tools-maven-plugin`, `graphql-tools-gradle-plugin`) compile to Java 25 bytecode (`javaVersion` in `buildSrc`, the level Micronaut 5 itself is built for), so they run on JDK 25 or newer. Use only language and API features that are final on JDK 25.
 - **Gradle build logic is Kotlin DSL only.** Build scripts are `*.gradle.kts` files, Kotlin precompiled script plugins in `buildSrc`, and `*.init.gradle.kts` files. Do not add or edit a Groovy DSL Gradle file (`*.gradle`), except to migrate it to the Kotlin DSL. The rule covers build scripts only: Groovy stays a test language (the Spock specs and the Groovy example suite). `.github/scripts/check-gradle-dsl.py` enforces it.
 
 ## Testing rules

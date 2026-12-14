@@ -41,8 +41,18 @@ dependencies {
     testRuntimeOnly(mnRxjava2.micronaut.rxjava2)
     // the corpus compiles Groovy cases in process, and Micronaut's AST transformation writes their bean definitions
     testImplementation(mn.micronaut.inject.groovy)
+    // JsonOutput of the corpus runner: Groovy 5 ships it in its own module, which the Groovy 4 jar of the Gradle distribution used to bring
+    testImplementation("org.apache.groovy:groovy-json")
     // the Kotlin side of the corpus compiles its cases in a batched TestKit build
-    testImplementation(gradleTestKit())
+    // TestKit without the Groovy 4 and JavaParser jars of the Gradle distribution: the Groovy 4 jar would shadow the Groovy 5 of the Micronaut
+    // platform on this module's Groovy compile and test classpaths, and the older JavaParser (3.27.1) sorts before the one of Micronaut's
+    // processor (3.28.2), whose `StaticJavaParser.parseJavadoc(String, boolean)` it lacks, so the in-process javac of the corpus died with a
+    // NoSuchMethodError. The TestKit client needs neither (the builds it starts run on the distribution itself).
+    testImplementation((gradleTestKit() as org.gradle.api.artifacts.FileCollectionDependency).files.filter {
+        !it.name.startsWith("groovy") && !it.name.startsWith("javaparser")
+    })
+    // for reading the files of a test with Path.text
+    testImplementation("org.apache.groovy:groovy-nio")
     // the client corpus exercises the property metadata produced by Micronaut Serialization
     testRuntimeOnly(mnSerde.micronaut.serde.processor)
     testRuntimeOnly(mnLogging.logback.classic)
@@ -58,6 +68,13 @@ val corpusDir = layout.projectDirectory.dir("src/test/resources/corpus")
 // rewrites the expected files from the Java run instead of comparing; the diff is the review.
 val clientCorpusDir = layout.projectDirectory.dir("src/test/resources/client-corpus")
 tasks.withType<Test>().configureEach {
+    // The generated gradle-api jar of TestKit carries META-INF/groovy-release-info.properties of the Groovy 4.0.33 that Gradle embeds. The jar
+    // comes first on the class path, so Groovy reported 4.0.33 and Spock refused to compile the Groovy cases of the corpus. The Groovy
+    // jars go first.
+    doFirst {
+        val original = classpath
+        classpath = files(original.filter { it.name.startsWith("groovy") }, original.filter { !it.name.startsWith("groovy") })
+    }
     inputs.files(corpusDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("corpus")
     inputs.files(clientCorpusDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("clientCorpus")
     systemProperty("client.corpus.dir", clientCorpusDir.asFile.absolutePath)

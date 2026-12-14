@@ -321,11 +321,11 @@ class ReturnTypesQueries {
     }
 
     Mono<List<Greeting>> reactiveList() {
-        return Mono.just([new Greeting('list-one'), new Greeting('list-two')])
+        return Mono.<List<Greeting>> just([new Greeting('list-one'), new Greeting('list-two')])
     }
 
     Flux<List<Integer>> reactiveNested() {
-        return Flux.just([1, 2], [3])
+        return Flux.<List<Integer>> just([1, 2], [3])
     }
 
     Single<String> rx2Single() {

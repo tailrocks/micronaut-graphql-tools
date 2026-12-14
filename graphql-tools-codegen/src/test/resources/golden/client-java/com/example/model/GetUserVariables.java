@@ -17,4 +17,9 @@ public record GetUserVariables(
         @NonNull InputValue<Boolean> withPosts,
         @NonNull InputValue<Integer> first
 ) {
+    public GetUserVariables(String id, @NonNull InputValue<Boolean> withPosts, @NonNull InputValue<Integer> first) {
+        this.id = id;
+        this.withPosts = withPosts == null ? InputValue.omitted() : withPosts;
+        this.first = first == null ? InputValue.omitted() : first;
+    }
 }

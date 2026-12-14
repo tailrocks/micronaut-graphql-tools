@@ -200,16 +200,16 @@ class DescriptorClientTest(
 
         assertEquals("graphql-transport-ws", socket.subprotocol)
         socket.sendText("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", true).get(10, TimeUnit.SECONDS)
-        assertEquals("connection_ack", mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)["type"])
+        assertEquals("connection_ack", readFrame(mapper, frames.poll(10, TimeUnit.SECONDS))["type"])
 
         val request = String(operation.encodeRequest(mapper), Charsets.UTF_8)
         socket.sendText("{\"id\":\"1\",\"type\":\"subscribe\",\"payload\":$request}", true).get(10, TimeUnit.SECONDS)
 
         val ticks = mutableListOf<Int>()
-        var frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)
+        var frame = readFrame(mapper, frames.poll(10, TimeUnit.SECONDS))
         while (frame["type"] == "next") {
             ticks.add(operation.decodePayload(mapper, mapper.writeValueAsString(frame["payload"])).data())
-            frame = mapper.readValue(frames.poll(10, TimeUnit.SECONDS), Map::class.java)
+            frame = readFrame(mapper, frames.poll(10, TimeUnit.SECONDS))
         }
 
         assertEquals(listOf(1, 2, 3), ticks)
@@ -219,3 +219,8 @@ class DescriptorClientTest(
         assertThrows(IllegalArgumentException::class.java) { client.executeBlocking(operation) }
     }
 }
+
+// the Serde mapper reads a frame as a nullable map of unknown key and value types
+@Suppress("UNCHECKED_CAST")
+private fun readFrame(mapper: ObjectMapper, text: String?): Map<String, Any?> =
+    checkNotNull(mapper.readValue(checkNotNull(text), Map::class.java)) as Map<String, Any?>

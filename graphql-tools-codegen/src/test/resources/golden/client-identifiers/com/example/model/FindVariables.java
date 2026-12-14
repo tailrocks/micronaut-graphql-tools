@@ -17,4 +17,8 @@ public record FindVariables(
         @NonNull @JsonProperty("case") InputValue<Integer> case_,
         @NonNull @JsonProperty("OrderId") InputValue<String> orderId
 ) {
+    public FindVariables(@NonNull @JsonProperty("case") InputValue<Integer> case_, @NonNull @JsonProperty("OrderId") InputValue<String> orderId) {
+        this.case_ = case_ == null ? InputValue.omitted() : case_;
+        this.orderId = orderId == null ? InputValue.omitted() : orderId;
+    }
 }

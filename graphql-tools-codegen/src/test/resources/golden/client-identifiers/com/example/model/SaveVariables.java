@@ -17,4 +17,8 @@ public record SaveVariables(
         ItemInput input,
         @NonNull @JsonProperty("default") InputValue<Boolean> default_
 ) {
+    public SaveVariables(ItemInput input, @NonNull @JsonProperty("default") InputValue<Boolean> default_) {
+        this.input = input;
+        this.default_ = default_ == null ? InputValue.omitted() : default_;
+    }
 }

@@ -15,7 +15,7 @@
  */
 package example.websocket;
 
-import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsKeepAlive;
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsKeepAlive;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -35,7 +35,7 @@ class ApolloKeepAliveTest {
     @Test
     @SuppressWarnings("deprecation")
     void theKeepAliveSenderOfTheApolloProtocolIsNotABeanWhileTheApolloSupportIsOff() {
-        assertTrue(applicationContext.getBeanDefinitions(GraphQLApolloWsKeepAlive.class).isEmpty());
+        assertTrue(applicationContext.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive.class).isEmpty());
     }
 
     @Test
@@ -43,7 +43,7 @@ class ApolloKeepAliveTest {
     void theApolloSupportKeepsItsKeepAliveSender() {
         try (ApplicationContext context = ApplicationContext.builder(Map.<String, Object>of(
                 "graphql.graphql-apollo-ws.enabled", true, "micronaut.graphql.tools.eager-init", false)).start()) {
-            assertFalse(context.getBeanDefinitions(GraphQLApolloWsKeepAlive.class).isEmpty());
+            assertFalse(context.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive.class).isEmpty());
         }
     }
 

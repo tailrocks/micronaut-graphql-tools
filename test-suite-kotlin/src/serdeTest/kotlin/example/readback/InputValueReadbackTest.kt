@@ -108,7 +108,7 @@ class InputValueReadbackTest(private val mapper: ObjectMapper) {
         assertThrows(Exception::class.java) { read("{\"month\":\"March\"}", InputValueReadbackInput::class.java) }
     }
 
-    private fun <T> read(json: String, type: Class<T>): T = mapper.readValue(json, Argument.of(type))
+    private fun <T : Any> read(json: String, type: Class<T>): T = checkNotNull(mapper.readValue(json, Argument.of(type)))
 
     private fun assertDefaultStates(input: InputValueReadbackInput) {
         assertEquals(InputValue.omitted<Any>(), input.text())

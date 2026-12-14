@@ -6,7 +6,7 @@ The client adds configuration keys of its own: `micronaut.graphql.tools.client.v
 
 The service id of `@GraphQLClient` is the Micronaut one, so the server comes from `micronaut.http.services.<id>.url` or `micronaut.http.services.<id>.urls` (several URLs are load balanced), and the timeouts, TLS, proxy and HTTP version settings of `micronaut.http.services.<id>.*` apply. A client filter with `@ClientFilter(serviceId = "<id>")` runs on each call.
 
-The test of the example points the service id `example` at the embedded server, which listens on a random port, with a listener of the server start event:
+The test of the example points the service id `example` at the embedded server, which listens on a random port. Micronaut 5 reads `micronaut.http.services.<id>.url` and `urls` once, when the application context starts, so a property source that a listener adds after the start no longer changes them. The supported way to give a service id an address that is known only later is a `ServiceInstanceList` bean for that id, which the client asks for the instances on each call. The bean below is empty until the server start event, and the service id has no `url` or `urls` in the configuration, so that no list of the configuration competes with it:
 
 snippet::example.client.ServiceAddress[project-base="test-suite", source="serdeTest", tags="address", indent="0"]
 

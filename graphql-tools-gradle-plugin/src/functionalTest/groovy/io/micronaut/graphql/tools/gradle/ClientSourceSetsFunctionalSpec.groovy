@@ -61,8 +61,8 @@ class ClientSourceSetsFunctionalSpec extends ClientProjectsFunctionalSpec {
                 $SPEC
             }
             java {
-                sourceCompatibility = JavaVersion.VERSION_21
-                targetCompatibility = JavaVersion.VERSION_21
+                sourceCompatibility = JavaVersion.VERSION_25
+                targetCompatibility = JavaVersion.VERSION_25
             }
             $extra
             dependencies {
@@ -115,7 +115,7 @@ public class App {
         documents()
         write('build.gradle.kts', buildScript("""id("org.jetbrains.kotlin.jvm") version "${System.getProperty('plugin.kotlin')}"
                 $processorPlugin""", processors, '''kotlin {
-                compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
+                compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25) }
             }'''))
         write('src/main/kotlin/example/App.kt', '''package example
 

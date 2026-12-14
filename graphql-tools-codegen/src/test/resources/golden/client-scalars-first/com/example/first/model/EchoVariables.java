@@ -23,4 +23,14 @@ public record EchoVariables(
         Instant moment,
         @NonNull @Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) InputValue<List<YearMonth>> months
 ) {
+    public EchoVariables(@Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) YearMonth month,
+            @Serdeable.Serializable(using = DecimalWire.class) @Serdeable.Deserializable(using = DecimalWire.class) BigDecimal amount,
+            @Serdeable.Serializable(using = BigWire.class) @Serdeable.Deserializable(using = BigWire.class) Long big, Instant moment,
+            @NonNull @Serdeable.Serializable(using = YearMonthWire.class) @Serdeable.Deserializable(using = YearMonthWire.class) InputValue<List<YearMonth>> months) {
+        this.month = month;
+        this.amount = amount;
+        this.big = big;
+        this.moment = moment;
+        this.months = months == null ? InputValue.omitted() : months;
+    }
 }

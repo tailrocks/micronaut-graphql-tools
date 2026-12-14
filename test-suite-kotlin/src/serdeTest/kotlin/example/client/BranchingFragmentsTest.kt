@@ -34,7 +34,7 @@ class BranchingFragmentsTest {
     @Test
     fun aBranchingGraphOfFragmentsIsDecodedOncePerFragment() {
         val data = assertTimeoutPreemptively<BranchingBooksQuery.Data>(Duration.ofSeconds(20)) {
-            mapper.readValue("""{"allBooks":[{"id":"1","title":"T"}]}""", BranchingBooksQuery.Data::class.java)
+            checkNotNull(mapper.readValue("""{"allBooks":[{"id":"1","title":"T"}]}""", BranchingBooksQuery.Data::class.java))
         }
 
         val book = data.allBooks().get(0)

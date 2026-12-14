@@ -40,28 +40,29 @@ plugin_pin() { grep -rhoE "id\(\"$1\"\) version \"[^\"]+\"" --include=*.kts . | 
 # newest <base> <group> <artifact> <ERE for the supported stable versions>
 newest() { versions_of "$1" "$2" "$3" | newest_of "$4"; }
 
-# Micronaut 4 lines only: Micronaut 5 is not supported, so it is never looked at.
-compare "micronaut (core BOM)" "$(catalog micronaut)" "$(newest $CENTRAL io.micronaut micronaut-core-bom '^4\.[0-9.]+$')" "4.x"
-compare "micronaut-platform" "$(catalog micronaut-platform)" "$(newest $CENTRAL io.micronaut.platform micronaut-platform '^4\.[0-9.]+$')" "4.x"
-compare "micronaut-test" "$(catalog micronaut-test)" "$(newest $CENTRAL io.micronaut.test micronaut-test-bom '^4\.[0-9.]+$')" "4.x"
-compare "micronaut-graphql" "$(catalog micronaut-graphql)" "$(newest $CENTRAL io.micronaut.graphql micronaut-graphql-bom '^4\.[0-9.]+$')" "4.x"
+# Micronaut 5 lines only (this is the 2.0 line); the 1.0 line audits itself on its own branch.
+compare "micronaut (core BOM)" "$(catalog micronaut)" "$(newest $CENTRAL io.micronaut micronaut-core-bom '^5\.[0-9.]+$')" "5.x"
+compare "micronaut-platform" "$(catalog micronaut-platform)" "$(newest $CENTRAL io.micronaut.platform micronaut-platform '^5\.[0-9.]+$')" "5.x"
+compare "micronaut-test" "$(catalog micronaut-test)" "$(newest $CENTRAL io.micronaut.test micronaut-test-bom '^5\.[0-9.]+$')" "5.x"
+compare "micronaut-graphql" "$(catalog micronaut-graphql)" "$(newest $CENTRAL io.micronaut.graphql micronaut-graphql-bom '^5\.[0-9.]+$')" "5.x"
 compare "micronaut-docs" "$(catalog micronaut-docs)" "$(newest $CENTRAL io.micronaut.docs micronaut-docs-asciidoc-config-props '^[0-9.]+$')" "newest"
 compare "io.micronaut.build.shared.settings" "$(sed -n 's/.*io.micronaut.build.shared.settings") version "\(.*\)"/\1/p' settings.gradle.kts)" \
-  "$(newest $PORTAL io.micronaut.build.shared.settings io.micronaut.build.shared.settings.gradle.plugin '^7\.[0-9.]+$')" "7.x (8.x is Micronaut 5)"
+  "$(newest $PORTAL io.micronaut.build.shared.settings io.micronaut.build.shared.settings.gradle.plugin '^8\.[0-9.]+$')" "8.x (7.x is Micronaut 4)"
 compare "io.micronaut.application" "$(plugin_pin io.micronaut.application)" \
-  "$(newest $PORTAL io.micronaut.application io.micronaut.application.gradle.plugin '^4\.[0-9.]+$')" "4.x (5.x is Micronaut 5)"
+  "$(newest $PORTAL io.micronaut.application io.micronaut.application.gradle.plugin '^5\.[0-9.]+$')" "5.x (4.x is Micronaut 4)"
 compare "io.micronaut.aot" "$(plugin_pin io.micronaut.aot)" \
-  "$(newest $PORTAL io.micronaut.aot io.micronaut.aot.gradle.plugin '^4\.[0-9.]+$')" "4.x (5.x is Micronaut 5)"
+  "$(newest $PORTAL io.micronaut.aot io.micronaut.aot.gradle.plugin '^5\.[0-9.]+$')" "5.x (4.x is Micronaut 4)"
 
-# Kotlin and KSP follow the newest Micronaut 4 core BOM; the newest Kotlin runs in the canary.
-core_bom=$(newest $CENTRAL io.micronaut micronaut-core-bom '^4\.[0-9.]+$')
+# Kotlin and KSP stay on the 2.3 line that the 2.0 line supports (the core BOM already manages a newer Kotlin; the newest 2.3 patch is the pin).
+# KSP follows the core BOM.
+core_bom=$(newest $CENTRAL io.micronaut micronaut-core-bom '^5\.[0-9.]+$')
 bom_pom=$(curl -fsSL --retry 3 "$CENTRAL/io/micronaut/micronaut-core-bom/$core_bom/micronaut-core-bom-$core_bom.pom")
-compare "kotlin" "$(plugin_pin org.jetbrains.kotlin.jvm)" "$(sed -n 's:.*<kotlin2.version>\(.*\)</kotlin2.version>.*:\1:p' <<<"$bom_pom")" "core BOM $core_bom kotlin2.version"
-compare "ksp" "$(plugin_pin com.google.devtools.ksp)" "$(sed -n 's:.*<ksp2.version>\(.*\)</ksp2.version>.*:\1:p' <<<"$bom_pom")" "core BOM $core_bom ksp2.version"
+compare "kotlin" "$(plugin_pin org.jetbrains.kotlin.jvm)" "$(newest $CENTRAL org.jetbrains.kotlin kotlin-stdlib '^2\.3\.[0-9]+$')" "2.3.x (the line of the 2.0 line)"
+compare "ksp" "$(plugin_pin com.google.devtools.ksp)" "$(sed -n 's:.*<ksp.version>\(.*\)</ksp.version>.*:\1:p' <<<"$bom_pom")" "core BOM $core_bom ksp.version"
 
-# Exception: the only pin of a Micronaut-managed version. The BOM manages 4.0.28, which cannot read JDK 27 class files; the pin stays until the BOM catches up.
-compare "groovy (override of the BOM)" "$(catalog groovy)" "$(newest $CENTRAL org.apache.groovy groovy '^4\.0\.[0-9]+$')" "4.0.x (the Micronaut 4 line)"
-compare "shadow" "$(plugin_pin com.gradleup.shadow)" "$(newest $PORTAL com.gradleup.shadow com.gradleup.shadow.gradle.plugin '^8\.[0-9.]+$')" "8.x (the line micronaut-gradle-plugin builds against)"
+# Groovy is the version of the core BOM (Groovy 5 is the only Groovy line of 2.0): the catalog value names it for the suites and samples.
+compare "groovy (the core BOM)" "$(catalog groovy)" "$(sed -n 's:.*<groovy.version>\(.*\)</groovy.version>.*:\1:p' <<<"$bom_pom")" "core BOM $core_bom groovy.version"
+compare "shadow" "$(plugin_pin com.gradleup.shadow)" "$(newest $PORTAL com.gradleup.shadow com.gradleup.shadow.gradle.plugin '^9\.[0-9.]+$')" "9.x (the line micronaut-gradle-plugin builds against)"
 
 # Micronaut-managed dependencies (logback, JUnit, graphql-java and its extended scalars through micronaut-graphql, Spock, ...) have no
 # pin here: they come from the Micronaut BOMs and move with micronaut-platform above.
@@ -99,12 +100,12 @@ row "graphql-java (newest, canary)" "-" "$(newest $CENTRAL com.graphql-java grap
 
 compare "gradle wrapper" "$(sed -n 's/.*gradle-\(.*\)-bin.zip/\1/p' gradle/wrapper/gradle-wrapper.properties)" "$(curl -fsSL --retry 3 https://services.gradle.org/versions/current | jq -r .version)" "current"
 
-# mise: tools and JDKs. Supported JDK lines are 17, 21 and 25 (LTS); the canary line is the newest GA JDK.
+# mise: tools and JDKs. The supported JDK line is 25 (LTS, the one Micronaut 5 needs); the canary line is the newest GA JDK.
 mise_pin() { sed -n "s/^$1 = \"\\(.*\\)\"/\\1/p" "$2"; }
 compare "jactionlint" "$(sed -n 's|^"github:jdx/jactionlint" = "\(.*\)"|\1|p' mise.toml)" "$(gh api repos/jdx/jactionlint/releases/latest --jq .tag_name | sed 's/^v//')" "newest"
 graalvm=$(mise_pin java mise.toml)
 compare "java (mise.toml)" "$graalvm" "$(mise ls-remote java oracle-graalvm-25 | grep -E '^oracle-graalvm-25\.[0-9.]+$' | sort -V | tail -1)" "Oracle GraalVM 25.x"
-for jdk in 17 21 25 27; do
+for jdk in 25 27; do
   pin=$(mise_pin java "mise.jdk$jdk.toml")
   latest=$(curl -fsSL --retry 3 "https://api.adoptium.net/v3/assets/latest/$jdk/hotspot?image_type=jdk&os=linux&architecture=x64" | jq -r '.[0].release_name' | sed 's/^jdk-//')
   latest=$(cut -d. -f1-3 <<<"${latest%%+*}")  # Adoptium respins carry extra components (27.0.1.0.2); the build number is not compared

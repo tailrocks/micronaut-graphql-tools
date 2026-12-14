@@ -17,4 +17,9 @@ public record BooksVariables(
         @NonNull InputValue<Integer> first,
         boolean withAuthor
 ) {
+    public BooksVariables(@NonNull InputValue<Status> status, @NonNull InputValue<Integer> first, boolean withAuthor) {
+        this.status = status == null ? InputValue.omitted() : status;
+        this.first = first == null ? InputValue.omitted() : first;
+        this.withAuthor = withAuthor;
+    }
 }

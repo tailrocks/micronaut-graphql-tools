@@ -16,7 +16,7 @@ import java.util.spi.ToolProvider
 /**
  * Writes the public member signatures of the main classes of one module: every public or protected member of every public
  * type that is outside an `internal` package, is not annotated `@Internal` (nor nested in such a type), and is not a generated
- * Micronaut `$...` class. The text comes from javap and is sorted, so it does not depend on the order of the class file, nor
+ * Micronaut `$...` class or the `info.*ModuleInfo` class that micronaut-build 8 generates for every module. The text comes from javap and is sorted, so it does not depend on the order of the class file, nor
  * on the JDK that runs the build: javap's own banner lines, descriptors and blank lines are dropped.
  */
 @CacheableTask
@@ -51,7 +51,7 @@ internal object ApiListing {
     }
 
     private fun isExposed(info: ClassFileInfo, all: Map<String, ClassFileInfo>): Boolean {
-        if (info.simpleFileName.startsWith("$") || "internal" in info.packageSegments || info.internal) return false
+        if (info.simpleFileName.startsWith("$") || "internal" in info.packageSegments || info.internal || info.generatedModuleInfo) return false
         val outer = info.outerName
         return if (outer == null) {
             info.access and 0x0001 != 0

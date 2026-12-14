@@ -86,7 +86,7 @@ type AdminQuery {
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
-        getGraphQLBean().is(own)
+        sameEngine(getGraphQLBean(), own)
     }
 
     void "a GraphQLSchema registered with singletons() replaces the library's schema"() {
@@ -104,12 +104,12 @@ type AdminQuery {
         def own = GraphQL.newGraphQL(otherSchema('own')).build()
         def builder = ApplicationContext.builder(['spec.name': LIBRARY, 'micronaut.graphql.tools.eager-init': false], 'test')
         applicationContext = builder.build()
-        applicationContext.registerBeanDefinition(RuntimeBeanDefinition.builder(GraphQL, { own }).singleton(true).build())
+        applicationContext.registerBeanDefinition(RuntimeBeanDefinition.builder(GraphQL, { own } as java.util.function.Supplier).singleton(true).build())
         applicationContext.start()
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
-        getGraphQLBean().is(own)
+        sameEngine(getGraphQLBean(), own)
     }
 
     void "a qualified runtime GraphQL does not replace the library's engine"() {
@@ -143,7 +143,7 @@ type AdminQuery {
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
-        getGraphQLBean().is(ReplacingUnqualifiedFactory.CREATED)
+        sameEngine(getGraphQLBean(), ReplacingUnqualifiedFactory.CREATED)
     }
 
     void "an @EachProperty GraphQL template is judged by the named beans it expands to"() {
@@ -162,7 +162,7 @@ type AdminQuery {
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 2
-        getGraphQLBean().is(applicationContext.getBean(GraphQL, Qualifiers.byName('a')))
+        sameEngine(getGraphQLBean(), applicationContext.getBean(GraphQL, Qualifiers.byName('a')))
     }
 
     void "an @EachProperty GraphQL template without entries does not replace the library's engine"() {
@@ -207,7 +207,7 @@ type AdminQuery {
         start(EACH_BEAN_PRIMARY)
 
         expect:
-        getGraphQLBean().is(applicationContext.getBean(GraphQL, Qualifiers.byName('main')))
+        sameEngine(getGraphQLBean(), applicationContext.getBean(GraphQL, Qualifiers.byName('main')))
     }
 
     void "a @Primary @EachProperty template replaces the library's engine even over named entries"() {

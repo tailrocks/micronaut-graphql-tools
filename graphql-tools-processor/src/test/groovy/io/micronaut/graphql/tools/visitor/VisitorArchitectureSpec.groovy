@@ -223,11 +223,11 @@ class Good {
                     String name = select instanceof MemberSelectTree ? select.identifier.toString() : select.toString()
                     String receiver = select instanceof MemberSelectTree ? select.expression.toString() : ''
                     String simpleReceiver = receiver.substring(receiver.lastIndexOf('.') + 1)
-                    if (FORBIDDEN_METHODS.contains(name) && !(name == 'getClassesOutputPath' && file.endsWith('ModuleOwnership.java'))
-                            && !(name == SUBTYPE_LOOKUP_METHOD && file.endsWith(SUBTYPE_LOOKUP_FILE))) {
+                    if (VisitorArchitectureSpec.FORBIDDEN_METHODS.contains(name) && !(name == 'getClassesOutputPath' && file.endsWith('ModuleOwnership.java'))
+                            && !(name == VisitorArchitectureSpec.SUBTYPE_LOOKUP_METHOD && file.endsWith(VisitorArchitectureSpec.SUBTYPE_LOOKUP_FILE))) {
                         found << "${file}: calls ${name}".toString()
                     }
-                    if (FORBIDDEN_QUALIFIED.getOrDefault(simpleReceiver, [] as Set).contains(name)) {
+                    if (VisitorArchitectureSpec.FORBIDDEN_QUALIFIED.getOrDefault(simpleReceiver, [] as Set).contains(name)) {
                         found << "${file}: calls ${simpleReceiver}.${name}".toString()
                     }
                     if (name == 'getMethods' || name == 'getDeclaredMethods' || name == 'getDeclaredFields') {
@@ -239,7 +239,7 @@ class Good {
                 @Override
                 Void visitNewClass(NewClassTree node, Void p) {
                     String type = node.identifier.toString()
-                    if (FORBIDDEN_TYPES.contains(type.substring(type.lastIndexOf('.') + 1))) {
+                    if (VisitorArchitectureSpec.FORBIDDEN_TYPES.contains(type.substring(type.lastIndexOf('.') + 1))) {
                         found << "${file}: creates a ${type}".toString()
                     }
                     return super.visitNewClass(node, p)

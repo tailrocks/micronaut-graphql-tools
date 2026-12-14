@@ -15,8 +15,11 @@
  */
 package io.micronaut.graphql.tools.internal.model;
 
+import io.micronaut.aop.Adapter;
 import io.micronaut.aop.Intercepted;
 import io.micronaut.context.BeanContext;
+import io.micronaut.context.annotation.Bean;
+import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Infrastructure;
 import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationMetadata;
@@ -110,7 +113,7 @@ public final class GraphQLResolversRegistry {
 
     public void registerRootResolverExecutableMethod(BeanDefinition<?> beanDefinition, ExecutableMethod<Object, ?> method) {
         seenRootResolvers.add(beanDefinition);
-        if (beanDefinition.isAbstract()) {
+        if (beanDefinition.isAbstract() || !isMethodOfBean(beanDefinition, method)) {
             return;
         }
         ResolverMarkers markers = markersOf(beanDefinition);
@@ -128,7 +131,7 @@ public final class GraphQLResolversRegistry {
 
     public void registerTypeResolverExecutableMethod(BeanDefinition<?> beanDefinition, ExecutableMethod<Object, ?> method) {
         seenTypeResolvers.add(beanDefinition);
-        if (beanDefinition.isAbstract()) {
+        if (beanDefinition.isAbstract() || !isMethodOfBean(beanDefinition, method)) {
             return;
         }
         if (declaredModel(beanDefinition) == null && typeResolverContractReader.apply(beanDefinition).isEmpty()
@@ -140,6 +143,15 @@ public final class GraphQLResolversRegistry {
         }
 
         pendingTypeResolverMethods.computeIfAbsent(beanDefinition, it -> new ArrayList<>()).add(method);
+    }
+
+    // Micronaut 5 reports more executable methods under the stereotype of a resolver bean than the resolver's own methods: the method
+    // of an @EventListener adapter bean (it carries the stereotypes of the class that declares the listener) and the @Bean method of a
+    // @Factory whose return type is a resolver (the visitor annotates the returned class, and the factory method inherits it). Neither
+    // binds a field.
+    private static boolean isMethodOfBean(BeanDefinition<?> beanDefinition, ExecutableMethod<?, ?> method) {
+        return !method.hasStereotype(Adapter.class)
+                && !(beanDefinition.hasDeclaredStereotype(Factory.class) && method.hasDeclaredStereotype(Bean.class));
     }
 
     // the number of parameters of a method as the contract methods count them: a Kotlin suspend function has its continuation
@@ -283,7 +295,7 @@ public final class GraphQLResolversRegistry {
                                                          ExecutableMethod<Object, ?> method) {
         seenSchemaCoordinates.add(beanDefinition);
         JMethod view = typeModel.method(method);
-        if (ResolverClassRules.isIgnored(view)) {
+        if (!isMethodOfBean(beanDefinition, method) || ResolverClassRules.isIgnored(view)) {
             return;
         }
         String coordinate = ResolverClassRules.declaredCoordinate(view);
@@ -311,8 +323,8 @@ public final class GraphQLResolversRegistry {
             return;
         }
         introductionBeansRegistered = true;
-        Collection<BeanDefinition<?>> roots = definitionsOf(GraphQLRootResolver.class);
-        Collection<BeanDefinition<?>> types = definitionsOf(GraphQLTypeResolver.class);
+        Collection<BeanDefinition<Object>> roots = definitionsOf(GraphQLRootResolver.class);
+        Collection<BeanDefinition<Object>> types = definitionsOf(GraphQLTypeResolver.class);
         registerUnseen(GraphQLRootResolver.class, roots, seenRootResolvers, this::registerRootResolverExecutableMethod);
         registerUnseen(GraphQLTypeResolver.class, types, seenTypeResolvers, this::registerTypeResolverExecutableMethod);
         Set<BeanDefinition<?>> coordinateBeans = new LinkedHashSet<>(roots);
@@ -322,13 +334,13 @@ public final class GraphQLResolversRegistry {
                 this::registerSchemaCoordinateExecutableMethod);
     }
 
-    private Collection<BeanDefinition<?>> definitionsOf(Class<? extends Annotation> annotation) {
+    private Collection<BeanDefinition<Object>> definitionsOf(Class<? extends Annotation> annotation) {
         return beanContext.getBeanDefinitions(Qualifiers.byStereotype(annotation));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void registerUnseen(Class<? extends Annotation> annotation,
-                                Collection<BeanDefinition<?>> definitions,
+                                Collection<? extends BeanDefinition<?>> definitions,
                                 Set<BeanDefinition<?>> seen,
                                 BiConsumer<BeanDefinition<?>, ExecutableMethod<Object, ?>> register) {
         for (BeanDefinition<?> beanDefinition : definitions) {

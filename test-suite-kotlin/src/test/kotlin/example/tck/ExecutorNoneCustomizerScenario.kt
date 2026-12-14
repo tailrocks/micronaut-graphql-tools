@@ -28,7 +28,7 @@ import reactor.core.scheduler.Schedulers
 class ExecutorNoneCustomizerScenario : GraphQLExecutionInputCustomizer {
 
     // tag::executor-none-customizer[]
-    override fun customize(input: ExecutionInput, request: HttpRequest<*>, response: MutableHttpResponse<String>): Publisher<ExecutionInput> =
+    override fun customize(input: ExecutionInput, request: HttpRequest<*>, response: MutableHttpResponse<String>?): Publisher<ExecutionInput> =
         Mono.fromCallable { input }
             .publishOn(Schedulers.boundedElastic()) // the rest of the operation runs on this pool
     // end::executor-none-customizer[]

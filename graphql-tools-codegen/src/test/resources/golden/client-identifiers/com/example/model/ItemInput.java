@@ -16,4 +16,11 @@ public record ItemInput(
         @NonNull @JsonProperty("OrderId") InputValue<String> orderId,
         @NonNull @JsonProperty("ID") InputValue<String> iD
 ) {
+    public ItemInput(@JsonProperty("case") String case_, @NonNull @JsonProperty("class") InputValue<Integer> class_,
+            @NonNull @JsonProperty("OrderId") InputValue<String> orderId, @NonNull @JsonProperty("ID") InputValue<String> iD) {
+        this.case_ = case_;
+        this.class_ = class_ == null ? InputValue.omitted() : class_;
+        this.orderId = orderId == null ? InputValue.omitted() : orderId;
+        this.iD = iD == null ? InputValue.omitted() : iD;
+    }
 }

@@ -15,9 +15,9 @@
  */
 package example.client
 
-import io.micronaut.context.env.Environment
-import io.micronaut.context.env.PropertySource
 import io.micronaut.context.event.ApplicationEventListener
+import io.micronaut.discovery.ServiceInstance
+import io.micronaut.discovery.ServiceInstanceList
 import io.micronaut.runtime.server.event.ServerStartupEvent
 import jakarta.inject.Singleton
 
@@ -27,12 +27,17 @@ import jakarta.inject.Singleton
  */
 // tag::address[]
 @Singleton
-class ServiceAddress(private val environment: Environment) : ApplicationEventListener<ServerStartupEvent> {
+class ServiceAddress : ServiceInstanceList, ApplicationEventListener<ServerStartupEvent> {
+
+    @Volatile
+    private var instances: List<ServiceInstance> = emptyList()
+
+    override fun getID(): String = "example"
+
+    override fun getInstances(): List<ServiceInstance> = instances
 
     override fun onApplicationEvent(event: ServerStartupEvent) {
-        environment.addPropertySource(
-            PropertySource.of("service-address", mapOf("micronaut.http.services.example.urls" to event.source.url.toString()))
-        )
+        instances = listOf(ServiceInstance.of(getID(), event.source.uri))
     }
 
 }

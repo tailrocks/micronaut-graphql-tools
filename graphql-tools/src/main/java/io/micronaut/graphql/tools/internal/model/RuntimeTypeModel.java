@@ -341,9 +341,7 @@ public final class RuntimeTypeModel implements TypeModel {
         public List<TypeRef> typeArgumentsOf(String supertypeBinaryName) {
             for (Class<?> supertype : supertypes(false)) {
                 if (supertype.getName().equals(supertypeBinaryName)) {
-                    Class<?>[] arguments = supertype.isInterface()
-                            ? GenericTypeUtils.resolveInterfaceTypeArguments(type, supertype)
-                            : GenericTypeUtils.resolveSuperTypeGenericArguments(type, supertype);
+                    Class<?>[] arguments = GenericTypeUtils.resolveTypeArguments(type, supertype);
                     return Arrays.stream(arguments).map(it -> {
                         reachable.put(it.getName(), it);
                         return TypeRef.of(it.getName());

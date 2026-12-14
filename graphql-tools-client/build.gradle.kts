@@ -97,28 +97,9 @@ tasks.named("check") {
     dependsOn(checkNoGraphQLJava)
 }
 
-// The subscription client exists only with the Micronaut WebSocket module (#1073): the same test classes run on a class path without it,
-// and only the spec that expects its absence runs there. The default test task leaves that spec out.
-val absentWebSocketSpec = "*GraphQLWebSocketClientAbsentSpec"
-tasks.test {
-    filter.excludeTestsMatching(absentWebSocketSpec)
-}
-val testWithoutWebSocket by tasks.registering(Test::class) {
-    description = "Runs the spec that expects no GraphQLWebSocketClient bean on a class path without the Micronaut WebSocket module."
-    group = "verification"
-    val test = sourceSets.test.get()
-    testClassesDirs = test.output.classesDirs
-    classpath = test.runtimeClasspath.filter { !it.name.startsWith("micronaut-websocket") }
-    filter.includeTestsMatching(absentWebSocketSpec)
-    shouldRunAfter(tasks.test)
-}
-tasks.named("check") {
-    dependsOn(testWithoutWebSocket)
-}
-
 // The published modules require the floor of the Micronaut core line (`micronaut-core-floor`), and a consumer on the floor runs this client
-// on that core: its JDK HTTP transport differs from the one of the core that the build uses (4.10.16 installs a cookie manager in the
-// JDK HttpClient, 4.10.37 does not). The same test classes run on a class path whose io.micronaut modules are at the floor.
+// on that core. The same test classes run on a class path whose io.micronaut modules are at the floor, which proves the floor
+// (a floor below the release that the build's annotation processor needs fails these tests with a NoSuchMethodError).
 val coreFloorTestRuntimeClasspath by configurations.registering {
     description = "The test runtime class path with the io.micronaut modules at the floor of the core line."
     isCanBeConsumed = false
@@ -143,7 +124,6 @@ val testOnCoreFloor by tasks.registering(Test::class) {
     val test = sourceSets.test.get()
     testClassesDirs = test.output.classesDirs
     classpath = files(test.output, sourceSets.main.get().output, coreFloorTestRuntimeClasspath)
-    filter.excludeTestsMatching(absentWebSocketSpec)
     shouldRunAfter(tasks.test)
 }
 tasks.named("check") {

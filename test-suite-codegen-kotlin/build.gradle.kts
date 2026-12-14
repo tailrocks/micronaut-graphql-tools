@@ -62,8 +62,8 @@ application {
 }
 
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 // The runtime library follows the Kotlin compiler plugin, as in test-suite-kotlin.
@@ -78,7 +78,7 @@ configurations.matching { !it.name.startsWith(processor) }.configureEach {
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         javaParameters.set(true)
     }
 }

@@ -13,7 +13,7 @@ class Invocation : GraphQLInvocation {
     override fun invoke(
         invocationData: GraphQLInvocationData,
         httpRequest: HttpRequest<*>,
-        httpResponse: MutableHttpResponse<String>
+        httpResponse: MutableHttpResponse<String>?
     ): Publisher<ExecutionResult> = Mono.empty()
 
 }

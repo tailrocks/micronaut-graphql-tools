@@ -140,7 +140,7 @@ can run the per-class rules over compiler elements without a class in this packa
 
 ## Build and test
 
-The module compiles with `--release 17`, like the other library modules, and `check` runs on JDK 17, 21 and 25 (the CI job `check library` runs it on JDK 17):
+The module compiles with `--release 25`, like the other library modules of the 2.x line, and `check` runs on JDK 25:
 
 ```
 ./gradlew :micronaut-graphql-tools-processor:check
