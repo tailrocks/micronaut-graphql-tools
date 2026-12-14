@@ -1,4 +1,4 @@
-:repo: https://github.com/{githubSlug}/blob/master
+:repo: https://github.com/{githubSlug}/blob/2.0.x
 
 Without a `TypeDefinitionRegistry` bean the library reads the schema files of `micronaut.graphql.tools.schema.locations` at startup, merges them and binds the result. No factory is needed.
 

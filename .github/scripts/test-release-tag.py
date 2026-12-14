@@ -41,22 +41,22 @@ LINE_CASES = [
     ("2.0.0-M1", {"2.0.x"}, "2.0.0-SNAPSHOT", True),
     ("2.0.0-RC1", {"2.0.x"}, "2.0.0-SNAPSHOT", True),
     ("2.0.1", {"2.0.x"}, "2.0.1-SNAPSHOT", True),
-    ("1.0.0-RC1", {"master"}, "1.0.0-SNAPSHOT", True),
-    ("1.0.1", {"master"}, "1.0.1-SNAPSHOT", True),
-    ("2.0.0-M1", {"master"}, "2.0.0-SNAPSHOT", True),
-    ("2.0.0-RC1", {"master"}, "2.0.0-SNAPSHOT", True),
+    ("1.0.0-RC1", {"feature/x"}, "1.0.0-SNAPSHOT", False),
+    ("1.0.1", {"feature/x"}, "1.0.1-SNAPSHOT", False),
+    ("2.0.0-M1", {"feature/x"}, "2.0.0-SNAPSHOT", False),
+    ("2.0.0-RC1", {"feature/x"}, "2.0.0-SNAPSHOT", False),
     ("1.0.1", {"2.0.x"}, "1.0.0-SNAPSHOT", False),
     ("2.0.0-RC1", {"1.0.x"}, "2.0.0-SNAPSHOT", False),
     ("1.0.1", {"1.1.x"}, "1.0.0-SNAPSHOT", False),
     ("1.0.1", set(), "1.0.0-SNAPSHOT", False),
     ("1.1.0", {"1.0.x"}, "1.0.0-SNAPSHOT", False),
-    ("2.0.0-RC1", {"2.0.x", "master"}, "1.0.0-SNAPSHOT", False),
-    ("1.0.0-RC1", {"1.0.x", "master"}, "2.0.0-SNAPSHOT", False),
+    ("2.0.0-RC1", {"2.0.x"}, "1.0.0-SNAPSHOT", False),
+    ("1.0.0-RC1", {"1.0.x"}, "2.0.0-SNAPSHOT", False),
     ("1.0.0-RC1", {"1.0.x"}, "", False),
 ]
-DISPATCH_ACCEPTED = ["refs/heads/master", "refs/heads/1.0.x", "refs/heads/2.0.x", "refs/heads/10.20.x"]
+DISPATCH_ACCEPTED = ["refs/heads/1.0.x", "refs/heads/2.0.x", "refs/heads/10.20.x"]
 DISPATCH_REFUSED = [
-    "", "refs/heads/main", "refs/heads/1.0.y", "refs/heads/1.x", "refs/heads/1.0.x-fix", "refs/heads/feature/1.0.x",
+    "", "refs/heads/main", "refs/heads/master", "refs/heads/1.0.y", "refs/heads/1.x", "refs/heads/1.0.x-fix", "refs/heads/feature/1.0.x",
     "refs/heads/master2", "refs/tags/1.0.0", "refs/heads/1.0.x\nBAD", "master", "1.0.x",
 ]
 
@@ -162,22 +162,19 @@ def git(cwd, *args):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def run_script_in_clone(tag_version_on, tag, default="master"):
-    """Real git: a remote with `default` (master, or 2.0.x once renamed), 1.0.x and 2.0.x; the clone is checked out at a commit made on `tag_version_on`."""
+def run_script_in_clone(tag_version_on, tag):
+    """Real git: a remote whose default branch is 2.0.x, and 1.0.x; the clone is checked out at a commit made on `tag_version_on`."""
     with tempfile.TemporaryDirectory() as tmp:
         remote, clone = Path(tmp, "remote"), Path(tmp, "clone")
         remote.mkdir()
-        git(remote, "init", "-q", "-b", default)
-        (remote / "gradle.properties").write_text(f"projectVersion={'2.0.0' if default == '2.0.x' else '1.0.0'}-SNAPSHOT\n")
+        git(remote, "init", "-q", "-b", "2.0.x")
+        (remote / "gradle.properties").write_text("projectVersion=2.0.0-SNAPSHOT\n")
         git(remote, "add", ".")
         git(remote, "commit", "-q", "-m", "base")
-        for branch in ("1.0.x", "2.0.x"):
-            if branch == default:
-                continue
-            git(remote, "checkout", "-q", "-b", branch, default)
-            (remote / "gradle.properties").write_text(f"projectVersion={branch[:-1]}0-SNAPSHOT\n")
-            git(remote, "commit", "-q", "--allow-empty", "-am", branch)
-        git(remote, "checkout", "-q", default)
+        git(remote, "checkout", "-q", "-b", "1.0.x", "2.0.x")
+        (remote / "gradle.properties").write_text("projectVersion=1.0.0-SNAPSHOT\n")
+        git(remote, "commit", "-q", "--allow-empty", "-am", "1.0.x")
+        git(remote, "checkout", "-q", "2.0.x")
         subprocess.run(["git", "clone", "-q", str(remote), str(clone)], check=True)
         git(clone, "checkout", "-q", "--detach", f"origin/{tag_version_on}")
         return subprocess.run([sys.executable, "-I", str(root / ".github/scripts/check-release-line.py"), tag],
@@ -185,23 +182,15 @@ def run_script_in_clone(tag_version_on, tag, default="master"):
 
 
 for tag, on_branch, accepted in [
-    ("1.0.1", "1.0.x", True), ("2.0.0-RC1", "2.0.x", True), ("1.0.0-RC1", "master", True),
+    ("1.0.1", "1.0.x", True), ("1.0.0-RC1", "1.0.x", True), ("2.0.0-RC1", "2.0.x", True), ("2.0.1", "2.0.x", True),
     ("1.0.1", "2.0.x", False), ("2.0.0-M1", "1.0.x", False),
 ]:
     if (run_script_in_clone(on_branch, tag) == 0) != accepted:
         failures.append(f"script in a real clone: {tag} on {on_branch} must be {'accepted' if accepted else 'refused'}")
-
-# After the rename of #632 there is no `master`: 2.0.x is the default branch, and its tags still need `2.0.x` only.
-for tag, on_branch, accepted in [
-    ("1.0.1", "1.0.x", True), ("2.0.0-RC1", "2.0.x", True), ("2.0.1", "2.0.x", True),
-    ("1.0.1", "2.0.x", False), ("2.0.0-M1", "1.0.x", False),
-]:
-    if (run_script_in_clone(on_branch, tag, default="2.0.x") == 0) != accepted:
-        failures.append(f"script in a real clone with 2.0.x as the default branch: {tag} on {on_branch} must be {'accepted' if accepted else 'refused'}")
 
 for failure in failures:
     print(f"::error title=test-release-tag::{failure}")
 if failures:
     sys.exit(1)
 print(f"test-release-tag: {len(ACCEPTED)} tags accepted, {len(REFUSED)} refused by both workflow checks and the init script; "
-      f"{len(LINE_CASES)} line-rule cases, {len(DISPATCH_ACCEPTED) + len(DISPATCH_REFUSED)} manual-run refs and 10 real-clone cases (master and 2.0.x as default branch) pass")
+      f"{len(LINE_CASES)} line-rule cases, {len(DISPATCH_ACCEPTED) + len(DISPATCH_REFUSED)} manual-run refs and 6 real-clone cases (2.0.x as default branch) pass")
