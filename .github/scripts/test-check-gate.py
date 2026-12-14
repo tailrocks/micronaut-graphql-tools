@@ -37,13 +37,22 @@ def expect(name, mutate, passes, needle=""):
         failures.append(f"{name}: exit {code}, expected {'pass' if passes else 'failure'}{' with ' + needle if needle else ''}\n{out}")
 
 
+def insert_before(job, marker, step):
+    def mutate(text):
+        start = text.index(f"\n  {job}:\n")
+        at = text.index(marker, start)
+        return text[:at] + step + text[at:]
+    return mutate
+
+
 expect("the real workflow passes", lambda t: t, True)
 
 
 def edit_job(job, old, new):
     def mutate(text):
         start = text.index(f"\n  {job}:\n")
-        end = start + 1 + re.search(r"\n  \S", text[start + 1:]).start()
+        found = re.search(r"\n  \S", text[start + 1:])
+        end = start + 1 + found.start() if found else len(text)
         body = text[start:end]
         if old not in body:
             raise SystemExit(f"fixture: `{old}` is not in job {job}")
@@ -52,6 +61,11 @@ def edit_job(job, old, new):
 
 
 SEED_IF = "    if: ${{ !cancelled() }}\n"
+REQUIRED_IF = "    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}\n"
+expect("the gate with plain always() fails", edit_job("required", REQUIRED_IF, "    if: always()\n"), False, "must have exactly")
+expect("the gate with !cancelled() alone fails", edit_job("required", REQUIRED_IF, "    if: ${{ !cancelled() }}\n"), False, "must have exactly")
+expect("the gate without an if fails", edit_job("required", REQUIRED_IF, ""), False, "must have exactly")
+expect("the gate with the condition and a second if fails", edit_job("required", REQUIRED_IF, REQUIRED_IF + "    if: always()\n"), False, "must have exactly")
 expect("a job that needs the seed without the cancelled guard fails", edit_job("build", SEED_IF, ""), False, "must have exactly")
 expect("the cancelled guard with another condition fails", edit_job("build", SEED_IF, "    if: ${{ !cancelled() && always() }}\n"), False, "`if:`")
 expect("the cancelled guard on the seed job itself fails", edit_job("dependency-cache", "    name: dependency cache\n", "    name: dependency cache\n" + SEED_IF), False, "`if:`")
@@ -59,9 +73,9 @@ expect("the cancelled guard on a job without the seed need fails", edit_job("con
 expect("a new step without the skip condition fails", insert_step("build", "      - run: echo new\n"), False, "must have `if:")
 expect("a new named step without the skip condition fails", insert_step("docs", "      - name: New step\n        run: echo new\n"), False, "New step")
 expect("only the old edited condition fails", insert_step("build", "      - run: echo new\n        if: github.event.action != 'edited'\n"), False, "must have `if:")
-expect("the skip condition inline in the step line is accepted", insert_step("build", f"      - if: {SKIP}\n        run: echo new\n"), True)
-expect("the skip condition alone is accepted", insert_step("build", f"      - run: echo new\n        if: {SKIP}\n"), True)
-expect("the skip condition combined with && is accepted", insert_step("build", f"      - run: echo new\n        if: {SKIP} && (failure())\n"), True)
+expect("the skip condition inline in the step line is accepted", insert_step("actionlint", f"      - if: {SKIP}\n        run: echo new\n"), True)
+expect("the skip condition alone is accepted", insert_step("actionlint", f"      - run: echo new\n        if: {SKIP}\n"), True)
+expect("the skip condition combined with && is accepted", insert_step("actionlint", f"      - run: echo new\n        if: {SKIP} && (failure())\n"), True)
 expect("a different condition combined with && fails", insert_step("build", f"      - run: echo new\n        if: failure() && {SKIP}\n"), False, "must have `if:")
 expect("a step of consumer-name-guard needs no condition", insert_step("consumer-name-guard", "      - run: echo new\n"), True)
 expect("a step of required needs no condition", insert_step("required", "      - run: echo new\n"), True)
@@ -75,6 +89,22 @@ def drop_mirror_step(text):
 
 
 expect("removing the mirror step from required fails", drop_mirror_step, False, "mirror-real-run.sh")
+
+# A heavy job: its class is computed first (after the checkout) and every later step waits for it.
+LIB = f"{SKIP} && steps.gate.outputs.library == 'true'"
+expect("a step gated on the library class is accepted", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - run: echo new\n        if: {LIB}\n"), True)
+expect("a step gated on the docs class is accepted", insert_before("docs", "      - name: Upload the guide", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.docs == 'true'\n"), True)
+expect("a step with only the edit skip in a heavy job fails", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step gated on another class fails", insert_before("check-library", "      - name: Build with Gradle", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.docs == 'true'\n"), False, "steps.gate.outputs.librarydocs == 'true'")
+expect("a class step that reads its own output fails", edit_job("build-tools", "id: gate\n        if: (github.event.action != 'edited' || github.event.changes.base != null)", "id: gate\n        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'"), False, "reads `steps.gate` in its own `if:`")
+expect("a top-level || after the class fails", insert_before("check-library", "      - name: Build with Gradle", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.librarydocs == 'true' && always() || true\n"), False, "top-level `||`")
+expect("a || in parentheses after the class passes", insert_before("check-library", "      - name: Build with Gradle", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.librarydocs == 'true' && (failure() || cancelled())\n"), True)
+expect("a native step without the class fails", edit_job("native", "steps.gate.outputs.native == 'true' && (failure())", "(failure())"), False, "of job `native` must have")
+expect("a step before the class is computed fails", insert_step("check-library", "      - run: echo first\n"), False, "comes before the step that computes")
+expect("a job whose class step is renamed away fails", edit_job("check-library", "classify-changes.py librarydocs)", "classify-changes.py docs)"), False, "has no step that runs `classify-changes.py librarydocs`")
+expect("the class step without id gate fails", edit_job("docs", "        id: gate\n", ""), False, "must have `id: gate`")
+expect("a heavy job without a class step fails", edit_job("kotlin-corpus", "python3 .github/scripts/classify-changes.py library", "echo library"), False, "has no step that runs")
+expect("a step of a job that is not heavy needs no class", insert_step("consumer-name-guard", "      - run: echo new\n        if: " + SKIP + "\n"), True)
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
@@ -109,9 +139,65 @@ def expect_concurrency(name, got, group, cancel):
 expect_concurrency("a pull request push cancels its predecessor", concurrency("pull_request", "refs/pull/9/merge", "synchronize"), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a title edit has its own group", concurrency("pull_request", "refs/pull/9/merge", "edited"), "Java CI-refs/pull/9/merge-edited", True)
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
-expect_concurrency("a master push shares one group and cancels", concurrency("push", "refs/heads/master"), "Java CI-refs/heads/master-code", True)
-expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/master", run_id=4242), "Java CI-4242-code", False)
-expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/master/pr-1"), "Java CI-refs/heads/gh-readonly-queue/master/pr-1-code", False)
+expect_concurrency("a 2.0.x push shares one group and cancels", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", True)
+expect_concurrency("a 2.0.x push shares one group and cancels", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", True)
+expect_concurrency("a 2.0.x merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
+expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/2.0.x", run_id=4242), "Java CI-4242-code", False)
+expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
+
+
+
+def branch_filter_regex(pattern):
+    """GitHub's branch filter glob for the characters the file uses: `+` repeats the previous character, `*` stays inside one path segment."""
+    out, i = "", 0
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "[":
+            j = pattern.index("]", i)
+            out += pattern[i:j + 1]
+            i = j
+        elif c == "+":
+            out += "+"
+        elif c == "*":
+            out += "[^/]*"
+        else:
+            out += re.escape(c)
+        i += 1
+    return re.compile(out)
+
+
+def filter_accepts(patterns, branch):
+    return any(branch_filter_regex(p).fullmatch(branch) for p in patterns)
+
+
+def workflow_branches(event):
+    text = (workflows / "gradle.yml").read_text()
+    block = re.search(rf"^  {event}:\n(?:    #.*\n)*(?:    types:.*\n)?    branches:\n((?:      - .+\n)+)", text, re.M).group(1)
+    return [l.strip()[2:].strip("'\"") for l in block.splitlines()]
+
+
+for event in ("push", "pull_request"):
+    patterns = workflow_branches(event)
+    for branch in ("2.0.x", "1.0.x"):
+        if not filter_accepts(patterns, branch):
+            failures.append(f"gradle.yml `{event}` branch filter {patterns} must accept {branch}")
+    for branch in ("feature/2.0.x", "2.0.x-fix", "2.0", "main"):
+        if filter_accepts(patterns, branch):
+            failures.append(f"gradle.yml `{event}` branch filter {patterns} must not accept {branch}")
+
+# The cache is written from the default line (2.0.x) and from 1.0.x, never from a pull request.
+cache_conditions = [
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-poms\.outputs\.cache-hit != 'true'.*$", ("refs/heads/2.0.x",)),
+]
+for path, pattern, refs in cache_conditions:
+    found = re.findall(pattern, path.read_text(), re.M)
+    if len(found) != 1:
+        failures.append(f"{path.name}: expected one line matching {pattern}, found {len(found)}")
+    for ref in refs:
+        if found and ref not in found[0]:
+            failures.append(f"{path.name}: `{found[0].strip()}` must name {ref}")
 
 if failures:
     for f in failures:

@@ -124,7 +124,7 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   A clean build with the checks on must stay within 1.25 times the build with the checks off, or within 500 ms of it (`CLEAN_RATIO_SLACK_MS`
   in `CompileTimeBudget`): only a build over both limits fails. The trimmed profile (fewer than 5 measured builds) uses
   900 ms (`TRIMMED_CLEAN_RATIO_SLACK_MS`) instead. The `compile-time budget` job runs it on pull requests, in the merge queue
-  (`merge_group`) and on pushes to master. In 2888 clean on/off pairs from 443 runs of that job since 2026-12-03 the largest difference
+  (`merge_group`) and on pushes to 2.0.x. In 2888 clean on/off pairs from 443 runs of that job since 2026-12-03 the largest difference
   was 736 ms (`kotlin-ksp`, run 48442796213); one pair was over 700 ms and none over 900 ms. The limit is that maximum plus a margin of
   about a quarter. The nightly profile keeps 500 ms. The 500 ms slack is sized from measurements, the median of the measured builds of the
   clean scenarios of all eight samples in 19 runs of the `compile-time budget` job on the hosted runner (passed and failed runs alike, 152

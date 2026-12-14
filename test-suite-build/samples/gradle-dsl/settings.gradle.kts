@@ -1,7 +1,10 @@
 // The consumer's settings, as in the gradle-plugin-client sample: the repository that holds the plugin and the library under test.
 pluginManagement {
     repositories {
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
         gradlePluginPortal()
         mavenCentral()
     }
@@ -12,7 +15,10 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
         mavenCentral()
     }
 }

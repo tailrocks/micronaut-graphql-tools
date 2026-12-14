@@ -12,7 +12,7 @@ The library has one line per Micronaut major. The code on this page is written f
 | `1.0.0-RC1`
 
 | 2.x
-| `master`, to be renamed `2.0.x`
+| `2.0.x` (default)
 | 5
 | none published yet
 |===

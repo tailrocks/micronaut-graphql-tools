@@ -1,4 +1,4 @@
-This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4. The 2.x line is Micronaut 5. Each change below states who it affects and what to do.
+This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4. The 2.x line is Micronaut 5. The `1.0.x` branch (Micronaut 4, fixes only) was cut from the `1.0.0-RC1` tag, and `2.0.x` (Micronaut 5) is the default branch. Each change below states who it affects and what to do.
 
 == The two lines
 
@@ -12,7 +12,7 @@ This page is for applications that move from the 1.x line to the 2.x line. The 1
 | Fixes and security only
 
 | 2.x
-| `master`, to be renamed `2.0.x`
+| `2.0.x` (default)
 | 5
 | Features, API changes, refactors, new modules and dependency majors
 |===

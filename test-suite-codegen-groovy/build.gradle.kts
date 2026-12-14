@@ -131,6 +131,21 @@ val generateInterfaceGuards = tasks.register<GenerateServerCode>("generateInterf
     resourcesDirectory.set(layout.buildDirectory.dir("generated/interfaceGuards/resources"))
     doFirst { cleanOutputs() }
 }
+// An interface field whose name has a lower-case first and an upper-case second letter (aB): Groovy writes its getter as getaB, so the interface and
+// the implementing classes, guarded or not, have to declare that name (compile only, with a read in the test).
+val generateAccessorCase = tasks.register<GenerateServerCode>("generateAccessorCase") {
+    description = "Generates the Groovy models that implement an interface with a field named aB."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/accessor-case"))
+    generatorOptions.set(listOf(
+        "language=GROOVY",
+        "packageName=example.accessorcase",
+        "directiveAnnotations.admin=io.micronaut.security.annotation.Secured(\"ADMIN\")"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/accessorCase/groovy"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/accessorCase/resources"))
+    doFirst { cleanOutputs() }
+}
 // An open interface whose generated name carries a type-name suffix: its @GraphQLType keeps the schema name.
 val generateTypeNameSuffix = tasks.register<GenerateServerCode>("generateTypeNameSuffix") {
     description = "Generates an open Groovy interface whose generated name carries a type-name suffix."
@@ -186,6 +201,7 @@ tasks.named<Delete>("clean") {
 sourceSets.test {
     groovy.srcDir(generateBeanOptions.flatMap { it.sourcesDirectory })
     groovy.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
+    groovy.srcDir(generateAccessorCase.flatMap { it.sourcesDirectory })
     resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards"))
 }
 // Two object types that both have a field named `type` with the default nameConstants = FIELDS (#1282): generation must not report a name collision.

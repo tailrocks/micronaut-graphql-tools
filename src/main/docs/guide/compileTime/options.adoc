@@ -1,4 +1,4 @@
-:repo: https://github.com/{githubSlug}/blob/master
+:repo: https://github.com/{githubSlug}/blob/2.0.x
 :samples: {sourcedir}/test-suite-build/samples
 
 [[compileTimeOptions]]

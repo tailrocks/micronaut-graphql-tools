@@ -21,6 +21,11 @@ def expect(name, paths, affected):
         failures.append(f"{name}: native_affected={got} ({why}), expected {affected}")
 
 
+def expect_class(name, cls, paths, affected):
+    got, why = classify.affected(cls, paths)
+    if got != affected:
+        failures.append(f"{name} ({cls}): affected={got} ({why}), expected {affected}")
+
 # Documentation only
 expect("the guide", ["src/main/docs/guide/errors.adoc"], False)
 expect("root documents", ["README.md", "AGENTS.md", "MAINTAINING.md", "CONTRIBUTING.md"], False)
@@ -63,8 +68,66 @@ expect("an empty list (an unreadable diff) runs the images", [], True)
 expect("blank lines only", ["", "  "], True)
 
 
-def run(stdin):
-    return subprocess.run([sys.executable, str(scripts / "classify-changes.py"), "native"], input=stdin, capture_output=True, text=True)
+# The heavy-job classes. Each row: paths, then the verdict of native, library, buildtools and docs.
+CLASS_CASES = [
+    ("a guide page", ["src/main/docs/guide/errors.adoc"], (False, False, False, True)),   # docs-only: runs the docs build, not the library jobs
+    ("the root documents", ["README.md", "AGENTS.md", "MAINTAINING.md"], (False, False, False, False)),
+    ("a module readme", ["graphql-tools/README.md"], (False, False, False, False)),
+    ("design notes", ["docs/design/code-generator.md"], (False, False, False, False)),
+    ("a gate script and its test", [".github/scripts/check-gate.py", ".github/scripts/test-check-gate.py"], (False, False, False, False)),
+    ("the port ledger script (not on the native allowlist: unchanged)", [".github/scripts/port-ledger.py"], (True, False, False, False)),
+    ("the templates", [".github/ISSUE_TEMPLATE/decision.yaml", ".github/PULL_REQUEST_TEMPLATE.md", ".github/renovate.json"], (False, False, False, False)),
+    ("the download wrapper every heavy job runs", [".github/scripts/retry-on-download-failure.sh"], (True, True, True, True)),
+    ("the classifier itself", [".github/scripts/classify-changes.py"], (True, True, True, True)),
+    ("the workflow", [".github/workflows/gradle.yml"], (True, True, True, True)),
+    ("the setup action", [".github/actions/setup-build/action.yml"], (True, True, True, True)),
+    ("an init script of the cache seed", [".github/gradle/resolve-all-dependencies.init.gradle.kts"], (True, True, True, True)),
+    ("a library main source", ["graphql-tools/src/main/java/io/x/Y.java"], (True, True, True, True)),
+    ("a unit test of a library module", ["graphql-tools/src/test/groovy/io/x/YSpec.groovy"], (False, True, False, False)),
+    ("a unit test of the plugin (build tools keeps it: conservative)", ["graphql-tools-gradle-plugin/src/test/groovy/io/x/YSpec.groovy"], (False, True, True, False)),
+    ("a functional scenario of the plugin", ["graphql-tools-gradle-plugin/src/functionalTest/groovy/XSpec.groovy"], (False, True, True, True)),
+    ("a build tools sample", ["test-suite-build/samples/java-gradle/build.gradle.kts"], (False, True, True, True)),
+    ("a test suite source", ["test-suite-java/src/test/java/io/x/YTest.java"], (True, True, True, True)),
+    ("the codegen golden inputs", ["graphql-tools-codegen/src/test/resources/golden/a/A.java"], (True, True, True, True)),
+    ("a build file", ["graphql-tools-binding/build.gradle.kts"], (True, True, True, True)),
+]
+for name, paths, verdicts in CLASS_CASES:
+    for cls, want in zip(("native", "library", "buildtools", "docs"), verdicts):
+        expect_class(name, cls, paths, want)
+expect_class("an empty list runs every class", "library", [], True)
+expect_class("a docs-only change does not run the library jobs", "library", ["src/main/docs/guide/a.adoc", "README.md"], False)
+expect_class("a docs-only change runs the docs job", "docs", ["src/main/docs/guide/a.adoc", "README.md"], True)
+# check-library runs the docs specs of the modules (readmes, the guide): a docs-only change runs it, a CI-script change does not.
+expect_class("CONTRIBUTING.md runs the library jobs (the root check reads its native coverage table)", "library", ["CONTRIBUTING.md"], True)
+expect_class("another root document does not run the library jobs", "library", ["MAINTAINING.md"], False)
+expect_class("a guide page runs check-library", "librarydocs", ["src/main/docs/guide/errors.adoc"], True)
+expect_class("a module readme runs check-library", "librarydocs", ["graphql-tools-security/README.md"], True)
+expect_class("a root document runs check-library", "librarydocs", ["CONTRIBUTING.md"], True)
+expect_class("a CI script does not run check-library", "librarydocs", [".github/scripts/check-gate.py"], False)
+expect_class("a design note does not run check-library", "librarydocs", ["docs/notes.md"], False)
+expect_class("a library main source runs check-library", "librarydocs", ["graphql-tools/src/main/java/A.java"], True)
+expect_class("a library main source among documents runs the library jobs", "library", ["README.md", "graphql-tools/src/main/java/A.java"], True)
+
+# The heavy jobs read the scripts that the workflow runs, and no allowlist may skip one of them. The names come from gradle.yml itself.
+workflow = (root / ".github" / "workflows" / "gradle.yml").read_text().splitlines()
+heavy = ("build", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "docs")
+job, bodies = None, {}
+for line in workflow:
+    if m := re.match(r"^  ([a-z-]+):\s*$", line):
+        job = m.group(1)
+        bodies[job] = []
+    elif job:
+        bodies[job].append(line)
+script_names = {m for name in heavy for line in bodies.get(name, []) for m in re.findall(r"\.github/scripts/[A-Za-z0-9_.-]+", line)}
+if not script_names:
+    failures.append("no heavy job names a script: the parse of gradle.yml is broken")
+for name in sorted(script_names):
+    for cls in ("library", "buildtools", "docs"):
+        expect_class(f"the heavy jobs run {name}", cls, [name], True)
+
+
+def run(stdin, cls="native"):
+    return subprocess.run([sys.executable, str(scripts / "classify-changes.py"), cls], input=stdin, capture_output=True, text=True)
 
 
 out = run("README.md\n")
@@ -79,7 +142,7 @@ if subprocess.run([sys.executable, str(scripts / "classify-changes.py")], input=
 # The allowlist rests on one fact: no build file of the native suites names a test directory of a library module, except the codegen test
 # resources. A new reference fails here until the allowlist is changed with it.
 named = re.compile(r"graphql-tools[a-z-]*/src/(test|functionalTest)[^\"')\s]*")
-suites = [p for p in root.glob("test-suite-*") if p.name not in ("test-suite-build", "test-suite-benchmarks", "test-suite-tck")]
+suites = [p for p in root.glob("test-suite-*") if p.name not in ("test-suite-build", "test-suite-benchmarks", "test-suite-benchmarks-client", "test-suite-tck")]
 build_files = [root / "build.gradle.kts", root / "settings.gradle.kts"] + [f for d in suites + [root / "buildSrc"] for f in d.rglob("*.kts") if "/build/" not in str(f)]
 for f in build_files:
     for line in f.read_text().splitlines():
