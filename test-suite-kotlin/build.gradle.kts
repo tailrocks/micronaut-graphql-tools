@@ -16,6 +16,9 @@ dependencies {
     implementation(projects.micronautGraphqlToolsScalars)
     // The JSON codec of the application. The library no longer brings Jackson (#36), so the default stack declares it here.
     runtimeOnly(mn.micronaut.jackson.databind)
+    // Aligns micronaut-websocket with micronaut-http-server (#1606): the Micronaut plugin's platform BOM manages it at 5.2.x, which has no
+    // WebSocketMethods that the 5.3 server loads for a @ServerWebSocket bean, such as the graphql-transport-ws handler of the library.
+    implementation(mn.micronaut.websocket)
     implementation(mnKotlin.micronaut.kotlin.runtime)
     implementation(mn.kotlin.stdlib)
     implementation(mn.kotlin.reflect)

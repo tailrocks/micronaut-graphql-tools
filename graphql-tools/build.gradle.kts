@@ -14,6 +14,10 @@ dependencies {
     compileOnly(mn.kotlinx.coroutines.reactive)
     // The disconnect of an HTTP client cancels its execution (#429); the watcher bean is active only with the Netty server on the classpath
     compileOnly(mn.micronaut.http.server.netty)
+    // The graphql-transport-ws and graphql-ws handlers are @ServerWebSocket beans (#1606). micronaut-graphql brings micronaut-websocket at its own older
+    // core line, and the Micronaut platform BOM manages it behind the 5.3 HTTP server, which needs WebSocketMethods of 5.3. Declared here, the published
+    // metadata requires the core floor, so Gradle resolves the module next to the server (Maven needs the declaration in the application, see the guide).
+    implementation(mn.micronaut.websocket)
     // The graphql-binding management endpoint (#515): the endpoint bean is active only when Micronaut Management is on the classpath
     compileOnly(mn.micronaut.management)
     // ConstraintViolationException is mapped to errors when Micronaut Validation is on the application's classpath (#32)
