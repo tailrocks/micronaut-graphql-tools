@@ -108,7 +108,9 @@ expect("a step of a job that is not heavy needs no class", insert_step("consumer
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
-expect("a push that does not cancel fails", lambda t: t.replace("github.event_name == 'pull_request' || github.event_name == 'push' }}", "github.event_name == 'pull_request' }}"), False, "does not cover `push`")
+expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")
+expect("a push-only cancel fails both rules", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
+expect("a pull request that does not cancel fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: false"), False, "does not cover `pull_request`")
 expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.workflow }}", "  # group by github.sha is wrong\n  group: ${{ github.workflow }}", 1), True)
 expect("a workflow without a concurrency group fails", lambda t: t.replace("  group: ${{", "  grp: ${{", 1), False, "no `concurrency: group:`")
 
@@ -139,8 +141,8 @@ def expect_concurrency(name, got, group, cancel):
 expect_concurrency("a pull request push cancels its predecessor", concurrency("pull_request", "refs/pull/9/merge", "synchronize"), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a title edit has its own group", concurrency("pull_request", "refs/pull/9/merge", "edited"), "Java CI-refs/pull/9/merge-edited", True)
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
-expect_concurrency("a 2.0.x push shares one group and cancels", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", True)
-expect_concurrency("a 2.0.x push shares one group and cancels", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", True)
+expect_concurrency("a 2.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", False)
+expect_concurrency("a 1.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/1.0.x"), "Java CI-refs/heads/1.0.x-code", False)
 expect_concurrency("a 2.0.x merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
 expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/2.0.x", run_id=4242), "Java CI-4242-code", False)
 expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
