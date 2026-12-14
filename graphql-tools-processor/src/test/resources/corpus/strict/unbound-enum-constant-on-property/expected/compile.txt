@@ -1,1 +1,1 @@
-unbound-enum-constant example.Color#BLUE -
+warning unbound-enum-constant example.Color#BLUE -

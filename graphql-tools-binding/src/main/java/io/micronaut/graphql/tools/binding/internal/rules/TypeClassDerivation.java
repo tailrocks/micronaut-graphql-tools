@@ -446,9 +446,9 @@ public final class TypeClassDerivation {
 
     /**
      * @param field   the coordinate of the field that the property of the class serves
-     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from; a
-     *                visitor reports it as an error only when it can prove that, because the class is matched to the object
-     *                type by its name, which the startup does not do for a class that a field returns
+     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from: a visitor
+     *                reports it as a warning, because the class is matched to the object type by its name and the startup can
+     *                replace the property or bind another class
      */
     public record PropertyFinding(String field, Finding finding) {
     }

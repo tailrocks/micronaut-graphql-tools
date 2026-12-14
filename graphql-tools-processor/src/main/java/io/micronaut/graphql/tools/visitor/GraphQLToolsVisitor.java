@@ -25,8 +25,6 @@ import io.micronaut.graphql.tools.binding.internal.finding.FindingRenderer;
 import io.micronaut.graphql.tools.binding.internal.finding.Severity;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.membership.MemberClassRules;
-import io.micronaut.graphql.tools.binding.internal.model.JClass;
-import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
 import io.micronaut.graphql.tools.binding.internal.rules.InputBindingFindings;
 import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassFindings;
 import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
@@ -44,7 +42,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -245,9 +242,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     // the startup binds the type of a property like the type of a method (a wrapper the field does not take, a reactive type that a
     // property cannot hold, the constants of an enum) and fails on it; the class is matched to the object type by its name here,
-    // which the startup does not do, so the report is a warning unless the class is proven to be bound (see settlePropertyFindings).
-    // A class without its own introspection waits for a @GraphQLModels that a later visit can still add, and a resolver can serve the
-    // field in place of the property, so both are settled when the compilation finishes
+    // and the startup can replace the property or bind another class, so the report is always a warning. A class without its own
+    // introspection waits for a @GraphQLModels that a later visit can still add, and a resolver can serve the field in place of
+    // the property, so both are settled when the compilation finishes
     private static void checkTypeProperties(Compilation current, ClassElement element) {
         if (current.failed || element.isInterface() || element.isAbstract()
                 || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()) {
@@ -260,12 +257,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
         ModelCoverage.Missed uncovered = element.hasStereotype(INTROSPECTED) ? null
                 : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
-        Set<String> supertypes = new HashSet<>();
-        collectSupertypes(element, supertypes);
         for (TypeClassDerivation.PropertyFinding property : TypeClassDerivation.propertyFindings(schema.get(), current.model,
                 current.model.of(element), declared, current.options.typeClassConvention())) {
-            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), element.getName(), supertypes,
-                    uncovered));
+            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered));
         }
     }
 
@@ -364,17 +358,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         if (ElementTypeModel.isBeanClass(element)) {
             current.registeredResolvers.add(element.getName());
         }
-        JClass resolver = current.model.of(element);
-        Map<String, String> declared = ResolverClassRules.declaredCoordinates(resolver.bindableMethods());
+        Map<String, String> declared = ResolverClassRules.declaredCoordinates(current.model.of(element).bindableMethods());
         if (declared != null) {
             current.declaredCoordinates.computeIfAbsent(element.getName(), name -> new HashSet<>()).addAll(declared.values());
-            return;
-        }
-        Set<String> contracts = ResolverClassFindings.contracts(resolver);
-        if (element.hasStereotype(AnnotationNames.TYPE_RESOLVER) || !contracts.isEmpty()) {
-            Set<String> fields = new HashSet<>();
-            resolver.bindableMethods().forEach(it -> fields.addAll(FieldNames.ofResolverMethod(it.name(), true)));
-            current.conventionalResolvers.add(new ConventionalResolver(contracts, fields));
         }
     }
 
@@ -401,39 +387,16 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 coordinate.substring(dot + 1)).stream().anyMatch(it -> declaredByRegisteredResolver(current, it));
     }
 
-    // The startup binds the class that a field returns to the object type of the field; it does not look for a class by the name of
-    // the type, as this check does. So a finding of a property is an error only when the class is the one that a root field returns
-    // for the type (a root field is always bound), and no type resolver can serve the field in place of the property: the precedence
-    // is a startup setting, and under resolver-first a conventional resolver method wins without declaring a coordinate. Any other
-    // finding is a warning.
-    private static boolean provenBound(Compilation current, PropertyFinding property) {
-        int dot = property.field().lastIndexOf('.');
-        String typeName = property.field().substring(0, dot);
-        String fieldName = property.field().substring(dot + 1);
-        return current.boundClasses.contains(new ResolverClassFindings.BoundClass(typeName, property.className()))
-                && current.conventionalResolvers.stream().noneMatch(it -> it.fields().contains(fieldName)
-                && (it.contracts().isEmpty() || it.contracts().contains(property.className())
-                || property.supertypes().stream().anyMatch(it.contracts()::contains)));
-    }
-
-    private static void settlePropertyFindings(Compilation current, VisitorContext context) {
-        // a finding of a class that is proven bound is reported first, so that it is an error even where another class reaches the
-        // same coordinate, which is reported once
-        List<PropertyFinding> ordered = current.propertyFindings.stream()
-                .sorted(Comparator.comparing((PropertyFinding it) -> !provenBound(current, it))).toList();
-        for (PropertyFinding property : ordered) {
+    private static void settlePropertyFindings(Compilation current) {
+        for (PropertyFinding property : current.propertyFindings) {
             Finding finding = property.finding();
             if (declaredForField(current, property.field())
                     || property.uncovered() != null && !current.coverage.covers(property.uncovered())
+                    // an enum that several properties return is reported once, as the startup reports it
                     || !current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
                 continue;
             }
-            if (BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(finding.code()) && provenBound(current, property)) {
-                // an error, as for an enum that a resolver method returns. The report has no element, as in reportDeferred
-                reportChecked(current, context, finding, null);
-            } else {
-                current.pending.add(new Pending(current.checked, finding, null, GraphQLToolsVisitor::unprovenPropertyClass));
-            }
+            current.pending.add(new Pending(current.checked, finding, null, GraphQLToolsVisitor::unprovenPropertyClass));
         }
         current.propertyFindings.clear();
     }
@@ -552,7 +515,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             return;
         }
         checkTypeClasses(current, context);
-        settlePropertyFindings(current, context);
+        settlePropertyFindings(current);
         settleGuardFindings(current, context);
         reportDeferred(current, context);
         reportContractNotes(current, context);
@@ -779,7 +742,6 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         current.coverage.resetMissed();
         ResolverClassFindings.ClassFindings result = ResolverClassFindings.checkClass(schema.get(), model, model.of(element),
                 current.options.accessorPrefixes());
-        current.boundClasses.addAll(result.boundClasses());
         result.inputUses().forEach(use -> current.inputUses.merge(inputUseKey(use), use,
                 (before, after) -> before.bindComplete() && !after.bindComplete() ? after : before));
         boolean deferred = !result.abstractReturns().isEmpty();
@@ -857,8 +819,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             sentence = sentence.substring(0, sentence.length() - 1);
         }
         return new Finding(finding.code(), finding.coordinate(), sentence + " here; the class is matched to the object type by its "
-                + "name, but the startup binds the class that a field returns, a SchemaMappingDictionary can map the type to "
-                + "another class, and a type resolver can serve the field in place of the property under the precedence setting, "
+                + "name, but the startup binds the class that a field returns or that a SchemaMappingDictionary or a contract "
+                + "names, and a GraphQLRuntimeWiringCustomizer or a type resolver can serve the field in place of the property, "
                 + "which a compile-time check of one class cannot see, so this is a warning and the startup decides",
                 finding.member(), finding.declaredIn(), finding.schemaLocation(), finding.fix());
     }
@@ -867,21 +829,15 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(String field, Finding finding, String className, Set<String> supertypes,
-                                   @Nullable ModelCoverage.Missed uncovered) {
-    }
-
-    // a type resolver without a declared coordinate: the startup binds its method to the field of the same name, and under
-    // resolver-first it wins over a property of the class that it serves
-    private record ConventionalResolver(Set<String> contracts, Set<String> fields) {
+    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered) {
     }
 
     private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
     }
 
     // restate puts into the sentence of the finding what the warning cannot see from one class: an introspection that another class
-    // adds, a dictionary entry that maps the source class to another type, or the class and the resolver that the startup picks
-    // for a property
+    // adds, a dictionary entry that maps the source class to another type, or the class, the customizer or the resolver that the
+    // startup picks for a property
     private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed,
                            UnaryOperator<Finding> restate) {
     }
@@ -908,8 +864,6 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         @Nullable String internalFailure;
         final Map<String, Set<String>> declaredCoordinates = new HashMap<>();
         final Set<String> registeredResolvers = new HashSet<>();
-        final Set<ResolverClassFindings.BoundClass> boundClasses = new HashSet<>();
-        final List<ConventionalResolver> conventionalResolvers = new ArrayList<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();
         @Nullable Path moduleDir;
         @Nullable Path foreignOutput;
