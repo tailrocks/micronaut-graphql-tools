@@ -51,7 +51,8 @@ expect("the real workflow passes", lambda t: t, True)
 def edit_job(job, old, new):
     def mutate(text):
         start = text.index(f"\n  {job}:\n")
-        end = start + 1 + re.search(r"\n  \S", text[start + 1:]).start()
+        found = re.search(r"\n  \S", text[start + 1:])
+        end = start + 1 + found.start() if found else len(text)
         body = text[start:end]
         if old not in body:
             raise SystemExit(f"fixture: `{old}` is not in job {job}")
@@ -60,6 +61,11 @@ def edit_job(job, old, new):
 
 
 SEED_IF = "    if: ${{ !cancelled() }}\n"
+REQUIRED_IF = "    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}\n"
+expect("the gate with plain always() fails", edit_job("required", REQUIRED_IF, "    if: always()\n"), False, "must have exactly")
+expect("the gate with !cancelled() alone fails", edit_job("required", REQUIRED_IF, "    if: ${{ !cancelled() }}\n"), False, "must have exactly")
+expect("the gate without an if fails", edit_job("required", REQUIRED_IF, ""), False, "must have exactly")
+expect("the gate with the condition and a second if fails", edit_job("required", REQUIRED_IF, REQUIRED_IF + "    if: always()\n"), False, "must have exactly")
 expect("a job that needs the seed without the cancelled guard fails", edit_job("build", SEED_IF, ""), False, "must have exactly")
 expect("the cancelled guard with another condition fails", edit_job("build", SEED_IF, "    if: ${{ !cancelled() && always() }}\n"), False, "`if:`")
 expect("the cancelled guard on the seed job itself fails", edit_job("dependency-cache", "    name: dependency cache\n", "    name: dependency cache\n" + SEED_IF), False, "`if:`")
