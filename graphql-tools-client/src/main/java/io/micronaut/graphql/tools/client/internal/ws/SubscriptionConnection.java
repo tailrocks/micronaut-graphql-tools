@@ -332,16 +332,23 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
      * The handshake did not complete in time: no session exists yet, so the pending handshake is cancelled instead of closed.
      */
     private void handshakeTimedOut() {
-        if (!finish(State.CONNECTING, new GraphQLConnectionTimeoutException(ackTimeout))) {
-            return;
-        }
-        // read after the end of the stream: a handshake that subscribed before it is cancelled here, and one that subscribes after
-        // it sees the end in onSubscribe and cancels itself
         Subscription pending;
         synchronized (this) {
+            if (state != State.CONNECTING) {
+                return;
+            }
+            state = State.DONE;
+            cancelTimer();
+            failure = new GraphQLConnectionTimeoutException(ackTimeout);
+            done = true;
+            // read after the end of the stream: a handshake that subscribed before it is cancelled here, and one that subscribes after
+            // it sees the end in onSubscribe and cancels itself
             pending = connecting;
         }
+        // before the failure is signalled: the subscriber can react to it at once, and a handshake that completes in the meantime must
+        // find the timeout code, not the code of a cancel that this signal provokes
         abandonHandshake(new CloseReason(ACK_TIMEOUT, "Connection initialisation timeout"), pending);
+        drain();
     }
 
     private void ackTimedOut() {

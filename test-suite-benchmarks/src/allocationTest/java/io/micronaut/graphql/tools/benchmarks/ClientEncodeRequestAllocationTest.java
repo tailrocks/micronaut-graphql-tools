@@ -15,10 +15,12 @@
  */
 package io.micronaut.graphql.tools.benchmarks;
 
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases;
+
 class ClientEncodeRequestAllocationTest extends AbstractAllocationGateTest {
 
     @Override
     String operation() {
-        return BenchmarkCases.CLIENT_ENCODE_REQUEST;
+        return ClientCases.CLIENT_ENCODE_REQUEST;
     }
 }

@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.benchmarks;
 
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases;
 import io.micronaut.graphql.tools.benchmarks.loopback.LoopbackCases;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
@@ -179,9 +180,9 @@ abstract class AbstractAllocationGateTest {
      */
     private static double loopback(String name) throws Exception {
         try (LoopbackCases loopback = new LoopbackCases()) {
-            double raw = AllocationMeter.bytesPerOperation(loopback.op(LoopbackCases.CLIENT_RAW_LOOPBACK), LOOPBACK_WARMUP, LOOPBACK_OPERATIONS, 5);
+            double raw = AllocationMeter.bytesPerOperation(measurable(loopback.op(LoopbackCases.CLIENT_RAW_LOOPBACK)), LOOPBACK_WARMUP, LOOPBACK_OPERATIONS, 5);
             double measured = name.equals(LoopbackCases.CLIENT_RAW_LOOPBACK) ? raw
-                    : AllocationMeter.bytesPerOperation(loopback.op(name), LOOPBACK_WARMUP, LOOPBACK_OPERATIONS, 5);
+                    : AllocationMeter.bytesPerOperation(measurable(loopback.op(name)), LOOPBACK_WARMUP, LOOPBACK_OPERATIONS, 5);
             System.out.printf("allocation %s = %.2f B/op, the plain client = %.2f B/op, over it by %.2f B/op%n", name, measured, raw, measured - raw);
             double budget = switch (name) {
                 case LoopbackCases.CLIENT_DECLARATIVE_LOOPBACK -> DECLARATIVE_OVER_RAW_BYTES;
@@ -195,14 +196,28 @@ abstract class AbstractAllocationGateTest {
         }
     }
 
+    /** An operation of the client benchmarks, as the meter takes it. */
+    private static BenchmarkCases.Op measurable(ClientCases.Op op) {
+        return op::run;
+    }
+
     /** The bytes that decoding with the single root field unwrapped allocates beyond decoding the same data without it. */
     private static double unwrapOverData() throws Exception {
-        double unwrap = AllocationMeter.bytesPerOperation(cases.op(BenchmarkCases.CLIENT_DECODE_UNWRAP), 3_000_000, 1_000_000, 5);
-        double data = AllocationMeter.bytesPerOperation(cases.op(BenchmarkCases.CLIENT_DECODE_DATA), 3_000_000, 1_000_000, 5);
-        System.out.printf("allocation clientDecodeUnwrap = %.2f B/op, clientDecodeData = %.2f B/op, unwrapping adds %.2f B/op%n", unwrap, data, unwrap - data);
-        assertTrue(unwrap - data <= UNWRAP_OVER_DATA_BYTES, String.format(java.util.Locale.ROOT,
-                "Unwrapping the root field adds %.2f B/op to the decode, over its budget of %.0f B/op.", unwrap - data, UNWRAP_OVER_DATA_BYTES));
-        return unwrap;
+        try (ClientCases client = new ClientCases()) {
+            double unwrap = AllocationMeter.bytesPerOperation(measurable(client.op(ClientCases.CLIENT_DECODE_UNWRAP)), 3_000_000, 1_000_000, 5);
+            double data = AllocationMeter.bytesPerOperation(measurable(client.op(ClientCases.CLIENT_DECODE_DATA)), 3_000_000, 1_000_000, 5);
+            System.out.printf("allocation clientDecodeUnwrap = %.2f B/op, clientDecodeData = %.2f B/op, unwrapping adds %.2f B/op%n", unwrap, data, unwrap - data);
+            assertTrue(unwrap - data <= UNWRAP_OVER_DATA_BYTES, String.format(java.util.Locale.ROOT,
+                    "Unwrapping the root field adds %.2f B/op to the decode, over its budget of %.0f B/op.", unwrap - data, UNWRAP_OVER_DATA_BYTES));
+            return unwrap;
+        }
+    }
+
+    /** The bytes that one operation of the client codec allocates; they run on the context of {@link ClientCases}, not on that of the hot path. */
+    private static double clientCodec(String name) throws Exception {
+        try (ClientCases client = new ClientCases()) {
+            return AllocationMeter.bytesPerOperation(measurable(client.op(name)), 3_000_000, 1_000_000, 5);
+        }
     }
 
     private void check(String name) throws Exception {
@@ -214,7 +229,8 @@ abstract class AbstractAllocationGateTest {
             case BenchmarkCases.INVOCATION_SLOPE -> invocationOverhead(BenchmarkCases.LARGE_QUERY_FIELDS)
                     - invocationOverhead(BenchmarkCases.SMALL_QUERY_FIELDS);
             case BenchmarkCases.LOADER_OVERHEAD -> loaderOverhead();
-            case BenchmarkCases.CLIENT_DECODE_UNWRAP -> unwrapOverData();
+            case ClientCases.CLIENT_DECODE_UNWRAP -> unwrapOverData();
+            case ClientCases.CLIENT_ENCODE_REQUEST, ClientCases.CLIENT_DECODE_DATA, ClientCases.CLIENT_DECODE_ERRORS -> clientCodec(name);
             case LoopbackCases.CLIENT_DECLARATIVE_LOOPBACK, LoopbackCases.CLIENT_LOW_LEVEL_LOOPBACK,
                  LoopbackCases.CLIENT_RAW_LOOPBACK -> loopback(name);
             case BenchmarkCases.OBSERVED_INVOCATION_SLOPE -> observedSlope();

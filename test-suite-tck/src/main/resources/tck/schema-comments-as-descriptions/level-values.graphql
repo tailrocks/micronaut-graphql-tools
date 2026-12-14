@@ -1,0 +1,3 @@
+{
+  level: __type(name: "Level") { enumValues { name description } }
+}
