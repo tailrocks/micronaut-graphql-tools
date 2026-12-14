@@ -815,7 +815,9 @@ jobs:
   # The ruleset also requires the branch to be up to date with master, so a green run is a run on top of the current master.
   required:
     name: required checks
-    if: always()
+    # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
+    # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
+    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
     needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
