@@ -37,6 +37,14 @@ def expect(name, mutate, passes, needle=""):
         failures.append(f"{name}: exit {code}, expected {'pass' if passes else 'failure'}{' with ' + needle if needle else ''}\n{out}")
 
 
+def insert_before(job, marker, step):
+    def mutate(text):
+        start = text.index(f"\n  {job}:\n")
+        at = text.index(marker, start)
+        return text[:at] + step + text[at:]
+    return mutate
+
+
 expect("the real workflow passes", lambda t: t, True)
 
 
@@ -59,9 +67,9 @@ expect("the cancelled guard on a job without the seed need fails", edit_job("con
 expect("a new step without the skip condition fails", insert_step("build", "      - run: echo new\n"), False, "must have `if:")
 expect("a new named step without the skip condition fails", insert_step("docs", "      - name: New step\n        run: echo new\n"), False, "New step")
 expect("only the old edited condition fails", insert_step("build", "      - run: echo new\n        if: github.event.action != 'edited'\n"), False, "must have `if:")
-expect("the skip condition inline in the step line is accepted", insert_step("build", f"      - if: {SKIP}\n        run: echo new\n"), True)
-expect("the skip condition alone is accepted", insert_step("build", f"      - run: echo new\n        if: {SKIP}\n"), True)
-expect("the skip condition combined with && is accepted", insert_step("build", f"      - run: echo new\n        if: {SKIP} && (failure())\n"), True)
+expect("the skip condition inline in the step line is accepted", insert_step("actionlint", f"      - if: {SKIP}\n        run: echo new\n"), True)
+expect("the skip condition alone is accepted", insert_step("actionlint", f"      - run: echo new\n        if: {SKIP}\n"), True)
+expect("the skip condition combined with && is accepted", insert_step("actionlint", f"      - run: echo new\n        if: {SKIP} && (failure())\n"), True)
 expect("a different condition combined with && fails", insert_step("build", f"      - run: echo new\n        if: failure() && {SKIP}\n"), False, "must have `if:")
 expect("a step of consumer-name-guard needs no condition", insert_step("consumer-name-guard", "      - run: echo new\n"), True)
 expect("a step of required needs no condition", insert_step("required", "      - run: echo new\n"), True)
@@ -75,6 +83,18 @@ def drop_mirror_step(text):
 
 
 expect("removing the mirror step from required fails", drop_mirror_step, False, "mirror-real-run.sh")
+
+# A heavy job: its class is computed first (after the checkout) and every later step waits for it.
+LIB = f"{SKIP} && steps.gate.outputs.library == 'true'"
+expect("a step gated on the library class is accepted", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - run: echo new\n        if: {LIB}\n"), True)
+expect("a step gated on the docs class is accepted", insert_before("docs", "      - name: Upload the guide", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.docs == 'true'\n"), True)
+expect("a step with only the edit skip in a heavy job fails", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step gated on another class fails", insert_before("check-library", "      - name: Build with Gradle", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.docs == 'true'\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step before the class is computed fails", insert_step("check-library", "      - run: echo first\n"), False, "comes before the step that computes")
+expect("a job whose class step is renamed away fails", edit_job("check-library", "classify-changes.py library)", "classify-changes.py docs)"), False, "has no step that runs `classify-changes.py library`")
+expect("the class step without id gate fails", edit_job("docs", "        id: gate\n", ""), False, "must have `id: gate`")
+expect("a heavy job without a class step fails", edit_job("kotlin-corpus", "python3 .github/scripts/classify-changes.py library", "echo library"), False, "has no step that runs")
+expect("a step of a job that is not heavy needs no class", insert_step("consumer-name-guard", "      - run: echo new\n        if: " + SKIP + "\n"), True)
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
