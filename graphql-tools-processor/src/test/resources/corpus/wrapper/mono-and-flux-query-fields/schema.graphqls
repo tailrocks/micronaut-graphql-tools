@@ -1,0 +1,17 @@
+schema {
+  query: Query
+}
+
+type Query {
+  one(id: Int!): Item
+  none: Item
+  many: [Item!]!
+  noMany: [Item!]!
+  nested: [[Int]]
+}
+
+type Item {
+  name: String!
+  label: String
+  tags: [String!]!
+}

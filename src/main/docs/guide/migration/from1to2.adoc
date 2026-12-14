@@ -1,4 +1,4 @@
-This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4 and the 2.x line is Micronaut 5. The `1.0.x` and `2.0.x` branches are planned and are not cut yet: until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4. This page lists what is decided so far. It does not list migration steps yet; each behaviour change is added here as the 2.0 work lands.
+This page is for applications that move from the 1.x line to the 2.x line. The 1.x line is Micronaut 4 and the 2.x line is Micronaut 5. The `1.0.x` branch (Micronaut 4, fixes only) was cut from the `1.0.0-RC1` tag, and `2.0.x` is the default branch. `2.0.x` still builds on Micronaut 4 until the Micronaut 5 move (#636) lands. This page lists what is decided so far. It does not list migration steps yet; each behaviour change is added here as the 2.0 work lands.
 
 == The two lines
 

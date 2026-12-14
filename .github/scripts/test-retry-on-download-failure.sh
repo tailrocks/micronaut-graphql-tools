@@ -757,4 +757,47 @@ if [ "$profile_retry_429_status" -ne 0 ] || \
 else
   echo "ok   compileTimeProfileUnchangedHomeOn429"
 fi
+# A failed test whose cause is a download failure is retried; a real test failure beside a 429 is not.
+stub testdownload "> Task :example:test FAILED
+ExampleSpec > fetches() FAILED
+    org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server: Too Many Requests
+        at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:298)
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///example/build/reports/tests/test/index.html
+
+* Try:
+> Run with --stacktrace option to get the stack trace." 1
+expect testdownload 0 2 recovered
+stub testassertion "ExampleSpec > adds() FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+ExampleSpec > fetches() FAILED
+    java.lang.RuntimeException: Received status code 429 from server
+2 tests completed, 2 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///example/build/reports/tests/test/index.html
+
+* Try:
+> Run with --stacktrace option to get the stack trace." 1
+expect testassertion 1 1 "2 tests completed"
+# The profiler shape from the triage log (testdata/profiler-429.txt): a 429 under a LocationAwareException chain, then the run.sh exit.
+mkdir -p "$work/profiler"
+fixture="$(cd "$(dirname "$0")" && pwd)/testdata/profiler-429.txt"
+cat > "$work/profiler/gradlew" <<STUB
+#!/usr/bin/env bash
+count=\$(cat "$work/profiler/gradlew.count" 2>/dev/null || echo 0)
+echo \$((count + 1)) > "$work/profiler/gradlew.count"
+if [ "\$count" -eq 0 ]; then cat "$fixture"; exit 1; fi
+echo recovered
+STUB
+chmod +x "$work/profiler/gradlew"
+expect profiler/gradlew 0 2 recovered
 exit "$failures"

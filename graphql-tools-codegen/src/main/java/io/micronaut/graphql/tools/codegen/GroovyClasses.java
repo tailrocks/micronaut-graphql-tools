@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Field;
@@ -35,9 +36,9 @@ import io.micronaut.sourcegen.javapoet.TypeSpec;
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The Groovy classes with properties that the Groovy emitter writes where Java has a record that the introspection cannot use.
@@ -56,7 +57,7 @@ final class GroovyClasses {
 
     private static final ClassName CANONICAL = ClassName.get("groovy.transform", "Canonical");
 
-    private static final String DEPRECATED_DIRECTIVE = "deprecated";
+    private static final String DEPRECATED_DIRECTIVE = GroovyProperties.DEPRECATED_DIRECTIVE;
 
     private GroovyClasses() {
     }
@@ -83,7 +84,9 @@ final class GroovyClasses {
         for (Field field : type.fields()) {
             if (field.arguments().isEmpty()) {
                 List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
-                property(spec, field.name(), field.sdlName(), types.component(field), mutable, field.docs(), field.directives(), inherited, options, true);
+                boolean implementing = GroovyProperties.implementing(field.name(), type.implemented(), abstractsByName);
+                property(spec, field.name(), field.sdlName(), types.component(field), mutable, field.docs(), field.directives(), inherited, options,
+                        true, implementing);
             }
         }
         return spec;
@@ -101,33 +104,26 @@ final class GroovyClasses {
         JavaTypes types = new JavaTypes(options.nullableAnnotation());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? JavaEmitter.omissionValue(types, field.type()) : types.component(field.type(), false);
-            property(spec, field.name(), field.sdlName(), propertyType, true, field.docs(), field.directives(), List.of(), options, false);
+            property(spec, field.name(), field.sdlName(), propertyType, true, field.docs(), field.directives(), List.of(), options, false, false);
         }
         return spec;
     }
 
     private static void property(TypeSpec.Builder spec, String name, String sdlName, TypeName type, boolean mutable, Docs docs,
-                                 List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options, boolean bindByName) {
-        List<AppliedDirective> mapped = new ArrayList<>(directives);
-        inherited.stream().filter(directive -> !directive.name().equals(DEPRECATED_DIRECTIVE)).forEach(mapped::add);
-        Set<String> written = new HashSet<>();
-        List<AnnotationSpec> guards = new ArrayList<>();
+                                 List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options, boolean bindByName,
+                                 boolean implementing) {
+        List<AnnotationSpec> guards = guards(directives, inherited, options);
         List<AnnotationSpec> onField = new ArrayList<>();
-        for (AppliedDirective directive : mapped) {
-            for (AnnotationSpec annotation : JavaEmitter.directiveAnnotations(List.of(directive), options)) {
-                if (!written.add(annotation.toString())) {
-                    continue;
-                }
-                if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
-                    onField.add(annotation);
-                } else {
-                    guards.add(annotation);
-                }
+        for (AppliedDirective directive : directives) {
+            if (directive.name().equals(DEPRECATED_DIRECTIVE)) {
+                JavaEmitter.directiveAnnotations(List.of(directive), options).stream()
+                        .filter(annotation -> !onField.contains(annotation)).forEach(onField::add);
             }
         }
         // a guarded field carries the name of the property that its getter makes, with @GraphQLField for the schema name: a field of
-        // another name would be a second, unguarded property
-        String propertyName = bindByName && !guards.isEmpty() ? BeanAccessors.propertyOfGetter(name) : name;
+        // another name would be a second, unguarded property. The same holds for a field that an interface declares and whose getter Groovy
+        // would write differently (the interface declares getAB for aB, Groovy writes getaB): the getter is written out like a guarded one
+        String propertyName = GroovyProperties.propertyName(name, directives, inherited, options, bindByName, implementing);
         FieldSpec.Builder property = mutable ? FieldSpec.builder(type, propertyName) : FieldSpec.builder(type, propertyName, Modifier.FINAL);
         if (docs.description() != null) {
             property.addJavadoc(CodeBlock.of("$L\n", docs.description()));
@@ -146,11 +142,36 @@ final class GroovyClasses {
         }
         onField.forEach(property::addAnnotation);
         spec.addField(property.build());
-        if (!guards.isEmpty()) {
+        if (!guards.isEmpty() || implementing) {
             MethodSpec.Builder getter = MethodSpec.methodBuilder("get" + BeanAccessors.suffix(name))
                     .addModifiers(Modifier.PUBLIC).returns(type).addStatement("return $L", propertyName);
             guards.forEach(getter::addAnnotation);
             spec.addMethod(getter.build());
         }
+    }
+
+    /**
+     * The annotations that go on the explicit getter of a field: those of its own directives and of the inherited ones, except the
+     * one of {@code @deprecated}, without repeats.
+     *
+     * @param directives the applied directives of the field
+     * @param inherited  the directives of the same-named fields of the interfaces that the type implements
+     * @param options    the options of the generation
+     * @return the annotations
+     */
+    private static List<AnnotationSpec> guards(List<AppliedDirective> directives, List<AppliedDirective> inherited, Options options) {
+        Set<String> written = new HashSet<>();
+        List<AnnotationSpec> guards = new ArrayList<>();
+        for (AppliedDirective directive : GroovyProperties.mapped(directives, inherited)) {
+            if (directive.name().equals(GroovyProperties.DEPRECATED_DIRECTIVE)) {
+                continue;
+            }
+            for (AnnotationSpec annotation : JavaEmitter.directiveAnnotations(List.of(directive), options)) {
+                if (written.add(annotation.toString())) {
+                    guards.add(annotation);
+                }
+            }
+        }
+        return guards;
     }
 }

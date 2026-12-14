@@ -1,0 +1,1 @@
+mutation { rename(name: "x") { name } renameAll(names: ["a", "b", "c"]) { name } }

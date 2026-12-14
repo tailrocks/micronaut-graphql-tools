@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  results: [OrderedNode!]!
+}
+
+interface OrderedNode {
+  title: String!
+}
+
+type Upsilon implements OrderedNode {
+  title: String!
+  extra: String!
+}

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "level": {
+      "enumValues": [
+        { "name": "LOW", "description": " low one" },
+        { "name": "HIGH", "description": "high sdl" }
+      ]
+    }
+  }
+}

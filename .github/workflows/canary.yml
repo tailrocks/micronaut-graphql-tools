@@ -1,7 +1,7 @@
 name: Canary
 # Runs what Micronaut 4 does not support yet (JDK 27, the newest graphql-java and Kotlin) and audits the pinned versions and the dependencies for known vulnerabilities.
 # Never on pull_request, never on a push and never in the `required checks` gate of gradle.yml: a red canary blocks no merge
-# and is no verdict on a commit of master (it runs against the newest releases of its inputs, so it goes red for its own
+# and is no verdict on a commit of 2.0.x (it runs against the newest releases of its inputs, so it goes red for its own
 # reasons). Only gradle.yml runs on a push; `.github/scripts/check-gate.py` fails when another workflow does.
 on:
   schedule:
@@ -213,3 +213,17 @@ jobs:
           tools: java github:google/osv-scanner
       - name: Scan the runtime dependencies
         run: .github/scripts/retry-on-download-failure.sh .github/scripts/vulnerability-audit.sh
+
+  # Weekly (the Monday cron) and on demand. Lists the 1.0.x fixes that the 2.0 line does not have (MAINTAINING.md, "Porting fixes
+  # between 1.0.x and the 2.0 line"). It needs the full history and every branch, so the checkout fetches them all.
+  port-ledger:
+    name: port ledger
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '47 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: List the 1.0.x fixes missing on the 2.0 line
+        run: python3 .github/scripts/port-ledger.py --source origin/1.0.x --target origin/2.0.x

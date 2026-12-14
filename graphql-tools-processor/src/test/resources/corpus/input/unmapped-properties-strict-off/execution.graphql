@@ -1,0 +1,1 @@
+{ basket(basket: {owner: "jane", items: [{sku: "a", quantity: 2}]}) }

@@ -15,7 +15,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
     }
 }
 
