@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen.schema;
 
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.InputStyle;
+import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.Language;
 import io.micronaut.graphql.tools.codegen.ModelStyle;
 import io.micronaut.graphql.tools.codegen.Options;
@@ -28,6 +29,7 @@ import io.micronaut.graphql.tools.codegen.ir.Field;
 import io.micronaut.graphql.tools.codegen.ir.InputField;
 import io.micronaut.graphql.tools.codegen.ir.InputType;
 import io.micronaut.graphql.tools.codegen.ir.ModelType;
+import io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective;
 import io.micronaut.graphql.tools.codegen.ir.shared.Names;
 import io.micronaut.graphql.tools.codegen.ir.shared.ResultShape;
 
@@ -40,8 +42,8 @@ import java.util.stream.Stream;
  * Reports the fields of a generated server type whose bean members would not compile: two fields with one accessor, an accessor that
  * `java.lang.Object` already has, and a Java bean input whose creator parameter would be a keyword. A Java type has bean accessors
  * with the style `BEAN`; every Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own
- * rules. Groovy is not checked: it writes the getter of a property aB as getaB, a guarded model field is renamed to the property of its
- * getter and an input field is not, so a check would have to repeat the guard rules of the emitter.
+ * rules. Groovy has no accessor check, only the one of the properties of a model: the emitter writes a guarded field, and a field
+ * that an interface declares with a getter that Groovy would spell differently, under the property of its explicit getter.
  */
 final class AccessorNameCheck {
 
@@ -56,9 +58,13 @@ final class AccessorNameCheck {
     static void check(Options options, List<InputType> inputs, List<ModelType> models, List<AbstractType> abstractTypes,
                       List<Diagnostic> diagnostics) {
         AccessorNameCheck check = new AccessorNameCheck(options, diagnostics);
-        // Groovy is not checked: whether Groovy skips an accessor that the class declares is not verified, and a failure of the
-        // generation must be certain
+        // Groovy accessors are not checked: whether Groovy skips an accessor that the class declares is not verified, and a failure
+        // of the generation must be certain. The properties of a model are: the emitter renames a guarded field and an interface-implementing
+        // one, and two fields of one property do not compile.
         if (options.language() == Language.GROOVY) {
+            Map<String, AbstractType> abstractsByName = new HashMap<>();
+            abstractTypes.forEach(type -> abstractsByName.put(type.names().qualifiedName(), type));
+            models.forEach(type -> check.groovyProperties(type, abstractsByName));
             return;
         }
         boolean java = options.language() == Language.JAVA;
@@ -128,6 +134,36 @@ final class AccessorNameCheck {
                 }
             }
         }
+    }
+
+    // the emitter names the property of a model field, so this asks it: a guarded or interface-implementing field is written under the
+    // property of its getter
+    private void groovyProperties(ModelType type, Map<String, AbstractType> abstractsByName) {
+        Map<String, Field> seen = new HashMap<>();
+        for (Field field : properties(type.fields()).toList()) {
+            List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
+            boolean implementing = GroovyProperties.implementing(field.name(), type.implemented(), abstractsByName);
+            String property = GroovyProperties.propertyName(field.name(), field.directives(), inherited, options, true, implementing);
+            Field first = seen.putIfAbsent(property, field);
+            // two equal identifiers are the collision of identifierMappings, which is reported on its own, and so is a constant that
+            // both fields generate
+            if (first == null || first.name().equals(field.name()) || reported(field.origin())) {
+                continue;
+            }
+            String key = type.names().sdlName() + "." + field.sdlName();
+            error(Diagnostic.NAME_COLLISION, "The fields '" + first.sdlName() + "' and '" + field.sdlName() + "' of '"
+                    + type.names().sdlName() + "' (" + type.origin() + ") both generate the Groovy property " + property + "."
+                    + renamed(first, property) + renamed(field, property) + " " + Lowering.RENAME_ADVICE + key + ".", field.origin());
+        }
+    }
+
+    private static String renamed(Field field, String property) {
+        return field.name().equals(property) ? "" : " The field '" + field.sdlName() + "' is written as the property of its getter get"
+                + BeanAccessors.suffix(field.name()) + ".";
+    }
+
+    private boolean reported(Origin origin) {
+        return diagnostics.stream().anyMatch(it -> it.isError() && Diagnostic.NAME_COLLISION.equals(it.code()) && origin.equals(it.origin()));
     }
 
     // the creator parameter of a Java bean input is named like the property of the getter
