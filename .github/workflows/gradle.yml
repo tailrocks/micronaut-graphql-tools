@@ -280,7 +280,8 @@ jobs:
       matrix:
         java: ['25']
     name: graphql-java compat (Java ${{ matrix.java }}, graphql-java ceiling)
-    timeout-minutes: 30
+    # A green run takes about 22 minutes; at 30 a busy runner cancelled a run still in the suites (#1548 run 49135574518).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -332,11 +333,43 @@ jobs:
         with:
           jdk: '25'
           tools: java maven
+      # The Maven samples keep their local repository under the build directory of the module, which is empty on every runner: the first
+      # runs of `mvn` downloaded every plugin and dependency from Maven Central (11 of the 71 specs of master's run 49071117990 stalled on
+      # HTTP 429 and ended on the 270 s budget of MavenSample). Like the Gradle home, the repository is written from master and the
+      # release line only, and a pull request restores it. What the build under test publishes (io.micronaut.graphql.tools) is removed before the save, so the entry never holds a stale copy of it.
+      # The Gradle TestKit builds need no entry of their own: they run in the Gradle user home of this job (setup-gradle's cache) and
+      # inherit GRADLE_RO_DEP_CACHE from it.
+      - name: Restore the Maven repository of the samples
+        id: maven-samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
+          restore-keys: maven-sample-repository-v1-${{ runner.os }}-
       - name: Build the samples and the Gradle plugin scenarios
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
+      # A failed download leaves a `*.lastUpdated` marker (Maven would not try the artifact again until its update interval has passed)
+      # and an interrupted one a `*.part*` file: neither goes into the entry. The step saves after a failed run too, so what a
+      # rate-limited run did download is not lost.
+      - name: Save the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x')
+        run: |
+          repository=test-suite-build/build/sample-work/maven-repository
+          if [ -d "$repository" ]; then
+            find "$repository" \( -name '*.lastUpdated' -o -name '*.part*' -o -name 'resolver-status.properties' \) -delete
+            rm -rf "$repository/io/micronaut/graphql/tools"
+            du -sh "$repository"
+          fi
+      - name: Store the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
