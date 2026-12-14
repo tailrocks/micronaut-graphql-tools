@@ -188,6 +188,7 @@ public final class TypeClassDerivation {
     public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
         List<PropertyFinding> findings = new ArrayList<>();
+        Set<String> mappable = neededTypeNames(schema.registry());
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -210,7 +211,7 @@ public final class TypeClassDerivation {
                 if (verdict.failure() == null && verdict.reactive() != ReturnVerdict.Reactive.NONE) {
                     findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
                             coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
-                            + ": " + WrapperRules.publisherOnProperty(), null, null, location(schema, coordinate), null)));
+                            + ": " + WrapperRules.publisherOnProperty(), null, null, location(schema, coordinate), null), false));
                 } else if (type.introspected()) {
                     InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
                     if (leaf != null) {
@@ -218,7 +219,7 @@ public final class TypeClassDerivation {
                         enums.returned(property.accessorText(), leaf.type(), leaf.schemaType(), coordinate,
                                 field.getSourceLocation());
                         enums.checks().stream().filter(it -> BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(it.code()))
-                                .forEach(it -> findings.add(new PropertyFinding(coordinate, it)));
+                                .forEach(it -> findings.add(new PropertyFinding(coordinate, it, mappable.contains(object.getName()))));
                     }
                 }
             }
@@ -419,7 +420,10 @@ public final class TypeClassDerivation {
     /**
      * @param field   the coordinate of the field that the property of the class serves
      * @param finding what the startup finds in the property
+     * @param dictionaryMappable whether the object type is a union member or implements an interface: the startup then takes its
+     *                           class from a {@code SchemaMappingDictionary} entry before it derives one, so the class that
+     *                           this finding came from may never back the type, which a visitor cannot see
      */
-    public record PropertyFinding(String field, Finding finding) {
+    public record PropertyFinding(String field, Finding finding, boolean dictionaryMappable) {
     }
 }

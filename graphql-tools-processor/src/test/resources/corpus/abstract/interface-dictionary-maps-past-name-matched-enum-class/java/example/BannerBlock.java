@@ -1,12 +1,15 @@
 package example;
 
+import io.micronaut.core.annotation.Introspected;
+
+@Introspected
 public class BannerBlock implements Block {
     @Override
     public String getId() {
-        return "banner";
+        return "legacy";
     }
 
-    public BlockKind getKind() {
-        return BlockKind.BANNER;
+    public LegacyKind getKind() {
+        return LegacyKind.BANNER;
     }
 }

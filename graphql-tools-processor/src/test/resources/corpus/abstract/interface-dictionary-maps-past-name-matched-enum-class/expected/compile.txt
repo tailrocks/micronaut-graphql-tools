@@ -1,1 +1,1 @@
-unbound-enum-constant example.BlockKind#BANNER -
+warning unbound-enum-constant example.LegacyKind#BANNER -

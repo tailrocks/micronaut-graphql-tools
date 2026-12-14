@@ -257,7 +257,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
         for (TypeClassDerivation.PropertyFinding property : TypeClassDerivation.propertyFindings(schema.get(), current.model,
                 current.model.of(element), declared, current.options.typeClassConvention())) {
-            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered));
+            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(),
+                    property.dictionaryMappable(), uncovered));
         }
     }
 
@@ -394,9 +395,15 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             Finding finding = property.finding();
             if (!BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(finding.code())) {
                 current.pending.add(new Pending(current.checked, finding, null, true));
-            } else if (current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
-                // an error, as for an enum that a resolver method returns; the report has no element, as in reportDeferred
-                reportChecked(current, context, finding, null);
+            } else if (current.reportedTypes.add(finding.code() + " " + finding.coordinate() + property.dictionaryMappable())) {
+                // an error, as for an enum that a resolver method returns, unless a dictionary entry can pick another class
+                // for the type: then the startup may never bind this class, so it is a warning like the reactive one.
+                // The report has no element, as in reportDeferred
+                if (property.dictionaryMappable()) {
+                    current.pending.add(new Pending(current.checked, finding, null, true));
+                } else {
+                    reportChecked(current, context, finding, null);
+                }
             }
         }
         current.propertyFindings.clear();
@@ -817,7 +824,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered) {
+    private record PropertyFinding(String field, Finding finding, boolean dictionaryMappable,
+                                   @Nullable ModelCoverage.Missed uncovered) {
     }
 
     private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
