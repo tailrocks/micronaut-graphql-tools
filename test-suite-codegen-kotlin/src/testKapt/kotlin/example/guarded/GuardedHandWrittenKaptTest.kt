@@ -147,7 +147,7 @@ class GuardedHandWrittenKaptTest {
                 .build()
             val result = graphQL.execute(input)
             val data = result.getData<Map<String, Map<String, Any?>>>()
-            return data["handPhased"]?.get("level") to result.errors.map { it.extensions?.get("code") }
+            return data?.get("handPhased")?.get("level") to result.errors.map { it.extensions?.get("code") }
         }
     }
 
