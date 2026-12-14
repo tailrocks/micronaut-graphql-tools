@@ -818,6 +818,9 @@ jobs:
       - name: Test the port ledger
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-port-ledger.py
+      - name: Test the release-note check
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-check-release-note.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
@@ -892,6 +895,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Two commits: the merge commit of a pull request and its base (HEAD^1), for the release-note check of the changed files.
+          fetch-depth: 2
       - name: Scan for forbidden names
         env:
           FORBIDDEN_NAMES: ${{ secrets.FORBIDDEN_NAMES }}
@@ -950,6 +956,11 @@ jobs:
             exit 1
           fi
           echo "consumer-name guard passed."
+      # Lives here because this job reads the pull request (title and labels) and needs no build tools. It runs on every event and
+      # exits at once unless the event is a pull request (#1589, CONTRIBUTING.md "Release notes").
+      - name: Check the release-note fragment of the pull request
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check-release-note.py
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
   # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.

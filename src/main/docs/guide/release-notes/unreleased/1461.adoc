@@ -1,0 +1,1 @@
+* Groovy generator (#1461): a generated Groovy model that implements an interface field such as `aB` now has the getter the interface declares (`getAB`); before, Groovy wrote `getaB` and the model did not compile. The Java and Kotlin output is unchanged.
