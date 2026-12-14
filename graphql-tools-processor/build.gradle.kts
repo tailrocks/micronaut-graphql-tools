@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
@@ -101,6 +102,9 @@ tasks.register<Test>("corpusMutation") {
     if (!project.hasProperty("mutation.limit")) {
         systemProperty("mutation.limit", "0")
     }
+    // Every mutant takes about 0.7 s and the full run has about 4,700 of them (62 minutes on seed 89), more than the 55 minutes that the
+    // convention gives a test task. The canary job (drift-mutation) is longer than this by the setup and the report upload.
+    timeout.set(Duration.ofMinutes(90))
     outputs.upToDateWhen { false }
 }
 tasks.register<Test>("clientCorpusUpdate") {

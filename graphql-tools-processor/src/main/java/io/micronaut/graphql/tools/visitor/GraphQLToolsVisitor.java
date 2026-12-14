@@ -42,6 +42,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -239,8 +240,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
     }
 
-    // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
-    // class to another type, so the report is a warning. A class without its own introspection waits for a @GraphQLModels that a
+    // the startup binds the type of a property like the type of a method (a wrapper the field does not take, a reactive type that a
+    // property cannot hold, the constants of an enum) and fails on it; a runtime dictionary can map the class to another type, so the
+    // report is a warning. A class without its own introspection waits for a @GraphQLModels that a
     // later visit can still add, and a coordinate that a resolver declares explicitly wins over the property, so both are
     // settled when the compilation finishes
     private static void checkTypeProperties(Compilation current, ClassElement element) {
@@ -387,23 +389,24 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     }
 
     private static void settlePropertyFindings(Compilation current, VisitorContext context) {
-        for (PropertyFinding property : current.propertyFindings) {
+        // a finding that no dictionary entry can bypass is reported first, so that it is an error even where a class that a
+        // dictionary can bypass reaches the same coordinate, which is reported once, as the startup reports it
+        List<PropertyFinding> ordered = current.propertyFindings.stream()
+                .sorted(Comparator.comparing(PropertyFinding::dictionaryMappable)).toList();
+        for (PropertyFinding property : ordered) {
+            Finding finding = property.finding();
             if (declaredForField(current, property.field())
-                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
+                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())
+                    || !current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
                 continue;
             }
-            Finding finding = property.finding();
-            if (!BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(finding.code())) {
-                current.pending.add(new Pending(current.checked, finding, null, true));
-            } else if (current.reportedTypes.add(finding.code() + " " + finding.coordinate() + property.dictionaryMappable())) {
+            if (BindingCode.UNBOUND_ENUM_CONSTANT.getCode().equals(finding.code()) && !property.dictionaryMappable()) {
                 // an error, as for an enum that a resolver method returns, unless a dictionary entry can pick another class
                 // for the type: then the startup may never bind this class, so it is a warning like the reactive one.
                 // The report has no element, as in reportDeferred
-                if (property.dictionaryMappable()) {
-                    current.pending.add(new Pending(current.checked, finding, null, true));
-                } else {
-                    reportChecked(current, context, finding, null);
-                }
+                reportChecked(current, context, finding, null);
+            } else {
+                current.pending.add(new Pending(current.checked, finding, null, true));
             }
         }
         current.propertyFindings.clear();
