@@ -398,7 +398,7 @@ jobs:
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the build tools jobs apply
         id: gate
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -424,7 +424,7 @@ jobs:
       # inherit GRADLE_RO_DEP_CACHE from it.
       - name: Restore the Maven repository of the samples
         id: maven-samples
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-suite-build/build/sample-work/maven-repository
@@ -439,7 +439,7 @@ jobs:
       # and an interrupted one a `*.part*` file: neither goes into the entry. The step saves after a failed run too, so what a
       # rate-limited run did download is not lost.
       - name: Save the Maven repository of the samples
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x')
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x')
         run: |
           repository=test-suite-build/build/sample-work/maven-repository
           if [ -d "$repository" ]; then
@@ -448,7 +448,7 @@ jobs:
             du -sh "$repository"
           fi
       - name: Store the Maven repository of the samples
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-suite-build/build/sample-work/maven-repository
