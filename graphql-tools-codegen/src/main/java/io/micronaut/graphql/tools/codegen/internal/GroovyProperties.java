@@ -16,16 +16,20 @@
 package io.micronaut.graphql.tools.codegen.internal;
 
 import io.micronaut.graphql.tools.codegen.Options;
+import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective;
+import io.micronaut.graphql.tools.codegen.ir.shared.Names;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The rule that gives a field of a generated Groovy model the name of its property, shared by the emitter and by the name checks
  * so that the checks ask the emitter instead of repeating it. A field whose directives map to annotations other than
  * {@code @deprecated} is a guarded field: the annotations go on an explicit getter, and the field is written under the name of the
- * property of that getter, with {@code @GraphQLField} for the schema name.
+ * property of that getter, with {@code @GraphQLField} for the schema name. So is a field that an interface declares and whose getter
+ * Groovy would spell differently (see {@link #implementing}): the explicit getter has the name that the interface declares.
  */
 public final class GroovyProperties {
 
@@ -42,11 +46,25 @@ public final class GroovyProperties {
      * @param inherited  the directives of the same-named fields of the interfaces that the type implements
      * @param options    the options of the generation
      * @param bindByName whether the field is a model field, which binds by name; an input field keeps its identifier
+     * @param implementing whether the field is one that an interface declares with a getter that Groovy would spell differently
      * @return the property name
      */
     public static String propertyName(String name, List<AppliedDirective> directives, List<AppliedDirective> inherited,
-                                      Options options, boolean bindByName) {
-        return bindByName && guarded(directives, inherited, options) ? BeanAccessors.propertyOfGetter(name) : name;
+                                      Options options, boolean bindByName, boolean implementing) {
+        return bindByName && (implementing || guarded(directives, inherited, options)) ? BeanAccessors.propertyOfGetter(name) : name;
+    }
+
+    /**
+     * Whether an interface declares the field with a getter that Groovy would spell differently: Groovy writes {@code getaB} for a
+     * property {@code aB}, the interface declares {@code getAB}, so the class has to write the getter out.
+     *
+     * @param name            the identifier of the field
+     * @param implemented     the interfaces that the type implements
+     * @param abstractsByName the interfaces and unions by qualified name
+     * @return whether the field implements an interface getter
+     */
+    public static boolean implementing(String name, List<Names> implemented, Map<String, AbstractType> abstractsByName) {
+        return BeanAccessors.groovyWritesOtherGetter(name) && BeanAccessors.interfaceDeclares(name, implemented, abstractsByName);
     }
 
     /**

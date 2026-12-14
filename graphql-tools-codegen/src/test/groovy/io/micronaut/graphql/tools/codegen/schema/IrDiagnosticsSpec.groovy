@@ -400,7 +400,7 @@ class IrDiagnosticsSpec extends Specification {
             severity() == Diagnostic.Severity.ERROR
             origin() == new Origin('schema.graphqls', 5, 3)
             message() == "The fields 'ABc' and 'aBc' of 'T' (schema.graphqls:3:1) both generate the Groovy property aBc. " +
-                    "The guarded field 'ABc' is written as the property of its getter getABc. " +
+                    "The field 'ABc' is written as the property of its getter getABc. " +
                     "Rename it in the schema, or map it with the option identifierMappings.T.aBc."
         }
     }
