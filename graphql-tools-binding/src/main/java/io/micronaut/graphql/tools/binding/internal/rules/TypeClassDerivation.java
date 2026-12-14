@@ -22,6 +22,7 @@ import graphql.language.Type;
 import graphql.language.TypeName;
 import graphql.language.UnionTypeDefinition;
 import graphql.schema.idl.TypeDefinitionRegistry;
+import graphql.language.Argument;
 import graphql.language.AstPrinter;
 import graphql.language.Directive;
 import graphql.language.InterfaceTypeDefinition;
@@ -39,6 +40,7 @@ import io.micronaut.graphql.tools.binding.internal.schema.WrapperRules;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -361,8 +363,10 @@ public final class TypeClassDerivation {
                 .map(TypeClassDerivation::print).sorted().toList();
     }
 
+    // the order of the arguments of a directive is not part of its meaning, so two uses that differ only in it print alike
     private static String print(Directive directive) {
-        return AstPrinter.printAstCompact(directive);
+        List<Argument> arguments = directive.getArguments().stream().sorted(Comparator.comparing(Argument::getName)).toList();
+        return AstPrinter.printAstCompact(directive.transform(builder -> builder.arguments(arguments)));
     }
 
     @Nullable

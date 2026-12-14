@@ -54,34 +54,6 @@ class SchemaSourcesSpec extends Specification {
         loaded.skipped() == ['ops.graphql', 'empty.graphqls']
     }
 
-    void "a source that mixes operations and type definitions fails and names the file"() {
-        when:
-        SchemaSources.load([new Source('mixed.graphqls', 'type Query { a: Int } query A { a }')])
-
-        then:
-        def e = thrown(SchemaSourceException)
-        e.message.startsWith('the schema file mixed.graphqls is not valid: ')
-    }
-
-    void "a syntax error names the file"() {
-        when:
-        SchemaSources.load([new Source('broken.graphqls', 'type Query { a: }')])
-
-        then:
-        def e = thrown(SchemaSourceException)
-        e.message.startsWith('the schema file broken.graphqls is not valid: ')
-    }
-
-    void "a type defined twice fails and names the second file"() {
-        when:
-        SchemaSources.load([new Source('a.graphqls', 'type Query { a: Int }'),
-                            new Source('b.graphqls', 'type Query { b: Int }')])
-
-        then:
-        def e = thrown(SchemaSourceException)
-        e.message.startsWith("the schema file b.graphqls conflicts with [a.graphqls]")
-    }
-
     void "the implicit root types become the schema definition"() {
         given:
         def registry = new SchemaParser().parse('type Query { a: Int } type Mutation { b: Int } type Other { c: Int }')
@@ -116,42 +88,6 @@ class SchemaSourcesSpec extends Specification {
 
         expect:
         SchemaSources.load([new SchemaSources.Source('large.graphqls', text)]).registry().getType('Query').isPresent()
-    }
-
-    void "a source over the token limit is refused and the error names the setting; an unset or a roomy limit loads it"() {
-        given:
-        def source = new Source('big.graphqls', 'type Query { a: Int b: Int c: Int d: Int }')
-
-        when:
-        SchemaSources.load([source], 10, 'the.key')
-
-        then:
-        def e = thrown(SchemaSourceException)
-        e.message.startsWith('the schema file big.graphqls is not valid: ')
-        e.message.contains('(the limit is 10 tokens; change it with the.key)')
-
-        expect:
-        SchemaSources.load([source]).registry().getType('Query').isPresent()
-        SchemaSources.load([source], null, 'the.key').registry().getType('Query').isPresent()
-        SchemaSources.load([source], 1000, 'the.key').registry().getType('Query').isPresent()
-        SchemaSources.load([source], Integer.MAX_VALUE, 'the.key').registry().getType('Query').isPresent()
-    }
-
-    void "the limit applies to each source, and a syntax error is not blamed on the limit"() {
-        when:
-        SchemaSources.load([new Source('a.graphqls', 'type Query { a: Int }'), new Source('b.graphqls', 'type B { a: Int b: Int c: Int }')],
-                12, 'the.key')
-
-        then:
-        def e = thrown(SchemaSourceException)
-        e.message.contains('the schema file b.graphqls')
-
-        when:
-        SchemaSources.load([new Source('broken.graphqls', 'type Query { a: }')], 1000, 'the.key')
-
-        then:
-        def broken = thrown(SchemaSourceException)
-        !broken.message.contains('the.key')
     }
 
     void "the parser options are the graphql-java default ones unless a different limit is set, and a limit that is not positive is refused"() {

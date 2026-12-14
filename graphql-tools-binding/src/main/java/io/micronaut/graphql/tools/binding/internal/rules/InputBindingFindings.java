@@ -75,7 +75,6 @@ import java.util.stream.Collectors;
 @Internal
 public final class InputBindingFindings {
 
-    private static final String FUTURE = "java.util.concurrent.Future";
     private static final String COMPLETION_STAGE = "java.util.concurrent.CompletionStage";
     private static final String ITERABLE = "java.lang.Iterable";
 
@@ -231,9 +230,9 @@ public final class InputBindingFindings {
 
     @Nullable
     private Halt walk(Site site, TypeRef declared, Type<?> schemaType, boolean fieldLevel) {
-        if (!declared.array() && !declared.primitive() && (isAssignable(declared, FUTURE)
-                || isAssignable(declared, COMPLETION_STAGE))) {
-            // the startup binds what an asynchronous argument wraps, once, before it unwraps an ArgumentValue
+        if (!declared.array() && !declared.primitive() && isAssignable(declared, COMPLETION_STAGE)) {
+            // the startup binds what a CompletionStage argument wraps, once, before it unwraps an ArgumentValue; a plain
+            // Future is not unwrapped there, so it is a wrong class for an input type, like any other interface
             if (declared.typeArguments().isEmpty()) {
                 return Halt.SILENT;
             }

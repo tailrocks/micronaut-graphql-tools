@@ -102,6 +102,26 @@ final class GradleSample {
         return new GradleSample(dir, cache, all);
     }
 
+    /**
+     * Lets one more repository serve the project's group next to the repository of the build. The settings file keeps the group
+     * exclusive to a single {@code exclusiveContent} (a second block for the same group is ignored), so the repository joins the
+     * repositories of that block. {@code repository} is a Kotlin expression that creates it, for example {@code maven(url = uri("x"))}.
+     */
+    GradleSample withRepositoryForTheGroup(String repository) {
+        Path settings = file("settings.gradle.kts");
+        String own = "forRepository { maven(url = providers.gradleProperty(\"graphqlToolsRepository\").get()) }";
+        String text = Files.read(settings);
+        int resolution = text.indexOf("dependencyResolutionManagement {");
+        int declaration = text.indexOf(own, resolution);
+        if (resolution < 0 || declaration < 0) {
+            throw new IllegalStateException("no exclusiveContent for the project's group in the dependency repositories of " + settings);
+        }
+        Files.write(settings, text.substring(0, declaration)
+                + "forRepositories(maven(url = providers.gradleProperty(\"graphqlToolsRepository\").get()), " + repository + ")"
+                + text.substring(declaration + own.length()));
+        return this;
+    }
+
     Path file(String relativePath) {
         return dir.resolve(relativePath);
     }

@@ -1,0 +1,11 @@
+schema {
+  query: Query
+}
+
+type Query {
+  omitted(a: Filter, b: String!): String
+}
+
+input Filter {
+  text: String!
+}

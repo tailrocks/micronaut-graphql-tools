@@ -1,0 +1,1 @@
+{ results { __typename ... on Iota { title } ... on Kappa { title } ... on Lambda { title } } }

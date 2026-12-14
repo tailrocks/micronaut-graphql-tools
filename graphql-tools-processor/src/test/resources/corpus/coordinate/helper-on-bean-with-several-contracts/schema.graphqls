@@ -1,0 +1,19 @@
+schema {
+  query: Query
+}
+
+type Query {
+  book(id: ID!): Book
+}
+
+type Book {
+  id: ID!
+  title: String!
+  summary: String!
+  author: Author
+}
+
+type Author {
+  name: String!
+  bio: String!
+}

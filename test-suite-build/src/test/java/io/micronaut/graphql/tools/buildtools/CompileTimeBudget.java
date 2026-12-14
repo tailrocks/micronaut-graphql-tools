@@ -53,7 +53,7 @@ public final class CompileTimeBudget {
     static final long CLEAN_RATIO_SLACK_MS = 500;
 
     /**
-     * The slack of the trimmed profile of the `compile-time budget` job (pull request, merge queue and push to master), the median of
+     * The slack of the trimmed profile of the `compile-time budget` job (pull request, merge queue and push to 2.0.x), the median of
      * three builds. In 2888 clean on/off pairs from 443 runs of the job the largest difference was 736 ms; one pair was over 700 ms and
      * none over 900 ms. The slack is that maximum plus a margin of about a quarter, as for {@link #CLEAN_RATIO_SLACK_MS}.
      */

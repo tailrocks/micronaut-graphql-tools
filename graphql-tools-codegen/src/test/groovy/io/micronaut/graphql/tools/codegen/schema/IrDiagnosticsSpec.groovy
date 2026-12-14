@@ -372,7 +372,7 @@ class IrDiagnosticsSpec extends Specification {
     }
 
     @Unroll
-    def "Groovy is not checked for accessor collisions: #fields in a model and an input has no accessor diagnostic"() {
+    def "Groovy has no accessor check: #fields in a model and an input has no accessor diagnostic"() {
         given:
         def options = OPTIONS.toBuilder().language(Language.GROOVY)
                 .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
@@ -383,6 +383,51 @@ class IrDiagnosticsSpec extends Specification {
 
         where:
         fields << ['name: Int Name: Int', 'aB: Int AB: Int', 'aB: Int @admin AB: Int', 'AB1: Int @admin aB1: Int']
+    }
+
+    def "a guarded Groovy field that becomes the property of another field is a name-collision naming the property"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.GROOVY).nameConstants(NameConstants.NONE)
+                .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+
+        when:
+        def result = build("directive @admin on FIELD_DEFINITION\ntype Query { q: T }\ntype T {\n  ABc: Int @admin\n  aBc: Int\n}", options)
+
+        then:
+        result.diagnostics().size() == 1
+        with(result.diagnostics()[0]) {
+            code() == Diagnostic.NAME_COLLISION
+            severity() == Diagnostic.Severity.ERROR
+            origin() == new Origin('schema.graphqls', 5, 3)
+            message() == "The fields 'ABc' and 'aBc' of 'T' (schema.graphqls:3:1) both generate the Groovy property aBc. " +
+                    "The field 'ABc' is written as the property of its getter getABc. " +
+                    "Rename it in the schema, or map it with the option identifierMappings.T.aBc."
+        }
+    }
+
+    def "a guarded Groovy field that inherits its guard from an interface follows the same rule, and an unguarded pair is not reported"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.GROOVY).nameConstants(NameConstants.NONE)
+                .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+
+        expect:
+        build("directive @admin on FIELD_DEFINITION\ntype Query { q: T }\ninterface N { ABc: Int @admin }\n" +
+                "type T implements N { ABc: Int aBc: Int }", options).diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        build("type Query { q: T }\ntype T { ABc: Int aBc: Int }", options).diagnostics().findAll { it.isError() }.empty
+    }
+
+    def "with the default nameConstants the pair is still the name-collision of the constant, reported once"() {
+        given:
+        def options = OPTIONS.toBuilder().language(Language.GROOVY)
+                .directiveAnnotations([admin: 'javax.annotation.processing.SupportedOptions("ADMIN")']).build()
+
+        when:
+        def result = build("directive @admin on FIELD_DEFINITION\ntype Query { q: T }\ntype T {\n  ABc: Int @admin\n  aBc: Int\n}", options)
+
+        then:
+        result.diagnostics()*.code() == [Diagnostic.NAME_COLLISION]
+        result.diagnostics()[0].message().contains('the constant A_BC')
+        !result.diagnostics()[0].message().contains('Groovy property')
     }
 
     def "record-shaped Java types may have fields whose bean accessors would clash"() {

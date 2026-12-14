@@ -1,0 +1,4 @@
+field-not-bound ListItemInput.quantity schema.graphqls:19:3
+field-not-bound NestedItemInput.quantity schema.graphqls:24:3
+field-not-bound ResolverItemInput.quantity schema.graphqls:44:3
+field-not-bound ValueItemInput.quantity schema.graphqls:34:3
