@@ -1,4 +1,6 @@
 import io.micronaut.build.docs.PublishGuideTask
+import io.micronaut.graphql.tools.releasenotes.AssembleReleaseNotes
+import io.micronaut.graphql.tools.releasenotes.GenerateUnreleasedNotes
 
 plugins {
     id("io.micronaut.build.internal.parent")
@@ -167,6 +169,31 @@ val checkApiLinks by tasks.registering {
     }
 }
 tasks.named("publishGuide") { dependsOn(checkApiLinks) }
+
+// The release notes (#1589): each change adds one fragment under release-notes/unreleased/. The guide includes their bullets between
+// releases through the attribute `unreleased-notes`, which points at a file generated under build/ (src is never written here).
+// `assembleReleaseNotes -PreleaseVersion=<v>` moves the bullets into a new section at release time (see MAINTAINING.md).
+val releaseNotesUnreleased = layout.projectDirectory.dir("src/main/docs/guide/release-notes/unreleased")
+val generateUnreleasedNotes by tasks.registering(GenerateUnreleasedNotes::class) {
+    group = "documentation"
+    description = "Writes the bullets of the release-note fragments for the guide's Unreleased section."
+    fragments.from(fileTree(releaseNotesUnreleased) { include("*.adoc") })
+    output.set(layout.buildDirectory.file("guide/unreleased-notes.adoc"))
+}
+tasks.named<PublishGuideTask>("publishGuide") {
+    // Relative to the project folder, against which the guide resolves an include, so the cache key holds no
+    // absolute path of the checkout.
+    properties.put("unreleased-notes", "build/guide/unreleased-notes.adoc")
+    dependsOn(generateUnreleasedNotes)
+    inputs.files(generateUnreleasedNotes.map { it.output }).withPropertyName("unreleasedNotes").withPathSensitivity(PathSensitivity.NAME_ONLY)
+}
+tasks.register<AssembleReleaseNotes>("assembleReleaseNotes") {
+    group = "documentation"
+    description = "Assembles the release-note fragments into a new section of releaseHistory.adoc: -PreleaseVersion=<v>."
+    fragments.from(fileTree(releaseNotesUnreleased) { include("*.adoc") })
+    history.set(layout.projectDirectory.file("src/main/docs/guide/releaseHistory.adoc"))
+    releaseVersion.set(providers.gradleProperty("releaseVersion"))
+}
 
 // The vulnerability audit (.github/scripts/vulnerability-audit.sh) scans this file with osv-scanner. It lists what the published
 // modules resolve at runtime on the default graphql-java leg, in the format of a Gradle dependency lockfile.
