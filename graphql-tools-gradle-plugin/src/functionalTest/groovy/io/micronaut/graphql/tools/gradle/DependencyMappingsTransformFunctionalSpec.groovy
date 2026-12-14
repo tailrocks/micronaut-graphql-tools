@@ -62,7 +62,7 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
                 }
                 repositories {
                     maven { url = uri('${repository()}') }
-                    mavenCentral()
+                    mavenCentral { content { excludeGroup 'org.lib' } }
                 }
                 graphqlTools {
                     addRuntimeDependency = false
