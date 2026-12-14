@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Encodes requests and decodes responses with the application's Micronaut Serialization {@link ObjectMapper}. It fails when it is
@@ -50,6 +51,9 @@ public final class GraphQLCodec {
     private static final Argument<OperationVariables> VARIABLES = Argument.of(OperationVariables.class);
 
     private final ObjectMapper mapper;
+    // the response types per data type, so that decoding does not build them again: a schema has a fixed set of data types
+    private final Map<Argument<?>, Argument<?>> plainResponseTypes = new ConcurrentHashMap<>();
+    private final Map<Argument<?>, Argument<?>> unwrappedResponseTypes = new ConcurrentHashMap<>();
 
     GraphQLCodec(BeanProvider<ObjectMapper> mappers) {
         if (!mappers.isPresent()) {
@@ -149,7 +153,16 @@ public final class GraphQLCodec {
      * @return the type of the response
      */
     public Argument<?> responseType(Argument<?> dataType, boolean unwrap) {
-        return unwrap ? Argument.of(UnwrappedResponse.class, dataType) : Argument.of(GraphQLResponse.class, dataType);
+        return unwrap ? unwrappedResponseTypes.computeIfAbsent(dataType, GraphQLCodec::unwrappedResponseType)
+                : plainResponseTypes.computeIfAbsent(dataType, GraphQLCodec::plainResponseType);
+    }
+
+    private static Argument<?> plainResponseType(Argument<?> dataType) {
+        return Argument.of(GraphQLResponse.class, dataType);
+    }
+
+    private static Argument<?> unwrappedResponseType(Argument<?> dataType) {
+        return Argument.of(UnwrappedResponse.class, dataType);
     }
 
     /**
