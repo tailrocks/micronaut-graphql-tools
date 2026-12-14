@@ -1,0 +1,17 @@
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  hello: String
+}
+
+type Mutation {
+  rename(name: String!): Item
+  renameAll(names: [String!]!): [Item!]!
+}
+
+type Item {
+  name: String!
+}

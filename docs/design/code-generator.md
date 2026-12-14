@@ -320,8 +320,8 @@ Confirmed, and made concrete: language-specific emitters behind one emitter inte
 - Kotlin: KotlinPoet, used directly. Sourcegen's Kotlin writer is not used: it is 10 to 20 percent slower in the
   spike (cold and warm), it produced non-compiling output for constants and `@Generated`, and it needs the model and the Micronaut
   closure.
-- The sourcegen model is adopted only if upstream gains `permits` (#112) and the writer gaps above close, and only if a
-  measurement shows a gain. Nothing blocks on it. Adopting it later replaces an emitter's internals, not the IR and not the
+- The sourcegen model is not adopted. Reopen the question only if a measured gain appears, and file it upstream first.
+  Nothing blocks on it. Adopting it later replaces an emitter's internals, not the IR and not the
   interface.
 - The sourcegen line is 1.x, which is the Micronaut 4 line. 1.8.5 is the last 1.x release; its class files target Java 17.
   The 2.x line targets Java 25 and Micronaut 5, so it does not fit the Micronaut 4 practice of this library.

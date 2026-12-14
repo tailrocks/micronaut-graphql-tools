@@ -1,0 +1,18 @@
+schema {
+  query: Query
+}
+
+type Query {
+  order(items: [ItemInput!]): String
+  basket(basket: BasketInput): String
+}
+
+input ItemInput {
+  sku: String!
+  quantity: Int
+}
+
+input BasketInput {
+  owner: String
+  items: [ItemInput!]
+}

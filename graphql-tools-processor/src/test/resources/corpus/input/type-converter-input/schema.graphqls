@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  distance(point: PointInput!): Float
+}
+
+input PointInput {
+  x: Float!
+  y: Float!
+}
