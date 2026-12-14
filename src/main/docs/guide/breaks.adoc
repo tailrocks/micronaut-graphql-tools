@@ -1,4 +1,4 @@
-This page lists the breaking changes of each release. Each entry names the change, and the migration page gives the fix. Entries for a change that is not on `master` yet are marked _pending_.
+This page lists the breaking changes of each release. Each entry names the change, and the migration page gives the fix. Entries for a change that is not on `2.0.x` yet are marked _pending_.
 
 == 1.0.0-M1
 

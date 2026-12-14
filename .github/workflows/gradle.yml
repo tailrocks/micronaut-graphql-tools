@@ -2,7 +2,6 @@ name: Java CI
 on:
   push:
     branches:
-      - master
       - '[1-9]+.[0-9]+.x'
   pull_request:
     # `edited` re-runs only the consumer-name guard when the title or body changes: every step of every other job is skipped
@@ -10,12 +9,11 @@ on:
     # the verdict of the real run. Changing the base branch also fires `edited`, but that is a real run: the merge result is new.
     types: [opened, synchronize, reopened, edited]
     branches:
-      - master
       - '[1-9]+.[0-9]+.x'
-  # Ready for a merge queue: the queue tests the pull request on top of the current master and needs the same `required checks`.
+  # Ready for a merge queue: the queue tests the pull request on top of the current 2.0.x and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
-  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref master`: the one green full run of a commit (a milestone tag)
+  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref 2.0.x`: the one green full run of a commit (a milestone tag)
   # while merges keep arriving. It has its own concurrency group (below), so no push or pull request run cancels it.
   workflow_dispatch:
 permissions:
@@ -24,10 +22,10 @@ permissions:
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  # One group per ref: a newer push to a pull request or to master (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
-  # A superseded master run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
+  # One group per ref: a newer push to a pull request or to 2.0.x (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
+  # A superseded 2.0.x run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
   # per-commit group finished (all were cancelled), and their jobs queued ahead of the pull requests. The newest commit keeps its run, and every pull
-  # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
+  # request run builds the merge of the pull request with 2.0.x as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
   # own and is never cancelled: it is how a commit that keeps being superseded gets its one green full run.
   # `check-gate.py` fails a per-commit group, a push that does not cancel and a missing `workflow_dispatch`.
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
@@ -39,7 +37,7 @@ jobs:
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
   # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
-  # files that declare dependencies: a run on unchanged declarations finds master's entry and ends after the lookup, and a pull request that
+  # files that declare dependencies: a run on unchanged declarations finds 2.0.x's entry and ends after the lookup, and a pull request that
   # changes them builds its own entry (scoped to the pull request) before the jobs start. It needs no secret, so a fork pull request runs it too.
   dependency-cache:
     runs-on: ubuntu-latest
@@ -56,7 +54,7 @@ jobs:
           tools: java
           dependency-seed: lookup
       # A pull request from a fork neither builds nor saves a seed: its Gradle logic is not trusted, and entries it could save under
-      # ever new keys would use up the repository's cache quota and evict the seed of master. Its jobs read master's seed or download.
+      # ever new keys would use up the repository's cache quota and evict the seed of 2.0.x. Its jobs read 2.0.x's seed or download.
       - name: Resolve every dependency of every leg
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
@@ -136,9 +134,9 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
-      # A master run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
+      # A run on the default line (2.0.x) saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
       - name: Save the POMs of checkPom
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/2.0.x'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/checkpom-poms
@@ -280,7 +278,8 @@ jobs:
       matrix:
         java: ['25']
     name: graphql-java compat (Java ${{ matrix.java }}, graphql-java ceiling)
-    timeout-minutes: 30
+    # A green run takes about 22 minutes; at 30 a busy runner cancelled a run still in the suites (#1548 run 49135574518).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -332,11 +331,43 @@ jobs:
         with:
           jdk: '25'
           tools: java maven
+      # The Maven samples keep their local repository under the build directory of the module, which is empty on every runner: the first
+      # runs of `mvn` downloaded every plugin and dependency from Maven Central (11 of the 71 specs of master's run 49071117990 stalled on
+      # HTTP 429 and ended on the 270 s budget of MavenSample). Like the Gradle home, the repository is written from 2.0.x and the
+      # release line only, and a pull request restores it. What the build under test publishes (io.micronaut.graphql.tools) is removed before the save, so the entry never holds a stale copy of it.
+      # The Gradle TestKit builds need no entry of their own: they run in the Gradle user home of this job (setup-gradle's cache) and
+      # inherit GRADLE_RO_DEP_CACHE from it.
+      - name: Restore the Maven repository of the samples
+        id: maven-samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
+          restore-keys: maven-sample-repository-v1-${{ runner.os }}-
       - name: Build the samples and the Gradle plugin scenarios
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
+      # A failed download leaves a `*.lastUpdated` marker (Maven would not try the artifact again until its update interval has passed)
+      # and an interrupted one a `*.part*` file: neither goes into the entry. The step saves after a failed run too, so what a
+      # rate-limited run did download is not lost.
+      - name: Save the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x')
+        run: |
+          repository=test-suite-build/build/sample-work/maven-repository
+          if [ -d "$repository" ]; then
+            find "$repository" \( -name '*.lastUpdated' -o -name '*.part*' -o -name 'resolver-status.properties' \) -delete
+            rm -rf "$repository/io/micronaut/graphql/tools"
+            du -sh "$repository"
+          fi
+      - name: Store the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -448,7 +479,7 @@ jobs:
           run=true
           if [ "$EVENT" = pull_request ]; then
             if changed=$(git diff --name-only HEAD^1 HEAD); then
-              if echo "$changed" | grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$'; then
+              if grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$' <<<"$changed"; then
                 echo "A path that can move the compile time changed: profiling."
               else
                 run=false
@@ -470,7 +501,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
-      # The trimmed profile (pull requests, and the merge_group and master push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
+      # The trimmed profile (pull requests, and the merge_group and 2.0.x push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
       # document edit, one warm-up and three measured builds, against the same budgets and the same checks-on versus checks-off ratio, with a slack of 900 ms (CompileTimeBudget).
       # The nightly run (perf-nightly.yml) measures all eight samples, the body edit and five builds, and fails on a budget miss.
       - name: Profile and check the budget
@@ -779,10 +810,12 @@ jobs:
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
   # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.
-  # The ruleset also requires the branch to be up to date with master, so a green run is a run on top of the current master.
+  # The ruleset also requires the branch to be up to date with 2.0.x, so a green run is a run on top of the current 2.0.x.
   required:
     name: required checks
-    if: always()
+    # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
+    # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
+    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
     needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90

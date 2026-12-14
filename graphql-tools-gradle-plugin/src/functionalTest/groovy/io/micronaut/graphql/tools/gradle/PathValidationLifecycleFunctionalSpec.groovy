@@ -39,7 +39,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
             val child = project(":child")
             check(child.state.executed)
             child.pluginManager.apply("io.micronaut.graphql.tools")
-            child.repositories { maven { url = uri("${repository()}") }; mavenCentral() }
+            child.repositories { exclusiveContent { forRepository { maven { url = uri("${repository()}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }; mavenCentral() }
             child.extensions.configure<GraphQLToolsExtension> {
                 addRuntimeDependency.set(false)
                 codegen {
@@ -93,7 +93,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
             val child = project(":child")
             check(child.state.executed)
             child.pluginManager.apply("io.micronaut.graphql.tools")
-            child.repositories { maven { url = uri("${repository()}") }; mavenCentral() }
+            child.repositories { exclusiveContent { forRepository { maven { url = uri("${repository()}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }; mavenCentral() }
             child.extensions.configure<GraphQLToolsExtension> {
                 addRuntimeDependency.set(false)
                 codegen {

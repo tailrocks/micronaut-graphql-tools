@@ -1,0 +1,6 @@
+type Query {
+  a: Int
+  b: Int
+  c: Int
+  d: Int
+}

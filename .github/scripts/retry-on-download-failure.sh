@@ -7,12 +7,13 @@
 # Gradle retries a 429 itself, but 3 times within a quarter of a second, which does not outlast a rate limit; this wrapper
 # waits a minute or more. Any other failure (a test, a compile error, a variant mismatch)
 # ends the run at once, and the exit code is always that of the last attempt, so a real failure is never masked.
-# A run that also failed a test or a check (--continue lets one run fail on both) is never run again: the rerun would hide the
-# test failure behind a green retry, so the test failure ends the run at once.
+# A failed test is retried only when every failed test's first cause line is a download failure (a 429, a 5xx, "Could not GET/resolve");
+# a test with any other cause, or a summary that does not match the FAILED lines, ends the run at once, because a rerun would hide it
+# behind a green retry.
 # The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
-# fail every retry at once, and, written into master's Gradle cache, would fail every later run until the entry expires.
+# fail every retry at once, and, written into 2.0.x's Gradle cache, would fail every later run until the entry expires.
 # The checkPom task reports a runner repository access failure as "declares a non-resolvable dependency" for an artifact that
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
 # count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
@@ -24,13 +25,14 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency'
 guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
+test_download_failure='Could not (GET|HEAD|download|transfer|resolve) |Received status code (429|5[0-9][0-9])|Could not resolve (host|name|proxy) '
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
 
 only_download_failures() {
   # Gradle reports each failure separately under --continue. Each description must give a download cause.
   # The profiler reports failed Tooling API scenarios before its enclosing Exec task fails.
   awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" \
-    -v profiler_deterministic_failure="$profiler_deterministic_failure" '
+    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v test_download_failure="$test_download_failure" '
     function record_profiler_failure(kind) {
       profiler_failure_seen = 1
       if (profiler_stage != "none") profiler_invocation_failure_seen = 1
@@ -117,6 +119,7 @@ only_download_failures() {
         return
       }
       if (cause ~ /^org\.gradle\.api\.tasks\.TaskExecutionException: Execution failed for task / ||
+        cause ~ /^org\.gradle\.internal\.exceptions\.LocationAwareException: Execution failed for task / ||
         cause ~ /^org\.gradle\.api\.ProjectConfigurationException: A problem occurred configuring (root )?project / ||
         cause ~ /^org\.gradle\.api\.internal\.artifacts\.ivyservice\.TypedResolveException: Could not resolve all (files|artifacts|dependencies) for configuration / ||
         cause ~ /^org\.gradle\.internal\.resolve\.ModuleVersionResolveException: Could not resolve / ||
@@ -310,6 +313,7 @@ only_download_failures() {
       next
     }
     profiler_failure_active && $0 ~ /^[[:space:]]*$/ { next }
+    profiler_failure_active && /^\* Stopping daemons$/ { next }
     profiler_failure_active {
       profiler_failure_state = "unrelated"
       next
@@ -352,7 +356,32 @@ only_download_failures() {
       if ((!download || deterministic_failure) && !wrapper_failure) exit 1
       in_failure = 0
     }
-    /There were failing tests|^.* > .* FAILED$|[0-9]+ tests completed, [0-9]+ failed/ { exit 1 }
+    # A failed test counts as a download failure only when the first line after its FAILED line gives a download cause.
+    # Any other failed test, a summary that does not match the count, or a test failure without its FAILED lines ends the run.
+    function test_ok_so_far() {
+      return test_failed > 0 && test_other == 0 && test_pending == 0 && test_download == test_failed &&
+        (!test_summary_seen || test_summary_failed == test_failed)
+    }
+    / tests? completed, [0-9]+ failed/ {
+      line = $0
+      sub(/^.* tests? completed, /, "", line)
+      test_summary_seen = 1
+      test_summary_failed = line + 0
+      next
+    }
+    /^.* > .* FAILED$/ {
+      if (test_pending) test_other++
+      test_failed++
+      test_pending = 1
+      next
+    }
+    test_pending && /[^[:space:]]/ {
+      if ($0 ~ test_download_failure) test_download++
+      else test_other++
+      test_pending = 0
+      next
+    }
+    !in_failure && /There were failing tests/ { test_summary_seen_text = 1; next }
     /^Execution failed for task / {
       failed_task = $2
       task_name = failed_task
@@ -366,6 +395,11 @@ only_download_failures() {
       if (profile_task_in_block && outer_preamble > 0) deterministic_failure = 1
       outer_preamble = 0
       if (guarded_task && !in_failure) exit 1
+      next
+    }
+    in_failure && guarded_task && /^> There were failing tests/ {
+      test_summary_seen_text = 1
+      if (test_ok_so_far()) download = 1
       next
     }
     in_failure && guarded_task && /^> / {
@@ -399,6 +433,8 @@ only_download_failures() {
           (!guarded_task && (cause ~ "^(" download_failure ")" || cause ~ /^POM .*declares a non-resolvable dependency/)))) download = 1
     }
     END {
+      if (test_pending) test_other++
+      if ((test_failed > 0 || test_summary_seen_text || test_summary_seen) && !test_ok_so_far()) exit 1
       finish_profiler_context()
       finish_outer_failure()
       if (in_failure && ((!download || deterministic_failure) && !wrapper_failure)) exit 1
