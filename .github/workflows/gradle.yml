@@ -398,7 +398,7 @@ jobs:
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the build tools jobs apply
         id: gate
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -706,7 +706,7 @@ jobs:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-test-reports-graalvm${{ matrix.graalvm }}-graphql-java${{ matrix.graphql-java }}
@@ -759,7 +759,7 @@ jobs:
           fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default' && steps.gate.outputs.native == 'true'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         with:
           tools: java
       - name: Run the native smoke test

@@ -71,7 +71,7 @@ expect("blank lines only", ["", "  "], True)
 # The heavy-job classes. Each row: paths, then the verdict of native, library, buildtools and docs.
 CLASS_CASES = [
     ("a guide page", ["src/main/docs/guide/errors.adoc"], (False, False, False, True)),   # docs-only: runs the docs build, not the library jobs
-    ("the root documents", ["README.md", "AGENTS.md", "MAINTAINING.md", "CONTRIBUTING.md"], (False, False, False, False)),
+    ("the root documents", ["README.md", "AGENTS.md", "MAINTAINING.md"], (False, False, False, False)),
     ("a module readme", ["graphql-tools/README.md"], (False, False, False, False)),
     ("design notes", ["docs/design/code-generator.md"], (False, False, False, False)),
     ("a gate script and its test", [".github/scripts/check-gate.py", ".github/scripts/test-check-gate.py"], (False, False, False, False)),
@@ -98,6 +98,8 @@ expect_class("an empty list runs every class", "library", [], True)
 expect_class("a docs-only change does not run the library jobs", "library", ["src/main/docs/guide/a.adoc", "README.md"], False)
 expect_class("a docs-only change runs the docs job", "docs", ["src/main/docs/guide/a.adoc", "README.md"], True)
 # check-library runs the docs specs of the modules (readmes, the guide): a docs-only change runs it, a CI-script change does not.
+expect_class("CONTRIBUTING.md runs the library jobs (the root check reads its native coverage table)", "library", ["CONTRIBUTING.md"], True)
+expect_class("another root document does not run the library jobs", "library", ["MAINTAINING.md"], False)
 expect_class("a guide page runs check-library", "librarydocs", ["src/main/docs/guide/errors.adoc"], True)
 expect_class("a module readme runs check-library", "librarydocs", ["graphql-tools-security/README.md"], True)
 expect_class("a root document runs check-library", "librarydocs", ["CONTRIBUTING.md"], True)

@@ -156,10 +156,21 @@ for name, body in jobs.items():
         if cond is None or not (cond == SKIP_ON_EDIT or cond.startswith(SKIP_ON_EDIT + " && ")):
             problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {SKIP_ON_EDIT}` (alone or before `&& ...`): otherwise it runs the full matrix on a title or body edit")
 
+def top_level_or(expression):
+    """True when `||` appears outside every parenthesis of the expression."""
+    depth = 0
+    for i, ch in enumerate(expression):
+        depth += ch == "("
+        depth -= ch == ")"
+        if depth == 0 and expression.startswith("||", i):
+            return True
+    return False
+
+
 # The heavy jobs: each computes its path class first (after the checkout) and every later step is gated on that class.
 HEAVY_CLASSES = {
     "build": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
-    "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs",
+    "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs", "native": "native", "native-groovy-smoke": "native",
 }
 for name, cls in HEAVY_CLASSES.items():
     body = jobs.get(name)
@@ -176,10 +187,15 @@ for name, cls in HEAVY_CLASSES.items():
     for n, step in enumerate(steps[:gate]):
         if not any(re.match(r"^      - uses: actions/checkout@", l) for l in step):
             problems.append(f"step `{label_of(step, n + 1)}` of job `{name}` comes before the step that computes the `{cls}` class: only the checkout may")
+    gate_cond = cond_of(steps[gate]) or ""
+    if "steps.gate." in gate_cond:
+        problems.append(f"the step that computes the `{cls}` class of job `{name}` reads `steps.gate` in its own `if:`: its output is empty before it runs, so it never runs and every later step is skipped on every event")
     want = f"{SKIP_ON_EDIT} && steps.gate.outputs.{cls} == 'true'"
     for n, step in enumerate(steps[gate + 1:], gate + 2):
         cond = cond_of(step)
-        if cond is None or not (cond == want or cond.startswith(want + " && ")):
+        if cond is not None and cond.startswith(want + " && ") and top_level_or(cond[len(want) + 4:]):
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` has a top-level `||` after the class condition: it escapes the class gate; wrap that part in parentheses")
+        elif cond is None or not (cond == want or cond.startswith(want + " && ")):
             problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {want}` (alone or before `&& ...`): without the class it runs on a pull request that changes nothing the job reads")
 
 block = on_block(gradle)

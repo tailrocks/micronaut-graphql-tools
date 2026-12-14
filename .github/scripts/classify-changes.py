@@ -29,7 +29,10 @@ RUN_ALWAYS = re.compile(
 )
 
 # Paths that no job of a class reads, grouped by the kind of document or script they are.
-MARKDOWN = [r"^[^/]+\.md$", r"^[^/]+/README\.md$"]                         # root documents and module readmes
+MARKDOWN = [r"^[^/]+\.md$", r"^[^/]+/README\.md$"]
+# CONTRIBUTING.md is an input of the root `check`, which only `build` runs: `checkNativeCoverage` (build.gradle.kts) reads its native
+# coverage table. So the library class runs for it.
+MARKDOWN_LIBRARY = [r"^(?!CONTRIBUTING\.md$)[^/]+\.md$", r"^[^/]+/README\.md$"]                         # root documents and module readmes
 GUIDE = [r"^src/main/docs/"]                                               # the guide: read by the docs build and the docs specs, not by an image
 DESIGN_NOTES = [r"^docs/"]
 CI_ONLY = [                                                               # templates, and every script except the two of RUN_ALWAYS
@@ -53,7 +56,7 @@ NATIVE_ALLOWED = [
 
 SKIP = {
     "native": [re.compile(p) for p in NATIVE_ALLOWED],
-    "library": [re.compile(p) for p in MARKDOWN + GUIDE + DESIGN_NOTES + CI_ONLY],
+    "library": [re.compile(p) for p in MARKDOWN_LIBRARY + GUIDE + DESIGN_NOTES + CI_ONLY],
     "librarydocs": [re.compile(p) for p in DESIGN_NOTES + CI_ONLY],
     "docs": [re.compile(p) for p in MARKDOWN + DESIGN_NOTES + CI_ONLY + LIBRARY_TESTS],
     "buildtools": [re.compile(p) for p in MARKDOWN + GUIDE + DESIGN_NOTES + CI_ONLY + BUILD_TOOLS_UNRELATED],
