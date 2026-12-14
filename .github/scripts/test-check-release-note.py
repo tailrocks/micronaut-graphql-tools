@@ -43,10 +43,6 @@ def expect(name, actual, expected):
         failures.append(f"{name}: got {actual!r}, expected {expected!r}")
 
 
-def hunk_at(line, old_count, new_count=1):
-    return f"@@ -{line},{old_count} +{line},{new_count} @@\n"
-
-
 # 1 and 2: the fragment count of a fix, a feature and other pull requests
 expect("fix without a fragment fails", len(check.problems("fix(cache): drop stale entries", [], [], False)), 1)
 expect("fix with one fragment passes", check.problems("fix(cache): drop stale entries", [], [FRAGMENT], False), [])
@@ -64,17 +60,16 @@ expect("docs pull request with two fragments fails", len(check.problems("refacto
 expect("a title that only mentions fix is not a fix", check.requires_fragment("fixture: add a sample"), False)
 expect("a scope with a bracket is a fix", check.requires_fragment("fix(graphql-tools-client): retry"), True)
 
-# 3: a change to the Unreleased section
-inside_bullet = "@@ -5,0 +6 @@\n"
-expect("a line of the Unreleased list is a change", check.changes_unreleased(HISTORY, hunk_at(5, 1)), True)
-expect("an insertion inside the Unreleased section is a change", check.changes_unreleased(HISTORY, inside_bullet), True)
-expect("the heading of the section is a change", check.changes_unreleased(HISTORY, hunk_at(3, 1)), True)
-expect("an insertion after the include line of the section is a change", check.changes_unreleased(HISTORY, "@@ -9,0 +10 @@\n"), True)
-expect("an insertion right before the next release is not", check.changes_unreleased(HISTORY, "@@ -10,0 +11 @@\n"), False)
-expect("a change of a released section is not", check.changes_unreleased(HISTORY, hunk_at(13, 1)), False)
-expect("an insertion before the heading is not", check.changes_unreleased(HISTORY, "@@ -2,0 +3 @@\n"), False)
-expect("an insertion of a new section above is not", check.changes_unreleased(HISTORY, "@@ -1,0 +2,3 @@\n"), False)
-expect("an edit of the released section is not a change", check.changes_unreleased(HISTORY, "@@ -12,0 +13 @@\n"), False)
+# 3: a bullet added to or edited in the Unreleased section
+OLD = "== Unreleased\n\nIntro.\n\n* Old bullet (#1).\n\n== 1.0.0\n\n* Released (#0).\n"
+MIGRATED = "== Unreleased\n\nIntro.\n\ninclude::{unreleased-notes}[]\n\n== 1.0.0\n\n* Released (#0).\n"
+expect("moving the bullets out (the migration) passes", check.adds_unreleased_bullet(OLD, MIGRATED), False)
+expect("adding a bullet fails", check.adds_unreleased_bullet(MIGRATED, MIGRATED.replace("include::", "* New (#2).\ninclude::")), True)
+expect("editing a bullet fails", check.adds_unreleased_bullet(OLD, OLD.replace("Old bullet", "Old bullet, reworded")), True)
+expect("editing the intro passes", check.adds_unreleased_bullet(MIGRATED, MIGRATED.replace("Intro.", "Intro, longer.")), False)
+expect("a bullet in a released section passes", check.adds_unreleased_bullet(MIGRATED, MIGRATED.replace("* Released (#0).", "* Released (#0).\n* Also (#3).")), False)
+expect("the release task's new section passes", check.adds_unreleased_bullet(MIGRATED, MIGRATED.replace("== 1.0.0", "== 1.1.0\n\n* New (#2).\n\n== 1.0.0")), False)
+expect("no Unreleased heading passes", check.adds_unreleased_bullet("== 1.0.0\n", "== 1.0.0\n* x\n"), False)
 expect("a PR that edits the list fails", len(check.problems("fix: x", [], [FRAGMENT], True)), 1)
 expect("a PR that edits the list fails even with a fragment and the label", len(check.problems("docs: x", ["no-release-notes"], [FRAGMENT], True)), 1)
 
@@ -115,9 +110,11 @@ def run_script(directory, base, head, title, labels=()):
 directory, base, head = repo_with({FRAGMENT: "* Fix (#1550): text.\n"})
 expect("end to end: fix with a fragment passes", run_script(directory, base, head, "fix: x"), 0)
 expect("end to end: fix without a fragment fails", run_script(*repo_with({"README.md": "x\n"}), "fix: x"), 1)
-edited = HISTORY.replace("Changes on master.", "Changes on master, edited.")
-directory, base, head = repo_with({"src/main/docs/guide/releaseHistory.adoc": edited})
-expect("end to end: an edit of the Unreleased section fails", run_script(directory, base, head, "docs: x"), 1)
+bullet = HISTORY.replace("include::{unreleased-notes}[]", "* Hand-written (#1600): text.\ninclude::{unreleased-notes}[]")
+directory, base, head = repo_with({"src/main/docs/guide/releaseHistory.adoc": bullet})
+expect("end to end: a bullet added to the Unreleased section fails", run_script(directory, base, head, "docs: x"), 1)
+intro = HISTORY.replace("Changes on master.", "Changes on master, edited.")
+expect("end to end: an edit of the section's intro passes", run_script(*repo_with({"src/main/docs/guide/releaseHistory.adoc": intro}), "docs: x"), 0)
 directory, base, head = repo_with({"README.md": "x\n"})
 expect("end to end: a docs pull request with no fragment passes", run_script(directory, base, head, "docs: x"), 0)
 

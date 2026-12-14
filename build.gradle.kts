@@ -181,9 +181,11 @@ val generateUnreleasedNotes by tasks.registering(GenerateUnreleasedNotes::class)
     output.set(layout.buildDirectory.file("guide/unreleased-notes.adoc"))
 }
 tasks.named<PublishGuideTask>("publishGuide") {
-    properties.put("unreleased-notes", layout.buildDirectory.file("guide/unreleased-notes.adoc").get().asFile.absolutePath)
+    // Relative to the project folder, against which the guide resolves an include, so the cache key holds no
+    // absolute path of the checkout.
+    properties.put("unreleased-notes", "build/guide/unreleased-notes.adoc")
     dependsOn(generateUnreleasedNotes)
-    inputs.files(generateUnreleasedNotes.map { it.output }).withPropertyName("unreleasedNotes")
+    inputs.files(generateUnreleasedNotes.map { it.output }).withPropertyName("unreleasedNotes").withPathSensitivity(PathSensitivity.NAME_ONLY)
 }
 tasks.register<AssembleReleaseNotes>("assembleReleaseNotes") {
     group = "documentation"

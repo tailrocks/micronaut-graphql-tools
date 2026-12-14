@@ -27,7 +27,6 @@ NO_NOTES_LABEL = "no-release-notes"
 # does not trigger a run (the workflow has no `labeled` type, so that a label change does not cost a full CI run).
 NO_NOTES_LINE = re.compile(r"(?im)^No release notes:[ \t]*\S")
 REQUIRED_TITLE = re.compile(r"(fix|feat)(\([^()\n]*\))?!?:")
-HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
 
 
 def requires_fragment(title):
@@ -43,28 +42,22 @@ def section_bounds(lines):
     return heading + 1, nxt
 
 
-def changes_unreleased(base_text, diff):
-    """True when the diff (`git diff -U0`) changes a line of the Unreleased section of the base text.
-
-    A hunk with old lines [a, a+b-1] changes them; a hunk with no old line (b == 0) inserts before old line a+1, which is inside
-    the section when that line is after the heading and at or before the section's last line.
-    """
-    bounds = section_bounds(base_text.splitlines())
+def unreleased_bullets(text):
+    """The bullet lines (`* `) of the Unreleased section; empty when there is no such heading."""
+    lines = text.splitlines()
+    bounds = section_bounds(lines)
     if bounds is None:
-        return False
+        return set()
     heading, last = bounds
-    for line in diff.splitlines():
-        match = HUNK.match(line)
-        if match is None:
-            continue
-        start = int(match.group(1))
-        count = 1 if match.group(2) is None else int(match.group(2))
-        if count == 0:
-            if heading < start + 1 <= last:
-                return True
-        elif start <= last and start + count - 1 >= heading:
-            return True
-    return False
+    return {line.rstrip() for line in lines[heading:last] if line.startswith("* ")}
+
+
+def adds_unreleased_bullet(base_text, head_text):
+    """True when the head has a bullet in the Unreleased section that the base has not: an added or an edited bullet.
+
+    Removing a bullet (moving it into a fragment) and editing the section's other text pass, so the migration of #1589 passes.
+    """
+    return bool(unreleased_bullets(head_text) - unreleased_bullets(base_text))
 
 
 def waived(labels, body):
@@ -86,7 +79,7 @@ def problems(title, labels, added, edits_unreleased, body=""):
         )
     if edits_unreleased:
         found.append(
-            f"The pull request changes the `{UNRELEASED}` section of {HISTORY}. Do not edit that section: write a fragment "
+            f"The pull request adds or edits a bullet of the `{UNRELEASED}` section of {HISTORY}. Write a fragment "
             f"under {FRAGMENT_DIR} instead, and the release task assembles it."
         )
     return found
@@ -109,10 +102,10 @@ def main(argv):
         print("Usage: check-release-note.py [BASE HEAD]", file=sys.stderr)
         return 2
     base, head = argv if argv else ("HEAD^1", "HEAD")
-    added = [name for name in git("diff", "--name-only", "--no-renames", "--diff-filter=A", base, head, "--", FRAGMENT_DIR).splitlines() if name]
+    added = [name for name in git("diff", "--name-only", "--no-renames", "--diff-filter=AM", base, head, "--", FRAGMENT_DIR).splitlines() if name]
     base_history = git("show", f"{base}:{HISTORY}")
-    diff = git("diff", "-U0", "--no-color", base, head, "--", HISTORY)
-    found = problems(title, labels, added, changes_unreleased(base_history, diff), body)
+    head_history = git("show", f"{head}:{HISTORY}")
+    found = problems(title, labels, added, adds_unreleased_bullet(base_history, head_history), body)
     for message in found:
         print(f"::error title=release note::{message}")
     return 1 if found else 0
