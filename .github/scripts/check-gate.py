@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Keeps the master check equal to the pull request check (see MAINTAINING.md, "One gate").
+"""Keeps the 2.0.x check equal to the pull request check (see MAINTAINING.md, "One gate").
 
 Reads .github/workflows/*.yml as text (no YAML library: the files keep the layout this script relies on) and fails when:
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
-  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `always()`, and a job that needs `dependency-cache` has exactly
-     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on master;
+  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `${{ always() && (github.event_name != 'push' || !cancelled()) }}`, and a job that needs `dependency-cache` has exactly
+     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on 2.0.x;
   3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
-  4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
+  4. another workflow runs on a push to a branch (tags are fine): a check that only 2.0.x pushes run is red on 2.0.x and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
      before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
   6. the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: without it an edit run skips every other step and reports green unchecked;
-  7. gradle.yml has no `workflow_dispatch` trigger: a commit that keeps being superseded on master could not get its one green full run on demand;
-  8. the `concurrency:` group names the commit (`github.sha`), or `cancel-in-progress` does not cover `push`: every superseded master run would stay in the runner queue.
+  7. gradle.yml has no `workflow_dispatch` trigger: a commit that keeps being superseded on 2.0.x could not get its one green full run on demand;
+  8. the `concurrency:` group names the commit (`github.sha`), or `cancel-in-progress` does not cover `push`: every superseded 2.0.x run would stay in the runner queue.
+  9. a heavy job (a job that the path classes of `classify-changes.py` skip on a pull request) does not compute its class in its first step after
+     the checkout (`id: gate`, `classify-changes.py <class>`), or a later step of it lacks `if: <SKIP_ON_EDIT> && steps.gate.outputs.<class> == 'true'`
+     (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -22,6 +25,7 @@ from pathlib import Path
 workflows = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "workflows"
 SKIP_ON_EDIT = "(github.event.action != 'edited' || github.event.changes.base != null)"
 EDIT_EXEMPT = ("consumer-name-guard", "required")
+REQUIRED_IF = "if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}"
 SEED_NEED = "needs: [dependency-cache]"
 SEED_IF = "if: ${{ !cancelled() }}"
 problems = []
@@ -107,8 +111,8 @@ else:
 for name, body in jobs.items():
     conditions = [l.strip() for l in body if re.match(r"^    if:", l)]
     if name == "required":
-        if conditions != ["if: always()"]:
-            problems.append("the `required` job must have exactly `if: always()`: a skipped gate reads as a pass")
+        if conditions != [REQUIRED_IF]:
+            problems.append(f"the `required` job must have exactly `{REQUIRED_IF}`: a skipped gate reads as a pass, and a cancelled push run must skip it so it does not hold the next run (#1584)")
         if not any(re.match(r"^\s+run:\s*\.github/scripts/mirror-real-run\.sh\s*$", l) for l in body):
             problems.append("the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: an edit run would pass with every other step skipped")
     elif SEED_NEED in [l.strip() for l in body]:
@@ -119,23 +123,80 @@ for name, body in jobs.items():
     if any(re.match(r"^    continue-on-error:", l) for l in body):
         problems.append(f"job `{name}` has `continue-on-error:`: a failure would still report success to `required`")
 
-for name, body in jobs.items():
-    if name in EDIT_EXEMPT:
-        continue
+def steps_of(body):
+    """The steps of a job body (a list of the lines of each step), or None when the job has no `steps:`."""
     at = next((i for i, l in enumerate(body) if re.match(r"^    steps:\s*$", l)), None)
     if at is None:
-        continue
+        return None
     steps = []
     for l in body[at + 1:]:
         if re.match(r"^      - ", l):
             steps.append([l])
         elif steps:
             steps[-1].append(l)
+    return steps
+
+
+def cond_of(step):
+    return next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )if:\s*(.+?)\s*$", l))), None)
+
+
+def label_of(step, n):
+    return next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )(?:name|uses):\s*(.+?)\s*$", l))), f"#{n}")
+
+
+for name, body in jobs.items():
+    if name in EDIT_EXEMPT:
+        continue
+    steps = steps_of(body)
+    if steps is None:
+        continue
     for n, step in enumerate(steps, 1):
-        cond = next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )if:\s*(.+?)\s*$", l))), None)
+        cond = cond_of(step)
         if cond is None or not (cond == SKIP_ON_EDIT or cond.startswith(SKIP_ON_EDIT + " && ")):
-            label = next((m.group(1) for l in step if (m := re.match(r"^(?:      - |        )(?:name|uses):\s*(.+?)\s*$", l))), f"#{n}")
-            problems.append(f"step `{label}` of job `{name}` must have `if: {SKIP_ON_EDIT}` (alone or before `&& ...`): otherwise it runs the full matrix on a title or body edit")
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {SKIP_ON_EDIT}` (alone or before `&& ...`): otherwise it runs the full matrix on a title or body edit")
+
+def top_level_or(expression):
+    """True when `||` appears outside every parenthesis of the expression."""
+    depth = 0
+    for i, ch in enumerate(expression):
+        depth += ch == "("
+        depth -= ch == ")"
+        if depth == 0 and expression.startswith("||", i):
+            return True
+    return False
+
+
+# The heavy jobs: each computes its path class first (after the checkout) and every later step is gated on that class.
+HEAVY_CLASSES = {
+    "build": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
+    "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs", "native": "native", "native-groovy-smoke": "native",
+}
+for name, cls in HEAVY_CLASSES.items():
+    body = jobs.get(name)
+    steps = steps_of(body) if body is not None else None
+    if steps is None:
+        problems.append(f"heavy job `{name}` (class `{cls}`) is not a job with steps in gradle.yml")
+        continue
+    gate = next((n for n, s in enumerate(steps) if any(re.search(rf"classify-changes\.py {cls}\b", l) and not l.lstrip().startswith("#") for l in s)), None)
+    if gate is None:
+        problems.append(f"job `{name}` has no step that runs `classify-changes.py {cls}`: every step of it would run on every pull request")
+        continue
+    if not any(re.match(r"^        id: gate\s*$", l) for l in steps[gate]):
+        problems.append(f"the step that computes the `{cls}` class of job `{name}` must have `id: gate`")
+    for n, step in enumerate(steps[:gate]):
+        if not any(re.match(r"^      - uses: actions/checkout@", l) for l in step):
+            problems.append(f"step `{label_of(step, n + 1)}` of job `{name}` comes before the step that computes the `{cls}` class: only the checkout may")
+    gate_cond = cond_of(steps[gate]) or ""
+    if "steps.gate." in gate_cond:
+        problems.append(f"the step that computes the `{cls}` class of job `{name}` reads `steps.gate` in its own `if:`: its output is empty before it runs, so it never runs and every later step is skipped on every event")
+    want = f"{SKIP_ON_EDIT} && steps.gate.outputs.{cls} == 'true'"
+    for n, step in enumerate(steps[gate + 1:], gate + 2):
+        cond = cond_of(step)
+        if cond is not None and cond.startswith(want + " && ") and top_level_or(cond[len(want) + 4:]):
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` has a top-level `||` after the class condition: it escapes the class gate; wrap that part in parentheses")
+        elif cond is None or not (cond == want or cond.startswith(want + " && ")):
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {want}` (alone or before `&& ...`): without the class it runs on a pull request that changes nothing the job reads")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
@@ -152,7 +213,7 @@ for event in ("push", "pull_request", "merge_group"):
                 if re.match(r"^    (paths|paths-ignore|branches-ignore):", m) or (event == "merge_group" and re.match(r"^    branches:", m)):
                     problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches`, and `merge_group` not at all, so that every event runs for the same changes")
 if not any(re.match(r"^  workflow_dispatch:", l) for l in block):
-    problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on master can still get its one green full run")
+    problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on 2.0.x can still get its one green full run")
 
 
 def top_level_block(lines, key):
@@ -173,9 +234,9 @@ cancel_line = next((l for l in concurrency if re.match(r"^  cancel-in-progress:"
 if not group_line:
     problems.append("gradle.yml has no `concurrency: group:`")
 elif "github.sha" in group_line:
-    problems.append("the `concurrency:` group of gradle.yml names the commit (`github.sha`): a group per commit cancels nothing, so every superseded master run keeps its place in the runner queue; group by `github.ref`")
+    problems.append("the `concurrency:` group of gradle.yml names the commit (`github.sha`): a group per commit cancels nothing, so every superseded 2.0.x run keeps its place in the runner queue; group by `github.ref`")
 if "github.event_name == 'push'" not in cancel_line:
-    problems.append("`cancel-in-progress:` of gradle.yml does not cover `push` (`github.event_name == 'push'`): a newer push to master must cancel the run of the commit it supersedes")
+    problems.append("`cancel-in-progress:` of gradle.yml does not cover `push` (`github.event_name == 'push'`): a newer push to 2.0.x must cancel the run of the commit it supersedes")
 push, pr = branches(block, "push"), branches(block, "pull_request")
 if push != pr:
     problems.append(f"gradle.yml: `push` branches {push} differ from `pull_request` branches {pr}")

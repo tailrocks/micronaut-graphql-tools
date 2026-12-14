@@ -29,7 +29,7 @@ The tests do not need Docker. These are the commands CI runs (all in `.github/wo
 - `./gradlew build` builds everything and runs every check and test on the default graphql-java leg (JDK 21 or 25).
 - `./gradlew build -PgraphqlJavaLeg=floor|ceiling` runs the same build on another graphql-java leg (`default` is the default; `latest` is for the canary). The versions of each role are in `gradle/libs.versions.toml`; the README explains the roles. `-PgraphqlJavaCompileLeg=default` compiles main code on the default leg while the tests run on the leg of `-PgraphqlJavaLeg` (the `graphql-java-compat` job).
 - `./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check` checks the library, its binding module, the processor, the scalars module and the client module only; this is the one that works on JDK 17.
-- For regular JVM test tasks, a test that exceeds 5 minutes is named in a `TEST TIMEOUT: <task>: '<class> > <test>' ...` message and fails its task; the listener attempts to stop the worker when it catches a test still running, and a completed overrun fails the task with its name. Each regular test task has a 55-minute limit as a backstop. The isolated `buildSrcTest` build uses Jupiter's default per-test timeout and the same 55-minute task limit; Jupiter reports its timeout there. `-PtestTimeoutSeconds=<n>` changes the per-test limit in both builds (the native tests have none). The slowest test of the default leg takes 36 seconds. The `build` job of CI stops after 75 minutes; a green leg takes 18 to 42 minutes depending on the leg and the runner load. The logic is in `buildSrc` (`graphql-tools-test-timeout`).
+- For regular JVM test tasks, a test that exceeds 5 minutes is named in a `TEST TIMEOUT: <task>: '<class> > <test>' ...` message and fails its task; the listener attempts to stop the worker when it catches a test still running, and a completed overrun fails the task with its name. Each regular test task has a 55-minute limit as a backstop, except `corpusMutation`, whose full run takes about an hour and has 90 minutes. The isolated `buildSrcTest` build uses Jupiter's default per-test timeout and the same 55-minute task limit; Jupiter reports its timeout there. `-PtestTimeoutSeconds=<n>` changes the per-test limit in both builds (the native tests have none). The slowest test of the default leg takes 36 seconds. The `build` job of CI stops after 75 minutes; a green leg takes 18 to 42 minutes depending on the leg and the runner load. The logic is in `buildSrc` (`graphql-tools-test-timeout`).
 - `./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-parallel` runs the native image tests (the build runs tasks in parallel by default, and each native build needs about 5 GB) (Oracle GraalVM 25); add `-PgraphqlJavaLeg=ceiling` for another leg.
   In CI the `native` job builds all eight on the default leg and only the two Java ones (`nativeTest`, `nativeSerdeTest`) on the ceiling leg, and `native Groovy smoke` builds its images on the default leg only; the coverage table below names the default leg.
 - `./gradlew :test-suite-build:buildToolsTest` builds the sample projects of `test-suite-build` with Gradle TestKit and Maven against the library published to `build/repo` (CI job `build tools`, JDK 25 and `mvn`, needs the network; `corpusKotlin`, below, has its own job). `build` and `check` do not run it.
@@ -187,7 +187,7 @@ In `graphql-tools/src/test/groovy/io/micronaut/graphql/tools/`, `SchemaDiscovery
 
 In that same directory, `AggregatedFindingsSpec.groovy`, `BindingFailuresSpec.groovy`, `BindingVisitOrderSpec.groovy`, `CheckSeveritySpec.groovy`, and `ErrorCodesSpec.groovy` map to #813's binding-failure cases. `GraphQLSpecifiedDirectivesSpec.groovy` tests the internal wiring helper listed above and remains in Groovy.
 
-PR #802 removed the original `FieldRenameSpec` and added rename cases to the binding corpus. The three language suites retain their rename examples. The Groovy class is `RenameSpec`, with Java and Kotlin counterparts. The corpus runner work in #804 is completed and on master, so the area migrations no longer depend on it. Do not use historical issue counts as the current inventory.
+PR #802 removed the original `FieldRenameSpec` and added rename cases to the binding corpus. The three language suites retain their rename examples. The Groovy class is `RenameSpec`, with Java and Kotlin counterparts. The corpus runner work in #804 is completed and on 2.0.x, so the area migrations no longer depend on it. Do not use historical issue counts as the current inventory.
 
 ## Dependencies
 
@@ -300,7 +300,7 @@ Each published module with classes keeps a reviewed listing of its public member
 
 The listing holds every `public` and `protected` member (with generic types and constant values) of every `public` type, and of its `public` and `protected` nested types, and the permitted subclasses of a sealed type. It leaves out the packages named `internal`, every type and member annotated `@Internal`, the nested types of an internal type and the generated Micronaut `$...` classes. Members are sorted, so the order in the source does not matter, except the constants of an enum, which keep their declared order because that order is their ordinal. It does not record annotations, parameter names or the defaults of annotation members, and it is not a binary compatibility check: japicmp stays off until a final release.
 
-When you change a public signature on purpose, run `./gradlew apiDump` (or `./gradlew :<module>:apiDump`), read the diff of the `api/` files, and commit it in the same pull request as the change. Another pull request that changes a public signature conflicts with the file: merge `master`, run `apiDump` again and review the result. The listing is the same on JDK 17, 21, 25 and 27 and on every graphql-java leg. The tasks of the listing are cacheable, and the tests of the tasks (`buildSrc/src/test`) run in `./gradlew buildSrcTest`, which `check` of the root project runs when `buildSrc` changed.
+When you change a public signature on purpose, run `./gradlew apiDump` (or `./gradlew :<module>:apiDump`), read the diff of the `api/` files, and commit it in the same pull request as the change. Another pull request that changes a public signature conflicts with the file: merge `2.0.x`, run `apiDump` again and review the result. The listing is the same on JDK 17, 21, 25 and 27 and on every graphql-java leg. The tasks of the listing are cacheable, and the tests of the tasks (`buildSrc/src/test`) run in `./gradlew buildSrcTest`, which `check` of the root project runs when `buildSrc` changed.
 
 ### Current layout
 
@@ -425,6 +425,12 @@ in use before the start. JMH's text summary adds the forks up for a secondary re
 the JSON. Both are measured cold, one fresh JVM per sample, only by `scripts/startup-report.py` (see below): the
 `./gradlew :test-suite-benchmarks:jmh` task excludes them, and `ContextStartBenchmark`, `FirstRequestBenchmark` and `StartAndFirstRequestBenchmark` too, because its warm-up would start contexts in the same JVM first (run those three from the jar, below).
 
+The benchmarks of the GraphQL client (its codec, a blocking call of an embedded server, its cold start) are the module `test-suite-benchmarks-client`, not
+this one: they need the client, Micronaut Serialization, the Netty server and the HTTP client, and a start-up benchmark starts a context that holds every bean of its
+classpath, so a jar with those dependencies binds slower and retains more heap than the reference commit (#1533). Do not add them to `test-suite-benchmarks`. The
+allocation gates of the client stay in `test-suite-benchmarks` (one baselines file); its `allocationTest` source set is the only one that has the client module on its classpath.
+Run them with `./gradlew :test-suite-benchmarks-client:jmh`; the nightly workflow does.
+
 The benchmark jar generates the 1,600-field ring schema only, as before, so the other start-up benchmarks bind the same
 schema as before. Each other size is generated into a jar of its own (`-PlargeFields=<fields>`, one size per build; add
 `-PlargeShape=interfaces` for the interface-heavy schema, 3,000 fields by default; `-PlargeUnreturnedShared=true` leaves its `shared` root field out, so the interface `Shared` is one that no field returns; the dictionary maps `Shared`, which has no introspection, and the benchmarks fail at start if it does not), so
@@ -494,7 +500,7 @@ an earlier JSON, `--reference-root <checkout>` runs another checkout's build in 
 the figures. The last jar it builds is a one-size jar: run `./gradlew :test-suite-benchmarks:jmhJar` again before the other benchmarks.
 
 The `Performance nightly` workflow (`.github/workflows/perf-nightly.yml`) runs every night and on demand (Actions, "Run workflow"),
-for each `ref` of its matrix (`master` until the `1.0.x` branch is cut; add it to the three matrices then). Three jobs run on JDK 25, the
+for each `ref` of its matrix (the default branch, `2.0.x`; the `1.0.x` line is not measured). Three jobs run on JDK 25, the
 graphql-java `default` leg and `ubuntu-latest`, and each states them in its name:
 
 - `jmh` runs the whole `:test-suite-benchmarks:jmh` suite (two forks, the `gc` profiler) and archives `jmh.json` and `jmh-report.md` as the
@@ -508,8 +514,8 @@ graphql-java `default` leg and `ubuntu-latest`, and each states them in its name
 The previous run is the last successful run of the workflow. To read a result, open the run, read the summary and read the
 allocation columns first: bytes per operation do not depend on the runner, while a time change inside the reported error is noise. To refresh a
 baseline, there is nothing to edit: the next successful run becomes the baseline of the one after it, so run the workflow once on the commit that
-should be the reference (a regression that stays on purpose is accepted this way). To compare a change with master by hand, run the same commands
-on each checkout and pass the master JSON to `jmh-compare.py --previous` or `startup-report.py --previous`. The workflow is never part of the pull request gate: the figures are reported, not gated.
+should be the reference (a regression that stays on purpose is accepted this way). To compare a change with 2.0.x by hand, run the same commands
+on each checkout and pass the 2.0.x JSON to `jmh-compare.py --previous` or `startup-report.py --previous`. The workflow is never part of the pull request gate: the figures are reported, not gated.
 
 To compare two builds on a machine that is not idle, build one jar per checkout and case, and run
 `python3 test-suite-benchmarks/scripts/startup-ab.py --fields <fields> --shape <shape> --forks 25 base=<jar> branch=<jar>`. It starts the
@@ -532,7 +538,7 @@ where the gate is skipped (the module is not built there). Run the update on 21 
 
 ## Creating a pull request
 
-`master` is protected: every change goes through a pull request, and the pull request is squash-merged once the `required checks` status check is green. `required checks` is the only check the ruleset requires: it is the gate job in `gradle.yml`, and a job that must block merging is added to the `needs:` of that job (no ruleset edit). Every job of the workflow is in the gate, the native image jobs (`native (GraalVM 25, ...)`) included, and the branch must be up to date with `master` before it merges (see "One gate" in `MAINTAINING.md`).
+`2.0.x` is protected: every change goes through a pull request, and the pull request is squash-merged once the `required checks` status check is green. `required checks` is the only check the ruleset requires: it is the gate job in `gradle.yml`, and a job that must block merging is added to the `needs:` of that job (no ruleset edit). Every job of the workflow is in the gate, the native image jobs (`native (GraalVM 25, ...)`) included, and the branch does not need to be up to date with `2.0.x` before it merges (see "One gate" in `MAINTAINING.md`).
 
 - Create a branch, commit with `git commit -s` (DCO sign-off) and push it to your fork or to a branch of the repository.
 - Use a [conventional commit](https://www.conventionalcommits.org/) style title for the pull request (`feat:`, `fix:`, `docs:`, `build:`, `ci:`, `perf:`, `test:`, `chore:`). It becomes the squashed commit message.
@@ -540,6 +546,14 @@ where the gate is skipped (the module is not built there). Run the update on 21 
 - Comments and docs give their reason in place. Do not cite decision IDs, design rule IDs or planning files, and do not link to notes kept outside this repository; cite an issue or pull request number instead. `python3 .github/scripts/check-planning-references.py` fails on the first three (the `actionlint` job runs it); reviewers check the links.
 - Fill in the checklist of the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 - Send us a [pull request](https://help.github.com/articles/creating-a-pull-request).
+
+### Release notes
+
+Each change adds one release note, as its own file, so that two pull requests never edit the same line. A fix (`fix:`) or a feature (`feat:`) pull request adds exactly one new file under `src/main/docs/guide/release-notes/unreleased/`, named by its issue (`1589.adoc`). The file holds one line: the bullet of the release notes, for example `* Release notes (#1589): one fragment per change.`, with the issue of the change in the bullet. The release task sorts the files by issue, so a fragment never needs a place in the list.
+
+A pull request that is not a fix or a feature adds no file or one. For a fix or a feature that has no effect a user sees, add a line `No release notes: <reason>` to the pull request body; the check (`.github/scripts/check-release-note.py`, run by the `consumer-name guard` job of `gradle.yml`) then passes without a file. Editing the body re-runs the check at once. The label `no-release-notes` counts too, but a label change starts no run, so it takes effect only with the next push. Do not edit the `== Unreleased` section of `releaseHistory.adoc`: the check fails when a pull request changes a line of it. The guide shows the fragments of the Unreleased section (the page includes them when it is built), so `./gradlew publishGuide` shows your note before the release.
+
+The maintainer turns the fragments into a section of the release history when a release is cut (see [MAINTAINING.md](MAINTAINING.md#releases)): `./gradlew assembleReleaseNotes -PreleaseVersion=<version>`.
 
 ## Checkstyle
 
@@ -573,6 +587,8 @@ These rules still apply to `src/main`. Every other rule applies to test sources,
 
 ## Releases
 
-Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on `master`; the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
+Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on `2.0.x`; the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
 
 CI is one workflow, `.github/workflows/gradle.yml` (`Java CI`: build and tests, the native image tests, the Groovy native smoke test, the guide, the workflow lint (the `actionlint` job, which runs `jactionlint`), plus the `required checks` gate), with the shared tool setup in `.github/actions/setup-build`.
+
+What a pull request runs and what `2.0.x` runs: on a pull request the heavy jobs skip their steps when no changed path is an input of their work (a guide change runs the guide build only, and markdown or a CI script alone runs none of the heavy jobs), and only the Java 25 default leg of `build` runs. `2.0.x`, a merge queue run and a manual run run every job and every leg, so a break on the floor, the ceiling or JDK 21 shows there. See [MAINTAINING.md](MAINTAINING.md#one-gate-the-pull-request-check-is-the-20x-check) for the allowlist and the revert rule.

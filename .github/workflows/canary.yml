@@ -1,7 +1,7 @@
 name: Canary
 # Runs what Micronaut 4 does not support yet (JDK 27, the newest graphql-java and Kotlin) and audits the pinned versions and the dependencies for known vulnerabilities.
 # Never on pull_request, never on a push and never in the `required checks` gate of gradle.yml: a red canary blocks no merge
-# and is no verdict on a commit of master (it runs against the newest releases of its inputs, so it goes red for its own
+# and is no verdict on a commit of 2.0.x (it runs against the newest releases of its inputs, so it goes red for its own
 # reasons). Only gradle.yml runs on a push; `.github/scripts/check-gate.py` fails when another workflow does.
 on:
   schedule:
@@ -125,12 +125,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The drift mutation tests (#89): every mutant of the SDL of the binding corpus, which takes about half an hour, so `test` runs a sample.
+  # The drift mutation tests (#89): every mutant of the SDL of the binding corpus, which takes about an hour, so `test` runs a sample.
+  # The task has its own limit of 90 minutes (`corpusMutation` in graphql-tools-processor/build.gradle.kts), which stays under this one.
   drift-mutation:
     name: canary (drift mutations of the corpus)
     if: github.event.schedule != '47 4 * * 1'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-build
@@ -225,4 +226,4 @@ jobs:
         with:
           fetch-depth: 0
       - name: List the 1.0.x fixes missing on the 2.0 line
-        run: python3 .github/scripts/port-ledger.py --source origin/1.0.x --target origin/master
+        run: python3 .github/scripts/port-ledger.py --source origin/1.0.x --target origin/2.0.x

@@ -2,7 +2,6 @@ name: Java CI
 on:
   push:
     branches:
-      - master
       - '[1-9]+.[0-9]+.x'
   pull_request:
     # `edited` re-runs only the consumer-name guard when the title or body changes: every step of every other job is skipped
@@ -10,12 +9,11 @@ on:
     # the verdict of the real run. Changing the base branch also fires `edited`, but that is a real run: the merge result is new.
     types: [opened, synchronize, reopened, edited]
     branches:
-      - master
       - '[1-9]+.[0-9]+.x'
-  # Ready for a merge queue: the queue tests the pull request on top of the current master and needs the same `required checks`.
+  # Ready for a merge queue: the queue tests the pull request on top of the current 2.0.x and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
-  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref master`: the one green full run of a commit (a milestone tag)
+  # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref 2.0.x`: the one green full run of a commit (a milestone tag)
   # while merges keep arriving. It has its own concurrency group (below), so no push or pull request run cancels it.
   workflow_dispatch:
 permissions:
@@ -24,10 +22,10 @@ permissions:
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  # One group per ref: a newer push to a pull request or to master (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
-  # A superseded master run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
+  # One group per ref: a newer push to a pull request or to 2.0.x (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
+  # A superseded 2.0.x run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
   # per-commit group finished (all were cancelled), and their jobs queued ahead of the pull requests. The newest commit keeps its run, and every pull
-  # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
+  # request run builds the merge of the pull request with 2.0.x as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
   # own and is never cancelled: it is how a commit that keeps being superseded gets its one green full run.
   # `check-gate.py` fails a per-commit group, a push that does not cancel and a missing `workflow_dispatch`.
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
@@ -39,7 +37,7 @@ jobs:
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
   # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
-  # files that declare dependencies: a run on unchanged declarations finds master's entry and ends after the lookup, and a pull request that
+  # files that declare dependencies: a run on unchanged declarations finds 2.0.x's entry and ends after the lookup, and a pull request that
   # changes them builds its own entry (scoped to the pull request) before the jobs start. It needs no secret, so a fork pull request runs it too.
   dependency-cache:
     runs-on: ubuntu-latest
@@ -56,7 +54,7 @@ jobs:
           tools: java
           dependency-seed: lookup
       # A pull request from a fork neither builds nor saves a seed: its Gradle logic is not trusted, and entries it could save under
-      # ever new keys would use up the repository's cache quota and evict the seed of master. Its jobs read master's seed or download.
+      # ever new keys would use up the repository's cache quota and evict the seed of 2.0.x. Its jobs read 2.0.x's seed or download.
       - name: Resolve every dependency of every leg
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
@@ -84,6 +82,8 @@ jobs:
           path: ~/gradle-ro-dep-cache
           key: ${{ steps.setup.outputs.seed-key }}
 
+  # A pull request runs the Java 25 default leg only: the other legs skip every step and end green, so their names and the required checks stay.
+  # A push, a merge queue run and a manual run run every leg, so a break on the floor, the ceiling or JDK 21 shows on 2.0.x (revert on red).
   build:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
@@ -105,9 +105,29 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the library jobs apply
+        id: gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "library=$library" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
           jdk: ${{ matrix.java }}
           tools: java
@@ -117,7 +137,7 @@ jobs:
       # Here the POMs come from a cache: see `Restore the POMs of checkPom` (the key and the save follow the seeded dependency cache of setup-build).
       - name: Restore the POMs of checkPom
         id: checkpom-poms
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.java == '25' && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/checkpom-poms
@@ -125,10 +145,10 @@ jobs:
           restore-keys: checkpom-poms-v1-${{ runner.os }}-
       # The directory exists even when the build cache answers checkPom and nothing downloads, so the save below has a path.
       - name: Create the POM directory of checkPom
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.java == '25' && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         run: mkdir -p "$HOME/checkpom-poms"
       - name: Build with Gradle
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -136,15 +156,15 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
-      # A master run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
+      # A run on the default line (2.0.x) saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
       - name: Save the POMs of checkPom
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/checkpom-poms
           key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
       - name: Compare generated Kotlin bindings under KSP2 and kapt
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (matrix.java == '25' && matrix.graphql-java == 'default')
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (matrix.java == '25' && matrix.graphql-java == 'default')
         shell: bash
         run: |
           set -o pipefail
@@ -192,7 +212,7 @@ jobs:
       # The compile time of each example suite with the compile-time checks on (config/compile-time-report.gradle.kts): javac,
       # KSP and the Groovy compiler, one line per compile task that ran.
       - name: Report the compile time of the suites
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (always())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (always())
         run: |
           {
             echo "### Compile time of the example suites (checks on, milliseconds)"
@@ -201,7 +221,7 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
@@ -237,13 +257,34 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the library checks have work: `classify-changes.py librarydocs` (the library class, but a
+      # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the library jobs apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "librarydocs=$library" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -252,7 +293,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
@@ -280,17 +321,38 @@ jobs:
       matrix:
         java: ['25']
     name: graphql-java compat (Java ${{ matrix.java }}, graphql-java ceiling)
-    timeout-minutes: 30
+    # A green run takes about 22 minutes; at 30 a busy runner cancelled a run still in the suites (#1548 run 49135574518).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the library jobs apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "library=$library" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build with Gradle
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
@@ -299,7 +361,7 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-graphql-java-compat
@@ -327,18 +389,70 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the build tools jobs have work: `classify-changes.py buildtools`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the build tools jobs apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          buildtools=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              buildtools=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py buildtools)
+            else
+              echo "Could not diff against the base: running the build tools jobs."
+            fi
+          fi
+          echo "buildtools=$buildtools" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
         with:
           jdk: '25'
           tools: java maven
+      # The Maven samples keep their local repository under the build directory of the module, which is empty on every runner: the first
+      # runs of `mvn` downloaded every plugin and dependency from Maven Central (11 of the 71 specs of master's run 49071117990 stalled on
+      # HTTP 429 and ended on the 270 s budget of MavenSample). Like the Gradle home, the repository is written from 2.0.x and the
+      # release line only, and a pull request restores it. What the build under test publishes (io.micronaut.graphql.tools) is removed before the save, so the entry never holds a stale copy of it.
+      # The Gradle TestKit builds need no entry of their own: they run in the Gradle user home of this job (setup-gradle's cache) and
+      # inherit GRADLE_RO_DEP_CACHE from it.
+      - name: Restore the Maven repository of the samples
+        id: maven-samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
+          restore-keys: maven-sample-repository-v1-${{ runner.os }}-
       - name: Build the samples and the Gradle plugin scenarios
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:buildToolsTest :micronaut-graphql-tools-gradle-plugin:functionalTest --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
+      # A failed download leaves a `*.lastUpdated` marker (Maven would not try the artifact again until its update interval has passed)
+      # and an interrupted one a `*.part*` file: neither goes into the entry. The step saves after a failed run too, so what a
+      # rate-limited run did download is not lost.
+      - name: Save the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/1.0.x')
+        run: |
+          repository=test-suite-build/build/sample-work/maven-repository
+          if [ -d "$repository" ]; then
+            find "$repository" \( -name '*.lastUpdated' -o -name '*.part*' -o -name 'resolver-status.properties' \) -delete
+            rm -rf "$repository/io/micronaut/graphql/tools"
+            du -sh "$repository"
+          fi
+      - name: Store the Maven repository of the samples
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-suite-build/build/sample-work/maven-repository
+          key: maven-sample-repository-v1-${{ runner.os }}-${{ hashFiles('test-suite-build/samples/**/pom.xml', 'gradle/libs.versions.toml', 'mise.toml', 'mise.jdk25.toml') }}
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-build-tools
@@ -366,18 +480,38 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the library jobs apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "library=$library" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
           jdk: '25'
           tools: java maven
       - name: Run the Kotlin corpus
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:corpusKotlin --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-kotlin-corpus
@@ -402,18 +536,38 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the library jobs apply
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "library=$library" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
           jdk: '21'
           tools: java
       - name: Run the post-compile corpus
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:postCompileCorpusTest --no-daemon -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-post-compile-corpus
@@ -448,7 +602,7 @@ jobs:
           run=true
           if [ "$EVENT" = pull_request ]; then
             if changed=$(git diff --name-only HEAD^1 HEAD); then
-              if echo "$changed" | grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$'; then
+              if grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$' <<<"$changed"; then
                 echo "A path that can move the compile time changed: profiling."
               else
                 run=false
@@ -470,7 +624,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
-      # The trimmed profile (pull requests, and the merge_group and master push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
+      # The trimmed profile (pull requests, and the merge_group and 2.0.x push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
       # document edit, one warm-up and three measured builds, against the same budgets and the same checks-on versus checks-off ratio, with a slack of 900 ms (CompileTimeBudget).
       # The nightly run (perf-nightly.yml) measures all eight samples, the body edit and five builds, and fails on a budget miss.
       - name: Profile and check the budget
@@ -550,7 +704,7 @@ jobs:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (failure())
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-test-reports-graalvm${{ matrix.graalvm }}-graphql-java${{ matrix.graphql-java }}
@@ -603,7 +757,7 @@ jobs:
           fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default' && steps.gate.outputs.native == 'true'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
         with:
           tools: java
       - name: Run the native smoke test
@@ -664,6 +818,9 @@ jobs:
       - name: Test the port ledger
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-port-ledger.py
+      - name: Test the release-note check
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: python3 .github/scripts/test-check-release-note.py
 
   # The guide build (#57). The `snippet::` macro prints a warning and still succeeds when a snippet file or tag is missing in
   # one of the three suites, so the log is checked. The built guide is uploaded for reviewers; it is not published.
@@ -681,25 +838,45 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
-      - uses: ./.github/actions/setup-build
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`, the classifier of the native
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      - name: Decide whether the docs job applies
+        id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          docs=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              docs=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py docs)
+            else
+              echo "Could not diff against the base: running the docs job."
+            fi
+          fi
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true'
         with:
           jdk: ${{ matrix.java }}
           tools: java
       - name: Build the guide
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true'
         run: |
           set -o pipefail
           .github/scripts/retry-on-download-failure.sh ./gradlew docs --no-daemon 2>&1 | tee docs.log
       - name: Fail on a missing snippet
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true'
         run: |
           if grep -E 'NO FILE FOUND|not found in include file|include file not found|unexpected end tag|detected unclosed tag|mismatched end tag|unterminated .* block|Unresolved directive' docs.log; then
             echo "The guide has a missing snippet file or tag (test-suite-java, test-suite-kotlin, test-suite-groovy) or a broken block" >&2
             exit 1
           fi
       - name: Upload the guide
-        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guide
@@ -718,6 +895,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Two commits: the merge commit of a pull request and its base (HEAD^1), for the release-note check of the changed files.
+          fetch-depth: 2
       - name: Scan for forbidden names
         env:
           FORBIDDEN_NAMES: ${{ secrets.FORBIDDEN_NAMES }}
@@ -776,13 +956,20 @@ jobs:
             exit 1
           fi
           echo "consumer-name guard passed."
+      # Lives here because this job reads the pull request (title and labels) and needs no build tools. It runs on every event and
+      # exits at once unless the event is a pull request (#1589, CONTRIBUTING.md "Release notes").
+      - name: Check the release-note fragment of the pull request
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check-release-note.py
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
   # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.
-  # The ruleset also requires the branch to be up to date with master, so a green run is a run on top of the current master.
+  # The ruleset also requires the branch to be up to date with 2.0.x, so a green run is a run on top of the current 2.0.x.
   required:
     name: required checks
-    if: always()
+    # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
+    # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
+    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
     needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90

@@ -24,27 +24,33 @@
   <!-- tag::repositories[] -->
   <repositories>
     <repository>
-      <id>central</id>
-      <url>https://repo.maven.apache.org/maven2</url>
-    </repository>
-    <repository>
       <id>graphql-tools</id>
       <url>${graphql.tools.repository}</url>
       <snapshots>
         <enabled>true</enabled>
       </snapshots>
     </repository>
-  </repositories>
-  <pluginRepositories>
-    <pluginRepository>
+    <repository>
       <id>central</id>
       <url>https://repo.maven.apache.org/maven2</url>
-    </pluginRepository>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
     <pluginRepository>
       <id>graphql-tools</id>
       <url>${graphql.tools.repository}</url>
       <snapshots>
         <enabled>true</enabled>
+      </snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots>
+        <enabled>false</enabled>
       </snapshots>
     </pluginRepository>
   </pluginRepositories>

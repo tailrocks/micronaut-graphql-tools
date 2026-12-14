@@ -148,6 +148,7 @@ case under `exception/` that shows it:
 | `conflicting-class-mapping` | reports `mapping-conflict` when two classes bind one input type or enum to different Java classes, before the strict checks |
 | `dictionary-member-wins` | lets a `SchemaMappingDictionary` entry name the class of a union member or interface implementation that `@GraphQLType(name)` maps to a disjoint class: the member binds and nothing is reported (`incorrect-member-mapping`); the visitor cannot see the dictionary |
 | `dictionary-entry-wins` | lets a `SchemaMappingDictionary` entry win over two classes that match one object type by name (`ambiguous-type-class`); the visitor cannot see the dictionary |
+| `dictionary-class-wins` | lets a `SchemaMappingDictionary` entry map an object type to a guarded class while an unrelated Kotlin class named like the type implements a guarded interface without declaring the guard: the class is never bound and nothing is reported (`hand-written-guard-not-declared`); the visitor matches by name and cannot see the dictionary |
 | `ksp-repeated-declaration` | does nothing: no build of the sources compiles with the checks off, so there is no startup to judge (`compile.unchecked-impossible`; `hand-written-repeated-declaration` is a KSP-only compile error) |
 
 The ceiling must equal the number of entries, so a new exception shows as a raised ceiling in the review. An entry is stale and
@@ -250,5 +251,5 @@ that no mutant of a full run falls under is stale and fails, so the list may onl
 `-Pmutation.seed` (default 89) seeds the choice of the sampled cases and the shuffles, and `-Pmutation.limit` is the size of the sample (`0`
 is every mutant; the default for `test` is 100, and for `corpusMutation` 0). The time per mutant is in `build/corpus/mutations.txt`, with
 its outcome (`ok`, `FAIL`, `invalid`, `skipped`). Time budget: a mutant takes about 0.7 s, so the sample takes about a minute and the full run
-(about 2,400 mutants of 150 units) about 30 minutes, which is why it runs nightly in the canary workflow and not in `test`. Like the corpus, it runs on
+(4,717 mutants on seed 89) about an hour, which is why it runs nightly in the canary workflow and not in `test`. The task `corpusMutation` has a limit of 90 minutes of its own, where the other test tasks have 55, and the canary job 105. Like the corpus, it runs on
 the default graphql-java leg only.

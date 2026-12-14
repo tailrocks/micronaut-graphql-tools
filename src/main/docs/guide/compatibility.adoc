@@ -5,7 +5,7 @@ The published modules require Micronaut core 4.10.16, the oldest release that th
 Required versus canary:
 
 * Required (blocks merges): JDK 17, 21 and 25, the graphql-java floor, default and ceiling legs.
-* Canary (never blocks a merge, runs on `master`, daily and on demand): JDK 27, the newest graphql-java, the newest Kotlin and native on the newest graphql-java.
+* Canary (never blocks a merge, runs on `2.0.x`, daily and on demand): JDK 27, the newest graphql-java, the newest Kotlin and native on the newest graphql-java.
 
 == Consuming milestone previews
 

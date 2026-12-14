@@ -1,0 +1,1 @@
+hand-written-guard-not-declared Book.title schema.graphqls:8:3
