@@ -22,6 +22,10 @@ dependencies {
     // The Groovy runtime of the application classes. Nothing else puts it on the runtime classpath: the tests got it from
     // Spock, so the application itself (run, shadowJar) was missing it.
     implementation(mn.groovy)
+    // The application's own WebSocket endpoint (example.smoke.SmokeSubscriptionEndpoint). `mn` is the core BOM 5.3.1, but the Micronaut plugin's
+    // platform BOM manages micronaut-websocket at 5.2.30, which has no WebSocketMethods that micronaut-http-server 5.3.1 loads for an
+    // endpoint: the native executable died at startup in ServerWebSocketProcessor. A direct dependency aligns it with the server.
+    implementation(mn.micronaut.websocket)
     runtimeOnly(mnLogging.logback.classic)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.http.client)
