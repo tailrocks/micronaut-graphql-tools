@@ -60,6 +60,21 @@ def adds_unreleased_bullet(base_text, head_text):
     return bool(unreleased_bullets(head_text) - unreleased_bullets(base_text))
 
 
+def moved_bullets(base_text, head_text):
+    """The bullets that the head removes from the Unreleased section: the migration of #1589 moves each into a fragment."""
+    return unreleased_bullets(base_text) - unreleased_bullets(head_text)
+
+
+def new_fragments(contents, base_text, head_text):
+    """The added or modified fragments (name -> text) that are not a bullet moved out of the Unreleased section.
+
+    A fragment whose text equals a bullet that the same pull request removes from the section is a move, not a new change,
+    so moving the list into fragments (#1589) does not count against the one-fragment rule.
+    """
+    moved = moved_bullets(base_text, head_text)
+    return [name for name, text in contents.items() if text.strip() not in moved]
+
+
 def waived(labels, body):
     return NO_NOTES_LABEL in labels or NO_NOTES_LINE.search(body or "") is not None
 
@@ -105,7 +120,9 @@ def main(argv):
     added = [name for name in git("diff", "--name-only", "--no-renames", "--diff-filter=AM", base, head, "--", FRAGMENT_DIR).splitlines() if name]
     base_history = git("show", f"{base}:{HISTORY}")
     head_history = git("show", f"{head}:{HISTORY}")
-    found = problems(title, labels, added, adds_unreleased_bullet(base_history, head_history), body)
+    contents = {name: git("show", f"{head}:{name}") for name in added}
+    found = problems(title, labels, new_fragments(contents, base_history, head_history),
+                     adds_unreleased_bullet(base_history, head_history), body)
     for message in found:
         print(f"::error title=release note::{message}")
     return 1 if found else 0

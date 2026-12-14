@@ -74,7 +74,7 @@ expect("a PR that edits the list fails", len(check.problems("fix: x", [], [FRAGM
 expect("a PR that edits the list fails even with a fragment and the label", len(check.problems("docs: x", ["no-release-notes"], [FRAGMENT], True)), 1)
 
 # end to end: a throwaway repository with a base commit and a head commit
-def repo_with(changes):
+def repo_with(changes, base_history=None):
     directory = tempfile.mkdtemp(prefix="check-release-note-")
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
@@ -83,7 +83,7 @@ def repo_with(changes):
         return subprocess.run(["git", "-C", directory, *args], check=True, capture_output=True, text=True, env=env).stdout
 
     git("init", "-q")
-    for path, text in {"src/main/docs/guide/releaseHistory.adoc": HISTORY}.items():
+    for path, text in {"src/main/docs/guide/releaseHistory.adoc": base_history or HISTORY}.items():
         Path(directory, path).parent.mkdir(parents=True, exist_ok=True)
         Path(directory, path).write_text(text)
     git("add", "-A")
@@ -117,6 +117,23 @@ intro = HISTORY.replace("Changes on 2.0.x.", "Changes on 2.0.x, edited.")
 expect("end to end: an edit of the section's intro passes", run_script(*repo_with({"src/main/docs/guide/releaseHistory.adoc": intro}), "docs: x"), 0)
 directory, base, head = repo_with({"README.md": "x\n"})
 expect("end to end: a docs pull request with no fragment passes", run_script(directory, base, head, "docs: x"), 0)
+
+# The migration of #1589 moves the Unreleased bullets into fragments: a moved bullet is no new fragment.
+LISTED = HISTORY.replace("include::{unreleased-notes}[]", "* One (#1601): text.\n* Two (#1602): text.\ninclude::{unreleased-notes}[]")
+expect("a fragment equal to a moved bullet is not new",
+       check.new_fragments({"a/1601.adoc": "* One (#1601): text.\n", "a/1602.adoc": "* Two (#1602): text.\n"}, LISTED, HISTORY), [])
+expect("a fragment of a bullet the head keeps is new",
+       check.new_fragments({"a/1601.adoc": "* One (#1601): text.\n"}, LISTED, LISTED), ["a/1601.adoc"])
+expect("an edited moved bullet is new", check.new_fragments({"a/1601.adoc": "* One (#1601): other.\n"}, LISTED, HISTORY), ["a/1601.adoc"])
+moved = {"src/main/docs/guide/releaseHistory.adoc": HISTORY,
+         "src/main/docs/guide/release-notes/unreleased/1601.adoc": "* One (#1601): text.\n",
+         "src/main/docs/guide/release-notes/unreleased/1602.adoc": "* Two (#1602): text.\n"}
+expect("end to end: moving two bullets into fragments passes", run_script(*repo_with(moved, LISTED), "build: x"), 0)
+expect("end to end: a fix that moves two bullets and adds its own fragment passes",
+       run_script(*repo_with(dict(moved, **{FRAGMENT: "* Fix (#1550): text.\n"}), LISTED), "fix: x"), 0)
+expect("end to end: moving two bullets and adding two new fragments fails",
+       run_script(*repo_with(dict(moved, **{FRAGMENT: "* Fix (#1550): text.\n",
+                                          "src/main/docs/guide/release-notes/unreleased/1603.adoc": "* Three (#1603): text.\n"}), LISTED), "build: x"), 1)
 
 if failures:
     print("\n\n".join(failures))
