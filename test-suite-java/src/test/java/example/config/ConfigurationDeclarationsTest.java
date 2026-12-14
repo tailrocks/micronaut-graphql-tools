@@ -19,6 +19,7 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.ConfigurationReader;
 import io.micronaut.context.annotation.EachProperty;
 import io.micronaut.inject.BeanDefinition;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -65,6 +66,9 @@ class ConfigurationDeclarationsTest {
 
     @Test
     void shipsNoApplicationConfigurationFileInALibraryJar() throws IOException {
+        // A native image holds every resource, the ones of the suite included, under the protocol `resource`: it cannot tell a library jar
+        // from the suite itself. The JVM run of this test checks the jars.
+        Assumptions.assumeTrue(System.getProperty("org.graalvm.nativeimage.imagecode") == null, "the classpath of a native image has no jars");
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         List<String> inJars = new ArrayList<>();
         for (String name : List.of("application.yml", "application.yaml", "application.properties", "application.json", "application.toml")) {
