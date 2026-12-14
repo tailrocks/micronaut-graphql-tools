@@ -1,0 +1,43 @@
+* Writing results to /home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/test-suite-build/build/profiler/output/kotlin-ksp
+* Inspecting the build using Gradle version '9.9.3'
+* Running scenario kotlin-ksp-schema-on using Gradle 9.9.3 (scenario 1/1)
+* Stopping daemons
+* Running warm-up build #1
+ERROR: failed to run build. See log file for details.
+* Stopping daemons
+org.gradle.tooling.BuildException: Could not execute build using connection to Gradle installation '/home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/test-suite-build/build/profiler/gradle-user-home/wrapper/dists/gradle-9.9.3-bin/190gi9k6l4f1fob4sut7oct5/gradle-9.9.3'.
+	at org.gradle.profiler.gradle.ToolingApiGradleClient.lambda$runTasks$0(ToolingApiGradleClient.java:53)
+	at org.gradle.profiler.Main.main(Main.java:38)
+Caused by: org.gradle.internal.exceptions.LocationAwareException: Execution failed for task ':kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+	at org.gradle.initialization.exception.DefaultExceptionAnalyser.transform(DefaultExceptionAnalyser.java:9)
+	... 2 more
+Caused by: org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+	at org.gradle.api.internal.tasks.execution.DefaultTaskNodeExecutor.executeCatchingFailures(DefaultTaskNodeExecutor.java:50)
+Caused by: org.gradle.api.internal.artifacts.ivyservice.TypedResolveException: Could not resolve all files for configuration ':detachedConfiguration3'.
+	at org.gradle.api.internal.artifacts.ResolveExceptionMapper.mapFailures(ResolveExceptionMapper.java:62)
+Caused by: org.gradle.internal.resolve.ArtifactResolveException: Could not download symbol-processing-aa-embeddable-2.1.21-2.0.2.jar (com.google.devtools.ksp:symbol-processing-aa-embeddable:2.1.21-2.0.2)
+	at org.gradle.api.internal.artifacts.repositories.resolver.ExternalResourceResolver$RemoteRepositoryAccess.resolve(ExternalResourceResolver.java:101)
+	... 36 more
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/devtools/ksp/symbol-processing-aa-embeddable/2.1.21-2.0.2/symbol-processing-aa-embeddable-2.1.21-2.0.2.jar'.
+	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
+	... 2 more
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/devtools/ksp/symbol-processing-aa-embeddable/2.1.21-2.0.2/symbol-processing-aa-embeddable-2.1.21-2.0.2.jar'.
+	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:298)
+Caused by: org.gradle.internal.resource.HttpErrorStatusCodeException: Received status code 429 from server: Too Many Requests
+	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:298)
+	... 59 more
+
+* Results written to /home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/test-suite-build/build/profiler/output/kotlin-ksp
+  /home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/test-suite-build/build/profiler/output/kotlin-ksp/benchmark.csv
+
+> Task :test-suite-build:compileTimeProfile FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test-suite-build:compileTimeProfile' (registered in build file 'test-suite-build/build.gradle.kts').
+> Process 'command '/home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/test-suite-build/profiler/run.sh'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Get more help at https://help.gradle.org.
