@@ -49,7 +49,7 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
         given:
         def repository = new File(System.getProperty('plugin.repository')).toURI()
         write('settings.gradle.kts', """
-            pluginManagement { repositories { maven { url = uri("${repository}") }; mavenCentral() } }
+            pluginManagement { repositories { exclusiveContent { forRepository { maven { url = uri("${repository}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }; mavenCentral() } }
             rootProject.name = "sample"
         """.stripIndent())
         write('gradle.properties', "org.gradle.vfs.watch=false\n")
@@ -63,7 +63,7 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
                 id("io.micronaut.graphql.tools") version "${VERSION}"
             }
             repositories {
-                maven { url = uri("${repository}") }
+                exclusiveContent { forRepository { maven { url = uri("${repository}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             graphqlTools {
