@@ -1,3 +1,5 @@
+import java.util.concurrent.Callable
+
 plugins {
     id("io.micronaut.build.internal.graphql-tools-test-module")
     id("me.champeau.jmh") version "0.7.4"
@@ -389,6 +391,13 @@ val allocationTestTask = tasks.register<Test>("allocationTest") {
     // profiler reports the C2 steady state.
     forkEvery = 1
     maxParallelForks = 1
+    // It starts after every other test task of the build. Each test measures on one thread and takes a few seconds alone, but a CI runner
+    // (4 cores) that is also running the corpus forks, KSP and the suites' tests took 1 to 3 minutes per test, and the 5-minute limit of
+    // graphql-tools-test-timeout killed ClientDecodeUnwrapAllocationTest (SIGKILL, "exit value 137", which looks like the OOM killer;
+    // #636, run of de96339a4). Alone, the 39 tests take about 5 minutes. Only an order: it adds no dependency and changes no input.
+    mustRunAfter(Callable {
+        rootProject.allprojects.flatMap { it.tasks.withType<Test>().matching { test -> test.path != path } }
+    })
     minHeapSize = "512m"
     maxHeapSize = "512m"
     jvmArgs("-XX:+UseG1GC", "-XX:TieredStopAtLevel=1")
