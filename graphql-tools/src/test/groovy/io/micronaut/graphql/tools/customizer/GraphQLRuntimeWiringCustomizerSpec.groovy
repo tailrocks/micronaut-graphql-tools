@@ -22,6 +22,7 @@ import graphql.schema.GraphQLCodeRegistry
 import graphql.schema.StaticDataFetcher
 import graphql.schema.GraphQLScalarType
 import graphql.schema.TypeResolver
+import graphql.schema.idl.MapEnumValuesProvider
 import graphql.schema.idl.RuntimeWiring
 import graphql.schema.idl.WiringFactory
 import graphql.schema.visibility.BlockedFields
@@ -29,6 +30,7 @@ import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.BeanInstantiationException
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.annotation.Order
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.customizer.GraphQLRuntimeWiringCustomizer
@@ -44,6 +46,7 @@ class GraphQLRuntimeWiringCustomizerSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "GraphQLRuntimeWiringCustomizerSpec"
     static final String SPEC_NAME_OVERRIDE = "GraphQLRuntimeWiringCustomizerSpec.override"
+    static final String SPEC_NAME_ENUM_OVERRIDE = "GraphQLRuntimeWiringCustomizerSpec.enumOverride"
     static final String SPEC_NAME_CODE_REGISTRY = "GraphQLRuntimeWiringCustomizerSpec.codeRegistry"
     static final String SPEC_NAME_SHADOW = "GraphQLRuntimeWiringCustomizerSpec.shadow"
     static final String SPEC_NAME_SHADOW_UNBOUND_TWICE = "GraphQLRuntimeWiringCustomizerSpec.shadowUnboundTwice"
@@ -67,6 +70,7 @@ type Query {
   item: Item
   amount: Long
   payload: Payload
+  color: Color
 }
 
 type Item {
@@ -80,6 +84,11 @@ type Other {
 }
 
 scalar Long
+
+enum Color {
+  RED
+  GREEN
+}
 """
 
     static boolean builderRejectsReplacedDataFetcher() {
@@ -144,6 +153,23 @@ scalar Long
   scalar Long (${ReplaceScalarAndTypeResolver.name})
   type resolver of Payload (${ReplaceScalarAndTypeResolver.name})
   Bind these fields with the library, wrap data fetchers with a SchemaDirective bean, serve a field with the customizer's own data fetcher by returning its coordinate from GraphQLRuntimeWiringCustomizer#getClaimedFields() (or remove the registration to keep the library's binding), or change the built schema with a GraphQLSchemaCustomizer."""
+    }
+
+    void "replacing an enum values provider fails the startup and names it with every other replacement on every graphql-java line"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME_ENUM_OVERRIDE)
+
+        when:
+        getGraphQLBean()
+
+        then:
+        def e = thrown(BeanInstantiationException)
+        e.cause instanceof SchemaBindingException
+        e.cause.getCode() == BindingCode.RUNTIME_WIRING_OVERRIDE
+        e.cause.replacements == [
+                "data fetcher of Query.hello (${ReplaceEnumValuesAndFetcher.name})".toString(),
+                "enum values provider of Color (${ReplaceEnumValuesAndFetcher.name})".toString(),
+        ]
     }
 
     void "replacing a bound data fetcher or type resolver through the code registry fails on every graphql-java line"() {
@@ -247,6 +273,16 @@ scalar Long
         }
     }
 
+    @Requires(property = 'spec.name', value = SPEC_NAME_ENUM_OVERRIDE)
+    @Singleton
+    static class ReplaceEnumValuesAndFetcher implements GraphQLRuntimeWiringCustomizer {
+        @Override
+        void customize(RuntimeWiring.Builder builder) {
+            builder.type('Color') { it.enumValues(new MapEnumValuesProvider([RED: 'r', GREEN: 'g'])) }
+            builder.type('Query') { it.dataFetcher('hello', new StaticDataFetcher('hijacked')) }
+        }
+    }
+
     @Requires(property = 'spec.name', value = SPEC_NAME_CODE_REGISTRY)
     @Singleton
     static class ReplaceThroughCodeRegistry implements GraphQLRuntimeWiringCustomizer {
@@ -301,6 +337,15 @@ scalar Long
         Payload payload() {
             return new Item()
         }
+
+        Color color() {
+            return Color.RED
+        }
+    }
+
+    @Introspected
+    static enum Color {
+        RED, GREEN
     }
 
     static interface Payload {
