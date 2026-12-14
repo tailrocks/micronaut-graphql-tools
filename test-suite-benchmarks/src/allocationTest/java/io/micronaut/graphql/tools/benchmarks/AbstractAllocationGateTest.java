@@ -160,7 +160,8 @@ abstract class AbstractAllocationGateTest {
     /**
      * The bytes that a field allocates with the security module installed. An unsecured field fails the gate when it is above what
      * the same field allocates without the module, the root method of the base case. A secured field that passes has a baseline of
-     * its own: the role check iterates the view that {@code Authentication.getRoles()} of Micronaut Security returns, which allocates.
+     * its own: the role check reads the view that {@code Authentication.getRoles()} of Micronaut Security returns without an iterator
+     * (#1594), so the baseline is the little that remains.
      */
     private static double withSecurityModule(String name) throws Exception {
         try (BenchmarkCases secured = new BenchmarkCases(0, BenchmarkCases.Instrumented.NONE, BenchmarkCases.Decorators.UNSELECTIVE, true)) {
