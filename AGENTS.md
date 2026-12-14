@@ -78,7 +78,7 @@ Run the checks that cover what you changed, and before you push run the full bui
   compile-time metadata (`BeanIntrospection`, Serde), not on an `ObjectMapper`. Input conversion is built from the bean
   introspection at startup (#37) and uses no Jackson; add none. The library declares no Jackson dependency (#36).
 - **Dependencies.** Dependencies come from the Micronaut version catalog (`mn.*`) first; `gradle/libs.versions.toml` only holds what Micronaut does not manage; overrides need a recorded reason.
-- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 4 conventions on `master` and `1.0.x`, Micronaut 5 conventions on `2.0.x` only (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on any branch before the 1.0.0-RC1 tag or on `1.0.x`.
+- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 4 conventions on `1.0.x` and, until the Micronaut 5 move (#636), on `2.0.x`; Micronaut 5 conventions on `2.0.x` only (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on any branch before the 1.0.0-RC1 tag or on `1.0.x`.
 - **Publishing.** Nothing goes to Maven Central or GitHub Releases, and there are no snapshots; milestone (`X.Y.Z-M<n>`) and release candidate (`X.Y.Z-RC<n>`) versions are
   published to this repository's GitHub Packages (Maven) by a tag-triggered workflow only (never publish by hand).
   The workflow runs only in this repository.
@@ -102,7 +102,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 
 ## Pull requests
 
-- Branch from `master`. Commit with `git commit -s` (DCO sign-off on every commit); commits without it cannot be accepted.
+- Branch from `2.0.x`. Commit with `git commit -s` (DCO sign-off on every commit); commits without it cannot be accepted.
 - Title: conventional commit (`feat:`, `fix:`, `docs:`, `build:`, `ci:`, `perf:`, `test:`, `chore:`). It becomes the squash
   commit message.
 - Body: `Closes #<issue>` for the issue the change finishes.
@@ -112,8 +112,8 @@ Run the checks that cover what you changed, and before you push run the full bui
   succeeded, except that a failed or timed-out (cancelled) `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
   included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
-  are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `master`: a PR is tested
-  on the merge with the `master` of the start of its run, and updating the branch is optional. If `master` goes red after a merge, fix it or revert the offending merge promptly.
+  are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `2.0.x`: a PR is tested
+  on the merge with the `2.0.x` of the start of its run, and updating the branch is optional. If `2.0.x` goes red after a merge, fix it or revert the offending merge promptly.
 - No admin bypass: a red, cancelled or pending check blocks the merge.
 
 ## Model routing

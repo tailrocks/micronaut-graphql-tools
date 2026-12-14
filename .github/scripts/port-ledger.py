@@ -49,7 +49,7 @@ def is_ported(sha, ported_from_target, target):
 def main():
     parser = argparse.ArgumentParser(description="List the commits of --source that --target does not have.")
     parser.add_argument("--source", default="origin/1.0.x", help="the line whose fixes must reach the target")
-    parser.add_argument("--target", default="origin/master", help="the line that must have them (2.0.x once master is renamed)")
+    parser.add_argument("--target", default="origin/2.0.x", help="the line that must have them (default: origin/2.0.x)")
     parser.add_argument("--since", help="check only commits after this revision (default: the merge-base of source and target)")
     args = parser.parse_args()
 

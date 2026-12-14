@@ -45,7 +45,7 @@ class ClientSourceSetsFunctionalSpec extends ClientProjectsFunctionalSpec {
     private static final List<String> INTROSPECTIONS = ['$GetBookBook$Introspection.class', '$GetBookVariables$Introspection.class',
                                                         '$BookInput$Introspection.class']
 
-    private static final String REPOSITORIES = 'repositories {\n    maven { url = uri("%s") }\n    mavenCentral()\n}\n'
+    private static final String REPOSITORIES = 'repositories {\n    exclusiveContent { forRepository { maven { url = uri("%s") } }; filter { includeGroup("io.micronaut.graphql.tools") } }\n    mavenCentral()\n}\n'
 
     private String buildScript(String plugins, String dependencies, String extra = '') {
         """

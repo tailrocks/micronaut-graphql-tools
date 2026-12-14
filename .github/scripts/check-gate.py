@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Keeps the master check equal to the pull request check (see MAINTAINING.md, "One gate").
+"""Keeps the 2.0.x check equal to the pull request check (see MAINTAINING.md, "One gate").
 
 Reads .github/workflows/*.yml as text (no YAML library: the files keep the layout this script relies on) and fails when:
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
   2. a job of gradle.yml has an `if:` (only `required` has one, exactly `${{ always() && (github.event_name != 'push' || !cancelled()) }}`, and a job that needs `dependency-cache` has exactly
-     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on master;
+     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on 2.0.x;
   3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
-  4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
+  4. another workflow runs on a push to a branch (tags are fine): a check that only 2.0.x pushes run is red on 2.0.x and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
      before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
   6. the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: without it an edit run skips every other step and reports green unchecked;
-  7. gradle.yml has no `workflow_dispatch` trigger: a commit that keeps being superseded on master could not get its one green full run on demand;
-  8. the `concurrency:` group names the commit (`github.sha`), or `cancel-in-progress` does not cover `push`: every superseded master run would stay in the runner queue.
+  7. gradle.yml has no `workflow_dispatch` trigger: a commit that keeps being superseded on 2.0.x could not get its one green full run on demand;
+  8. the `concurrency:` group names the commit (`github.sha`), or `cancel-in-progress` does not cover `push`: every superseded 2.0.x run would stay in the runner queue.
   9. a heavy job (a job that the path classes of `classify-changes.py` skip on a pull request) does not compute its class in its first step after
      the checkout (`id: gate`, `classify-changes.py <class>`), or a later step of it lacks `if: <SKIP_ON_EDIT> && steps.gate.outputs.<class> == 'true'`
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
@@ -213,7 +213,7 @@ for event in ("push", "pull_request", "merge_group"):
                 if re.match(r"^    (paths|paths-ignore|branches-ignore):", m) or (event == "merge_group" and re.match(r"^    branches:", m)):
                     problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches`, and `merge_group` not at all, so that every event runs for the same changes")
 if not any(re.match(r"^  workflow_dispatch:", l) for l in block):
-    problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on master can still get its one green full run")
+    problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on 2.0.x can still get its one green full run")
 
 
 def top_level_block(lines, key):
@@ -234,9 +234,9 @@ cancel_line = next((l for l in concurrency if re.match(r"^  cancel-in-progress:"
 if not group_line:
     problems.append("gradle.yml has no `concurrency: group:`")
 elif "github.sha" in group_line:
-    problems.append("the `concurrency:` group of gradle.yml names the commit (`github.sha`): a group per commit cancels nothing, so every superseded master run keeps its place in the runner queue; group by `github.ref`")
+    problems.append("the `concurrency:` group of gradle.yml names the commit (`github.sha`): a group per commit cancels nothing, so every superseded 2.0.x run keeps its place in the runner queue; group by `github.ref`")
 if "github.event_name == 'push'" not in cancel_line:
-    problems.append("`cancel-in-progress:` of gradle.yml does not cover `push` (`github.event_name == 'push'`): a newer push to master must cancel the run of the commit it supersedes")
+    problems.append("`cancel-in-progress:` of gradle.yml does not cover `push` (`github.event_name == 'push'`): a newer push to 2.0.x must cancel the run of the commit it supersedes")
 push, pr = branches(block, "push"), branches(block, "pull_request")
 if push != pr:
     problems.append(f"gradle.yml: `push` branches {push} differ from `pull_request` branches {pr}")
