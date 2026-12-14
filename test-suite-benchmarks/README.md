@@ -90,7 +90,7 @@ Cold start of a context that binds a generated schema, `BindingBenchmark` (`reco
 -bm ss`) and `RetainedHeapBenchmark`, measured with `scripts/startup-ab.py`: 25 forks per build, the builds interleaved in
 a rotating order. Oracle GraalVM 25.0.5 (JDK 25), graphql-java default leg, Apple M1 Max (10 cores, 64 GB), shared with
 other users' processes: the one-minute load average at the start of a fork had a median of 8 (6 to 32). Allocation is `gc.alloc.rate.norm` of
-`-prof gc`, 5 forks per build (the figures of one build vary by less than 3 percent between forks). Each pair differs by one commit; the benchmark sources of the current master were
+`-prof gc`, 5 forks per build (the figures of one build vary by less than 3 percent between forks). Each pair differs by one commit; the benchmark sources of the current 2.0.x were
 applied to each checkout with the package names of that checkout. "Before" and "after" are medians; the interval is a 95 percent
 bootstrap interval of the median difference.
 

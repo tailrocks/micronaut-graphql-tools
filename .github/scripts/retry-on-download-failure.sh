@@ -13,7 +13,7 @@
 # The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
-# fail every retry at once, and, written into master's Gradle cache, would fail every later run until the entry expires.
+# fail every retry at once, and, written into 2.0.x's Gradle cache, would fail every later run until the entry expires.
 # The checkPom task reports a runner repository access failure as "declares a non-resolvable dependency" for an artifact that
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
 # count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
