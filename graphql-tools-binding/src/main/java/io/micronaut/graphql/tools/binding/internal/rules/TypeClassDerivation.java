@@ -176,20 +176,20 @@ public final class TypeClassDerivation {
     /**
      * The startup binds the type that a property returns like the one that a method returns: it rejects a wrapper that the
      * field does not take (an {@code Optional} at a non-null field) and a reactive type, because a property is read, never
-     * invoked and a {@code Publisher} is only adapted from a method, and it reports the constants of an enum that the schema
-     * enum lacks.
+     * invoked and a {@code Publisher} is only adapted from a method. It also binds the enum that a property ends in, so a
+     * constant of that enum without a schema value is a finding of the class, whichever field or interface return reaches it.
      *
      * @param schema     the schema
      * @param model      the type model
      * @param type       a class with a bean introspection
      * @param declared   the name that {@code @GraphQLType} declares, or empty
      * @param convention the naming convention of the type classes, or {@code null} for none
-     * @return a finding for each property whose type does not bind the field, and for each unbound enum constant it reaches, for a
-     * field of an object type that the class matches
+     * @return a finding for each property whose type does not bind the field, and for each unbound constant of an enum that a
+     * property of an introspected class ends in, for a field of an object type that the class matches
      */
-    public static List<Finding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
+    public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
-        List<Finding> findings = new ArrayList<>();
+        List<PropertyFinding> findings = new ArrayList<>();
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -214,14 +214,14 @@ public final class TypeClassDerivation {
                     failure = WrapperRules.publisherOnProperty();
                 }
                 if (failure != null) {
-                    findings.add(new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(), coordinate,
-                            "the return type of " + property.accessorText() + " cannot be bound to " + coordinate + ": "
-                                    + failure, null, null, location(schema, coordinate), null));
+                    findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
+                            coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
+                            + ": " + failure, null, null, location(schema, coordinate), null)));
                     continue;
                 }
                 InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
                 if (leaf != null) {
-                    unboundConstants(schema, model, leaf, findings);
+                    unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
         }
@@ -230,7 +230,8 @@ public final class TypeClassDerivation {
 
     // the startup binds the enum that a property returns like the one that a method returns, and reports its constants that the
     // schema enum lacks
-    private static void unboundConstants(SchemaModel schema, TypeModel model, InputBindingFindings.Leaf leaf, List<Finding> findings) {
+    private static void unboundConstants(SchemaModel schema, TypeModel model, InputBindingFindings.Leaf leaf, String coordinate,
+                                         List<PropertyFinding> findings) {
         if (!(leaf.schemaType() instanceof TypeName name)
                 || !(schema.registry().getType(name.getName()).orElse(null) instanceof EnumTypeDefinition definition)
                 || leaf.type().array() || leaf.type().primitive()) {
@@ -247,9 +248,9 @@ public final class TypeClassDerivation {
         }
         for (String constant : verdict.unboundConstants()) {
             String member = enumClass.name() + "#" + constant;
-            findings.add(new Finding(BindingCode.UNBOUND_ENUM_CONSTANT.getCode(), member,
+            findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNBOUND_ENUM_CONSTANT.getCode(), member,
                     "the enum constant " + member + " has no value in the schema enum " + name.getName(), null, null, null,
-                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore"));
+                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore")));
         }
     }
 
@@ -441,5 +442,14 @@ public final class TypeClassDerivation {
     }
 
     private record Added(String interfaceName, List<String> directives) {
+    }
+
+    /**
+     * @param field   the coordinate of the field that the property of the class serves
+     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from: a visitor
+     *                reports it as a warning, because the class is matched to the object type by its name and the startup can
+     *                replace the property or bind another class
+     */
+    public record PropertyFinding(String field, Finding finding) {
     }
 }

@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  book: Book
+}
+
+type Book {
+  title: String!
+  kind: Kind!
+}
+
+enum Kind {
+  FICTION
+}
