@@ -481,7 +481,7 @@ jobs:
           run=true
           if [ "$EVENT" = pull_request ]; then
             if changed=$(git diff --name-only HEAD^1 HEAD); then
-              if echo "$changed" | grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$'; then
+              if grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$' <<<"$changed"; then
                 echo "A path that can move the compile time changed: profiling."
               else
                 run=false
