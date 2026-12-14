@@ -17,6 +17,7 @@ The 2.0 line, on `master`, builds on Micronaut 5. No 2.x version is published ye
 === What this release changes
 
 * Apollo `graphql-ws` sub-protocol (#637): `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including the `ka` keep-alive. It is deprecated, not removed: a later major release removes it. Move clients to `graphql-transport-ws`.
+* Future argument of an input type (#1550): the compile-time check no longer unwraps a `java.util.concurrent.Future<T>` argument like a `CompletionStage<T>` and judges `T`. The startup never did: it rejects the argument with `[incorrect-class-mapping]`, so a build that compiled with no finding failed at start-up, and a wrong `T` got a different finding on each side. A `Future<T>` argument is not supported (see <<inputs,Inputs>>); `CompletionStage<T>` and `CompletableFuture<T>` are unchanged.
 
 == 1.0.0-RC1
 

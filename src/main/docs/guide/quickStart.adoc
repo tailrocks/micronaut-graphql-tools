@@ -23,7 +23,7 @@ The coordinates and the BOM (`io.micronaut.graphql.tools:micronaut-graphql-tools
 +
 dependency:micronaut-graphql-tools[groupId=io.micronaut.graphql.tools,version=1.0.0-RC1]
 +
-Milestone previews are published to the https://github.com/tailrocks/micronaut-graphql-tools/packages[GitHub Packages] Maven registry of the repository, not to Maven Central, so the build also needs that repository. GitHub Packages needs a token with the `read:packages` scope even to download a public package (see <<compatibility,Compatibility>>). In Gradle:
+Milestone previews are published to the https://github.com/tailrocks/micronaut-graphql-tools/packages[GitHub Packages] Maven registry of the repository, not to Maven Central, so the build also needs that repository. GitHub Packages needs a token with the `read:packages` scope even to download a public package (see <<compatibility,Compatibility>>). Without a token, build a pre-release from its tag (<<prereleaseWithoutCredentials,Resolving a pre-release without credentials>>). In Gradle:
 +
 [source,groovy]
 ----

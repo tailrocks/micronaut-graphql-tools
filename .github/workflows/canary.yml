@@ -212,3 +212,17 @@ jobs:
           tools: java github:google/osv-scanner
       - name: Scan the runtime dependencies
         run: .github/scripts/retry-on-download-failure.sh .github/scripts/vulnerability-audit.sh
+
+  # Weekly (the Monday cron) and on demand. Lists the 1.0.x fixes that the 2.0 line does not have (MAINTAINING.md, "Porting fixes
+  # between 1.0.x and the 2.0 line"). It needs the full history and every branch, so the checkout fetches them all.
+  port-ledger:
+    name: port ledger
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '47 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: List the 1.0.x fixes missing on the 2.0 line
+        run: python3 .github/scripts/port-ledger.py --source origin/1.0.x --target origin/master
