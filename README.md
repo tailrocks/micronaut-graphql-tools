@@ -4,7 +4,7 @@
 
 Schema-first approach for building GraphQL applications with Micronaut 4, in Java, Kotlin and Groovy.
 
-This is not an official Micronaut module yet: it is developed here and is intended for later contribution to the Micronaut Foundation. Milestone previews (`1.0.0-M<n>`) are published to the GitHub Packages Maven registry of this repository (see [Release History](src/main/docs/guide/releaseHistory.adoc)); nothing is published to Maven Central.
+This is not an official Micronaut module yet: it is developed here and is intended for later contribution to the Micronaut Foundation. Milestone previews (`1.0.0-M<n>`) are published to the GitHub Packages Maven registry of this repository (see [Release History](src/main/docs/guide/releaseHistory.adoc)); nothing is published to Maven Central. To use a pre-release without a registry token, build it from its tag: see [Resolving a pre-release without credentials](src/main/docs/guide/compatibility.adoc).
 
 ## Documentation
 
@@ -59,6 +59,7 @@ and test it.
 | [`docs-examples-groovy`](docs-examples-groovy/README.md) | `:micronaut-docs-examples-groovy` | The guide examples in Groovy, with a test that runs the quickstart. |
 | [`test-suite-tck`](test-suite-tck/README.md) | `:test-suite-tck` | The execution-behaviour scenarios that the example suites run. |
 | [`test-suite-benchmarks`](test-suite-benchmarks/README.md) | `:test-suite-benchmarks` | JMH benchmarks and the allocation gate. |
+| [`test-suite-benchmarks-client`](test-suite-benchmarks-client/README.md) | `:test-suite-benchmarks-client` | JMH benchmarks of the GraphQL client: codec, loopback call, cold start. |
 | [`test-suite-java`](test-suite-java/README.md) | `:test-suite-java` | The example application in Java, with its tests. |
 | [`test-suite-serde`](test-suite-serde/README.md) | `:test-suite-serde` | The null-field checks on Micronaut Serialization, with their native test. |
 | [`test-suite-codegen-java`](test-suite-codegen-java/README.md) | `:test-suite-codegen-java` | An application whose contracts and models are generated, and the tests that bind them. |

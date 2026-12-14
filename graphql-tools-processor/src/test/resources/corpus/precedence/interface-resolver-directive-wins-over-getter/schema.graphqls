@@ -1,0 +1,25 @@
+schema {
+  query: Query
+}
+
+directive @computed on FIELD_DEFINITION
+
+type Query {
+  text: TextSection
+  sections: [Section!]!
+}
+
+interface Section {
+  title: String!
+  summary: String!
+}
+
+type TextSection implements Section {
+  title: String!
+  summary: String! @computed
+}
+
+type MediaSection implements Section {
+  title: String!
+  summary: String!
+}

@@ -34,7 +34,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Compile-time budget | `./gradlew :test-suite-build:compileTimeBudget -PgradleProfiler=<path to gradle-profiler>` | Changes to the compile-time checks or to `test-suite-build/profiler` (JDK 25, needs a gradle-profiler install; CI job `compile-time budget`, gated) |
 | Generation performance | `./gradlew :test-suite-build:generationPerf -PgradleProfiler=<path to gradle-profiler>` | Changes to the generator, the Gradle plugin's generation task or `test-suite-build/profiler/generation.*` (JDK 25, needs a gradle-profiler install; prints the table of cold, warm, unchanged and edit times; nightly in the `compile-time` job) |
 | Guide | `./gradlew docs` (as the bullet below says) | Docs or `snippet::` changes; then check the log (below) |
-| Benchmarks | `./gradlew :test-suite-benchmarks:check` | Hot path, allocation or startup changes |
+| Benchmarks | `./gradlew :test-suite-benchmarks:check :test-suite-benchmarks-client:check` | Hot path, allocation, startup or client changes |
 | Public API snapshot | `./gradlew apiCheck` (part of `check`); after an intended signature change `./gradlew apiDump`, then review and commit the `api/` files | Changes to a public or protected member of a published module (JDK 17, 21 or 25; same listing on every JDK and leg) |
 | Build logic tests | `./gradlew buildSrcTest` (part of the root `check`) | Changes under `buildSrc` |
 | Dependency seed | `./gradlew -I .github/gradle/resolve-all-dependencies.init.gradle.kts resolveAllDependencies -PgraphqlJavaLeg=<leg>` | A new kind of file that declares dependencies or repositories: add its path to the key hash in `.github/actions/setup-build/action.yml`, or a change to it does not rebuild the seed (needs the network; CI job `dependency cache`, which the other jobs read; a failure of it does not skip them) |
@@ -112,8 +112,8 @@ Run the checks that cover what you changed, and before you push run the full bui
   succeeded, except that a failed or timed-out (cancelled) `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
   included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
-  are scheduled or manual and never gate. The ruleset requires the branch to be up to date with `master`, so a PR is tested
-  on top of the current `master`; after another PR merges, update your branch and let `required checks` run again.
+  are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `master`: a PR is tested
+  on the merge with the `master` of the start of its run, and updating the branch is optional. If `master` goes red after a merge, fix it or revert the offending merge promptly.
 - No admin bypass: a red, cancelled or pending check blocks the merge.
 
 ## Model routing

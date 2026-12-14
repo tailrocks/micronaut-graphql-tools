@@ -5,11 +5,11 @@
 per fork (single shot, a fresh JVM). Build one jar per mode (the mode is a build property, so a JVM sees one mode's beans only),
 copy it away, because the next build replaces it, then run:
 
-  ./gradlew :test-suite-benchmarks:jmhJar -PcoldStartMode=plain
-  cp test-suite-benchmarks/build/libs/*-jmh.jar plain.jar
-  ./gradlew :test-suite-benchmarks:jmhJar -PcoldStartMode=declarative
-  cp test-suite-benchmarks/build/libs/*-jmh.jar declarative.jar
-  python3 test-suite-benchmarks/scripts/client-coldstart-ab.py --forks 40 plain=plain.jar declarative=declarative.jar
+  ./gradlew :test-suite-benchmarks-client:jmhJar -PcoldStartMode=plain
+  cp test-suite-benchmarks-client/build/libs/*-jmh.jar plain.jar
+  ./gradlew :test-suite-benchmarks-client:jmhJar -PcoldStartMode=declarative
+  cp test-suite-benchmarks-client/build/libs/*-jmh.jar declarative.jar
+  python3 test-suite-benchmarks-client/scripts/client-coldstart-ab.py --forks 40 plain=plain.jar declarative=declarative.jar
 
 Each round starts one cold JVM per jar, in a rotating order, so every mode takes every position and a slow stretch of the machine
 hits both alike. The report gives the median per mode with quartiles and range, and for each later mode against the first the

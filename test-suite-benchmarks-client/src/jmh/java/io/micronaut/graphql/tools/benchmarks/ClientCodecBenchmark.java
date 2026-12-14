@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.benchmarks;
 
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Mode;
@@ -22,6 +23,7 @@ import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.TearDown;
 
 import java.util.concurrent.TimeUnit;
 
@@ -32,19 +34,27 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
-public class ClientCodecBenchmark extends CaseState {
+public class ClientCodecBenchmark {
 
-    private BenchmarkCases.Op encodeRequest;
-    private BenchmarkCases.Op decodeData;
-    private BenchmarkCases.Op decodeUnwrap;
-    private BenchmarkCases.Op decodeErrors;
+    private ClientCases cases;
+
+    private ClientCases.Op encodeRequest;
+    private ClientCases.Op decodeData;
+    private ClientCases.Op decodeUnwrap;
+    private ClientCases.Op decodeErrors;
 
     @Setup
     public void prepare() {
-        encodeRequest = op(BenchmarkCases.CLIENT_ENCODE_REQUEST);
-        decodeData = op(BenchmarkCases.CLIENT_DECODE_DATA);
-        decodeUnwrap = op(BenchmarkCases.CLIENT_DECODE_UNWRAP);
-        decodeErrors = op(BenchmarkCases.CLIENT_DECODE_ERRORS);
+        cases = new ClientCases();
+        encodeRequest = cases.op(ClientCases.CLIENT_ENCODE_REQUEST);
+        decodeData = cases.op(ClientCases.CLIENT_DECODE_DATA);
+        decodeUnwrap = cases.op(ClientCases.CLIENT_DECODE_UNWRAP);
+        decodeErrors = cases.op(ClientCases.CLIENT_DECODE_ERRORS);
+    }
+
+    @TearDown
+    public void tearDown() {
+        cases.close();
     }
 
     @Benchmark
