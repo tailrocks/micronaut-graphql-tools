@@ -37,7 +37,7 @@ graphql:
 |`400`
 |===
 
-A request that cannot be parsed is a client error and gets `400`, under both media types: a `POST` with `Content-Type: application/json` and an empty body or a body that is not valid JSON (or whose `variables` is not a JSON object), and a `GET` or `POST` whose `variables` query parameter is not a valid JSON object. The body is a GraphQL response with one error that has a `message` and no `data`; the message does not name the cause. A `POST` that carries no GraphQL request at all gets `422`, and an `Accept` that lists neither type gets `406`.
+A request that cannot be parsed is a client error and gets `400`, under both media types: a `POST` with `Content-Type: application/json` and an empty body or a body that is not valid JSON (or whose `variables` is not a JSON object), and a `GET` or `POST` whose `variables` query parameter is not a valid JSON object. The body is a GraphQL response with one error that has a `message` and no `data`; the message does not name the cause. A `POST` that carries no GraphQL request at all gets `422`, and an `Accept` that lists neither type gets `406`. A request body is read only as `application/json` or `application/graphql`: a `POST` with `Content-Type: application/yaml` or `application/x-yaml` is not decoded, whatever the body holds, and gets `422` unless the `query` parameter of the query string carries the request, in which case the body is ignored.
 
 [[array-body]]
 A `POST` whose JSON body is an array of operations, such as `[{"query":"{ ping }"},{"query":"{ pong }"}]`, is a body that is not a GraphQL request: it gets `400` with a GraphQL response that has one error and no `data`, under both media types. The library executes no batches and has no batch size limit, so an application that sent an array to another endpoint sends one request per operation.
@@ -86,7 +86,7 @@ graphql:
 * The library's handler serves the endpoint. It keeps the operations of each connection apart, runs the events of a subscription off the event loop and cancels the stream when the client sends `complete` or closes the connection. See <<subscriptions,Subscriptions>>.
 * api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] beans accept or reject a connection at `connection_init`.
 
-The deprecated Apollo sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library sets the `enabled` default itself, so the keep-alive sender of `micronaut-graphql` is not a bean, and an application with no WebSocket server starts without an error, until the application sets `graphql.graphql-apollo-ws.enabled=true` (see <<subscriptions,Subscriptions>>). With the Apollo support on, `graphql.graphql-apollo-ws.keep-alive-enabled=false` switches the sender off.
+The deprecated Apollo `graphql-ws` sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library serves it itself, because `micronaut-graphql` 5 removed it, and removes it in a later major release (see <<subscriptions,Subscriptions>>).
 
 A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
 

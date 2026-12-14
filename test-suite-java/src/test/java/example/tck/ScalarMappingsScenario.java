@@ -24,6 +24,7 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.annotation.ReflectiveAccess;
 import io.micronaut.graphql.tools.annotation.GraphQLInput;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import io.micronaut.graphql.tools.annotation.GraphQLType;
@@ -297,7 +298,10 @@ public final class ScalarMappingsScenario {
     public record FloatRange(double min, Double max) {
     }
 
+    // The JSON scalar writes this record with the JSON mapper of the application. The Jackson 3 mapper of Micronaut 5 reads the record
+    // components by reflection (Micronaut 4 read them from the introspection), so a native image needs the record registered for reflection.
     @Introspected
+    @ReflectiveAccess
     public record ScalarReading(String sensor, double value, List<String> tags, Map<String, Integer> limits,
                                 ScalarReading previous) {
     }

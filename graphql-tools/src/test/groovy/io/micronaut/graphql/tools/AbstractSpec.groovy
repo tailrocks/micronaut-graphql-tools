@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools
 
 import graphql.ExecutionResult
 import graphql.GraphQL
+import graphql.schema.GraphQLSchema
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.context.ApplicationContext
@@ -44,6 +45,19 @@ abstract class AbstractSpec extends Specification {
         }
 
         applicationContext = ctxBuilder.start()
+    }
+
+    /**
+     * micronaut-graphql 5 replaces a created GraphQL bean with a transformed copy that has its own default property fetcher, so a
+     * bean is no longer the instance that a factory returned. The copy keeps the types of the schema, so an engine, like a schema, is
+     * the same one when its query type is.
+     */
+    protected static boolean sameEngine(GraphQL actual, GraphQL expected) {
+        return actual.is(expected) || sameSchema(actual.graphQLSchema, expected.graphQLSchema)
+    }
+
+    protected static boolean sameSchema(GraphQLSchema actual, GraphQLSchema expected) {
+        return actual.is(expected) || actual.queryType.is(expected.queryType)
     }
 
     protected boolean lazyBinding() {

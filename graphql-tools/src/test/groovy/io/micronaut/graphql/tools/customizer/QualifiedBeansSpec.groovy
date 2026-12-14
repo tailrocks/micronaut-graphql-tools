@@ -90,7 +90,7 @@ type AdminQuery {
 
         then: 'the unqualified schema is the library one, so the engine and the manifest run it'
         schema.queryType.getFieldDefinition('hello') != null
-        getGraphQLBean().graphQLSchema.is(schema)
+        sameSchema(getGraphQLBean().graphQLSchema, schema)
         executeQuery('{ hello }').data == [hello: 'world']
         applicationContext.getBean(BindingManifest) != null
 
@@ -114,9 +114,9 @@ type AdminQuery {
         then: 'the unqualified engine is the library one and runs the library schema'
         applicationContext.getBeansOfType(GraphQL).size() == 2
         !engine.is(QualifiedGraphQLFactory.CREATED)
-        engine.graphQLSchema.is(applicationContext.getBean(GraphQLSchema))
+        sameSchema(engine.graphQLSchema, applicationContext.getBean(GraphQLSchema))
         executeQuery('{ hello }').data == [hello: 'world']
-        applicationContext.getBean(GraphQL, Qualifiers.byName('admin')).is(QualifiedGraphQLFactory.CREATED)
+        sameEngine(applicationContext.getBean(GraphQL, Qualifiers.byName('admin')), QualifiedGraphQLFactory.CREATED)
 
         and:
         infoLogs().any { it.startsWith('The library creates the GraphQL bean') && it.contains('admin') }
@@ -128,7 +128,7 @@ type AdminQuery {
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
-        getGraphQLBean().is(UnqualifiedGraphQLFactory.CREATED)
+        sameEngine(getGraphQLBean(), UnqualifiedGraphQLFactory.CREATED)
         infoLogs().any {
             it.startsWith('The library does not create a GraphQL bean') && it.contains(UnqualifiedGraphQLFactory.name)
         }
@@ -141,7 +141,7 @@ type AdminQuery {
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
-        getGraphQLBean().is(PrimaryQualifiedGraphQLFactory.CREATED)
+        sameEngine(getGraphQLBean(), PrimaryQualifiedGraphQLFactory.CREATED)
         infoLogs().any {
             it.startsWith('The library does not create a GraphQL bean') && it.contains('(@Primary)')
         }

@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.ws
 
-import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsKeepAlive
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsKeepAlive
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.websocket.WebSocketBroadcaster
 
@@ -33,7 +33,7 @@ type Query {
 
         then:
         !applicationContext.containsBean(WebSocketBroadcaster)
-        !applicationContext.getBeanDefinitions(GraphQLApolloWsKeepAlive).empty == present
+        !applicationContext.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive).empty == present
 
         where:
         config                                                                           | present

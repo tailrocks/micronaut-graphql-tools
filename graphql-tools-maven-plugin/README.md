@@ -44,8 +44,7 @@ executable when a compiler-local toolchain chooses a different JDK.
   `target/generated-sources/graphql-tools`) and `skip` belong to the plugin. The property of a parameter is the dotted lowercase name under `micronaut.graphql.tools.codegen.`, for example
   `micronaut.graphql.tools.codegen.package.name`. A list or a map has no property.
 - The generated files are written under `<outputDirectory>/<language>` (`java`, `kotlin` or `groovy`) and that directory is added
-  with `project.addCompileSourceRoot`. The Kotlin compiler plugin lists the directory in `sourceDirs`, and GMavenPlus lists it in
-  `sources` (the guide shows both).
+  with `project.addCompileSourceRoot`. GMavenPlus lists it in `sources` (the guide shows it). Kotlin output through Maven is not supported on the 2.x line.
 - Type mappings of dependencies: `MavenDependencies` resolves compile-scope artifacts and uses the generated resource root registered
   by a producer in the same Maven reactor while that root has a mapping file. Maven only exposes an uncompiled reactor module's artifact
   after it reaches `compile`, while this goal runs at `generate-sources`; the registered root makes generated mappings available before
@@ -116,9 +115,8 @@ with the Maven plugin testing harness (so it reads the hand-written `plugin.xml`
 root of each language; `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
 deletion of a stale file, and `SchemaFileSelectorSpec` of the code generator covers the file selection; `PluginDescriptorSpec` is the parity of the descriptor. `GenerateMojoSpec` also covers the dependency mappings (a jar of the compile class path, the option off, the project's own classes left out) and the
 resource root, and `MavenReactorMappingsSampleTest` uses a multi-module Maven build to verify reactor mappings at `generate-sources`, hand-authored mappings, compilation and mapping removal after `clean`. The second command needs `mvn` and the network: it
-builds the samples `maven-plugin-java`, `maven-plugin-kotlin` and `maven-plugin-groovy` of `test-suite-build` with the published plugin;
+builds the samples `maven-plugin-java` and `maven-plugin-groovy` of `test-suite-build` with the published plugin;
 the Java sample compiles the enum, the records, the sealed interfaces and the name constants that the goal generated from a small schema of two files
-(`JavaMavenPluginSampleTest` asserts the generated sources and classes, and that a type that leaves the schema leaves no stale record); the Kotlin sample does the same with the data classes
-(`KotlinMavenPluginSampleTest`), and the Groovy sample compiles a placed source file until its emitter exists. `ClientModeMojoSpec` covers client mode with the harness (split schema, documents in a directory beside the
+(`JavaMavenPluginSampleTest` asserts the generated sources and classes, and that a type that leaves the schema leaves no stale record); the Groovy sample compiles a placed source file until its emitter exists. `ClientModeMojoSpec` covers client mode with the harness (split schema, documents in a directory beside the
 project, the include and exclude rules, one diagnostic for two operations of one name, the same output for any order, the incremental run and
 `publishTypeMappings`), and `MavenPluginClientSampleTest` builds the sample `maven-plugin-client` (two executions, one for each client) with the real `mvn`.

@@ -13,8 +13,8 @@ REPO = "tailrocks/micronaut-graphql-tools"
 SHA = "a" * 40
 GATED = [
     "actionlint", "build (Java 25, graphql-java floor)", "build (Java 25, graphql-java default)", "build (Java 25, graphql-java ceiling)",
-    "build (Java 21, graphql-java default)", "check library (Java 17, graphql-java default)", "graphql-java compat (Java 25, graphql-java ceiling)",
-    "build tools (Java 25, graphql-java default)", "kotlin corpus (Java 25, graphql-java default)", "post-compile corpus (Java 21, graphql-java default)",
+    "check library (Java 25, graphql-java default)", "graphql-java compat (Java 25, graphql-java ceiling)",
+    "build tools (Java 25, graphql-java default)", "kotlin corpus (Java 25, graphql-java default)", "post-compile corpus (Java 25, graphql-java default)",
     "compile-time budget (Java 25, graphql-java default)", "native (GraalVM 25, graphql-java default)",
     "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)",
 ]
@@ -157,7 +157,7 @@ expect("another failed job keeps it red even when the guard failed too",
 for bad in ("failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", None):
     expect(f"a gated job {bad} fails", mirror(runs_doc(guard_only), {1: jobs_doc({"docs (Java 25)": (bad,)})}), False, "did not succeed")
 expect("a gated job still running fails", mirror(runs_doc(guard_only), {1: jobs_doc({"docs (Java 25)": (None, "in_progress")})}), False, "did not succeed")
-expect("a missing matrix leg fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=["build (Java 21, graphql-java default)"])}), False, "missing")
+expect("a missing matrix leg fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=["build (Java 25, graphql-java ceiling)"])}), False, "missing")
 expect("a missing job fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=["actionlint"])}), False, "actionlint")
 expect("an extra red job of the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job", "failure")])}), False, "new job")
 expect("an extra green job of the real run passes", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job")])}), True)

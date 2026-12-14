@@ -79,7 +79,9 @@ class SchemaFileSelectorSpec extends Specification {
         touch('a.graphqls', 'locked/b.graphqls')
         def locked = dir.resolve('locked')
         Files.setPosixFilePermissions(locked, [] as Set)
-        org.junit.Assume.assumeFalse('an owner who can list anything', Files.isReadable(locked))
+        if (Files.isReadable(locked)) {
+            throw new org.opentest4j.TestAbortedException('an owner who can list anything')
+        }
 
         when:
         SchemaFileSelector.select(dir, Options.DEFAULT_INCLUDES, [])

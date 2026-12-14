@@ -16,9 +16,9 @@
 package example.client
 
 import groovy.transform.CompileStatic
-import io.micronaut.context.env.Environment
-import io.micronaut.context.env.PropertySource
 import io.micronaut.context.event.ApplicationEventListener
+import io.micronaut.discovery.ServiceInstance
+import io.micronaut.discovery.ServiceInstanceList
 import io.micronaut.runtime.server.event.ServerStartupEvent
 import jakarta.inject.Singleton
 
@@ -29,18 +29,23 @@ import jakarta.inject.Singleton
 // tag::address[]
 @CompileStatic
 @Singleton
-class ServiceAddress implements ApplicationEventListener<ServerStartupEvent> {
+class ServiceAddress implements ServiceInstanceList, ApplicationEventListener<ServerStartupEvent> {
 
-    private final Environment environment
+    private volatile List<ServiceInstance> instances = []
 
-    ServiceAddress(Environment environment) {
-        this.environment = environment
+    @Override
+    String getID() {
+        'example'
+    }
+
+    @Override
+    List<ServiceInstance> getInstances() {
+        instances
     }
 
     @Override
     void onApplicationEvent(ServerStartupEvent event) {
-        environment.addPropertySource(PropertySource.of('service-address',
-                ['micronaut.http.services.example.urls': event.source.URL.toString()] as Map<String, Object>))
+        instances = [ServiceInstance.of(getID(), event.source.URI)]
     }
 
 }

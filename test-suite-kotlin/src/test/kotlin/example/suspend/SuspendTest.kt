@@ -148,7 +148,7 @@ class SuspendTest(@Client("/") private val client: HttpClient) {
 
         assertTrue(SuspendProbe.execution.finished.await(10, TimeUnit.SECONDS))
         assertEquals("cancelled", SuspendProbe.execution.outcome.get())
-        val result = other.get(10, TimeUnit.SECONDS)
+        val result = other.get(10, TimeUnit.SECONDS)!!
         assertTrue(result.errors.isEmpty(), result.errors.toString())
         assertEquals(mapOf("held" to "held"), result.getData<Map<String, Any?>>())
         assertEquals("completed", SuspendProbe.other.outcome.get())
@@ -156,7 +156,7 @@ class SuspendTest(@Client("/") private val client: HttpClient) {
 
     @Test
     fun `an execution that is not cancelled runs its suspended resolver to the end`() {
-        val result = start("{ shelf(id: \"s9\") { sellers } }").get(10, TimeUnit.SECONDS)
+        val result = start("{ shelf(id: \"s9\") { sellers } }").get(10, TimeUnit.SECONDS)!!
         assertTrue(result.errors.isEmpty(), result.errors.toString())
         assertEquals(mapOf("shelf" to mapOf("sellers" to 2)), result.getData<Map<String, Any?>>())
     }

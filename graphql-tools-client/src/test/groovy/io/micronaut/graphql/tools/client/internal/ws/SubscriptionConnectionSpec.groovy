@@ -370,7 +370,7 @@ class SubscriptionConnectionSpec extends Specification {
         0 * client._
     }
 
-    void "a handshake timeout cancels the handshake whether it subscribed before or after the timeout (#order)"() {
+    void "a handshake that opens after the handshake timeout is closed with 4408 and sends nothing, whether it subscribed before or after the timeout (#order)"() {
         given:
         Runnable timeout = null
         Subscriber handshake = null
@@ -382,8 +382,10 @@ class SubscriptionConnectionSpec extends Specification {
         }
         def subscriber = Mock(Subscriber)
         def transport = Mock(Subscription)
+        def request = io.micronaut.http.HttpRequest.GET('/subscriptions')
+        def session = Mock(WebSocketSession) { isOpen() >> true }
         Function decoder = { node -> null }
-        def connection = new SubscriptionConnection(client, io.micronaut.http.HttpRequest.GET('/subscriptions'), codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(client, request, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
         connection.start()
 
         when:
@@ -395,12 +397,61 @@ class SubscriptionConnectionSpec extends Specification {
             handshake.onSubscribe(transport)
         }
 
-        then:
+        then: "the stream fails with the timeout, once"
         1 * subscriber.onError({ it instanceof GraphQLConnectionTimeoutException })
-        1 * transport.cancel()
-        (order == 'subscribed first' ? 1 : 0) * transport.request(1)
+        0 * subscriber._
+
+        when: "the transport opens the socket after the timeout"
+        request.getAttribute(HandshakeAbandonment.ATTRIBUTE, HandshakeAbandonment).get().opened(session)
+
+        then: "the socket is closed with the timeout code, and no message is sent"
+        1 * session.close({ it.code == 4408 })
+        0 * session.sendAsync(_)
+        0 * subscriber._
 
         where:
         order << ['subscribed first', 'timed out first']
+    }
+
+    void "a handshake still pending after the grace period of a timeout is cancelled, and one that completes before it is not (#outcome)"() {
+        given:
+        List<Runnable> tasks = []
+        def grace = Mock(java.util.concurrent.ScheduledFuture)
+        def scheduler = Mock(TaskScheduler) {
+            schedule(_, _) >> { args -> tasks << args[1]; tasks.size() == 1 ? null : grace }
+        }
+        Subscriber handshake = null
+        def client = Mock(WebSocketClient) {
+            connect(_, _) >> { args -> ({ Subscriber s -> handshake = s } as Publisher) }
+        }
+        def subscriber = Mock(Subscriber)
+        def transport = Mock(Subscription)
+        def request = io.micronaut.http.HttpRequest.GET('/subscriptions')
+        def session = Mock(WebSocketSession) { isOpen() >> true }
+        Function decoder = { node -> null }
+        def connection = new SubscriptionConnection(client, request, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        connection.start()
+        handshake.onSubscribe(transport)
+        tasks[0].run()
+
+        expect: "the grace timer is scheduled after the timeout"
+        tasks.size() == 2
+
+        when:
+        if (outcome == 'expired') {
+            tasks[1].run()
+        } else {
+            request.getAttribute(HandshakeAbandonment.ATTRIBUTE, HandshakeAbandonment).get().opened(session)
+            handshake.onNext(Mock(GraphQLWsEndpoint))
+            tasks[1].run()
+        }
+
+        then:
+        (outcome == 'expired' ? 1 : 0) * transport.cancel()
+        (outcome == 'expired' ? 0 : 1) * session.close({ it.code == 4408 })
+        (outcome == 'expired' ? 0 : 1) * grace.cancel(false)
+
+        where:
+        outcome << ['expired', 'completed']
     }
 }

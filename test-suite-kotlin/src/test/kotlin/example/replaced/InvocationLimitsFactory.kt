@@ -65,7 +65,7 @@ class InvocationLimitsFactory {
     @Primary
     @Singleton
     @Special
-    fun qualifiedDefault(): DefaultGraphQLInvocation = DefaultGraphQLInvocation(null, null, null)
+    fun qualifiedDefault(): DefaultGraphQLInvocation = DefaultGraphQLInvocation(null as graphql.GraphQL?, null, null)
 
 }
 
@@ -76,6 +76,6 @@ class QualifierReplacingInvocation : GraphQLInvocation {
     override fun invoke(
         invocationData: GraphQLInvocationData,
         httpRequest: HttpRequest<*>,
-        httpResponse: MutableHttpResponse<String>
+        httpResponse: MutableHttpResponse<String>?
     ): Publisher<ExecutionResult> = Mono.empty()
 }

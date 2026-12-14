@@ -11,7 +11,7 @@ implementation("io.micronaut:micronaut-websocket")
 implementation("io.micronaut:micronaut-http-client")
 ----
 
-Without them the client module still works for queries and mutations, and a `GraphQLWebSocketClient` is not a bean. The client is injected like the low-level HTTP client, with `@GraphQLClient`. The path of the WebSocket endpoint is the `webSocketEndpoint` member; when it is empty, the endpoint is `endpoint`, and `/graphql` when that is empty too.
+`micronaut-http-client` depends on `micronaut-websocket`, so an application that has the HTTP client has both. Excluding `micronaut-websocket` stops the HTTP client from starting. The client is injected like the low-level HTTP client, with `@GraphQLClient`. The path of the WebSocket endpoint is the `webSocketEndpoint` member; when it is empty, the endpoint is `endpoint`, and `/graphql` when that is empty too.
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="models,client", indent="0"]
 

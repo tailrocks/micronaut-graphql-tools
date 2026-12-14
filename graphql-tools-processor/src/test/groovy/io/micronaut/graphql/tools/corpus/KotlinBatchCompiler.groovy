@@ -52,6 +52,44 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
     static final String KSP = System.getProperty('corpus.ksp.version', '2.1.21-2.0.2')
     static final String VISITOR_SERVICE = 'META-INF/services/io.micronaut.inject.visitor.TypeElementVisitor'
 
+    /**
+     * The root build script of a generated batch: the plugins of the toolchain, and one KSP processing task at a time.
+     *
+     * <p>KSP2 runs every {@code kspKotlin} task of a build in the Gradle daemon, on a worker thread, and reuses one cached class
+     * loader for all of them (the {@code IsolatedClassLoaderCache} build service of the KSP plugin, keyed by the KSP and processor
+     * class path, which is the same in every case of a batch). The Kotlin Analysis API in that class loader is not safe for two
+     * compilations at once. With {@code --parallel} and several hundred cases, a run lost the output of processing tasks that had
+     * reported {@code Created 2 bean definitions} (nothing but {@code dummy} in {@code generated/ksp}, so the application had no
+     * resolver bean), and the visitor saw too little of its case; a different set of 27 to 34 cases failed on every run (#638). With
+     * one {@code kspKotlin} task at a time the same build lost nothing. Everything else of the build stays parallel
+     * ({@code compileKotlin}, dependency resolution); the build service only holds back the next {@code kspKotlin}. KSP1 and kapt
+     * (a worker process of its own) have no such class loader to share.</p>
+     */
+    static String rootBuildScript(String kotlin, String ksp) {
+        return """\
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+plugins {
+    id("org.jetbrains.kotlin.jvm") version "${kotlin}" apply false
+    id("com.google.devtools.ksp") version "${ksp}" apply false
+    id("org.jetbrains.kotlin.kapt") version "${kotlin}" apply false
+}
+
+abstract class KspSerial : BuildService<BuildServiceParameters.None>
+
+val kspSerial = gradle.sharedServices.registerIfAbsent("kspSerial", KspSerial::class.java) {
+    maxParallelUsages.set(1)
+}
+
+subprojects {
+    tasks.matching { it.name == "kspKotlin" }.configureEach {
+        usesService(kspSerial)
+    }
+}
+"""
+    }
+
     /** The annotation processing the build applies: what the case is judged under. */
     enum Processor {
 
@@ -236,13 +274,7 @@ pluginManagement {
 rootProject.name = "corpus-kotlin"
 ${projects.collect { "include(\"${it}\")" }.join('\n')}
 """)
-        Files.writeString(buildDir.resolve('build.gradle.kts'), """\
-plugins {
-    id("org.jetbrains.kotlin.jvm") version "${KOTLIN}" apply false
-    id("com.google.devtools.ksp") version "${KSP}" apply false
-    id("org.jetbrains.kotlin.kapt") version "${KOTLIN}" apply false
-}
-""")
+        Files.writeString(buildDir.resolve('build.gradle.kts'), rootBuildScript(KOTLIN, KSP))
         // kapt: a worker process of its own (the worker JVM arguments of each project are unique, see writeProject), so that the
         // options of one case cannot stay in the system properties of the next (javac copies a micronaut option there and the first
         // value stays)
@@ -335,7 +367,7 @@ plugins {
             Files.createDirectories(target.parent)
             Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
         }
-        String micronaut = System.getProperty('corpus.micronaut.platform', '4.10.25')
+        String micronaut = System.getProperty('corpus.micronaut.platform', '5.2.10')
         // the unchecked build has the checks off and the schema of the case; the checked build has what the case asks for (CompileOptions).
         // Both options in every compile: under kapt, javac copies an option into the system properties of the compiler JVM and a
         // leftover value of another compilation can win over the argument
@@ -377,15 +409,15 @@ repositories {
     mavenCentral()
 }
 
-// Java and Kotlin target 21, whatever JDK runs the build (as test-suite-kotlin does)
+// Java and Kotlin target 25, the bytecode Micronaut 5 requires (as test-suite-kotlin does)
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         javaParameters.set(true)
         // the module name is part of the JVM name of an internal member (name\$module): both subprojects of a case use one name,
         // so that the checked compilation and the started application see the same method

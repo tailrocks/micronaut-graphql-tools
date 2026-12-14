@@ -300,6 +300,9 @@ public final class AnnotationTemplate {
 
         /**
          * Creates a member.
+         *
+         * @param name the member name
+         * @param value the Java source of the value
          */
         public Member {
             Objects.requireNonNull(name, "name");

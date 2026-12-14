@@ -49,8 +49,8 @@ application {
 }
 
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 graalvmNative.toolchainDetection = false
@@ -247,8 +247,7 @@ val serdeTestJdkTask = tasks.register<Test>("serdeTestJdk") {
 }
 tasks.named("check") { dependsOn(serdeTestJdkTask) }
 // The JDK transport on the floor of the core line (#1522): the io.micronaut modules at micronaut-core-floor, as testOnCoreFloor of the client.
-// The JDK HttpClient of 4.10.16 installs the cookie manager that JdkTransportCookies works around, so this is the class path of a consumer
-// on the floor. Only the native binary below and the JVM task serdeTestJdkOnCoreFloor run it; the JVM task is for a local check.
+// This is the class path of a consumer on the floor. Only the native binary below and the JVM task serdeTestJdkOnCoreFloor run it; the JVM task is for a local check.
 val serdeTestJdkFloorRuntime = configurations.create("serdeTestJdkFloorRuntimeClasspath") {
     description = "The JDK transport class path of serdeTest with the io.micronaut modules at the floor of the core line."
     isCanBeConsumed = false
@@ -291,7 +290,7 @@ graalvmNative.binaries.named("serdeTest") {
 }
 
 // The JDK transport on the floor of the core line (#1522): the same test classes on the class path of serdeTestJdkOnCoreFloor, in a native image.
-// The cookie tests of JdkTransportCookies run only here and in serdeTestJdk (the property selects the transport); HttpClientImplementationTest
+// The cookie tests of the JDK transport run only here and in serdeTestJdk (the property selects the transport); HttpClientImplementationTest
 // fails when the image has the Netty client instead. The image gets the property as a run argument (systemProperties of the binary would be a build-time option), so a run never falls back to the Netty client.
 // The binary name ends in "Test": the plugin names the run task of a test binary after the binary only then (nativeSerdeJdkTest).
 graalvmNative.registerTestBinary("serdeJdkTest") {

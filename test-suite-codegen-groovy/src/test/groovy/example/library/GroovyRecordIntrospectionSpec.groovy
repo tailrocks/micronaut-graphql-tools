@@ -18,19 +18,22 @@ package example.library
 import io.micronaut.core.beans.BeanIntrospector
 import spock.lang.Specification
 
-// Why the generator does not write Groovy records: what micronaut-inject-groovy builds for one. The result decides the default model form.
+// What micronaut-inject-groovy builds for a Groovy record. Under Micronaut 4 and Groovy 4 the introspection had no constructor arguments
+// and read each component through a getX() method that the record does not have, which is why the generator does not write Groovy
+// records (codegen.adoc). Micronaut 5 and Groovy 5 build and read it correctly: the default model form stays a class with properties
+// until the maintainers decide otherwise.
 class GroovyRecordIntrospectionSpec extends Specification {
 
-    def 'Micronaut writes an introspection for a Groovy record that has no constructor argument'() {
+    def 'Micronaut writes an introspection for a Groovy record with its constructor arguments'() {
         given:
         def introspection = BeanIntrospector.SHARED.getIntrospection(Snapshot)
 
         expect:
         introspection.beanProperties*.name as Set == ['id', 'title'] as Set
-        introspection.constructorArguments.length == 0
+        introspection.constructorArguments*.name == ['id', 'title']
     }
 
-    def 'the introspection of a Groovy record reads a component through a getter that the record does not have'() {
+    def 'the introspection of a Groovy record reads a component through the accessor of the record'() {
         given:
         def introspection = BeanIntrospector.SHARED.getIntrospection(Snapshot)
         def record = new Snapshot('s1', 'Engines')
@@ -38,11 +41,7 @@ class GroovyRecordIntrospectionSpec extends Specification {
         expect:
         record.id() == 's1'
         !Snapshot.methods.any { it.name == 'getId' }
-
-        when:
-        introspection.getRequiredProperty('id', String).get(record)
-
-        then:
-        thrown(NoSuchMethodError)
+        introspection.getRequiredProperty('id', String).get(record) == 's1'
+        introspection.instantiate('s2', 'Fuel').title() == 'Fuel'
     }
 }

@@ -1,7 +1,7 @@
 name: Allocation baselines
 # Records the allocation baselines on a Linux runner. Dispatch only: never on pull_request, never on a push and never in
 # the `required checks` gate of gradle.yml. It commits and pushes nothing: each job archives the keys it added or changed in
-# test-suite-benchmarks/allocation-baselines.properties (the diffs of the six jobs insert at the same lines, so they do not
+# test-suite-benchmarks/allocation-baselines.properties (the diffs of the three jobs insert at the same lines, so they do not
 # apply one after the other) and prints the diff in the job summary, and a maintainer merges the keys
 # (see the Linux bullet under "Build and test" in test-suite-benchmarks/README.md).
 on:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: ['21', '25']
+        java: ['25']
         graphql-java: [floor, default, ceiling]
     name: record (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
     timeout-minutes: 60

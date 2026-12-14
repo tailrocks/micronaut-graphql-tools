@@ -35,7 +35,7 @@ class WallClockScalarTest {
         val expected = LocalDateTime.parse("2020-01-02T03:04:05")
 
         for (text in listOf("2020-01-02T03:04:05+02:00", "2020-01-02T03:04:05Z", "2020-01-02T03:04:05-05:00", "2020-01-02T03:04:05")) {
-            val reading = mapper.readValue("""{"moment":"$text"}""", WallClockReading::class.java)
+            val reading = checkNotNull(mapper.readValue("""{"moment":"$text"}""", WallClockReading::class.java))
 
             assertEquals(expected, reading.moment())
         }

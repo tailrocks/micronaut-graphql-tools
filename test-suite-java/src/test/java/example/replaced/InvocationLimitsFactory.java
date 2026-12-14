@@ -69,7 +69,7 @@ public class InvocationLimitsFactory {
     @Singleton
     @Special
     DefaultGraphQLInvocation qualifiedDefault() {
-        return new DefaultGraphQLInvocation(null, null, null);
+        return new DefaultGraphQLInvocation((graphql.GraphQL) null, null, null);
     }
 
     @Requires(env = QUALIFIED_DEFAULT)

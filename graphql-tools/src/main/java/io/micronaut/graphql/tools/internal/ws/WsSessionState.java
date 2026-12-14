@@ -43,6 +43,7 @@ final class WsSessionState {
     private final ConcurrentHashMap<String, Disposable> operations = new ConcurrentHashMap<>();
     private volatile boolean acknowledged;
     private volatile boolean closed;
+    private volatile boolean keepAlive;
     private volatile Map<String, Object> attributes = Collections.emptyMap();
     @Nullable
     private volatile Future<?> initTimeout;
@@ -118,11 +119,31 @@ final class WsSessionState {
      * Cancels the operation of this connection with that id, if there is one.
      *
      * @param id the operation id
+     * @return whether there was one
      */
-    void cancel(String id) {
+    boolean cancel(String id) {
         Disposable handle = operations.remove(id);
         if (handle != null) {
             handle.dispose();
+            return true;
+        }
+        return false;
+    }
+
+    /** @return whether the connection receives the keep-alive messages of the Apollo protocol */
+    boolean keepAlive() {
+        return keepAlive;
+    }
+
+    void keepAlive(boolean enabled) {
+        keepAlive = enabled;
+    }
+
+    /** Ends the session of the Apollo protocol without closing the socket: the operations are cancelled and the keep-alive stops. */
+    void terminate() {
+        keepAlive = false;
+        for (String id : operations.keySet()) {
+            cancel(id);
         }
     }
 

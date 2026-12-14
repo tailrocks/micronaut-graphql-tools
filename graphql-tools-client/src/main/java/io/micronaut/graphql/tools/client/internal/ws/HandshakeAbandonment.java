@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * connect and attaches it to the handshake request, so the endpoint can reach it even when no subscriber receives the endpoint any more.
  * The state is one atomic reference: the endpoint records the session when Micronaut opens it, and the connection, when it abandons the
  * handshake, takes that session and closes it. Whichever comes second closes the session, so it is closed once, and no lock covers I/O.
+ * A handshake that stays pending after it was abandoned is aborted by {@link #expire()}, which settles the state in the same step, so a
+ * session that opens at that moment is still closed with the reason of the abandonment.
  */
 @Internal
 final class HandshakeAbandonment {
@@ -33,7 +35,7 @@ final class HandshakeAbandonment {
     /** The name of the handshake request attribute that holds the state. */
     static final String ATTRIBUTE = HandshakeAbandonment.class.getName();
 
-    // null: no session yet; a WebSocketSession: opened and not yet claimed; a CloseReason: abandoned
+    // null: no session yet; a WebSocketSession: opened and not yet claimed; Abandoned or Settled: see the records
     private final AtomicReference<Object> state = new AtomicReference<>();
 
     /**
@@ -43,24 +45,59 @@ final class HandshakeAbandonment {
      * @return whether the handshake was abandoned before, in which case the session has been closed
      */
     boolean opened(WebSocketSession session) {
-        Object previous = state.compareAndExchange(null, session);
-        if (previous instanceof CloseReason reason) {
-            close(session, reason);
-            return true;
+        for (;;) {
+            Object previous = state.get();
+            if (previous == null) {
+                if (state.compareAndSet(null, session)) {
+                    return false;
+                }
+            } else if (previous instanceof Abandoned abandoned) {
+                if (state.compareAndSet(previous, new Settled(abandoned.reason()))) {
+                    close(session, abandoned.reason());
+                    return true;
+                }
+            } else if (previous instanceof Settled settled) {
+                close(session, settled.reason());
+                return true;
+            } else {
+                return false;
+            }
         }
-        return false;
     }
 
     /**
-     * Called by the connection when it ends the subscription before the handshake completed.
+     * Called by the connection when it ends the subscription before the handshake completed. The first reason wins.
      *
      * @param reason the close code and reason for a session that opens later or has opened already
+     * @return whether the handshake is still pending: no session has opened, so the caller bounds the wait
      */
-    void abandon(CloseReason reason) {
-        Object previous = state.getAndSet(reason);
-        if (previous instanceof WebSocketSession session) {
-            close(session, reason);
+    boolean abandon(CloseReason reason) {
+        for (;;) {
+            Object previous = state.get();
+            if (previous == null) {
+                if (state.compareAndSet(null, new Abandoned(reason))) {
+                    return true;
+                }
+            } else if (previous instanceof WebSocketSession session) {
+                if (state.compareAndSet(previous, new Settled(reason))) {
+                    close(session, reason);
+                    return false;
+                }
+            } else {
+                return false;
+            }
         }
+    }
+
+    /**
+     * Called by the connection when an abandoned handshake is still pending at the end of the grace period.
+     *
+     * @return whether the handshake is still pending, in which case the caller aborts it: no session has opened, so no close code can be
+     *         seen by the server. A session that opens afterwards is still closed with the reason of the abandonment.
+     */
+    boolean expire() {
+        Object previous = state.get();
+        return previous instanceof Abandoned abandoned && state.compareAndSet(previous, new Settled(abandoned.reason()));
     }
 
     private static void close(WebSocketSession session, CloseReason reason) {
@@ -71,5 +108,21 @@ final class HandshakeAbandonment {
                 // the connection is gone already
             }
         }
+    }
+
+    /**
+     * Abandoned while no session existed: a session that opens later is closed with the reason.
+     *
+     * @param reason the close code and reason
+     */
+    private record Abandoned(CloseReason reason) {
+    }
+
+    /**
+     * Abandoned, and the pending handshake was aborted or a session was handed over: a session that still opens is closed with the reason.
+     *
+     * @param reason the close code and reason
+     */
+    private record Settled(CloseReason reason) {
     }
 }

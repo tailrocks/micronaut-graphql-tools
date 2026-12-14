@@ -45,7 +45,11 @@ class MultiModuleMavenSampleTest {
         }
     }
 
-    /** The module that forgot the option is built after a module that set it, in the same Maven JVM. */
+    /**
+     * The module that forgot the option is built after a module that set it, in the same Maven JVM. Micronaut 5.3 hands the options of a
+     * compilation to the processors as system properties for that compilation only, so the module is not checked against the schema of
+     * the one before it: it fails as a module with no option, at its own source file.
+     */
     @Test
     void aMissingOptionIsNotFilledInByAnEarlierModuleOfTheReactor() {
         MavenSample sample = MavenSample.copyOf(SAMPLE, "missing-option-after-module");
@@ -57,6 +61,6 @@ class MultiModuleMavenSampleTest {
         assertTrue(failed.output().contains("Building authors") && failed.output().indexOf("Building authors") < failed.output().indexOf("Building books"),
                 "authors is built before books:\n" + failed.output());
         Expect.diagnostic(failed.output(), "processor-schema-not-configured", "-");
-        assertTrue(failed.output().contains("books/target/classes"), "the error names the module:\n" + failed.output());
+        assertTrue(failed.output().contains("books/src/main/java/example/books/BookQuery.java"), "the error names the module:\n" + failed.output());
     }
 }

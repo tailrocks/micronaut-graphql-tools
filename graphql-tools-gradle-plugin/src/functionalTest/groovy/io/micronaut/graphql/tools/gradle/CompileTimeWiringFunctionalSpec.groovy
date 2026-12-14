@@ -114,8 +114,7 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
             graphqlTools { addRuntimeDependency = false }
             dependencies { ksp("$PROCESSOR") }
             tasks.register("report") {
-                val ksp = project.extensions.getByName("ksp") as com.google.devtools.ksp.gradle.KspExtension
-                doLast { println("KSP=" + ksp.arguments + tasks.getByName("kspKotlin").inputs.properties) }
+                doLast { println("KSP=" + (tasks.getByName("kspKotlin") as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.get().flatMap { it.asArguments() }) }
             }
         """.stripIndent())
 
@@ -140,8 +139,7 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
             graphqlTools { addRuntimeDependency = false }
             dependencies { kapt("$PROCESSOR") }
             tasks.register("report") {
-                val kapt = project.extensions.getByName("kapt") as org.jetbrains.kotlin.gradle.plugin.KaptExtension
-                doLast { println("KAPT=" + kapt.getAdditionalArguments(project, null, null) + tasks.getByName("kaptKotlin").javaClass.methods.filter { it.name == "getAnnotationProcessorOptionProviders" }.flatMap { (it.invoke(tasks.getByName("kaptKotlin")) as List<*>).flatMap { p -> (p as List<*>).flatMap { (it as org.gradle.process.CommandLineArgumentProvider).asArguments() } } }) }
+                doLast { println("KAPT=" + tasks.getByName("kaptKotlin").javaClass.methods.filter { it.name == "getAnnotationProcessorOptionProviders" }.flatMap { (it.invoke(tasks.getByName("kaptKotlin")) as List<*>).flatMap { p -> (p as List<*>).flatMap { (it as org.gradle.process.CommandLineArgumentProvider).asArguments() } } }) }
             }
         """.stripIndent())
 

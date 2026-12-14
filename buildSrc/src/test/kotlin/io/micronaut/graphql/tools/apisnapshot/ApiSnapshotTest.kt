@@ -42,6 +42,7 @@ class ApiSnapshotTest {
             @io.micronaut.core.annotation.Internal
             public class Marked { public static class Nested {} public void run() {} }
         """,
+        "demo/info/DemoModuleInfo.java" to "package demo.info; public class DemoModuleInfo { public void generated() {} }",
         "demo/${'$'}Shape${'$'}Definition.java" to "package demo; public class ${'$'}Shape${'$'}Definition { public void generated() {} }",
     )
 
@@ -97,6 +98,7 @@ class ApiSnapshotTest {
         assertFalse(text.contains("forTheLibraryOnly"), "a member annotated @Internal is left out")
         assertFalse(text.contains("Hidden") || text.contains("secret") || text.contains("packagePrivate"))
         assertFalse(text.contains("Definition"), "generated Micronaut classes are left out")
+        assertFalse(text.contains("ModuleInfo"), "the generated module info class is left out")
     }
 
     @Test

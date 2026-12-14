@@ -7,7 +7,7 @@ A statement of these pages that says what the checks do, in which language and b
 
 The section has four pages:
 
-* <<compileTimeSetup,Set up the build>> shows a failing build and the build snippets for Java, Kotlin and Groovy, with Gradle and Maven.
+* <<compileTimeSetup,Set up the build>> shows a failing build and the build snippets for Java, Kotlin and Groovy with Gradle, and for Java and Groovy with Maven.
 * <<compileTimeOptions,Options>> lists the processor options.
 * <<compileTimeBuildManifest,Build Manifest>> lists what the build does and what proves it: the compile-time budget, the failures that stop a build, the supported combinations and the incremental builds.
 * <<compileTimeLimits,Limits>> says what the checks read, what they leave to the startup, and what to try when a build and a startup disagree.

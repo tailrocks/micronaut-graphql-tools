@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The outcome that {@code looseNullability} changes: {@code BookQuery.book} returns a non-null {@code Book} for a nullable field,
  * a Kotlin type stricter than the schema type. The check is off by default, a warning with {@code warn} and a compile error with
- * {@code fail}. Only KSP reads Kotlin nullability: under kapt a class is read as Java stubs, so the Maven samples cannot show it.
+ * {@code fail}. Only KSP reads Kotlin nullability: under kapt a class is read as Java stubs, so the kapt samples cannot show it.
  */
 class KotlinKspLooseNullabilityTest {
 

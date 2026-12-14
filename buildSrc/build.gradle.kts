@@ -10,7 +10,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.micronaut.build.internal:micronaut-build:7.6.6")
+    implementation("io.micronaut.build.internal:micronaut-gradle-plugins:8.2.9")
     implementation("com.diffplug.spotless:spotless-plugin-gradle:8.12.0")
 }
 

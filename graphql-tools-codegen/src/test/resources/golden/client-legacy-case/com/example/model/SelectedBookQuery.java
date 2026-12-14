@@ -267,5 +267,9 @@ public final class SelectedBookQuery implements OperationDescriptor<SelectedBook
             @NonNull InputValue<BookFilter> filter,
             @NonNull InputValue<Genre> genre
     ) {
+        public Variables(@NonNull InputValue<BookFilter> filter, @NonNull InputValue<Genre> genre) {
+            this.filter = filter == null ? InputValue.omitted() : filter;
+            this.genre = genre == null ? InputValue.omitted() : genre;
+        }
     }
 }

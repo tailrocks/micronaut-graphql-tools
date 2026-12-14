@@ -19,4 +19,11 @@ public record ItemVariables(
         @NonNull InputValue<Object> blob,
         @NonNull @Serdeable.Serializable(using = ColorWire.class) @Serdeable.Deserializable(using = ColorWire.class) InputValue<List<Rgb>> colors
 ) {
+    public ItemVariables(@Serdeable.Serializable(using = ColorWire.class) @Serdeable.Deserializable(using = ColorWire.class) Rgb color,
+            @NonNull InputValue<Object> blob,
+            @NonNull @Serdeable.Serializable(using = ColorWire.class) @Serdeable.Deserializable(using = ColorWire.class) InputValue<List<Rgb>> colors) {
+        this.color = color;
+        this.blob = blob == null ? InputValue.omitted() : blob;
+        this.colors = colors == null ? InputValue.omitted() : colors;
+    }
 }

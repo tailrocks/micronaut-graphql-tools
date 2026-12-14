@@ -15,13 +15,13 @@
  */
 package example.client;
 
-import io.micronaut.context.env.Environment;
-import io.micronaut.context.env.PropertySource;
 import io.micronaut.context.event.ApplicationEventListener;
+import io.micronaut.discovery.ServiceInstance;
+import io.micronaut.discovery.ServiceInstanceList;
 import io.micronaut.runtime.server.event.ServerStartupEvent;
 import jakarta.inject.Singleton;
 
-import java.util.Map;
+import java.util.List;
 
 /**
  * Points the service id {@code example} at the embedded server once it listens: the server binds a random port, so no port is
@@ -29,18 +29,23 @@ import java.util.Map;
  */
 // tag::address[]
 @Singleton
-class ServiceAddress implements ApplicationEventListener<ServerStartupEvent> {
+class ServiceAddress implements ServiceInstanceList, ApplicationEventListener<ServerStartupEvent> {
 
-    private final Environment environment;
+    private volatile List<ServiceInstance> instances = List.of();
 
-    ServiceAddress(Environment environment) {
-        this.environment = environment;
+    @Override
+    public String getID() {
+        return "example";
+    }
+
+    @Override
+    public List<ServiceInstance> getInstances() {
+        return instances;
     }
 
     @Override
     public void onApplicationEvent(ServerStartupEvent event) {
-        environment.addPropertySource(PropertySource.of("service-address",
-                Map.of("micronaut.http.services.example.urls", event.getSource().getURL().toString())));
+        instances = List.of(ServiceInstance.of(getID(), event.getSource().getURI()));
     }
 
 }

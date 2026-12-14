@@ -16,6 +16,8 @@ include::{samples}/maven-plugin-java/pom.xml[tags=plugin]
 
 The plugin needs Maven 3.9 or later and a JDK 17 or later. The plugin has the version of the library and is published to the same repository.
 
+The library needs Micronaut core 5.3.0 or newer. A Maven build that takes its versions from the `micronaut-parent` platform POM gets the core of that platform, which can be older (5.2.x in the 5.2.10 platform), and then the application fails at startup with a `NoSuchMethodError`. Set the property `micronaut.core.version` in the `<properties>` of the POM to a core of 5.3.0 or newer, for example `5.3.1`. The Maven samples of `test-suite-build` set it the same way.
+
 [[codegenMavenPluginGenerated]]
 == What the goal generates
 
@@ -145,23 +147,7 @@ An invalid value or combination, an unreadable schema file or a syntax error fai
 
 == Kotlin
 
-Set `language` to `KOTLIN`. The goal registers `target/generated-sources/graphql-tools/kotlin`, and `kotlin-maven-plugin` reads the compile source roots of the project. List the directory in `sourceDirs` as well: a Kotlin plugin with explicit `sourceDirs` may compile only those, depending on the goal and the version, and listing it is correct for all of them.
-
-[source,xml]
-----
-include::{samples}/maven-plugin-kotlin/pom.xml[tags=kotlin-source-dirs]
-----
-
-On the Kotlin version of the sample the build passes without the second entry too, because its `compile` goal also reads the compile source roots; the test records that outcome.
-
-The Kotlin sample has the two schema files of the Java sample and compiles what the goal writes for them: the enum, a `data class` for each object type, a `sealed interface` for the interface and for the union, and the name `object`s (<<codegenKotlin,Kotlin output>>). It declares the same dependencies, and its code uses them: a `when` over the sealed union has no `else` branch, so the build fails when a new member of the union appears in the schema.
-
-[source,kotlin]
-----
-include::{samples}/maven-plugin-kotlin/src/main/kotlin/example/Main.kt[tags=use]
-----
-
-The test {tests}/KotlinMavenPluginSampleTest.java[KotlinMavenPluginSampleTest] asserts the generated sources and the compiled classes, and that a type that is removed from the schema leaves no stale source. Micronaut's own processor runs on Kotlin sources through kapt or KSP, which the page about the compile-time checks sets up for the project.
+Kotlin output through the Maven plugin is not supported on the 2.x line: Micronaut Platform 5 does not support Kotlin with Maven, and the guide has no sample for it. Use the <<codegenGradlePluginSetup,Gradle plugin>> with `language = Language.KOTLIN`. The 1.x line keeps the Maven Kotlin path (<<from1to2,Migrating from 1.x to 2.x>>).
 
 == Groovy
 

@@ -19,7 +19,8 @@ import java.time.Duration;
 
 /**
  * The WebSocket handshake or the {@code connection_ack} of a subscription did not complete within the timeout. The client closed the
- * connection, or cancelled the handshake when it had not completed.
+ * connection, or abandoned the handshake when it had not completed. A handshake that completes within one more timeout is closed with
+ * the code 4408; one that is still pending after it is cancelled.
  *
  * @since 1.0.0
  */

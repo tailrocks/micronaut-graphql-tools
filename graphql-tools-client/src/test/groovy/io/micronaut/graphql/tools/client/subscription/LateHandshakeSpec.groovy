@@ -75,10 +75,15 @@ class LateHandshakeSpec extends Specification {
             [cancel: { boolean interrupt -> tasks.remove(task) }] as ScheduledFuture
         }] as TaskScheduler
 
-        /** Runs the one task that is scheduled: the ack timeout of the connection. */
+        /** Runs the one task that is scheduled: the ack timeout of the connection, or the grace timer of an abandoned handshake. */
         void fire() {
             assert tasks.size() == 1
             tasks[0].run()
+        }
+
+        /** The number of tasks that are scheduled and not cancelled. */
+        int pending() {
+            tasks.size()
         }
     }
 
@@ -156,6 +161,62 @@ class LateHandshakeSpec extends Specification {
         }
         StubSocket.connection(label).closed.get(5, TimeUnit.SECONDS) == 4408
         StubSocket.connection(label).received.isEmpty()
+
+        and: "no timer is left behind: the completion ended the grace period"
+        new PollingConditions(timeout: 5).eventually {
+            assert manual.pending() == 0
+        }
+    }
+
+    void "a handshake that is still pending after the grace period of a timeout is aborted"() {
+        given: "a handshake that the relay holds for good"
+        proxy = new HoldingProxy(server.port)
+        def manual = new ManualScheduler()
+        def client = clientVia(proxy.port(), IMPATIENT, manual.scheduler)
+        def label = label()
+        def result = Flux.from(client.subscribe(ticks(), null, labelled(label))).collectList().toFuture()
+
+        when: "the timeout ends the subscription, and the grace period ends with the handshake still pending"
+        proxy.started().get(5, TimeUnit.SECONDS)
+        manual.fire()
+        result.get(10, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(ExecutionException)
+        e.cause instanceof GraphQLConnectionTimeoutException
+        manual.pending() == 1
+        !proxy.clientClosed().isDone()
+
+        when:
+        manual.fire()
+
+        then: "the client closes its connection to the relay: nothing stays open while the server waits"
+        proxy.clientClosed().get(5, TimeUnit.SECONDS) == null
+    }
+
+    void "a handshake that is still pending after the grace period of a cancel is aborted"() {
+        given: "a handshake that the relay holds for good"
+        proxy = new HoldingProxy(server.port)
+        def manual = new ManualScheduler()
+        def client = clientVia(proxy.port(), IMPATIENT, manual.scheduler)
+        def label = label()
+        def subscription = new CompletableFuture<Subscription>()
+        def signals = new CopyOnWriteArrayList<String>()
+        client.subscribe(ticks(), null, labelled(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { subscription.complete(s) }
+            void onNext(GraphQLResponse<Tick> t) { signals << 'next' }
+            void onError(Throwable t) { signals << 'error' }
+            void onComplete() { signals << 'complete' }
+        })
+
+        when: "the subscriber cancels, and the grace period ends with the handshake still pending"
+        proxy.started().get(5, TimeUnit.SECONDS)
+        subscription.get(5, TimeUnit.SECONDS).cancel()
+        manual.fire()
+
+        then: "the client closes its connection, and nothing is signalled"
+        proxy.clientClosed().get(5, TimeUnit.SECONDS) == null
+        signals.isEmpty()
     }
 
     void "a handshake that completes while the timeout error is delivered closes the socket with 4408"() {

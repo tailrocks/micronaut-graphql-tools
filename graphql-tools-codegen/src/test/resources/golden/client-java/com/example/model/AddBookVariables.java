@@ -16,4 +16,8 @@ public record AddBookVariables(
         BookInput input,
         @NonNull InputValue<Boolean> dryRun
 ) {
+    public AddBookVariables(BookInput input, @NonNull InputValue<Boolean> dryRun) {
+        this.input = input;
+        this.dryRun = dryRun == null ? InputValue.omitted() : dryRun;
+    }
 }

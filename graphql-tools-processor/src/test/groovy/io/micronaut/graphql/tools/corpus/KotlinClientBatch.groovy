@@ -117,13 +117,7 @@ pluginManagement {
 rootProject.name = "corpus-kotlin-client"
 ${cases.collect { "include(\"${projectName(it)}\")" }.join('\n')}
 """)
-        Files.writeString(buildDir.resolve('build.gradle.kts'), """\
-plugins {
-    id("org.jetbrains.kotlin.jvm") version "${KotlinBatchCompiler.KOTLIN}" apply false
-    id("com.google.devtools.ksp") version "${KotlinBatchCompiler.KSP}" apply false
-    id("org.jetbrains.kotlin.kapt") version "${KotlinBatchCompiler.KOTLIN}" apply false
-}
-""")
+        Files.writeString(buildDir.resolve('build.gradle.kts'), KotlinBatchCompiler.rootBuildScript(KotlinBatchCompiler.KOTLIN, KotlinBatchCompiler.KSP))
         Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve(KotlinBatchCompiler.VISITOR_SERVICE.substring('META-INF/services/'.length())),
@@ -160,7 +154,7 @@ plugins {
             Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
         }
         ClientCaseCompiler.Setup setup = new ClientCaseCompiler.Setup(c, project)
-        String micronaut = System.getProperty('corpus.micronaut.platform', '4.10.25')
+        String micronaut = System.getProperty('corpus.micronaut.platform', '5.2.10')
         // every option in every compile: under kapt, javac copies an option into the system properties of the compiler JVM
         Map<String, String> values = new LinkedHashMap<>(setup.options)
         List<String> arguments = values.collect { String key, String value -> "arg(\"${key}\", \"${value.replace('\\', '/')}\")".toString() }
@@ -185,13 +179,13 @@ repositories {
 }
 
 java {
-    sourceCompatibility = JavaVersion.toVersion("21")
-    targetCompatibility = JavaVersion.toVersion("21")
+    sourceCompatibility = JavaVersion.toVersion("25")
+    targetCompatibility = JavaVersion.toVersion("25")
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
         javaParameters.set(true)
     }
 }

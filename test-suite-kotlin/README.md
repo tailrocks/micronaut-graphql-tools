@@ -4,7 +4,7 @@ Gradle project `:test-suite-kotlin`, folder `test-suite-kotlin/`. Not published.
 
 ## Purpose
 
-The example application in Kotlin (Kotlin 2.1.21 with KSP2, Java and Kotlin target 21), and the test suite that runs it.
+The example application in Kotlin (Kotlin 2.3 with KSP2, Java and Kotlin target 25), and the test suite that runs it.
 It uses `micronaut-graphql-tools` with the Micronaut KSP processor. It has JUnit tests over HTTP and the native image
 tests. The guide's code snippets include the Kotlin version of each example from this module.
 

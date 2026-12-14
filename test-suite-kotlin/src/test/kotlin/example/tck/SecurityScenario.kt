@@ -59,7 +59,7 @@ class HeaderAuthenticationFetcher : AuthenticationFetcher<HttpRequest<*>> {
 @Requires(property = "tck.security.finder", value = "team")
 class TeamRolesFinder : RolesFinder {
 
-    override fun resolveRoles(attributes: Map<String, Any>): List<String> = emptyList()
+    override fun resolveRoles(attributes: Map<String, Any>?): List<String> = emptyList()
 
     override fun hasAnyRequiredRoles(requiredRoles: List<String>, grantedRoles: Collection<String>): Boolean {
         val mapped = grantedRoles.filter { it != "ROLE_ADMIN" }.map { if (it == "TEAM_OPS") "ROLE_ADMIN" else it }

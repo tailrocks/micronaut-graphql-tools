@@ -14,6 +14,10 @@ import org.jspecify.annotations.Nullable;
 public record MIxedInput(
         @NonNull InputValue<String> title
 ) {
+    public MIxedInput(@NonNull InputValue<String> title) {
+        this.title = title == null ? InputValue.omitted() : title;
+    }
+
     /**
      * Returns a new builder, which leaves every position that may be left out omitted.
      */

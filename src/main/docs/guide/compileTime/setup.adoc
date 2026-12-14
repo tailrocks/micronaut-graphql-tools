@@ -56,6 +56,33 @@ include::{samples}/kotlin-ksp/build.gradle.kts[tags=dependencies;!client-depende
 include::{samples}/kotlin-ksp/build.gradle.kts[tags=schema-dirs;!client-dirs;!client-checks]
 ----
 
+[[kspParallel]]
+=== Multi-module builds and parallel KSP
+
+With KSP2 (2.3.x), the `kspKotlin` tasks of one Gradle daemon that run at the same time share one KSP class loader. With about six or more of them at once, some tasks resolve classes from jars as error types. Their processors then generate nothing for that module, including the Micronaut processor and the processor of this library, and the build still succeeds. The symptom is a bean that is missing at startup, or a compile-time check that reports nothing, in a module that compiled without an error. Builds with one or two `kspKotlin` tasks at a time do not show it. The issue is in KSP, not in the processors: follow it at https://github.com/google/ksp/issues/3352[google/ksp#3352]. It is tracked in this project as #1571.
+
+Until KSP fixes it, let only one `kspKotlin` task run at a time. Register a build service with `maxParallelUsages = 1` in the root build, and make every `kspKotlin` task use it:
+
+[source,kotlin]
+----
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+abstract class KspSerial : BuildService<BuildServiceParameters.None>
+
+val kspSerial = gradle.sharedServices.registerIfAbsent("kspSerial", KspSerial::class.java) {
+    maxParallelUsages.set(1)
+}
+
+subprojects {
+    tasks.matching { it.name == "kspKotlin" }.configureEach {
+        usesService(kspSerial)
+    }
+}
+----
+
+Put the same code in a convention plugin when the build has one. The other compile tasks keep running in parallel. Only the KSP tasks wait for each other.
+
 === Gradle with Kotlin and kapt
 
 The processor goes on `kapt`. Under kapt, `compileJava` runs with `-proc:none`, so a processor that is only on `annotationProcessor` does not run: register it with `kapt`. The schema files are declared as an input of `kaptKotlin` and `kaptGenerateStubsKotlin`.
@@ -89,15 +116,6 @@ include::{samples}/java-maven/pom.xml[tags=bom]
 include::{samples}/java-maven/pom.xml[tags=processor;!client-dirs;!client-checks]
 ----
 
-=== Maven with Kotlin and kapt
-
-The processor goes on the `annotationProcessorPaths` of the `kapt` execution of `kotlin-maven-plugin`, next to the Micronaut processor that kapt needs.
-
-[source,xml]
-----
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=processor;!client-dirs;!client-checks]
-----
-
 === Maven with Groovy
 
 The processor goes on the `provided` scope. The Groovy compiler reads the option from a system property of the Maven JVM, which `properties-maven-plugin` sets.
@@ -108,6 +126,8 @@ include::{samples}/groovy-maven/pom.xml[tags=processor;!client-dirs;!client-chec
 
 include::{samples}/groovy-maven/pom.xml[tags=schema-dirs;!client-dirs;!client-checks]
 ----
+
+Kotlin with Maven is not a supported setup of the 2.x line: Micronaut Platform 5 does not support it, and the guide has no snippet for it. Use Gradle with KSP2 or kapt for a Kotlin application (<<from1to2,Migrating from 1.x to 2.x>>).
 
 [[compileTimePostCompile]]
 == Verify the whole application after compilation
@@ -205,19 +225,6 @@ include::{samples}/java-maven/pom.xml[tags=client-dirs]
 include::{samples}/java-maven/pom.xml[tags=client-checks-property]
 
 include::{samples}/java-maven/pom.xml[tags=client-checks]
-----
-
-=== A client with Maven and Kotlin and kapt
-
-[source,xml]
-----
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-dependency]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-dirs]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-checks-property]
-
-include::{samples}/kotlin-kapt-maven/pom.xml[tags=client-checks]
 ----
 
 === A client with Maven and Groovy

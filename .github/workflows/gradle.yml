@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
-  # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
+  # Every job runs on JDK 25 (Micronaut 5 is Java 25 bytecode, so there is no older JDK leg). Job names are role-based, so a version
   # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise. The only job-level `if:` is `${{ !cancelled() }}` on a job that needs `dependency-cache`, so a failed seed does not skip the jobs (see `dependency-cache` below).
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
@@ -83,7 +83,7 @@ jobs:
           key: ${{ steps.setup.outputs.seed-key }}
 
   # A pull request runs the Java 25 default leg only: the other legs skip every step and end green, so their names and the required checks stay.
-  # A push, a merge queue run and a manual run run every leg, so a break on the floor, the ceiling or JDK 21 shows on 2.0.x (revert on red).
+  # A push, a merge queue run and a manual run run every leg, so a break on the floor or the ceiling shows on 2.0.x (revert on red).
   build:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
@@ -99,8 +99,6 @@ jobs:
             graphql-java: default
           - java: '25'
             graphql-java: ceiling
-          - java: '21'
-            graphql-java: default
     name: build (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
     timeout-minutes: 75
     steps:
@@ -149,7 +147,7 @@ jobs:
         run: mkdir -p "$HOME/checkpom-poms"
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
@@ -164,7 +162,7 @@ jobs:
           path: ~/checkpom-poms
           key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
       - name: Compare generated Kotlin bindings under KSP2 and kapt
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (matrix.java == '25' && matrix.graphql-java == 'default')
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (matrix.graphql-java == 'default')
         shell: bash
         run: |
           set -o pipefail
@@ -247,11 +245,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: ['17']
+        java: ['25']
         # the default graphql-java leg only
         graphql-java: [default]
-    # The library modules (graphql-tools, graphql-tools-binding, graphql-tools-processor, graphql-tools-scalars, graphql-tools-micrometer, graphql-tools-opentelemetry, graphql-tools-upload, graphql-tools-security, graphql-tools-testing, graphql-tools-client, graphql-tools-codegen, graphql-tools-maven-plugin, graphql-tools-gradle-plugin) compile to release 17 (see buildSrc); the test-suite-* modules
-    # need Java 21 and cannot run here.
+    # The library modules (graphql-tools, graphql-tools-binding, graphql-tools-processor, graphql-tools-scalars, graphql-tools-micrometer, graphql-tools-opentelemetry, graphql-tools-upload, graphql-tools-security, graphql-tools-testing, graphql-tools-client, graphql-tools-codegen, graphql-tools-maven-plugin, graphql-tools-gradle-plugin) are checked here on Java 25, the one JDK of this line, without the test-suite-* modules
+    # (`build` runs those); a change that touches only a readme or the guide still reaches the docs specs of the modules.
     name: check library (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
     timeout-minutes: 45
     steps:
@@ -525,13 +523,12 @@ jobs:
   # The compile-time budget (#418): the gradle-profiler scenarios of test-suite-build/profiler run against the samples, and the job
   # fails when a median build time exceeds the budget in compile-time-budget.properties. The profiler release is pinned by checksum.
   # Recompiles every Java and Groovy corpus unit (about 460, sequential): too long for the jobs above, so it is its own task and job.
-  # The verdicts do not depend on the JDK, so JDK 21 only.
   post-compile-corpus:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
     if: ${{ !cancelled() }}
-    name: post-compile corpus (Java 21, graphql-java default)
+    name: post-compile corpus (Java 25, graphql-java default)
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -559,7 +556,7 @@ jobs:
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
-          jdk: '21'
+          jdk: '25'
           tools: java
       - name: Run the post-compile corpus
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'

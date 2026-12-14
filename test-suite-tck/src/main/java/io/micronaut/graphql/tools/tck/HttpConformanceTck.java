@@ -136,6 +136,28 @@ public final class HttpConformanceTck {
         Reply graphql = endpoint.post("application/graphql", QUERY);
         expect(200, graphql.status(), "a POST of an application/graphql body: " + graphql);
         expect("hello", path(graphql.body(endpoint), "data", "confEcho"), graphql);
+        yaml(endpoint);
+    }
+
+    // A YAML content type is not a GraphQL request format: the endpoint never decodes the body, whatever it holds. A body that is
+    // a YAML mapping with a query key, a body that is a document and an empty body all answer 422, with the multipart route of the
+    // upload module on the classpath or not. The query string still carries a request on a POST of any content type, and then the
+    // YAML body is ignored.
+    private static void yaml(Endpoint endpoint) throws Exception {
+        String[] bodies = {"query: '" + QUERY + "'\n", QUERY, ""};
+        for (String contentType : new String[] {"application/yaml", "application/x-yaml", "application/yaml; charset=UTF-8"}) {
+            for (String body : bodies) {
+                Reply reply = endpoint.post(contentType, body);
+                expect(422, reply.status(), "a POST of <" + contentType + "> with the body <" + body + ">: " + reply);
+            }
+            Reply byQuery = endpoint.postTo("?query=" + Endpoint.encode(QUERY), contentType, "ignored: true\n");
+            String what = "a POST of <" + contentType + "> with the query in the query string: " + byQuery;
+            expect(200, byQuery.status(), what);
+            expect(JSON, byQuery.mediaType(), what);
+            expect("hello", path(byQuery.body(endpoint), "data", "confEcho"), what);
+            Reply refused = endpoint.postTo("?query=" + Endpoint.encode(QUERY), contentType, "ignored: true\n", "application/xml");
+            expect(406, refused.status(), "a POST of <" + contentType + "> with an Accept that lists neither type: " + refused);
+        }
     }
 
     // A request that cannot be parsed is a client error: 400 with a GraphQL error body and no data, under both media types, and the
@@ -249,7 +271,15 @@ public final class HttpConformanceTck {
         }
 
         Reply post(String contentType, String body, String accept) throws IOException, InterruptedException {
-            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).header("Content-Type", contentType)
+            return postTo("", contentType, body, accept);
+        }
+
+        Reply postTo(String queryString, String contentType, String body) throws IOException, InterruptedException {
+            return postTo(queryString, contentType, body, null);
+        }
+
+        Reply postTo(String queryString, String contentType, String body, String accept) throws IOException, InterruptedException {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url + queryString)).header("Content-Type", contentType)
                     .POST(HttpRequest.BodyPublishers.ofString(body));
             if (accept != null) {
                 request.header("Accept", accept);

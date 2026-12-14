@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Renovate reads this file from the default branch only. It proposes updates on the default branch and on 1.0.x (baseBranchPatterns), each with its own Micronaut-major bounds (the packageRules scoped by matchBaseBranches, one rule per module family). 1.0.x is Micronaut 4 for good. The default branch is still Micronaut 4, so its bounds equal those of 1.0.x; #636 (the Micronaut 5 move) replaces the default-branch bounds with the Micronaut 5 majors and takes 2.0.x out of the Micronaut 4 rules. #632 renamed master to 2.0.x; the rules list the line branches 2.0.x and 1.0.x only. See MAINTAINING.md, Dependency upgrades."
+    "Renovate reads this file from the default branch only. It proposes updates on the default branch and on 1.0.x (baseBranchPatterns, $default so the rename of the default branch needs no edit). Each line has its own Micronaut-major bounds: 1.0.x stays on Micronaut 4 with patch and minor updates only; the default branch is bounded per package to the Micronaut 5 majors. See MAINTAINING.md, Dependency upgrades."
   ],
   "extends": [
     "config:recommended",
@@ -57,9 +57,8 @@
       "groupName": "micronaut"
     },
     {
-      "description": "Micronaut 4 core family (core, platform, test, graphql, security, validation, kotlin, application and aot plugins) stays on major 4.",
+      "description": "1.0.x (Micronaut 4 for good): core family, platform, BOMs and the application and aot plugins stay on major 4.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -70,9 +69,8 @@
       "allowedVersions": "< 5"
     },
     {
-      "description": "micronaut-micrometer stays on its major 5 (the Micronaut 4 generation).",
+      "description": "1.0.x: micronaut-micrometer stays on its major 5.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -81,9 +79,8 @@
       "allowedVersions": "< 6"
     },
     {
-      "description": "micronaut-tracing stays on its major 7 (the Micronaut 4 generation).",
+      "description": "1.0.x: micronaut-tracing stays on its major 7.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -92,9 +89,8 @@
       "allowedVersions": "< 8"
     },
     {
-      "description": "micronaut-serde and micronaut-rxjava2 stay on their Micronaut 4 generation majors (serde 2, rxjava2 2).",
+      "description": "1.0.x: micronaut-serde and micronaut-rxjava2 stay on majors 2.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -103,9 +99,8 @@
       "allowedVersions": "< 3"
     },
     {
-      "description": "micronaut-rxjava3 and micronaut-reactor stay on their Micronaut 4 generation major 3.",
+      "description": "1.0.x: micronaut-rxjava3 and micronaut-reactor stay on major 3.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -114,9 +109,8 @@
       "allowedVersions": "< 4"
     },
     {
-      "description": "micronaut-logging stays on its Micronaut 4 generation major 1.",
+      "description": "1.0.x: micronaut-logging stays on major 1.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -125,9 +119,8 @@
       "allowedVersions": "< 2"
     },
     {
-      "description": "micronaut-build (io.micronaut.build.shared.settings) stays on the 7.x line that Micronaut 4 uses.",
+      "description": "1.0.x: micronaut-build (io.micronaut.build.shared.settings) stays on the 7.x line that Micronaut 4 uses.",
       "matchBaseBranches": [
-        "2.0.x",
         "1.0.x"
       ],
       "matchPackageNames": [
@@ -136,11 +129,109 @@
       "allowedVersions": "< 8"
     },
     {
-      "description": "Groovy stays on the 4.0.x line that Micronaut 4 supports.",
+      "description": "1.0.x: Groovy stays on the 4.0.x line that Micronaut 4 supports.",
+      "matchBaseBranches": [
+        "1.0.x"
+      ],
       "matchPackageNames": [
         "/^org\\.apache\\.groovy/"
       ],
       "allowedVersions": "/^4\\.0\\./"
+    },
+    {
+      "description": "1.0.x: no major updates; only patch and minor updates land on this line.",
+      "matchBaseBranches": [
+        "1.0.x"
+      ],
+      "matchPackageNames": [
+        "*"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Default branch (Micronaut 5): core family, platform, BOMs and the application and aot plugins stay on major 5.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut:/",
+        "/^io\\.micronaut\\.(platform|test|graphql|security|validation|kotlin):/",
+        "/^io\\.micronaut\\.(application|aot)$/"
+      ],
+      "allowedVersions": "< 6"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-micrometer stays on its major 6.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.micrometer:/"
+      ],
+      "allowedVersions": "< 7"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-tracing stays on its major 8.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.tracing:/"
+      ],
+      "allowedVersions": "< 9"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-serde stays on major 3.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.serde:/"
+      ],
+      "allowedVersions": "< 4"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-rxjava2 and micronaut-logging stay on major 2.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.(rxjava2|logging):/"
+      ],
+      "allowedVersions": "< 3"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-rxjava3 and micronaut-reactor stay on major 4.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^io\\.micronaut\\.(rxjava3|reactor):/"
+      ],
+      "allowedVersions": "< 5"
+    },
+    {
+      "description": "Default branch (Micronaut 5): micronaut-build (io.micronaut.build.shared.settings) stays on the 8.x line that Micronaut 5 uses.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "io.micronaut.build.shared.settings"
+      ],
+      "allowedVersions": "< 9"
+    },
+    {
+      "description": "Default branch (Micronaut 5): Groovy stays on the 5.x line that Micronaut 5 supports.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "/^org\\.apache\\.groovy/"
+      ],
+      "allowedVersions": "/^5\\./"
     },
     {
       "description": "Shadow stays below 9, the line after the one micronaut-gradle-plugin 4.x builds against.",
