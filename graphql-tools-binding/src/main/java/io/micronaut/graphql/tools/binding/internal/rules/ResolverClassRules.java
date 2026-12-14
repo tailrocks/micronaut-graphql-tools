@@ -700,8 +700,18 @@ public final class ResolverClassRules {
      * The return adaptation of a method for a field, level by level as the runtime checks it: the wrappers of the
      * declared type, then, where the field type is a list, the wrappers of the element type with {@code fieldLevel}
      * false, down to the innermost element.
+     *
+     * @param model        the type model
+     * @param registry     the schema
+     * @param declared     the declared return type of the method
+     * @param fieldType    the type of the field
+     * @param fieldLevel   whether the type is the field's own type, not a list element type
+     * @param subscription whether the field is a subscription field
+     * @param singleResult whether the method returns a single result
+     * @param suspend      whether the method is a Kotlin suspend function
+     * @return the verdict of the outermost level, carrying the verdict of the element level where the field is a list
      */
-    private static ReturnVerdict fieldReturn(TypeModel model, TypeDefinitionRegistry registry, TypeRef declared,
+    static ReturnVerdict fieldReturn(TypeModel model, TypeDefinitionRegistry registry, TypeRef declared,
                                              Type<?> fieldType, boolean fieldLevel, boolean subscription,
                                              boolean singleResult, boolean suspend) {
         ReturnVerdict verdict = returnAdaptation(model, registry, declared, fieldType, fieldLevel, subscription,

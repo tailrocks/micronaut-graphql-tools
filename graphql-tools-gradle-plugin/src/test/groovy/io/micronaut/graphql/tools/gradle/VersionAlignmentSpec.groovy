@@ -67,4 +67,19 @@ class VersionAlignmentSpec extends Specification {
                 'gradle dependencyInsight --configuration compileClasspath --dependency micronaut-graphql-tools-client; ' +
                 'gradle dependencyInsight --configuration compileClasspath --dependency micronaut-graphql-tools-codegen')
     }
+
+    def "an unresolved artifact names its configuration, the artifact, the requested version and that it could not be resolved"() {
+        when:
+        VersionAlignment.verify('1.0.0-M6', [
+                'annotationProcessor:micronaut-graphql-tools-processor:9.9.9:unresolved',
+                'compileClasspath:micronaut-graphql-tools:1.0.0-M6',
+        ])
+
+        then:
+        def e = thrown(GradleException)
+        e.message == 'The GraphQL tools artifacts of this build could not be resolved:\n' +
+                '  annotationProcessor: micronaut-graphql-tools-processor 9.9.9\n' +
+                'No repository of the build holds the requested version. Find the declaration with: ' +
+                'gradle dependencyInsight --configuration annotationProcessor --dependency micronaut-graphql-tools-processor'
+    }
 }

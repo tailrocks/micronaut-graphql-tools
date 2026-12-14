@@ -1,0 +1,15 @@
+schema {
+  query: Query
+}
+
+type Query {
+  item: Item
+}
+
+type Item {
+  kind: Kind!
+}
+
+enum Kind {
+  FICTION
+}

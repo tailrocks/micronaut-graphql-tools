@@ -18,7 +18,9 @@ package io.micronaut.graphql.tools.gradle;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.component.ModuleComponentSelector;
 import org.gradle.api.artifacts.result.ResolvedComponentResult;
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult;
 
 import java.util.List;
 import java.util.Set;
@@ -33,6 +35,7 @@ final class VersionAlignment {
 
     private static final String GROUP = "io.micronaut.graphql.tools";
     private static final String KAPT_CLASSPATH_PREFIX = "kaptClasspath_";
+    private static final String UNRESOLVED = "unresolved";
     private static final List<String> CONFIGURATIONS = List.of(GraphQLToolsPlugin.CODEGEN_CLASSPATH_CONFIGURATION, "compileClasspath",
             "annotationProcessor", "kspKotlinProcessorClasspath", "kaptClasspath");
 
@@ -41,6 +44,7 @@ final class VersionAlignment {
 
     /**
      * The {@code configuration:name:version} of every GraphQL tools component that the configurations of the project resolve, sorted.
+     * A requested component that cannot be resolved is {@code configuration:name:version:unresolved}.
      *
      * @param project the project
      * @return the resolved components
@@ -79,10 +83,27 @@ final class VersionAlignment {
                 components.add(configurationName + ":" + component.getModuleVersion().getName() + ":" + component.getModuleVersion().getVersion());
             }
         }
+        for (var dependency : configuration.getIncoming().getResolutionResult().getAllDependencies()) {
+            if (dependency instanceof UnresolvedDependencyResult unresolved
+                    && unresolved.getRequested() instanceof ModuleComponentSelector requested
+                    && GROUP.equals(requested.getGroup())) {
+                components.add(configurationName + ":" + requested.getModule() + ":" + requested.getVersion() + ":" + UNRESOLVED);
+            }
+        }
     }
 
     static void verify(String pluginVersion, List<String> resolved) {
-        List<String[]> stale = resolved.stream().map(entry -> entry.split(":", 3)).filter(parts -> !pluginVersion.equals(parts[2])).toList();
+        List<String[]> entries = resolved.stream().map(entry -> entry.split(":", 4)).toList();
+        List<String[]> unresolved = entries.stream().filter(parts -> parts.length == 4).toList();
+        if (!unresolved.isEmpty()) {
+            String lines = unresolved.stream().map(parts -> "\n  " + parts[0] + ": " + parts[1] + " " + parts[2]).collect(Collectors.joining());
+            String commands = unresolved.stream().map(parts -> "gradle dependencyInsight --configuration " + parts[0] + " --dependency " + parts[1])
+                    .collect(Collectors.joining("; "));
+            throw new GradleException("The GraphQL tools artifacts of this build could not be resolved:" + lines + "\n"
+                    + "No repository of the build holds the requested " + (unresolved.size() == 1 ? "version" : "versions")
+                    + ". Find the " + (unresolved.size() == 1 ? "declaration" : "declarations") + " with: " + commands);
+        }
+        List<String[]> stale = entries.stream().filter(parts -> !pluginVersion.equals(parts[2])).toList();
         if (stale.isEmpty()) {
             return;
         }

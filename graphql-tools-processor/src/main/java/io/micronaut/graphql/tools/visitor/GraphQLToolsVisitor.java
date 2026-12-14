@@ -52,6 +52,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * The compile-time checks of the binding rules, as a visitor that runs under javac, KSP, kapt and the Groovy compiler. It is
@@ -239,10 +240,11 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         }
     }
 
-    // a property is read, never invoked, so a reactive type that it holds fails at startup; a runtime dictionary can map the
-    // class to another type, so the report is a warning. A class without its own introspection waits for a @GraphQLModels that a
-    // later visit can still add, and a coordinate that a resolver declares explicitly wins over the property, so both are
-    // settled when the compilation finishes
+    // the startup binds the type of a property like the type of a method (a wrapper the field does not take, a reactive type that a
+    // property cannot hold, the constants of an enum) and fails on it; the class is matched to the object type by its name here,
+    // and the startup can replace the property or bind another class, so the report is always a warning. A class without its own
+    // introspection waits for a @GraphQLModels that a later visit can still add, and a resolver can serve the field in place of
+    // the property, so both are settled when the compilation finishes
     private static void checkTypeProperties(Compilation current, ClassElement element) {
         if (current.failed || element.isInterface() || element.isAbstract()
                 || current.options.schemaDirs().isEmpty() || !current.options.errors().isEmpty()) {
@@ -255,9 +257,9 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
         ModelCoverage.Missed uncovered = element.hasStereotype(INTROSPECTED) ? null
                 : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
-        for (Finding finding : TypeClassDerivation.propertyFindings(schema.get(), current.model, current.model.of(element), declared,
-                current.options.typeClassConvention())) {
-            current.propertyFindings.add(new PropertyFinding(finding, uncovered));
+        for (TypeClassDerivation.PropertyFinding property : TypeClassDerivation.propertyFindings(schema.get(), current.model,
+                current.model.of(element), declared, current.options.typeClassConvention())) {
+            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered));
         }
     }
 
@@ -387,11 +389,14 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     private static void settlePropertyFindings(Compilation current) {
         for (PropertyFinding property : current.propertyFindings) {
-            if (declaredForField(current, property.finding().coordinate())
-                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())) {
+            Finding finding = property.finding();
+            if (declaredForField(current, property.field())
+                    || property.uncovered() != null && !current.coverage.covers(property.uncovered())
+                    // an enum that several properties return is reported once, as the startup reports it
+                    || !current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
                 continue;
             }
-            current.pending.add(new Pending(current.checked, property.finding(), null, true));
+            current.pending.add(new Pending(current.checked, finding, null, GraphQLToolsVisitor::unprovenPropertyClass));
         }
         current.propertyFindings.clear();
     }
@@ -528,7 +533,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             if (report) {
                 current.warnings++;
                 // no element: a class element of an earlier round is not valid any more under KSP
-                Finding warning = pending.mappingUnknown ? unprovenTypeMapping(pending.finding) : unproven(pending.finding);
+                Finding warning = pending.restate.apply(pending.finding);
                 context.warn(FindingRenderer.render(warning), null);
             }
         }
@@ -592,7 +597,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
             Set<Finding> inferredReturnFailures = new HashSet<>(deferred.inferredReturnFailures());
             for (Finding finding : findings) {
                 if (inferredReturnFailures.contains(finding)) {
-                    current.pending.add(new Pending(0, finding, null, true));
+                    current.pending.add(new Pending(0, finding, null, GraphQLToolsVisitor::unprovenTypeMapping));
                 } else if (!UNPROVEN.equals(finding.code())) {
                     if (!BindingCode.UNMAPPED_INPUT_PROPERTY.getCode().equals(finding.code())) {
                         reportChecked(current, context, finding, null);
@@ -751,11 +756,12 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         for (Finding finding : result.findings(List.of())) {
             if (inferredReturnFailures.contains(finding)) {
                 // a runtime dictionary can map the source class to another schema type, so this return mismatch is a warning
-                current.pending.add(new Pending(current.checked, finding, null, true));
+                current.pending.add(new Pending(current.checked, finding, null, GraphQLToolsVisitor::unprovenTypeMapping));
             } else if (UNPROVEN.equals(finding.code())) {
                 // a @GraphQLModels of this compilation that is visited after this class can still cover the class, so the
                 // warning is made when the compilation finishes; the walk stopped at the class it names
-                current.pending.add(new Pending(current.checked, finding, current.coverage.missedIn(finding.sentence()), false));
+                current.pending.add(new Pending(current.checked, finding, current.coverage.missedIn(finding.sentence()),
+                        GraphQLToolsVisitor::unproven));
             } else if (!deferred) {
                 MethodElement method = finding.member() == null ? null : model.elementOf(finding.member());
                 Element at = method != null && element.equals(method.getDeclaringType()) ? method : element;
@@ -807,17 +813,33 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 finding.schemaLocation(), finding.fix());
     }
 
+    private static Finding unprovenPropertyClass(Finding finding) {
+        String sentence = finding.sentence().strip();
+        if (sentence.endsWith(".")) {
+            sentence = sentence.substring(0, sentence.length() - 1);
+        }
+        return new Finding(finding.code(), finding.coordinate(), sentence + " here; the class is matched to the object type by its "
+                + "name, but the startup binds the class that a field returns or that a SchemaMappingDictionary or a contract "
+                + "names, and a GraphQLRuntimeWiringCustomizer or a type resolver can serve the field in place of the property, "
+                + "which a compile-time check of one class cannot see, so this is a warning and the startup decides",
+                finding.member(), finding.declaredIn(), finding.schemaLocation(), finding.fix());
+    }
+
     private static void report(VisitorContext context, Finding finding, @Nullable Element element) {
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(Finding finding, @Nullable ModelCoverage.Missed uncovered) {
+    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered) {
     }
 
     private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
     }
 
-    private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed, boolean mappingUnknown) {
+    // restate puts into the sentence of the finding what the warning cannot see from one class: an introspection that another class
+    // adds, a dictionary entry that maps the source class to another type, or the class, the customizer or the resolver that the
+    // startup picks for a property
+    private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed,
+                           UnaryOperator<Finding> restate) {
     }
 
     /** The state of one compilation: the options, the schema, the model and the counts of the note. */

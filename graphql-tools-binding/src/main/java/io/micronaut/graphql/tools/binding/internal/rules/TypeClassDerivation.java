@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.binding.internal.rules;
 
+import graphql.language.EnumTypeDefinition;
+import graphql.language.EnumValueDefinition;
 import graphql.language.FieldDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.SourceLocation;
@@ -172,19 +174,22 @@ public final class TypeClassDerivation {
     }
 
     /**
-     * A property is read, never invoked, so the startup rejects a reactive type that a property holds: a
-     * {@code Publisher} is only adapted from a method.
+     * The startup binds the type that a property returns like the one that a method returns: it rejects a wrapper that the
+     * field does not take (an {@code Optional} at a non-null field) and a reactive type, because a property is read, never
+     * invoked and a {@code Publisher} is only adapted from a method. It also binds the enum that a property ends in, so a
+     * constant of that enum without a schema value is a finding of the class, whichever field or interface return reaches it.
      *
      * @param schema     the schema
      * @param model      the type model
      * @param type       a class with a bean introspection
      * @param declared   the name that {@code @GraphQLType} declares, or empty
      * @param convention the naming convention of the type classes, or {@code null} for none
-     * @return a finding for each property that holds a reactive type, for a field of an object type that the class matches
+     * @return a finding for each property whose type does not bind the field, and for each unbound constant of an enum that a
+     * property of an introspected class ends in, for a field of an object type that the class matches
      */
-    public static List<Finding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
+    public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
-        List<Finding> findings = new ArrayList<>();
+        List<PropertyFinding> findings = new ArrayList<>();
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -201,17 +206,52 @@ public final class TypeClassDerivation {
                 if (field == null) {
                     continue;
                 }
-                ReturnVerdict verdict = ResolverClassRules.returnAdaptation(model, schema.registry(), property.type(),
+                ReturnVerdict verdict = ResolverClassRules.fieldReturn(model, schema.registry(), property.type(),
                         field.getType(), true, false, false, false);
-                if (verdict.failure() == null && verdict.reactive() != ReturnVerdict.Reactive.NONE) {
-                    String coordinate = object.getName() + "." + fieldName;
-                    findings.add(new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(), coordinate,
-                            "the return type of " + property.accessorText() + " cannot be bound to " + coordinate + ": "
-                                    + WrapperRules.publisherOnProperty(), null, null, location(schema, coordinate), null));
+                String coordinate = object.getName() + "." + fieldName;
+                String failure = verdict.firstFailure();
+                if (failure == null && verdict.reactive() != ReturnVerdict.Reactive.NONE) {
+                    failure = WrapperRules.publisherOnProperty();
+                }
+                if (failure != null) {
+                    findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
+                            coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
+                            + ": " + failure, null, null, location(schema, coordinate), null)));
+                    continue;
+                }
+                InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
+                if (leaf != null) {
+                    unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
         }
         return findings;
+    }
+
+    // the startup binds the enum that a property returns like the one that a method returns, and reports its constants that the
+    // schema enum lacks
+    private static void unboundConstants(SchemaModel schema, TypeModel model, InputBindingFindings.Leaf leaf, String coordinate,
+                                         List<PropertyFinding> findings) {
+        if (!(leaf.schemaType() instanceof TypeName name)
+                || !(schema.registry().getType(name.getName()).orElse(null) instanceof EnumTypeDefinition definition)
+                || leaf.type().array() || leaf.type().primitive()) {
+            return;
+        }
+        JClass enumClass = model.resolve(leaf.type());
+        if (enumClass.kind() != JClass.Kind.ENUM || !enumClass.introspected()) {
+            return;
+        }
+        EnumVerdict verdict = EnumTypeRules.check(definition.getEnumValueDefinitions().stream()
+                .map(EnumValueDefinition::getName).toList(), enumClass);
+        if (!verdict.missingSchemaValues().isEmpty()) {
+            return;
+        }
+        for (String constant : verdict.unboundConstants()) {
+            String member = enumClass.name() + "#" + constant;
+            findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNBOUND_ENUM_CONSTANT.getCode(), member,
+                    "the enum constant " + member + " has no value in the schema enum " + name.getName(), null, null, null,
+                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore")));
+        }
     }
 
     /**
@@ -402,5 +442,14 @@ public final class TypeClassDerivation {
     }
 
     private record Added(String interfaceName, List<String> directives) {
+    }
+
+    /**
+     * @param field   the coordinate of the field that the property of the class serves
+     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from: a visitor
+     *                reports it as a warning, because the class is matched to the object type by its name and the startup can
+     *                replace the property or bind another class
+     */
+    public record PropertyFinding(String field, Finding finding) {
     }
 }

@@ -1,0 +1,15 @@
+package example;
+
+import graphql.execution.DataFetcherResult;
+import io.micronaut.graphql.tools.annotation.GraphQLType;
+
+import java.util.List;
+
+@GraphQLType(name = "Shelf")
+public class Shelf {
+    public List<DataFetcherResult<Block>> getBlocks() {
+        return List.of(
+                DataFetcherResult.<Block>newResult().data(new BookListBlock()).build(),
+                DataFetcherResult.<Block>newResult().data(new BannerView()).build());
+    }
+}
