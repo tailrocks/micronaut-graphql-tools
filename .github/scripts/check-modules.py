@@ -5,7 +5,7 @@ settings.gradle.kts is the one source. A module is published unless it is a test
 (NOT_PUBLISHED_PREFIXES below); the published modules other than the BOM are the library modules, which compile to Java 25 bytecode.
 Fails when one of these lists names a different set of modules:
   1. the publish init script (`publishable`) and the summary of release.yml: every published module and the BOM;
-  2. the module list of the Java 25 target rule in AGENTS.md;
+  2. the `check` command and the module list of the `check-library` job in gradle.yml, and the module list of the Java 25 target rule in AGENTS.md;
   3. the BOM README and the module list of the root README (table and artifact coordinates);
   4. the module layout of MAINTAINING.md and the module list of PackageDocumentationSpec.
 Adding a module needs one edit in settings.gradle.kts, plus none when it is a `test-suite-*` or `docs-examples-*` module; this script then
@@ -69,6 +69,10 @@ def artifacts_in(text):
     return re.findall(r"micronaut-graphql-tools(?:-[a-z]+)*(?![\w-])", text)
 
 
+def gradle_checks(text):
+    return [a for a in re.findall(r":(micronaut-graphql-tools(?:-[a-z]+)*):check", text)]
+
+
 library_artifacts = [artifact(m) for m in libraries]
 published_artifacts = [artifact(m) for m in published]
 
@@ -78,6 +82,11 @@ compare("publish-github-packages.init.gradle.kts", re.findall(r'"([^"]+)"', m.gr
 
 release = read(".github/workflows/release.yml")
 compare("release.yml", re.findall(r"echo \"- io\.micronaut\.graphql\.tools:(micronaut-graphql-tools(?:-[a-z]+)*):\$\{TAG\}", release), published_artifacts, "published-artifacts summary")
+
+gradle = read(".github/workflows/gradle.yml")
+compare("gradle.yml", gradle_checks(gradle), library_artifacts, "`check` command of check-library")
+rule = re.search(r"The library modules \(([^)]*)\)", gradle)
+compare("gradle.yml", re.findall(r"graphql-tools(?:-[a-z]+)*", rule.group(1)) if rule else [], libraries, "comment that lists the modules of check-library")
 
 agents = read("AGENTS.md")
 rule = re.search(r"Library modules \(([^)]*)\) compile to", agents)
