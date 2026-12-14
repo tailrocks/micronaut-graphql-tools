@@ -26,7 +26,7 @@ import java.util.Arrays;
  */
 public final class BenchmarkJarMain {
 
-    static final String STARTUP = "BindingBenchmark|RetainedHeapBenchmark|ClientColdStartBenchmark";
+    static final String STARTUP = "BindingBenchmark|RetainedHeapBenchmark";
 
     private BenchmarkJarMain() {
     }

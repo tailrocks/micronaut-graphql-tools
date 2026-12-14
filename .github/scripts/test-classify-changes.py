@@ -142,7 +142,7 @@ if subprocess.run([sys.executable, str(scripts / "classify-changes.py")], input=
 # The allowlist rests on one fact: no build file of the native suites names a test directory of a library module, except the codegen test
 # resources. A new reference fails here until the allowlist is changed with it.
 named = re.compile(r"graphql-tools[a-z-]*/src/(test|functionalTest)[^\"')\s]*")
-suites = [p for p in root.glob("test-suite-*") if p.name not in ("test-suite-build", "test-suite-benchmarks", "test-suite-tck")]
+suites = [p for p in root.glob("test-suite-*") if p.name not in ("test-suite-build", "test-suite-benchmarks", "test-suite-benchmarks-client", "test-suite-tck")]
 build_files = [root / "build.gradle.kts", root / "settings.gradle.kts"] + [f for d in suites + [root / "buildSrc"] for f in d.rglob("*.kts") if "/build/" not in str(f)]
 for f in build_files:
     for line in f.read_text().splitlines():

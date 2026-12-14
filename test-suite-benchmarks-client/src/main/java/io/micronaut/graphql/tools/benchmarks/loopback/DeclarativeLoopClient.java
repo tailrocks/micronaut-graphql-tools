@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.benchmarks.loopback;
 
 import io.micronaut.context.annotation.Requires;
-import io.micronaut.graphql.tools.benchmarks.Fixtures.ClientBook;
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases.ClientBook;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLOperation;
 import io.micronaut.graphql.tools.client.internal.GraphQLOperationMetadata;

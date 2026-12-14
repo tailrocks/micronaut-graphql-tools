@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.benchmarks.loopback;
 
-import io.micronaut.graphql.tools.benchmarks.Fixtures.ClientBook;
+import io.micronaut.graphql.tools.benchmarks.codec.ClientCases.ClientBook;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.util.Map;
