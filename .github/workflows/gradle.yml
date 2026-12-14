@@ -136,9 +136,9 @@ jobs:
           GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
-      # A master run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
+      # A run on the default line (master, then 2.0.x) saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
       - name: Save the POMs of checkPom
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/2.0.x')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/checkpom-poms

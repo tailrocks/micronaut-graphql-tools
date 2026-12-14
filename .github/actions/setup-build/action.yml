@@ -1,8 +1,9 @@
 name: Set up build tools
 description: >-
   Installs the tools in mise.toml with mise (the JDK, and the CLI tools) and, optionally, sets up Gradle with its cache.
-  The cache is written from master only: a pull request restores master's cache and never writes one, so a pull request
-  cannot put anything into the cache that master or a later run reads.
+  The cache is written from the default line (master, which becomes 2.0.x in the rename of #632) and from 1.0.x only: a pull
+  request restores the cache of its base and never writes one, so a pull request cannot put anything into the cache that a
+  line branch or a later run reads.
   Gradle also reads a seeded, read-only dependency cache (GRADLE_RO_DEP_CACHE): one dependency of every leg that the
   `dependency-cache` job of gradle.yml downloaded once, keyed by the files that declare the dependencies.
 inputs:
@@ -52,13 +53,13 @@ runs:
         install: true
         install_args: ${{ inputs.tools }}
         cache: true
-        cache_save: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/1.0.x' }}
+        cache_save: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x' }}
         cache_key_prefix: mise-${{ inputs.jdk != '' && format('jdk{0}', inputs.jdk) || 'default' }}-${{ inputs.tools }}
     - name: Set up Gradle
       if: inputs.gradle == 'true'
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
-        cache-read-only: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/1.0.x' }}
+        cache-read-only: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/2.0.x' && github.ref != 'refs/heads/1.0.x' }}
         # The local build cache was two entries of 3.4 GB of the 10.5 GB the repository holds (the limit is 10 GB): GitHub evicted the
         # dependency entries of the jobs, and the next pull request downloaded everything from Maven Central again. The dependencies
         # are the cached part that matters; the build outputs are rebuilt (or come from the remote build cache where its secrets exist).

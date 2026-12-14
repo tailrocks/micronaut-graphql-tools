@@ -58,3 +58,4 @@ field-timeout
 http
 http-conformance
 suffixed-models
+schema-comments-as-descriptions

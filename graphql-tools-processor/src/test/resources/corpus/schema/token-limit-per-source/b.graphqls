@@ -1,0 +1,5 @@
+type B {
+  a: Int
+  b: Int
+  c: Int
+}
