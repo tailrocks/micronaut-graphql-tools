@@ -123,6 +123,11 @@ expect("a run of another commit is ignored", mirror(runs_doc(run(1, 10, mine, sh
 expect("a push run is ignored", mirror(runs_doc(run(1, 10, mine, event="push")), {1: green}), False, "No real run")
 expect("an empty pull_requests list does not match a pull request of this repository", mirror(runs_doc(run(1, 10, [])), {1: green}), False, "No real run")
 
+expect("a green real run of a pull request to 2.0.x passes", mirror(runs_doc(run(1, 10, [pr_ref(1228, "2.0.x")])), {1: green}, base="2.0.x"), True)
+expect("a red real run of a pull request to 2.0.x fails", mirror(runs_doc(run(1, 10, [pr_ref(1228, "2.0.x")])), {1: jobs_doc({"docs (Java 25)": ("failure",)})}, base="2.0.x"), False, "docs (Java 25)")
+expect("a run that names master does not stand in for a pull request to 2.0.x", mirror(runs_doc(run(1, 10, mine)), {1: green}, base="2.0.x"), False, "No real run")
+expect("a pull request retargeted from master to 2.0.x is read by its new base", mirror(runs_doc(run(1, 10, mine), run(2, 11, [pr_ref(1228, "2.0.x")])), {1: jobs_doc({"docs (Java 25)": ("failure",)}), 2: green}, base="2.0.x"), True)
+
 fork_run = run(1, 10, [], repo="contributor/fork")
 expect("a fork run tied by repository and branch passes", mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1228, "base": {"ref": "master"}, "head": {"sha": SHA}}], fork=True), True)
 expect("a fork run from another repository is ignored", mirror(runs_doc(run(1, 10, [], repo="someone/else")), {1: green}, pulls=[], fork=True), False, "No real run")
@@ -134,6 +139,9 @@ expect("a fork pull request with the same head commit on another base is ambiguo
        mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1300, "base": {"ref": "9.0.x"}, "head": {"sha": SHA}}], fork=True), False, "another base")
 expect("a fork pull request with another pull request on the same base passes",
        mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1300, "base": {"ref": "master"}, "head": {"sha": SHA}}], fork=True), True)
+expect("a fork pull request to 2.0.x with the same head commit on master is ambiguous",
+       mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1300, "base": {"ref": "master"}, "head": {"sha": SHA}}], fork=True, base="2.0.x"), False, "another base")
+expect("a fork pull request to 2.0.x passes", mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1228, "base": {"ref": "2.0.x"}, "head": {"sha": SHA}}], fork=True, base="2.0.x"), True)
 expect("a fork pull request with another pull request at another commit passes",
        mirror(runs_doc(fork_run), {1: green}, pulls=[{"number": 1300, "base": {"ref": "9.0.x"}, "head": {"sha": "d" * 40}}], fork=True), True)
 expect("a fork pull request fails when the pull request list may be incomplete",

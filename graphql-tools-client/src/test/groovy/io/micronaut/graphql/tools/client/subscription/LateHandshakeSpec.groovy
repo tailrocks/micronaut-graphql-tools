@@ -39,6 +39,8 @@ import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.function.Consumer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -50,8 +52,8 @@ import java.util.concurrent.TimeUnit
  */
 class LateHandshakeSpec extends Specification {
 
-    /** The ack timeout of the client that times out during the handshake. The handshake is held longer than this. */
-    private static final Duration IMPATIENT = Duration.ofMillis(400)
+    /** The ack timeout of the client that times out during the handshake. It never elapses: the test fires the timeout itself. */
+    private static final Duration IMPATIENT = Duration.ofSeconds(30)
 
     @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run()
@@ -62,10 +64,28 @@ class LateHandshakeSpec extends Specification {
         proxy?.close()
     }
 
-    private DefaultGraphQLWebSocketClient clientVia(int port, Duration ackTimeout) {
+    /**
+     * A scheduler that runs a task only when the test says so. A timeout of the real scheduler would race the connect of the client:
+     * a timeout that fires before the handshake request left the client cancels the connect, and then no socket ever reaches the server.
+     */
+    private static final class ManualScheduler {
+        private final List<Runnable> tasks = new CopyOnWriteArrayList<>()
+        final TaskScheduler scheduler = [schedule: { Duration delay, Runnable task ->
+            tasks << task
+            [cancel: { boolean interrupt -> tasks.remove(task) }] as ScheduledFuture
+        }] as TaskScheduler
+
+        /** Runs the one task that is scheduled: the ack timeout of the connection. */
+        void fire() {
+            assert tasks.size() == 1
+            tasks[0].run()
+        }
+    }
+
+    private DefaultGraphQLWebSocketClient clientVia(int port, Duration ackTimeout, TaskScheduler scheduler = null) {
         new DefaultGraphQLWebSocketClient(
                 context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
-                context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
+                context.getBean(GraphQLCodec), scheduler ?: context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
                 ackTimeout, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults,
                 '/subscriptions')
     }
@@ -113,19 +133,60 @@ class LateHandshakeSpec extends Specification {
     void "a handshake that completes after the handshake timed out closes the socket with 4408"() {
         given: "a handshake that the relay holds longer than the timeout"
         proxy = new HoldingProxy(server.port)
-        def client = clientVia(proxy.port(), IMPATIENT)
+        def manual = new ManualScheduler()
+        def client = clientVia(proxy.port(), IMPATIENT, manual.scheduler)
         def label = label()
+        def result = Flux.from(client.subscribe(ticks(), null, labelled(label))).collectList().toFuture()
 
-        when: "the timeout ends the subscription before the handshake completes"
-        Flux.from(client.subscribe(ticks(), null, labelled(label))).collectList().block(Duration.ofSeconds(10))
+        when: "the timeout ends the subscription after the handshake request left the client and before the handshake completes"
+        proxy.started().get(5, TimeUnit.SECONDS)
+        manual.fire()
+        result.get(10, TimeUnit.SECONDS)
 
         then:
-        thrown(GraphQLConnectionTimeoutException)
+        def e = thrown(ExecutionException)
+        e.cause instanceof GraphQLConnectionTimeoutException
 
         when: "the handshake completes after the timeout"
         proxy.release()
 
         then: "the server sees the socket, and the client closes it with the timeout code 4408"
+        new PollingConditions(timeout: 5).eventually {
+            assert StubSocket.connections(label).size() == 1
+        }
+        StubSocket.connection(label).closed.get(5, TimeUnit.SECONDS) == 4408
+        StubSocket.connection(label).received.isEmpty()
+    }
+
+    void "a handshake that completes while the timeout error is delivered closes the socket with 4408"() {
+        given: "a subscriber that lets the handshake complete from inside onError, and returns only after the client opened the socket"
+        proxy = new HoldingProxy(server.port)
+        def manual = new ManualScheduler()
+        def client = clientVia(proxy.port(), IMPATIENT, manual.scheduler)
+        def label = label()
+        def errors = new CopyOnWriteArrayList<Throwable>()
+        def ended = new CompletableFuture<Void>()
+        client.subscribe(ticks(), null, labelled(label)).subscribe(new Subscriber<GraphQLResponse<Tick>>() {
+            void onSubscribe(Subscription s) { s.request(1) }
+            void onNext(GraphQLResponse<Tick> t) { }
+            void onError(Throwable t) {
+                errors << t
+                proxy.release()
+                // the client has had the time to open the socket before this signal returns
+                Thread.sleep(500)
+                ended.complete(null)
+            }
+            void onComplete() { ended.complete(null) }
+        })
+
+        when: "the timeout ends the subscription, and the handshake completes before the timeout handling returned"
+        proxy.started().get(5, TimeUnit.SECONDS)
+        manual.fire()
+        ended.get(10, TimeUnit.SECONDS)
+
+        then: "the client closes the socket with the timeout code 4408, not with the cancel code 1000"
+        errors.size() == 1
+        errors[0] instanceof GraphQLConnectionTimeoutException
         new PollingConditions(timeout: 5).eventually {
             assert StubSocket.connections(label).size() == 1
         }
