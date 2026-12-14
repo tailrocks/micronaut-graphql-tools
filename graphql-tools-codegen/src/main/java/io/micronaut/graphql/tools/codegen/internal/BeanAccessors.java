@@ -102,4 +102,43 @@ public final class BeanAccessors {
         }
         return directives;
     }
+
+    /**
+     * Whether Groovy writes the getter of a property with another name than {@code get} plus {@link #suffix(String)}: it keeps a name
+     * whose first letter is lower-case and whose second is upper-case, so {@code aB} gets {@code getaB}, not {@code getAB}.
+     *
+     * @param name the identifier of the property
+     * @return true when the getter that Groovy writes is not the getter of the bean rules
+     */
+    public static boolean groovyWritesOtherGetter(String name) {
+        return name.length() > 1 && Character.isLowerCase(name.charAt(0)) && Character.isUpperCase(name.charAt(1));
+    }
+
+    /**
+     * Whether a field named {@code name} is declared by one of the interfaces, transitively. The class that implements it must have the
+     * getter that the interface declares.
+     *
+     * @param name            the identifier of the field
+     * @param implemented     the interfaces that the type implements
+     * @param abstractsByName the interfaces and unions by qualified name
+     * @return true when an interface has the field
+     */
+    public static boolean interfaceDeclares(String name, List<Names> implemented, Map<String, AbstractType> abstractsByName) {
+        return interfaceDeclares(name, implemented, abstractsByName, new HashSet<>());
+    }
+
+    private static boolean interfaceDeclares(String name, List<Names> implemented, Map<String, AbstractType> abstractsByName,
+                                             Set<String> visited) {
+        for (Names names : implemented) {
+            AbstractType declared = abstractsByName.get(names.qualifiedName());
+            if (declared == null || !visited.add(names.qualifiedName())) {
+                continue;
+            }
+            if (declared.fields().stream().anyMatch(candidate -> candidate.name().equals(name) && candidate.arguments().isEmpty())
+                    || interfaceDeclares(name, declared.implemented(), abstractsByName, visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }
