@@ -24,14 +24,17 @@ permissions:
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
-  # One group per ref: a newer push to a pull request or to master (or a maintenance branch) cancels the run of the commit it supersedes, queued or running.
-  # A superseded master run never produced a verdict: with a merge every 25 minutes and a runner queue of an hour, none of fifty consecutive runs of a
-  # per-commit group finished (all were cancelled), and their jobs queued ahead of the pull requests. The newest commit keeps its run, and every pull
+  # One group per ref, and only a pull request cancels: a newer push to a pull request cancels the run of the commit it supersedes, queued or running, but a
+  # push to master (or a maintenance branch) never does. A running push run finishes, and GitHub keeps at most ONE pending run per group (a newer pending run
+  # replaces the older pending one), so the queue stays bounded and every run-length window ends in a verdict on the newest commit that was pending. A
+  # push run that cancelled on the next merge never produced one: three consecutive master push runs were cancelled in one evening, so no commit got a verdict.
+  # A PER-COMMIT group is not the answer: with a merge every 25 minutes and a runner queue of an hour, ~50 runs of a per-commit group queued, none of them
+  # finished, and their jobs queued ahead of the pull requests. One group per ref has no such queue: one running run and one pending run. Every pull
   # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
-  # own and is never cancelled: it is how a commit that keeps being superseded gets its one green full run.
-  # `check-gate.py` fails a per-commit group, a push that does not cancel and a missing `workflow_dispatch`.
+  # own and is never cancelled: it is how a commit that is replaced while pending gets its one green full run.
+  # `check-gate.py` fails a per-commit group, a push that cancels in progress, a pull request that does not, and a missing `workflow_dispatch`.
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # The graphql-java axis runs on JDK 25; JDK 21 runs the default leg only. Job names are role-based, so a version
