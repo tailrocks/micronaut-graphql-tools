@@ -42,7 +42,8 @@ import java.util.stream.Stream;
  * Reports the fields of a generated server type whose bean members would not compile: two fields with one accessor, an accessor that
  * `java.lang.Object` already has, and a Java bean input whose creator parameter would be a keyword. A Java type has bean accessors
  * with the style `BEAN`; every Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own
- * rules. Groovy has no accessor check, only the one of the properties of a model.
+ * rules. Groovy has no accessor check, only the one of the properties of a model: the emitter writes a guarded field, and a field
+ * that an interface declares with a getter that Groovy would spell differently, under the property of its explicit getter.
  */
 final class AccessorNameCheck {
 
@@ -58,8 +59,8 @@ final class AccessorNameCheck {
                       List<Diagnostic> diagnostics) {
         AccessorNameCheck check = new AccessorNameCheck(options, diagnostics);
         // Groovy accessors are not checked: whether Groovy skips an accessor that the class declares is not verified, and a failure
-        // of the generation must be certain. The properties of a model are: the emitter renames a guarded field, and two fields of
-        // one property do not compile.
+        // of the generation must be certain. The properties of a model are: the emitter renames a guarded field and an interface-implementing
+        // one, and two fields of one property do not compile.
         if (options.language() == Language.GROOVY) {
             Map<String, AbstractType> abstractsByName = new HashMap<>();
             abstractTypes.forEach(type -> abstractsByName.put(type.names().qualifiedName(), type));
@@ -135,12 +136,14 @@ final class AccessorNameCheck {
         }
     }
 
-    // the emitter names the property of a model field, so this asks it: a guarded field is written under the property of its getter
+    // the emitter names the property of a model field, so this asks it: a guarded or interface-implementing field is written under the
+    // property of its getter
     private void groovyProperties(ModelType type, Map<String, AbstractType> abstractsByName) {
         Map<String, Field> seen = new HashMap<>();
         for (Field field : properties(type.fields()).toList()) {
             List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
-            String property = GroovyProperties.propertyName(field.name(), field.directives(), inherited, options, true);
+            boolean implementing = GroovyProperties.implementing(field.name(), type.implemented(), abstractsByName);
+            String property = GroovyProperties.propertyName(field.name(), field.directives(), inherited, options, true, implementing);
             Field first = seen.putIfAbsent(property, field);
             // two equal identifiers are the collision of identifierMappings, which is reported on its own, and so is a constant that
             // both fields generate
@@ -155,7 +158,7 @@ final class AccessorNameCheck {
     }
 
     private static String renamed(Field field, String property) {
-        return field.name().equals(property) ? "" : " The guarded field '" + field.sdlName() + "' is written as the property of its getter get"
+        return field.name().equals(property) ? "" : " The field '" + field.sdlName() + "' is written as the property of its getter get"
                 + BeanAccessors.suffix(field.name()) + ".";
     }
 

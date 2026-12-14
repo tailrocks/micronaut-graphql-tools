@@ -1,0 +1,24 @@
+directive @admin on FIELD_DEFINITION
+
+interface Named {
+  aB: Int
+  xAxis: Int
+  plain: Int
+}
+
+type Open implements Named {
+  aB: Int
+  xAxis: Int
+  plain: Int
+}
+
+type Guarded implements Named {
+  aB: Int @admin
+  xAxis: Int @admin
+  plain: Int
+}
+
+type Query {
+  open: Open
+  guarded: Guarded
+}
