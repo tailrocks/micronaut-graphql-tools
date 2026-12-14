@@ -116,8 +116,64 @@ expect_concurrency("a pull request push cancels its predecessor", concurrency("p
 expect_concurrency("a title edit has its own group", concurrency("pull_request", "refs/pull/9/merge", "edited"), "Java CI-refs/pull/9/merge-edited", True)
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a master push shares one group and cancels", concurrency("push", "refs/heads/master"), "Java CI-refs/heads/master-code", True)
+expect_concurrency("a 2.0.x push shares one group and cancels", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", True)
+expect_concurrency("a 2.0.x merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
 expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/master", run_id=4242), "Java CI-4242-code", False)
 expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/master/pr-1"), "Java CI-refs/heads/gh-readonly-queue/master/pr-1-code", False)
+
+
+
+def branch_filter_regex(pattern):
+    """GitHub's branch filter glob for the characters the file uses: `+` repeats the previous character, `*` stays inside one path segment."""
+    out, i = "", 0
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "[":
+            j = pattern.index("]", i)
+            out += pattern[i:j + 1]
+            i = j
+        elif c == "+":
+            out += "+"
+        elif c == "*":
+            out += "[^/]*"
+        else:
+            out += re.escape(c)
+        i += 1
+    return re.compile(out)
+
+
+def filter_accepts(patterns, branch):
+    return any(branch_filter_regex(p).fullmatch(branch) for p in patterns)
+
+
+def workflow_branches(event):
+    text = (workflows / "gradle.yml").read_text()
+    block = re.search(rf"^  {event}:\n(?:    #.*\n)*(?:    types:.*\n)?    branches:\n((?:      - .+\n)+)", text, re.M).group(1)
+    return [l.strip()[2:].strip("'\"") for l in block.splitlines()]
+
+
+for event in ("push", "pull_request"):
+    patterns = workflow_branches(event)
+    for branch in ("master", "2.0.x", "1.0.x"):
+        if not filter_accepts(patterns, branch):
+            failures.append(f"gradle.yml `{event}` branch filter {patterns} must accept {branch}")
+    for branch in ("feature/2.0.x", "2.0.x-fix", "2.0", "main"):
+        if filter_accepts(patterns, branch):
+            failures.append(f"gradle.yml `{event}` branch filter {patterns} must not accept {branch}")
+
+# The cache is written from the default line (master, then 2.0.x) and from 1.0.x, never from a pull request.
+cache_conditions = [
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("refs/heads/master", "refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("refs/heads/master", "refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-poms\.outputs\.cache-hit != 'true'.*$", ("refs/heads/master", "refs/heads/2.0.x")),
+]
+for path, pattern, refs in cache_conditions:
+    found = re.findall(pattern, path.read_text(), re.M)
+    if len(found) != 1:
+        failures.append(f"{path.name}: expected one line matching {pattern}, found {len(found)}")
+    for ref in refs:
+        if found and ref not in found[0]:
+            failures.append(f"{path.name}: `{found[0].strip()}` must name {ref}")
 
 if failures:
     for f in failures:
