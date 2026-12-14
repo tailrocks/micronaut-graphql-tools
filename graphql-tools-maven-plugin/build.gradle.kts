@@ -29,6 +29,10 @@ tasks.processResources {
 }
 
 tasks.named<Test>("test") {
+    // M2eLifecycleMappingSpec reads the built jar: an input (so a changed jar reruns the tests), passed lazily without an absolute path in the inputs
+    val pluginJar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    inputs.file(pluginJar).withPropertyName("pluginJar").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dplugin.jar=${pluginJar.get().asFile.absolutePath}") })
     systemProperty("plugin.version", project.version.toString())
     systemProperty("plugin.sources", layout.projectDirectory.dir("src/main").asFile.absolutePath)
     inputs.files(layout.projectDirectory.dir("src/main").asFileTree)

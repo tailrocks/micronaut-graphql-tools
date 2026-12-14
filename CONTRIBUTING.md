@@ -187,7 +187,7 @@ In `graphql-tools/src/test/groovy/io/micronaut/graphql/tools/`, `SchemaDiscovery
 
 In that same directory, `AggregatedFindingsSpec.groovy`, `BindingFailuresSpec.groovy`, `BindingVisitOrderSpec.groovy`, `CheckSeveritySpec.groovy`, and `ErrorCodesSpec.groovy` map to #813's binding-failure cases. `GraphQLSpecifiedDirectivesSpec.groovy` tests the internal wiring helper listed above and remains in Groovy.
 
-PR #802 removed the original `FieldRenameSpec` and added rename cases to the binding corpus. The three language suites retain their rename examples. The Groovy class is `RenameSpec`, with Java and Kotlin counterparts. The corpus runner work in #804 is completed and on master, so the area migrations no longer depend on it. Do not use historical issue counts as the current inventory.
+PR #802 removed the original `FieldRenameSpec` and added rename cases to the binding corpus. The three language suites retain their rename examples. The Groovy class is `RenameSpec`, with Java and Kotlin counterparts. The corpus runner work in #804 is completed and on 2.0.x, so the area migrations no longer depend on it. Do not use historical issue counts as the current inventory.
 
 ## Dependencies
 
@@ -300,7 +300,7 @@ Each published module with classes keeps a reviewed listing of its public member
 
 The listing holds every `public` and `protected` member (with generic types and constant values) of every `public` type, and of its `public` and `protected` nested types, and the permitted subclasses of a sealed type. It leaves out the packages named `internal`, every type and member annotated `@Internal`, the nested types of an internal type and the generated Micronaut `$...` classes. Members are sorted, so the order in the source does not matter, except the constants of an enum, which keep their declared order because that order is their ordinal. It does not record annotations, parameter names or the defaults of annotation members, and it is not a binary compatibility check: japicmp stays off until a final release.
 
-When you change a public signature on purpose, run `./gradlew apiDump` (or `./gradlew :<module>:apiDump`), read the diff of the `api/` files, and commit it in the same pull request as the change. Another pull request that changes a public signature conflicts with the file: merge `master`, run `apiDump` again and review the result. The listing is the same on JDK 17, 21, 25 and 27 and on every graphql-java leg. The tasks of the listing are cacheable, and the tests of the tasks (`buildSrc/src/test`) run in `./gradlew buildSrcTest`, which `check` of the root project runs when `buildSrc` changed.
+When you change a public signature on purpose, run `./gradlew apiDump` (or `./gradlew :<module>:apiDump`), read the diff of the `api/` files, and commit it in the same pull request as the change. Another pull request that changes a public signature conflicts with the file: merge `2.0.x`, run `apiDump` again and review the result. The listing is the same on JDK 17, 21, 25 and 27 and on every graphql-java leg. The tasks of the listing are cacheable, and the tests of the tasks (`buildSrc/src/test`) run in `./gradlew buildSrcTest`, which `check` of the root project runs when `buildSrc` changed.
 
 ### Current layout
 
@@ -425,6 +425,12 @@ in use before the start. JMH's text summary adds the forks up for a secondary re
 the JSON. Both are measured cold, one fresh JVM per sample, only by `scripts/startup-report.py` (see below): the
 `./gradlew :test-suite-benchmarks:jmh` task excludes them, and `ContextStartBenchmark`, `FirstRequestBenchmark` and `StartAndFirstRequestBenchmark` too, because its warm-up would start contexts in the same JVM first (run those three from the jar, below).
 
+The benchmarks of the GraphQL client (its codec, a blocking call of an embedded server, its cold start) are the module `test-suite-benchmarks-client`, not
+this one: they need the client, Micronaut Serialization, the Netty server and the HTTP client, and a start-up benchmark starts a context that holds every bean of its
+classpath, so a jar with those dependencies binds slower and retains more heap than the reference commit (#1533). Do not add them to `test-suite-benchmarks`. The
+allocation gates of the client stay in `test-suite-benchmarks` (one baselines file); its `allocationTest` source set is the only one that has the client module on its classpath.
+Run them with `./gradlew :test-suite-benchmarks-client:jmh`; the nightly workflow does.
+
 The benchmark jar generates the 1,600-field ring schema only, as before, so the other start-up benchmarks bind the same
 schema as before. Each other size is generated into a jar of its own (`-PlargeFields=<fields>`, one size per build; add
 `-PlargeShape=interfaces` for the interface-heavy schema, 3,000 fields by default; `-PlargeUnreturnedShared=true` leaves its `shared` root field out, so the interface `Shared` is one that no field returns; the dictionary maps `Shared`, which has no introspection, and the benchmarks fail at start if it does not), so
@@ -494,7 +500,7 @@ an earlier JSON, `--reference-root <checkout>` runs another checkout's build in 
 the figures. The last jar it builds is a one-size jar: run `./gradlew :test-suite-benchmarks:jmhJar` again before the other benchmarks.
 
 The `Performance nightly` workflow (`.github/workflows/perf-nightly.yml`) runs every night and on demand (Actions, "Run workflow"),
-for each `ref` of its matrix (`master` until the `1.0.x` branch is cut; add it to the three matrices then). Three jobs run on JDK 25, the
+for each `ref` of its matrix (the default branch, `2.0.x`; the `1.0.x` line is not measured). Three jobs run on JDK 25, the
 graphql-java `default` leg and `ubuntu-latest`, and each states them in its name:
 
 - `jmh` runs the whole `:test-suite-benchmarks:jmh` suite (two forks, the `gc` profiler) and archives `jmh.json` and `jmh-report.md` as the
@@ -508,8 +514,8 @@ graphql-java `default` leg and `ubuntu-latest`, and each states them in its name
 The previous run is the last successful run of the workflow. To read a result, open the run, read the summary and read the
 allocation columns first: bytes per operation do not depend on the runner, while a time change inside the reported error is noise. To refresh a
 baseline, there is nothing to edit: the next successful run becomes the baseline of the one after it, so run the workflow once on the commit that
-should be the reference (a regression that stays on purpose is accepted this way). To compare a change with master by hand, run the same commands
-on each checkout and pass the master JSON to `jmh-compare.py --previous` or `startup-report.py --previous`. The workflow is never part of the pull request gate: the figures are reported, not gated.
+should be the reference (a regression that stays on purpose is accepted this way). To compare a change with 2.0.x by hand, run the same commands
+on each checkout and pass the 2.0.x JSON to `jmh-compare.py --previous` or `startup-report.py --previous`. The workflow is never part of the pull request gate: the figures are reported, not gated.
 
 To compare two builds on a machine that is not idle, build one jar per checkout and case, and run
 `python3 test-suite-benchmarks/scripts/startup-ab.py --fields <fields> --shape <shape> --forks 25 base=<jar> branch=<jar>`. It starts the
@@ -532,7 +538,7 @@ where the gate is skipped (the module is not built there). Run the update on 21 
 
 ## Creating a pull request
 
-`master` is protected: every change goes through a pull request, and the pull request is squash-merged once the `required checks` status check is green. `required checks` is the only check the ruleset requires: it is the gate job in `gradle.yml`, and a job that must block merging is added to the `needs:` of that job (no ruleset edit). Every job of the workflow is in the gate, the native image jobs (`native (GraalVM 25, ...)`) included, and the branch must be up to date with `master` before it merges (see "One gate" in `MAINTAINING.md`).
+`2.0.x` is protected: every change goes through a pull request, and the pull request is squash-merged once the `required checks` status check is green. `required checks` is the only check the ruleset requires: it is the gate job in `gradle.yml`, and a job that must block merging is added to the `needs:` of that job (no ruleset edit). Every job of the workflow is in the gate, the native image jobs (`native (GraalVM 25, ...)`) included, and the branch does not need to be up to date with `2.0.x` before it merges (see "One gate" in `MAINTAINING.md`).
 
 - Create a branch, commit with `git commit -s` (DCO sign-off) and push it to your fork or to a branch of the repository.
 - Use a [conventional commit](https://www.conventionalcommits.org/) style title for the pull request (`feat:`, `fix:`, `docs:`, `build:`, `ci:`, `perf:`, `test:`, `chore:`). It becomes the squashed commit message.
@@ -581,6 +587,6 @@ These rules still apply to `src/main`. Every other rule applies to test sources,
 
 ## Releases
 
-Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on `master`; the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
+Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on `2.0.x`; the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
 
 CI is one workflow, `.github/workflows/gradle.yml` (`Java CI`: build and tests, the native image tests, the Groovy native smoke test, the guide, the workflow lint (the `actionlint` job, which runs `jactionlint`), plus the `required checks` gate), with the shared tool setup in `.github/actions/setup-build`.

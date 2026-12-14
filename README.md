@@ -59,6 +59,7 @@ and test it.
 | [`docs-examples-groovy`](docs-examples-groovy/README.md) | `:micronaut-docs-examples-groovy` | The guide examples in Groovy, with a test that runs the quickstart. |
 | [`test-suite-tck`](test-suite-tck/README.md) | `:test-suite-tck` | The execution-behaviour scenarios that the example suites run. |
 | [`test-suite-benchmarks`](test-suite-benchmarks/README.md) | `:test-suite-benchmarks` | JMH benchmarks and the allocation gate. |
+| [`test-suite-benchmarks-client`](test-suite-benchmarks-client/README.md) | `:test-suite-benchmarks-client` | JMH benchmarks of the GraphQL client: codec, loopback call, cold start. |
 | [`test-suite-java`](test-suite-java/README.md) | `:test-suite-java` | The example application in Java, with its tests. |
 | [`test-suite-serde`](test-suite-serde/README.md) | `:test-suite-serde` | The null-field checks on Micronaut Serialization, with their native test. |
 | [`test-suite-codegen-java`](test-suite-codegen-java/README.md) | `:test-suite-codegen-java` | An application whose contracts and models are generated, and the tests that bind them. |
@@ -92,12 +93,12 @@ guide is in `src/main/docs/guide`, and the build convention plugin is in `buildS
 | Annotation processor | `io.micronaut.graphql.tools:micronaut-graphql-tools-processor` |
 | BOM | `io.micronaut.graphql.tools:micronaut-graphql-tools-bom` |
 
-The repository has one line per Micronaut major (see the branch model in [MAINTAINING.md](MAINTAINING.md)). The `1.0.x` and `2.0.x` branches are planned: until the `1.0.0-RC1` tag exists, every change goes to `master` and the whole repository targets Micronaut 4.
+The repository has one line per Micronaut major (see the branch model in [MAINTAINING.md](MAINTAINING.md)). The `1.0.x` branch was cut from the `1.0.0-RC1` tag, and `2.0.x` is the default branch. `2.0.x` still builds on Micronaut 4 until the Micronaut 5 move (#636) lands.
 
 | Line | Branch | Micronaut | Status |
 |---|---|---|---|
-| 1.x | `1.0.x` (planned) | 4 | Fixes and security only |
-| 2.x | `2.0.x` (planned) | 5 | Development |
+| 1.x | `1.0.x` | 4 | Fixes and security only |
+| 2.x | `2.0.x` (default) | 5 | Development |
 
 The migration notes from 1.x to 2.x are on [from1to2.adoc](src/main/docs/guide/migration/from1to2.adoc).
 

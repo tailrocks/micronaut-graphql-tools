@@ -24,7 +24,7 @@ HISTORY = "\n".join([
     "",
     "== Unreleased",
     "",
-    "Changes on master.",
+    "Changes on 2.0.x.",
     "",
     "=== What this release changes",
     "",
@@ -113,7 +113,7 @@ expect("end to end: fix without a fragment fails", run_script(*repo_with({"READM
 bullet = HISTORY.replace("include::{unreleased-notes}[]", "* Hand-written (#1600): text.\ninclude::{unreleased-notes}[]")
 directory, base, head = repo_with({"src/main/docs/guide/releaseHistory.adoc": bullet})
 expect("end to end: a bullet added to the Unreleased section fails", run_script(directory, base, head, "docs: x"), 1)
-intro = HISTORY.replace("Changes on master.", "Changes on master, edited.")
+intro = HISTORY.replace("Changes on 2.0.x.", "Changes on 2.0.x, edited.")
 expect("end to end: an edit of the section's intro passes", run_script(*repo_with({"src/main/docs/guide/releaseHistory.adoc": intro}), "docs: x"), 0)
 directory, base, head = repo_with({"README.md": "x\n"})
 expect("end to end: a docs pull request with no fragment passes", run_script(directory, base, head, "docs: x"), 0)

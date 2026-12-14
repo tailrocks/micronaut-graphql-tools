@@ -2,7 +2,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == Unreleased
 
-Changes on `master` (the 2.0 line) since the 1.0.0-RC1 cut.
+Changes on `2.0.x` (the 2.0 line) since the 1.0.0-RC1 cut.
 
 === What this release changes
 

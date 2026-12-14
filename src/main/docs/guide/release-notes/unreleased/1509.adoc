@@ -1,0 +1,1 @@
+* Late WebSocket handshake after a timeout (#1509): a handshake that completes just after the handshake timed out is closed with 4408. Before, the client recorded the abandoned handshake only after it signalled the timeout error, so a socket that opened in between was closed with 1000, the code for a cancel.

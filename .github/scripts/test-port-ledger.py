@@ -25,14 +25,14 @@ def commit(repo, name, message):
 def new_repo(tmp, name):
     repo = Path(tmp) / name
     repo.mkdir()
-    git(repo, "init", "-q", "-b", "master")
+    git(repo, "init", "-q", "-b", "2.0.x")
     commit(repo, "base.txt", "base")
     git(repo, "branch", "1.0.x")
     return repo
 
 
 def ledger(repo):
-    result = subprocess.run([sys.executable, str(LEDGER), "--source", "1.0.x", "--target", "master"],
+    result = subprocess.run([sys.executable, str(LEDGER), "--source", "1.0.x", "--target", "2.0.x"],
                             cwd=repo, capture_output=True, text=True)
     return result.returncode, result.stdout + result.stderr
 
@@ -47,13 +47,13 @@ with tempfile.TemporaryDirectory() as tmp:
     repo = new_repo(tmp, "missing")
     git(repo, "checkout", "-q", "1.0.x")
     commit(repo, "fix.txt", "fix: a 1.0 defect")
-    git(repo, "checkout", "-q", "master")
+    git(repo, "checkout", "-q", "2.0.x")
     expect("a commit missing on the target fails and is listed", repo, False, "fix: a 1.0 defect")
 
     repo = new_repo(tmp, "cherry-picked")
     git(repo, "checkout", "-q", "1.0.x")
     fix = commit(repo, "fix.txt", "fix: a 1.0 defect")
-    git(repo, "checkout", "-q", "master")
+    git(repo, "checkout", "-q", "2.0.x")
     git(repo, "cherry-pick", "-x", fix)
     expect("a commit cherry-picked with -x on the target passes", repo, True)
 
@@ -66,14 +66,14 @@ with tempfile.TemporaryDirectory() as tmp:
     repo = new_repo(tmp, "not-applicable")
     git(repo, "checkout", "-q", "1.0.x")
     commit(repo, "legacy.txt", "fix: only the 1.0 API\n\nPort: not-applicable")
-    git(repo, "checkout", "-q", "master")
+    git(repo, "checkout", "-q", "2.0.x")
     expect("a commit with the Port: not-applicable trailer passes", repo, True)
 
     repo = new_repo(tmp, "listed")
     git(repo, "checkout", "-q", "1.0.x")
     listed = commit(repo, "legacy.txt", "chore: a 1.0 version bump")
     unlisted = commit(repo, "other.txt", "fix: another 1.0 defect")
-    git(repo, "checkout", "-q", "master")
+    git(repo, "checkout", "-q", "2.0.x")
     (repo / ".github").mkdir()
     commit(repo, ".github/port-ledger.txt", f"# exempt\n{listed} the version of the 1.0 line\n")
     expect("a commit listed in .github/port-ledger.txt on the target passes, an unlisted one fails", repo, False,

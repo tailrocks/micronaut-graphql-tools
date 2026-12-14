@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Renovate reads this file from the default branch only. It proposes updates on the default branch and on 1.0.x (baseBranchPatterns), each with its own Micronaut-major bounds (the packageRules scoped by matchBaseBranches, one rule per module family). 1.0.x is Micronaut 4 for good. The default branch is still Micronaut 4, so its bounds equal those of 1.0.x; #636 (the Micronaut 5 move) replaces the default-branch bounds with the Micronaut 5 majors and takes master and 2.0.x out of the Micronaut 4 rules. #632 renames master to 2.0.x: both names are listed so the rename needs no edit here. See MAINTAINING.md, Dependency upgrades."
+    "Renovate reads this file from the default branch only. It proposes updates on the default branch and on 1.0.x (baseBranchPatterns), each with its own Micronaut-major bounds (the packageRules scoped by matchBaseBranches, one rule per module family). 1.0.x is Micronaut 4 for good. The default branch is still Micronaut 4, so its bounds equal those of 1.0.x; #636 (the Micronaut 5 move) replaces the default-branch bounds with the Micronaut 5 majors and takes 2.0.x out of the Micronaut 4 rules. #632 renamed master to 2.0.x; the rules list the line branches 2.0.x and 1.0.x only. See MAINTAINING.md, Dependency upgrades."
   ],
   "extends": [
     "config:recommended",
@@ -59,7 +59,6 @@
     {
       "description": "Micronaut 4 core family (core, platform, test, graphql, security, validation, kotlin, application and aot plugins) stays on major 4.",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -73,7 +72,6 @@
     {
       "description": "micronaut-micrometer stays on its major 5 (the Micronaut 4 generation).",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -85,7 +83,6 @@
     {
       "description": "micronaut-tracing stays on its major 7 (the Micronaut 4 generation).",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -97,7 +94,6 @@
     {
       "description": "micronaut-serde and micronaut-rxjava2 stay on their Micronaut 4 generation majors (serde 2, rxjava2 2).",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -109,7 +105,6 @@
     {
       "description": "micronaut-rxjava3 and micronaut-reactor stay on their Micronaut 4 generation major 3.",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -121,7 +116,6 @@
     {
       "description": "micronaut-logging stays on its Micronaut 4 generation major 1.",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],
@@ -133,7 +127,6 @@
     {
       "description": "micronaut-build (io.micronaut.build.shared.settings) stays on the 7.x line that Micronaut 4 uses.",
       "matchBaseBranches": [
-        "master",
         "2.0.x",
         "1.0.x"
       ],

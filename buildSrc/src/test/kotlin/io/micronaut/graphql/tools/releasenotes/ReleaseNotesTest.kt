@@ -20,7 +20,7 @@ class ReleaseNotesTest {
         |
         |== Unreleased
         |
-        |Changes on `master`.
+        |Changes on `2.0.x`.
         |
         |=== What this release changes
         |
@@ -63,7 +63,7 @@ class ReleaseNotesTest {
             |
             |== Unreleased
             |
-            |Changes on `master`.
+            |Changes on `2.0.x`.
             |
             |=== What this release changes
             |
@@ -130,7 +130,7 @@ class ReleaseNotesTest {
     @Test
     fun `a release with no fragments and a bullet left in the Unreleased section fail`() {
         assertThrows(IllegalArgumentException::class.java) { ReleaseNotes.assemble(history, emptyList(), "9.9.9") }
-        val stray = history.replace("Changes on `master`.\n", "Changes on `master`.\n\n* Hand-written (#9).\n")
+        val stray = history.replace("Changes on `2.0.x`.\n", "Changes on `2.0.x`.\n\n* Hand-written (#9).\n")
         val error = assertThrows(IllegalStateException::class.java) {
             ReleaseNotes.assemble(stray, ReleaseNotes.fragments(listOf(fragment("1.adoc", "* A (#1).\n"))), "9.9.9")
         }

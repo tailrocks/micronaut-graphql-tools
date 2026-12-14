@@ -3,14 +3,19 @@
 // tag::repository[]
 pluginManagement {
     repositories {
-        maven {
-            url = uri("https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools")
-            // tag::credentials[]
-            credentials {
-                username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
-                password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri("https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools")
+                    // tag::credentials[]
+                    credentials {
+                        username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+                        password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+                    }
+                    // end::credentials[]
+                }
             }
-            // end::credentials[]
+            filter { includeGroup("io.micronaut.graphql.tools") }
         }
         mavenCentral()
     }
@@ -21,17 +26,21 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        mavenCentral()
-        maven {
-            url = uri("https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools")
-            // tag::library-credentials[]
-            credentials {
-                username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
-                password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri("https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools")
+                    // tag::library-credentials[]
+                    credentials {
+                        username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+                        password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+                    }
+                    // end::library-credentials[]
+                }
             }
-            // end::library-credentials[]
-            content { includeGroup("io.micronaut.graphql.tools") }
+            filter { includeGroup("io.micronaut.graphql.tools") }
         }
+        mavenCentral()
     }
 }
 // end::repository[]
