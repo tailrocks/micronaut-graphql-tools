@@ -7,7 +7,8 @@ name: Performance nightly
 # the allocation and the retained heap first, and treat a time change inside the reported error as noise. A time of one
 # run is not comparable with a time of another (the runners differ), so the start-up job also builds the commit named in
 # test-suite-benchmarks/startup-reference-commit and measures it in turn with the checkout, on the same runner.
-# `ref` lists the lines to record. Before the 1.0.x branch is cut it holds `master` only; add `1.0.x` then.
+# `ref` lists the lines to record. It holds the default branch only (2.0.x, so the workflow needs
+# no edit for it); add `1.0.x` to record that line too.
 on:
   schedule:
     - cron: '37 3 * * *'
@@ -30,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [master]
+        ref: ['${{ github.event.repository.default_branch }}']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +51,7 @@ jobs:
             gh run download "$run_id" --name "jmh-nightly-$REF" --dir previous || echo "No archived JSON in run $run_id"
           fi
       - name: Run the JMH suite
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:jmh -PgraphqlJavaLeg=default --no-daemon
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:jmh :test-suite-benchmarks-client:jmh -PgraphqlJavaLeg=default --no-daemon
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Compare with the previous run
@@ -65,7 +66,13 @@ jobs:
             ls -la test-suite-benchmarks/build/results/jmh || true
             exit 1
           fi
-          cp "$results" jmh.json
+          client=test-suite-benchmarks-client/build/results/jmh/results.json
+          if [ ! -s "$client" ] || ! python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])) else 1)' "$client"; then
+            echo "::error::$client is missing or holds no result"
+            exit 1
+          fi
+          # one file for the report: the results of the two modules, which have no benchmark in common
+          python3 -c 'import json, sys; json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], "w"))' "$results" "$client" jmh.json
           args=(jmh.json --note "ref $REF, commit $sha, graphql-java leg default, runner ${RUNNER_OS} ${RUNNER_ARCH} (${ImageOS:-unknown}), $(nproc) CPUs")
           if [ -f previous/jmh.json ]; then args+=(--previous previous/jmh.json); fi
           python3 test-suite-benchmarks/scripts/jmh-compare.py "${args[@]}" | tee jmh-report.md
@@ -87,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [master]
+        ref: ['${{ github.event.repository.default_branch }}']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [master]
+        ref: ['${{ github.event.repository.default_branch }}']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

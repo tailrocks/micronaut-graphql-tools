@@ -1,0 +1,12 @@
+schema {
+  query: Query
+}
+
+type Query {
+  plain: String
+  nonNullNone: Item!
+}
+
+type Item {
+  name: String!
+}

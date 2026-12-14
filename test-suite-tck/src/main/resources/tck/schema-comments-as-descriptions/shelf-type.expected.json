@@ -1,0 +1,13 @@
+{
+  "data": {
+    "shelf": {
+      "description": " The shelf",
+      "fields": [
+        { "name": "name", "description": " the name" },
+        { "name": "tag", "description": "sdl wins" },
+        { "name": "level", "description": null },
+        { "name": "count", "description": " the count" }
+      ]
+    }
+  }
+}

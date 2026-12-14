@@ -2,7 +2,10 @@
 // Maven Central. The test passes the values as Gradle properties.
 dependencyResolutionManagement {
     repositories {
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
         mavenCentral()
     }
 }

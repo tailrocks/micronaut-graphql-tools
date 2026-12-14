@@ -62,7 +62,7 @@ type Item {
                 id 'io.micronaut.graphql.tools'
             }
             repositories {
-                maven { url = uri('${repository()}') }
+                exclusiveContent { forRepository { maven { url = uri('${repository()}') } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                 mavenCentral()
             }
             graphqlTools {

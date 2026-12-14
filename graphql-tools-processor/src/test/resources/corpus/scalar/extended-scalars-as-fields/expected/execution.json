@@ -1,0 +1,1 @@
+{"data":{"test":{"testLong1":9223372036854775807,"testLong2":-9223372036854775808,"testShort1":32767,"testShort2":-32768,"testBigDecimal":0,"testBigInteger":1},"required":{"testLong1":9223372036854775807,"testLong2":-9223372036854775808,"testShort1":32767,"testShort2":-32768,"testBigDecimal":0,"testBigInteger":1}}}

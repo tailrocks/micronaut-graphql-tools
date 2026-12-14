@@ -61,7 +61,7 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
                     id 'io.micronaut.graphql.tools'
                 }
                 repositories {
-                    maven { url = uri('${repository()}') }
+                    exclusiveContent { forRepository { maven { url = uri('${repository()}') } }; filter { includeGroup("io.micronaut.graphql.tools") } }
                     mavenCentral()
                 }
                 graphqlTools {
@@ -226,8 +226,13 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
     def "an unresolvable dependency fails the generation as an unresolvable class path does on Gradle #gradle"() {
         given:
         twoProjects()
+        // The module exists nowhere, so Maven Central cannot add to the outcome: it is closed to the group, because a rate-limited answer
+        // (HTTP 429 instead of 404) would otherwise replace the "Could not find" message that this scenario asserts.
         write('build.gradle.kts', kotlinBuild() + '''
-            repositories { maven { url = uri("repo") } }
+            repositories {
+                maven { url = uri("repo") }
+                withType<MavenArtifactRepository>().configureEach { if (url.scheme != "file") content { excludeGroup("org.lib") } }
+            }
             dependencies {
                 implementation(project(":lib"))
                 implementation("org.lib:missing:1.0")
