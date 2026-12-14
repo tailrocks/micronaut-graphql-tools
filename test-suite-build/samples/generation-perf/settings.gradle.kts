@@ -2,7 +2,10 @@
 // SyntheticSchema writes it (1,000 types, 20,000 fields) when the performance scenarios or the specs prepare a copy of this sample.
 pluginManagement {
     repositories {
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
         gradlePluginPortal()
         mavenCentral()
     }
@@ -13,7 +16,10 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        maven(url = providers.gradleProperty("graphqlToolsRepository").get())
+        exclusiveContent {
+            forRepository { maven(url = providers.gradleProperty("graphqlToolsRepository").get()) }
+            filter { includeGroup("io.micronaut.graphql.tools") }
+        }
         mavenCentral()
     }
 }

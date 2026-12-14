@@ -36,8 +36,7 @@ class PostCompileGradleSampleTest {
                 .withArguments("--configuration-cache");
         Path repository = sample.file("mismatched-repository");
         GradlePluginConsumerTest.publishEmptyArtifact(repository, "micronaut-graphql-tools-scalars", "9.9.9");
-        Files.replace(sample.file("settings.gradle.kts"), "dependencyResolutionManagement {\n    repositories {\n",
-                "dependencyResolutionManagement {\n    repositories {\n        maven { url = uri(\"mismatched-repository\") }\n");
+        sample.withRepositoryForTheGroup("maven(url = uri(\"mismatched-repository\"))");
         Files.replace(sample.file("build.gradle.kts"), "dependencies {\n",
                 "dependencies {\n    runtimeOnly(\"io.micronaut.graphql.tools:micronaut-graphql-tools-scalars:9.9.9\")\n");
         java.nio.file.Files.createDirectories(sample.file(MANIFEST).getParent());
@@ -64,8 +63,7 @@ class PostCompileGradleSampleTest {
     void verifierAlsoRejectsAnotherGeneratorVersion() {
         GradleSample sample = GradleSample.copyOfForPostCompileVerification("java-gradle", "postcompile-generator-version");
         GradlePluginConsumerTest.publishEmptyArtifact(sample.file("mismatched-repository"), "micronaut-graphql-tools-codegen", "9.9.9");
-        Files.replace(sample.file("settings.gradle.kts"), "dependencyResolutionManagement {\n    repositories {\n",
-                "dependencyResolutionManagement {\n    repositories {\n        maven { url = uri(\"mismatched-repository\") }\n");
+        sample.withRepositoryForTheGroup("maven(url = uri(\"mismatched-repository\"))");
         Files.replace(sample.file("build.gradle.kts"), "dependencies {\n",
                 "dependencies {\n    add(\"graphqlToolsCodegen\", \"io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:9.9.9\")\n");
 
