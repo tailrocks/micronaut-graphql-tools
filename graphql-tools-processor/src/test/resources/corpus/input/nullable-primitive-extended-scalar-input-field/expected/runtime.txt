@@ -1,0 +1,1 @@
+nullable-primitive HelloInput.testLong1 schema.graphqls:16:3
