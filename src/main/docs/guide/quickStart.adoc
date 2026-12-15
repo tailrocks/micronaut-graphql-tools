@@ -1,10 +1,29 @@
 This page binds a small schema to a resolver. Every class example is a snippet of the examples, shown in three tabs. The other blocks are plain blocks, the same for every language: the repository declarations of step 1 (build configuration, in the syntax of the build tool), the schema of step 2 (GraphQL) and the `curl` command of step 5 (a shell command).
 
+The library has one line per Micronaut major. This is the guide of the 1.x line, which is Micronaut 4; the version in step 1 is the latest published one, from the 1.x line. Applications on Micronaut 5 use the 2.x line, which has its own guide on the `2.0.x` branch (see <<from1to2,Migrating from 1.x to 2.x>>).
+
+[cols="1,1,1,1", options="header"]
+|===
+| Line | Branch | Micronaut | Latest version
+
+| 1.x
+| `1.0.x`
+| 4
+| `1.0.0-RC1`
+
+| 2.x
+| `2.0.x` (default)
+| 5
+| none published yet
+|===
+
+The coordinates and the BOM (`io.micronaut.graphql.tools:micronaut-graphql-tools-bom`) are the same on both lines. The 1.x line needs a Micronaut 4 application, JDK 17 or later, and JDK 21 or later to compile with the annotation processor. The 2.x line needs a Micronaut 5 application and JDK 25 or later. The 1.x line takes fixes and security fixes only; new features go to the 2.x line.
+
 The library is for Micronaut 4. Micronaut Launch offers Micronaut 5 by default, so choose a Micronaut 4 version there. A Launch application that is already on Micronaut 5 has to be changed by hand: set the Micronaut Gradle plugins (`io.micronaut.application` and `io.micronaut.aot`) to a 4.x version, `micronautVersion` in `gradle.properties` to a 4.10 platform version, and `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` to a Gradle version that the 4.x plugin supports. The first query of this page ran on an empty application set up this way: plugins 4.6.2, `micronautVersion=4.10.25` and Gradle 8.14.3.
 
 1. Add the dependency. The macro renders the Gradle and Maven declarations:
 +
-dependency:micronaut-graphql-tools[groupId=io.micronaut.graphql.tools,version=1.0.0-M10]
+dependency:micronaut-graphql-tools[groupId=io.micronaut.graphql.tools,version=1.0.0-RC1]
 +
 Milestone previews are published to the https://github.com/tailrocks/micronaut-graphql-tools/packages[GitHub Packages] Maven registry of the repository, not to Maven Central, so the build also needs that repository. GitHub Packages needs a token with the `read:packages` scope even to download a public package (see <<compatibility,Compatibility>>). In Gradle:
 +
@@ -37,7 +56,7 @@ In Maven, add the repository with the id `graphql-tools`; the `<server>` entry w
 +
 To use a build of your own checkout instead, run `./gradlew publishToMavenLocal` in the repository and add `mavenLocal()` (Gradle) to the repositories; Maven reads its local repository without a declaration (see `CONTRIBUTING.md`). That publishes to your machine only.
 +
-The BOM (`micronaut-graphql-tools-bom`) sets the version of every module of the library, so the other module snippets of this guide name no version. Import it in Gradle with `implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-M10"))`, or in the `dependencyManagement` of a Maven build with `<type>pom</type>` and `<scope>import</scope>`. The library does not bring a JSON codec (BC-26). Add the one your application uses, for example `micronaut-jackson-databind` or `micronaut-serde-jackson`, to the same `dependencies` block.
+The BOM (`micronaut-graphql-tools-bom`) sets the version of every module of the library, so the other module snippets of this guide name no version. Import it in Gradle with `implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-RC1"))`, or in the `dependencyManagement` of a Maven build with `<type>pom</type>` and `<scope>import</scope>`. The library does not bring a JSON codec (BC-26). Add the one your application uses, for example `micronaut-jackson-databind` or `micronaut-serde-jackson`, to the same `dependencies` block.
 +
 The HTTP and WebSocket transport is the `io.micronaut.graphql:micronaut-graphql` module. `micronaut-graphql-tools` declares it as an API dependency, so it is already on the classpath, and the Micronaut platform BOM manages its version. To name it in your build, add `implementation("io.micronaut.graphql:micronaut-graphql")` (Gradle) or the same coordinates with no `<version>` (Maven). The endpoint also needs an HTTP server, for example the `netty` runtime that an application from Micronaut Launch has.
 
