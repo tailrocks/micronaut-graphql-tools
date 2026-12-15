@@ -35,4 +35,11 @@ class NestedBuildPropertiesTest {
         }
         assertTrue(failure.message!!.contains("max.tentatives"))
     }
+
+    @Test
+    fun `asks Maven Central before the plugin portal and hands the block over as one property value`() {
+        val block = NestedBuildProperties.pluginRepositories
+        assertTrue(block.indexOf("mavenCentral()") in 0 until block.indexOf("gradlePluginPortal()"))
+        assertEquals(block, NestedBuildProperties.pluginRepositoriesProperty().split(';').joinToString("\n", postfix = "\n"))
+    }
 }

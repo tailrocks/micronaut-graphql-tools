@@ -107,13 +107,7 @@ final class KotlinClientBatch implements ClientCaseCompiler {
         cases.collect { projectName(it) }.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin client cases map to the Gradle project '${it}': rename one of them".toString())
         }
-        Files.writeString(buildDir.resolve('settings.gradle.kts'), """\
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+        Files.writeString(buildDir.resolve('settings.gradle.kts'), KotlinBatchCompiler.PLUGIN_REPOSITORIES + """\
 rootProject.name = "corpus-kotlin-client"
 ${cases.collect { "include(\"${projectName(it)}\")" }.join('\n')}
 """)
