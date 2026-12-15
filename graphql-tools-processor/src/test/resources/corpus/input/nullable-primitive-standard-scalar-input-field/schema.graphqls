@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+}
+
+type Test {
+  hello(input: HelloInput!): String
+}
+
+input HelloInput {
+  testInt1: Int
+  testInt2: Int!
+}

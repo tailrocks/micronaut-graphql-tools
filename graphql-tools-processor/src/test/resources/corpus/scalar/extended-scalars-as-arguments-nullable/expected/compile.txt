@@ -1,1 +1,1 @@
-ok
+warning nullable-primitive Test.hello(testLong1:) schema.graphqls:16:5
