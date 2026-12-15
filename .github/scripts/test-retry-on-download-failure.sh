@@ -838,4 +838,570 @@ fi
 stub settings-plugin-compile "$(cat "$work/settings-plugin.log")
 > Compilation failed; see the compiler output for details." 1
 expect settings-plugin-compile 1 1 "Compilation failed"
+# A failed Spock test starts with "Condition failed with Exception:" or "Condition not satisfied:", so it is classified by the
+# exception text further down its block (#1655). The log below is the real Kotlin corpus log of that run, trimmed: expected failures
+# of nested corpus builds print "> Task :<case>:kspKotlin FAILED" and "e:" lines, indented, inside the test output, and the one
+# failed test of the outer build is a Maven Central 429 whose summary was lost with the daemon.
+esc=$(printf '\033[0K')
+nested_cases="  > Task :document-validation-error-inline:kspKotlin FAILED
+  w: [ksp] File dummy is generated from a non-aggregating visitor and without any originating elements
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/document-validation-error-inline/src/main/kotlin/example/BookClient.kt:1: [client-document-invalid] bad
+    document inline:3:5
+    fix: correct the document at the position that the message gives
+
+  > Task :inline-query-with-variables:kspKotlin
+  > Task :kotlin-suspend-member:kspKotlin FAILED
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/kotlin-suspend-member/src/main/kotlin/example/BookClient.kt:10: [client-document-invalid] bad
+    fix: correct the document at the position that the message gives
+
+  > Task :result-abstract-no-default:kspKotlin FAILED
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/result-abstract-no-default/src/main/kotlin/example/BookClient.kt:7: [client-result-abstract] bad
+${esc}io.micronaut.graphql.tools.corpus.KotlinClientCorpusSpec > #corpusCase.name [kotlin] result/types-fit [kotlin] PASSED
+${esc}io.micronaut.graphql.tools.corpus.KotlinClientCorpusSpec the batch ran and stays within the budget PASSED"
+spock_429="${esc}io.micronaut.graphql.tools.corpus.KotlinCorpusSpec > #corpusCase.name [kotlin] abstract/ambiguous-interface-members [kotlin] FAILED
+
+  Condition failed with Exception:
+
+  runner.run(corpusCase, Language.KOTLIN)
+  |      |   |           |
+  |      |   |           class io.micronaut.graphql.tools.corpus.Language
+  |      |   abstract/ambiguous-interface-members
+  |      java.lang.AssertionError: abstract/ambiguous-interface-members [kotlin]: the sources do not compile with the checks off (checks=false):
+  |        Execution failed for task ':abstract-ambiguous-interface-members:kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+  |      > Could not resolve all files for configuration ':abstract-ambiguous-interface-members:compileClasspath'.
+  |         > Could not download kotlinx-coroutines-core-jvm-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1)
+  |            > Could not get resource 'https://repo.maven.apache.org/maven2/kotlinx-coroutines-core-jvm-1.8.1.jar'.
+  |               > Could not HEAD 'https://repo.maven.apache.org/maven2/kotlinx-coroutines-core-jvm-1.8.1.jar'.
+  |                  > Received status code 429 from server: Too Many Requests
+  |      	at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+  <io.micronaut.graphql.tools.corpus.CorpusRunner@754d3742 corpus=inaccessible runtimeBinder=inaccessible>
+      at io.micronaut.graphql.tools.corpus.KotlinCorpusSpec.#corpusCase.name [kotlin](KotlinCorpusSpec.groovy:73)
+  Caused by: java.lang.AssertionError: abstract/ambiguous-interface-members [kotlin]: the sources do not compile with the checks off
+    Execution failed for task ':abstract-ambiguous-interface-members:kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+  > Could not resolve all files for configuration ':abstract-ambiguous-interface-members:compileClasspath'.
+              > Received status code 429 from server: Too Many Requests
+      at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+      ... 1 more
+"
+# A lost Gradle daemon (#1655) leaves no failure summary: it is retried only after a download failure line, in that order.
+daemon_lost="FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace option to get the stack trace."
+stub daemonlost "$nested_cases
+$spock_429
+
+$daemon_lost" 1
+expect daemonlost 0 2 recovered
+stub daemonlost5xx "FooTest > bar() FAILED
+    java.lang.RuntimeException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 503 from server: Service Unavailable
+
+$daemon_lost" 1
+expect daemonlost5xx 0 2 recovered
+stub daemonlostalone "$daemon_lost" 1
+expect daemonlostalone 1 1 "Could not receive a message"
+stub daemonlostbefore "$daemon_lost
+Could not GET 'https://repo.maven.apache.org/x'. Received status code 429" 1
+expect daemonlostbefore 1 1 "Could not receive a message"
+stub corpus429daemon "$nested_cases
+$spock_429
+
+$daemon_lost" 1
+expect corpus429daemon 0 2 recovered
+# The same failure with its summary intact (no lost daemon) is retried through the test summary.
+stub corpus429summary "$nested_cases
+$spock_429
+> Task :micronaut-graphql-tools-processor:corpusKotlin FAILED
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':micronaut-graphql-tools-processor:corpusKotlin'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect corpus429summary 0 2 recovered
+# Nested expected failures alone are not failures of the outer build.
+stub nestedtaskonly "$nested_cases
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+
+* Try:" 1
+expect nestedtaskonly 0 2 recovered
+stub spockassertion "$nested_cases
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition not satisfied:
+
+  result.diagnostics == expected
+  |      |           |  |
+  |      |           |  [client-result-abstract]
+  |      |           false
+  |      [client-document-invalid]
+  Caused by: java.lang.AssertionError: a/b [kotlin]: the diagnostics differ
+      at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] PASSED
+
+$daemon_lost" 1
+expect spockassertion 1 1 "the diagnostics differ"
+stub spockassertionsummary "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition not satisfied:
+
+  result.diagnostics == expected
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect spockassertionsummary 1 1 "diagnostics == expected"
+stub spock429andcompile "$nested_cases
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+
+  runner.run(corpusCase, Language.KOTLIN)
+  |      java.lang.AssertionError: a/b [kotlin]: the sources do not compile with the checks off (checks=false):
+  |        e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/a-b/src/main/kotlin/example/BookClient.kt:3: [client-document-invalid] bad
+  |      > Could not HEAD 'https://repo.maven.apache.org/maven2/other.jar'.
+  |         > Received status code 429 from server: Too Many Requests
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] PASSED
+
+$daemon_lost" 1
+expect spock429andcompile 1 1 "the sources do not compile"
+stub spock429andcompilesummary "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+  |        e: [ksp] /x/BookClient.kt:3: [client-document-invalid] bad
+  |         > Received status code 429 from server: Too Many Requests
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect spock429andcompilesummary 1 1 "e: [ksp]"
+# One download failure among the failed tests does not excuse another one with a deterministic cause.
+stub spockmixed "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+  |      > Received status code 429 from server: Too Many Requests
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] FAILED
+
+  Condition not satisfied:
+  result == expected
+
+$daemon_lost" 1
+expect spockmixed 1 1 "Condition not satisfied"
+# Review of #1655: a download failure line inside a failed test's block, or earlier in the run, is not a cause unless the test or task
+# failed because of it. Each fixture below is the log of a first attempt that must end the run (expect ... 1 1) or be retried.
+# a1: an assertion dump of a TestKit build output that shows a 429.
+rv_a1=$(cat <<'EOF_FIXTURE'
+> Task :graphql-tools-gradle-plugin:functionalTest
+
+PluginFunctionalSpec > the processor reports the schema error FAILED
+    Condition not satisfied:
+
+    result.output.contains('[processor-schema-not-configured]')
+    |      |      |
+    |      false  Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 from server
+    |             BUILD FAILED: the schema option is missing
+    org.gradle.testkit.runner.internal.DefaultBuildResult@1a2b
+        at PluginFunctionalSpec.the processor reports(PluginFunctionalSpec.groovy:50)
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':graphql-tools-gradle-plugin:functionalTest'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-a1 "$rv_a1" 1
+expect rv-a1 1 1 "processor-schema-not-configured"
+# b1: a false assertion with a 503 line below its dump.
+rv_b1=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition not satisfied:
+
+    body == 'x'
+    |    |
+    |    false
+    Received status code 503 in log
+    expected x actual y
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':graphql-tools-gradle-plugin:functionalTest'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-b1 "$rv_b1" 1
+expect rv-b1 1 1 "expected x actual y"
+# b2: an NPE next to a 429 line.
+rv_b2=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition failed with Exception:
+
+    a.b()
+     |
+     java.lang.NullPointerException: Cannot invoke "x" because "y" is null
+        at Foo.bar(Foo.groovy:3)
+    Caused by: Could not GET 'https://x'. Received status code 429
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':graphql-tools-gradle-plugin:functionalTest'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-b2 "$rv_b2" 1
+expect rv-b2 1 1 "NullPointerException"
+# b3: a test timeout next to a 429 line.
+rv_b3=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition not satisfied:
+
+    x
+    TEST TIMEOUT after 60s
+    Could not GET 'https://x'. Received status code 429
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':graphql-tools-gradle-plugin:functionalTest'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-b3 "$rv_b3" 1
+expect rv-b3 1 1 "TEST TIMEOUT"
+# b4: a MultipleFailureException that lists a 429.
+rv_b4=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition not satisfied:
+
+    org.junit.runners.model.MultipleFailureException: There were 2 errors:
+       java.lang.AssertionError(boom)
+       Could not GET 'https://x'. Received status code 429
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':graphql-tools-gradle-plugin:functionalTest'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-b4 "$rv_b4" 1
+expect rv-b4 1 1 "MultipleFailureException"
+# c1: a download failed test next to a failed task with another cause.
+rv_c1=$(cat <<'EOF_FIXTURE'
+FooTest > bar() FAILED
+    java.lang.RuntimeException: Could not GET 'https://x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build completed with 2 failures.
+
+* What went wrong:
+Execution failed for task ':a:test'.
+> There were failing tests. See the report at: file:///x
+
+* What went wrong:
+Execution failed for task ':b:verifySomething'.
+> Golden file mismatch in foo.txt
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-c1 "$rv_c1" 1
+expect rv-c1 1 1 "Golden file mismatch"
+# c2: a Spock block with a nested failed task and a 429 line.
+rv_c2=$(cat <<'EOF_FIXTURE'
+PluginFunctionalSpec > kotlin sample FAILED
+    Condition not satisfied:
+
+    result.task(':compileKotlin').outcome == SUCCESS
+    > Task :compileKotlin FAILED
+    Could not GET 'https://x'. Received status code 429
+1 test completed, 1 failed
+EOF_FIXTURE
+)
+stub rv-c2 "$rv_c2" 1
+expect rv-c2 1 1 "Task :compileKotlin FAILED"
+# d1: a failed test with an assertion cause and a later 429 line.
+rv_d1=$(cat <<'EOF_FIXTURE'
+FooTest > bar() FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+        at X
+    Received status code 429 later
+Could not GET 'https://y'
+1 test completed, 1 failed
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+EOF_FIXTURE
+)
+stub rv-d1 "$rv_d1" 1
+expect rv-d1 1 1 "expected: <1> but was: <2>"
+# e1: a lost daemon after a 429 in the output of a passed test.
+rv_e1=$(cat <<'EOF_FIXTURE'
+> Task :graphql-tools-gradle-plugin:functionalTest
+
+PluginFunctionalSpec > scenario one PASSED
+    Standard output
+    > Task :compileJava
+    Could not GET 'https://repo.maven.apache.org/x'. Received status code 429 (retried, then OK)
+
+PluginFunctionalSpec > scenario two STARTED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-e1 "$rv_e1" 1
+expect rv-e1 1 1 "Could not receive a message"
+# e2: a lost daemon with no download failure at all.
+rv_e2=$(cat <<'EOF_FIXTURE'
+> Task :x:test
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-e2 "$rv_e2" 1
+expect rv-e2 1 1 "Could not receive a message"
+# e3: a lost daemon after a 429 line and a test failing on an assertion.
+rv_e3=$(cat <<'EOF_FIXTURE'
+Received status code 429 from retried earlier
+FooTest > bar() FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-e3 "$rv_e3" 1
+expect rv-e3 1 1 "Could not receive a message"
+# e4: a lost daemon after a 429 line and a false Spock condition.
+rv_e4=$(cat <<'EOF_FIXTURE'
+Received status code 429 from retried earlier
+FooSpec > bar FAILED
+    Condition not satisfied:
+
+    a == b
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-e4 "$rv_e4" 1
+expect rv-e4 1 1 "Could not receive a message"
+# e5: a lost daemon after a 429 line and a compile failure.
+rv_e5=$(cat <<'EOF_FIXTURE'
+Could not GET 'https://x'. Received status code 429
+> Task :x:compileJava FAILED
+
+FAILURE: Build completed with 2 failures.
+
+* What went wrong:
+Execution failed for task ':x:compileJava'.
+> Compilation failed; see the compiler output below.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-e5 "$rv_e5" 1
+expect rv-e5 1 1 "Compilation failed"
+# t1: a test timeout summary after a Spock block with a 429 line.
+rv_t1=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition not satisfied:
+
+    x
+    Could not GET 'https://x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+TEST TIMEOUT: :x:test: 'FooSpec bar' exceeded the per-test limit of 60s.
+
+* Try:
+> Run with --stacktrace
+EOF_FIXTURE
+)
+stub rv-t1 "$rv_t1" 1
+expect rv-t1 1 1 "TEST TIMEOUT"
+# u1: "There were failing tests" and a golden mismatch cause in a task not named test.
+rv_u1=$(cat <<'EOF_FIXTURE'
+FooSpec > bar FAILED
+    Condition not satisfied:
+    Could not GET 'https://x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:corpusRun'.
+> There were failing tests. See the report at: file:///x
+> Golden file mismatch in foo.txt
+EOF_FIXTURE
+)
+stub rv-u1 "$rv_u1" 1
+expect rv-u1 1 1 "Golden file mismatch"
+# d2: a failed test whose own cause is a 503 is still retried.
+rv_d2=$(cat <<'EOF_FIXTURE'
+Could not GET 'https://x'. Received status code 503
+FooTest > bar() FAILED
+    java.net.SocketTimeoutException: Received status code 503 for https://x
+1 test completed, 1 failed
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:test'.
+> There were failing tests. See the report at: file:///x
+EOF_FIXTURE
+)
+stub rv-d2 "$rv_d2" 1
+expect rv-d2 0 2 recovered
+# A failed test whose cause is a download failure and a task that is not named test with another cause line: not retried.
+stub rv-u1-download "FooSpec > bar FAILED
+    java.lang.RuntimeException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:corpusRun'.
+> There were failing tests. See the report at: file:///x/index.html
+> Golden file mismatch in foo.txt
+
+* Try:" 1
+expect rv-u1-download 1 1 "Golden file mismatch"
+stub rv-u1-golden-first "FooSpec > bar FAILED
+    java.lang.RuntimeException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:corpusRun'.
+> Golden file mismatch in foo.txt
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect rv-u1-golden-first 1 1 "Golden file mismatch"
+# The same task with only the failing tests, all downloads, is retried.
+stub rv-corpusrun-download "FooSpec > bar FAILED
+    java.lang.RuntimeException: Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':x:corpusRun'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect rv-corpusrun-download 0 2 recovered
+# The real corpus shape plus a second exception or a timeout in the block is not retried.
+stub rv-spock429npe "$nested_cases
+$spock_429
+  java.lang.NullPointerException: Cannot invoke \"x\" because \"y\" is null
+      at Foo.bar(Foo.groovy:3)
+" 1
+expect rv-spock429npe 1 1 "NullPointerException"
+stub rv-spock429timeout "$nested_cases
+$spock_429
+  TEST TIMEOUT after 60s
+" 1
+expect rv-spock429timeout 1 1 "TEST TIMEOUT"
+# The same chain under a false assertion ("Condition not satisfied") is an assertion, not a download failure.
+stub rv-spock429assertion "${spock_429/Condition failed with Exception:/Condition not satisfied:}" 1
+expect rv-spock429assertion 1 1 "Condition not satisfied"
+# A chain that ends in something other than a download step is not retried.
+stub rv-spockchainvariant "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+
+  runner.run(corpusCase, Language.KOTLIN)
+  |      java.lang.AssertionError: a/b [kotlin]: the sources do not compile:
+  |        Execution failed for task ':a-b:kspKotlin'.
+  |      > Could not resolve all files for configuration ':a-b:compileClasspath'.
+  |         > Could not download x.jar (org.example:x:1)
+  |            > Could not get resource 'https://repo.maven.apache.org/x.jar'.
+  |               > Could not HEAD 'https://repo.maven.apache.org/x.jar'.
+  |                  > Received status code 429 from server: Too Many Requests
+  |      > No matching variant of org.example:y:1 was found
+
+$daemon_lost" 1
+expect rv-spockchainvariant 1 1 "No matching variant"
 exit "$failures"
