@@ -10,7 +10,7 @@
 # written only to a build that applies that processor (the seed applies both). @micronaut@ is the version of the Micronaut platform
 # (libs.versions.toml, passed to the corpus as corpus.micronaut.platform).
 implementation("org.jetbrains.kotlin:kotlin-stdlib")
-# the version that the Micronaut platform manages, for the cases that call kotlinx.coroutines
+# a fixed version for the resolver cases that call kotlinx.coroutines (the platform manages a newer one, which the client builds use)
 case: implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 # for the cases with a kotlinx.coroutines.flow.Flow method, in the version that the Micronaut platform manages
 client: implementation(platform("io.micronaut.platform:micronaut-platform:@micronaut@"))
