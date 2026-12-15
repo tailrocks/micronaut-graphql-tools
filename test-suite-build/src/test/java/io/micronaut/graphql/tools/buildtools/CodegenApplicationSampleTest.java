@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CodegenApplicationSampleTest {
 
     private static final String SAMPLE = "codegen-application";
-    private static final String PLACEHOLDER_VERSION = "1.0.0-SNAPSHOT";
+    private static final String PLACEHOLDER_VERSION = "2.0.0-SNAPSHOT";
     private static final String PLACEHOLDER_PLATFORM = "5.2.10";
     private static final String GITHUB_PACKAGES = "uri(\"https://maven.pkg.github.com/tailrocks/micronaut-graphql-tools\")";
     private static final String INCLUDED = "includeBuild(\"../micronaut-graphql-tools\")";

@@ -22,9 +22,9 @@ application {
 // tag::dependencies[]
 dependencies {
     implementation platform('io.micronaut.platform:micronaut-platform:5.2.10')
-    implementation platform('io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-SNAPSHOT')
+    implementation platform('io.micronaut.graphql.tools:micronaut-graphql-tools-bom:2.0.0-SNAPSHOT')
     annotationProcessor platform('io.micronaut.platform:micronaut-platform:5.2.10')
-    annotationProcessor platform('io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-SNAPSHOT')
+    annotationProcessor platform('io.micronaut.graphql.tools:micronaut-graphql-tools-bom:2.0.0-SNAPSHOT')
     implementation 'io.micronaut.graphql.tools:micronaut-graphql-tools'
     annotationProcessor 'io.micronaut:micronaut-inject-java'
     annotationProcessor 'io.micronaut.graphql.tools:micronaut-graphql-tools-processor'
