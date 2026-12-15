@@ -111,6 +111,37 @@ gradle.projectsEvaluated {
     }
 }
 
+// The rewiring above is silent: without it every checker still passes, and only a Maven Central HTTP 429 shows that it reads the unfiltered
+// POM again (#1635). This task fails when a `PomChecker` of any project does not read its `pom-check/<checker>/pom.xml` copy, or does not
+// run the task that writes it (#1637). It is registered outside the `projectsEvaluated` block on purpose, so that removing that block fails it
+// instead of removing the check with it. It reads the checkers when it runs, after every project is evaluated.
+val verifyPomCheckerWiring by tasks.registering {
+    group = "verification"
+    description = "Fails when a PomChecker reads the generated POM instead of the copy without the project's own artifacts."
+    val checkers = provider { allprojects.flatMap { owner -> owner.tasks.withType<io.micronaut.build.pom.PomChecker>().map { owner to it } } }
+    doLast {
+        val found = checkers.get()
+        // the BOM has checkBom and each published module checkPom; none means the checkers were not found, not that they are fine
+        if (found.isEmpty()) throw GradleException("Found no PomChecker task: is micronaut-build's POM check still applied?")
+        val problems = found.mapNotNull { (owner, checker) ->
+            val expected = owner.layout.buildDirectory.file("pom-check/${checker.name}/pom.xml").get().asFile
+            val reads = checker.pomFile.get().asFile
+            val writer = checker.taskDependencies.getDependencies(checker).filterIsInstance<OwnArtifactFreePom>()
+            when {
+                reads != expected -> "${checker.path} reads $reads, expected the filtered copy $expected"
+                writer.none { it.filteredPom.get().asFile == expected } -> "${checker.path} does not depend on the task that writes $expected"
+                else -> null
+            }
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException("A POM checker reads the unfiltered POM, so it asks Maven Central for this project's own snapshots (#1635):\n" +
+                problems.joinToString("\n") { " - $it" } + "\nRestore the `gradle.projectsEvaluated` block above.")
+        }
+        logger.lifecycle("verified {} POM checkers read the filtered POM", found.size)
+    }
+}
+tasks.matching { it.name == "check" }.configureEach { dependsOn(verifyPomCheckerWiring) }
+
 subprojects {
     if (name.endsWith("-bom")) {
         return@subprojects
