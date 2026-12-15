@@ -194,13 +194,7 @@ dependencies {
     implementation(files(
 ${classpath}
     ))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    // for the cases with a kotlinx.coroutines.flow.Flow method, in the version that the Micronaut platform manages
-    implementation(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
-    ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
-    ${processor.configuration}("${processor.micronaut}")
-    ${processor.configuration}("io.micronaut.serde:micronaut-serde-processor")
+${KotlinBatchCompiler.dependencyLines('client', processor, micronaut)}
     ${processor.configuration}(files(
 ${path}
     ))
