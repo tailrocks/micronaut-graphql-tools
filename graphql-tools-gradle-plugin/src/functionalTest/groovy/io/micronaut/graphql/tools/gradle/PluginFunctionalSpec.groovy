@@ -111,7 +111,11 @@ type Book {
      * next repository when the first one fails (HTTP 429/5xx, a refused connection, #1657). NestedBuildProperties in buildSrc owns the text.
      */
     protected static String pluginRepositories() {
-        System.getProperty('plugin.plugin-repositories').split(';').collect { it + '\n' }.join()
+        String lines = System.getProperty('plugin.plugin-repositories')
+        if (lines == null) {
+            throw new IllegalStateException('plugin.plugin-repositories is not set: run the specs through the functionalTest task, which passes it')
+        }
+        lines.split(';').collect { it + '\n' }.join()
     }
 
     /**
