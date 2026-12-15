@@ -34,7 +34,8 @@ import org.intellij.lang.annotations.Language
 
 /**
  * The strict-mode verdicts are corpus cases under strict/; what stays is the manifest bean (its absence message and
- * its file) and the fixtures that CheckSeveritySpec shares.
+ * its file), the coordinate method of an allowed unreachable type (the corpus cannot state it: the startup reports the
+ * method while the compile side does not, and gap files may only shrink) and the fixtures that CheckSeveritySpec shares.
  */
 class StrictModeSpec extends AbstractSpec {
 
@@ -63,16 +64,9 @@ enum Color {
 }
 """
 
-    void "with strict false and the manifest not recorded the schema binds, and the manifest bean says how to get it"() {
+    void "with the manifest not recorded the manifest bean says how to get it"() {
         given:
         startContext(SCHEMA, SPEC_NAME, NOT_STRICT + ['micronaut.graphql.tools.manifest.enabled': false])
-
-        when:
-        def result = executeQuery('{ item { name color } }')
-
-        then:
-        result.errors.isEmpty()
-        result.data == [item: [name: 'pen', color: 'GREEN']]
 
         when:
         applicationContext.getBean(BindingManifest)
