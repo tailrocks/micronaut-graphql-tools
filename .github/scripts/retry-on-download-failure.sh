@@ -14,6 +14,8 @@
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
 # fail every retry at once, and, written into 2.0.x's Gradle cache, would fail every later run until the entry expires.
+# A "could not resolve plugin artifact '<marker>'" under "Plugin [id: ...] was not found" is a transient Plugin Portal failure, so it is
+# retried the same way, because Gradle caches a missing plugin marker like a missing artifact.
 # The checkPom task reports a runner repository access failure as "declares a non-resolvable dependency" for an artifact that
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
 # count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
@@ -23,7 +25,7 @@ budget=${RETRY_BUDGET_SECONDS:-900}
 unit=${RETRY_WAIT_SECONDS:-60}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency'
+download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency|- Plugin Repositories [(]could not resolve plugin artifact '
 guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
 test_download_failure='Could not (GET|HEAD|download|transfer|resolve) |Received status code (429|5[0-9][0-9])|Could not resolve (host|name|proxy) '
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
@@ -465,7 +467,7 @@ for attempt in $(seq 1 "$attempts"); do
   if ! profiler_retry_evidence=$(only_download_failures); then
     exit "$status"
   fi
-  if [ "$(basename "$1")" = gradlew ] && grep -qE 'Could not find [^ ]+|declares a non-resolvable dependency' "$log"; then
+  if [ "$(basename "$1")" = gradlew ] && grep -qE "Could not find [^ ]+|declares a non-resolvable dependency|could not resolve plugin artifact '" "$log"; then
     refresh=(--refresh-dependencies)
   fi
   profiler_retry=()

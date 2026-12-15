@@ -800,4 +800,42 @@ echo recovered
 STUB
 chmod +x "$work/profiler/gradlew"
 expect profiler/gradlew 0 2 recovered
+# A settings plugin missing from the Plugin Portal: its marker line is a transient download failure, so the retry adds --refresh-dependencies.
+mkdir "$work/settings-bin"
+cat > "$work/settings-plugin.log" <<'LOG'
+FAILURE: Build failed with an exception.
+
+* Where:
+Settings file '/home/runner/work/x/x/settings.gradle.kts' line: 8
+
+* What went wrong:
+Plugin [id: 'io.micronaut.build.shared.settings', version: '8.2.9'] was not found in any of the following sources:
+
+- Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
+- Included Builds (No included builds contain this plugin)
+- Plugin Repositories (could not resolve plugin artifact 'io.micronaut.build.shared.settings:io.micronaut.build.shared.settings.gradle.plugin:8.2.9')
+  Searched in the following repositories:
+    Gradle Central Plugin Repository
+    MavenRepo
+LOG
+cat > "$work/settings-bin/gradlew" <<STUB
+#!/usr/bin/env bash
+echo \$(( \$(cat "$work/settings.count" 2>/dev/null || echo 0) + 1 )) > "$work/settings.count"
+if [ "\$(cat "$work/settings.count")" -eq 1 ]; then
+  cat "$work/settings-plugin.log"
+  exit 1
+fi
+echo "retried with: \$*"
+STUB
+chmod +x "$work/settings-bin/gradlew"
+out=$("$script" "$work/settings-bin/gradlew" build 2>&1)
+if [ "$(cat "$work/settings.count")" -ne 2 ] || ! grep -qF "retried with: build --refresh-dependencies" <<<"$out"; then
+  echo "FAIL settings-plugin: $out"
+  failures=$((failures + 1))
+else
+  echo "ok   settings-plugin"
+fi
+stub settings-plugin-compile "$(cat "$work/settings-plugin.log")
+> Compilation failed; see the compiler output for details." 1
+expect settings-plugin-compile 1 1 "Compilation failed"
 exit "$failures"
