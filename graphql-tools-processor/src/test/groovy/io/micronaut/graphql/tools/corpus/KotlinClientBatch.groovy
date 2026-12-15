@@ -118,7 +118,7 @@ rootProject.name = "corpus-kotlin-client"
 ${cases.collect { "include(\"${projectName(it)}\")" }.join('\n')}
 """)
         Files.writeString(buildDir.resolve('build.gradle.kts'), KotlinBatchCompiler.rootBuildScript(KotlinBatchCompiler.KOTLIN, KotlinBatchCompiler.KSP))
-        Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
+        Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n' + KotlinBatchCompiler.DOWNLOAD_RETRY)
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve(KotlinBatchCompiler.VISITOR_SERVICE.substring('META-INF/services/'.length())),
                 'io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor\nio.micronaut.graphql.tools.visitor.client.GraphQLClientVisitor\n')

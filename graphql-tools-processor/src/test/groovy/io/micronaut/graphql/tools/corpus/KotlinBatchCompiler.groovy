@@ -51,6 +51,12 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
     static final String KOTLIN = System.getProperty('corpus.kotlin.version', '2.1.21')
     static final String KSP = System.getProperty('corpus.ksp.version', '2.1.21-2.0.2')
     static final String VISITOR_SERVICE = 'META-INF/services/io.micronaut.inject.visitor.TypeElementVisitor'
+    /**
+     * gradle.properties lines that make the generated build wait out a Maven Central HTTP 429 as the root build does (its gradle.properties
+     * is not read here, and the default is three attempts, 3 seconds in all): 6 attempts from 4 seconds wait 124 seconds (#1635).
+     */
+    static final String DOWNLOAD_RETRY = 'systemProp.org.gradle.internal.repository.max.tentatives=6\n' +
+            'systemProp.org.gradle.internal.repository.initial.backoff=4000\n'
 
     /**
      * The root build script of a generated batch: the plugins of the toolchain, and one KSP processing task at a time.
@@ -280,7 +286,7 @@ ${projects.collect { "include(\"${it}\")" }.join('\n')}
         // value stays)
         // the build runs every case in one daemon, whose default heap of 512 MiB runs out at about 80 cases
         Files.writeString(buildDir.resolve('gradle.properties'),
-                'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
+                'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n' + DOWNLOAD_RETRY)
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve('io.micronaut.inject.visitor.TypeElementVisitor'), 'io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor\n')
         List<String> visitorPath = visitorPath().collect { it.replace('\\', '/') } + [buildDir.resolve('visitor-registration').toString().replace('\\', '/')]

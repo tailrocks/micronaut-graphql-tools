@@ -1,6 +1,8 @@
 import io.micronaut.build.docs.PublishGuideTask
+import io.micronaut.graphql.tools.pomcheck.OwnArtifactFreePom
 import io.micronaut.graphql.tools.releasenotes.AssembleReleaseNotes
 import io.micronaut.graphql.tools.releasenotes.GenerateUnreleasedNotes
+import org.gradle.api.publish.maven.tasks.GenerateMavenPom
 
 plugins {
     id("io.micronaut.build.internal.parent")
@@ -84,6 +86,27 @@ providers.gradleProperty("checkPom.pomsDirectory").orNull?.let { sharedPomsDirec
         val projectDirectoryName = path.removePrefix(":").ifEmpty { "root" }.replace(':', '_')
         tasks.withType<io.micronaut.build.pom.PomChecker>().configureEach {
             pomsDirectory.fileValue(File(rootProject.file(sharedPomsDirectory), projectDirectoryName))
+        }
+    }
+}
+
+// `checkBom` and every module's `checkPom` ask each repository for the POM of every dependency, and for a snapshot first for its
+// maven-metadata.xml. This project's own modules are on no remote repository, so those requests can only answer 404, and under a Maven
+// Central HTTP 429 they fail the task after six retries (#1635; `-x checkPom` does not skip `checkBom`, so every job ran it). The checker
+// ignores a missing dependency of the project's own group anyway, so each checker reads a copy of the generated POM without them.
+// Every other dependency of the POM is still looked up and checked.
+// A task cannot be registered while another one is configured, so this runs once every project is evaluated and has its checkers.
+gradle.projectsEvaluated {
+    allprojects {
+        tasks.withType<io.micronaut.build.pom.PomChecker>().names.forEach { checkerName ->
+            val generatedPom = tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication")
+            val checker = tasks.named<io.micronaut.build.pom.PomChecker>(checkerName)
+            val ownFree = tasks.register<OwnArtifactFreePom>("${checkerName}OwnArtifactFreePom") {
+                pom.fileProvider(generatedPom.map { it.destination })
+                ownGroup.set(checker.flatMap { it.projectGroup })
+                filteredPom.set(layout.buildDirectory.file("pom-check/$checkerName/pom.xml"))
+            }
+            checker.configure { pomFile.set(ownFree.flatMap { it.filteredPom }) }
         }
     }
 }

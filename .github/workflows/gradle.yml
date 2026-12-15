@@ -71,6 +71,13 @@ jobs:
           # `buildSrcTest` runs the tests of buildSrc as a build of their own (a copy of buildSrc is its root project), and no build above runs
           # the test classpaths of buildSrc, so resolve them as that build does. The init script path is absolute: -I is read from --project-dir.
           .github/scripts/retry-on-download-failure.sh ./gradlew -I "$PWD/.github/gradle/resolve-all-dependencies.init.gradle.kts" resolveAllDependencies --project-dir buildSrc --no-daemon --no-parallel --max-workers=2
+          # The nested builds (the profiled samples of `compile-time budget`, the Kotlin corpus build of `kotlin corpus`) resolve a plugin classpath of
+          # their own: the root build's conflict resolution lifts commons-io and kotlin-daemon-client above the versions they keep, so the
+          # jars they need are in no build above (#1635). `prepareNestedBuildSeed` writes them as plain projects, and each is resolved here.
+          .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-build:prepareNestedBuildSeed --no-daemon
+          for nested in test-suite-build/build/nested-build-seed/*/; do
+            .github/scripts/retry-on-download-failure.sh ./gradlew -I "$PWD/.github/gradle/resolve-all-dependencies.init.gradle.kts" resolveAllDependencies --project-dir "$nested" --no-daemon --no-parallel --max-workers=2
+          done
       - name: Copy the dependency cache
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # Gradle's own copy minus the lock files: the read-only cache is read without locking (Gradle documents seeding it from a build like this).
