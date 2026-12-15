@@ -1,0 +1,1 @@
+warning nullable-primitive HelloInput.testInt1 schema.graphqls:14:3

@@ -27,6 +27,7 @@ import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.language.Argument;
 import graphql.language.AstPrinter;
 import graphql.language.Directive;
+import graphql.language.InputValueDefinition;
 import graphql.language.InterfaceTypeDefinition;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -35,6 +36,7 @@ import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.SchemaLocation;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
+import io.micronaut.graphql.tools.binding.internal.model.JMethod;
 import io.micronaut.graphql.tools.binding.internal.model.JProperty;
 import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
@@ -178,18 +180,21 @@ public final class TypeClassDerivation {
      * field does not take (an {@code Optional} at a non-null field) and a reactive type, because a property is read, never
      * invoked and a {@code Publisher} is only adapted from a method. It also binds the enum that a property ends in, so a
      * constant of that enum without a schema value is a finding of the class, whichever field or interface return reaches it.
+     * The arguments of a {@code @GraphQLField} method are bound like those of a resolver method, so a binding failure of an
+     * argument type (a primitive at a nullable position) is a finding of the class too.
      *
      * @param schema     the schema
      * @param model      the type model
      * @param type       a class with a bean introspection
      * @param declared   the name that {@code @GraphQLType} declares, or empty
      * @param convention the naming convention of the type classes, or {@code null} for none
-     * @return a finding for each property whose type does not bind the field, and for each unbound constant of an enum that a
+     * @return a finding for each property whose type does not bind the field, for each argument of a method that does not bind, and for each unbound constant of an enum that a
      * property of an introspected class ends in, for a field of an object type that the class matches
      */
     public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
         List<PropertyFinding> findings = new ArrayList<>();
+        InputBindingFindings inputs = new InputBindingFindings(schema, model);
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -224,8 +229,77 @@ public final class TypeClassDerivation {
                     unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
+            methodArguments(schema, model, type, object, inputs, findings);
         }
         return findings;
+    }
+
+    /**
+     * The startup binds the arguments of a {@code @GraphQLField} method of a type class like those of a resolver method: each
+     * argument type down to the input classes and built-in scalars it reaches, so a primitive at a nullable argument or input
+     * field is a finding of the method. A field that a property or another method binds as well is an ambiguity that the
+     * startup reports before it binds any argument, and a method with the wrong number of arguments is an
+     * {@code argument-mismatch}, so neither is walked here. A class that is not introspected is left to the coverage check of
+     * the resolver classes.
+     */
+    private static void methodArguments(SchemaModel schema, TypeModel model, JClass type, ObjectTypeDefinition object,
+                                        InputBindingFindings inputs, List<PropertyFinding> findings) {
+        Set<String> propertyNames = new TreeSet<>();
+        Map<String, Integer> members = new LinkedHashMap<>();
+        for (JProperty property : type.readableProperties()) {
+            propertyNames.add(property.name());
+            if (!property.annotations().has(AnnotationNames.IGNORE)) {
+                members.merge(property.fieldName(), 1, Integer::sum);
+            }
+        }
+        type.writableProperties().forEach(it -> propertyNames.add(it.name()));
+        List<JMethod> methods = new ArrayList<>();
+        for (JMethod method : type.bindableMethods()) {
+            if (!method.annotations().has(AnnotationNames.FIELD) || method.annotations().has(AnnotationNames.IGNORE)) {
+                continue;
+            }
+            String accessed = FieldNames.accessedProperty(method.name(), method.parameters().size(),
+                    "void".equals(method.genericReturnType().rawName()) || "java.lang.Void".equals(method.genericReturnType().rawName()),
+                    "boolean".equals(method.genericReturnType().rawName()) || "java.lang.Boolean".equals(method.genericReturnType().rawName()));
+            if (accessed != null && propertyNames.contains(accessed)) {
+                // the accessor of a property that carries the name renames the property, it binds no field itself
+                continue;
+            }
+            methods.add(method);
+            members.merge(fieldNameOf(method), 1, Integer::sum);
+        }
+        for (JMethod method : methods) {
+            String fieldName = fieldNameOf(method);
+            FieldDefinition field = object.getFieldDefinitions().stream()
+                    .filter(it -> it.getName().equals(fieldName)).findFirst().orElse(null);
+            if (field == null || members.get(fieldName) > 1) {
+                continue;
+            }
+            ArgumentVerdict verdict = ResolverClassRules.arguments(null, method.parameters(), field.getInputValueDefinitions().stream()
+                    .map(InputValueDefinition::getName).toList());
+            if (verdict.failure() instanceof ArgumentVerdict.CountMismatch) {
+                continue;
+            }
+            String coordinate = object.getName() + "." + fieldName;
+            int before = inputs.failures().size();
+            for (ArgumentVerdict.Slot slot : verdict.slots()) {
+                InputValueDefinition argument = slot.kind() != ArgumentVerdict.SlotKind.ARGUMENT ? null
+                        : field.getInputValueDefinitions().stream().filter(it -> it.getName().equals(slot.argument())).findFirst().orElse(null);
+                if (argument != null && !inputs.argument(method.signature(), method.parameters().get(slot.parameter()).type(),
+                        argument, coordinate + "(" + slot.argument() + ":)")) {
+                    break;
+                }
+            }
+            for (Finding finding : inputs.failures().subList(before, inputs.failures().size())) {
+                if (!BindingCode.CLASS_NOT_INTROSPECTED.getCode().equals(finding.code())) {
+                    findings.add(new PropertyFinding(coordinate, finding));
+                }
+            }
+        }
+    }
+
+    private static String fieldNameOf(JMethod method) {
+        return FieldNames.ofMember(method.name(), method.annotations().stringValue(AnnotationNames.FIELD, "value").orElse(null));
     }
 
     // the startup binds the enum that a property returns like the one that a method returns, and reports its constants that the
