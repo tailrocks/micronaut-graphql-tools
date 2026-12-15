@@ -43,9 +43,9 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
   `META-INF/micronaut-graphql-tools/schema-index.txt` (the format that `SchemaIndex` of the runtime reads) for the `*.graphqls` files of the
   effective schema directories of the spec `main` that are under a resource root of the main source set, as classpath paths relative to that root,
   into `build/generated/resources/graphqlSchemaIndex`, which is a resource directory of the main source set (so `processResources`, the jar and the
-  native image have it). It is registered after evaluation and only when the build has no task of that name, so the hand-written task of the guide
-  keeps working and stays the only index; `graphqlTools.writeSchemaIndex = false` switches it off. The task is cacheable and its inputs are
-  relative paths. No schema file writes no index. A build without a native image plugin has no task.
+  native image have it). It is registered after evaluation and only when the build has no task of that name and no resource directory (outside the build directory) already holds the index, so the hand-written task of the guide
+  or a checked-in index keeps working and stays the only index; `graphqlTools.writeSchemaIndex = false` switches it off. The task is cacheable and its inputs are
+  the relative paths of the schema directories and the sorted index paths (a content edit does not rerun it). No schema file writes no index. A build without a native image plugin has no task.
 - `GraphQLToolsExtension`: `graphqlTools { }` with `addRuntimeDependency`, `writeSchemaIndex` (default `true`), `schemaDirs` and the named specs.
   `codegen { }` creates and configures the spec `main`, which does not exist until a build calls it; `codegen("client") { }` creates or configures another spec, which has its own task
   `generateClientGraphQL` and its own output directory. The task of `main` is `generateGraphQL`.

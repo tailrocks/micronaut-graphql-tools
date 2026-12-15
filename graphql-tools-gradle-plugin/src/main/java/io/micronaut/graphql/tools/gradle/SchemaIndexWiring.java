@@ -36,8 +36,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * of the main source set, so that the index is in the jar and in the native image. A native image cannot list a classpath directory,
  * so the runtime reads the index of the schema files instead.
  *
- * <p>The task is registered after the build script is evaluated, and only when no task of that name exists: a build that kept the
- * hand-written task of the guide keeps its own, and the plugin adds no second index next to it.</p>
+ * <p>The task is registered after the build script is evaluated, and only when no task of that name exists and no resource directory
+ * of the main source set holds an index already: a build that kept the hand-written task of the guide, or checks the index in, keeps
+ * its own, and the plugin adds no second index next to it. An index that another task writes under another name cannot be seen
+ * before it runs, so that build sets {@code graphqlTools.writeSchemaIndex = false}.</p>
  */
 final class SchemaIndexWiring {
 
@@ -69,6 +71,13 @@ final class SchemaIndexWiring {
             return;
         }
         SourceSet main = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName(SourceSet.MAIN_SOURCE_SET_NAME);
+        Path buildDirectory = project.getLayout().getBuildDirectory().get().getAsFile().toPath().toAbsolutePath().normalize();
+        if (main.getResources().getSrcDirs().stream().filter(root -> !root.toPath().toAbsolutePath().normalize().startsWith(buildDirectory))
+                .anyMatch(root -> new File(root, WriteSchemaIndexTask.INDEX_PATH).isFile())) {
+            // a checked-in index: a second resource directory with the same path would fail processResources on the duplicate. The build
+            // directory is left out, because the output of an earlier build must not decide whether the task exists
+            return;
+        }
         Provider<Directory> outputDirectory = project.getLayout().getBuildDirectory().dir("generated/resources/graphqlSchemaIndex");
         FileCollection schemaDirs = GraphQLToolsPlugin.effectiveSchemaDirs(project, extension, extension.getCodegenSpecs().findByName(CodegenSpec.MAIN));
         Path projectDirectory = project.getProjectDir().toPath().toAbsolutePath().normalize();
@@ -95,8 +104,6 @@ final class SchemaIndexWiring {
             index.setDescription("Writes the index of the GraphQL schema files, which a native image reads instead of listing the classpath.");
             index.getProjectDirectory().set(project.getLayout().getProjectDirectory());
             index.getDirectories().set(directories);
-            index.getSchemaFiles().from(directories.map(map -> map.keySet().stream()
-                    .map(relative -> project.fileTree(projectDirectory.resolve(relative).toFile(), tree -> tree.include("**/*.graphqls"))).toList()));
             index.getOutputDirectory().set(outputDirectory);
         });
         main.getResources().srcDir(task.flatMap(WriteSchemaIndexTask::getOutputDirectory));

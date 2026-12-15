@@ -17,17 +17,12 @@ package io.micronaut.graphql.tools.gradle.internal;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
-import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.tasks.CacheableTask;
-import org.gradle.api.tasks.IgnoreEmptyDirectories;
 import org.gradle.api.tasks.Input;
-import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.OutputDirectory;
-import org.gradle.api.tasks.PathSensitive;
-import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
 import java.io.IOException;
@@ -36,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -64,14 +60,17 @@ public abstract class WriteSchemaIndexTask extends DefaultTask {
     public abstract MapProperty<String, String> getDirectories();
 
     /**
-     * The schema files of those directories. They are the input that Gradle watches; the index lists their names only.
+     * The classpath paths that the index lists, sorted. They are the only input that is derived from the schema files: the index holds
+     * their names, so a change of the content of a schema file does not run the task, and a new, removed or renamed file does. The
+     * directories are walked when Gradle checks the task, not when it is configured, so that a stored configuration cache entry does
+     * not hold a stale list.
      *
-     * @return the schema files
+     * @return the paths that the index lists
      */
-    @InputFiles
-    @IgnoreEmptyDirectories
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract ConfigurableFileCollection getSchemaFiles();
+    @Input
+    public List<String> getIndexedPaths() {
+        return List.copyOf(indexedPaths());
+    }
 
     /**
      * The directory that {@link #getDirectories()} is relative to.
@@ -92,12 +91,8 @@ public abstract class WriteSchemaIndexTask extends DefaultTask {
     /** Writes the index, or no file when the directories hold no schema file. */
     @TaskAction
     public void write() {
-        Path project = getProjectDirectory().get().getAsFile().toPath();
         Path output = getOutputDirectory().get().getAsFile().toPath();
-        TreeSet<String> paths = new TreeSet<>();
-        for (Map.Entry<String, String> directory : getDirectories().get().entrySet()) {
-            collect(project.resolve(directory.getKey()).normalize(), directory.getValue(), paths);
-        }
+        TreeSet<String> paths = indexedPaths();
         Path index = output.resolve(INDEX_PATH);
         try {
             if (Files.exists(output)) {
@@ -119,6 +114,15 @@ public abstract class WriteSchemaIndexTask extends DefaultTask {
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot write the schema index " + index, e);
         }
+    }
+
+    private TreeSet<String> indexedPaths() {
+        Path project = getProjectDirectory().get().getAsFile().toPath();
+        TreeSet<String> paths = new TreeSet<>();
+        for (Map.Entry<String, String> directory : getDirectories().get().entrySet()) {
+            collect(project.resolve(directory.getKey()).normalize(), directory.getValue(), paths);
+        }
+        return paths;
     }
 
     private static void collect(Path directory, String prefix, TreeSet<String> paths) {

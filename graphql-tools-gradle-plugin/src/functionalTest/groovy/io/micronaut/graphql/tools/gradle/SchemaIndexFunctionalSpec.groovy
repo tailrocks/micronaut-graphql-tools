@@ -85,7 +85,7 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
                                    ['org.graalvm.buildtools.native', 'io.micronaut.graalvm', 'io.micronaut.application']].combinations()
     }
 
-    def "the order of the plugins does not matter, and the task is up to date, then rerun by a new schema file"() {
+    def "the order of the plugins does not matter, and the task is up to date, stays so when a schema file is edited, and reruns for a new schema file"() {
         given:
         settings()
         nativeStub()
@@ -103,12 +103,15 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         when:
         def first = build(CURRENT, 'processResources')
         def second = build(CURRENT, 'processResources')
+        schema('type Edited { id: ID! }\n')
+        def edited = build(CURRENT, 'processResources')
         schema('type Extra { id: ID! }\n', 'src/main/resources/graphql/extra.graphqls')
         def third = build(CURRENT, 'processResources')
 
         then:
         first.task(':graphqlSchemaIndex').outcome.name() == 'SUCCESS'
         second.task(':graphqlSchemaIndex').outcome.name() == 'UP_TO_DATE'
+        edited.task(':graphqlSchemaIndex').outcome.name() == 'UP_TO_DATE'
         third.task(':graphqlSchemaIndex').outcome.name() == 'SUCCESS'
         project.resolve(INDEX).text == HEADER + 'graphql/extra.graphqls\ngraphql/schema.graphqls\n'
     }
@@ -191,6 +194,28 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         then:
         result.task(':graphqlSchemaIndex') == null
         !exists(INDEX)
+    }
+
+    @Unroll
+    def "a checked-in index is the only index, and the plugin adds none, on Gradle #gradle"() {
+        given:
+        settings()
+        nativeStub()
+        schema()
+        write('src/main/resources/META-INF/micronaut-graphql-tools/schema-index.txt', '# checked in\ngraphql/schema.graphqls\n')
+        write('build.gradle.kts', indexed())
+
+        when:
+        def result = build(gradle, 'jar')
+
+        then:
+        result.task(':graphqlSchemaIndex') == null
+        result.task(':processResources').outcome.name() == 'SUCCESS'
+        !exists('build/generated/resources/graphqlSchemaIndex')
+        project.resolve(INDEX).text == '# checked in\ngraphql/schema.graphqls\n'
+
+        where:
+        gradle << GRADLE_VERSIONS
     }
 
     @Unroll
