@@ -14,6 +14,26 @@ object NestedBuildProperties {
         "systemProp.org.gradle.internal.repository.initial.backoff",
     )
 
+    /**
+     * The `pluginManagement` block of a generated nested build (the dependency seed, the Kotlin corpus builds, the TestKit builds of the Gradle
+     * plugin). Gradle asks the plugin repositories in order and does not go on to the next one when a repository fails (a refused connection,
+     * HTTP 429 or 5xx): only an answer "not found" does. A plugin portal that fails therefore hides what Maven Central holds, so Central comes
+     * first and the portal answers for the plugins that Central lacks (#1657).
+     */
+    private val pluginRepositoryLines = listOf(
+        "pluginManagement {",
+        "    repositories {",
+        "        mavenCentral()",
+        "        gradlePluginPortal()",
+        "    }",
+        "}",
+    )
+
+    val pluginRepositories: String = pluginRepositoryLines.joinToString("\n", postfix = "\n")
+
+    /** [pluginRepositories] as one system property value: the lines joined by `;` (none contains one), which a test reads back with `split(';')`. */
+    fun pluginRepositoriesProperty(): String = pluginRepositoryLines.joinToString(";")
+
     /** The download retry lines of [rootGradleProperties], each as `key=value`; fails when the root build does not set one. */
     fun downloadRetry(rootGradleProperties: String): List<String> {
         val lines = rootGradleProperties.lineSequence().map { it.trim() }.filter { !it.startsWith("#") }.toList()

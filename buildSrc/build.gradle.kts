@@ -4,9 +4,10 @@ plugins {
     `kotlin-dsl`
 }
 
+// Maven Central first, as in the root settings.gradle.kts (#1657)
 repositories {
-    gradlePluginPortal()
     mavenCentral()
+    gradlePluginPortal()
 }
 
 dependencies {

@@ -323,7 +323,7 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
     }
 
     private void moduleProject() {
-        write('settings.gradle.kts', """
+        write('settings.gradle.kts', pluginRepositories() + """
             rootProject.name = "sample"
             include("contracts", "app")
             buildCache { local { directory = file("${buildCache.toString().replace('\\', '/')}") } }
