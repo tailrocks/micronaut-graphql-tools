@@ -1,0 +1,16 @@
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+}
+
+type Test {
+  hello(color: Color!): String
+}
+
+enum Color {
+  RED
+  GREEN
+}

@@ -1,0 +1,2 @@
+class-not-introspected HelloInput schema.graphqls:14:1
+class-not-introspected HelloInput schema.graphqls:14:1
