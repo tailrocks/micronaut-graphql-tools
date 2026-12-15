@@ -2,6 +2,8 @@ Micronaut GraphQL Tools is a schema-first approach for building GraphQL applicat
 
 NOTE: This is not an official Micronaut module yet: it is developed in https://github.com/tailrocks/micronaut-graphql-tools[its own repository] and is intended for later contribution to the Micronaut Foundation. Milestone previews are published to the GitHub Packages Maven registry of that repository (see <<compatibility,Compatibility>>); nothing is published to Maven Central. Names and behaviour can change between milestones.
 
+NOTE: This guide is for the 1.x line, which is Micronaut 4 and takes fixes and security fixes only. The 2.x line is Micronaut 5 and has its own guide on the `2.0.x` branch of the repository. <<from1to2,Migrating from 1.x to 2.x>> says where it is and what changes.
+
 == What it does
 
 * *Schema first*: the schema is the contract. The library reads `.graphqls` files (see <<schema,Schema>>) and binds each field to a method or a property of your classes.
