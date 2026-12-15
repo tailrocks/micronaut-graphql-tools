@@ -1404,4 +1404,171 @@ stub rv-spockchainvariant "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.nam
 
 $daemon_lost" 1
 expect rv-spockchainvariant 1 1 "No matching variant"
+# A TestKit build that failed on a download (#1658). The two logs are real, from the #1653 build-tools job: a failed test whose
+# first line is "org.gradle.testkit.runner.UnexpectedBuildFailure" and whose "Output:" is the nested build's own output, with the
+# resolution chain ending in a 429 from Maven Central ("Could not HEAD ... Received status code 429"). Only the stack frames are trimmed.
+# The negatives are cut from the same two logs, so each differs from the retried shape by the one thing it names.
+testdata="$(cd "$(dirname "$0")" && pwd)/testdata"
+layouts="$testdata/testkit-429-client-layouts.txt"
+functional="$testdata/testkit-429-functional-spec.txt"
+
+# stubfile <name> <file>: fails once with the content of the file, then succeeds.
+stubfile() {
+  cat > "$work/$1" <<STUB
+#!/usr/bin/env bash
+count=\$(cat "$work/$1.count" 2>/dev/null || echo 0)
+echo \$((count + 1)) > "$work/$1.count"
+if [ "\$count" -eq 0 ]; then cat "$2"; exit 1; fi
+echo recovered
+STUB
+  chmod +x "$work/$1"
+}
+# derive <source> <target> <awk program>: the source log with the program applied.
+derive() { awk "$3" "$1" > "$2"; }
+# replace_chain <source> <target> <text>: the description lines from "Could not parse POM" down to the 429 line become the text.
+replace_chain() {
+  printf '%s\n' "$3" > "$work/replacement.txt"
+  awk -v replacement="$work/replacement.txt" '
+    /^ +> Could not parse POM/ && !done { while ((getline replaced < replacement) > 0) print replaced; skipping = 1; done = 1 }
+    skipping { if (/Received status code 429/) skipping = 0; next }
+    { print }' "$1" > "$2"
+}
+
+stubfile tk-layouts "$layouts"
+expect tk-layouts 0 2 recovered
+stubfile tk-functional "$functional"
+expect tk-functional 0 2 recovered
+# Both logs in one run: two failed tests, both downloads.
+{ sed '/^1 test completed, 1 failed$/,$d' "$layouts"; sed '/^1 test completed, 1 failed$/,$d' "$functional"; echo "2 tests completed, 2 failed"; } > "$work/tk-both.txt"
+stubfile tk-both "$work/tk-both.txt"
+expect tk-both 0 2 recovered
+# An unresolvable host ends the chain as well.
+replace_chain "$functional" "$work/tk-host.txt" "                > Could not resolve host 'repo.maven.apache.org'"
+stubfile tk-host "$work/tk-host.txt"
+expect tk-host 0 2 recovered
+
+# (a) The chain ends in "Could not find" with no download step: a missing dependency of the sample. The wrapper retries a bare
+# "Could not find" of its own build (a transient CDN 404), but not one printed by a nested build, so this ends the run.
+replace_chain "$functional" "$work/tk-notfound.txt" "          > Could not find io.example:missing:1.0.
+             Searched in the following locations:
+               - https://repo.maven.apache.org/maven2/io/example/missing/1.0/missing-1.0.pom
+             Required by:
+                 root project 'sample'"
+stubfile tk-notfound "$work/tk-notfound.txt"
+expect tk-notfound 1 1 "Could not find io.example:missing:1.0"
+# (b) The 429 chain, and a compile error of the nested build, or a second failure of it.
+derive "$functional" "$work/tk-compile.txt" '/^ +FAILURE: Build failed with an exception[.]$/ { print "    e: [ksp] /tmp/sample/src/main/kotlin/Book.kt:3: [client-document-invalid] bad document"; print "" } { print }'
+stubfile tk-compile "$work/tk-compile.txt"
+expect tk-compile 1 1 "client-document-invalid"
+derive "$functional" "$work/tk-javac.txt" '/^ +FAILURE: Build failed with an exception[.]$/ { print "    /tmp/sample/src/main/java/Book.java:3: error: cannot find symbol"; print "" } { print }'
+stubfile tk-javac "$work/tk-javac.txt"
+expect tk-javac 1 1 "cannot find symbol"
+derive "$functional" "$work/tk-second.txt" '/^ +\* Try:$/ { print "    * What went wrong:"; print "    Execution failed for task :compileKotlin."; print "    > Compilation error. See log for more details"; print "" } { print }'
+stubfile tk-second "$work/tk-second.txt"
+expect tk-second 1 1 "Compilation error"
+derive "$functional" "$work/tk-twofailures.txt" '{ sub(/Build failed with an exception[.]$/, "Build completed with 2 failures.") } { print }'
+stubfile tk-twofailures "$work/tk-twofailures.txt"
+expect tk-twofailures 1 1 "completed with 2 failures"
+derive "$functional" "$work/tk-sibling.txt" '/Received status code 429 from server: Too Many Requests$/ && !done { print; print "    > There were failing tests. See the report at: file:///x/index.html"; done = 1; next } { print }'
+stubfile tk-sibling "$work/tk-sibling.txt"
+expect tk-sibling 1 1 "There were failing tests"
+# A chain that ends in another status, or in no download step.
+derive "$functional" "$work/tk-403.txt" '{ sub(/Received status code 429 from server: Too Many Requests/, "Received status code 403 from server: Forbidden") } { print }'
+stubfile tk-403 "$work/tk-403.txt"
+expect tk-403 1 1 "status code 403"
+# A step that is no resolution step in the middle of the chain, or a non-Gradle exception in the nested stack trace.
+derive "$functional" "$work/tk-step.txt" '/^ +> Could not download micronaut-platform/ && !done { print "                > Failed to unpack the cached POM"; done = 1 } { print }'
+stubfile tk-step "$work/tk-step.txt"
+expect tk-step 1 1 "Failed to unpack"
+derive "$functional" "$work/tk-npe.txt" '/^ +Caused by: org.gradle.api.resources.ResourceException/ { print "    Caused by: java.lang.NullPointerException: Cannot invoke x" } { print }'
+stubfile tk-npe "$work/tk-npe.txt"
+expect tk-npe 1 1 "NullPointerException"
+# (c) A failed assertion of the nested build, and a 429 that a passing step printed.
+cat > "$work/tk-assertion.txt" <<'LOG'
+ClientLayoutsSampleTest > everyLayoutOfTheGuideGeneratesAndCompiles() FAILED
+    org.gradle.testkit.runner.UnexpectedBuildFailure: Unexpected build execution failure in /tmp/sample with arguments [--stacktrace, test]
+
+    Output:
+    > Task :fetchMetadata
+    Could not GET 'https://repo.maven.apache.org/maven2/x/x.pom'. Received status code 429 from server: Too Many Requests
+    > Task :test FAILED
+
+    SampleTest > generatesTheClient() FAILED
+        org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+            at app//org.junit.jupiter.api.AssertionUtils.fail(AssertionUtils.java:55)
+
+    1 test completed, 1 failed
+
+    FAILURE: Build failed with an exception.
+
+    * What went wrong:
+    Execution failed for task ':test'.
+    > There were failing tests. See the report at: file:///tmp/sample/build/reports/tests/test/index.html
+
+    * Try:
+    > Run with --info or --debug option to get more log output.
+
+    BUILD FAILED in 4s
+        at app//org.gradle.testkit.runner.internal.DefaultGradleRunner.run(DefaultGradleRunner.java:374)
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test-suite-build:buildToolsTest'.
+> There were failing tests. See the report at: file:///x
+LOG
+stubfile tk-assertion "$work/tk-assertion.txt"
+expect tk-assertion 1 1 "AssertionFailedError"
+# The same, with the failure of the nested build described by a plain cause instead of the test summary.
+derive "$work/tk-assertion.txt" "$work/tk-assertion-cause.txt" '/^ +> There were failing tests/ { print "    > Assertion failed: the generated client differs"; next } { print }'
+stubfile tk-assertion-cause "$work/tk-assertion-cause.txt"
+expect tk-assertion-cause 1 1 "AssertionFailedError"
+# (d) No chain at all: a 429 printed by a passing step, no "What went wrong", or no output at all.
+cat > "$work/tk-nochain.txt" <<'LOG'
+ClientLayoutsSampleTest > everyLayoutOfTheGuideGeneratesAndCompiles() FAILED
+    org.gradle.testkit.runner.UnexpectedBuildFailure: Unexpected build execution failure in /tmp/sample with arguments [--stacktrace, build]
+
+    Output:
+    > Task :fetchMetadata
+    Could not GET 'https://repo.maven.apache.org/maven2/x/x.pom'. Received status code 429 from server: Too Many Requests
+    > Task :build
+
+    BUILD FAILED in 4s
+        at app//org.gradle.testkit.runner.internal.DefaultGradleRunner.run(DefaultGradleRunner.java:374)
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test-suite-build:buildToolsTest'.
+> There were failing tests. See the report at: file:///x
+LOG
+stubfile tk-nochain "$work/tk-nochain.txt"
+expect tk-nochain 1 1 "BUILD FAILED in 4s"
+cat > "$work/tk-nooutput.txt" <<'LOG'
+ClientLayoutsSampleTest > everyLayoutOfTheGuideGeneratesAndCompiles() FAILED
+    org.gradle.testkit.runner.UnexpectedBuildFailure: Unexpected build execution failure in /tmp/sample with arguments [build]
+        Caused by: org.gradle.internal.resource.transport.http.HttpErrorStatusCodeException: Could not GET 'https://x/y'. Received status code 429 from server: Too Many Requests
+            at app//org.gradle.testkit.runner.internal.DefaultGradleRunner.run(DefaultGradleRunner.java:374)
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test-suite-build:buildToolsTest'.
+> There were failing tests. See the report at: file:///x
+LOG
+stubfile tk-nooutput "$work/tk-nooutput.txt"
+expect tk-nooutput 1 1 "Received status code 429"
+# Another exception in the block, or another failed test next to the download one.
+derive "$layouts" "$work/tk-othercause.txt" '/^ +BUILD FAILED/ { print; print "    Caused by: java.lang.IllegalStateException: boom"; next } { print }'
+stubfile tk-othercause "$work/tk-othercause.txt"
+expect tk-othercause 1 1 "IllegalStateException"
+{ sed '/^1 test completed, 1 failed$/,$d' "$layouts"; printf '%s\n' "OtherTest > checks() FAILED" "    java.lang.AssertionError: nope" "" "2 tests completed, 2 failed"; } > "$work/tk-otherfailed.txt"
+stubfile tk-otherfailed "$work/tk-otherfailed.txt"
+expect tk-otherfailed 1 1 "nope"
 exit "$failures"
