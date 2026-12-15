@@ -65,6 +65,16 @@ public final class ScalarCatalog {
 
     private static final Map<String, Set<Class<?>>> SYSTEM_TYPES = new HashMap<>();
 
+    /**
+     * The classes that a field of a scalar may return in addition to the ones in {@link #SYSTEM_TYPES}. graphql-java's
+     * {@code ID} scalar serializes any value with {@code String.valueOf}, so an identifier of these classes needs no
+     * conversion. An argument or an input field of the scalar does not take them: {@code ID} parses to a {@code String}.
+     */
+    private static final Map<String, Set<Class<?>>> OUTPUT_ONLY_TYPES = Map.of(
+            "ID", Set.of(long.class, Long.class, int.class, Integer.class, UUID.class));
+
+    private static final Map<String, Set<Class<?>>> OUTPUT_TYPES = new HashMap<>();
+
     private static final Map<String, Class<?>> STANDARD_SCALARS = new HashMap<>();
 
     // https://www.graphql-java.com/documentation/scalars
@@ -105,6 +115,14 @@ public final class ScalarCatalog {
         STANDARD_SCALARS.put("NegativeFloat", Double.class);
         STANDARD_SCALARS.put("NonPositiveFloat", Double.class);
         STANDARD_SCALARS.put("NonNegativeFloat", Double.class);
+    }
+
+    static {
+        SYSTEM_TYPES.forEach((name, classes) -> {
+            Set<Class<?>> output = new HashSet<>(classes);
+            output.addAll(OUTPUT_ONLY_TYPES.getOrDefault(name, Set.of()));
+            OUTPUT_TYPES.put(name, unmodifiableSet(output));
+        });
     }
 
     private static final Map<String, Class<?>> STANDARD_SCALAR_CLASSES = unmodifiableMap(STANDARD_SCALARS);
@@ -182,9 +200,23 @@ public final class ScalarCatalog {
         return STANDARD_SCALAR_CLASSES;
     }
 
+    /**
+     * @param typeName a built-in scalar
+     * @return the classes of an argument or an input field of the scalar
+     */
     public static Set<Class<?>> getSupportedClasses(@NonNull TypeName typeName) {
         ArgumentUtils.requireNonNull("typeName", typeName);
         return SYSTEM_TYPES.get(typeName.getName());
+    }
+
+    /**
+     * @param typeName a built-in scalar
+     * @return the classes that a field of the scalar may return: the classes of an argument, and for {@code ID} also
+     * {@code Long}, {@code Integer} and {@code UUID}
+     */
+    public static Set<Class<?>> getSupportedOutputClasses(@NonNull TypeName typeName) {
+        ArgumentUtils.requireNonNull("typeName", typeName);
+        return OUTPUT_TYPES.get(typeName.getName());
     }
 
     public static Set<Class<?>> getSupportedClasses(@NonNull ListType listType) {
@@ -216,14 +248,14 @@ public final class ScalarCatalog {
      *
      * <p>A field of {@code String} may declare Groovy's {@code GString}: graphql-java's {@code String} scalar serializes it with
      * {@code toString()}, so the library adds no conversion step. It is matched by name, so the library has no Groovy
-     * dependency. {@code ID} does not take it: graphql-java's {@code ID} scalar rejects every class but a few.</p>
+     * dependency. {@code ID} does not take it: it takes the classes of {@link #getSupportedOutputClasses(TypeName)}.</p>
      *
      * @param typeName    the name of a built-in scalar
      * @param returnClass the declared Java type of the field
      * @return whether the class is accepted
      */
     public static boolean acceptsReturnClass(@NonNull String typeName, @NonNull Class<?> returnClass) {
-        Set<Class<?>> supported = SYSTEM_TYPES.get(typeName);
+        Set<Class<?>> supported = OUTPUT_TYPES.get(typeName);
         return supported != null && (supported.contains(returnClass)
                 || "String".equals(typeName) && GSTRING.equals(returnClass.getName()));
     }

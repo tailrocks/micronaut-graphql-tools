@@ -1,0 +1,14 @@
+type Query {
+  rootId: ID!
+  entity: Entity!
+}
+
+type Entity {
+  longId: ID!
+  boxedLongId: ID
+  intId: ID!
+  boxedIntId: ID
+  uuidId: ID!
+  missingId: ID
+  textId: ID!
+}
