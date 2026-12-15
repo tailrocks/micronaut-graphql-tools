@@ -25,6 +25,31 @@ snippet::example.tck.ReturnTypesScenario[project-base="test-suite", source="test
 
 The adapted future completes on the thread that signals the publisher. The adaptation itself neither captures nor restores a propagated context: that belongs to the execution model of the library, and a reactive library that propagates the context on its own (as `micronaut-reactor` does) keeps doing so.
 
+[[scalarClasses]]
+== The Java classes of the built-in scalars
+
+A field, an argument or an input field of a built-in scalar takes the Java classes in this table, and no other. A resolver method, a property or a parameter of any other class fails with `[incorrect-class-mapping]`, and the message lists the supported classes. The table is the one list that the startup, the compile-time checks and the client checks read.
+
+[cols="1,3,3", options="header"]
+|===
+| Scalar | Output field: the return type of a method or property | Argument or input field: the parameter or property type
+| `String` | `java.lang.String`; Groovy's `groovy.lang.GString` too (see <<groovy,Groovy>>) | `java.lang.String`
+| `Boolean` | `boolean`, `java.lang.Boolean` | `boolean`, `java.lang.Boolean`
+| `Int` | `int`, `java.lang.Integer` | `int`, `java.lang.Integer`
+| `Float` | `float`, `java.lang.Float`, `double`, `java.lang.Double` | `float`, `java.lang.Float`, `double`, `java.lang.Double`
+| `ID` | `java.lang.String` | `java.lang.String`
+| `Long` | `long`, `java.lang.Long` | `long`, `java.lang.Long`
+| `Short` | `short`, `java.lang.Short` | `short`, `java.lang.Short`
+| `BigDecimal` | `java.math.BigDecimal` | `java.math.BigDecimal`
+| `BigInteger` | `java.math.BigInteger` | `java.math.BigInteger`
+|===
+
+* `Long`, `Short`, `BigDecimal` and `BigInteger` are the extended scalars that the library registers itself. The scalars of the `micronaut-graphql-tools-scalars` module (`Instant`, `LocalDate`, `UUID`, `JSON` and the others) each have the one class that the <<scalars,Scalars>> page lists, for output and input alike. Any other scalar takes the output and input classes of its `GraphQLScalarMapping`.
+* Kotlin types are matched by the JVM class they compile to: `String`, `Boolean`, `Int`, `Float`, `Double`, `Long` and `Short` bind like the Java types in the same row. A non-null `Int` is the primitive `int`, and a nullable `Int?` is `java.lang.Integer`.
+* A primitive parameter or input property at a nullable position of a built-in scalar fails the startup with `[nullable-primitive]`, because a `null` cannot reach it (see <<strictMode,Strict Mode>>). Use the wrapper class, or make the schema type non-null.
+* A list of a built-in scalar, such as `[Int!]`, takes the class in the row as its element type.
+* `ID` is a string in the schema, and its Java class is `String`. An entity with a `Long` or `UUID` identifier does not return it as it is: a type resolver method such as `String id(Todo todo)` returns the string, and, because the model class has its own `getId()`, the field needs `micronaut.graphql.tools.precedence=resolver-first` (see <<precedence,Precedence>>) or a `String` accessor on the model class.
+
 [[typeDictionary]]
 == The classes of union members and interface implementations
 
