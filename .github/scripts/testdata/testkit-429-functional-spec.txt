@@ -1,0 +1,63 @@
+ClientBlockFunctionalSpec > the Kotlin DSL sets every client option through client and generates, is up to date and comes from the cache on Gradle #gradle > the Kotlin DSL sets every client option through client and generates, is up to date and comes from the cache on Gradle 9.1.0 FAILED
+    org.gradle.testkit.runner.UnexpectedBuildFailure: Unexpected build execution failure in /tmp/spock_the_Kotlin_DSL_sets_0_workspace15466108947307148023/app with arguments [--stacktrace, --warning-mode=none, generateLegacyGraphQL]
+
+    Output:
+    Shared read-only dependency cache is an incubating feature.
+    > Task :validateLegacyGraphQLPaths
+    > Task :generateLegacyGraphQL
+    > Task :generateLegacyGraphQL FAILED
+    gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1797329671857.json
+
+    FAILURE: Build failed with an exception.
+
+    * What went wrong:
+    Execution failed for task ':generateLegacyGraphQL'.
+    > Could not resolve all files for configuration ':graphqlToolsCodegenClasspath'.
+       > Could not resolve io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:2.0.0-SNAPSHOT.
+         Required by:
+             root project 'sample'
+          > Could not resolve io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:2.0.0-SNAPSHOT.
+             > Could not parse POM /home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/build/repo/io/micronaut/graphql/tools/micronaut-graphql-tools-codegen/2.0.0-SNAPSHOT/micronaut-graphql-tools-codegen-2.0.0-20261215.101318-1.pom
+                > Could not download micronaut-platform-5.2.10.pom (io.micronaut.platform:micronaut-platform:5.2.10)
+                   > Could not get resource 'https://repo.maven.apache.org/maven2/io/micronaut/platform/micronaut-platform/5.2.10/micronaut-platform-5.2.10.pom'.
+                      > Could not HEAD 'https://repo.maven.apache.org/maven2/io/micronaut/platform/micronaut-platform/5.2.10/micronaut-platform-5.2.10.pom'. Received status code 429 from server: Too Many Requests
+
+    * Try:
+    > Run with --info or --debug option to get more log output.
+    > Run with --scan to generate a Build Scan (Powered by Develocity).
+    > Get more help at https://help.gradle.org.
+
+    * Exception is:
+    org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':generateLegacyGraphQL'.
+    	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:38)
+    	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+    Caused by: org.gradle.api.internal.artifacts.ivyservice.TypedResolveException: Could not resolve all files for configuration ':graphqlToolsCodegenClasspath'.
+    	at org.gradle.api.internal.artifacts.ResolveExceptionMapper.mapFailure(ResolveExceptionMapper.java:73)
+    	at org.gradle.api.internal.artifacts.ResolveExceptionMapper.mapFailures(ResolveExceptionMapper.java:65)
+    Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:2.0.0-SNAPSHOT.
+    Required by:
+        root project 'sample'
+    Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:2.0.0-SNAPSHOT.
+    Caused by: org.gradle.api.internal.artifacts.ivyservice.ivyresolve.parser.MetaDataParseException: Could not parse POM /home/runner/work/micronaut-graphql-tools/micronaut-graphql-tools/build/repo/io/micronaut/graphql/tools/micronaut-graphql-tools-codegen/2.0.0-SNAPSHOT/micronaut-graphql-tools-codegen-2.0.0-20261215.101318-1.pom
+    	at org.gradle.api.internal.artifacts.ivyservice.ivyresolve.parser.AbstractModuleDescriptorParser.parseDescriptor(AbstractModuleDescriptorParser.java:54)
+    	at org.gradle.api.internal.artifacts.ivyservice.ivyresolve.parser.AbstractModuleDescriptorParser.parseMetaData(AbstractModuleDescriptorParser.java:45)
+    Caused by: org.gradle.internal.resolve.ArtifactResolveException: Could not download micronaut-platform-5.2.10.pom (io.micronaut.platform:micronaut-platform:5.2.10)
+    	at org.gradle.api.internal.artifacts.repositories.resolver.ExternalResourceResolver$RemoteRepositoryAccess.resolveArtifact(ExternalResourceResolver.java:485)
+    	at org.gradle.api.internal.artifacts.ivyservice.ivyresolve.CachingModuleComponentRepository$ResolveAndCacheRepositoryAccess.resolveArtifact(CachingModuleComponentRepository.java:460)
+    Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/io/micronaut/platform/micronaut-platform/5.2.10/micronaut-platform-5.2.10.pom'.
+    	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:74)
+    	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
+    Caused by: org.gradle.internal.resource.transport.http.HttpErrorStatusCodeException: Could not HEAD 'https://repo.maven.apache.org/maven2/io/micronaut/platform/micronaut-platform/5.2.10/micronaut-platform-5.2.10.pom'. Received status code 429 from server: Too Many Requests
+    	at org.gradle.internal.resource.transport.http.HttpClientHelper.processResponse(HttpClientHelper.java:250)
+    	at org.gradle.internal.resource.transport.http.HttpClientHelper.performHead(HttpClientHelper.java:95)
+
+
+    BUILD FAILED in 4m 18s
+
+1 test completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':functionalTest'.
+> There were failing tests. See the report at: file:///x
