@@ -62,6 +62,19 @@ runs:
         # dependency entries of the jobs, and the next pull request downloaded everything from Maven Central again. The dependencies
         # are the cached part that matters; the build outputs are rebuilt (or come from the remote build cache where its secrets exist).
         gradle-home-cache-excludes: caches/build-cache-1
+    # Gradle remembers for 24 hours that a repository answered 404 for an artifact (modules-2/metadata-*/module-artifact.bin of the Gradle
+    # home), and it believes that record over the network and over the jar that the seed holds. A home that holds such a record and is
+    # saved by a push run (a failed job saves its home too) is restored by the next push runs: every TestKit build of them failed with
+    # "Could not find kotlin-daemon-client-2.3.21.jar" while the pull requests, which restored other entries, passed. The record cannot be
+    # edited out of the binary index, so the index is dropped after the restore: the files and the metadata stay, Gradle asks the
+    # repository for the checksum of an artifact the seed has no record of, finds the file by it and downloads nothing, and a repository
+    # that still answers 404 fails the build.
+    - name: Forget the artifacts that the restored Gradle home recorded as missing
+      if: inputs.gradle == 'true'
+      shell: bash
+      run: |
+        modules="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2"
+        if [ -d "$modules" ]; then find "$modules" -maxdepth 2 -path '*/metadata-*/module-artifact.bin' -print -delete; fi
     # Gradle looks in GRADLE_RO_DEP_CACHE/modules-2 before it downloads, and keeps what it downloads in its own home, so the seed
     # cannot clash with the entries that setup-gradle restores (a second copy of modules-2 into the Gradle home would).
     # The key is the hash of every file that declares a dependency or a repository, not of the commit: a pull request that does not
