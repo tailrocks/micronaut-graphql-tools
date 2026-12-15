@@ -140,13 +140,11 @@ Items that refer to this decision:
 | #644 | Build samples | The Maven plugin 5 and the drop of the Kotlin Maven sample (item 4) |
 | #646 | Docs | The line table and the [migration page](src/main/docs/guide/migration/from1to2.adoc) |
 
-This decision does not schedule the `1.0.0-RC1` cut.
+This decision does not change the `1.0.0-RC1` tag.
 
 ## Branch model
 
-Until the `1.0.0-RC1` tag exists, every change goes to `2.0.x` and the whole repository targets Micronaut 4. Micronaut 5 work does not start before that tag.
-
-After the tag, the repository has one branch per Micronaut major, like Micronaut's own modules:
+The `1.0.0-RC1` tag exists and the `1.0.x` branch is cut from it. The repository has one branch per Micronaut major, like Micronaut's own modules:
 
 | Line | Branch | Micronaut | Tags | Accepts |
 | --- | --- | --- | --- | --- |

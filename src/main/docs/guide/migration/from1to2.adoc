@@ -102,6 +102,14 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | The 2.0 line needs graphql-java 23.0 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
 | Applications and libraries that pin graphql-java below 23.0 with the 2.0 line.
 | Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages.
+
+| A Gradle application that imports the Micronaut platform BOM can resolve `micronaut-websocket` at a platform version older than the 5.3 HTTP server. The server then fails at start-up with `NoClassDefFoundError: io.micronaut.websocket.context.WebSocketMethods`. The library requires `micronaut-websocket` at the core version it was built with, so Gradle resolves it correctly unless the build forces the platform version.
+| Applications that import the platform BOM and force its version, and Maven applications that inherit a platform that manages Micronaut 5.2.x.
+| Gradle: keep the core version of the build, or drop the forced platform version. Maven: declare `io.micronaut:micronaut-websocket` at the same version as `micronaut-http-server` (for example `5.3.1`) until the platform manages 5.3.x.
+
+| The Gradle plugin's version alignment check fails when a library artifact that a checked configuration requests cannot be resolved. Before, the check skipped unresolved artifacts and the mismatch surfaced later as a plain resolution error.
+| Gradle builds that use the alignment check with a processor or module of another version.
+| Make every library artifact of the checked configurations resolve from one version. The error names the configuration, the artifact and the `dependencyInsight` command that finds its declaration.
 |===
 
 == Unchanged
