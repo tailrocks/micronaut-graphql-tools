@@ -1,0 +1,18 @@
+scalar Long
+
+schema {
+  query: Query
+}
+
+type Query {
+  test: Test
+}
+
+type Test {
+  hello(input: HelloInput!): String
+}
+
+input HelloInput {
+  testLong1: Long
+  testLong2: Long!
+}
