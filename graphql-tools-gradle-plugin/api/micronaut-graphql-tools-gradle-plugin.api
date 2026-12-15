@@ -132,6 +132,7 @@ public interface io.micronaut.graphql.tools.gradle.GenerateParameters extends or
 public abstract class io.micronaut.graphql.tools.gradle.GraphQLToolsExtension {
   public abstract org.gradle.api.file.ConfigurableFileCollection getSchemaDirs();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getAddRuntimeDependency();
+  public abstract org.gradle.api.provider.Property<java.lang.Boolean> getWriteSchemaIndex();
   public io.micronaut.graphql.tools.gradle.GraphQLToolsExtension(org.gradle.api.model.ObjectFactory);
   public org.gradle.api.NamedDomainObjectContainer<io.micronaut.graphql.tools.gradle.CodegenSpec> getCodegenSpecs();
   public void codegen(java.lang.String, org.gradle.api.Action<? super io.micronaut.graphql.tools.gradle.CodegenSpec>);

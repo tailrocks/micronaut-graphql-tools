@@ -35,7 +35,7 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 
 | Micronaut core 5.3.0 or newer with a Maven build whose `micronaut-parent` platform manages an older core (5.2.x in the 5.2.10 platform). Maven takes the nearest core version, so the platform wins over the library.
 | Maven applications that inherit from `micronaut-parent`.
-| Set the `micronaut.core.version` property of the POM to 5.3.0 or newer, as the <<codegenMavenPluginSetup,Maven plugin guide>> shows.
+| Set the `micronaut.core.version` property of the POM to 5.3.0 or newer, as the <<codegenMavenPluginSetup,Maven plugin guide>> shows. The <<codegenMavenPluginCoreFloor,enforcer rule>> of that guide fails the build with the requirement in its message when the property is missing.
 
 | Groovy 5. Groovy 4 is not a leg of the 2.x line.
 | Groovy applications, Groovy code that uses the generated sources, Spock tests.
@@ -80,10 +80,6 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Applications and tests that set a service address after the start, for example the random port of an embedded server.
 | Register a `ServiceInstanceList` bean with the service id, fill it when the address is known, and leave `url` and `urls` unset for that id. The client pages give the code: <<clientConfiguration,Configuration>> and <<clientTesting,Testing>>.
 
-| Strict graphql-java wiring. With graphql-java 25 and later the runtime wiring builder fails at the first data fetcher, type resolver or enum values provider that is registered twice. The library now gives each `GraphQLRuntimeWiringCustomizer` its own builder and reports every replacement of the library's wiring in one error, on the strict and the non-strict lines alike. A customizer that registers the same coordinate twice itself still fails on a strict line.
-| Customizers that replace the library's wiring, or that read it.
-| Register only your own data fetchers, scalars, type resolvers and enum values providers. Do not read the library's from the builder that the customizer gets; the builder no longer holds them. Remove a duplicate that the error names.
-
 | A `GraphQL` bean that a factory creates is replaced by a transformed copy with its own default property fetcher. The bean is not the instance the factory returned, and its schema is not the schema bean instance.
 | Code and tests that compare a `GraphQL` or its schema by identity.
 | Compare by the query type of the schema (`graphQL.getGraphQLSchema().getQueryType()`) or by the types you expect. Do not use `==` on the bean.
@@ -91,6 +87,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | The late WebSocket handshake of the client keeps its close codes: `1000` after a cancel and `4408` after a timeout. Micronaut 5 aborts the socket (`1006`) when the pending connect is cancelled, so the client no longer cancels the connect when a subscription ends. A handshake that completes later is closed with the right code, and one that never completes is bounded by a grace timer of the length of `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, after which the connect is cancelled.
 | Applications and servers that read the close code of a client socket.
 | Nothing changes for a code that reads `1000` and `4408`. Expect a pending connect to end up to one acknowledgement timeout after the subscription ends.
+
+| Kotlin overrides of Micronaut transport signatures take a nullable response. In `micronaut-graphql` 5, the `httpResponse` parameter of `GraphQLInvocation.invoke` and the `response` parameter of `GraphQLExecutionInputCustomizer.customize` are `MutableHttpResponse<String>?`. The Java signatures and the library's public API do not change.
+| Kotlin classes that implement `GraphQLInvocation` or `GraphQLExecutionInputCustomizer`.
+| Declare the parameter as `MutableHttpResponse<String>?`. A non-null parameter no longer overrides the method and does not compile. Java code needs no change.
 
 | Upload: `CompletedFileUpload.discard()` is removed from Micronaut, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
 | Resolvers and code that call `discard()` on an upload or a part.
@@ -110,15 +110,11 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | A Gradle application on a Micronaut platform that manages a core older than 5.3 (the 5.2.10 platform manages core 5.2.30). The library requires core 5.3.0, so Gradle raises `micronaut-inject` and `micronaut-websocket` to 5.3.0 and, before #1630, left the other core modules at 5.2.30. With mixed core versions every GET route answered 500 with a `NullPointerException` (`routeWaitsFor` is null) in `RequestLifecycle.fulfillArguments`. The published Gradle metadata of `micronaut-graphql-tools` and `micronaut-graphql-tools-client` now carries a constraint for each `io.micronaut` core module, at 5.3.0 and not as an exact version, so the core modules of the application resolve together to 5.3.0 or the newer core of the application. The constraints are not the core BOM: the third-party versions of the platform (Netty, Kotlin, Jackson) stay where the platform sets them, and a module that the application does not use is not added. The constraints also lift a core module that the library does not use (for example `micronaut-http-client-jdk`) when the application has it, which is the intent: one core version for the whole application. They are in both published variants (the compile and the runtime classpath), and the published POM carries none of them: a Maven build sets `micronaut.core.version` instead. A build that forces an older core (`enforcedPlatform`, `force`, `strictly`) overrides the constraints: the application then runs on the forced core and fails at start-up with the `NoSuchMethodError` of the row about Micronaut core 5.3.0, or, with `strictly`, the build fails with a conflict.
 | Gradle applications on a platform older than core 5.3, such as 5.2.10, and Maven applications that inherit a platform that manages Micronaut 5.2.x.
 | Gradle: nothing; drop a forced core version. Maven: the platform manages every core module, and the library's constraints are not read, so all of them stay at 5.2.30 and the application fails at start-up with the `NoSuchMethodError` of the row about Micronaut core 5.3.0. Set the `micronaut.core.version` property to 5.3.0 or newer, which moves every core module together.
-
-| The Gradle plugin's version alignment check fails when a library artifact that a checked configuration requests cannot be resolved. Before, the check skipped unresolved artifacts and the mismatch surfaced later as a plain resolution error.
-| Gradle builds that use the alignment check with a processor or module of another version.
-| Make every library artifact of the checked configurations resolve from one version. The error names the configuration, the artifact and the `dependencyInsight` command that finds its declaration.
 |===
 
 == Unchanged
 
-The graphql-java ceiling stays 26.2, and the floor is 23.1 (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
+The graphql-java ceiling stays 26.2. The floor is 23.0, and the floor leg of the build tests 23.1, the newest release of the 23 line (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
 
 == Related pages
 

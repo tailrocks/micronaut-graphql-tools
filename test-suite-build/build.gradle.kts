@@ -13,6 +13,9 @@ repositories {
     mavenCentral()
 }
 
+// The root build's download retry settings, which every nested build repeats in its own gradle.properties (see NestedBuildProperties).
+val downloadRetry = io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetry(rootProject.file("gradle.properties").readText())
+
 java {
     sourceCompatibility = JavaVersion.toVersion("25")
     targetCompatibility = JavaVersion.toVersion("25")
@@ -73,6 +76,7 @@ val buildToolsTest by tasks.registering(Test::class) {
     systemProperty("sample.micronaut.core", libs.versions.micronaut.asProvider().get())
     systemProperty("sample.micronaut.core-floor", libs.versions.micronaut.core.floor.get())
     systemProperty("sample.offline", gradle.startParameter.isOffline.toString())
+    systemProperty("sample.download-retry", downloadRetry.joinToString(";"))
     systemProperty("sample.micronaut-gradle-plugin", pluginPin("io.micronaut.application"))
     systemProperty("sample.kotlin", pluginPin("org.jetbrains.kotlin.jvm"))
     systemProperty("sample.apollo-kotlin", libs.versions.apollo.kotlin.get())
@@ -104,7 +108,7 @@ fun listProperty(name: String, known: List<String>): List<String> {
 val profiledSamples = listProperty("profiler.samples", allProfiledSamples)
 val profilerEdits = listProperty("profiler.edits", listOf("clean", "body", "edit"))
 
-fun profiledProperties(): String = listOf(
+fun profiledProperties(): String = (listOf(
     "graphqlToolsRepository=" + sampleRepository.get().asFile.toURI(),
     "graphqlToolsVersion=" + providers.gradleProperty("projectVersion").get(),
     "micronautPlatformVersion=" + libs.versions.micronaut.platform.get(),
@@ -114,11 +118,7 @@ fun profiledProperties(): String = listOf(
     "groovyVersion=" + libs.versions.groovy.get(),
     "org.gradle.vfs.watch=false",
     "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8",
-    // The root build's gradle.properties is not read here: without these, a Maven Central HTTP 429 gets 3 attempts, 3 seconds in all, and
-    // 6 attempts from 4 seconds wait 124 seconds (#1635).
-    "systemProp.org.gradle.internal.repository.max.tentatives=6",
-    "systemProp.org.gradle.internal.repository.initial.backoff=4000",
-    "").joinToString("\n")
+    ) + downloadRetry + "").joinToString("\n")
 
 val prepareCompileTimeProfile by tasks.registering(Sync::class) {
     description = "Copies the profiled samples with the properties and the init script that the scenarios need."
@@ -138,6 +138,12 @@ val prepareCompileTimeProfile by tasks.registering(Sync::class) {
 // this build resolved, so those jars came from Maven Central or the plugin portal on every run, and an HTTP 429 or a 404 there failed the
 // nested build (#1635). `prepareNestedBuildSeed` writes the nested builds as plain projects, without the library under test, so that the
 // `dependency-cache` job can resolve their classpaths into the seed (.github/gradle/resolve-all-dependencies.init.gradle.kts).
+// The samples that `buildToolsTest` builds beyond the profiled ones apply no plugin from a remote repository, or the same plugins as a
+// profiled one (core-alignment-app: io.micronaut.application next to io.micronaut.library; the *-generated samples: the Kotlin plugins of
+// kotlin-ksp and kotlin-kapt, plus this project's plugin from build/repo), so the profiled samples cover their classpaths.
+// What the seed does not hold: the TestKit builds of the Gradle plugin on Gradle 9.1 (`lowestGradle`). The seed is resolved by the Gradle of
+// the wrapper, and a plugin that publishes one variant per Gradle version (the Kotlin plugin) can resolve other jars on 9.1. Seeding those
+// would need a second Gradle distribution and its own resolution in the job for a handful of jars, so those runs rely on the retry settings.
 val nestedBuildSeed = layout.buildDirectory.dir("nested-build-seed")
 val prepareNestedBuildSeed by tasks.registering(Sync::class) {
     description = "Writes the nested builds that CI runs (the profiled samples, the Kotlin corpus build) for the dependency seed to resolve."
@@ -145,15 +151,31 @@ val prepareNestedBuildSeed by tasks.registering(Sync::class) {
     into(nestedBuildSeed)
     val kotlin = pluginPin("org.jetbrains.kotlin.jvm")
     val ksp = pluginPin("com.google.devtools.ksp")
+    // What doLast writes is not a file input: a pin or a version of the properties moves the written files, so it is a declared input,
+    // and the task runs again when one changes (#1637). The retry lines are inputs through profiledProperties() as well.
+    inputs.property("kotlinPin", kotlin)
+    inputs.property("kspPin", ksp)
+    inputs.property("profiledProperties", profiledProperties())
     doLast {
         allProfiledSamples.forEach { nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
         // KotlinBatchCompiler.rootBuildScript: the plugins of the root project of a Kotlin corpus build, at the pins of the root build.
+        val pluginPortal = "pluginManagement {\n    repositories {\n        gradlePluginPortal()\n        mavenCentral()\n    }\n}\n"
         nestedBuildSeed.get().dir("corpus-kotlin").asFile.apply {
             mkdirs()
-            resolve("settings.gradle.kts").writeText("pluginManagement {\n    repositories {\n        gradlePluginPortal()\n        mavenCentral()\n    }\n}\nrootProject.name = \"corpus-kotlin\"\n")
+            resolve("settings.gradle.kts").writeText(pluginPortal + "rootProject.name = \"corpus-kotlin\"\n")
             resolve("build.gradle.kts").writeText(
                 "plugins {\n    id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" apply false\n    id(\"com.google.devtools.ksp\") version \"$ksp\" apply false\n" +
                     "    id(\"org.jetbrains.kotlin.kapt\") version \"$kotlin\" apply false\n}\n")
+        }
+        // The TestKit builds of the Gradle plugin (graphql-tools-gradle-plugin, functionalTest) apply the Kotlin plugin alone as well as with
+        // KSP or kapt. Resolved alone it can keep versions that the three together lift (the conflict resolution above), so it is its own project.
+        nestedBuildSeed.get().dir("plugin-kotlin").asFile.apply {
+            mkdirs()
+            resolve("settings.gradle.kts").writeText(pluginPortal + "rootProject.name = \"plugin-kotlin\"\n")
+            resolve("build.gradle.kts").writeText("plugins {\n    id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" apply false\n}\n")
+        }
+        listOf("corpus-kotlin", "plugin-kotlin").forEach {
+            nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText((downloadRetry + "").joinToString("\n"))
         }
     }
 }

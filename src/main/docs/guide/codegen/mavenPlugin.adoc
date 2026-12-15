@@ -18,6 +18,16 @@ The plugin needs Maven 3.9 or later and a JDK 17 or later. The plugin has the ve
 
 The library needs Micronaut core 5.3.0 or newer. A Maven build that takes its versions from the `micronaut-parent` platform POM gets the core of that platform, which can be older (5.2.x in the 5.2.10 platform), and then the application fails at startup with a `NoSuchMethodError`. Set the property `micronaut.core.version` in the `<properties>` of the POM to a core of 5.3.0 or newer, for example `5.3.1`. The Maven samples of `test-suite-build` set it the same way.
 
+[[codegenMavenPluginCoreFloor]]
+=== Fail the build on an older core
+
+Without the property, the build succeeds and the application fails at start-up. The `maven-enforcer-plugin` rule below fails the build instead, with the requirement in the message. It bans the `io.micronaut` core modules older than 5.3.0. The group `io.micronaut` matches the core modules only, not the modules of other groups, such as `io.micronaut.serde`:
+
+[source,xml]
+----
+include::{samples}/maven-plugin-java/pom.xml[tags=enforcer]
+----
+
 [[codegenMavenPluginGenerated]]
 == What the goal generates
 

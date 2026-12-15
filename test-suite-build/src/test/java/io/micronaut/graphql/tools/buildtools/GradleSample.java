@@ -77,7 +77,7 @@ final class GradleSample {
     private static GradleSample at(String name, Path project, Path cache) {
         Files.deleteTree(project);
         Files.copyTree(Environment.SAMPLES.resolve(name), project);
-        Files.write(project.resolve("gradle.properties"), String.join("\n",
+        List<String> properties = new ArrayList<>(List.of(
                 "graphqlToolsRepository=" + Environment.REPOSITORY.toUri(),
                 "graphqlToolsVersion=" + Environment.GRAPHQL_TOOLS_VERSION,
                 "micronautPlatformVersion=" + Environment.MICRONAUT_PLATFORM,
@@ -90,8 +90,9 @@ final class GradleSample {
                 "org.gradle.caching=true",
                 // a schema edit made right after a build can reach the daemon after the next build has read the old file
                 "org.gradle.vfs.watch=false",
-                "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8",
-                "") + "\n");
+                "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8"));
+        properties.addAll(Environment.DOWNLOAD_RETRY);
+        Files.write(project.resolve("gradle.properties"), String.join("\n", properties) + "\n");
         return new GradleSample(project, cache, List.of());
     }
 
