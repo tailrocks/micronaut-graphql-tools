@@ -62,6 +62,7 @@ import org.slf4j.LoggerFactory;
 
 import static io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog.acceptsReturnClass;
 import static io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog.getSupportedClasses;
+import static io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog.getSupportedOutputClasses;
 import static io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog.isGraphQlBuiltInType;
 import static io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog.isJavaBuiltInClass;
 import static io.micronaut.graphql.tools.internal.GraphQLUtils.getType;
@@ -130,7 +131,7 @@ final class TypeBinder {
 
         if (isGraphQlBuiltInType(typeName)) {
             s.manifestRecorder.scalar(typeName.getName());
-            Set<Class<?>> supportedClasses = getSupportedClasses(getTypeName(graphQlType));
+            Set<Class<?>> supportedClasses = getSupportedOutputClasses(getTypeName(graphQlType));
 
             if (!acceptsReturnClass(typeName.getName(), returnClass)) {
                 throw IncorrectClassMappingException.forField(mappingContext, returnClass, supportedClasses);

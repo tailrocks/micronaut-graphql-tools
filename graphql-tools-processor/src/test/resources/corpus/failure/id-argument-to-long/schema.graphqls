@@ -1,0 +1,3 @@
+type Query {
+  find(id: ID!): String
+}
