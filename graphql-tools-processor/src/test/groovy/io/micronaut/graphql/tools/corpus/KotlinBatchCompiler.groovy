@@ -52,6 +52,14 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
     static final String KSP = System.getProperty('corpus.ksp.version', '2.1.21-2.0.2')
     static final String VISITOR_SERVICE = 'META-INF/services/io.micronaut.inject.visitor.TypeElementVisitor'
     /**
+     * The `pluginManagement` block of a generated build: Maven Central before the plugin portal, because Gradle does not go on to the next
+     * repository when the first one fails (HTTP 429/5xx, a refused connection, #1657). NestedBuildProperties in buildSrc owns the text and the
+     * corpusKotlin task passes it as `corpus.plugin-repositories`; a run outside Gradle has none.
+     */
+    static final String PLUGIN_REPOSITORIES = System.getProperty('corpus.plugin-repositories', '').split(';').findAll { !it.isEmpty() }
+            .collect { it + '\n' }.join('')
+
+    /**
      * gradle.properties lines that make the generated build wait out a Maven Central HTTP 429 as the root build does (its gradle.properties
      * is not read here, and the default is three attempts, 3 seconds in all). They are cut from the root gradle.properties by
      * NestedBuildProperties in buildSrc, and the corpusKotlin task passes them as `corpus.download-retry` (#1635, #1637); a run outside
@@ -258,13 +266,7 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
         projects.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin cases map to the Gradle project '${it}': rename one of them".toString())
         }
-        Files.writeString(buildDir.resolve('settings.gradle.kts'), """\
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+        Files.writeString(buildDir.resolve('settings.gradle.kts'), KotlinBatchCompiler.PLUGIN_REPOSITORIES + """\
 rootProject.name = "corpus-kotlin"
 ${projects.collect { "include(\"${it}\")" }.join('\n')}
 """)

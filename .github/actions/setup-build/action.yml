@@ -71,7 +71,8 @@ runs:
     # of the sample builds under test-suite-build/samples (the seed copies the profiled ones, and a plugin added to any of them changes
     # what it resolves; the Maven samples have their own cache) and the Kotlin corpus build, whose plugin set is KotlinBatchCompiler's
     # (its pins come from the root build.gradle.kts, hashed above) and whose case dependencies are listed in
-    # kotlin-corpus-dependencies.txt, which KotlinBatchCompiler, KotlinClientBatch and the seed all read (#1654).
+    # kotlin-corpus-dependencies.txt, which KotlinBatchCompiler, KotlinClientBatch and the seed all read (#1654), and the plugin
+    # repositories that the seed, the corpus builds and the TestKit builds write into their settings (NestedBuildProperties, #1657).
     # The leading `v1` resets the seeds: raise it when the entry has to be
     # rebuilt from nothing.
     - name: Compute the key of the dependency seed
@@ -80,7 +81,7 @@ runs:
       shell: bash
       run: echo "key=gradle-dependency-seed-v1-${RUNNER_OS}-${HASH}" >> "$GITHUB_OUTPUT"
       env:
-        HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts', '.github/gradle/resolve-all-dependencies.init.gradle.kts', 'test-suite-build/samples/**/*.gradle.kts', 'test-suite-build/samples/**/*.gradle', 'test-suite-build/samples/**/gradle.properties', '!test-suite-build/samples/**/build/**', 'graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/KotlinBatchCompiler.groovy', 'graphql-tools-processor/src/test/resources/kotlin-corpus-dependencies.txt') }}
+        HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts', '.github/gradle/resolve-all-dependencies.init.gradle.kts', 'test-suite-build/samples/**/*.gradle.kts', 'test-suite-build/samples/**/*.gradle', 'test-suite-build/samples/**/gradle.properties', '!test-suite-build/samples/**/build/**', 'graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/KotlinBatchCompiler.groovy', 'graphql-tools-processor/src/test/resources/kotlin-corpus-dependencies.txt', 'buildSrc/src/main/kotlin/io/micronaut/graphql/tools/nestedbuild/NestedBuildProperties.kt') }}
     - name: Restore the seeded dependency cache
       id: seed
       if: inputs.gradle == 'true' && inputs.dependency-seed != 'skip'

@@ -175,7 +175,8 @@ val prepareNestedBuildSeed by tasks.registering(Sync::class) {
     doLast {
         allProfiledSamples.forEach { nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
         // KotlinBatchCompiler.build: the plugins of the root project of a Kotlin corpus build, at the pins of the root build.
-        val pluginPortal = "pluginManagement {\n    repositories {\n        gradlePluginPortal()\n        mavenCentral()\n    }\n}\n"
+        // the same pluginManagement as KotlinBatchCompiler and the TestKit builds write: Maven Central before the plugin portal (#1657)
+        val pluginPortal = io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositories
         nestedBuildSeed.get().dir("corpus-kotlin").asFile.apply {
             mkdirs()
             resolve("settings.gradle.kts").writeText(pluginPortal + "rootProject.name = \"corpus-kotlin\"\ninclude(\"case\", \"client\")\n")

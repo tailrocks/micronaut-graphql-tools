@@ -52,7 +52,7 @@ type Book {
     Path buildCache
 
     protected void settings() {
-        write('settings.gradle.kts', """
+        write('settings.gradle.kts', pluginRepositories() + """
             rootProject.name = "sample"
             buildCache { local { directory = file("${buildCache.toString().replace('\\', '/')}") } }
         """.stripIndent())
@@ -109,6 +109,18 @@ type Book {
                 .withTestKitDir(new File(System.getProperty('plugin.gradle-user-home')))
                 .withPluginClasspath()
                 .withArguments(['--stacktrace', '--warning-mode=none'] + arguments.toList())
+    }
+
+    /**
+     * The `pluginManagement` block of a scenario's settings: Maven Central before the plugin portal, because Gradle does not go on to the
+     * next repository when the first one fails (HTTP 429/5xx, a refused connection, #1657). NestedBuildProperties in buildSrc owns the text.
+     */
+    protected static String pluginRepositories() {
+        String lines = System.getProperty('plugin.plugin-repositories')
+        if (lines == null) {
+            throw new IllegalStateException('plugin.plugin-repositories is not set: run the specs through the functionalTest task, which passes it')
+        }
+        lines.split(';').collect { it + '\n' }.join('')
     }
 
     /**

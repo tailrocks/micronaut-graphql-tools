@@ -322,8 +322,8 @@ class GradlePluginConsumerTest {
             pluginManagement {
                 repositories {
                     maven { url = providers.gradleProperty('graphqlToolsRepository').get() }
-                    gradlePluginPortal()
                     mavenCentral()
+                    gradlePluginPortal()
                 }
                 plugins {
                     id 'io.micronaut.graphql.tools' version providers.gradleProperty('graphqlToolsVersion').get()

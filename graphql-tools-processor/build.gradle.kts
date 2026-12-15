@@ -202,6 +202,7 @@ tasks.register<Test>("corpusKotlin") {
     systemProperty("corpus.kotlin.errors.dir", layout.buildDirectory.dir("corpus-kotlin-errors").get().asFile.absolutePath)
     systemProperty("corpus.kotlin.client.dir", layout.buildDirectory.dir("corpus-kotlin-client").get().asFile.absolutePath)
     systemProperty("corpus.gradle-user-home", gradle.gradleUserHomeDir.absolutePath)
+    systemProperty("corpus.plugin-repositories", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositoriesProperty())
     systemProperty("corpus.download-retry", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetryProperty(rootProject.file("gradle.properties").readText()))
     systemProperty("corpus.micronaut.platform", libs.versions.micronaut.platform.get())
     systemProperty("corpus.kotlin.version", pluginPin("org.jetbrains.kotlin.jvm"))
