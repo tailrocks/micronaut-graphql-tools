@@ -113,6 +113,10 @@ fun profiledProperties(): String = listOf(
     "groovyVersion=" + libs.versions.groovy.get(),
     "org.gradle.vfs.watch=false",
     "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8",
+    // The root build's gradle.properties is not read here: without these, a Maven Central HTTP 429 gets 3 attempts, 3 seconds in all, and
+    // 6 attempts from 4 seconds wait 124 seconds (#1635).
+    "systemProp.org.gradle.internal.repository.max.tentatives=6",
+    "systemProp.org.gradle.internal.repository.initial.backoff=4000",
     "").joinToString("\n")
 
 val prepareCompileTimeProfile by tasks.registering(Sync::class) {
@@ -123,6 +127,33 @@ val prepareCompileTimeProfile by tasks.registering(Sync::class) {
     into(profilerProjects)
     doLast {
         profiledSamples.forEach { profilerProjects.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
+    }
+}
+
+// The nested builds of CI (the profiled samples above, and the Kotlin corpus builds of graphql-tools-processor) resolve their plugin classpath
+// on their own, and it is not the classpath of this build: the root build holds the Micronaut, Kotlin, KSP and shadow plugins together, and
+// Gradle's conflict resolution lifts commons-io 2.16.1 to 2.22.0 and kotlin-daemon-client 2.3.21 to 2.4.10 there, while a sample or a
+// corpus build that applies fewer plugins keeps the older versions. The seeded dependency cache (GRADLE_RO_DEP_CACHE) holds only what
+// this build resolved, so those jars came from Maven Central or the plugin portal on every run, and an HTTP 429 or a 404 there failed the
+// nested build (#1635). `prepareNestedBuildSeed` writes the nested builds as plain projects, without the library under test, so that the
+// `dependency-cache` job can resolve their classpaths into the seed (.github/gradle/resolve-all-dependencies.init.gradle.kts).
+val nestedBuildSeed = layout.buildDirectory.dir("nested-build-seed")
+val prepareNestedBuildSeed by tasks.registering(Sync::class) {
+    description = "Writes the nested builds that CI runs (the profiled samples, the Kotlin corpus build) for the dependency seed to resolve."
+    allProfiledSamples.forEach { from(samples.dir(it)) { into(it); exclude("build/**", ".gradle/**") } }
+    into(nestedBuildSeed)
+    val kotlin = pluginPin("org.jetbrains.kotlin.jvm")
+    val ksp = pluginPin("com.google.devtools.ksp")
+    doLast {
+        allProfiledSamples.forEach { nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
+        // KotlinBatchCompiler.build: the plugins of the root project of a Kotlin corpus build, at the pins of the root build.
+        nestedBuildSeed.get().dir("corpus-kotlin").asFile.apply {
+            mkdirs()
+            resolve("settings.gradle.kts").writeText("pluginManagement {\n    repositories {\n        gradlePluginPortal()\n        mavenCentral()\n    }\n}\nrootProject.name = \"corpus-kotlin\"\n")
+            resolve("build.gradle.kts").writeText(
+                "plugins {\n    id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" apply false\n    id(\"com.google.devtools.ksp\") version \"$ksp\" apply false\n" +
+                    "    id(\"org.jetbrains.kotlin.kapt\") version \"$kotlin\" apply false\n}\n")
+        }
     }
 }
 
