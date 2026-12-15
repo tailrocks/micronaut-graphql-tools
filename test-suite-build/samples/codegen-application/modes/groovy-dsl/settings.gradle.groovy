@@ -5,7 +5,7 @@ pluginManagement {
         mavenCentral()
     }
     plugins {
-        id 'io.micronaut.graphql.tools' version '1.0.0-SNAPSHOT'
+        id 'io.micronaut.graphql.tools' version '2.0.0-SNAPSHOT'
     }
 }
 
