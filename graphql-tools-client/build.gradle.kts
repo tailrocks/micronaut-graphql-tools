@@ -7,6 +7,7 @@ import org.gradle.api.attributes.Usage
 
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
+    id("io.micronaut.build.internal.graphql-tools-core-alignment")
 }
 
 // The GraphQL client (#683, #684): a runtime library for applications that call a GraphQL server. It is pure Java and compiles with

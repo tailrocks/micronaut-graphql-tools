@@ -73,6 +73,32 @@ class PublishedCoreVersionTest {
         Report.record("published modules " + MODULES + " have no core BOM and require io.micronaut " + Environment.MICRONAUT_CORE_FLOOR);
     }
 
+    /**
+     * The constraints keep the core modules of an application on one version (#1630): one for each core module of the BOM, at the floor, in
+     * both published variants (apiElements and runtimeElements) of the server module and of the client, and none of them a dependency, a
+     * platform or a third-party module. The POM carries none of them: Maven 4 may apply a dependency's dependencyManagement transitively.
+     */
+    @Test
+    void theServerAndTheClientConstrainEveryCoreModuleToTheFloor() {
+        for (String module : List.of("micronaut-graphql-tools", "micronaut-graphql-tools-client")) {
+            String metadata = Files.read(published(module, "module"));
+            // the constraint block of each variant: it follows the dependencies of the variant and ends at its files
+            String[] blocks = metadata.split("\"dependencyConstraints\"");
+            assertEquals(3, blocks.length, module + ": apiElements and runtimeElements each have dependency constraints");
+            for (int variant = 1; variant < blocks.length; variant++) {
+                String block = blocks[variant].split("\"files\"")[0];
+                for (String core : List.of("micronaut-inject", "micronaut-http-server", "micronaut-http-server-netty", "micronaut-router",
+                        "micronaut-http-netty", "micronaut-http-client-core", "micronaut-websocket")) {
+                    assertTrue(Pattern.compile("\"module\":\\s*\"" + core + "\",\\s*\"version\":\\s*\\{\\s*\"requires\":\\s*\""
+                            + Pattern.quote(Environment.MICRONAUT_CORE_FLOOR) + "\"").matcher(block).find(),
+                            module + ": " + core + " is constrained to the floor in variant " + variant);
+                }
+            }
+            assertFalse(metadata.contains("\"module\": \"netty-"), module + ": no third-party module is constrained");
+        }
+        Report.record("the server and the client constrain every io.micronaut core module to " + Environment.MICRONAUT_CORE_FLOOR);
+    }
+
     @Test
     void aConsumerOnAnOlderCoreKeepsItsCoreVersions() {
         GradleSample sample = GradleSample.copyOf("core-floor-consumer", "resolve")

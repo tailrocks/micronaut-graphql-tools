@@ -1,5 +1,6 @@
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
+    id("io.micronaut.build.internal.graphql-tools-core-alignment")
 }
 
 dependencies {
