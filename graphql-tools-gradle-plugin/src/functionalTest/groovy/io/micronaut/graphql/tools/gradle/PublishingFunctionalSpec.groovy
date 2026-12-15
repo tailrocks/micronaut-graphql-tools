@@ -52,7 +52,7 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
             pluginManagement { repositories { exclusiveContent { forRepository { maven { url = uri("${repository}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }; mavenCentral() } }
             rootProject.name = "sample"
         """.stripIndent())
-        write('gradle.properties', "org.gradle.vfs.watch=false\n")
+        write('gradle.properties', "org.gradle.vfs.watch=false\n" + downloadRetry())
         schema(SCHEMA + GENRE)
         write('build.gradle.kts', """
             import io.micronaut.graphql.tools.gradle.options.*
@@ -88,7 +88,7 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
             pluginManagement { repositories { mavenLocal(); mavenCentral() } }
             rootProject.name = "sample"
         """.stripIndent())
-        write('gradle.properties', "org.gradle.vfs.watch=false\n")
+        write('gradle.properties', "org.gradle.vfs.watch=false\n" + downloadRetry())
         schema(SCHEMA + GENRE)
         write('build.gradle.kts', """
             import io.micronaut.graphql.tools.gradle.options.*
@@ -126,7 +126,7 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
             includeBuild("${REPOSITORY_ROOT}")
             rootProject.name = "sample"
         """.stripIndent())
-        write('gradle.properties', "org.gradle.vfs.watch=false\n")
+        write('gradle.properties', "org.gradle.vfs.watch=false\n" + downloadRetry())
         schema(SCHEMA + GENRE)
         write('build.gradle.kts', """
             import io.micronaut.graphql.tools.gradle.options.*
