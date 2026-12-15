@@ -862,4 +862,152 @@ expect daemonlostalone 1 1 "Could not receive a message"
 stub daemonlostbefore "$daemon_lost
 Could not GET 'https://repo.maven.apache.org/x'. Received status code 429" 1
 expect daemonlostbefore 1 1 "Could not receive a message"
+# A failed Spock test starts with "Condition failed with Exception:" or "Condition not satisfied:", so it is classified by the
+# exception text further down its block (#1655). The log below is the real Kotlin corpus log of that run, trimmed: expected failures
+# of nested corpus builds print "> Task :<case>:kspKotlin FAILED" and "e:" lines, indented, inside the test output, and the one
+# failed test of the outer build is a Maven Central 429 whose summary was lost with the daemon.
+esc=$(printf '\033[0K')
+nested_cases="  > Task :document-validation-error-inline:kspKotlin FAILED
+  w: [ksp] File dummy is generated from a non-aggregating visitor and without any originating elements
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/document-validation-error-inline/src/main/kotlin/example/BookClient.kt:1: [client-document-invalid] bad
+    document inline:3:5
+    fix: correct the document at the position that the message gives
+
+  > Task :inline-query-with-variables:kspKotlin
+  > Task :kotlin-suspend-member:kspKotlin FAILED
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/kotlin-suspend-member/src/main/kotlin/example/BookClient.kt:10: [client-document-invalid] bad
+    fix: correct the document at the position that the message gives
+
+  > Task :result-abstract-no-default:kspKotlin FAILED
+  e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/result-abstract-no-default/src/main/kotlin/example/BookClient.kt:7: [client-result-abstract] bad
+${esc}io.micronaut.graphql.tools.corpus.KotlinClientCorpusSpec > #corpusCase.name [kotlin] result/types-fit [kotlin] PASSED
+${esc}io.micronaut.graphql.tools.corpus.KotlinClientCorpusSpec the batch ran and stays within the budget PASSED"
+spock_429="${esc}io.micronaut.graphql.tools.corpus.KotlinCorpusSpec > #corpusCase.name [kotlin] abstract/ambiguous-interface-members [kotlin] FAILED
+
+  Condition failed with Exception:
+
+  runner.run(corpusCase, Language.KOTLIN)
+  |      |   |           |
+  |      |   |           class io.micronaut.graphql.tools.corpus.Language
+  |      |   abstract/ambiguous-interface-members
+  |      java.lang.AssertionError: abstract/ambiguous-interface-members [kotlin]: the sources do not compile with the checks off (checks=false):
+  |        Execution failed for task ':abstract-ambiguous-interface-members:kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+  |      > Could not resolve all files for configuration ':abstract-ambiguous-interface-members:compileClasspath'.
+  |         > Could not download kotlinx-coroutines-core-jvm-1.8.1.jar (org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1)
+  |            > Could not get resource 'https://repo.maven.apache.org/maven2/kotlinx-coroutines-core-jvm-1.8.1.jar'.
+  |               > Could not HEAD 'https://repo.maven.apache.org/maven2/kotlinx-coroutines-core-jvm-1.8.1.jar'.
+  |                  > Received status code 429 from server: Too Many Requests
+  |      	at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+  <io.micronaut.graphql.tools.corpus.CorpusRunner@754d3742 corpus=inaccessible runtimeBinder=inaccessible>
+      at io.micronaut.graphql.tools.corpus.KotlinCorpusSpec.#corpusCase.name [kotlin](KotlinCorpusSpec.groovy:73)
+  Caused by: java.lang.AssertionError: abstract/ambiguous-interface-members [kotlin]: the sources do not compile with the checks off
+    Execution failed for task ':abstract-ambiguous-interface-members:kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+  > Could not resolve all files for configuration ':abstract-ambiguous-interface-members:compileClasspath'.
+              > Received status code 429 from server: Too Many Requests
+      at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+      ... 1 more
+"
+stub corpus429daemon "$nested_cases
+$spock_429
+
+$daemon_lost" 1
+expect corpus429daemon 0 2 recovered
+# The same failure with its summary intact (no lost daemon) is retried through the test summary.
+stub corpus429summary "$nested_cases
+$spock_429
+> Task :micronaut-graphql-tools-processor:corpusKotlin FAILED
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':micronaut-graphql-tools-processor:corpusKotlin'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect corpus429summary 0 2 recovered
+# Nested expected failures alone are not failures of the outer build.
+stub nestedtaskonly "$nested_cases
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not GET 'https://repo.maven.apache.org/x'. Received status code 429
+
+* Try:" 1
+expect nestedtaskonly 0 2 recovered
+stub spockassertion "$nested_cases
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition not satisfied:
+
+  result.diagnostics == expected
+  |      |           |  |
+  |      |           |  [client-result-abstract]
+  |      |           false
+  |      [client-document-invalid]
+  Caused by: java.lang.AssertionError: a/b [kotlin]: the diagnostics differ
+      at io.micronaut.graphql.tools.corpus.CorpusRunner.run(CorpusRunner.groovy:145)
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] PASSED
+
+$daemon_lost" 1
+expect spockassertion 1 1 "the diagnostics differ"
+stub spockassertionsummary "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition not satisfied:
+
+  result.diagnostics == expected
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect spockassertionsummary 1 1 "diagnostics == expected"
+stub spock429andcompile "$nested_cases
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+
+  runner.run(corpusCase, Language.KOTLIN)
+  |      java.lang.AssertionError: a/b [kotlin]: the sources do not compile with the checks off (checks=false):
+  |        e: [ksp] /home/runner/work/x/build/corpus-kotlin-client/a-b/src/main/kotlin/example/BookClient.kt:3: [client-document-invalid] bad
+  |      > Could not HEAD 'https://repo.maven.apache.org/maven2/other.jar'.
+  |         > Received status code 429 from server: Too Many Requests
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] PASSED
+
+$daemon_lost" 1
+expect spock429andcompile 1 1 "the sources do not compile"
+stub spock429andcompilesummary "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+  |        e: [ksp] /x/BookClient.kt:3: [client-document-invalid] bad
+  |         > Received status code 429 from server: Too Many Requests
+
+1 tests completed, 1 failed
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':example:test'.
+> There were failing tests. See the report at: file:///x/index.html
+
+* Try:" 1
+expect spock429andcompilesummary 1 1 "e: [ksp]"
+# One download failure among the failed tests does not excuse another one with a deterministic cause.
+stub spockmixed "${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+  |      > Received status code 429 from server: Too Many Requests
+${esc}io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] c/d [kotlin] FAILED
+
+  Condition not satisfied:
+  result == expected
+
+$daemon_lost" 1
+expect spockmixed 1 1 "Condition not satisfied"
 exit "$failures"

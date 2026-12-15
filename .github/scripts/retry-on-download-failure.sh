@@ -22,7 +22,14 @@
 # A Gradle client that loses its daemon prints only "Could not receive a message from the daemon." under "What went wrong": no test
 # result and no failure summary reach the log (#1655), so nothing above can classify the run. That message is retried when a
 # download failure (a 429 or 5xx status, "Could not GET/HEAD/download") was printed before it, and not otherwise: a lost daemon
-# with no download failure in front of it is not explained, so it ends the run. Usage: retry-on-download-failure.sh <command> [args...]
+# with no download failure in front of it is not explained, so it ends the run. The tests that did fail before the daemon was lost are
+# still classified, so a deterministic failure among them ends the run too.
+# A failed Spock test prints "Condition failed with Exception:" or "Condition not satisfied:" first, which says nothing about the cause,
+# so its whole block (every indented line up to the next line at column 0) is read: the test counts as a download failure when the block
+# has a download failure line (a 429 or 5xx status, "Could not GET/HEAD/download") and no deterministic marker (a Kotlin/KSP "e: " or
+# javac "error: " line, "No matching variant", "Compilation failed"). A nested build's own "> Task :x FAILED" line is indented
+# inside the test output, so it counts neither as a failed test nor as a failed task: only column 0 lines of the outer build do.
+# Usage: retry-on-download-failure.sh <command> [args...]
 set -o pipefail
 attempts=4
 budget=${RETRY_BUDGET_SECONDS:-900}
@@ -33,6 +40,7 @@ download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares 
 guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
 test_download_failure='Could not (GET|HEAD|download|transfer|resolve) |Received status code (429|5[0-9][0-9])|Could not resolve (host|name|proxy) '
 daemon_download_failure='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download) '
+spock_deterministic_failure='(^|[[:space:]|>])e: |: error: |No matching variant|Compilation (failed|error)'
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
 
 # Succeeds when the run ended with the lost-daemon failure and a download failure line came before it (the daemon died with the
@@ -49,8 +57,17 @@ daemon_lost_after_download() {
 only_download_failures() {
   # Gradle reports each failure separately under --continue. Each description must give a download cause.
   # The profiler reports failed Tooling API scenarios before its enclosing Exec task fails.
-  awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" \
-    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v test_download_failure="$test_download_failure" '
+  # $1 is 1 when the run ended with a lost daemon that followed a download failure: that message then counts as the download cause.
+  awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" -v daemon_lost="$1" \
+    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v test_download_failure="$test_download_failure" \
+    -v spock_deterministic_failure="$spock_deterministic_failure" '
+    # The block of a failed Spock test: the indented lines after its "Condition ..." header, up to the next line at column 0.
+    function close_test_block() {
+      if (!test_block) return
+      if (block_download && !block_deterministic) test_download++
+      else test_other++
+      test_block = 0
+    }
     function record_profiler_failure(kind) {
       profiler_failure_seen = 1
       if (profiler_stage != "none") profiler_invocation_failure_seen = 1
@@ -177,6 +194,12 @@ only_download_failures() {
       profiler_invocation_failure_seen = 0
       profile_outer_block_count = 0
       profile_outer_block_valid = 0
+    }
+    test_block && /^[^[:space:]]/ { close_test_block() }
+    test_block {
+      if ($0 ~ spock_deterministic_failure) block_deterministic = 1
+      if ($0 ~ test_download_failure) block_download = 1
+      next
     }
     /^\* Writing results to / {
       if (profiler_stage != "none" && profiler_stage != "complete") {
@@ -387,13 +410,20 @@ only_download_failures() {
       test_summary_failed = line + 0
       next
     }
-    /^.* > .* FAILED$/ {
+    /^[^[:space:]>].* > .* FAILED$/ {
       if (test_pending) test_other++
       test_failed++
       test_pending = 1
       next
     }
     test_pending && /[^[:space:]]/ {
+      if ($0 ~ /^[[:space:]]*Condition (failed|not satisfied)/) {
+        test_block = 1
+        block_download = 0
+        block_deterministic = 0
+        test_pending = 0
+        next
+      }
       if ($0 ~ test_download_failure) test_download++
       else test_other++
       test_pending = 0
@@ -415,7 +445,7 @@ only_download_failures() {
       if (guarded_task && !in_failure) exit 1
       next
     }
-    in_failure && guarded_task && /^> There were failing tests/ {
+    in_failure && /^> There were failing tests/ {
       test_summary_seen_text = 1
       if (test_ok_so_far()) download = 1
       next
@@ -446,11 +476,13 @@ only_download_failures() {
         if (wrapper_process_cause > 1 || wrapper_other_cause > 0) deterministic_failure = 1
         next
       }
+      if (daemon_lost && !guarded_task && cause ~ /^Could not receive a message from the daemon[.]$/) download = 1
       if ((!guarded_task || direct_cause) &&
         ((guarded_task && cause ~ "^(" guarded_download_failure ")") ||
           (!guarded_task && (cause ~ "^(" download_failure ")" || cause ~ /^POM .*declares a non-resolvable dependency/)))) download = 1
     }
     END {
+      close_test_block()
       if (test_pending) test_other++
       if ((test_failed > 0 || test_summary_seen_text || test_summary_seen) && !test_ok_so_far()) exit 1
       finish_profiler_context()
@@ -480,9 +512,9 @@ for attempt in $(seq 1 "$attempts"); do
     { ! grep -qE "$download_failure" "$log" && ! daemon_lost_after_download; }; then
     exit "$status"
   fi
-  if daemon_lost_after_download; then
-    profiler_retry_evidence=
-  elif ! profiler_retry_evidence=$(only_download_failures); then
+  lost=0
+  if daemon_lost_after_download; then lost=1; fi
+  if ! profiler_retry_evidence=$(only_download_failures "$lost"); then
     exit "$status"
   fi
   if [ "$(basename "$1")" = gradlew ] && grep -qE "Could not find [^ ]+|declares a non-resolvable dependency|could not resolve plugin artifact '" "$log"; then
