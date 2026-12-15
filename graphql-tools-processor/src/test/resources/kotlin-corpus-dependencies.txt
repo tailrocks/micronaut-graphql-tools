@@ -1,0 +1,20 @@
+# The external dependencies of the Gradle builds that the Kotlin corpus writes (the project's own modules are not here: they come
+# from the class path of the test JVM, not from a repository). Two readers share this file, so a dependency added for a case build is
+# seeded as well (#1654):
+#   - KotlinBatchCompiler (`case:` lines) and KotlinClientBatch (`client:` lines) put the lines into the `dependencies { }` block of
+#     every case build they write;
+#   - :test-suite-build:prepareNestedBuildSeed writes them into the `case` and `client` projects of the `corpus-kotlin` seed, which the
+#     `dependency-cache` job of gradle.yml resolves, so that the `kotlin corpus` job reads them from the seeded dependency cache
+#     instead of asking Maven Central (a 429 there failed the job).
+# One line is one line of a Kotlin DSL `dependencies { }` block. A line with no tag belongs to both builds. A `ksp` or `kapt` line is
+# written only to a build that applies that processor (the seed applies both). @micronaut@ is the version of the Micronaut platform
+# (libs.versions.toml, passed to the corpus as corpus.micronaut.platform).
+implementation("org.jetbrains.kotlin:kotlin-stdlib")
+# the version that the Micronaut platform manages, for the cases that call kotlinx.coroutines
+case: implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+ksp(platform("io.micronaut.platform:micronaut-platform:@micronaut@"))
+ksp("io.micronaut:micronaut-inject-kotlin")
+client: ksp("io.micronaut.serde:micronaut-serde-processor")
+kapt(platform("io.micronaut.platform:micronaut-platform:@micronaut@"))
+kapt("io.micronaut:micronaut-inject-java")
+client: kapt("io.micronaut.serde:micronaut-serde-processor")
