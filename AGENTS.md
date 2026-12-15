@@ -78,7 +78,7 @@ Run the checks that cover what you changed, and before you push run the full bui
   compile-time metadata (`BeanIntrospection`, Serde), not on an `ObjectMapper`. Input conversion is built from the bean
   introspection at startup (#37) and uses no Jackson; add none. The library declares no Jackson dependency (#36).
 - **Dependencies.** Dependencies come from the Micronaut version catalog (`mn.*`) first; `gradle/libs.versions.toml` only holds what Micronaut does not manage; overrides need a recorded reason.
-- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 5 conventions on the 2.0 line (`2.0.x`), Micronaut 4 conventions on `1.0.x` (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on `1.0.x` or on any branch before the 1.0.0-RC1 tag.
+- **Micronaut line.** Follow the Micronaut major of the branch you change: Micronaut 5 conventions on the 2.0 line (`2.0.x`), Micronaut 4 conventions on `1.0.x` (see the branch model in MAINTAINING.md). Do not put Micronaut 5 changes on `1.0.x` or on any branch before the 1.0.0-RC1 tag. The rules for the 1.x line (Micronaut 4) are the `AGENTS.md`, `CONTRIBUTING.md` and `MAINTAINING.md` on the `1.0.x` branch.
 - **Publishing.** Nothing goes to Maven Central or GitHub Releases, and there are no snapshots; milestone (`X.Y.Z-M<n>`) and release candidate (`X.Y.Z-RC<n>`) versions are
   published to this repository's GitHub Packages (Maven) by a tag-triggered workflow only (never publish by hand).
   The workflow runs only in this repository.
