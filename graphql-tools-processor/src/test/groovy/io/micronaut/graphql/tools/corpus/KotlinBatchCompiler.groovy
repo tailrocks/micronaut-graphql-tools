@@ -53,10 +53,12 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
     static final String VISITOR_SERVICE = 'META-INF/services/io.micronaut.inject.visitor.TypeElementVisitor'
     /**
      * gradle.properties lines that make the generated build wait out a Maven Central HTTP 429 as the root build does (its gradle.properties
-     * is not read here, and the default is three attempts, 3 seconds in all): 6 attempts from 4 seconds wait 124 seconds (#1635).
+     * is not read here, and the default is three attempts, 3 seconds in all). They are cut from the root gradle.properties by
+     * NestedBuildProperties in buildSrc, and the corpusKotlin task passes them as `corpus.download-retry` (#1635, #1637); a run outside
+     * Gradle has none.
      */
-    static final String DOWNLOAD_RETRY = 'systemProp.org.gradle.internal.repository.max.tentatives=6\n' +
-            'systemProp.org.gradle.internal.repository.initial.backoff=4000\n'
+    static final String DOWNLOAD_RETRY = System.getProperty('corpus.download-retry', '').split(';').findAll { !it.isEmpty() }
+            .collect { it + '\n' }.join('')
 
     /** The annotation processing the build applies: what the case is judged under. */
     enum Processor {

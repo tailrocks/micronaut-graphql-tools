@@ -56,7 +56,7 @@ type Book {
             rootProject.name = "sample"
             buildCache { local { directory = file("${buildCache.toString().replace('\\', '/')}") } }
         """.stripIndent())
-        write('gradle.properties', "org.gradle.caching=true\norg.gradle.vfs.watch=false\n" + javaHome())
+        write('gradle.properties', "org.gradle.caching=true\norg.gradle.vfs.watch=false\n" + downloadRetry() + javaHome())
     }
 
     protected void schema(String text = SCHEMA, String file = 'src/main/resources/graphql/schema.graphqls') {
@@ -109,6 +109,15 @@ type Book {
                 .withTestKitDir(new File(System.getProperty('plugin.gradle-user-home')))
                 .withPluginClasspath()
                 .withArguments(['--stacktrace', '--warning-mode=none'] + arguments.toList())
+    }
+
+    /**
+     * The gradle.properties lines that make a scenario wait out a Maven Central HTTP 429 as the root build does: a TestKit project does not
+     * read the root gradle.properties, and Gradle's default is three attempts, 3 seconds in all (#1637). Every scenario that writes a
+     * gradle.properties adds them.
+     */
+    protected static String downloadRetry() {
+        System.getProperty('plugin.download-retry').split(';').collect { it + '\n' }.join('')
     }
 
     protected boolean exists(String path) {

@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.buildtools;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /** The locations and versions that the build of this module passes to the specs as system properties. */
 final class Environment {
@@ -35,6 +36,13 @@ final class Environment {
     static final String GROOVY = property("sample.groovy");
     /** Whether the build that runs the specs is offline: the builds of the samples are then offline too. */
     static final boolean OFFLINE = Boolean.parseBoolean(property("sample.offline"));
+
+    /**
+     * The gradle.properties lines of the root build that make a Maven Central HTTP 429 wait (6 attempts from 4 seconds): a sample is a build
+     * of its own and does not read the root gradle.properties, and Gradle's default is three attempts, 3 seconds in all (#1637). Every build
+     * that a spec writes a gradle.properties for adds them, one {@code key=value} line each.
+     */
+    static final List<String> DOWNLOAD_RETRY = List.of(property("sample.download-retry").split(";"));
 
     private Environment() {
     }
