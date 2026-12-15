@@ -63,7 +63,7 @@ class PublishedCoreVersionTest {
         String client = Files.read(published("micronaut-graphql-tools-client", "module"));
         String clientPom = Files.read(published("micronaut-graphql-tools-client", "pom"));
         assertFalse(client.contains("\"org.gradle.category\": \"platform\""), "the client requires no platform");
-        assertFalse(clientPom.contains("<scope>import</scope>"), "the POM of the client imports no BOM");
+        assertFalse(clientPom.contains("<dependencyManagement>"), "the POM of the client manages no version");
         assertTrue(CORE_DEPENDENCY.matcher(client).find(), "the client requires Micronaut core modules");
         for (String artifact : List.of("micronaut-inject", "micronaut-http-client-core")) {
             assertTrue(client.contains("\"module\": \"" + artifact + "\""), "the client requires " + artifact);
@@ -75,19 +75,24 @@ class PublishedCoreVersionTest {
 
     /**
      * The constraints keep the core modules of an application on one version (#1630): one for each core module of the BOM, at the floor, in
-     * the runtime variant of the server module and of the client, and none of them a dependency, a platform or a third-party module.
+     * both published variants (apiElements and runtimeElements) of the server module and of the client, and none of them a dependency, a
+     * platform or a third-party module. The POM carries none of them: Maven 4 may apply a dependency's dependencyManagement transitively.
      */
     @Test
     void theServerAndTheClientConstrainEveryCoreModuleToTheFloor() {
         for (String module : List.of("micronaut-graphql-tools", "micronaut-graphql-tools-client")) {
             String metadata = Files.read(published(module, "module"));
-            int constraints = metadata.indexOf("\"dependencyConstraints\"");
-            assertTrue(constraints > 0, module + ": the metadata has dependency constraints");
-            for (String core : List.of("micronaut-inject", "micronaut-http-server", "micronaut-http-server-netty", "micronaut-router",
-                    "micronaut-http-netty", "micronaut-http-client-core", "micronaut-websocket")) {
-                assertTrue(Pattern.compile("\"module\":\\s*\"" + core + "\",\\s*\"version\":\\s*\\{\\s*\"requires\":\\s*\""
-                        + Pattern.quote(Environment.MICRONAUT_CORE_FLOOR) + "\"").matcher(metadata.substring(constraints)).find(),
-                        module + ": " + core + " is constrained to the floor");
+            // the constraint block of each variant: it follows the dependencies of the variant and ends at its files
+            String[] blocks = metadata.split("\"dependencyConstraints\"");
+            assertEquals(3, blocks.length, module + ": apiElements and runtimeElements each have dependency constraints");
+            for (int variant = 1; variant < blocks.length; variant++) {
+                String block = blocks[variant].split("\"files\"")[0];
+                for (String core : List.of("micronaut-inject", "micronaut-http-server", "micronaut-http-server-netty", "micronaut-router",
+                        "micronaut-http-netty", "micronaut-http-client-core", "micronaut-websocket")) {
+                    assertTrue(Pattern.compile("\"module\":\\s*\"" + core + "\",\\s*\"version\":\\s*\\{\\s*\"requires\":\\s*\""
+                            + Pattern.quote(Environment.MICRONAUT_CORE_FLOOR) + "\"").matcher(block).find(),
+                            module + ": " + core + " is constrained to the floor in variant " + variant);
+                }
             }
             assertFalse(metadata.contains("\"module\": \"netty-"), module + ": no third-party module is constrained");
         }
