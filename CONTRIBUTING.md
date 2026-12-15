@@ -194,7 +194,7 @@ Dependencies come from the Micronaut version catalog (`mn.*`) first; `gradle/lib
 
 - A dependency that Micronaut's BOMs manage is declared without a version, or through the generated `mn`, `mnGraphql` and `mnTest` catalogs. `logback` and JUnit come from the Micronaut platform BOM (`libs.micronaut.platform`) in the tests and the benchmarks.
 - The `micronaut`, `micronaut-platform` and `micronaut-test` entries of `gradle/libs.versions.toml` are inputs of micronaut-build and the Micronaut Gradle plugin, not dependency pins.
-- An override of a managed version (today only Groovy 4.0.33, because the BOM's 4.0.28 cannot read JDK 27 class files) needs a comment with its reason next to it and an exception in `.github/scripts/versions-audit.sh`.
+- An override of a managed version (the Groovy version of `gradle/libs.versions.toml` is the Groovy 5 version of the core BOM, and `.github/scripts/versions-audit.sh` compares the two) needs a comment with its reason next to it and an exception in `.github/scripts/versions-audit.sh`.
 
 ## Building Documentation
 
@@ -488,7 +488,7 @@ Two checks run on every `./gradlew check`:
 To measure, run `./gradlew :test-suite-benchmarks:jmh` (two forks, the `gc` profiler; the allocation figure is
 `gc.alloc.rate.norm` in bytes per operation) or `./gradlew :test-suite-benchmarks:jmh -Pjmh.profile=quick` for a short run. Narrow
 it with `-Pjmh.includes=<regex>`, and pick the graphql-java leg with `-PgraphqlJavaLeg=ceiling` (`floor`, `default` or `ceiling`). The results are in
-`test-suite-benchmarks/build/results/jmh/`. Run on an idle machine with a JDK the CI uses (Temurin 21 or 25), and quote the figures with
+`test-suite-benchmarks/build/results/jmh/`. Run on an idle machine with a JDK the CI uses (Temurin 25), and quote the figures with
 the JDK, the graphql-java leg and the error that JMH prints.
 
 The start-up figures have one command. `python3 test-suite-benchmarks/scripts/startup-report.py` builds one jar per schema size
@@ -585,7 +585,7 @@ These rules still apply to `src/main`. Every other rule applies to test sources,
 
 ## Releases
 
-Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on `2.0.x`; the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
+Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are published to the GitHub Packages Maven registry of this repository, and the 1.0 line ends with the release candidate `1.0.0-RC1`. The final `1.0.0` release is a later manual step, taken after trials on real projects. There is no Maven Central, GitHub Release or snapshot publishing. A maintainer cuts a release by pushing a version tag on the branch of its line (`2.0.x` for a 2.x version, `1.0.x` for a 1.x version); the `Release` workflow (`.github/workflows/release.yml`) then builds the tagged commit, checks that the build version equals the tag and publishes the library, the annotation processor and the BOM. Contributors never publish. See [MAINTAINING.md](MAINTAINING.md#releases) for the steps and [quickStart.adoc](src/main/docs/guide/quickStart.adoc) for how to consume a release.
 
 CI is one workflow, `.github/workflows/gradle.yml` (`Java CI`: build and tests, the native image tests, the Groovy native smoke test, the guide, the workflow lint (the `actionlint` job, which runs `jactionlint`), plus the `required checks` gate), with the shared tool setup in `.github/actions/setup-build`.
 
