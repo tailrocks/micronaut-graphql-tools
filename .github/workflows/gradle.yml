@@ -318,6 +318,11 @@ jobs:
             **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-check-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
 
   # Main code is compiled on the default leg and tested on the ceiling: the published jar is compiled against what
   # micronaut-graphql manages, so a graphql-java change that breaks its binary linkage (a changed return type, a removed
