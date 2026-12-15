@@ -161,4 +161,29 @@ enum Color { RED GREEN }
         findings(typeClass([], [], [search, fieldMethod('hello', 'n')]), inputClass('a.Filter', ['text', 'extra'])) ==
                 ['nullable-primitive Test.hello(n:) @Test.hello']
     }
+
+    void "a method with the wrong number of arguments is a failure of the class that the startup throws, so the strict checks are held back"() {
+        given:
+        def search = method('search', [(FIELD): [:]], [FakeModel.parameter('filter', 'a.Filter')], ref('java.lang.String'), 'a.Test#search(a.Filter)')
+
+        expect:
+        findings(typeClass([], [], [search, fieldMethod('arity', 'a', 'b')]), inputClass('a.Filter', ['text', 'extra'])) == []
+    }
+
+    void "a field that a property and a method both bind is a failure of the class that the startup throws, so the strict checks are held back"() {
+        given:
+        def search = method('search', [(FIELD): [:]], [FakeModel.parameter('filter', 'a.Filter')], ref('java.lang.String'), 'a.Test#search(a.Filter)')
+
+        expect:
+        findings(typeClass([property('both')], [property('both')], [search, fieldMethod('both', 'n')]), inputClass('a.Filter', ['text', 'extra'])) == []
+    }
+
+    void "a method that is skipped for a field that the schema lacks does not hold back the strict checks"() {
+        given:
+        def search = method('search', [(FIELD): [:]], [FakeModel.parameter('filter', 'a.Filter')], ref('java.lang.String'), 'a.Test#search(a.Filter)')
+
+        expect:
+        findings(typeClass([], [], [search, fieldMethod('absent', 'a', 'b')]), inputClass('a.Filter', ['text', 'extra'])) ==
+                ['unmapped-input-property Filter.extra @Test.search']
+    }
 }

@@ -185,7 +185,8 @@ public final class TypeClassDerivation {
      * The arguments of a {@code @GraphQLField} method are bound like those of a resolver method, so a binding failure of an
      * argument type (a primitive at a nullable position) is a finding of the class too, and so are the strict checks that the
      * binding finds (an input property without a field, an enum constant without a value). The startup runs a strict check only
-     * after every type bound, so the checks are left out when a property or an argument of the class fails to bind.
+     * after every type bound, so the checks are left out when a property or an argument of the class fails to bind, and when a
+     * method of the class is skipped for an ambiguity or an arity mismatch, which the startup throws.
      *
      * @param schema     the schema
      * @param model      the type model
@@ -237,7 +238,7 @@ public final class TypeClassDerivation {
                     unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
-            methodArguments(schema, model, type, object, inputs, findings, checkFields);
+            failed |= methodArguments(schema, model, type, object, inputs, findings, checkFields);
         }
         if (!failed && !inputs.halted() && inputs.failures().isEmpty()) {
             Map<Finding, String> inputClasses = new LinkedHashMap<>();
@@ -258,11 +259,15 @@ public final class TypeClassDerivation {
      * argument type down to the input classes and built-in scalars it reaches, so a primitive at a nullable argument or input
      * field is a finding of the method. A field that a property or another method binds as well is an ambiguity that the
      * startup reports before it binds any argument, and a method with the wrong number of arguments is an
-     * {@code argument-mismatch}, so neither is walked here. A class that is not introspected is left to the coverage check of
-     * the resolver classes. The strict checks that the walk finds are recorded in {@code checkFields} by the field of the method
-     * that reached them, for the caller to report once it knows that nothing failed to bind.
+     * {@code argument-mismatch}, so neither is walked here. Both are failures of the class that the startup throws, so the
+     * method returns {@code true} for them and the caller holds back the strict checks, as for a binding failure. A class that
+     * is not introspected is left to the coverage check of the resolver classes. The strict checks that the walk finds are
+     * recorded in {@code checkFields} by the field of the method that reached them, for the caller to report once it knows
+     * that nothing failed to bind.
+     *
+     * @return whether a method of the class that binds a field of the object is skipped for an ambiguity or an arity mismatch
      */
-    private static void methodArguments(SchemaModel schema, TypeModel model, JClass type, ObjectTypeDefinition object,
+    private static boolean methodArguments(SchemaModel schema, TypeModel model, JClass type, ObjectTypeDefinition object,
                                         InputBindingFindings inputs, List<PropertyFinding> findings,
                                         Map<Finding, String> checkFields) {
         Set<String> propertyNames = new TreeSet<>();
@@ -288,16 +293,22 @@ public final class TypeClassDerivation {
             methods.add(method);
             members.merge(fieldNameOf(method), 1, Integer::sum);
         }
+        boolean skipped = false;
         for (JMethod method : methods) {
             String fieldName = fieldNameOf(method);
             FieldDefinition field = object.getFieldDefinitions().stream()
                     .filter(it -> it.getName().equals(fieldName)).findFirst().orElse(null);
-            if (field == null || members.get(fieldName) > 1) {
+            if (field == null) {
+                continue;
+            }
+            if (members.get(fieldName) > 1) {
+                skipped = true;
                 continue;
             }
             ArgumentVerdict verdict = ResolverClassRules.arguments(null, method.parameters(), field.getInputValueDefinitions().stream()
                     .map(InputValueDefinition::getName).toList());
             if (verdict.failure() instanceof ArgumentVerdict.CountMismatch) {
+                skipped = true;
                 continue;
             }
             String coordinate = object.getName() + "." + fieldName;
@@ -318,6 +329,7 @@ public final class TypeClassDerivation {
             }
             inputs.checks().stream().filter(it -> !checksBefore.contains(it)).forEach(it -> checkFields.putIfAbsent(it, coordinate));
         }
+        return skipped;
     }
 
     private static String fieldNameOf(JMethod method) {
