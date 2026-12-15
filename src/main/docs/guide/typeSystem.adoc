@@ -37,7 +37,7 @@ A field, an argument or an input field of a built-in scalar takes the Java class
 | `Boolean` | `boolean`, `java.lang.Boolean` | `boolean`, `java.lang.Boolean`
 | `Int` | `int`, `java.lang.Integer` | `int`, `java.lang.Integer`
 | `Float` | `float`, `java.lang.Float`, `double`, `java.lang.Double` | `float`, `java.lang.Float`, `double`, `java.lang.Double`
-| `ID` | `java.lang.String` | `java.lang.String`
+| `ID` | `java.lang.String`, `java.lang.Long`, `long`, `java.lang.Integer`, `int`, `java.util.UUID` | `java.lang.String`
 | `Long` | `long`, `java.lang.Long` | `long`, `java.lang.Long`
 | `Short` | `short`, `java.lang.Short` | `short`, `java.lang.Short`
 | `BigDecimal` | `java.math.BigDecimal` | `java.math.BigDecimal`
@@ -48,7 +48,7 @@ A field, an argument or an input field of a built-in scalar takes the Java class
 * Kotlin types are matched by the JVM class they compile to: `String`, `Boolean`, `Int`, `Float`, `Double`, `Long` and `Short` bind like the Java types in the same row. A non-null `Int` is the primitive `int`, and a nullable `Int?` is `java.lang.Integer`.
 * A primitive parameter or input property at a nullable position of a built-in scalar fails the startup with `[nullable-primitive]`, because a `null` cannot reach it (see <<strictMode,Strict Mode>>). Use the wrapper class, or make the schema type non-null.
 * A list of a built-in scalar, such as `[Int!]`, takes the class in the row as its element type.
-* `ID` is a string in the schema, and its Java class is `String`. An entity with a `Long` or `UUID` identifier does not return it as it is: a type resolver method such as `String id(Todo todo)` returns the string, and, because the model class has its own `getId()`, the field needs `micronaut.graphql.tools.precedence=resolver-first` (see <<precedence,Precedence>>) or a `String` accessor on the model class.
+* `ID` is a string on the wire: graphql-java writes the value of an `ID` field with `String.valueOf`, so a field may return a `Long`, an `Integer` or a `UUID` identifier, as the table says, and the response has it as a string (`"42"`). The library adds no conversion step. An argument or an input field of the type `ID` is still a `String`: a `Long` parameter fails with `[incorrect-class-mapping]`, and the resolver parses the string itself.
 
 [[typeDictionary]]
 == The classes of union members and interface implementations

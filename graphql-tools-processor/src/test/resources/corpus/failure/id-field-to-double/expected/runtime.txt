@@ -1,0 +1,1 @@
+incorrect-class-mapping Query.ratio schema.graphqls:2:3

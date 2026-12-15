@@ -1,0 +1,1 @@
+incorrect-class-mapping Query.find(id:) schema.graphqls:2:8

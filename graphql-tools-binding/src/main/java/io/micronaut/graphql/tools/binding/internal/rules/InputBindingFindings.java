@@ -181,7 +181,7 @@ public final class InputBindingFindings {
             return;
         }
         if (ScalarCatalog.isGraphQlBuiltInType(name.getName())) {
-            Set<String> supported = ScalarCatalog.getSupportedClasses(name).stream().map(Class::getName)
+            Set<String> supported = ScalarCatalog.getSupportedOutputClasses(name).stream().map(Class::getName)
                     .collect(Collectors.toSet());
             if (leaf.array() || !supported.contains(leaf.rawName())) {
                 // a wrong class for a built-in scalar is a class mapping failure, which only the startup reports
