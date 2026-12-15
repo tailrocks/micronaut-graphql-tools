@@ -61,6 +61,16 @@ public abstract class GraphQLToolsExtension {
     public abstract Property<Boolean> getAddRuntimeDependency();
 
     /**
+     * Whether the plugin writes the schema index of the application, {@code META-INF/micronaut-graphql-tools/schema-index.txt}, with the
+     * task {@code graphqlSchemaIndex} and adds it to the resources of the main source set. It does so only when a native image plugin
+     * ({@code org.graalvm.buildtools.native}, {@code io.micronaut.graalvm} or {@code io.micronaut.application}) is applied to a Java
+     * project, and only when the build has no task of that name. The default is {@code true}.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getWriteSchemaIndex();
+
+    /**
      * The directories that hold the schema files, read by the generation tasks and by the compile-time checks. A directory that is set replaces the default
      * {@code src/main/resources/graphql}, whichever of {@code from}, {@code setFrom} or assignment sets it.
      *

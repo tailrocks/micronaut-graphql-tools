@@ -38,7 +38,15 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
 - `SchemaExportWiring`: registers `exportGraphQLSchema` when the Java plugin is applied. It runs after the main classes are built
   with the project Java toolchain and the application's runtime class path. It clears previous export files before starting and writes
   `build/graphql-schema/schema.graphqls` and `build/graphql-schema/introspection.json` only after the bound schema is rendered.
-- `GraphQLToolsExtension`: `graphqlTools { }` with `addRuntimeDependency`, `schemaDirs` and the named specs.
+- `SchemaIndexWiring` and `WriteSchemaIndexTask` (#1638): when a native image plugin (`org.graalvm.buildtools.native`, `io.micronaut.graalvm` or
+  `io.micronaut.application`) and the Java plugin are applied, in any order, `graphqlSchemaIndex` writes
+  `META-INF/micronaut-graphql-tools/schema-index.txt` (the format that `SchemaIndex` of the runtime reads) for the `*.graphqls` files of the
+  effective schema directories of the spec `main` that are under a resource root of the main source set, as classpath paths relative to that root,
+  into `build/generated/resources/graphqlSchemaIndex`, which is a resource directory of the main source set (so `processResources`, the jar and the
+  native image have it). It is registered after evaluation and only when the build has no task of that name, so the hand-written task of the guide
+  keeps working and stays the only index; `graphqlTools.writeSchemaIndex = false` switches it off. The task is cacheable and its inputs are
+  relative paths. No schema file writes no index. A build without a native image plugin has no task.
+- `GraphQLToolsExtension`: `graphqlTools { }` with `addRuntimeDependency`, `writeSchemaIndex` (default `true`), `schemaDirs` and the named specs.
   `codegen { }` creates and configures the spec `main`, which does not exist until a build calls it; `codegen("client") { }` creates or configures another spec, which has its own task
   `generateClientGraphQL` and its own output directory. The task of `main` is `generateGraphQL`.
 - `CodegenSpec`: the options of one generation. Each option has the name of a component of the generator's `Options` record
@@ -136,6 +144,9 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
 
 - `src/test`: Spock unit tests (`./gradlew :micronaut-graphql-tools-gradle-plugin:test`, part of `check`): option parity with the
   `Options` record, the string form, the default version, the configurations and the language inference.
+- `src/functionalTest/.../SchemaIndexFunctionalSpec`: the index for the default and a custom schema folder, in the resources and the jar, for each native
+  image plugin id (stood in for by a `buildSrc` plugin with those ids), the plugin order, up to date and rerun, the configuration cache, no index
+  without a native image plugin, the opt-out and a build that keeps the hand-written task. `WriteSchemaIndexTaskSpec` (`src/test`) covers the task action.
 - `test-suite-build/samples/schema-export-gradle`: a Java application that runs `exportGraphQLSchema` and verifies that both files
   include the schema customizer's change (`GradleSchemaExportSampleTest` in `test-suite-build`).
 - `src/functionalTest`: Gradle TestKit scenarios on the lowest supported Gradle (9.1) and the current one

@@ -106,6 +106,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         GraphQLToolsExtension extension = project.getExtensions().create(EXTENSION_NAME, GraphQLToolsExtension.class);
         String version = pluginVersion();
         extension.getAddRuntimeDependency().convention(true);
+        extension.getWriteSchemaIndex().convention(true);
 
         Configuration bucket = project.getConfigurations().dependencyScope(CODEGEN_CONFIGURATION, c ->
                 c.setDescription("The dependencies of the GraphQL code generator, which runs in an isolated worker.")).get();
@@ -132,6 +133,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         PostCompileVerificationWiring.wire(project, version);
         SchemaExportWiring.wire(project);
         CompileTimeWiring.wire(project, extension);
+        SchemaIndexWiring.wire(project, extension);
 
         project.getPluginManager().withPlugin("java", plugin -> {
             configureDependencyClasspath(project);
