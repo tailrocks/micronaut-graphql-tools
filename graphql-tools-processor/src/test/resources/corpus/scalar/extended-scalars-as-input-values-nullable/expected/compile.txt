@@ -1,1 +1,1 @@
-ok
+warning nullable-primitive HelloInput.testLong1 schema.graphqls:19:3

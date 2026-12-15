@@ -1,0 +1,1 @@
+warning nullable-primitive Test.hello(testInt1:) schema.graphqls:10:9
