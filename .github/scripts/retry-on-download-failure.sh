@@ -18,7 +18,11 @@
 # retried the same way, because Gradle caches a missing plugin marker like a missing artifact.
 # The checkPom task reports a runner repository access failure as "declares a non-resolvable dependency" for an artifact that
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
-# count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
+# count as a failed test or check.
+# A Gradle client that loses its daemon prints only "Could not receive a message from the daemon." under "What went wrong": no test
+# result and no failure summary reach the log (#1655), so nothing above can classify the run. That message is retried when a
+# download failure (a 429 or 5xx status, "Could not GET/HEAD/download") was printed before it, and not otherwise: a lost daemon
+# with no download failure in front of it is not explained, so it ends the run. Usage: retry-on-download-failure.sh <command> [args...]
 set -o pipefail
 attempts=4
 budget=${RETRY_BUDGET_SECONDS:-900}
@@ -28,7 +32,19 @@ trap 'rm -f "$log"' EXIT
 download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency|- Plugin Repositories [(]could not resolve plugin artifact '
 guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
 test_download_failure='Could not (GET|HEAD|download|transfer|resolve) |Received status code (429|5[0-9][0-9])|Could not resolve (host|name|proxy) '
+daemon_download_failure='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download) '
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
+
+# Succeeds when the run ended with the lost-daemon failure and a download failure line came before it (the daemon died with the
+# failure in flight, and its summary never reached the client).
+daemon_lost_after_download() {
+  awk -v download_failure="$daemon_download_failure" '
+    $0 ~ download_failure { download_seen = 1 }
+    /^Could not receive a message from the daemon[.]$/ && previous == "* What went wrong:" && download_seen { lost = 1 }
+    { previous = $0 }
+    END { exit !lost }
+  ' "$log"
+}
 
 only_download_failures() {
   # Gradle reports each failure separately under --continue. Each description must give a download cause.
@@ -461,10 +477,12 @@ for attempt in $(seq 1 "$attempts"); do
   fi
   wait=$((unit * attempt))
   if [ "$attempt" -eq "$attempts" ] || [ $((SECONDS - start + wait)) -ge "$budget" ] || \
-    ! grep -qE "$download_failure" "$log"; then
+    { ! grep -qE "$download_failure" "$log" && ! daemon_lost_after_download; }; then
     exit "$status"
   fi
-  if ! profiler_retry_evidence=$(only_download_failures); then
+  if daemon_lost_after_download; then
+    profiler_retry_evidence=
+  elif ! profiler_retry_evidence=$(only_download_failures); then
     exit "$status"
   fi
   if [ "$(basename "$1")" = gradlew ] && grep -qE "Could not find [^ ]+|declares a non-resolvable dependency|could not resolve plugin artifact '" "$log"; then

@@ -838,4 +838,28 @@ fi
 stub settings-plugin-compile "$(cat "$work/settings-plugin.log")
 > Compilation failed; see the compiler output for details." 1
 expect settings-plugin-compile 1 1 "Compilation failed"
+# A lost Gradle daemon (#1655) leaves no failure summary: it is retried only after a download failure line, in that order.
+daemon_lost="FAILURE: Build failed with an exception.
+
+* What went wrong:
+Could not receive a message from the daemon.
+
+* Try:
+> Run with --stacktrace option to get the stack trace."
+stub daemonlost "io.micronaut.KotlinCorpusSpec > #corpusCase.name [kotlin] a/b [kotlin] FAILED
+
+  Condition failed with Exception:
+  |   > Could not HEAD 'https://repo.maven.apache.org/x.jar'.
+  |      > Received status code 429 from server: Too Many Requests
+  > Task :nested:kspKotlin FAILED
+$daemon_lost" 1
+expect daemonlost 0 2 recovered
+stub daemonlost5xx "Received status code 503 from server: Service Unavailable
+$daemon_lost" 1
+expect daemonlost5xx 0 2 recovered
+stub daemonlostalone "$daemon_lost" 1
+expect daemonlostalone 1 1 "Could not receive a message"
+stub daemonlostbefore "$daemon_lost
+Could not GET 'https://repo.maven.apache.org/x'. Received status code 429" 1
+expect daemonlostbefore 1 1 "Could not receive a message"
 exit "$failures"
