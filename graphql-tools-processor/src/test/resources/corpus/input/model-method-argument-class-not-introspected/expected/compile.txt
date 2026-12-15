@@ -1,0 +1,1 @@
+warning class-not-introspected Query.describe schema.graphqls:7:3

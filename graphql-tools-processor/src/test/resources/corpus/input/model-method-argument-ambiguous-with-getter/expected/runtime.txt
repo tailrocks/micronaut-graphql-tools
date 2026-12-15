@@ -1,0 +1,1 @@
+multiple-methods-found Test.hello schema.graphqls:10:3

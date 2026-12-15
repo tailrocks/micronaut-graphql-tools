@@ -257,9 +257,13 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         String declared = element.getAnnotationMetadata().stringValue(AnnotationNames.TYPE, "name").orElse("");
         ModelCoverage.Missed uncovered = element.hasStereotype(INTROSPECTED) ? null
                 : new ModelCoverage.Missed(element.getName(), element.getAnnotationNames(), element.isPublic());
-        for (TypeClassDerivation.PropertyFinding property : TypeClassDerivation.propertyFindings(schema.get(), current.model,
-                current.model.of(element), declared, current.options.typeClassConvention())) {
-            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered));
+        TypeClassDerivation.TypeClassFindings result = TypeClassDerivation.propertyFindings(schema.get(), current.model,
+                current.model.of(element), declared, current.options.typeClassConvention());
+        // the input classes that the methods of the class reach count for the unmapped properties of the resolver classes, as at startup
+        result.inputUses().forEach(use -> current.inputUses.merge(inputUseKey(use), use,
+                (before, after) -> before.bindComplete() && !after.bindComplete() ? after : before));
+        for (TypeClassDerivation.PropertyFinding property : result.findings()) {
+            current.propertyFindings.add(new PropertyFinding(property.field(), property.finding(), uncovered, property.inputClass()));
         }
     }
 
@@ -394,6 +398,11 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                     || property.uncovered() != null && !current.coverage.covers(property.uncovered())
                     // an enum that several properties return is reported once, as the startup reports it
                     || !current.reportedTypes.add(finding.code() + " " + finding.coordinate())) {
+                continue;
+            }
+            if (property.inputClass() != null) {
+                // an unmapped property depends on every use of its input class, which is known when the compilation finishes
+                current.modelInputFindings.add(new InputBindingFindings.UnmappedInputProperty(finding, property.inputClass()));
                 continue;
             }
             current.pending.add(new Pending(current.checked, finding, null, GraphQLToolsVisitor::unprovenPropertyClass));
@@ -659,6 +668,15 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
                 reportChecked(current, context, finding.finding(), null);
             }
         }
+        for (InputBindingFindings.UnmappedInputProperty finding : current.modelInputFindings) {
+            // the resolver classes report the finding as a failure of their own when they reach the input class too
+            if (reported.add(finding.finding().code() + " " + finding.finding().coordinate())
+                    && shouldReportUnmappedInput(finding, current.inputUses.values())) {
+                current.warnings++;
+                context.warn(FindingRenderer.render(unprovenPropertyClass(finding.finding())), null);
+            }
+        }
+        current.modelInputFindings.clear();
         current.pendingInputFindings.clear();
         current.inputUses.clear();
     }
@@ -834,7 +852,8 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered) {
+    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered,
+                                   @Nullable String inputClass) {
     }
 
     private record ContractNote(ResolverClassFindings.ContractWarning warning, @Nullable Element at) {
@@ -870,6 +889,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         final Map<String, Set<String>> declaredCoordinates = new HashMap<>();
         final Set<String> registeredResolvers = new HashSet<>();
         final List<InputBindingFindings.UnmappedInputProperty> pendingInputFindings = new ArrayList<>();
+        final List<InputBindingFindings.UnmappedInputProperty> modelInputFindings = new ArrayList<>();
         @Nullable Path moduleDir;
         @Nullable Path foreignOutput;
         boolean failed;

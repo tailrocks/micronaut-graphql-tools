@@ -45,12 +45,14 @@ import io.micronaut.graphql.tools.binding.internal.schema.WrapperRules;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * The rule that derives the Java class of an object type that a union or an interface needs and the dictionary does not
@@ -181,20 +183,25 @@ public final class TypeClassDerivation {
      * invoked and a {@code Publisher} is only adapted from a method. It also binds the enum that a property ends in, so a
      * constant of that enum without a schema value is a finding of the class, whichever field or interface return reaches it.
      * The arguments of a {@code @GraphQLField} method are bound like those of a resolver method, so a binding failure of an
-     * argument type (a primitive at a nullable position) is a finding of the class too.
+     * argument type (a primitive at a nullable position) is a finding of the class too, and so are the strict checks that the
+     * binding finds (an input property without a field, an enum constant without a value). The startup runs a strict check only
+     * after every type bound, so the checks are left out when a property or an argument of the class fails to bind.
      *
      * @param schema     the schema
      * @param model      the type model
      * @param type       a class with a bean introspection
      * @param declared   the name that {@code @GraphQLType} declares, or empty
      * @param convention the naming convention of the type classes, or {@code null} for none
-     * @return a finding for each property whose type does not bind the field, for each argument of a method that does not bind, and for each unbound constant of an enum that a
-     * property of an introspected class ends in, for a field of an object type that the class matches
+     * @return a finding for each property whose type does not bind the field, for each argument of a method that does not bind, for
+     * each strict check of the arguments of the methods, and for each unbound constant of an enum that a property of an introspected
+     * class ends in, for a field of an object type that the class matches, and the input classes that the arguments reach
      */
-    public static List<PropertyFinding> propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
+    public static TypeClassFindings propertyFindings(SchemaModel schema, TypeModel model, JClass type, String declared,
                                                  @Nullable String convention) {
         List<PropertyFinding> findings = new ArrayList<>();
         InputBindingFindings inputs = new InputBindingFindings(schema, model);
+        Map<Finding, String> checkFields = new LinkedHashMap<>();
+        boolean failed = false;
         String simpleName = type.name().substring(Math.max(type.name().lastIndexOf('.'), type.name().lastIndexOf('$')) + 1);
         for (ObjectTypeDefinition object : schema.registry().getTypes(ObjectTypeDefinition.class)) {
             if (schema.rootTypeNames().contains(object.getName()) || !matchesClass(object.getName(), simpleName, declared, convention)) {
@@ -219,9 +226,10 @@ public final class TypeClassDerivation {
                     failure = WrapperRules.publisherOnProperty();
                 }
                 if (failure != null) {
+                    failed = true;
                     findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNSUPPORTED_RETURN_TYPE.getCode(),
                             coordinate, "the return type of " + property.accessorText() + " cannot be bound to " + coordinate
-                            + ": " + failure, null, null, location(schema, coordinate), null)));
+                            + ": " + failure, null, null, location(schema, coordinate), null), null));
                     continue;
                 }
                 InputBindingFindings.Leaf leaf = InputBindingFindings.leaf(property.type(), field.getType(), verdict);
@@ -229,9 +237,20 @@ public final class TypeClassDerivation {
                     unboundConstants(schema, model, leaf, coordinate, findings);
                 }
             }
-            methodArguments(schema, model, type, object, inputs, findings);
+            methodArguments(schema, model, type, object, inputs, findings, checkFields);
         }
-        return findings;
+        if (!failed && !inputs.halted() && inputs.failures().isEmpty()) {
+            Map<Finding, String> inputClasses = new LinkedHashMap<>();
+            inputs.unmappedInputProperties().forEach(it -> inputClasses.put(it.finding(), it.inputClass()));
+            String last = checkFields.isEmpty() ? null : List.copyOf(checkFields.values()).get(checkFields.size() - 1);
+            for (Finding check : inputs.checks()) {
+                String field = checkFields.getOrDefault(check, last);
+                if (field != null) {
+                    findings.add(new PropertyFinding(field, check, inputClasses.get(check)));
+                }
+            }
+        }
+        return new TypeClassFindings(findings, inputs.inputUses());
     }
 
     /**
@@ -240,19 +259,20 @@ public final class TypeClassDerivation {
      * field is a finding of the method. A field that a property or another method binds as well is an ambiguity that the
      * startup reports before it binds any argument, and a method with the wrong number of arguments is an
      * {@code argument-mismatch}, so neither is walked here. A class that is not introspected is left to the coverage check of
-     * the resolver classes.
+     * the resolver classes. The strict checks that the walk finds are recorded in {@code checkFields} by the field of the method
+     * that reached them, for the caller to report once it knows that nothing failed to bind.
      */
     private static void methodArguments(SchemaModel schema, TypeModel model, JClass type, ObjectTypeDefinition object,
-                                        InputBindingFindings inputs, List<PropertyFinding> findings) {
+                                        InputBindingFindings inputs, List<PropertyFinding> findings,
+                                        Map<Finding, String> checkFields) {
         Set<String> propertyNames = new TreeSet<>();
         Map<String, Integer> members = new LinkedHashMap<>();
-        for (JProperty property : type.readableProperties()) {
-            propertyNames.add(property.name());
-            if (!property.annotations().has(AnnotationNames.IGNORE)) {
+        // the startup indexes every bean property, a write-only one too, so a method of its name is ambiguous with it
+        for (JProperty property : Stream.concat(type.readableProperties().stream(), type.writableProperties().stream()).toList()) {
+            if (propertyNames.add(property.name()) && !property.annotations().has(AnnotationNames.IGNORE)) {
                 members.merge(property.fieldName(), 1, Integer::sum);
             }
         }
-        type.writableProperties().forEach(it -> propertyNames.add(it.name()));
         List<JMethod> methods = new ArrayList<>();
         for (JMethod method : type.bindableMethods()) {
             if (!method.annotations().has(AnnotationNames.FIELD) || method.annotations().has(AnnotationNames.IGNORE)) {
@@ -282,6 +302,7 @@ public final class TypeClassDerivation {
             }
             String coordinate = object.getName() + "." + fieldName;
             int before = inputs.failures().size();
+            Set<Finding> checksBefore = new HashSet<>(inputs.checks());
             for (ArgumentVerdict.Slot slot : verdict.slots()) {
                 InputValueDefinition argument = slot.kind() != ArgumentVerdict.SlotKind.ARGUMENT ? null
                         : field.getInputValueDefinitions().stream().filter(it -> it.getName().equals(slot.argument())).findFirst().orElse(null);
@@ -292,9 +313,10 @@ public final class TypeClassDerivation {
             }
             for (Finding finding : inputs.failures().subList(before, inputs.failures().size())) {
                 if (!BindingCode.CLASS_NOT_INTROSPECTED.getCode().equals(finding.code())) {
-                    findings.add(new PropertyFinding(coordinate, finding));
+                    findings.add(new PropertyFinding(coordinate, finding, null));
                 }
             }
+            inputs.checks().stream().filter(it -> !checksBefore.contains(it)).forEach(it -> checkFields.putIfAbsent(it, coordinate));
         }
     }
 
@@ -324,7 +346,7 @@ public final class TypeClassDerivation {
             String member = enumClass.name() + "#" + constant;
             findings.add(new PropertyFinding(coordinate, new Finding(BindingCode.UNBOUND_ENUM_CONSTANT.getCode(), member,
                     "the enum constant " + member + " has no value in the schema enum " + name.getName(), null, null, null,
-                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore")));
+                    "add the value to the schema or remove the constant, or annotate the constant with @GraphQLIgnore"), null));
         }
     }
 
@@ -519,11 +541,21 @@ public final class TypeClassDerivation {
     }
 
     /**
-     * @param field   the coordinate of the field that the property of the class serves
-     * @param finding what the startup finds in the property, if the startup binds the class that the finding came from: a visitor
-     *                reports it as a warning, because the class is matched to the object type by its name and the startup can
-     *                replace the property or bind another class
+     * @param field      the coordinate of the field that the property or the method of the class serves
+     * @param finding    what the startup finds in the property or the method, if the startup binds the class that the finding came
+     *                   from: a visitor reports it as a warning, because the class is matched to the object type by its name and
+     *                   the startup can replace the property or bind another class
+     * @param inputClass the binary name of the input class of an {@code unmapped-input-property} finding, whose report depends on
+     *                   the other uses of the class, or {@code null} for any other finding
      */
-    public record PropertyFinding(String field, Finding finding) {
+    public record PropertyFinding(String field, Finding finding, @Nullable String inputClass) {
+    }
+
+    /**
+     * @param findings  the findings of the properties and the methods of the class
+     * @param inputUses the input classes and input types that the arguments of the methods reach, with whether each bound
+     *                  completely: the startup reports an unmapped property of an input class by every use of the class
+     */
+    public record TypeClassFindings(List<PropertyFinding> findings, List<InputBindingFindings.InputUse> inputUses) {
     }
 }
