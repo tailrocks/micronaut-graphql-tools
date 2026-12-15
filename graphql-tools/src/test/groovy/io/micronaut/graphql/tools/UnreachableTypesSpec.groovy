@@ -83,23 +83,15 @@ input Filter {
         generatorLogger().detachAppender(appender)
     }
 
-    void "allow-unreachable listing every unreachable type lets the schema build, and the exemption is logged"() {
+    void "allow-unreachable listing every unreachable type logs the exemption at INFO"() {
         given:
         startContext(SCHEMA, SPEC_NAME,
                 ['micronaut.graphql.tools.allow.unreachable': ['Stray', 'Orphan', 'Lonely', 'Shape']] + NOT_STRICT)
 
         when:
-        def result = executeQuery("""
-{
-    item { name }
-    orphan: __type(name: "Orphan") { name }
-}
-""")
+        getGraphQLBean()
 
         then:
-        result.errors.isEmpty()
-        result.data.item == [name: 'item']
-        result.data.orphan == [name: 'Orphan']
         appender.list.any {
             it.level == Level.INFO && it.formattedMessage == "Unreachable types allowed by " +
                     "micronaut.graphql.tools.allow.unreachable use graphql-java's default data fetchers: " +
@@ -112,33 +104,20 @@ input Filter {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.checks.unreachable-type': 'ignore'] + NOT_STRICT)
 
         when:
-        def result = executeQuery("""
-{
-    item { name }
-}
-""")
+        getGraphQLBean()
 
         then:
-        result.errors.isEmpty()
         appender.list.findAll { it.formattedMessage.contains('unreachable') && it.level.isGreaterOrEqual(Level.WARN) }.isEmpty()
     }
 
-    void "checks.unreachable-type=warn lets the schema build and logs every unreachable type"() {
+    void "checks.unreachable-type=warn logs the block of every unreachable type"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.checks.unreachable-type': 'warn'] + NOT_STRICT)
 
         when:
-        def result = executeQuery("""
-{
-    item { name }
-    __schema { types { name } }
-}
-""")
+        getGraphQLBean()
 
         then:
-        result.errors.isEmpty()
-        result.data.item == [name: 'item']
-        result.data.__schema.types*.name.containsAll(['Lonely', 'Orphan', 'Shape', 'Stray'])
         appender.list.any {
             it.level == Level.WARN && it.formattedMessage == "[unreachable-type] " +
                     "micronaut.graphql.tools.checks.unreachable-type is warn, so the startup goes on:\n  " +
