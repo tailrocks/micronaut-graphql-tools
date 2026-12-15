@@ -24,7 +24,7 @@ The binary-compatible contract for 1.0 covers exactly the types in the tables of
 
 The modules `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin` are build tools, and they are not on that list. The Java types of their packages, nested types included, are build-tool internals: they may change between releases, and they are not a compatibility commitment. Their supported surface is these names:
 
-* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, the tasks `verifyGraphQL`, `generateGraphQL` (`generate<Name>GraphQL` for another spec) and `exportGraphQLSchema`, as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
+* The Gradle plugin `io.micronaut.graphql.tools`: the `graphqlTools` extension, its `codegen` spec and the properties of that spec, the tasks `verifyGraphQL`, `generateGraphQL` (`generate<Name>GraphQL` for another spec) `exportGraphQLSchema` and, with a native image plugin applied, `graphqlSchemaIndex` (switched off by `graphqlTools.writeSchemaIndex`), as described on the <<codegenGradlePluginSetup,Gradle plugin>> page.
 * The generator options of the <<generatorOptions,Options>> page: the name and the default of each option. The Gradle property and the Maven parameter of an option have that name.
 * The Maven plugin goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema`, and the parameters of each goal, as described on the <<codegenMavenPluginParameters,Maven plugin>> page.
 
