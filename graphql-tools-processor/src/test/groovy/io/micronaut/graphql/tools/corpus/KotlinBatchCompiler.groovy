@@ -98,24 +98,48 @@ subprojects {
 """
     }
 
+    /** The resource that lists the external dependencies of a case build; the seed of the dependency cache reads the same file (#1654). */
+    static final String DEPENDENCIES_RESOURCE = '/kotlin-corpus-dependencies.txt'
+
+    /**
+     * The external dependencies of a case build, as lines of its {@code dependencies { }} block: the lines of
+     * {@link #DEPENDENCIES_RESOURCE} for {@code build} ({@code case} or {@code client}) and {@code processor}, indented.
+     */
+    static String dependencyLines(String build, Processor processor, String micronaut) {
+        return dependencyLines(KotlinBatchCompiler.getResourceAsStream(DEPENDENCIES_RESOURCE).getText('UTF-8'), build, processor, micronaut)
+    }
+
+    static String dependencyLines(String text, String build, Processor processor, String micronaut) {
+        List<String> otherProcessors = Processor.values().findAll { it != processor }.collect { it.configuration }
+        List<String> lines = []
+        text.eachLine { String raw ->
+            Matcher line = (raw.trim() =~ /^(?:(case|client):\s*)?(.*)$/)
+            line.find()
+            String tag = line.group(1)
+            String body = line.group(2)
+            if (!body.empty && !body.startsWith('#') && (tag == null || tag == build) && !otherProcessors.any { body.startsWith(it + '(') }) {
+                lines.add('    ' + body.replace('@micronaut@', micronaut))
+            }
+        }
+        return lines.join('\n')
+    }
+
     /** The annotation processing the build applies: what the case is judged under. */
     enum Processor {
 
-        KSP('ksp', 'kspKotlin', 'ksp', 'com.google.devtools.ksp', 'io.micronaut:micronaut-inject-kotlin'),
-        KAPT('kapt', 'kaptKotlin', 'kapt', 'org.jetbrains.kotlin.kapt', 'io.micronaut:micronaut-inject-java')
+        KSP('ksp', 'kspKotlin', 'ksp', 'com.google.devtools.ksp'),
+        KAPT('kapt', 'kaptKotlin', 'kapt', 'org.jetbrains.kotlin.kapt')
 
         final String configuration
         final String task
         final String label
         final String plugin
-        final String micronaut
 
-        Processor(String configuration, String task, String label, String plugin, String micronaut) {
+        Processor(String configuration, String task, String label, String plugin) {
             this.configuration = configuration
             this.task = task
             this.label = label
             this.plugin = plugin
-            this.micronaut = micronaut
         }
 
         static Processor fromProperty() {
@@ -437,11 +461,7 @@ dependencies {
     implementation(files(
 ${classpath}
     ))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    // the version that the Micronaut platform manages, for the cases that call kotlinx.coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
-    ${processor.configuration}("${processor.micronaut}")
+${dependencyLines('case', processor, micronaut)}
 ${path.empty ? '' : "    ${processor.configuration}(files(\n${path}\n    ))\n"}}
 
 ${options}
