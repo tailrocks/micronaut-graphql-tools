@@ -63,7 +63,7 @@ class PublishedCoreVersionTest {
         String client = Files.read(published("micronaut-graphql-tools-client", "module"));
         String clientPom = Files.read(published("micronaut-graphql-tools-client", "pom"));
         assertFalse(client.contains("\"org.gradle.category\": \"platform\""), "the client requires no platform");
-        assertFalse(clientPom.contains("<dependencyManagement>"), "the POM of the client manages no version");
+        assertFalse(clientPom.contains("<scope>import</scope>"), "the POM of the client imports no BOM");
         assertTrue(CORE_DEPENDENCY.matcher(client).find(), "the client requires Micronaut core modules");
         for (String artifact : List.of("micronaut-inject", "micronaut-http-client-core")) {
             assertTrue(client.contains("\"module\": \"" + artifact + "\""), "the client requires " + artifact);
@@ -71,6 +71,27 @@ class PublishedCoreVersionTest {
                     + Environment.MICRONAUT_CORE_FLOOR + "</version>"), "the POM of the client requires " + artifact + " at the floor");
         }
         Report.record("published modules " + MODULES + " have no core BOM and require io.micronaut " + Environment.MICRONAUT_CORE_FLOOR);
+    }
+
+    /**
+     * The constraints keep the core modules of an application on one version (#1630): one for each core module of the BOM, at the floor, in
+     * the runtime variant of the server module and of the client, and none of them a dependency, a platform or a third-party module.
+     */
+    @Test
+    void theServerAndTheClientConstrainEveryCoreModuleToTheFloor() {
+        for (String module : List.of("micronaut-graphql-tools", "micronaut-graphql-tools-client")) {
+            String metadata = Files.read(published(module, "module"));
+            int constraints = metadata.indexOf("\"dependencyConstraints\"");
+            assertTrue(constraints > 0, module + ": the metadata has dependency constraints");
+            for (String core : List.of("micronaut-inject", "micronaut-http-server", "micronaut-http-server-netty", "micronaut-router",
+                    "micronaut-http-netty", "micronaut-http-client-core", "micronaut-websocket")) {
+                assertTrue(Pattern.compile("\"module\":\\s*\"" + core + "\",\\s*\"version\":\\s*\\{\\s*\"requires\":\\s*\""
+                        + Pattern.quote(Environment.MICRONAUT_CORE_FLOOR) + "\"").matcher(metadata.substring(constraints)).find(),
+                        module + ": " + core + " is constrained to the floor");
+            }
+            assertFalse(metadata.contains("\"module\": \"netty-"), module + ": no third-party module is constrained");
+        }
+        Report.record("the server and the client constrain every io.micronaut core module to " + Environment.MICRONAUT_CORE_FLOOR);
     }
 
     @Test
