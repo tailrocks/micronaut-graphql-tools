@@ -90,6 +90,32 @@
         </configuration>
       </plugin>
       <!-- end::plugin[] -->
+      <!-- tag::enforcer[] -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>micronaut-core-floor</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <!-- io.micronaut matches the core group only; io.micronaut.serde and the other groups are not checked -->
+                  <excludes>
+                    <exclude>io.micronaut:*:[,5.3.0)</exclude>
+                  </excludes>
+                  <message>micronaut-graphql-tools 2.x needs Micronaut core 5.3.0 or newer: set the micronaut.core.version property</message>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- end::enforcer[] -->
     </plugins>
   </build>
 </project>
