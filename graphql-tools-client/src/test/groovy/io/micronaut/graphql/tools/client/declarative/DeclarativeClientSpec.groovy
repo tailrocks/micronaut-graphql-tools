@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.client.declarative
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.env.PropertySource
-import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.call.StubController
 import io.micronaut.graphql.tools.client.declarative.Types.Book

@@ -111,18 +111,16 @@ class ArchitectureRulesSpec extends Specification {
 
     @Shared JavaClasses runtimeClasses = publishedClasses.that(resideOutsideOfPackages(BUILD_TOOL_PACKAGES as String[]))
 
-    void "the classes of every published module are found"() {
-        expect:
-        publishedClasses.contain('io.micronaut.graphql.tools.internal.GraphQLFactory')
-        publishedClasses.contain('io.micronaut.graphql.tools.binding.BindingCode')
-        publishedClasses.contain('io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor')
-        publishedClasses.size() > classes.size()
-    }
-
     void "the shared rules read the classes of every module that runs in an application and none of the build tools"() {
+        given:
+        def unreadRuntime = RUNTIME_MODULE_CLASSES.collectMany { module, names -> names.findAll { !runtimeClasses.contain(it) }.collect { "$module: $it" } }
+        def missingBuildTool = BUILD_TOOL_CLASSES.findAll { !publishedClasses.contain(it) }
+        def readBuildTool = BUILD_TOOL_CLASSES.findAll { runtimeClasses.contain(it) }
+
         expect:
-        RUNTIME_MODULE_CLASSES.every { module, names -> names.every { runtimeClasses.contain(it) } }
-        BUILD_TOOL_CLASSES.every { publishedClasses.contain(it) && !runtimeClasses.contain(it) }
+        assert unreadRuntime.empty: "The shared rules do not read these classes of the modules that run in an application: ${unreadRuntime}"
+        assert missingBuildTool.empty: "The published modules do not contain these build-tool classes: ${missingBuildTool}"
+        assert readBuildTool.empty: "The shared rules read these build-tool classes: ${readBuildTool}"
         runtimeClasses.size() > classes.size()
     }
 
