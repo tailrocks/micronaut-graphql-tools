@@ -21,7 +21,7 @@ The guide sources are in `src/main/docs/guide`, listed in [`toc.yml`](src/main/d
 
 ```groovy
 dependencies {
-    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-RC1") // 1.x, Micronaut 4; see the line table below for 2.x
+    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:2.0.0-RC1") // 2.x, Micronaut 5; 1.x (Micronaut 4): 1.0.0-RC1, see the line table below
 }
 ```
 
@@ -98,17 +98,17 @@ The repository has one line per Micronaut major (see the branch model in [MAINTA
 | Line | Branch | Micronaut | JDK | Latest version | Status |
 |---|---|---|---|---|---|
 | 1.x | `1.0.x` | 4 | 17 or later | `1.0.0-RC1` | Fixes and security only |
-| 2.x | `2.0.x` (default) | 5 | 25 or later | none published (`2.0.0-SNAPSHOT` in the build) | Development |
+| 2.x | `2.0.x` (default) | 5 | 25 or later | `2.0.0-RC1` | Release candidate |
 
 Import the BOM of your line, then name the modules without a version:
 
 ```groovy
 dependencies {
-    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-RC1")) // 1.x, Micronaut 4
+    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:2.0.0-RC1")) // 2.x, Micronaut 5; 1.x (Micronaut 4): 1.0.0-RC1
 }
 ```
 
-The 2.x BOM has the same coordinates with a `2.0.0-*` version once the first 2.x milestone is tagged.
+The latest 2.x BOM is `2.0.0-RC1`, with the same coordinates.
 
 The migration notes from 1.x to 2.x are on [from1to2.adoc](src/main/docs/guide/migration/from1to2.adoc).
 
