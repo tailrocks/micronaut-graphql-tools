@@ -49,6 +49,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-build
         id: setup
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -117,6 +119,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the library jobs apply
@@ -159,10 +162,6 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
         env:
-          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
-          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
-          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
-          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       # A run on the default line (2.0.x) saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
       - name: Save the POMs of checkPom
@@ -273,6 +272,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the library checks have work: `classify-changes.py librarydocs` (the library class, but a
       # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
@@ -300,10 +300,6 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
         env:
-          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
-          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
-          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
-          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
@@ -347,6 +343,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the library jobs apply
@@ -373,10 +370,6 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -Pcodegen.goldens.skip=true -x :test-suite-benchmarks:allocationTest -x :test-suite-benchmarks:jmhSmokeTest -x :test-suite-kotlin:serdeTestJdk -x :test-suite-groovy:serdeTestJdk
         env:
-          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
-          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
-          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
-          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
@@ -415,6 +408,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the build tools jobs have work: `classify-changes.py buildtools`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the build tools jobs apply
@@ -460,7 +454,7 @@ jobs:
       # and an interrupted one a `*.part*` file: neither goes into the entry. The step saves after a failed run too, so what a
       # rate-limited run did download is not lost.
       - name: Save the Maven repository of the samples
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/1.0.x')
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x')
         run: |
           repository=test-suite-build/build/sample-work/maven-repository
           if [ -d "$repository" ]; then
@@ -469,7 +463,7 @@ jobs:
             du -sh "$repository"
           fi
       - name: Store the Maven repository of the samples
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && !cancelled() && steps.maven-samples.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x') && hashFiles('test-suite-build/build/sample-work/maven-repository/**') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-suite-build/build/sample-work/maven-repository
@@ -511,6 +505,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the library jobs apply
@@ -571,6 +566,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the library jobs apply
@@ -627,6 +623,7 @@ jobs:
         with:
           # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
           fetch-depth: 2
+          persist-credentials: false
       # The job always runs (a skipped job would fail `required checks`); this step decides whether the profile does. A pull request that
       # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. Every other event
       # (merge queue, push) profiles, and the nightly run profiles every scenario.
@@ -703,6 +700,7 @@ jobs:
         with:
           # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
           fetch-depth: 2
+          persist-credentials: false
       # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
       # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
@@ -764,23 +762,21 @@ jobs:
       fail-fast: false
       matrix:
         graalvm: ['25']
-        graphql-java: [default, ceiling]
+        graphql-java: [default]
     name: native Groovy smoke (GraalVM ${{ matrix.graalvm }}, graphql-java ${{ matrix.graphql-java }})
     steps:
-      # Groovy has no graphql-java linkage of its own: the ceiling leg of this job passes without building its images (the job and its
-      # name stay, so the required checks do not change); the Java images prove the ceiling. It also skips the checkout and the GraalVM install,
-      # a minute of a runner (several when the cache restore is slow) for no build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
           # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
           fetch-depth: 2
+          persist-credentials: false
       # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
       # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
       - name: Decide whether the native images apply
         id: gate
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
         run: |
@@ -794,11 +790,11 @@ jobs:
           fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         with:
           tools: java
       - name: Run the native smoke test
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && matrix.graphql-java == 'default'
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-groovy:nativeSmokeTest --no-daemon --no-parallel -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
           GRAALVM_QUICK_BUILD: 'true'
@@ -811,6 +807,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
@@ -878,6 +876,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
       - name: Decide whether the docs job applies
@@ -928,13 +927,12 @@ jobs:
     name: consumer-name guard
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Two commits: the merge commit of a pull request and its base (HEAD^1), for the release-note check of the changed files.
           fetch-depth: 2
+          persist-credentials: false
       - name: Scan for forbidden names
         env:
           FORBIDDEN_NAMES: ${{ secrets.FORBIDDEN_NAMES }}
@@ -1001,7 +999,7 @@ jobs:
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
   # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.
-  # The ruleset also requires the branch to be up to date with 2.0.x, so a green run is a run on top of the current 2.0.x.
+  # The rulesets do not require the branch to be up to date (`strict_required_status_checks_policy: false`, MAINTAINING.md rule 2): a green run is a run on the merge with the 2.0.x of the start of that run.
   required:
     name: required checks
     # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
