@@ -24,6 +24,7 @@ import org.apache.maven.toolchain.Toolchain
 import org.apache.maven.toolchain.ToolchainManager
 import spock.lang.Specification
 import spock.lang.TempDir
+import spock.util.concurrent.PollingConditions
 
 import javax.xml.parsers.DocumentBuilderFactory
 import java.nio.file.Files
@@ -173,11 +174,9 @@ class ExportSchemaMojoSpec extends Specification {
 
         when:
         exporter.start()
-        long readyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!Files.isRegularFile(ready) && System.nanoTime() < readyDeadline) {
-            Thread.sleep(20)
+        new PollingConditions(timeout: 10, delay: 0.02).eventually {
+            assert Files.isRegularFile(ready): "The child did not publish its ready witness. Export failure: ${failure.get()}"
         }
-        assert Files.isRegularFile(ready): "The child did not publish its ready witness. Export failure: ${failure.get()}"
         List<String> childWitness = Files.readAllLines(ready)
         childPid.set(Long.parseLong(childWitness.get(0)))
         stagingDirectory.set(Path.of(childWitness.get(1)))
@@ -202,10 +201,12 @@ class ExportSchemaMojoSpec extends Specification {
         }
         exporter?.interrupt()
         exporter?.join(TimeUnit.SECONDS.toMillis(5))
-        long readinessDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (childPid != null && childPid.get() == 0 && ready != null && !Files.isRegularFile(ready)
-                && System.nanoTime() < readinessDeadline) {
-            Thread.sleep(20)
+        if (childPid != null && childPid.get() == 0 && ready != null) {
+            try {
+                new PollingConditions(timeout: 5, delay: 0.02).eventually { assert Files.isRegularFile(ready) }
+            } catch (AssertionError neverPublished) {
+                // no child started: the checks below find no pid and clean nothing
+            }
         }
         if (childPid != null && childPid.get() == 0 && ready != null && Files.isRegularFile(ready)) {
             List<String> lateWitness = Files.readAllLines(ready)

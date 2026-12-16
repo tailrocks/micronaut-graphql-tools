@@ -54,6 +54,7 @@ import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
+import io.micronaut.inject.qualifiers.Qualifiers
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
@@ -387,11 +388,13 @@ type Child {
 
     void "a returned publisher that is never subscribed starts no execution"() {
         given:
-        startContext(SCHEMA, SPEC_NAME + '.probe', ['micronaut.graphql.tools.execution.executor': 'io'])
+        startContext(SCHEMA, SPEC_NAME + '.probe', ['micronaut.graphql.tools.execution.executor': 'probe',
+                                                    'micronaut.executors.probe.type'              : 'fixed',
+                                                    'micronaut.executors.probe.nThreads'          : 1])
 
-        when:
+        when: 'the one worker of the executor has run everything that the call submitted'
         invocation().invoke(new GraphQLInvocationData('{ hello }', null, [:]), null, null)
-        Thread.sleep(200)
+        applicationContext.getBean(ExecutorService, Qualifiers.byName('probe')).submit { }.get(5, TimeUnit.SECONDS)
 
         then:
         ProbeCustomizer.CALLED.get() == 0
