@@ -15,14 +15,16 @@
  */
 package example.directives
 
-import example.support.BindingHarness
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
+import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.manifest.BindingManifest
 import io.micronaut.runtime.server.EmbeddedServer
 import spock.lang.Specification
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.binding.BindingCode
+
+import static example.support.BindingHarness.bindingFailure
 
 class DirectiveStartupSpec extends Specification {
 
@@ -33,20 +35,22 @@ class DirectiveStartupSpec extends Specification {
 
     def 'a directive wired by a named and an every-element SchemaDirective fails the startup'() {
         when:
-        Throwable e = failure([:], DirectiveFixtures.CONFLICT)
+        start([:], DirectiveFixtures.CONFLICT).close()
 
         then:
-        e instanceof SchemaBindingException
+        BeanInstantiationException thrown = thrown()
+        SchemaBindingException e = bindingFailure(thrown)
         e.getCode() == BindingCode.DUPLICATE_DIRECTIVE_WIRING
         e.message.startsWith('[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean')
     }
 
     def 'an applied directive without a wiring fails the startup by default'() {
         when:
-        Throwable e = failure([:], DirectiveFixtures.UNWIRED)
+        start([:], DirectiveFixtures.UNWIRED).close()
 
         then:
-        e instanceof SchemaBindingException
+        BeanInstantiationException thrown = thrown()
+        SchemaBindingException e = bindingFailure(thrown)
         e.getCode() == BindingCode.UNWIRED_DIRECTIVE
         e.message.startsWith('[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)')
     }
@@ -76,8 +80,12 @@ class DirectiveStartupSpec extends Specification {
     }
 
     def 'unwired-directives fail fails the startup even with strict off'() {
-        expect:
-        failure([(UNWIRED_DIRECTIVES): 'fail', (STRICT): false], DirectiveFixtures.UNWIRED).getCode() == BindingCode.UNWIRED_DIRECTIVE
+        when:
+        start([(UNWIRED_DIRECTIVES): 'fail', (STRICT): false], DirectiveFixtures.UNWIRED).close()
+
+        then:
+        BeanInstantiationException thrown = thrown()
+        bindingFailure(thrown).getCode() == BindingCode.UNWIRED_DIRECTIVE
     }
 
     def 'strict off alone starts and records the directive in the manifest'() {
@@ -105,10 +113,11 @@ class DirectiveStartupSpec extends Specification {
 
     def 'a schema-level directive that no schema customizer is listed for fails the startup'() {
         when:
-        Throwable e = failure([(SCHEMA_CUSTOMIZER_DIRECTIVES): ['other']], DirectiveFixtures.SCHEMA_UNLISTED)
+        start([(SCHEMA_CUSTOMIZER_DIRECTIVES): ['other']], DirectiveFixtures.SCHEMA_UNLISTED).close()
 
         then:
-        e instanceof SchemaBindingException
+        BeanInstantiationException thrown = thrown()
+        SchemaBindingException e = bindingFailure(thrown)
         e.getCode() == BindingCode.UNWIRED_DIRECTIVE
         e.message.contains('@audit (schema definition)')
     }
@@ -122,10 +131,6 @@ class DirectiveStartupSpec extends Specification {
 
         cleanup:
         context?.close()
-    }
-
-    private static SchemaBindingException failure(Map<String, Object> properties, String environment) {
-        BindingHarness.failure { start(properties, environment).close() }
     }
 
     private static ApplicationContext start(Map<String, Object> properties, String environment) {
