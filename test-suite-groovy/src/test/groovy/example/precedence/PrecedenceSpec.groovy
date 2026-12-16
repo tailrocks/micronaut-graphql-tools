@@ -15,43 +15,19 @@
  */
 package example.precedence
 
-import graphql.GraphQL
-import graphql.schema.GraphQLSchema
-import io.micronaut.context.ApplicationContext
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
+
+import static example.support.BindingHarness.failure
+import static example.support.BindingHarness.run
 
 // The Groovy suite runs on the JVM: the precedence rule for a field that a property and a type resolver method can
 // both bind.
 class PrecedenceSpec extends Specification {
 
     static final String PRECEDENCE = 'micronaut.graphql.tools.precedence'
-
-    private static Object run(Map<String, Object> properties, String environment, String query) {
-        ApplicationContext context = ApplicationContext.run(properties, environment)
-        try {
-            def result = GraphQL.newGraphQL(context.getBean(GraphQLSchema)).build().execute(query)
-            assert result.errors.isEmpty(): result.errors.toString()
-            return result.getData()
-        } finally {
-            context.close()
-        }
-    }
-
-    private static Throwable failure(Map<String, Object> properties, String environment) {
-        try {
-            run(properties, environment, '{ __typename }')
-            return null
-        } catch (Exception e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null && !cause.cause.is(cause)) {
-                cause = cause.cause
-            }
-            return cause
-        }
-    }
 
     void 'a resolver that declares its coordinate binds the field next to a property'() {
         expect:

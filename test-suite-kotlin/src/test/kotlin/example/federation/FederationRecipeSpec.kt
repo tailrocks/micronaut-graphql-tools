@@ -15,16 +15,15 @@
  */
 package example.federation
 
+import example.support.failure
 import graphql.ExecutionInput
 import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.authentication.Authentication
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -88,11 +87,7 @@ abstract class FederationRecipeSpec {
     // end::strict[]
 
     private fun assertFindings(properties: Map<String, Any>, code: String) {
-        var e: Throwable = assertThrows(Exception::class.java) { ApplicationContext.run(properties, FEDERATION).close() }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
+        val e = failure { ApplicationContext.run(properties, FEDERATION).close() }
         assertTrue(e.message!!.contains(code), e.message)
     }
 }

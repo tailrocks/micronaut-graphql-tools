@@ -15,28 +15,14 @@
  */
 package example.executeon
 
-import graphql.schema.GraphQLSchema
-import io.micronaut.context.ApplicationContext
+import example.support.failure
 import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // Runs on the JVM and as a native binary (nativeTest): the startup failures of @ExecuteOn.
 class ExecuteOnFailureTest {
-
-    private fun failure(environment: String): SchemaBindingException {
-        var e: Throwable = assertThrows(Exception::class.java) {
-            ApplicationContext.run(mapOf<String, Any>(), environment).use { context -> context.getBean(GraphQLSchema::class.java) }
-        }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
-        return e as SchemaBindingException
-    }
 
     @Test
     fun `an unknown executor fails the startup and lists the executor beans`() {

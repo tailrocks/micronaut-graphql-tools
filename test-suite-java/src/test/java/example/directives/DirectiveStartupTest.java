@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.bindingFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -119,15 +120,8 @@ class DirectiveStartupTest {
         }
     }
 
-    private static Throwable rootFailure(Map<String, Object> properties, String environment) {
-        BeanInstantiationException e = assertThrows(BeanInstantiationException.class, () -> {
-            start(properties, environment).close();
-        });
-        Throwable cause = e;
-        while (!(cause instanceof SchemaBindingException) && cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        return cause;
+    private static SchemaBindingException rootFailure(Map<String, Object> properties, String environment) {
+        return bindingFailure(assertThrows(BeanInstantiationException.class, () -> start(properties, environment).close()));
     }
 
     private static ApplicationContext start(Map<String, Object> properties, String environment) {

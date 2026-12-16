@@ -15,14 +15,13 @@
  */
 package example.models
 
+import example.support.failure
 import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -75,12 +74,7 @@ class OpenModelTest {
 
     @Test
     fun `the marker directive needs to be inert or wired`() {
-        var e: Throwable = assertThrows(Exception::class.java) { ApplicationContext.run(mapOf<String, Any>(), OPEN_MODEL_UNLISTED).close() }
-        while (e !is SchemaBindingException && e.cause != null) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
-        val failure = e as SchemaBindingException
+        val failure = failure(OPEN_MODEL_UNLISTED)
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, failure.code)
         assertTrue(failure.message!!.contains("@open (Entity)"), failure.message)
     }

@@ -15,41 +15,20 @@
  */
 package example.rename;
 
-import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
-import io.micronaut.context.ApplicationContext;
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
+import static example.support.BindingHarness.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): a field bound to a member with another name.
 class RenameTest {
 
     private static final String PREFIXES = "micronaut.graphql.tools.resolver-accessor-prefixes";
-
-    private static Object run(Map<String, Object> properties, String environment, String query) {
-        try (ApplicationContext context = ApplicationContext.run(properties, environment)) {
-            GraphQLSchema schema = context.getBean(GraphQLSchema.class);
-            ExecutionResult result = GraphQL.newGraphQL(schema).build().execute(query);
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-            return result.getData();
-        }
-    }
-
-    private static SchemaBindingException failure(Map<String, Object> properties, String environment) {
-        Throwable e = assertThrows(Exception.class, () -> run(properties, environment, "{ __typename }"));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
-        return (SchemaBindingException) e;
-    }
 
     @Test
     void aFieldNamedLikeAKeywordBindsToAMemberWithAnotherName() {

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static example.support.BindingHarness.bindingFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,7 +49,8 @@ class EagerBindingTest {
         BeanInstantiationException e = assertThrows(BeanInstantiationException.class,
                 () -> ApplicationContext.run(EmbeddedServer.class, PORT, BrokenBindingFactory.ENVIRONMENT));
 
-        assertTrue(rootCause(e).getMessage().contains("Query.unbound"), rootCause(e).getMessage());
+        String message = bindingFailure(e).getMessage();
+        assertTrue(message.contains("Query.unbound"), message);
     }
 
     @Test
@@ -57,7 +59,8 @@ class EagerBindingTest {
                 () -> ApplicationContext.run(EmbeddedServer.class, PORT,
                         BrokenBindingFactory.ENVIRONMENT, HostGraphQLFactory.ENVIRONMENT));
 
-        assertTrue(rootCause(e).getMessage().contains("Query.unbound"), rootCause(e).getMessage());
+        String message = bindingFailure(e).getMessage();
+        assertTrue(message.contains("Query.unbound"), message);
     }
 
     @Test
@@ -106,21 +109,12 @@ class EagerBindingTest {
         }
     }
 
-    private static Throwable rootCause(Throwable e) {
-        while (e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        return e;
-    }
-
     private static Map<String, Object> contractPort(String testCase) {
         return Map.of("micronaut.server.port", -1, ReturnTypeContractFactory.CASE_PROPERTY, testCase);
     }
 
     private static void assertReturnTypeMismatch(BeanInstantiationException exception, String coordinate, String method) {
-        Throwable cause = rootCause(exception);
-        assertTrue(cause instanceof SchemaBindingException, cause.toString());
-        SchemaBindingException failure = (SchemaBindingException) cause;
+        SchemaBindingException failure = bindingFailure(exception);
         assertEquals(BindingCode.INCORRECT_CLASS_MAPPING, failure.getCode());
         assertEquals(coordinate, failure.getCoordinate());
         assertTrue(failure.getMessage().contains("GraphQL coordinate: " + coordinate), failure.getMessage());
