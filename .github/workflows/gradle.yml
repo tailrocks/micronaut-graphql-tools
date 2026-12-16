@@ -303,6 +303,7 @@ jobs:
         with:
           # two commits: the classify step below diffs the pull request merge commit against its first parent
           fetch-depth: 2
+          persist-credentials: false
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
@@ -327,10 +328,6 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=${{ matrix.graphql-java }}
         env:
-          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
-          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
-          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
-          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())

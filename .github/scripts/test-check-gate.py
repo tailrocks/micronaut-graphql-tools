@@ -145,6 +145,10 @@ expect("an allocation job on the default leg only fails", edit_job("allocation",
 expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
 expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {LIB}\n"), True)
 expect("an allocation job with a plain if fails", edit_job("allocation", SEED_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
+expect("an allocation job that runs a second task fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", f"./gradlew {ALLOC} :test-suite-benchmarks:test --no-daemon"), False, "as its only task")
+expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", "--no-daemon -Pallocation.update -PgraphqlJavaLeg"), False, "-Pallocation.update")
+expect("a checkout that keeps the git token fails", edit_job("allocation", "          persist-credentials: false\n", ""), False, "persist-credentials: false")
+expect("a checkout of build that keeps the git token fails", edit_job("build", "          persist-credentials: false\n", ""), False, "job `build` must set")
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")

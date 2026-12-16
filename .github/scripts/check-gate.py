@@ -27,7 +27,8 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      its failure artifact.
  12. `allocationTest` is left to the `allocation` job: the `./gradlew build` command of `build` excludes it on every leg (`-x :test-suite-benchmarks:allocationTest` before the
      graphql-java condition), and the `allocation` job exists, runs the same matrix legs as `build`, and runs that task alone (not `build`, not excluded, with the leg of its matrix):
-     a leg would otherwise run the allocation gate twice, or never.
+     a leg would otherwise run the allocation gate twice, or never; neither matrix may be empty, and the command may not update the baselines (`-Pallocation.update`).
+ 13. a checkout of gradle.yml does not set `persist-credentials: false`: every job runs pull-request code, which would find the git token in `.git/config`.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -334,13 +335,23 @@ if build_body is not None:
 if allocation_body is None:
     problems.append(f"gradle.yml has no `allocation` job: `build` leaves `{ALLOCATION_TASK}` out, so no job would run the allocation gate")
 else:
-    if build_body is not None and matrix_legs(allocation_body) != matrix_legs(build_body):
+    if build_body is not None and not matrix_legs(build_body):
+        problems.append("rule 12 reads no matrix legs of job `build` (`- java:` and `graphql-java:` lines of its `include:` list): fix the layout or the parser")
+    if build_body is not None and sorted(matrix_legs(allocation_body)) != sorted(matrix_legs(build_body)):
         problems.append(f"the matrix legs of job `allocation` {matrix_legs(allocation_body)} differ from those of `build` {matrix_legs(build_body)}: the baselines differ per graphql-java leg, so every leg that `build` runs needs its allocation run")
     alloc_run = next((l for l in allocation_body if re.match(r"^        run: .*\./gradlew ", l)), "")
-    if not re.search(rf"\./gradlew {re.escape(ALLOCATION_TASK)}(\s|$)", alloc_run) or re.search(r"-x\s+\S*allocationTest\b", alloc_run):
+    alloc_args = re.sub(r"\$\{\{.*?\}\}", "EXPR", alloc_run.partition("./gradlew ")[2]).split()
+    if [a for a in alloc_args if not a.startswith("-")] != [ALLOCATION_TASK] or "-x" in alloc_args:
         problems.append(f"job `allocation` must run `./gradlew {ALLOCATION_TASK}` as its only task and not exclude it: running `build` there would build and test the whole project")
+    if any(a.startswith("-Pallocation.update") for a in alloc_args):
+        problems.append("job `allocation` must not pass `-Pallocation.update`: it rewrites the baselines and passes on every result")
     if "-PgraphqlJavaLeg=${{ matrix.graphql-java }}" not in alloc_run:
         problems.append("the Gradle command of job `allocation` must pass `-PgraphqlJavaLeg=${{ matrix.graphql-java }}`: without it every leg would measure the default one")
+
+for name, body in jobs.items():
+    for step in steps_of(body) or []:
+        if any(re.match(r"^      - uses: actions/checkout@", l) for l in step) and not any(re.match(r"^          persist-credentials: false\s*$", l) for l in step):
+            problems.append(f"the checkout of job `{name}` must set `persist-credentials: false`: the job runs pull-request code, which would find the git token in `.git/config`")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
