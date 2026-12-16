@@ -17,8 +17,6 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -34,7 +32,6 @@ import org.dataloader.DataLoader
 import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -67,17 +64,13 @@ type Item { id: ID! name: String broken: String failed: String }
         MAPPED.clear()
     }
 
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
-    }
-
     void "with the timing on a handle is taken once per loader and each batch is observed once"() {
         given:
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
 
         when:
-        def first = run('{ items(count: 3) { name } }')
-        def second = run('{ items(count: 2) { name } }')
+        def first = invoke('{ items(count: 3) { name } }')
+        def second = invoke('{ items(count: 2) { name } }')
 
         then:
         first.data.items*.name == ['n0', 'n1', 'n2']
@@ -91,7 +84,7 @@ type Item { id: ID! name: String broken: String failed: String }
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ items(count: 3) { name } }')
+        def result = invoke('{ items(count: 3) { name } }')
 
         then:
         result.data.items*.name == ['n0', 'n1', 'n2']
@@ -104,7 +97,7 @@ type Item { id: ID! name: String broken: String failed: String }
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
 
         when:
-        def result = run('subscription { watched(count: 2, events: 2) { name } }')
+        def result = invoke('subscription { watched(count: 2, events: 2) { name } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
@@ -120,7 +113,7 @@ type Item { id: ID! name: String broken: String failed: String }
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
 
         when:
-        def result = run('{ items(count: 1) { broken } }')
+        def result = invoke('{ items(count: 1) { broken } }')
 
         then:
         OBSERVED == ['brokenLoader']
@@ -137,7 +130,7 @@ type Item { id: ID! name: String broken: String failed: String }
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.data-loader-timing': true])
 
         when:
-        def result = run('{ items(count: 1) { failed } }')
+        def result = invoke('{ items(count: 1) { failed } }')
 
         then:
         OBSERVED == ['failedLoader']

@@ -22,8 +22,6 @@ import graphql.schema.DataFetcher
 import graphql.schema.DataFetchingEnvironment
 import graphql.schema.DataFetchingEnvironmentImpl
 import graphql.schema.FieldCoordinates
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.convert.value.ConvertibleValues
 import io.micronaut.core.propagation.PropagatedContext
@@ -109,8 +107,7 @@ type Parent {
     private ExecutionResult run(String query, MarkerElement element = new MarkerElement('request-1')) {
         def scope = PropagatedContext.getOrEmpty().plus(element).propagate()
         try {
-            return Mono.from(applicationContext.getBean(GraphQLInvocation)
-                    .invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
+            return invoke(query)
         } finally {
             scope.close()
         }
