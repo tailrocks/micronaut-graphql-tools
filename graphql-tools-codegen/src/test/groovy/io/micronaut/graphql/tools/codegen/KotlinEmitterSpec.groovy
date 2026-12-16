@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -378,7 +377,6 @@ type Query {
 }
 '''
 
-    @Unroll
     def "sibling interfaces at one level never hide each other's mapped annotation on the #style property"() {
         given:
         def schema = '''directive @secured(role: String) on FIELD_DEFINITION
@@ -550,7 +548,6 @@ type Query { impl: Impl }
         Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options).find { it.path() == 'com/example/model/T.kt' }.content()
     }
 
-    @Unroll
     def "a mapped directive annotation of an interface field reaches the #style property of every implementer, at any depth"() {
         given:
         def schema = '''directive @admin on FIELD_DEFINITION
@@ -614,7 +611,6 @@ type Query { probe(filter: Filter): String pick: Pick }
         !member.contains('@Secured')
     }
 
-    @Unroll
     def "a guard declared only on an intermediate interface is left off the repeated interface property and reaches the #style property of the implementer"() {
         given:
         def schema = '''directive @admin on FIELD_DEFINITION
@@ -844,7 +840,6 @@ type Query { product: Product }'''
         compiledInBatch('per-type-contracts')
     }
 
-    @Unroll
     def "the name constants of #constants compile; TYPES has the names type and NONE has no names directory"() {
         given:
         def options = options().toBuilder().nameConstants(constants).build()
@@ -861,7 +856,6 @@ type Query { product: Product }'''
 
     // the three combinations that are the contract of the return options keep a full snapshot; the others keep only the file an option
     // changes in every variant, the Book query contract (the Ticks contract for the subscription return type)
-    @Unroll
     def "the return options #name match the golden snapshot and compile"() {
         given:
         def files = emit('kotlin-return-options-' + name, options.call('com.example'), CONTRACTS)
@@ -876,7 +870,6 @@ type Query { product: Product }'''
         'combined'     | VARIANTS['ro-combined'][1]
     }
 
-    @Unroll
     def "the return option #name changes the Book query contract as the delta golden shows and compiles"() {
         given:
         def path = name == 'flow' ? 'com/example/resolver/TicksSubscriptionResolver.kt' : 'com/example/resolver/BookQueryResolver.kt'

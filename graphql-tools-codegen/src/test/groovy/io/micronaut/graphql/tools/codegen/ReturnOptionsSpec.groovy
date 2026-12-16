@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -54,7 +53,6 @@ type Subscription {
 }
 '''
 
-    @Unroll
     def "#name matches the golden snapshot and compiles"() {
         given:
         def files = generate(options)
@@ -144,7 +142,6 @@ type Subscription {
         editors.parameterTypes*.simpleName == ['Book', 'Integer']
     }
 
-    @Unroll
     def "the loader entry #entries fails the generation with invalid-option-value"() {
         when:
         def diagnostics = Options.builder().packageName('com.example').dataLoaderParameters(entries).build()

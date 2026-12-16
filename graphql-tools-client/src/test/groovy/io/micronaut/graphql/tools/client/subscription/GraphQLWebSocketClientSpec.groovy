@@ -39,7 +39,6 @@ import reactor.core.publisher.Flux
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 import spock.util.concurrent.PollingConditions
 
 import java.net.ServerSocket
@@ -208,7 +207,6 @@ class GraphQLWebSocketClientSpec extends Specification {
         closeCodeOf(label) == 1000
     }
 
-    @Unroll
     void "the close code #code is a GraphQLSubscriptionException with the code"() {
         when:
         collect(clients.stub.subscribe(ticks(), payload(label(), [mode: "close:${code}".toString()])))

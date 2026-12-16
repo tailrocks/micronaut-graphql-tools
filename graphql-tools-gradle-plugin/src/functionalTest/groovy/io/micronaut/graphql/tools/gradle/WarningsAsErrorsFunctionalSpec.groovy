@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /** Checks that warningsAsErrors fails the generation on a warning, and that flipping it reruns the task. */
 class WarningsAsErrorsFunctionalSpec extends PluginFunctionalSpec {
@@ -34,7 +33,6 @@ class WarningsAsErrorsFunctionalSpec extends PluginFunctionalSpec {
         """.stripIndent())
     }
 
-    @Unroll
     def "a warning passes by default, fails with warningsAsErrors, and the flip reruns the task on Gradle #gradle"() {
         given:
         settings()

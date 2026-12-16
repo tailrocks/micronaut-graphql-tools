@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.util.stream.Collectors
@@ -181,7 +180,6 @@ class App {
         new java.util.zip.ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
     }
 
-    @Unroll
     def "compileJava alone generates first, the source calls the generated request, and Serde introspects the records on Gradle #gradle"() {
         given:
         javaProject()
@@ -199,7 +197,6 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "sourcesJar alone generates first and carries the generated client files on Gradle #gradle"() {
         given:
         javaProject()
@@ -217,7 +214,6 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the compile of the generated client is reused from the build cache and the configuration cache on Gradle #gradle"() {
         given:
         javaProject()
@@ -246,7 +242,6 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a change to one document recompiles the classes of its operation only on Gradle #gradle"() {
         given:
         javaProject(false)
@@ -303,7 +298,6 @@ class App {
         introspected()
     }
 
-    @Unroll
     def "compileGroovy alone generates first, and the Groovy source compiles against the generated client on Gradle #gradle"() {
         given:
         groovyProject()

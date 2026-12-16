@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.codegen
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -108,7 +107,6 @@ public record MomentMillisListValue(
         assert compiled.success, compiled.toString()
     }
 
-    @Unroll
     def "the #scalar #shape root payload round trips through its codec and #reader"() {
         given:
         def loader = compiled.isolated()

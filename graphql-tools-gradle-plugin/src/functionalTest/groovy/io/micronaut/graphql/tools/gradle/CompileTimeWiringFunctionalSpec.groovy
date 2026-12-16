@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
 
 /**
  * The compile-time wiring: graphqlTools.schemaDirs reaches the processor for javac, the Groovy compiler, KSP and kapt, and only
@@ -25,7 +24,6 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
 
     private static final String PROCESSOR = 'io.micronaut.graphql.tools:micronaut-graphql-tools-processor:0'
 
-    @Unroll
     def "javac gets the schema directory and the module directory when the processor is declared on Gradle #gradle"() {
         given:
         settings()
@@ -53,7 +51,6 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "javac gets no option when the processor is not declared on Gradle #gradle"() {
         given:
         settings()
@@ -75,7 +72,6 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy compiler gets the schema directory as a system property of its JVM on Gradle #gradle"() {
         given:
         settings()

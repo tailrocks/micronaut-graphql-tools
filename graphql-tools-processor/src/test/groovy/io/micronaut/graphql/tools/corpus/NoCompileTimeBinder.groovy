@@ -18,8 +18,8 @@ package io.micronaut.graphql.tools.corpus
 import groovy.transform.CompileStatic
 
 /**
- * The compile-time backend until #150: it cannot judge a case, so the runner asserts only the recorded expectations
- * of {@code compile.txt} against {@code runtime.txt}.
+ * The compile-time backend that cannot judge a case, for a run that does not compile with the checks on: the runner asserts
+ * only the recorded expectations of {@code compile.txt} against {@code runtime.txt}.
  */
 @CompileStatic
 final class NoCompileTimeBinder implements CompileTimeBinder {
@@ -31,7 +31,7 @@ final class NoCompileTimeBinder implements CompileTimeBinder {
 
     @Override
     String getName() {
-        return 'compile-time (not available until #150)'
+        return 'compile-time (not available)'
     }
 
     @Override

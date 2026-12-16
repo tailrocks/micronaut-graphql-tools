@@ -20,7 +20,6 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -67,7 +66,6 @@ type Query {
 }
 """
 
-    @Unroll
     void "use extended graphql-java scalars as method return types wrapped with CompletionStage"() {
         given:
         startContext(schema, SPEC_NAME)

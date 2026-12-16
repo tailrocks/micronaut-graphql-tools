@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -55,7 +54,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         """
     }
 
-    @Unroll
     def "compileGroovy holds no absolute path in its inputs but the processor still gets the directories on Gradle #gradle"() {
         given:
         settings()
@@ -128,7 +126,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         !output.readLines().findAll { it.startsWith('INPUT[') }.any { it.contains(project.toRealPath().toString()) || it.contains(project.toString()) }
     }
 
-    @Unroll
     def "schemaDirs set in afterEvaluate and in a script applied after the plugin reach javac and Groovy on Gradle #gradle"() {
         given:
         settings()
@@ -163,7 +160,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a processor dependency that another plugin adds in afterEvaluate still gets the directories on Gradle #gradle"() {
         given:
         settings()
@@ -227,7 +223,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         """.stripIndent())
     }
 
-    @Unroll
     def "the same project in another directory takes compileGroovy from the shared build cache, and a schema edit reruns it, on Gradle #gradle"() {
         given:
         def repository = stubProcessorRepository()

@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -76,7 +75,6 @@ type Subscription {
 
     static final List<String> ENTRIES = ['Book.reviews[]', 'Book.notes[]', 'Book.title', 'Book.year', 'Book.subtitle', 'Book.added']
 
-    @Unroll
     def "#name matches the golden snapshot and compiles"() {
         given:
         def files = generate(options)
@@ -124,7 +122,6 @@ type Subscription {
         mapped.files().find { it.path().endsWith('Book.java') }.content().contains('DataFetcherResult<@Nullable OffsetDateTime> added')
     }
 
-    @Unroll
     def "an entry on #target is an error that names the supported targets"() {
         when:
         def result = run(base().dataFetcherResultFields([entry]).build())
@@ -159,7 +156,6 @@ type Subscription {
         files.find { it.path().endsWith('BookResolver.java') }.content().contains('DataFetcherResult<@Nullable String> summary')
     }
 
-    @Unroll
     def "a field in resolverFields and dataFetcherResultFields leaves the #language model without the property and wraps the contract result"() {
         given:
         def files = generate(base().language(lang).resolverFields(['Book.title']).dataFetcherResultFields(['Book.title']).build())

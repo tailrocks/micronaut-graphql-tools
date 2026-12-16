@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -131,7 +130,6 @@ class ClientInterfaceSpec extends Specification {
         result.files().empty
     }
 
-    @Unroll
     def "a generated interface rejects no-argument Object method #method from operation #operation"() {
         when:
         def result = generateOperations("query $operation { value }")

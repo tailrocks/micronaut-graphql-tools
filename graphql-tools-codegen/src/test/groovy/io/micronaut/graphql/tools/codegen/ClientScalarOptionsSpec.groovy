@@ -271,7 +271,8 @@ class ClientScalarOptionsSpec extends Specification {
             def result = run(MAPPINGS, UnmappedScalars.OBJECT, CODECS, FORMS)
             assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
             def extra = ['com/example/caller/OptionsCaller.java': resource('OptionsCaller.java'), 'com/example/codec/Rgb.java': resource('Rgb.java'),
-                         'com/example/codec/RgbCodec.java': resource('RgbCodec.java')]
+                         'com/example/codec/RgbCodec.java': resource('RgbCodec.java'),
+                         'com/example/codec/WallClockCodec.java': resource('WallClockCodec.java')]
             compiled = ClientCompilation.checked(Files.createTempDirectory('client-scalar-options'), result.files(), extra, FIXTURE)
             assert compiled.success, compiled.toString()
         }

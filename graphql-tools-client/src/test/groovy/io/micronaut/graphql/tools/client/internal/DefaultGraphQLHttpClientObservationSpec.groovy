@@ -34,7 +34,6 @@ import org.reactivestreams.Publisher
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CancellationException
@@ -111,7 +110,6 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
                 [OperationType.QUERY, OperationType.QUERY]
     }
 
-    @Unroll
     void "a synchronous #stage failure ends the observation once"() {
         given:
         def observer = new RecordingObserver()
@@ -140,7 +138,6 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         stage << ['exchange', 'subscribe']
     }
 
-    @Unroll
     void "an externally completed #completion future ends the observation before a late response"() {
         given:
         def observer = new RecordingObserver()
@@ -262,7 +259,6 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         observer.outcomes == [ClientRequestOutcome.SUCCESS]
     }
 
-    @Unroll
     void "a public #timeoutMode completion ends the observation as an error"() {
         given:
         def observer = new RecordingObserver()
@@ -389,7 +385,6 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         observer.outcomes == [ClientRequestOutcome.ERROR, ClientRequestOutcome.ERROR]
     }
 
-    @Unroll
     void "an obtrusion during observer notification is applied after the initial result (#exceptional)"() {
         given:
         def observer = new ReentrantObtrusionObserver(exceptional)
@@ -528,7 +523,6 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         observer.outcomes == [ClientRequestOutcome.ERROR]
     }
 
-    @Unroll
     void "a session stores cookies from a late #responseKind response"() {
         given:
         def publisher = new DelayedPublisher()

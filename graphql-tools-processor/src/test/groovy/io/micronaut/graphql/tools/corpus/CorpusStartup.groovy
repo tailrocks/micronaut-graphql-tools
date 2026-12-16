@@ -39,8 +39,8 @@ import java.util.regex.Matcher
  * case, and it talks to the runner in JDK types only: a map with {@code findings} (a list of
  * {@code [code, coordinate, location]}), {@code message} (the message of the binding failure), {@code manifest} and {@code failure}.
  *
- * <p>The codes are the check names for the strict-mode checks and the simple name of the exception for the
- * other failures, until the stable codes of #237 land.</p>
+ * <p>The codes are the {@link BindingCode} codes: the check names for the strict-mode checks and the code of the exception
+ * for the other failures.</p>
  */
 @CompileStatic
 final class CorpusStartup {

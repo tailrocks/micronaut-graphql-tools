@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Path
 
@@ -51,7 +50,6 @@ class ClientCorpusSpec extends Specification {
         io.micronaut.graphql.tools.binding.BindingCode.values().findAll { it.code.startsWith('client-') }*.code.every { codes.contains(it) }
     }
 
-    @Unroll
     void "#corpusCase.name [#language.dir]"() {
         expect:
         runner.run(corpusCase, language)

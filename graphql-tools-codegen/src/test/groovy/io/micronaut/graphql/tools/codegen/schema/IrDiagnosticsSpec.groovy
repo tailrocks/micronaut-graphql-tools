@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.RootContracts
 import io.micronaut.graphql.tools.codegen.Origin
 import spock.lang.Specification
-import spock.lang.Unroll
 
 class IrDiagnosticsSpec extends Specification {
 
@@ -61,7 +60,6 @@ class IrDiagnosticsSpec extends Specification {
                         new io.micronaut.graphql.tools.codegen.ir.shared.TypeRef.Mapped('java.time.Instant', false), true)]
     }
 
-    @Unroll
     def "a Java keyword as #what is an error with the element and its location"() {
         when:
         def result = build(schema)
@@ -83,7 +81,6 @@ class IrDiagnosticsSpec extends Specification {
         'a root field'      | 'type Query {\n  package: String\n}'                             | 2    | 3      | "The field 'Query.package' (schema.graphqls:2:3) cannot be generated: package is a Java keyword. Rename it in the schema, or map it with the option identifierMappings.Query.package."
     }
 
-    @Unroll
     def "a #language keyword is an error only for that language"() {
         given:
         def schema = 'type Query { q: String }\ntype A {\n  ' + word + ': String\n}'
@@ -102,7 +99,6 @@ class IrDiagnosticsSpec extends Specification {
         Language.JAVA   | 'def' | []
     }
 
-    @Unroll
     def "the field #name clashes with java.lang.Object and names its location"() {
         when:
         def result = build("type Query { q: A }\ntype A {\n  ${name}: Int\n}\ninput B { ${name}: Int }")
@@ -293,7 +289,6 @@ class IrDiagnosticsSpec extends Specification {
                 "not an interface. Only an interface can be implemented."
     }
 
-    @Unroll
     def "a union member that is #what is an error at the union"() {
         when:
         def result = build("type Query { u: U }\nunion U = A | M\ntype A { x: Int }\n" + member,
@@ -316,7 +311,6 @@ class IrDiagnosticsSpec extends Specification {
         'a scalar'          | 'scalar M'
     }
 
-    @Unroll
     def "the name #name cannot be a generated type name in #language"() {
         when:
         def result = build("type Query { a: ${name} }\ntype ${name} {\n  x: Int\n}",
@@ -336,7 +330,6 @@ class IrDiagnosticsSpec extends Specification {
         reason = name == 'var' && language == Language.KOTLIN ? 'Kotlin keyword' : 'Java restricted type name'
     }
 
-    @Unroll
     def "the accessors of a bean-shaped #kind follow the rules of #language"() {
         given:
         def options = OPTIONS.toBuilder().language(language).modelStyle(ModelStyle.BEAN).inputStyle(InputStyle.BEAN).build()
@@ -371,7 +364,6 @@ class IrDiagnosticsSpec extends Specification {
                 .diagnostics().findAll { it.message().contains('accessor') }.isEmpty()
     }
 
-    @Unroll
     def "Groovy has no accessor check: #fields in a model and an input has no accessor diagnostic"() {
         given:
         def options = OPTIONS.toBuilder().language(Language.GROOVY)
@@ -465,7 +457,6 @@ class IrDiagnosticsSpec extends Specification {
         result.ir().contracts().empty
     }
 
-    @Unroll
     def "a contract name template #template that resolves to #resolved is an error at the field"() {
         when:
         def result = build('type Query {\n  query: String\n}', OPTIONS.toBuilder().contractNameTemplate(template).build())

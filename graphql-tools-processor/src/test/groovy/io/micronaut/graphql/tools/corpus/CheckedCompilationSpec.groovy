@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Path
 
@@ -36,7 +35,6 @@ class CheckedCompilationSpec extends Specification {
     @TempDir
     Path work
 
-    @Unroll
     void "#caseName [#language.dir]: checks on fail with #finding, checks off compile clean"() {
         given:
         CheckedCaseCompiler compiler = compilers.get(language)
@@ -59,7 +57,6 @@ class CheckedCompilationSpec extends Specification {
         'failure/optional-primitive-non-null'     | Language.GROOVY | '[unsupported-return-type] Query.count'
     }
 
-    @Unroll
     void "an inferred type resolver mismatch warns because a dictionary can override its source class [#language.dir]"() {
         given:
         CheckedCaseCompiler compiler = compilers.get(language)
@@ -77,7 +74,6 @@ class CheckedCompilationSpec extends Specification {
         language << [Language.JAVA, Language.GROOVY]
     }
 
-    @Unroll
     void "a case that binds compiles with the checks on and off [#language.dir]"() {
         given:
         CheckedCaseCompiler compiler = compilers.get(language)
@@ -91,7 +87,6 @@ class CheckedCompilationSpec extends Specification {
         language << [Language.JAVA, Language.GROOVY]
     }
 
-    @Unroll
     void "a finding that the check cannot prove is a warning: the checks-on compilation succeeds [#language.dir]"() {
         given:
         CheckedCaseCompiler compiler = compilers.get(language)
@@ -109,7 +104,6 @@ class CheckedCompilationSpec extends Specification {
         language << [Language.JAVA, Language.GROOVY]
     }
 
-    @Unroll
     void "a case split into modules is compiled module by module: a module with a finding does not hide the next one's [#language.dir]"() {
         given:
         CheckedCaseCompiler compiler = compilers.get(language)

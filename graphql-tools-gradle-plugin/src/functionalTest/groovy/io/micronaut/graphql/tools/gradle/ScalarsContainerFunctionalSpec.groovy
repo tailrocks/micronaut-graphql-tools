@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -204,7 +203,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         assert model('MoneyWire').contains('extends MoneyCodec')
     }
 
-    @Unroll
     def "the Kotlin DSL registers three scalars, generates sources that compile, and is up to date on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -227,7 +225,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy DSL registers three scalars, with the shorthand too, generates sources that compile, and is up to date on Gradle #gradle"() {
         given:
         groovyDsl()
@@ -249,7 +246,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a scalar setting is an input: a different wire form reruns the generation, and a clean build is restored from the build cache on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -273,7 +269,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the configuration cache stores and reuses a build with a scalars block in the #dsl DSL on Gradle #gradle"() {
         given:
         dsl == 'Kotlin' ? kotlinDsl() : groovyDsl()
@@ -293,7 +288,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         [dsl, gradle] << [['Kotlin', 'Groovy'], GRADLE_VERSIONS].combinations()
     }
 
-    @Unroll
     def "the container form generates the same sources as a task whose options are set as the flat generator keys on Gradle #gradle"() {
         given:
         documents()
@@ -345,7 +339,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a scalar that has only a wire form takes its class from a dependency's mappings file on Gradle #gradle"() {
         given:
         documents()
@@ -376,7 +369,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "typeMappings still maps the class of an object type on Gradle #gradle"() {
         given:
         settings()
@@ -393,7 +385,6 @@ public class MoneyCodec extends ScalarCodec<Money> {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a description that mentions a scalar does not make an object type one on Gradle #gradle"() {
         given:
         settings()
@@ -421,7 +412,6 @@ type Money {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "moving a scalar from scalars to typeMappings is not served from the up-to-date check or the build cache on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -439,7 +429,6 @@ type Money {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a scalar name in typeMappings fails with a message that names scalars and the key, and a field coordinate still works on Gradle #gradle"() {
         given:
         kotlinDsl('typeMappings.put("Big", "java.lang.Long")')

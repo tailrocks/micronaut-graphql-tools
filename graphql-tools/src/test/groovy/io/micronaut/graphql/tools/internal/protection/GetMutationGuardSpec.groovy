@@ -25,7 +25,6 @@ import io.micronaut.graphql.tools.internal.execution.ExecutionState
 import io.micronaut.http.HttpMethod
 import io.micronaut.http.HttpRequest
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicInteger
@@ -50,7 +49,6 @@ class GetMutationGuardSpec extends Specification {
         input
     }
 
-    @Unroll
     void "GET of a query is not refused (cache #cached)"() {
         given:
         def guard = new GetMutationGuard(cached ? new DocumentCache(10) : null)
@@ -69,7 +67,6 @@ class GetMutationGuardSpec extends Specification {
         DOCUMENT | 'Read' | true
     }
 
-    @Unroll
     void "GET of a mutation is refused before execution (cache #cached)"() {
         given:
         def guard = new GetMutationGuard(cached ? new DocumentCache(10) : null)
@@ -103,7 +100,6 @@ class GetMutationGuardSpec extends Specification {
         parses.get() == 1
     }
 
-    @Unroll
     void "a #method request or a WebSocket operation runs a mutation"() {
         given:
         def guard = new GetMutationGuard(null)
@@ -117,7 +113,6 @@ class GetMutationGuardSpec extends Specification {
         HttpMethod.GET  | GraphQLTransport.WEBSOCKET
     }
 
-    @Unroll
     void "a #method request is refused, and an empty operation name selects the only operation"() {
         given:
         def guard = new GetMutationGuard(null)

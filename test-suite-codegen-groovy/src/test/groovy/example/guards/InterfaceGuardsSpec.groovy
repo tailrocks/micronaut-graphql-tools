@@ -27,11 +27,9 @@ import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.internal.model.ModelMemberIndex
 import io.micronaut.security.annotation.Secured
 import spock.lang.Specification
-import spock.lang.Unroll
 
 class InterfaceGuardsSpec extends Specification {
 
-    @Unroll
     def 'the property bound to #field of #type carries the guards #expected'() {
         when:
         def properties = new ModelMemberIndex(BeanIntrospection.getIntrospection(type)).properties(field)
@@ -68,7 +66,6 @@ class InterfaceGuardsSpec extends Specification {
         ProbeInput | 'open' | []
     }
 
-    @Unroll
     def 'no property of #type is left without a guard'() {
         expect:
         BeanIntrospection.getIntrospection(type).beanProperties.every {

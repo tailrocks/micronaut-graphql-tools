@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
 
 /**
  * A spec that sets only the package name has the defaults of the guide as values, which build logic reads without the generator.
@@ -24,7 +23,6 @@ class ConventionsFunctionalSpec extends PluginFunctionalSpec {
 
     private static final String EXPECTED = 'MODE=SERVER\nLANGUAGE=JAVA\nINCLUDES=[**/*.graphqls, **/*.graphql]\nUNMAPPED=ERROR\n'
 
-    @Unroll
     def "the Kotlin DSL reads the defaults of a spec that sets nothing, on Gradle #gradle"() {
         given:
         settings()
@@ -67,7 +65,6 @@ class ConventionsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy DSL reads the defaults of a spec that sets nothing, on Gradle #gradle"() {
         given:
         settings()

@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 /**
  * Compares post-compile verification directly with the startup result for corpus cases. The cases are dealt to
@@ -47,7 +46,6 @@ class PostCompileCorpusSpec extends Specification {
     }
 
     @IgnoreIf({ CorpusFixtures.update() })
-    @Unroll
     void '#corpusCase.name [post-compile #language.dir]'() {
         expect:
         runner.run(corpusCase, language)

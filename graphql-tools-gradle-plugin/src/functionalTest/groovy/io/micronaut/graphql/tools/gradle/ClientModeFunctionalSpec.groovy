@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 
@@ -60,7 +59,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         }
     }
 
-    @Unroll
     def "split schema files and operation roots outside the module generate one package on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -83,7 +81,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "include and exclude rules select the schema files and the operation documents on Gradle #gradle"() {
         given:
         canonicalProject('''
@@ -129,7 +126,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a file of an operation root outside the module is an input, and the cache key does not hold its location on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -157,7 +153,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the output is the same for any order of files, roots and schema files on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -197,7 +192,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "two operations of one name in two roots fail with one diagnostic that names both files, #name, on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -223,7 +217,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
                 GRADLE_VERSIONS].combinations().collect { it.flatten() }
     }
 
-    @Unroll
     def "an unchanged build is up to date, a clean build comes from the cache, and the configuration cache is reused on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -264,7 +257,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a change to one document regenerates only the files of its operation on Gradle #gradle"() {
         given:
         canonicalProject()
@@ -288,7 +280,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an operation directory that is configured but empty is not the same input as none on Gradle #gradle"() {
         given:
         settings()
@@ -319,7 +310,6 @@ class ClientModeFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an operation directory that does not exist fails the task even when the other inputs are unchanged on Gradle #gradle"() {
         given:
         canonicalProject()

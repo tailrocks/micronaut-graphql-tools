@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 
 import java.nio.file.Files
@@ -162,7 +161,6 @@ class ModelWidthSpec extends Specification {
         record.contains('data class W(') && !record.contains('override fun equals')
     }
 
-    @Unroll
     def "a Groovy #style class of 254 properties loads and one more is an error"() {
         given:
         def loader = new GroovyInMemoryCompiler().load(generate(Language.GROOVY, style, fields(254, 'String')).files())

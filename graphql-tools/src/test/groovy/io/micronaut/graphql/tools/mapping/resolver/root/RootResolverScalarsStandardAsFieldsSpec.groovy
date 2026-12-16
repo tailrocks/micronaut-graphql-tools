@@ -20,7 +20,6 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 class RootResolverScalarsStandardAsFieldsSpec extends AbstractSpec {
 
@@ -62,7 +61,6 @@ type Query {
 }
 """
 
-    @Unroll
     void "use standard graphql scalars as method return types"() {
         given:
         startContext(schema, SPEC_NAME)
