@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -28,6 +29,8 @@ import java.nio.file.Paths
  * embedded server's replies decode into, read through accessors and through instanceof on the nested As types.
  */
 class LegacyResultTypesSpec extends Specification {
+
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(LegacyResultTypesSpec.getResource('/schema/client-legacy-results').toURI())
 
@@ -108,7 +111,7 @@ class LegacyResultTypesSpec extends Specification {
                 .withSchemaDirectory(FIXTURE).build().generate()
         assert generated.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         files = generated.files()
-        compiled = ClientCompilation.checked(Files.createTempDirectory('legacy-results'), files, ['com/example/Stub.java': STUB,
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'legacy-results'), files, ['com/example/Stub.java': STUB,
                 'com/example/Holder.java': HOLDER,
                 'com/example/caller/LegacyCaller.java': LegacyResultTypesSpec.getResourceAsStream('/client-legacy-callers/LegacyCaller.java').text],
                 FIXTURE)

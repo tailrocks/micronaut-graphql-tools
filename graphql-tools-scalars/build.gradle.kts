@@ -14,7 +14,7 @@ dependencies {
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
     testImplementation(libs.jetbrains.annotations)
-    // ScalarsArchitectureSpec: the package and Jackson rules read the bytecode of this module.
+    // ScalarsArchitectureSpec: the accessor rule reads the bytecode of this module.
     testImplementation(libs.archunit)
     // The JSON scalar specs run on Micronaut Serialization, and no Jackson databind is on the test classpath. The Serde version
     // comes from the micronaut-serde catalog.

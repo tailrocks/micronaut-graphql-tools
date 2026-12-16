@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
+import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -31,8 +32,8 @@ import java.util.regex.Pattern
  * that changes a few files has a delta golden of those files or an invariant on them instead of a copy of the whole output.
  *
  * <p>kotlinc compiles every variant, in one process: each variant is emitted again under a package of its own ({@code com.example.vN}) and
- * all variants go to one {@link KotlinInMemoryCompiler#compileAll} call, so the compiler JVM starts once. A variant that does not compile
- * fails its own case with its own errors.</p>
+ * all variants go to one {@link KotlinBatch}, so the compiler JVM starts once for the spec. A variant that does not compile fails its own
+ * case with its own errors. A variant that names a class is also loaded, and its feature gets that class.</p>
  */
 class KotlinEmitterSpec extends Specification {
 
@@ -269,72 +270,6 @@ type Query {
 }
 '''
 
-    /** The variants that kotlinc compiles together: name to the schema and the options for a package. */
-    static final Map<String, List> VARIANTS = [
-            'server'                       : [SCHEMA, { String p -> optionsBuilder(p).build() }],
-            'bean'                         : [SCHEMA, { String p -> optionsBuilder(p).modelStyle(ModelStyle.BEAN).build() }],
-            'input-omission'               : [SCHEMA, { String p -> optionsBuilder(p).inputOmission(InputOmission.ARGUMENT_VALUE).build() }],
-            'bean-constructor'             : [BOOK, { String p -> contractOptions(p).modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build() }],
-            'input-beans'                  : [BOOK, { String p -> contractOptions(p).inputStyle(InputStyle.BEAN).inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(['BookInput.note']).build() }],
-            'interface-types'              : [SCHEMA, { String p -> optionsBuilder(p).interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build() }],
-            'per-type-contracts'           : [SCHEMA, { String p -> optionsBuilder(p).rootContracts(RootContracts.PER_TYPE).typeContracts(TypeContracts.PER_FIELD).build() }],
-            'name-constants-types'         : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.TYPES).build() }],
-            'name-constants-none'          : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.NONE).build() }],
-            'compatibility'                : [SCHEMA, { String p -> optionsBuilder(p).compatibility(Compatibility.THIRD_PARTY_CODEGEN).build() }],
-            'interface-diamond'            : [DIAMOND, { String p -> optionsBuilder(p).interfaceTypes(['Entry']).build() }],
-            'ro-completion-stage'          : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').build() }],
-            'ro-class'                     : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('java.util.concurrent.CompletableFuture').build() }],
-            'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
-            'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
-            'ro-data-loader'               : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() }],
-            'ro-data-loader-names'         : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build() }],
-            'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
-            'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
-            'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],
-            'ro-suspend'                   : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).build() }],
-            'ro-flow'                      : [CONTRACTS, { String p -> contractOptions(p).subscriptionReturnType('kotlinx.coroutines.flow.Flow').build() }],
-            'ro-suspend-flow'              : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow').environmentParameter(true).throwsException(true).build() }],
-            'ro-combined'                  : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').environmentParameter(true).throwsException(true).optionalForNullable(true).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews']).build() }],
-    ]
-
-    private static Map<String, List<String>> batchErrors
-
-    /** Emits every variant under its own package and compiles them in one kotlinc call, once for the spec. */
-    private static synchronized List<String> batchErrors(String variant) {
-        if (batchErrors == null) {
-            def cases = [:]
-            VARIANTS.eachWithIndex { name, spec, index ->
-                cases[name] = emitFiles(spec[0], spec[1].call('com.example.v' + index))
-            }
-            batchErrors = new KotlinInMemoryCompiler().compileAll(cases)
-        }
-        batchErrors.get(variant)
-    }
-
-    private static List<GeneratedFile> emitFiles(String schema, Options options) {
-        def directory = Files.createTempDirectory('kotlin-variant')
-        try {
-            def generator = GraphQLCodeGenerator.builder().withSchemaFiles(Files.writeString(directory.resolve('schema.graphqls'), schema))
-                    .withOutputDirectory(directory.resolve('out')).withOptions(options).build()
-            def result = generator.toIr()
-            assert !result.hasErrors(): result.diagnostics().toString()
-            Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
-        } finally {
-            directory.toFile().deleteDir()
-        }
-    }
-
-    private static void assertCompiledInBatch(String variant) {
-        def errors = batchErrors(variant)
-        assert errors.empty: 'The variant ' + variant + ' does not compile:\n' + errors.join('\n')
-    }
-
-    private static String file(List<GeneratedFile> files, String path) {
-        def found = files.find { it.path() == path }
-        assert found != null: path + ' is not generated'
-        found.content()
-    }
-
     static final String SCALARS = '''scalar Long
 scalar Instant
 scalar Money
@@ -376,6 +311,121 @@ type Query {
   item: Item @tagged(label: "q\\"uote")
 }
 '''
+
+    static final String MAPPED_PRIMITIVES = '''scalar Long
+
+type Item {
+  other: Item
+  balance: Long!
+  ratio: Float!
+  count: Int!
+}
+
+type Query {
+  item: Item
+}
+'''
+
+    /** The variants that kotlinc compiles together: name to the schema and the options for a package. */
+    static final Map<String, List> VARIANTS = [
+            'server'                       : [SCHEMA, { String p -> optionsBuilder(p).build() }],
+            'bean'                         : [SCHEMA, { String p -> optionsBuilder(p).modelStyle(ModelStyle.BEAN).build() }],
+            'input-omission'               : [SCHEMA, { String p -> optionsBuilder(p).inputOmission(InputOmission.ARGUMENT_VALUE).build() }],
+            'bean-constructor'             : [BOOK, { String p -> contractOptions(p).modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build() }, 'model.Book'],
+            'input-beans'                  : [BOOK, { String p -> contractOptions(p).inputStyle(InputStyle.BEAN).inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(['BookInput.note']).build() }, 'model.BookInput'],
+            'interface-types'              : [SCHEMA, { String p -> optionsBuilder(p).interfaceTypes(['Product']).sealedAbstractTypes(SealedAbstractTypes.NEVER).build() }],
+            'per-type-contracts'           : [SCHEMA, { String p -> optionsBuilder(p).rootContracts(RootContracts.PER_TYPE).typeContracts(TypeContracts.PER_FIELD).build() }],
+            'name-constants-types'         : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.TYPES).build() }],
+            'name-constants-none'          : [SCHEMA, { String p -> optionsBuilder(p).nameConstants(NameConstants.NONE).build() }],
+            'compatibility'                : [SCHEMA, { String p -> optionsBuilder(p).compatibility(Compatibility.THIRD_PARTY_CODEGEN).build() }],
+            'interface-diamond'            : [DIAMOND, { String p -> optionsBuilder(p).interfaceTypes(['Entry']).build() }],
+            'ro-completion-stage'          : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').build() }],
+            'ro-class'                     : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('java.util.concurrent.CompletableFuture').build() }],
+            'ro-async-fields'              : [CONTRACTS, { String p -> contractOptions(p).asyncResolverFields(['Query.book', '@slow', 'Book']).build() }],
+            'ro-environment'               : [CONTRACTS, { String p -> contractOptions(p).environmentParameter(true).build() }],
+            'ro-data-loader'               : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Query.book': 'bookLoader<String, Book>', 'Book.reviews': 'reviewLoader<Long, Review>']).environmentParameter(true).build() }],
+            'ro-data-loader-names'         : [CONTRACTS, { String p -> contractOptions(p).dataLoaderParameters(['Book.reviews': 'source<Long, Review>', 'Book.editors': 'environment<Long, Review>']).environmentParameter(true).build() }],
+            'ro-throws'                    : [CONTRACTS, { String p -> contractOptions(p).throwsException(true).build() }],
+            'ro-optional'                  : [CONTRACTS, { String p -> contractOptions(p).optionalForNullable(true).build() }],
+            'ro-data-fetcher-result'       : [CONTRACTS, { String p -> contractOptions(p).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews[]', 'Book.editors[]']).build() }],
+            'ro-suspend'                   : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).build() }],
+            'ro-flow'                      : [CONTRACTS, { String p -> contractOptions(p).subscriptionReturnType('kotlinx.coroutines.flow.Flow').build() }],
+            'ro-suspend-flow'              : [CONTRACTS, { String p -> contractOptions(p).kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow').environmentParameter(true).throwsException(true).build() }],
+            'ro-combined'                  : [CONTRACTS, { String p -> contractOptions(p).resolverReturnType('COMPLETION_STAGE').environmentParameter(true).throwsException(true).optionalForNullable(true).dataFetcherResultFields(['Query.book', 'Query.books[]', 'Book.reviews']).build() }],
+            'type-mappings'                : [SCALARS, { String p -> contractOptions(p).typeMappings([Instant: 'java.time.Instant', Money: 'java.math.BigDecimal', Blob: 'java.lang.Object', Long: 'java.lang.Long']).build() }],
+            'annotation-options'           : [ANNOTATED, { String p -> contractOptions(p).directiveAnnotations([tagged: 'java.lang.SuppressWarnings({"{{label}}", "unchecked"})']).modelAnnotations(['io.micronaut.core.annotation.TypeHint({java.lang.String.class, java.lang.Integer.class})']).contractAnnotations(['io.micronaut.core.annotation.Internal']).build() }],
+            'bean-mapped-primitives'       : [MAPPED_PRIMITIVES, { String p -> contractOptions(p).modelStyle(ModelStyle.BEAN).typeMappings([Long: 'java.lang.Long']).build() }],
+            'annotation-class-literals'    : [ANNOTATED, { String p -> contractOptions(p).modelAnnotations(['io.micronaut.core.annotation.TypeHint({int.class, long.class, boolean.class, String[].class, int[].class, java.lang.String[][].class})']).build() }],
+    ]
+
+    static final String LOWERCASE_DATE = 'scalar Date\ntype Pet { born: Date }\ntype Query { pet: Pet }\n'
+
+    static final String MAPPED_WRAPPER = '''
+type Query { item: Item }
+interface Node { value: Int! name: String }
+type Item implements Node { value: Int! name: String! }
+'''
+
+    static final String ALIAS_SCHEMA = '''
+type Query { item: Item }
+interface Node { value: String items: [String!] }
+type Item implements Node { value: String! items: [String!]! }
+'''
+
+    /** The variants that need the generator as well as the emitter, and extra files: name to the schema, the options and the extra files for a package. */
+    static final Map<String, List> GENERATED = [
+            'mapped-lowercase-class'  : [LOWERCASE_DATE, { String p -> Options.builder().packageName(p).language(Language.KOTLIN).typeMappings([Date: p + '.date']).build() },
+                                         { String p -> [kotlinFile(p, 'date', 'class date')] }],
+            'mapped-interface-wrapper': [MAPPED_WRAPPER, { String p -> contractOptions(p).typeMappings(['Item.value': 'java.lang.Integer', 'Node.name': 'java.lang.CharSequence']).build() },
+                                         { String p -> [] }],
+            'alias-parent'            : [ALIAS_SCHEMA, { String p -> contractOptions(p).typeMappings(['Node.value': p + '.Text', 'Node.items': p + '.Text']).build() },
+                                         { String p -> [kotlinFile(p, 'Text', 'typealias Text = String')] }],
+            'alias-implementation'    : [ALIAS_SCHEMA, { String p -> contractOptions(p).typeMappings(['Item.value': p + '.Text', 'Item.items': p + '.Text']).build() },
+                                         { String p -> [kotlinFile(p, 'Text', 'typealias Text = String')] }],
+    ]
+
+    /** Every Kotlin case of the spec, each under a package of its own, compiled by one kotlinc call when the first of them asks for its result. */
+    private static final KotlinBatch BATCH = new KotlinBatch()
+
+    static {
+        VARIANTS.eachWithIndex { name, spec, index ->
+            String p = 'com.example.v' + index
+            BATCH.add(name, { emitFiles(spec[0], spec[1].call(p)) }, spec.size() > 2 ? p + '.' + spec[2] : null)
+        }
+        GENERATED.eachWithIndex { name, spec, index ->
+            String p = 'com.example.g' + index
+            BATCH.add(name, { KotlinBatch.generate(spec[0], spec[1].call(p)) + spec[2].call(p) })
+        }
+    }
+
+    private static GeneratedFile kotlinFile(String packageName, String name, String declaration) {
+        new GeneratedFile(packageName.replace('.', '/') + '/' + name + '.kt', "package ${packageName}\n\n${declaration}\n")
+    }
+
+    private static List<GeneratedFile> emitFiles(String schema, Options options) {
+        def directory = Files.createTempDirectory('kotlin-variant')
+        try {
+            def generator = GraphQLCodeGenerator.builder().withSchemaFiles(Files.writeString(directory.resolve('schema.graphqls'), schema))
+                    .withOutputDirectory(directory.resolve('out')).withOptions(options).build()
+            def result = generator.toIr()
+            assert !result.hasErrors(): result.diagnostics().toString()
+            Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        } finally {
+            directory.toFile().deleteDir()
+        }
+    }
+
+    private static void assertCompiledInBatch(String variant) {
+        BATCH.assertCompiles(variant)
+    }
+
+    private static String file(List<GeneratedFile> files, String path) {
+        def found = files.find { it.path() == path }
+        assert found != null: path + ' is not generated'
+        found.content()
+    }
+
+
 
     def "sibling interfaces at one level never hide each other's mapped annotation on the #style property"() {
         given:
@@ -694,13 +744,12 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         given:
         def options = contractOptions().modelStyle(ModelStyle.BEAN).beanConstructor(BeanConstructor.ALL_ARGS).build()
         def files = emit('bean-constructor-kotlin', options, BOOK)
-        def book = new KotlinInMemoryCompiler().assertLoads(files, 'com.example.model.Book')
+        def book = BATCH.assertLoads('bean-constructor')
         def made = book.getConstructor(String, String, Integer).newInstance('b1', 'Dune', 5)
 
         expect:
         file(files, 'com/example/model/Book.kt').contains('public class Book()')
         file(files, 'com/example/model/Book.kt') =~ /(?s)public constructor\(\s+id: String,\s+title: String,\s+rating: Int\?,\s+\) : this\(\)/
-        compiledInBatch('bean-constructor')
         book.constructors.size() == 2
         book.methods*.name.containsAll(['setId', 'setTitle', 'setRating'])
         book.getConstructor().newInstance().rating == null
@@ -754,14 +803,13 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
                 .omissionFields(['BookInput.note']).build()
         def files = emit('input-beans-kotlin', options, BOOK)
         def input = file(files, 'com/example/model/BookInput.kt')
-        def loaded = new KotlinInMemoryCompiler().assertLoads(files, 'com.example.model.BookInput')
+        def loaded = BATCH.assertLoads('input-beans')
 
         expect:
         input.contains('public data class BookInput(')
         input.contains('public var title: String')
         !input.contains('val ')
         input.contains('note: ArgumentValue<String> = ArgumentValue.omitted()')
-        compiledInBatch('input-beans')
         loaded.getMethod('setTitle', String)
         loaded.getMethod('setTags', List)
         loaded.getMethod('getTitle').returnType == String
@@ -928,8 +976,7 @@ type Query { product: Product }'''
 
     def "mapped scalars are Kotlin types where the mapping names a java.lang class, and the mapped class otherwise"() {
         given:
-        def files = emit('kotlin-type-mappings', contractOptions().typeMappings([Instant: 'java.time.Instant', Money: 'java.math.BigDecimal',
-                Blob: 'java.lang.Object', Long: 'java.lang.Long']).build(), SCALARS)
+        def files = emit('kotlin-type-mappings', VARIANTS['type-mappings'][1].call('com.example'), SCALARS)
         def account = files.find { it.path() == 'com/example/model/Account.kt' }.content()
 
         expect:
@@ -937,34 +984,28 @@ type Query { product: Product }'''
         account.contains('public val opened: Instant?')
         account.contains('public val fee: BigDecimal?')
         account.contains('public val raw: Any?')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('type-mappings')
     }
 
     def "a mapped class with a lowercase simple name is a Kotlin type and compiles"() {
         given:
-        def schema = 'scalar Date\ntype Pet { born: Date }\ntype Query { pet: Pet }\n'
-        def options = Options.builder().packageName('com.example').language(Language.KOTLIN).typeMappings([Date: 'com.example.date']).build()
-        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('lower.graphqls', schema))
+        def options = GENERATED['mapped-lowercase-class'][1].call('com.example')
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('lower.graphqls', LOWERCASE_DATE))
                 .withOutputDirectory(dir.resolve('lower-out')).withOptions(options).build()
         def result = generator.generate()
-        def files = result.files() + new GeneratedFile('com/example/date.kt', 'package com.example\n\nclass date\n')
+        def files = result.files()
 
         expect:
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
         files.find { it.path() == 'com/example/model/Pet.kt' }.content().contains('date?')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('mapped-lowercase-class')
     }
 
     def "mapped Kotlin types implement equivalent and covariant interface properties"() {
         given:
-        def schema = write('mapped-interface-wrapper.graphqls', '''
-type Query { item: Item }
-interface Node { value: Int! name: String }
-type Item implements Node { value: Int! name: String! }
-''')
+        def schema = write('mapped-interface-wrapper.graphqls', MAPPED_WRAPPER)
         def result = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('mapped-interface-wrapper/out'))
-                .withOptions(contractOptions().typeMappings(['Item.value': 'java.lang.Integer', 'Node.name': 'java.lang.CharSequence']).build())
-                .build().generate()
+                .withOptions(GENERATED['mapped-interface-wrapper'][1].call('com.example')).build().generate()
         def files = result.files()
         def node = files.find { it.path() == 'com/example/model/Node.kt' }.content()
         def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
@@ -975,69 +1016,45 @@ type Item implements Node { value: Int! name: String! }
         hasProperty(node, 'name', 'CharSequence?', false)
         hasProperty(item, 'value', 'Int', true)
         hasProperty(item, 'name', 'String', true)
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('mapped-interface-wrapper')
     }
 
     def "Kotlin type aliases can implement mapped interface properties in either direction"() {
         given:
-        def schema = '''
-type Query { item: Item }
-interface Node { value: String items: [String!] }
-type Item implements Node { value: String! items: [String!]! }
-'''
-        def schemaFile = write('kotlin-interface-alias.graphqls', schema)
-        def alias = new GeneratedFile('example/Text.kt', 'package example\n\ntypealias Text = String\n')
+        def schemaFile = write('kotlin-interface-alias.graphqls', ALIAS_SCHEMA)
         def parentMapped = GraphQLCodeGenerator.builder().withSchemaFiles(schemaFile).withOutputDirectory(dir.resolve('alias-parent/out'))
-                .withOptions(contractOptions().typeMappings(['Node.value': 'example.Text', 'Node.items': 'example.Text']).build()).build().generate()
+                .withOptions(GENERATED['alias-parent'][1].call('com.example')).build().generate()
         def implementationMapped = GraphQLCodeGenerator.builder().withSchemaFiles(schemaFile)
                 .withOutputDirectory(dir.resolve('alias-implementation/out'))
-                .withOptions(contractOptions().typeMappings(['Item.value': 'example.Text', 'Item.items': 'example.Text']).build())
-                .build().generate()
+                .withOptions(GENERATED['alias-implementation'][1].call('com.example')).build().generate()
 
         expect:
         parentMapped.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
         implementationMapped.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty
-        new KotlinInMemoryCompiler().assertCompiles(parentMapped.files() + alias)
-        new KotlinInMemoryCompiler().assertCompiles(implementationMapped.files() + alias)
+        compiledInBatch('alias-parent')
+        compiledInBatch('alias-implementation')
     }
 
     def "the annotation options write Kotlin annotations: use-site targets, arrays, class literals and the deprecation message"() {
         given:
-        def options = contractOptions()
-                .directiveAnnotations([tagged: 'java.lang.SuppressWarnings({"{{label}}", "unchecked"})'])
-                .modelAnnotations(['io.micronaut.core.annotation.TypeHint({java.lang.String.class, java.lang.Integer.class})'])
-                .contractAnnotations(['io.micronaut.core.annotation.Internal']).build()
-        def files = emit('kotlin-annotation-options', options, ANNOTATED)
+        def files = emit('kotlin-annotation-options', VARIANTS['annotation-options'][1].call('com.example'), ANNOTATED)
 
         expect:
         files.find { it.path() == 'com/example/model/Item.kt' }.content().contains('@TypeHint(value = [String::class, Int::class])') ||
                 files.find { it.path() == 'com/example/model/Item.kt' }.content().contains('@TypeHint(')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('annotation-options')
     }
 
     def "a bean with a mapped primitive, a field named other and a float compiles, and its equality reads the receiver"() {
         given:
-        def schema = '''scalar Long
-
-type Item {
-  other: Item
-  balance: Long!
-  ratio: Float!
-  count: Int!
-}
-
-type Query {
-  item: Item
-}
-'''
-        def files = emit('kotlin-bean-mapped-primitives', contractOptions().modelStyle(ModelStyle.BEAN).typeMappings([Long: 'java.lang.Long']).build(), schema)
+        def files = emit('kotlin-bean-mapped-primitives', VARIANTS['bean-mapped-primitives'][1].call('com.example'), MAPPED_PRIMITIVES)
         def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
 
         expect:
         item.contains('public var balance: Long = 0L')
         !item.contains('lateinit var balance')
         item.contains('Objects.equals(this.other, other.other)')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('bean-mapped-primitives')
     }
 
     def "annotation values written for Java become Kotlin: arrays, class literals, nested annotations and dollar signs"() {
@@ -1059,16 +1076,13 @@ type Query {
 
     def "annotation options with primitive and array class literals compile with kotlinc"() {
         given:
-        def options = contractOptions()
-                .modelAnnotations(['io.micronaut.core.annotation.TypeHint({int.class, long.class, boolean.class, String[].class, int[].class, java.lang.String[][].class})'])
-                .build()
-        def files = emit('kotlin-annotation-class-literals', options, ANNOTATED)
+        def files = emit('kotlin-annotation-class-literals', VARIANTS['annotation-class-literals'][1].call('com.example'), ANNOTATED)
         def item = files.find { it.path() == 'com/example/model/Item.kt' }.content()
 
         expect:
         item.contains('Array<String>::class')
         item.contains('IntArray::class')
-        new KotlinInMemoryCompiler().assertCompiles(files)
+        compiledInBatch('annotation-class-literals')
     }
 
     def "a case of a batch that does not compile reports its own errors and no other case does"() {

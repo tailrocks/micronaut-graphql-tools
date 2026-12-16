@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,6 +30,8 @@ import java.nio.file.Paths
  */
 class LegacyFragmentNamesSpec extends Specification {
 
+    @TempDir Path dir
+
     static final Path FIXTURE = Paths.get(LegacyFragmentNamesSpec.getResource('/schema/client-legacy-fragment-names').toURI())
 
     def "a fragment named like #variant generates, compiles and matches the golden snapshot"() {
@@ -40,7 +43,7 @@ class LegacyFragmentNamesSpec extends Specification {
         expect:
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR || it.severity() == Diagnostic.Severity.WARNING }.isEmpty()
         new GoldenFiles().assertMatches("client-legacy-fragment-names-$directory", result.files())
-        ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-names'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-names'), result.files()).success
 
         where:
         variant                                                           | directory

@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,6 +32,9 @@ import java.nio.file.Paths
  * decode tests need no oracle. The replies come from an embedded server.
  */
 class LegacyFragmentAbstractSpec extends Specification {
+
+    @TempDir Path dir
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(LegacyFragmentAbstractSpec.getResource('/schema/client-legacy-fragment-abstract').toURI())
 
@@ -124,7 +128,7 @@ class LegacyFragmentAbstractSpec extends Specification {
 
     def setupSpec() {
         files = generate(FIXTURE)
-        compiled = ClientCompilation.checked(Files.createTempDirectory('legacy-fragment-abstract'), files, ['com/example/Stub.java': STUB,
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'legacy-fragment-abstract'), files, ['com/example/Stub.java': STUB,
                 'com/example/Holder.java': HOLDER, 'com/example/Helper.java': HELPER], FIXTURE)
         assert compiled.success: compiled.toString()
         loader = compiled.isolated('codegen.client.server.classpath')
@@ -163,7 +167,7 @@ class LegacyFragmentAbstractSpec extends Specification {
 
     def "the generated sources also compile against the documented class path of the generated client"() {
         when:
-        def plain = ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-abstract-plain'), files)
+        def plain = ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-abstract-plain'), files)
 
         then:
         plain.success
@@ -173,7 +177,7 @@ class LegacyFragmentAbstractSpec extends Specification {
     @IgnoreIf({ !LegacyOracle.available() })
     def "the members of every fragment on an abstract type are the members of the legacy generator, for a union, an interface and a condition on an interface"() {
         given:
-        def root = Files.createTempDirectory('legacy-fragment-abstract')
+        def root = Files.createTempDirectory(dir, 'legacy-fragment-abstract')
         Files.copy(FIXTURE.resolve('schema.graphqls'), root.resolve('schema.graphqls'))
         def documents = Files.list(FIXTURE.resolve('ops')).sorted().toList().collect { Files.copy(it, root.resolve(it.fileName.toString())) }
         def legacy = LegacyOracle.fragmentMembers(root.resolve('schema.graphqls'), root, documents)
@@ -297,7 +301,7 @@ class LegacyFragmentAbstractSpec extends Specification {
 
         then:
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
-        ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-abstract-reader'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-abstract-reader'), result.files()).success
     }
 
     def "a member of a condition on an interface keeps the selections of the fragment's own type, spread through another fragment too"() {
@@ -313,7 +317,7 @@ class LegacyFragmentAbstractSpec extends Specification {
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         source.contains('record AsTitled(')
         source =~ /(?s)record AsTitled\([^)]*String id/
-        ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-abstract-root'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-abstract-root'), result.files()).success
     }
 
     def "the default style makes the interface of a fragment on an abstract type as before"() {

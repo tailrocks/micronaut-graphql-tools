@@ -21,8 +21,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import graphql.ExecutionResult
 import graphql.GraphQLError
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Order
 import io.micronaut.graphql.tools.AbstractSpec
@@ -32,7 +30,6 @@ import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHand
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -148,11 +145,6 @@ type Query {
         !body.containsKey('errors')
         body.data == [boom: null]
         CUSTOMIZER_CALLS.get() == 2
-    }
-
-    // the customizers of the final error list belong to the invocation, which the transport calls
-    private ExecutionResult invoke(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
     }
 
     private static Logger logger() {

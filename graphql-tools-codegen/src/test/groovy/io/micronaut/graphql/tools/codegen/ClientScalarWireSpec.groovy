@@ -33,6 +33,8 @@ import java.time.YearMonth
  */
 class ClientScalarWireSpec extends Specification {
 
+    @TempDir @Shared Path sharedDir
+
     static final Path FIXTURE = Paths.get(ClientScalarWireSpec.getResource('/schema/client-scalars').toURI())
     static final Path SHADOW_FIXTURE = Paths.get(ClientScalarWireSpec.getResource('/schema/client-scalar-shadow').toURI())
 
@@ -474,7 +476,7 @@ class ClientScalarWireSpec extends Specification {
         compiled.computeIfAbsent(client) {
             def files = client == 'first' ? first : second
             def extra = client == 'first' ? ['com/example/caller/ScalarCaller.java': resource('ScalarCaller.java')] : [:]
-            def result = ClientCompilation.checked(Files.createTempDirectory('client-scalars-' + client), files, extra, FIXTURE)
+            def result = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-scalars-' + client), files, extra, FIXTURE)
             assert result.success, result.toString()
             result
         }

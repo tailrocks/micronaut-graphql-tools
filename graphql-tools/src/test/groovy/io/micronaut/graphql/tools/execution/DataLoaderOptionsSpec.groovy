@@ -18,8 +18,6 @@ package io.micronaut.graphql.tools.execution
 import graphql.ExecutionResult
 import graphql.GraphQLContext
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -38,7 +36,6 @@ import org.dataloader.MappedBatchLoaderWithContext
 import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -93,16 +90,12 @@ type Author {
         CONTEXTS.clear()
     }
 
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
-    }
-
     void "a customizer changes the options of its loader and of no other, and a later one sees what the earlier returned"() {
         given:
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 5) { chunked other } }')
+        def result = invoke('{ authors(count: 5) { chunked other } }')
 
         then:
         result.errors.isEmpty()
@@ -117,7 +110,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 3) { shared } }')
+        def result = invoke('{ authors(count: 3) { shared } }')
 
         then:
         result.errors.isEmpty()
@@ -129,7 +122,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { authorStream(count: 3) { shared } }')
+        def result = invoke('subscription { authorStream(count: 3) { shared } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
@@ -145,7 +138,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { authorStream(count: 5) { chunked } }')
+        def result = invoke('subscription { authorStream(count: 5) { chunked } }')
         Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
@@ -158,7 +151,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 2) { contextual mappedContextual } }')
+        def result = invoke('{ authors(count: 2) { contextual mappedContextual } }')
 
         then:
         result.errors.isEmpty()
@@ -174,7 +167,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { authorStream(count: 3) { returned } }')
+        def result = invoke('subscription { authorStream(count: 3) { returned } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
@@ -189,7 +182,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { authorStream(count: 3) { mutated } }')
+        def result = invoke('subscription { authorStream(count: 3) { mutated } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:

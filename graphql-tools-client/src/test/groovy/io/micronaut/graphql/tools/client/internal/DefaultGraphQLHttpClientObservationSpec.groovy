@@ -33,6 +33,8 @@ import io.micronaut.http.client.exceptions.HttpClientResponseException
 import org.reactivestreams.Publisher
 import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
+import spock.lang.AutoCleanup
+import spock.lang.Shared
 import spock.lang.Specification
 
 import java.nio.charset.StandardCharsets
@@ -51,16 +53,12 @@ import java.util.function.Supplier
 
 class DefaultGraphQLHttpClientObservationSpec extends Specification {
 
-    ApplicationContext context
-    GraphQLCodec codec
+    @Shared @AutoCleanup ApplicationContext context
+    @Shared GraphQLCodec codec
 
-    void setup() {
+    void setupSpec() {
         context = ApplicationContext.run()
         codec = context.getBean(GraphQLCodec)
-    }
-
-    void cleanup() {
-        context?.close()
     }
 
     void "an empty observer list reuses the shared roster"() {

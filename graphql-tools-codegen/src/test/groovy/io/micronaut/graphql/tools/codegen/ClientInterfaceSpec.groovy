@@ -30,6 +30,8 @@ import java.nio.file.Paths
  */
 class ClientInterfaceSpec extends Specification {
 
+    @TempDir @Shared Path sharedDir
+
     static final Path FIXTURE = Paths.get(ClientInterfaceSpec.getResource('/schema/client-models').toURI())
     static final String PATH = 'com/example/Client.java'
 
@@ -182,7 +184,7 @@ class ClientInterfaceSpec extends Specification {
 
     private ClientCompilation.Result compilation() {
         if (compiled == null) {
-            compiled = ClientCompilation.checked(Files.createTempDirectory('client-interface'), files, [:], FIXTURE)
+            compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-interface'), files, [:], FIXTURE)
         }
         compiled
     }
