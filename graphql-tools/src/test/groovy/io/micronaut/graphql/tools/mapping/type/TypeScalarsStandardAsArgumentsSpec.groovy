@@ -22,7 +22,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 class TypeScalarsStandardAsArgumentsSpec extends AbstractSpec {
 
@@ -76,7 +75,6 @@ type Test {
 }
 """
 
-    @Unroll
     void "use standard graphql scalars as method's parameters"() {
         given:
         startContext(schema, SPEC_NAME, config)

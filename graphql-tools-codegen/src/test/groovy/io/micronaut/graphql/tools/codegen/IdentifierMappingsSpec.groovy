@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -81,7 +80,6 @@ enum Kind { FAST class }
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
-    @Unroll
     def "Kotlin #style models name the member and keep the SDL name"() {
         when:
         def files = generate(Language.KOTLIN, style)
@@ -117,7 +115,6 @@ enum Kind { FAST class }
         result.diagnostics().any { it.code() == Diagnostic.RESERVED_NAME && it.message().contains('property name case') }
     }
 
-    @Unroll
     def "a guarded Groovy field named #field whose lower-cased name is a keyword fails with a diagnostic that names the field"() {
         when:
         def result = guarded([:], field)
@@ -141,7 +138,6 @@ enum Kind { FAST class }
                 .withOptions(options).build().generate()
     }
 
-    @Unroll
     def "Groovy #style models name the member and keep the SDL name"() {
         when:
         def files = generate(Language.GROOVY, style)
@@ -177,7 +173,6 @@ enum Kind { FAST class }
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
-    @Unroll
     def "Kotlin #style input classes and contracts keep the SDL names of an input field and an argument"() {
         when:
         def files = generate(Language.KOTLIN, style)
@@ -192,7 +187,6 @@ enum Kind { FAST class }
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
     }
 
-    @Unroll
     def "Groovy #style input classes and contracts keep the SDL names of an input field and an argument"() {
         when:
         def files = generate(Language.GROOVY, style)
@@ -243,7 +237,6 @@ enum Kind { FAST class }
         result.diagnostics()[0].message().contains("names 'default' and 'title' of 'Rule'")
     }
 
-    @Unroll
     def "the entry #key with the value #value is an invalid option"() {
         when:
         def result = Options.builder().packageName('p').identifierMappings([(key): value]).build()
@@ -270,7 +263,6 @@ enum Kind { FAST class }
         found*.code() == [Diagnostic.INVALID_OPTION_COMBINATION]
     }
 
-    @Unroll
     def "a Groovy #style argument whose lower-cased form is a keyword generates and compiles"() {
         when:
         Path schema = Files.writeString(dir.resolve("argument-${System.nanoTime()}.graphqls"), 'type Query { lookup(Default: Int, Class: String): String }\n')

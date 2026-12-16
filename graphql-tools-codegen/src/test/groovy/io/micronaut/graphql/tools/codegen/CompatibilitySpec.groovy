@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.lang.reflect.Modifier
 import java.nio.file.Files
@@ -117,7 +116,6 @@ type Mutation {
         contract.contains('CompletionStage<@Nullable Book> book(String id);')
     }
 
-    @Unroll
     def "the string form of #name round-trips"() {
         expect:
         Options.fromMap(options.toMap()).options() == options

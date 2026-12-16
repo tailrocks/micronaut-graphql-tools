@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -35,7 +34,6 @@ class LegacyFragmentNamesSpec extends Specification {
 
     static final Path FIXTURE = Paths.get(LegacyFragmentNamesSpec.getResource('/schema/client-legacy-fragment-names').toURI())
 
-    @Unroll
     def "a fragment named like #variant generates, compiles and matches the golden snapshot"() {
         given:
         def result = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused'))

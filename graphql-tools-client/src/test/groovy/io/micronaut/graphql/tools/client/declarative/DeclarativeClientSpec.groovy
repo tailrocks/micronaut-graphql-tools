@@ -33,7 +33,6 @@ import reactor.core.publisher.Flux
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.util.concurrent.ExecutionException
 
@@ -259,7 +258,6 @@ class DeclarativeClientSpec extends Specification {
         e.cause instanceof GraphQLErrorsException
     }
 
-    @Unroll
     def "errors fail #name"() {
         when:
         call()
@@ -375,7 +373,6 @@ class DeclarativeClientSpec extends Specification {
         e.message.contains('micronaut-graphql-tools-processor')
     }
 
-    @Unroll
     def "#name is refused as an unsupported signature"() {
         when:
         call()

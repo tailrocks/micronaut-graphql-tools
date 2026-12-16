@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.visitor
 
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,7 +37,6 @@ class ClientErrorReferenceSpec extends Specification {
     @Shared
     Map<String, String> examples = readExamples()
 
-    @Unroll
     void "the example of the scenario #scenario is the message of the compile error"() {
         given:
         String code = ClientCodeScenarios.CODES[scenario]

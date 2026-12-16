@@ -16,13 +16,11 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 
 class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
 
-    @Unroll
     def "a reference directory is checked, a changed file fails with its diff, and a refresh rewrites it on Gradle #gradle"() {
         given:
         settings()
@@ -59,7 +57,6 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a refresh is not restored from the build cache, so it writes the reference directory again on Gradle #gradle"() {
         given:
         settings()
@@ -85,7 +82,6 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a refresh is never up to date, so a reference directory deleted alone is written again on Gradle #gradle"() {
         given:
         settings()
@@ -111,7 +107,6 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a reference directory that is a symbolic link fails the task and nothing outside it is written on Gradle #gradle"() {
         given:
         settings()
@@ -134,7 +129,6 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a reference directory below a symbolic link parent fails the task and nothing outside it is written on Gradle #gradle"() {
         given:
         settings()
@@ -156,7 +150,6 @@ class ReferenceCheckFunctionalSpec extends PluginFunctionalSpec {
         [gradle, refresh] << [GRADLE_VERSIONS, [true, false]].combinations()
     }
 
-    @Unroll
     def "a reference directory outside the project fails the task on Gradle #gradle"() {
         given:
         settings()

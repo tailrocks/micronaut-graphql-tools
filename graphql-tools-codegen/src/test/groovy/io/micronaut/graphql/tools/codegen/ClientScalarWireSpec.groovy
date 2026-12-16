@@ -20,7 +20,6 @@ import com.sun.net.httpserver.HttpServer
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -301,7 +300,6 @@ class ClientScalarWireSpec extends Specification {
         generateMessage(e).contains('java.time.YearMonth')
     }
 
-    @Unroll
     def "a generated #className codec accepts #tokenForm #notation input at the digit limit and rejects one more digit"() {
         given:
         def loader = compilation('second').isolated()
@@ -374,7 +372,6 @@ class ClientScalarWireSpec extends Specification {
         compiled.errors.empty
     }
 
-    @Unroll
     def "the default STRING codec rejects compact #sign exponents read from a #tokenForm token"() {
         given:
         def loader = compilation('first').isolated()
@@ -406,7 +403,6 @@ class ClientScalarWireSpec extends Specification {
         'number'  | 'negative' | '1e-1024'
     }
 
-    @Unroll
     def "the default STRING codec handles the #boundary expanded BigDecimal digit count"() {
         given:
         def loader = compilation('first').isolated()

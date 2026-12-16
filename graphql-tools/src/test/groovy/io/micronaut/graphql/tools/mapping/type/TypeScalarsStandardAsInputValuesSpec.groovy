@@ -23,7 +23,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLInput
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 class TypeScalarsStandardAsInputValuesSpec extends AbstractSpec {
 
@@ -81,7 +80,6 @@ input HelloInput {
 }
 """
 
-    @Unroll
     void "use standard graphql scalars as method return types"() {
         given:
         startContext(schema, SPEC_NAME, config)

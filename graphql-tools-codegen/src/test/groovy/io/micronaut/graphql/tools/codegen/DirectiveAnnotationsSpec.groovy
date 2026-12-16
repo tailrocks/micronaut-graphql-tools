@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -63,7 +62,6 @@ class DirectiveAnnotationsSpec extends Specification {
                 .directiveAnnotations([deprecated: annotation]).build())
     }
 
-    @Unroll
     def "#name matches the golden snapshot and compiles with the annotations on the classpath"() {
         given:
         def files = generate(options)
@@ -79,7 +77,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'model'    | base().modelAnnotations(['com.example.Audited']).build()
     }
 
-    @Unroll
     def "the deprecated mapping reaches every emitted element in #name output and compiles"() {
         given:
         def options = base().language(language).directiveAnnotations([deprecated: DEPRECATED_ANNOTATION]).build()
@@ -99,7 +96,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'groovy' | Language.GROOVY
     }
 
-    @Unroll
     def "a deprecated mapping is used when only a #target is deprecated"() {
         when:
         def result = run(schema, base().directiveAnnotations([deprecated: DEPRECATED_ANNOTATION]).build())
@@ -114,7 +110,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'field argument' | 'type Query { lookup(value: String @deprecated): String }\n'
     }
 
-    @Unroll
     def "the deprecated mapping can use the #name platform annotation on a #target"() {
         given:
         def schema = target == 'resolver method' ? RESOLVER_METHOD_SCHEMA : ENUM_VALUE_SCHEMA
@@ -145,7 +140,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'Kotlin' | 'enum value'      | Language.KOTLIN | KOTLIN_DEPRECATED_ANNOTATION
     }
 
-    @Unroll
     def "the deprecated platform mapping compiles on the #site"() {
         given:
         def result = run(schema, options)
@@ -188,7 +182,6 @@ class DirectiveAnnotationsSpec extends Specification {
         resolver.content().contains('@param value Use another value')
     }
 
-    @Unroll
     def "the built-in Kotlin deprecation mapping compiles on a #target property"() {
         given:
         def options = base().language(Language.KOTLIN).directiveAnnotations([deprecated: KOTLIN_DEPRECATED_ANNOTATION]).build()
@@ -241,7 +234,6 @@ class DirectiveAnnotationsSpec extends Specification {
     static final String INPUT_GUARD_SCHEMA = 'directive @admin on INPUT_FIELD_DEFINITION\n\n' +
             'input ProbeInput {\n  secret: String @admin\n}\n\ntype Query {\n  probe(filter: ProbeInput): String\n}\n'
 
-    @Unroll
     def "a security annotation on an input field is reported in #name output"() {
         when:
         def result = run(INPUT_GUARD_SCHEMA, base().language(language).modelStyle(style)
@@ -266,7 +258,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'Groovy'      | Language.GROOVY | ModelStyle.RECORD | 'jakarta.annotation.security.RolesAllowed("ADMIN")'
     }
 
-    @Unroll
     def "#name on an input field is not reported as an unenforced guard"() {
         when:
         def result = run(schema, base().directiveAnnotations([admin: annotation]).build())
@@ -283,7 +274,6 @@ class DirectiveAnnotationsSpec extends Specification {
     static final String OBJECT_GUARD_SCHEMA = 'directive @admin on OBJECT | FIELD_DEFINITION | INPUT_OBJECT\n\n' +
             'type Typed @admin {\n  id: ID\n  secret: String\n}\n\ntype Query {\n  typed: Typed\n}\n'
 
-    @Unroll
     def "a security annotation on an object type is reported in #name output"() {
         when:
         def result = run(OBJECT_GUARD_SCHEMA, base().language(language).modelStyle(style)
@@ -310,7 +300,6 @@ class DirectiveAnnotationsSpec extends Specification {
         'Groovy'      | Language.GROOVY | ModelStyle.RECORD | 'jakarta.annotation.security.RolesAllowed("ADMIN")'
     }
 
-    @Unroll
     def "#name reports an unenforced type guard on an object type that interfaceTypes binds"() {
         when:
         def result = run(OBJECT_GUARD_SCHEMA, base().language(language).modelStyle(style)
@@ -348,7 +337,6 @@ class DirectiveAnnotationsSpec extends Specification {
         found[0].origin().path() == 'schema.graphqls'
     }
 
-    @Unroll
     def "#name does not report an unenforced type guard"() {
         when:
         def result = run(schema, base().directiveAnnotations([admin: annotation]).build())
@@ -368,7 +356,6 @@ class DirectiveAnnotationsSpec extends Specification {
             'type Impl implements Ext { secret: String }\n' +
             'type Query { impl: Impl }\n'
 
-    @Unroll
     def "a mapped interface with an annotation-mapped field directive is a warning in #language output"() {
         when:
         def result = run(MAPPED_INTERFACE_SCHEMA, base().language(language).directiveAnnotations([admin: 'com.example.Admin'])
@@ -396,7 +383,6 @@ class DirectiveAnnotationsSpec extends Specification {
 
     static final String ROLE_DIRECTIVE = 'directive @role(name: String) on FIELD_DEFINITION\n'
 
-    @Unroll
     def "#site is the error conflicting-directive-annotations in Groovy output"() {
         when:
         def result = runWith(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n', annotationClasses(), 'com.example.Single')
@@ -417,7 +403,6 @@ class DirectiveAnnotationsSpec extends Specification {
                 'type Impl implements Admin { token: String @role(name: "B") }\n'
     }
 
-    @Unroll
     def "#site gives no conflicting-directive-annotations error"() {
         when:
         def result = run(ROLE_DIRECTIVE + schema + 'type Query { impl: Impl }\n',
@@ -467,7 +452,6 @@ class DirectiveAnnotationsSpec extends Specification {
         single.diagnostics().any { it.code() == Diagnostic.CONFLICTING_DIRECTIVE_ANNOTATIONS }
     }
 
-    @Unroll
     def "the annotation '#text' is rejected syntactically"() {
         when:
         def diagnostics = base().modelAnnotations([text]).build().validate()

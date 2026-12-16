@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.codegen.Options
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -67,7 +66,6 @@ class ClientProcessorEqualitySpec extends Specification {
         checks = new ClientOperations(new ClientDirectories([clients], []), true, ClientSchemaBuilder.STACK_BYTES)
     }
 
-    @Unroll
     def "the document and the hash of #name equal the assembled document of the checks"() {
         given:
         def outcome = checks.resolve(new ClientRequest("Test#${name}", name, '', '', ''))

@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /**
  * The spec {@code main} exists only when a build configures it: a build with named specs has no task {@code generateGraphQL} and no
@@ -175,7 +174,6 @@ class DefaultSpecFunctionalSpec extends ClientProjectsFunctionalSpec {
         build(gradle, 'report', '-q').output
     }
 
-    @Unroll
     def "one named client spec in the #dsl DSL has no generateGraphQL, no server library, and generates and compiles on Gradle #gradle"() {
         given:
         documents()
@@ -199,7 +197,6 @@ class DefaultSpecFunctionalSpec extends ClientProjectsFunctionalSpec {
         [dsl, gradle] << [['Kotlin', 'Groovy'], GRADLE_VERSIONS].combinations()
     }
 
-    @Unroll
     def "two named specs in the #dsl DSL have their own tasks and no generateGraphQL on Gradle #gradle"() {
         given:
         documents()
@@ -221,7 +218,6 @@ class DefaultSpecFunctionalSpec extends ClientProjectsFunctionalSpec {
         [dsl, gradle] << [['Kotlin', 'Groovy'], GRADLE_VERSIONS].combinations()
     }
 
-    @Unroll
     def "a build that applies the plugin and configures nothing succeeds and registers no generation task on Gradle #gradle"() {
         given:
         settings()
@@ -240,7 +236,6 @@ class DefaultSpecFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "codegen of main and codegen with the name main are the same spec, which generates on Gradle #gradle"() {
         given:
         documents()

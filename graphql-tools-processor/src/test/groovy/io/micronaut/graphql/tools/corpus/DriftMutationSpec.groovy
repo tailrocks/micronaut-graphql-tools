@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.Requires
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,7 +32,6 @@ class DriftMutationSpec extends Specification {
     @Shared
     DriftMutationRunner runner = CorpusFixtures.mutationRunner()
 
-    @Unroll
     void "#unit"() {
         expect:
         runner.run(unit)

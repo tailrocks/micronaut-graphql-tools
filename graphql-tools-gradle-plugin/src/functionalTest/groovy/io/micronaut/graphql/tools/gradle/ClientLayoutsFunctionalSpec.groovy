@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /**
  * The two layouts of a build with several clients. Canonical sources: one schema and one set of operations in one place, which a
@@ -71,7 +70,6 @@ enum Unit {
         }
     }
 
-    @Unroll
     def "canonical sources: two projects generate their own package from one schema and one set of operations on Gradle #gradle"() {
         given:
         canonicalProjects()
@@ -152,7 +150,6 @@ enum Unit {
 
     private static final List<String> UNIT_TASKS = [':generateCatalogGraphQL', ':generateInventoryGraphQL', ':generateReportsGraphQL']
 
-    @Unroll
     def "separate generation units: one package, one task and one output directory for each client on Gradle #gradle"() {
         given:
         separateUnits('', 'publishTypeMappings = false')
@@ -199,7 +196,6 @@ enum Unit {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "several units publish one merged type mappings file of the module on Gradle #gradle"() {
         given:
         separateUnits('', 'publishTypeMappings = false')

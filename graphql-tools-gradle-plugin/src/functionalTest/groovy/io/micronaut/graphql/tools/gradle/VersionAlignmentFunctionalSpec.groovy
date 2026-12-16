@@ -15,11 +15,9 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
 
 class VersionAlignmentFunctionalSpec extends PluginFunctionalSpec {
 
-    @Unroll
     def "a processor of the library at a version no repository holds fails generateGraphQL with the unresolved message on Gradle #gradle"() {
         given:
         settings()

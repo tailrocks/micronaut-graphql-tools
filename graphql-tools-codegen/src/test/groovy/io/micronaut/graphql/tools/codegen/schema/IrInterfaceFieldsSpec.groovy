@@ -23,7 +23,6 @@ import io.micronaut.graphql.tools.codegen.TypeContracts
 import io.micronaut.graphql.tools.codegen.ir.IrSnapshot
 import io.micronaut.graphql.tools.codegen.ir.shared.TypeRef
 import spock.lang.Specification
-import spock.lang.Unroll
 
 /**
  * The rules for the fields that implement an interface field: a list that an object narrows keeps the element type of the
@@ -59,7 +58,6 @@ type Folder implements Node { id: ID! children: [Folder!]! }
         }
     }
 
-    @Unroll
     def "the nullability of the object stays when the list is widened: #own against #declared"() {
         when:
         def result = build("type Query { n: Node }\ninterface Node { items: $declared }\ntype Folder implements Node { items: $own }")
@@ -173,7 +171,6 @@ type Item implements A & B { items: [Int!]! }
         different.diagnostics()*.code() == [Diagnostic.INTERFACE_FIELD_CONFLICT]
     }
 
-    @Unroll
     def "mapped list scalar types stay invariant in #language for #coordinate"() {
         when:
         def result = build('''
@@ -226,7 +223,6 @@ type Item implements Node { value: String! }
         result.diagnostics()*.code() == [Diagnostic.INTERFACE_FIELD_CONFLICT]
     }
 
-    @Unroll
     def "incompatible platform mappings are diagnosed in #language"() {
         when:
         def result = build('type Query { item: Item }\ninterface Node { value: String }\ntype Item implements Node { value: String }',
@@ -251,7 +247,6 @@ type Item implements Node { value: String! }
         result.diagnostics().empty
     }
 
-    @Unroll
     def "Kotlin mapped aliases remain compatible when #coordinate is mapped"() {
         when:
         def result = build('type Query { item: Item }\ninterface Node { value: String }\ntype Item implements Node { value: String! }',
@@ -275,7 +270,6 @@ type Item implements Node { value: String! }
         result.diagnostics().empty
     }
 
-    @Unroll
     def "known Kotlin parent return conflicts are not hidden by an unknown child alias: #parents"() {
         when:
         def result = build("""
@@ -295,7 +289,6 @@ type Item implements $parents { value: Int }
         parents << ['IntegerParent & LongParent', 'LongParent & IntegerParent']
     }
 
-    @Unroll
     def "known Kotlin list conflicts are checked alongside unknown aliases: #parents"() {
         when:
         def result = build("""
@@ -356,7 +349,6 @@ type Item implements Node { value: String }
         result.ir().models().find { it.names().sdlName() == 'Item' }.fields().empty
     }
 
-    @Unroll
     def "an incompatible mapped accessor is diagnosed for either parent order: #parents"() {
         when:
         def result = build("""
@@ -375,7 +367,6 @@ type Item implements $parents { value: Int }
         parents << ['A & B', 'B & A']
     }
 
-    @Unroll
     def "a mapped accessor compatible with both parent orders is accepted: #parents"() {
         when:
         def result = build("""
@@ -393,7 +384,6 @@ type Item implements $parents { value: Int }
         parents << ['A & B', 'B & A']
     }
 
-    @Unroll
     def "a non-null #scalar that implements a nullable one stays boxed"() {
         when:
         def result = build("type Query { n: Node }\ninterface Node { value: $scalar }\ntype Item implements Node { value: $scalar! }")
@@ -408,7 +398,6 @@ type Item implements $parents { value: Int }
         scalar << ['Int', 'Float', 'Boolean']
     }
 
-    @Unroll
     def "an interface #interfaceType mapped to #wrapper boxes non-null #scalar"() {
         when:
         def result = build("type Query { n: Node }\ninterface Node { value: $interfaceType }\ntype Item implements Node { value: $scalar! }",
