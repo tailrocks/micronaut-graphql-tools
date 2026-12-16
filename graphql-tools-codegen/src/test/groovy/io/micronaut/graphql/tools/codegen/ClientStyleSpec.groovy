@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,6 +30,8 @@ import java.nio.file.Paths
  * the result types in the request class, and reads the whole data object.
  */
 class ClientStyleSpec extends Specification {
+
+    @TempDir Path dir
 
     static final Path FIXTURE = Paths.get(ClientStyleSpec.getResource('/schema/client-legacy').toURI())
 
@@ -94,7 +97,7 @@ class ClientStyleSpec extends Specification {
 
     def "the root of a subscription takes no __typename in the document, and its data record has the component as a nullable value"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { ok: Int }
             type Subscription { ticked: Tick! }
             type Tick { at: Int! }''')
@@ -131,7 +134,7 @@ class ClientStyleSpec extends Specification {
 
     def "a request class that has the name of a schema type, or of another request class, fails with client-name-collision"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { book: LibraryFindBookQuery, other: Int }
             type LibraryFindBookQuery { id: ID! }''')
         Files.writeString(work.resolve('a.graphql'), 'query LibraryFindBook { book { id } }\nquery LibraryFindBookQuery { other }')
@@ -148,7 +151,7 @@ class ClientStyleSpec extends Specification {
 
     def "an input type named Builder fails with client-name-collision in the legacy style only"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Outer): Int }
             input Outer { inner: Builder }
             input Builder { id: ID! }''')
@@ -167,7 +170,7 @@ class ClientStyleSpec extends Specification {
 
     def "a field named like another field plus Input fails with client-name-collision in the legacy style only"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Pair, name: String, nameInput: String): Int }
             input Pair { name: String, nameInput: String }''')
         Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Pair, $name: String, $nameInput: String) { find(filter: $filter, name: $name, nameInput: $nameInput) }')
@@ -184,7 +187,7 @@ class ClientStyleSpec extends Specification {
 
     def "setter clashes between a field and the same field plus Input are judged by presence"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), "type Query { find(filter: ${input}): Int }\ninput ${input} { ${fields} }")
         Files.writeString(work.resolve('a.graphql'), "query Find(\$filter: ${input}) { find(filter: \$filter) }")
 
@@ -207,7 +210,7 @@ class ClientStyleSpec extends Specification {
     def "setter clash diagnostics name the field once and are in a stable order"() {
         given:
         def keys = ['zeta', 'mu', 'alpha', 'omega', 'delta', 'kappa', 'beta', 'sigma', 'gamma', 'theta', 'lambda', 'epsilon']
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), 'type Query { find(filter: Pair): Int }\ninput Pair { ' + keys.collect { "${it}: String, ${it}Input: String" }.join(', ') + ' }')
         Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Pair) { find(filter: $filter) }')
 
@@ -221,7 +224,7 @@ class ClientStyleSpec extends Specification {
 
     def "an operation whose variables name and nameInput may be left out fails with client-name-collision"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), 'type Query { find(name: String, nameInput: String): Int }')
         Files.writeString(work.resolve('a.graphql'), 'query Find($name: String, $nameInput: String) { find(name: $name, nameInput: $nameInput) }')
 
@@ -235,7 +238,7 @@ class ClientStyleSpec extends Specification {
 
     def "an enum type named Builder fails with client-name-collision in the legacy style only"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Outer): Int }
             input Outer { kind: Builder }
             enum Builder { A B }''')
@@ -254,7 +257,7 @@ class ClientStyleSpec extends Specification {
 
     def "#kind types named #name keep generating in the legacy style"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         def declaration = kind == 'input' ? "input $name { id: ID! }" : "enum $name { A B }"
         Files.writeString(work.resolve('schema.graphqls'), "type Query { find(filter: Outer): Int }\ninput Outer { inner: $name }\n$declaration")
         Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Outer) { find(filter: $filter) }')
@@ -272,7 +275,7 @@ class ClientStyleSpec extends Specification {
 
     def "a selection whose name is taken by the request class gets the next counter"() {
         given:
-        def work = Files.createTempDirectory('client-style')
+        def work = Files.createTempDirectory(dir, 'client-style')
         Files.writeString(work.resolve('schema.graphqls'), '''type Query { data: Box, variables: Box, builder: Box, ok: Box }
             type Box { id: ID! }''')
         Files.writeString(work.resolve('a.graphql'), 'query Reserved { data { id } variables { id } builder { id } ok { id } }\nquery Fine { ok { id } }')

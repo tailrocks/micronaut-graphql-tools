@@ -130,6 +130,9 @@ type Doc {
         given:
         def javaDefaults = generate(DEFAULTS, base().identifierMappings(MOOD).build())
         def kotlinDefaults = KotlinBatch.generate(DEFAULTS, base().identifierMappings(MOOD).language(Language.KOTLIN).build())
+        def kotlin = new KotlinBatch()
+                .add('defaults', { KotlinBatch.generate(DEFAULTS, base().packageName('com.example.defaults').identifierMappings(MOOD).language(Language.KOTLIN).build()) })
+                .add('id', { KotlinBatch.generate(ID_SCHEMA, base().packageName('com.example.id').typeMappings([ID: 'java.util.UUID']).language(Language.KOTLIN).build()) })
         def groovyDefaults = generate(DEFAULTS, base().identifierMappings(MOOD).language(Language.GROOVY).build())
         def javaId = generate(ID_SCHEMA, base().typeMappings([ID: 'java.util.UUID']).build())
         def kotlinId = KotlinBatch.generate(ID_SCHEMA, base().typeMappings([ID: 'java.util.UUID']).language(Language.KOTLIN).build())
@@ -206,8 +209,8 @@ type Doc {
         new JavaInMemoryCompiler().assertCompiles(javaId)
         new GroovyInMemoryCompiler().assertCompiles(groovyDefaults)
         new GroovyInMemoryCompiler().assertCompiles(groovyId)
-        new KotlinBatch().add('defaults', { kotlinDefaults }).assertCompiles('defaults')
-        new KotlinBatch().add('id', { kotlinId }).assertCompiles('id')
+        kotlin.assertCompiles('defaults')
+        kotlin.assertCompiles('id')
     }
 
     private static Options.Builder base() {
