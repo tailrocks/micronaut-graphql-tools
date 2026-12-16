@@ -4,7 +4,7 @@
 Usage: git diff --name-only --no-renames HEAD^1 HEAD | python3 .github/scripts/classify-changes.py <class>
 Prints `true` (run the job's work) or `false` (skip it) on stdout and the reason on stderr. The classes:
   native       the native image jobs (`native`, `native-groovy-smoke`): the images are built from the main and test sources of the suites
-  library      `build`, `graphql-java-compat`, `kotlin-corpus`, `post-compile-corpus`
+  library      `build`, `allocation`, `graphql-java-compat`, `kotlin-corpus`, `post-compile-corpus`
   librarydocs  `check-library`: the library class, but readmes, root documents and the guide also run it, because the docs specs of the
                modules (ModuleReadmesSpec, PackageDocumentationSpec, DocsPageSpec, CodegenGuideSpec and others) read them
   buildtools   `build-tools`: the samples and the plugin scenarios, against the library published to build/repo
