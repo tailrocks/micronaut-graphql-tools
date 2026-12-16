@@ -28,14 +28,11 @@ import com.tngtech.archunit.lang.SimpleConditionEvent
 import spock.lang.Shared
 import spock.lang.Specification
 
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
 /**
- * The bytecode of this module obeys the rules that the library has: no Jackson, no reflection on user classes, and no dependency of the
- * public package on the internal ones (the public API names no type that can change in any release), and one accessor style
- * (getX and isX) in every public class, interface and enum.
+ * The shared rules (reflection, Jackson, public API) and the accessor rule run over this module in `ArchitectureRulesSpec` of the library. This spec keeps the
+ * stricter accessor rule of the module: one accessor style (getX, isX, toX and asX, without the action names that the library rule exempts) in every public class, interface and enum.
  */
 class ScalarsArchitectureSpec extends Specification {
 
@@ -44,27 +41,6 @@ class ScalarsArchitectureSpec extends Specification {
     @Shared JavaClasses classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(ROOT)
-
-    void "the classes of the module are found"() {
-        expect:
-        classes.contain('io.micronaut.graphql.tools.scalars.StandardScalar')
-        classes.contain('io.micronaut.graphql.tools.scalars.internal.StandardScalarsFactory')
-        classes.size() > 10
-    }
-
-    void "no class depends on Jackson"() {
-        expect:
-        noClasses().should().dependOnClassesThat(resideInAPackage('com.fasterxml.jackson..'))
-                .because('the module uses the JSON API of Micronaut and Micronaut Serialization, never Jackson')
-                .check(classes)
-    }
-
-    void "the public package depends on no internal package"() {
-        expect:
-        noClasses().that().resideInAPackage(ROOT).should().dependOnClassesThat(resideInAPackage(ROOT + '.internal..'))
-                .because('a public type that reaches into an internal package ties the API to code that changes in any release')
-                .check(classes)
-    }
 
     void "no public class, interface or enum declares a record-style accessor"() {
         expect:
@@ -90,20 +66,4 @@ class ScalarsArchitectureSpec extends Specification {
             }
         }
     }
-
-    void "no class looks up a class, member or annotation by reflection"() {
-        given:
-        def reflective = ['forName', 'newInstance', 'getMethod', 'getMethods', 'getDeclaredMethod', 'getDeclaredMethods', 'getField',
-                          'getFields', 'getDeclaredField', 'getDeclaredFields', 'getConstructor', 'getConstructors',
-                          'getDeclaredConstructor', 'getDeclaredConstructors', 'getAnnotation', 'getAnnotations', 'isAnnotationPresent',
-                          'getEnumConstants'] as Set
-        def offenders = classes.collectMany { JavaClass c ->
-            c.methodCallsFromSelf.findAll { it.target.owner.name == 'java.lang.Class' && it.target.name in reflective }
-                    .collect { "${c.name} calls Class.${it.target.name}".toString() }
-        }
-
-        expect:
-        assert offenders.empty: offenders.join('\n')
-    }
-
 }

@@ -35,18 +35,45 @@ import spock.lang.Specification
 import java.nio.file.Paths
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
 /**
- * The bytecode of the library and the binding module (not the processor, which runs at compile time) obeys five rules, and the accessor rule also covers every published module:
- * no reflection outside a short allowlist, no Jackson, no internal type in the signature of the public API, no dependency of a public package on an internal one, and one accessor style in the public types of every public package. The rules
- * keep the native image free of reflection metadata and the public API free of types that can change in any release.
+ * The bytecode of every published module that runs in an application (all but the build-tool modules: the processor, the code generator and the Gradle and Maven plugins) obeys five rules:
+ * no reflection outside a short allowlist, no Jackson, no internal type in the signature of the public API, no dependency of a public package on an internal one, and one name for an extension point (the
+ * `GraphQL` prefix). The accessor rule (one accessor style in the public types of every public package) covers every published module, build tools included. The rules
+ * keep the native image free of reflection metadata and the public API free of types that can change in any release. A module that adds a rule of its own keeps it in a spec of that module.
  */
 class ArchitectureRulesSpec extends Specification {
 
     static final String ROOT = 'io.micronaut.graphql.tools'
     static final String INTERNAL = 'io.micronaut.core.annotation.Internal'
+
+    /** The modules that run in the compiler or the build, not in an application: they read classes by reflection and implement the internal SPI of the binding module. */
+    static final List<String> BUILD_TOOL_PACKAGES = ['visitor', 'codegen', 'gradle', 'maven'].collect { "${ROOT}.${it}..".toString() }
+
+    /** One class of each build-tool module: the shared rules must not read it. */
+    static final List<String> BUILD_TOOL_CLASSES = ['io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor', 'io.micronaut.graphql.tools.codegen.ModelInterfaces',
+                                                    'io.micronaut.graphql.tools.gradle.CompileTimeWiring', 'io.micronaut.graphql.tools.maven.GenerateMojo']
+
+    /**
+     * One class of each module that runs in an application, so that the rules below cannot pass over an empty or a partial import.
+     * The build-tool modules are in {@link #BUILD_TOOL_PACKAGES}.
+     */
+    static final Map<String, List<String>> RUNTIME_MODULE_CLASSES = [
+            'library'      : ['io.micronaut.graphql.tools.internal.GraphQLFactory'],
+            'binding'      : ['io.micronaut.graphql.tools.binding.BindingCode'],
+            'client'       : ['io.micronaut.graphql.tools.client.GraphQLRequest', 'io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec'],
+            'security'     : ['io.micronaut.graphql.tools.security.GraphQLSecurity', 'io.micronaut.graphql.tools.security.internal.SecuredFieldDecorator'],
+            'upload'       : ['io.micronaut.graphql.tools.upload.GraphQLUpload', 'io.micronaut.graphql.tools.upload.internal.GraphQLMultipartController'],
+            'micrometer'   : ['io.micronaut.graphql.tools.micrometer.GraphQLMetrics', 'io.micronaut.graphql.tools.micrometer.internal.MicrometerObserver',
+                              'io.micronaut.graphql.tools.micrometer.internal.MicrometerClientObserver'],
+            'opentelemetry': ['io.micronaut.graphql.tools.opentelemetry.internal.RequestSpanObserver', 'io.micronaut.graphql.tools.opentelemetry.internal.FieldSpanDecorator',
+                              'io.micronaut.graphql.tools.opentelemetry.internal.ClientSpanAttributesExtractor'],
+            'scalars'      : ['io.micronaut.graphql.tools.scalars.StandardScalar', 'io.micronaut.graphql.tools.scalars.internal.StandardScalarsFactory'],
+            'testing'      : ['io.micronaut.graphql.tools.testing.GraphQLTester', 'io.micronaut.graphql.tools.testing.internal.TestContextContributor'],
+    ]
 
     /**
      * A class that still reads reflectively needs an entry here: the exact accesses it may make (owner.member), the reason and
@@ -82,12 +109,21 @@ class ArchitectureRulesSpec extends Specification {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPaths(System.getProperty('published.modules.classes').split(File.pathSeparator).collect { Paths.get(it) })
 
+    @Shared JavaClasses runtimeClasses = publishedClasses.that(resideOutsideOfPackages(BUILD_TOOL_PACKAGES as String[]))
+
     void "the classes of every published module are found"() {
         expect:
         publishedClasses.contain('io.micronaut.graphql.tools.internal.GraphQLFactory')
         publishedClasses.contain('io.micronaut.graphql.tools.binding.BindingCode')
         publishedClasses.contain('io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor')
         publishedClasses.size() > classes.size()
+    }
+
+    void "the shared rules read the classes of every module that runs in an application and none of the build tools"() {
+        expect:
+        RUNTIME_MODULE_CLASSES.every { module, names -> names.every { runtimeClasses.contain(it) } }
+        BUILD_TOOL_CLASSES.every { publishedClasses.contain(it) && !runtimeClasses.contain(it) }
+        runtimeClasses.size() > classes.size()
     }
 
     void "the classes of the library and the binding module are found"() {
@@ -107,7 +143,7 @@ class ArchitectureRulesSpec extends Specification {
         expect:
         noClasses().should(reflects(true))
                 .because('reflection needs native-image metadata and is slower than the introspection the library is built on')
-                .check(classes)
+                .check(runtimeClasses)
     }
 
     void "the reflection rule fails on a class that reflects and names it"() {
@@ -135,53 +171,22 @@ class ArchitectureRulesSpec extends Specification {
     void "no class depends on Jackson"() {
         expect:
         noClasses().should().dependOnClassesThat(resideInAPackage('com.fasterxml.jackson..'))
-                .because('the library uses Micronaut Serialization and bean introspection, never Jackson (#36)')
-                .check(classes)
-    }
-
-    void "the client classes are found"() {
-        expect:
-        clientClasses().contain('io.micronaut.graphql.tools.client.GraphQLRequest')
-        clientClasses().contain('io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec')
-    }
-
-    void "no class of the client depends on Jackson"() {
-        expect:
-        noClasses().should().dependOnClassesThat(resideInAPackage('com.fasterxml.jackson..'))
-                .because('the client uses Micronaut Serialization only, never Jackson (#684)')
-                .check(clientClasses())
-    }
-
-    void "no class of the client reflects"() {
-        expect:
-        noClasses()
-                .should(reflects(false))
-                .because('reflection needs native-image metadata and the client has none: the codec reads and writes through the Serde API (#684)')
-                .check(clientClasses())
-    }
-
-    void "the public API of the client exposes no internal type and no public package of it depends on an internal one"() {
-        expect:
-        classes().that(publicApi()).should(exposeNoInternalType()).check(clientClasses())
-        noClasses().that(inPublicPackage()).should(dependOnInternalPackage()).check(clientClasses())
-    }
-
-    private JavaClasses clientClasses() {
-        publishedClasses.that(resideInAPackage('io.micronaut.graphql.tools.client..'))
+                .because('the library and its modules use Micronaut Serialization and bean introspection, never Jackson (#36, #684)')
+                .check(runtimeClasses)
     }
 
     void "the public API exposes no internal type in a public or protected signature"() {
         expect:
         classes().that(publicApi()).should(exposeNoInternalType())
                 .because('a public signature that names an @Internal type or a type of an internal package ties users to code that changes in any release')
-                .check(classes)
+                .check(runtimeClasses)
     }
 
     void "no class of a public package depends on a class of an internal package"() {
         expect:
         noClasses().that(inPublicPackage()).should(dependOnInternalPackage())
                 .because('a public type that reaches into an internal package ties the API to code that changes in any release')
-                .check(classes)
+                .check(runtimeClasses)
     }
 
     void "the internal package rule fails on a class that depends on one and names it"() {
@@ -196,10 +201,11 @@ class ArchitectureRulesSpec extends Specification {
 
     void "every public extension point interface starts with GraphQL"() {
         given:
-        def extensionPoints = classes.findAll { isExtensionPoint(it) }
+        def extensionPoints = runtimeClasses.findAll { isExtensionPoint(it) }
 
         expect:
         extensionPoints.size() >= 7
+        extensionPoints.any { it.packageName.startsWith('io.micronaut.graphql.tools.security') }
         extensionPoints.every { it.simpleName.startsWith('GraphQL') }
     }
 
