@@ -171,7 +171,8 @@ tasks.named("check") {
     dependsOn(checkNoBuildToolOrRuntimeDependency)
 }
 
-val ciBuild = providers.environmentVariable("CI")
+// GitHub Actions sets CI=true; an empty or "false" CI is a local run
+val ciBuild = providers.environmentVariable("CI").map { it.isNotBlank() && !it.equals("false", ignoreCase = true) }.orElse(false)
 tasks.named<Test>("test") {
     inputs.files(generatedClientClasspath).withPropertyName("generatedClientClasspath")
     inputs.files(generatedClientRuntimeClasspath).withPropertyName("generatedClientRuntimeClasspath")
@@ -179,7 +180,7 @@ tasks.named<Test>("test") {
     inputs.files(generatedServerClasspath).withPropertyName("generatedServerClasspath")
     inputs.property("legacyCompilerVersion", libs.versions.apollo.legacy.compiler)
     // a run that skipped the oracle specs must not stand in for a CI run, which fails instead
-    inputs.property("ci", ciBuild.isPresent)
+    inputs.property("ci", ciBuild)
     // resolved when the task runs, so that the jar of the client module is built first
     doFirst {
         systemProperty("codegen.client.classpath", generatedClientClasspath.asPath)
@@ -187,14 +188,16 @@ tasks.named<Test>("test") {
         systemProperty("codegen.client.server.classpath", generatedClientServerClasspath.asPath)
         systemProperty("codegen.kotlin.compiler", kotlinCompiler.asPath)
         systemProperty("codegen.server.classpath", generatedServerClasspath.asPath)
-        val legacyClasspath = runCatching { legacyCompiler.resolve().joinToString(File.pathSeparator) }
-        if (ciBuild.isPresent && legacyClasspath.getOrNull().isNullOrEmpty()) {
-            throw GradleException(
-                "CI is set and the classpath of the legacy-oracle compiler (configuration legacyCompiler) did not resolve, so the Legacy*Spec " +
-                    "differential specs would skip silently: ${legacyClasspath.exceptionOrNull()?.message ?: "no files"}",
-            )
+        // On CI the oracle must resolve: a resolution failure propagates as Gradle's own error (which the retry wrapper of CI recognises as a
+        // download failure), and an empty classpath fails, so the Legacy*Spec differential specs cannot skip silently. Locally they skip offline.
+        val legacyClasspath = if (ciBuild.get()) {
+            legacyCompiler.resolve().joinToString(File.pathSeparator).ifEmpty {
+                throw GradleException("CI is set and the legacy-oracle compiler (configuration legacyCompiler) resolved to no files")
+            }
+        } else {
+            runCatching { legacyCompiler.resolve().joinToString(File.pathSeparator) }.getOrElse { "" }
         }
-        systemProperty("codegen.legacy.classpath", legacyClasspath.getOrElse { "" })
+        systemProperty("codegen.legacy.classpath", legacyClasspath)
     }
     // OptionsDocumentationSpec reads the Javadoc of Options behind Gradle's back.
     systemProperty("codegen.sources", layout.projectDirectory.dir("src/main/java/io/micronaut/graphql/tools/codegen").asFile.absolutePath)
