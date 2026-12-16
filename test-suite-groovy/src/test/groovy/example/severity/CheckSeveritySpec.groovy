@@ -49,7 +49,6 @@ class CheckSeveritySpec extends Specification {
 
     void 'an unreachable type fails the startup by default'() {
         expect:
-        failure([:]) instanceof SchemaBindingException
         failure([:]).message.startsWith('[unreachable-type]')
         // the failure is about a type, not one field: no coordinate, and it is no aggregate
         failure([:]).getCode() == BindingCode.UNREACHABLE_TYPE

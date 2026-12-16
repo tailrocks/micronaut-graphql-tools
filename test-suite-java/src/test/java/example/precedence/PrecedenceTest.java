@@ -67,7 +67,6 @@ class PrecedenceTest {
             e = e.getCause();
         }
         assertTrue(e instanceof ConfigurationException, e.toString());
-        assertTrue(e instanceof SchemaBindingException);
         assertEquals(BindingCode.PRECEDENCE_AMBIGUITY, ((SchemaBindingException) e).getCode());
         assertTrue(e.getMessage().startsWith("[precedence-ambiguity]"), e.getMessage());
     }

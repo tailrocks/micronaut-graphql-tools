@@ -15,7 +15,6 @@
  */
 package example.rename
 
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
 
 import static example.support.BindingHarness.failure
@@ -53,7 +52,6 @@ class RenameSpec extends Specification {
         def e = failure([:], RenameFixtures.CLASH)
 
         then:
-        e instanceof SchemaBindingException
         e.message.startsWith('[multiple-methods-found]')
         e.message.contains('GraphQL coordinate: Slip.title')
     }

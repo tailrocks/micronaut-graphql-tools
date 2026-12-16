@@ -33,6 +33,9 @@ import java.time.Duration
 
 abstract class AbstractSpec extends Specification {
 
+    /** The upper bound of {@link #invoke}, so that a hung invocation fails the feature instead of the build. */
+    protected static final Duration INVOKE_TIMEOUT = Duration.ofSeconds(10)
+
     protected ApplicationContext applicationContext
 
     protected void startContext(@Nullable String graphQlSchema, @Nullable String specName = null, Map additionalConfig = [:]) {
@@ -77,9 +80,6 @@ abstract class AbstractSpec extends Specification {
     ExecutionResult executeQuery(@NonNull String query) {
         getGraphQLBean().execute(query.trim())
     }
-
-    /** The upper bound of {@link #invoke}, so that a hung invocation fails the feature instead of the build. */
-    protected static final Duration INVOKE_TIMEOUT = Duration.ofSeconds(10)
 
     /** Runs the operation through the {@link GraphQLInvocation} bean of the context, the way a transport does, and waits at most {@link #INVOKE_TIMEOUT}. */
     protected ExecutionResult invoke(@NonNull String query, Map variables = [:], @Nullable String operationName = null,
