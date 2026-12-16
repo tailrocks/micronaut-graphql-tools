@@ -86,8 +86,8 @@ class OpenModelSpec extends Specification {
         ApplicationContext.run([:], OpenModelFixtures.UNLISTED).close()
 
         then:
-        Throwable thrown = thrown(Exception)
-        SchemaBindingException e = bindingFailure(thrown)
+        Throwable caught = thrown(Exception)
+        SchemaBindingException e = bindingFailure(caught)
         e.code == BindingCode.UNWIRED_DIRECTIVE
         e.message.contains('@open (Entity)')
     }

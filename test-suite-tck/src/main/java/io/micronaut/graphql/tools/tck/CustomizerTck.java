@@ -159,7 +159,7 @@ public final class CustomizerTck {
     }
 
     private static void awaitCount(GraphQLInvocation invocation, String field, int expected) throws InterruptedException {
-        Await.until(expected, () -> count(invocation, field), Duration.ofSeconds(SECONDS), "the counter " + field);
+        Wire.until(expected, () -> count(invocation, field), Duration.ofSeconds(SECONDS), "the counter " + field);
     }
 
     private static void expect(Object expected, Object actual, Object context) {

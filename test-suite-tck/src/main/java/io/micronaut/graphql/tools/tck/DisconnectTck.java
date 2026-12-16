@@ -117,7 +117,7 @@ public final class DisconnectTck {
     }
 
     private static void awaitStarts(Env env, int expected) throws Exception {
-        Await.until(expected, () -> env.count("slowStarts"), Duration.ofSeconds(SECONDS),
+        Wire.until(expected, () -> env.count("slowStarts"), Duration.ofSeconds(SECONDS),
                 "slow fields started before the client disconnected");
     }
 

@@ -679,14 +679,14 @@ public final class WebSocketTck {
     }
 
     private static void awaitCancelledOperations(Env env, List<String> expected) throws Exception {
-        Await.until(expected, () -> cancelledOperations(env), Duration.ofSeconds(SECONDS), "operations cancelled");
+        Wire.until(expected, () -> cancelledOperations(env), Duration.ofSeconds(SECONDS), "operations cancelled");
         // negative check: a late or repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelledOperations(env), "operations cancelled, a moment later");
     }
 
     private static void awaitCancelled(Env env, int expected) throws Exception {
-        Await.until(expected, () -> cancelled(env), Duration.ofSeconds(SECONDS), "streams cancelled");
+        Wire.until(expected, () -> cancelled(env), Duration.ofSeconds(SECONDS), "streams cancelled");
         // negative check: a repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelled(env), "streams cancelled, a moment later");

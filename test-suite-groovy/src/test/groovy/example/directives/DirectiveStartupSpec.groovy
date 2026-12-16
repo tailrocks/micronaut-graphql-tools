@@ -38,8 +38,8 @@ class DirectiveStartupSpec extends Specification {
         start([:], DirectiveFixtures.CONFLICT).close()
 
         then:
-        BeanInstantiationException thrown = thrown()
-        SchemaBindingException e = bindingFailure(thrown)
+        BeanInstantiationException caught = thrown()
+        SchemaBindingException e = bindingFailure(caught)
         e.getCode() == BindingCode.DUPLICATE_DIRECTIVE_WIRING
         e.message.startsWith('[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean')
     }
@@ -49,8 +49,8 @@ class DirectiveStartupSpec extends Specification {
         start([:], DirectiveFixtures.UNWIRED).close()
 
         then:
-        BeanInstantiationException thrown = thrown()
-        SchemaBindingException e = bindingFailure(thrown)
+        BeanInstantiationException caught = thrown()
+        SchemaBindingException e = bindingFailure(caught)
         e.getCode() == BindingCode.UNWIRED_DIRECTIVE
         e.message.startsWith('[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)')
     }
@@ -84,8 +84,8 @@ class DirectiveStartupSpec extends Specification {
         start([(UNWIRED_DIRECTIVES): 'fail', (STRICT): false], DirectiveFixtures.UNWIRED).close()
 
         then:
-        BeanInstantiationException thrown = thrown()
-        bindingFailure(thrown).getCode() == BindingCode.UNWIRED_DIRECTIVE
+        BeanInstantiationException caught = thrown()
+        bindingFailure(caught).getCode() == BindingCode.UNWIRED_DIRECTIVE
     }
 
     def 'strict off alone starts and records the directive in the manifest'() {
@@ -116,8 +116,8 @@ class DirectiveStartupSpec extends Specification {
         start([(SCHEMA_CUSTOMIZER_DIRECTIVES): ['other']], DirectiveFixtures.SCHEMA_UNLISTED).close()
 
         then:
-        BeanInstantiationException thrown = thrown()
-        SchemaBindingException e = bindingFailure(thrown)
+        BeanInstantiationException caught = thrown()
+        SchemaBindingException e = bindingFailure(caught)
         e.getCode() == BindingCode.UNWIRED_DIRECTIVE
         e.message.contains('@audit (schema definition)')
     }
