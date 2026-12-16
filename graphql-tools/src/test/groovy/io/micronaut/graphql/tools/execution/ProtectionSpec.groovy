@@ -399,7 +399,7 @@ type First {
 
         when:
         long start = System.nanoTime()
-        ExecutionResult result = invokeAsync('{ slowSync }').block(java.time.Duration.ofSeconds(10))
+        ExecutionResult result = invoke('{ slowSync }')
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
 
         then:
@@ -413,7 +413,7 @@ type First {
 
         when:
         long start = System.nanoTime()
-        ExecutionResult result = invokeAsync('{ slowAsync }').block(java.time.Duration.ofSeconds(10))
+        ExecutionResult result = invoke('{ slowAsync }')
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
 
         then:
@@ -426,7 +426,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.timeout': '1s'])
 
         expect:
-        invokeAsync('{ fastHop }').block(java.time.Duration.ofSeconds(10)).data == [fastHop: 'quick']
+        invoke('{ fastHop }').data == [fastHop: 'quick']
     }
 
     void "without a timeout a slow operation waits"() {

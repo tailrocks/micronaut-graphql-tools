@@ -59,7 +59,6 @@ type Item {
         BATCHES.clear()
     }
 
-    // the invocation creates the registry of the execution, which holds the batch loaders
     void "a batch-backed field that is quick still times out when a sibling of its level delays the dispatch"() {
         given:
         startContext(SCHEMA, SPEC_NAME, [(ENTRIES + '[Item.name]'): '150ms'])
