@@ -114,6 +114,22 @@ expect("the class step without id gate fails", edit_job("docs", "        id: gat
 expect("a heavy job without a class step fails", edit_job("kotlin-corpus", "python3 .github/scripts/classify-changes.py library", "echo library"), False, "has no step that runs")
 expect("a step of a job that is not heavy needs no class", insert_step("consumer-name-guard", "      - run: echo new\n        if: " + SKIP + "\n"), True)
 
+# The default leg of `build` leaves the library tests to `check-library`: the two module lists must stay equal.
+VAR = "LIBRARY_TESTS_OF_CHECK_LIBRARY"
+CLIENT = "-x :micronaut-graphql-tools-client:"
+expect("a module missing from the build exclusions fails", edit_job("build", "            -x :micronaut-graphql-tools-upload:test\n", ""), False, "missing [':micronaut-graphql-tools-upload:test']")
+expect("the core floor test task left running in build fails", edit_job("build", f"            {CLIENT}testOnCoreFloor\n", ""), False, "missing [':micronaut-graphql-tools-client:testOnCoreFloor']")
+expect("an extra module in the build exclusions fails", edit_job("build", f"            {CLIENT}testOnCoreFloor\n", f"            {CLIENT}testOnCoreFloor\n            -x :micronaut-graphql-tools-bom:test\n"), False, "unexpected [':micronaut-graphql-tools-bom:test']")
+expect("a test-suite module in the build exclusions fails", edit_job("build", f"            {CLIENT}testOnCoreFloor\n", f"            {CLIENT}testOnCoreFloor\n            -x :test-suite-java:test\n"), False, "unexpected [':test-suite-java:test']")
+expect("a duplicated build exclusion fails", edit_job("build", "            -x :micronaut-graphql-tools-upload:test\n", "            -x :micronaut-graphql-tools-upload:test\n            -x :micronaut-graphql-tools-upload:test\n"), False, "duplicates")
+expect("a module added to check-library only fails", edit_job("check-library", ":micronaut-graphql-tools-gradle-plugin:check ", ":micronaut-graphql-tools-gradle-plugin:check :micronaut-graphql-tools-bom:check "), False, "missing [':micronaut-graphql-tools-bom:test']")
+expect("a module dropped from check-library only fails", edit_job("check-library", ":micronaut-graphql-tools-upload:check ", ""), False, "unexpected [':micronaut-graphql-tools-upload:test']")
+expect("no exclusion list in build fails", edit_job("build", f"          {VAR}: >-\n", "          UNRELATED: >-\n"), False, f"has no `{VAR}`")
+expect("the exclusions on every leg fail", edit_job("build", "-Pcodegen.goldens.skip=true -x checkPom'", f"-Pcodegen.goldens.skip=true -x checkPom ${VAR}'"), False, "default leg only")
+expect("the exclusions unused fail", edit_job("build", f"$HOME/checkpom-poms ${VAR}'", "$HOME/checkpom-poms'"), False, "default leg only")
+expect("check-library that excludes a test task fails", edit_job("check-library", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -x :micronaut-graphql-tools-codegen:test"), False, "excludes a test task")
+expect("check-library on another leg fails", edit_job("check-library", "graphql-java: [default]", "graphql-java: [ceiling]"), False, "default graphql-java leg only")
+
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
 expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")

@@ -46,7 +46,7 @@ and compile them in memory. After an intended change of the output, run `./gradl
 
 ### Architecture rules
 
-`ArchitectureRulesSpec` (in `graphql-tools`, part of `check`, so it runs in the `build` job) reads the bytecode of the library and of `graphql-tools-binding` with ArchUnit and fails the build, naming the class and the rule, when:
+`ArchitectureRulesSpec` (in `graphql-tools`, part of `check`, so it runs in the `check library` job and in the floor and ceiling legs of `build`; the default leg of `build` leaves the library tests to `check library`) reads the bytecode of the library and of `graphql-tools-binding` with ArchUnit and fails the build, naming the class and the rule, when:
 
 - a class reflects: a `Class` lookup of a user class, member or annotation (`forName`, `getMethod`, `getDeclaredMethod`, `getDeclaredAnnotation`, `getEnumConstants`, `newInstance` and the like), `setAccessible`, any `java.lang.reflect` type except `Modifier`, or anything of `java.lang.invoke`. Read user classes through the bean introspection or the compile-time metadata instead; reflection needs native-image configuration and is slower.
 - a class depends on `com.fasterxml.jackson..` (#36). Use Micronaut Serialization.
@@ -589,4 +589,4 @@ Milestone versions (`1.0.0-M<n>`) and release candidates (`1.0.0-RC<n>`) are pub
 
 CI is one workflow, `.github/workflows/gradle.yml` (`Java CI`: build and tests, the native image tests, the Groovy native smoke test, the guide, the workflow lint (the `actionlint` job, which runs `jactionlint`), plus the `required checks` gate), with the shared tool setup in `.github/actions/setup-build`.
 
-What a pull request runs and what `2.0.x` runs: on a pull request the heavy jobs skip their steps when no changed path is an input of their work (a guide change runs the guide build only, and markdown or a CI script alone runs none of the heavy jobs), and only the Java 25 default leg of `build` runs. `2.0.x`, a merge queue run and a manual run run every job and every leg, so a break on the floor or the ceiling shows there. See [MAINTAINING.md](MAINTAINING.md#one-gate-the-pull-request-check-is-the-20x-check) for the allowlist and the revert rule.
+What a pull request runs and what `2.0.x` runs: on a pull request the heavy jobs skip their steps when no changed path is an input of their work (a guide change runs the guide build only, and markdown or a CI script alone runs none of the heavy jobs), and only the Java 25 default leg of `build` runs (it leaves the Test tasks of the library modules to `check library`, which runs them on the same JDK and leg). `2.0.x`, a merge queue run and a manual run run every job and every leg, so a break on the floor or the ceiling shows there. See [MAINTAINING.md](MAINTAINING.md#one-gate-the-pull-request-check-is-the-20x-check) for the allowlist and the revert rule.
