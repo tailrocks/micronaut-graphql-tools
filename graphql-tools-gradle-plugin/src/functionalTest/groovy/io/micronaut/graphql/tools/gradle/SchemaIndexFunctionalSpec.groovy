@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
-
 import java.util.zip.ZipFile
 
 /**
@@ -57,7 +55,6 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         kotlinBuild(extension, "java\n$plugins")
     }
 
-    @Unroll
     def "the default schema folder is indexed into the resources and the jar when #nativePlugin is applied on Gradle #gradle"() {
         given:
         settings()
@@ -196,7 +193,6 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         !exists(INDEX)
     }
 
-    @Unroll
     def "a checked-in index is the only index, and the plugin adds none, on Gradle #gradle"() {
         given:
         settings()
@@ -218,7 +214,6 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the hand-written graphqlSchemaIndex task of the guide keeps working and stays the only index on Gradle #gradle"() {
         given:
         settings()

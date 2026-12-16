@@ -38,7 +38,6 @@ import java.nio.file.Path
 @CompileStatic
 final class JavaCaseCompiler implements CheckedCaseCompiler {
 
-    /** The visitor of this module is on the test classpath: this compilation only builds the case, a binder checks it. */
     /** The runtime key of a case that the visitor reads as an option of its own. */
     static final String ACCESSOR_PREFIXES_CONFIG = 'micronaut.graphql.tools.resolver-accessor-prefixes'
 

@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,7 +26,6 @@ class InterfaceAccessorCompatibilitySpec extends Specification {
 
     @TempDir Path dir
 
-    @Unroll
     def "extra optional argument #argument is rejected for a generated interface accessor"() {
         given:
         def schema = """

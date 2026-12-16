@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.lang.reflect.Modifier
 
@@ -243,7 +242,6 @@ type Query {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
-    @Unroll
     def "the options #name produce sources that groovyc compiles"() {
         expect:
         new GroovyInMemoryCompiler().assertCompiles(generate(SCHEMA, options.typeMappings([Instant: 'java.time.Instant']).build()))
@@ -353,7 +351,6 @@ type Query {
         book.contains('    /**\n     * @deprecated Use title.\n     */\n    @Deprecated\n    final @Nullable String oldTitle;')
     }
 
-    @Unroll
     def "a guarded field #field is the property #property with a rename when its getter names another, and is never left as an unguarded twin"() {
         given:
         def schema = "directive @admin on FIELD_DEFINITION\ntype Pet { $field: String @admin }\ntype Query { pet: Pet }\n"

@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.Options
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -187,7 +186,6 @@ class ClientDocumentsSpec extends Specification {
                 OperationInput.directory(directory.resolve('missing'))).diagnostics()*.code() == [Diagnostic.OPERATION_FILE_UNREADABLE]
     }
 
-    @Unroll
     def "#name is reported as #code"() {
         when:
         def result = sources(documents)

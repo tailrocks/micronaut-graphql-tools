@@ -22,7 +22,6 @@ import io.micronaut.serde.ObjectMapper
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.charset.StandardCharsets
 
@@ -48,7 +47,6 @@ class GraphQLRequestVariablesEncodingSpec extends Specification {
         ctx.getBean(ObjectMapper).writeValueAsString(MAP, map)
     }
 
-    @Unroll
     def "scalar variables #variables are the bytes of the map serializer"() {
         expect:
         encode(context, variables) == '{"query":"{ a }","variables":' + serde(context, variables) + '}'

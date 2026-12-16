@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -46,7 +45,6 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         kotlinBuild(extension) + '\ndependencies { implementation(files("libs/types.jar")) }\n'
     }
 
-    @Unroll
     def "a type that a dependency jar maps needs no typeMappings entry, and the module's own file is a resource on Gradle #gradle"() {
         given:
         settings()
@@ -66,7 +64,6 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a change in a dependency's mappings reruns the task and an unchanged build is up to date on Gradle #gradle"() {
         given:
         settings()
@@ -90,7 +87,6 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "with typeMappingsFromDependencies off the dependencies are not read on Gradle #gradle"() {
         given:
         settings()
@@ -108,7 +104,6 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the mappings file of a project dependency is read on Gradle #gradle"() {
         given:
         settings()
@@ -131,7 +126,6 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "compile-time transitive mappings are read and runtime-only mappings are not on Gradle #gradle"() {
         given:
         settings()

@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.OperationPackages
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -66,7 +65,6 @@ class OperationNameUniquenessSpec extends Specification {
         ]
     }
 
-    @Unroll
     def "a query, a mutation and a subscription with one name are one duplicate-operation error that names both files, in #style"() {
         given:
         def pairs = crossKindPairs()
@@ -86,7 +84,6 @@ class OperationNameUniquenessSpec extends Specification {
         style << [ClientStyle.DEFAULT, ClientStyle.APOLLO_LEGACY]
     }
 
-    @Unroll
     def "DEDUPLICATE does not relax the cross-kind case: a query, a mutation and a subscription with one name stay an error, in #style"() {
         given:
         def pairs = crossKindPairs()
@@ -102,7 +99,6 @@ class OperationNameUniquenessSpec extends Specification {
         style << [ClientStyle.DEFAULT, ClientStyle.APOLLO_LEGACY]
     }
 
-    @Unroll
     def "a duplicate operation name makes client generation emit no file, and one duplicate-operation error names both files, in #style"() {
         given:
         def work = Files.createTempDirectory(dir, 'operation-names')
@@ -147,7 +143,6 @@ class OperationNameUniquenessSpec extends Specification {
         clash.diagnostics()[0].message().contains('ops/mutation/mutation.graphql')
     }
 
-    @Unroll
     def "a query and a mutation with different names build without a diagnostic, in #style"() {
         given:
         def other = MUTATION.replace('Shared', 'Renamed')

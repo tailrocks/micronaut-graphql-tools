@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import spock.lang.Specification
-import spock.lang.Unroll
 import spock.lang.TempDir
 
 import java.nio.file.Files
@@ -40,7 +39,6 @@ scalar Instant
 type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instant!): [SearchResult!]! stamp: Instant! }
 '''
 
-    @Unroll
     def "the generated binding index is opt-in and compiles as #language"() {
         given:
         Path schema = Files.writeString(dir.resolve('schema.graphqls'), SCHEMA)

@@ -33,7 +33,6 @@ import reactor.core.publisher.Mono
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -74,7 +73,6 @@ class GraphQLHttpClientSpec extends Specification {
         GraphQLRequest.builder().document('{ a }').build()
     }
 
-    @Unroll
     void "a #status response with a #kind body is #expected"() {
         when:
         def response

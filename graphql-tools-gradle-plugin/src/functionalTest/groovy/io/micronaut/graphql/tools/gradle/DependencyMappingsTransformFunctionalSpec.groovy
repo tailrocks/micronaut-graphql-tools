@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -92,7 +91,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         ''')
     }
 
-    @Unroll
     def "the dry run of the generation and of the compilation has no jar task of a project dependency on Gradle #gradle in the #dsl DSL"() {
         given:
         twoProjects(dsl == 'Groovy')
@@ -114,7 +112,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         [gradle, dsl] << [GRADLE_VERSIONS, ['Kotlin', 'Groovy']].combinations()
     }
 
-    @Unroll
     def "an unrelated dependency keeps the task up to date and a change of a mappings file reruns it on Gradle #gradle"() {
         given:
         withExternalModules()
@@ -154,7 +151,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the configuration cache stores the entry and reuses it on Gradle #gradle"() {
         given:
         withExternalModules()
@@ -179,7 +175,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a runtime-only project dependency is not read on Gradle #gradle"() {
         given:
         twoProjects()
@@ -203,7 +198,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "with typeMappingsFromDependencies off no dependency task runs on Gradle #gradle"() {
         given:
         twoProjects()
@@ -222,7 +216,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an unresolvable dependency fails the generation as an unresolvable class path does on Gradle #gradle"() {
         given:
         twoProjects()
@@ -251,7 +244,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a project dependency without a resources variant fails the generation and names the project on Gradle #gradle"() {
         given:
         twoProjects()
@@ -279,7 +271,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a duplicate mapping names the components in a stable order on Gradle #gradle"() {
         given:
         twoProjects()
@@ -322,7 +313,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a project reached only through a compileOnlyApi of another project is still read, without its jar, on Gradle #gradle"() {
         given:
         twoProjects()
@@ -349,7 +339,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "swapping a dependency for one with the same mappings file but another position in the order reruns the task on Gradle #gradle"() {
         given:
         twoProjects()
@@ -385,7 +374,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a java-platform project in the compile-time graph does not fail the generation on Gradle #gradle"() {
         given:
         twoProjects()
@@ -409,7 +397,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an unresolvable runtime-only dependency of a project dependency does not fail the generation on Gradle #gradle"() {
         given:
         twoProjects()
@@ -430,7 +417,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "only the resources of the feature variant that the project dependency selects are read on Gradle #gradle"() {
         given:
         twoProjects()
@@ -462,7 +448,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a project of an included build is still read on Gradle #gradle"() {
         given:
         twoProjects()
@@ -483,7 +468,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "dependencies with the same mappings file keep their component names and the order of precedence on Gradle #gradle"() {
         given:
         twoProjects()

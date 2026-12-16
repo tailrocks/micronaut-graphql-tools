@@ -21,7 +21,6 @@ import org.apache.maven.plugin.testing.MojoRule
 import org.junit.Rule
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -146,7 +145,6 @@ class ClientModeMojoSpec extends Specification {
         !generated().keySet().any { it.contains('Broken') || it.contains('Next') }
     }
 
-    @Unroll
     def "two operations of one name in two directories fail with one diagnostic that names both files, #name"() {
         given:
         write('src/main/graphql/Books.graphql', first)

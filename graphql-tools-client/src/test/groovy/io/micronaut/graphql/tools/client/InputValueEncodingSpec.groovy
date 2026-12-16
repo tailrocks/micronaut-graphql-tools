@@ -23,7 +23,6 @@ import io.micronaut.http.HttpMethod
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.charset.StandardCharsets
 
@@ -52,7 +51,6 @@ class InputValueEncodingSpec extends Specification {
                 fields.nested ?: InputValue.omitted(), fields.children ?: InputValue.omitted())
     }
 
-    @Unroll
     def "a variable that is #state is written as #json"() {
         expect:
         body(v: value) == '{"query":"query Q($v: String) { q }","operationName":"Q","variables":' + json + '}'
@@ -71,7 +69,6 @@ class InputValueEncodingSpec extends Specification {
                 '{"query":"query Q($v: String) { q }","operationName":"Q","variables":{"a":"1","c":null,"d":"4"}}'
     }
 
-    @Unroll
     def "a field of an input object that is #state is written as #json"() {
         expect:
         body(v: InputValue.of(patch(title: value))).endsWith('"variables":{"v":' + json + '}}')
@@ -161,7 +158,6 @@ class InputValueEncodingSpec extends Specification {
         thrown(NoSuchElementException)
     }
 
-    @Unroll
     def "with the inclusion #inclusion a class annotated with NON_ABSENT writes the same keys, and a required empty list is written"() {
         given:
         def ctx = ApplicationContext.run(inclusion == null ? [:] : ['micronaut.serde.serialization.inclusion': inclusion])

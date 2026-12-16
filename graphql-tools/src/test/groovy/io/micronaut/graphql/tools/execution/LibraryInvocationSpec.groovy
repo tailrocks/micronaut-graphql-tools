@@ -44,7 +44,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
-import io.micronaut.graphql.tools.internal.BeanSelectionLogger
 import io.micronaut.graphql.tools.internal.execution.ExecutionContextAvailability
 import io.micronaut.graphql.tools.internal.execution.ExecutionState
 import io.micronaut.core.convert.value.ConvertibleValues
@@ -659,16 +658,8 @@ type Child {
         throw new AssertionError("No cause of type ${type.simpleName} in ${e}")
     }
 
-    private static Logger infoLogger() {
-        (Logger) org.slf4j.LoggerFactory.getLogger(BeanSelectionLogger)
-    }
-
     private static Logger warningLogger() {
         (Logger) org.slf4j.LoggerFactory.getLogger(LibraryGraphQLInvocation)
-    }
-
-    private static ListAppender<ILoggingEvent> captureInfo() {
-        attach(infoLogger())
     }
 
     private static ListAppender<ILoggingEvent> captureWarnings() {

@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.util.stream.Collectors
@@ -39,7 +38,6 @@ class GeneratedSourceSetsFunctionalSpec extends LanguageProjectsFunctionalSpec {
         new java.util.zip.ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
     }
 
-    @Unroll
     def "compileJava alone generates first, and Micronaut introspects the generated class on Gradle #gradle"() {
         given:
         javaProject()
@@ -57,7 +55,6 @@ class GeneratedSourceSetsFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "sourcesJar alone generates first and carries the generated files on Gradle #gradle"() {
         given:
         javaProject()
@@ -105,7 +102,6 @@ class GeneratedSourceSetsFunctionalSpec extends LanguageProjectsFunctionalSpec {
         introspected()
     }
 
-    @Unroll
     def "compileGroovy alone generates first, and the Groovy source compiles against the generated Java on Gradle #gradle"() {
         given:
         groovyProject()
@@ -122,7 +118,6 @@ class GeneratedSourceSetsFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "compileGroovy alone generates Groovy sources first, and groovyc compiles and introspects them on Gradle #gradle"() {
         given:
         generatedGroovyProject()

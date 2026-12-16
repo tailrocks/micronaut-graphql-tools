@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /** The type mappings and version stamp of all publishing codegen specs become one module resource. */
 class MergedTypeMappingsFunctionalSpec extends ClientProjectsFunctionalSpec {
@@ -67,7 +66,6 @@ scalar Money
         """.stripIndent()))
     }
 
-    @Unroll
     def "two specs publish one sorted mapping file and one version stamp on Gradle #gradle"() {
         given:
         mappedSpecs()
@@ -116,7 +114,6 @@ Zeta=example.zeta.types.Zeta
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "conflicting type mappings fail with both spec names and classes on Gradle #gradle"() {
         given:
         mappedSpecs('example.alpha.Money', 'example.zeta.Money')
@@ -134,7 +131,6 @@ Zeta=example.zeta.types.Zeta
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "direct generation refuses to delete an ancestor of the merged resources directory on Gradle #gradle"() {
         given:
         settings()
@@ -161,7 +157,6 @@ Zeta=example.zeta.types.Zeta
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the merge task preserves a disabled spec resource directory inside its output on Gradle #gradle"() {
         given:
         settings()
@@ -194,7 +189,6 @@ Zeta=example.zeta.types.Zeta
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the merge task preserves a disabled spec's actual resource output inside its output on Gradle #gradle"() {
         given:
         settings()

@@ -27,7 +27,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
-import spock.lang.Unroll
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -66,7 +65,6 @@ type Item {
 }
 """
 
-    @Unroll
     void "subscription #subscription emits #expected"() {
         given:
         startContext(SCHEMA, SPEC_NAME)

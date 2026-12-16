@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.Timeout
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -52,7 +51,6 @@ class KotlinClientCorpusSpec extends Specification {
         }
     }
 
-    @Unroll
     void "#corpusCase.name [kotlin]"() {
         expect:
         runner.run(corpusCase, Language.KOTLIN)

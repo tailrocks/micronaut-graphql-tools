@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /**
  * The enum options of a spec are typed properties: a build sets every one of them with the constant of a plugin enum, in the Kotlin
@@ -102,7 +101,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         specs.replace('codegen("', "codegen('").replaceAll(/codegen\('(\w+)"\)/, "codegen('\$1')").replaceAll(/"([\w.]+)"/, "'\$1'")
     }
 
-    @Unroll
     def "the Kotlin DSL sets every enum option with its constant and generates on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -136,7 +134,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an enum option is an input of the task: a different constant reruns the generation on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -155,7 +152,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the configuration cache stores and reuses typed enum options on Gradle #gradle"() {
         given:
         kotlinDsl()
@@ -173,7 +169,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy DSL sets every enum option with its constant and generates on Gradle #gradle"() {
         given:
         groovyDsl(groovy(SERVER_SPEC + CLIENT_SPEC))
@@ -190,7 +185,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy DSL takes the constant name as a string too, and a wrong string is an error that names the enum and its constants on Gradle #gradle"() {
         given:
         groovyDsl(groovy(CLIENT_SPEC).replace('ClientStyle.APOLLO_LEGACY', "'APOLLO_LEGACY'"))
@@ -214,7 +208,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a constant that the enum does not have is a compile error that names it in the Kotlin DSL on Gradle #gradle"() {
         given:
         sources()
@@ -230,7 +223,6 @@ class TypedEnumOptionsFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a wrong constant is a configuration error that names the constant and the enum in the Groovy DSL on Gradle #gradle"() {
         given:
         groovyDsl("codegen { packageName = 'example'; client { style = ClientStyle.LEGACY_APOLLO } }")

@@ -19,7 +19,6 @@ import graphql.Scalars
 import graphql.language.TypeName
 import io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog
 import spock.lang.Specification
-import spock.lang.Unroll
 
 // #1632: an ID field may return a Long, an Integer or a UUID, because graphql-java's ID scalar writes any value with
 // String.valueOf. The spec runs on every graphql-java leg, so the coercion that the catalog relies on is checked on each.
@@ -27,7 +26,6 @@ class ScalarCatalogIdSpec extends Specification {
 
     static final UUID UUID_VALUE = UUID.fromString('123e4567-e89b-12d3-a456-426614174000')
 
-    @Unroll
     def 'the ID scalar of graphql-java serializes #value as #text'() {
         expect:
         Scalars.GraphQLID.coercing.serialize(value) == text
@@ -39,7 +37,6 @@ class ScalarCatalogIdSpec extends Specification {
         UUID_VALUE | '123e4567-e89b-12d3-a456-426614174000'
     }
 
-    @Unroll
     def 'an ID field may return #type'() {
         expect:
         ScalarCatalog.acceptsReturnClass('ID', type)
@@ -48,7 +45,6 @@ class ScalarCatalogIdSpec extends Specification {
         type << [String, long, Long, int, Integer, UUID]
     }
 
-    @Unroll
     def 'an ID field may not return #type'() {
         expect:
         !ScalarCatalog.acceptsReturnClass('ID', type)

@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.client.internal.GeneratorVersionGuard.Compatib
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration.VersionCheck
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.net.URL
 import java.nio.file.Files
@@ -31,7 +30,6 @@ class GeneratorVersionGuardSpec extends Specification {
 
     @TempDir Path dir
 
-    @Unroll
     def "#generator against #runtime is #expected"() {
         expect:
         GeneratorVersionGuard.compare(generator, runtime) == expected

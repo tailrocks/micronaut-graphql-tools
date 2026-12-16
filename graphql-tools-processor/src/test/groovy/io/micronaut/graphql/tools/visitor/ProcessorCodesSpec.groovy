@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.visitor
 
 import io.micronaut.graphql.tools.binding.BindingCode
 import spock.lang.Specification
-import spock.lang.Unroll
 
 /**
  * The compile-time harness of the codes that only the annotation processor raises (they have no startup form): each one is
@@ -25,7 +24,6 @@ import spock.lang.Unroll
  */
 class ProcessorCodesSpec extends Specification {
 
-    @Unroll
     void "#scenario fails the build with #code and the message"() {
         when:
         String message = ProcessorCodeScenarios.message(scenario)

@@ -19,7 +19,6 @@ import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Timeout
-import spock.lang.Unroll
 
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -75,7 +74,6 @@ class KotlinErrorReferenceSpec extends Specification {
         compileExamples.keySet().containsAll(['exception/kotlin-nullability', 'nullability/loose-warned'])
     }
 
-    @Unroll
     void "the example of #caseName is the message of the startup"() {
         given:
         CorpusCase corpusCase = corpus.byName(caseName)
@@ -93,7 +91,6 @@ class KotlinErrorReferenceSpec extends Specification {
         [caseName, expected] << startupExamples.collect { [it.key, it.value] }
     }
 
-    @Unroll
     void "the example of #caseName is the compiler diagnostic"() {
         given:
         CorpusCase corpusCase = corpus.byName(caseName)
