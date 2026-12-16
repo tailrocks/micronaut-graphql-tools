@@ -83,7 +83,8 @@ val kotlinCompiler by configurations.creating {
     isCanBeResolved = true
 }
 // The oracle of the differential test of the legacy nested type names (#967): the compiler of the older generated-types client line, with its
-// own dependencies, which the test runs in a class loader of its own. It is optional: when it cannot be resolved (offline), the test skips itself.
+// own dependencies, which the test runs in a class loader of its own. It is optional on a developer machine: when it cannot be resolved (offline), the
+// test skips itself. When the CI environment variable is set, a failed resolution fails the test task instead, so that CI never reports a green skip.
 val legacyCompiler by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -170,12 +171,15 @@ tasks.named("check") {
     dependsOn(checkNoBuildToolOrRuntimeDependency)
 }
 
+val ciBuild = providers.environmentVariable("CI")
 tasks.named<Test>("test") {
     inputs.files(generatedClientClasspath).withPropertyName("generatedClientClasspath")
     inputs.files(generatedClientRuntimeClasspath).withPropertyName("generatedClientRuntimeClasspath")
     inputs.files(kotlinCompiler).withPropertyName("kotlinCompiler")
     inputs.files(generatedServerClasspath).withPropertyName("generatedServerClasspath")
     inputs.property("legacyCompilerVersion", libs.versions.apollo.legacy.compiler)
+    // a run that skipped the oracle specs must not stand in for a CI run, which fails instead
+    inputs.property("ci", ciBuild.isPresent)
     // resolved when the task runs, so that the jar of the client module is built first
     doFirst {
         systemProperty("codegen.client.classpath", generatedClientClasspath.asPath)
@@ -183,7 +187,14 @@ tasks.named<Test>("test") {
         systemProperty("codegen.client.server.classpath", generatedClientServerClasspath.asPath)
         systemProperty("codegen.kotlin.compiler", kotlinCompiler.asPath)
         systemProperty("codegen.server.classpath", generatedServerClasspath.asPath)
-        systemProperty("codegen.legacy.classpath", runCatching { legacyCompiler.resolve().joinToString(File.pathSeparator) }.getOrElse { "" })
+        val legacyClasspath = runCatching { legacyCompiler.resolve().joinToString(File.pathSeparator) }
+        if (ciBuild.isPresent && legacyClasspath.getOrNull().isNullOrEmpty()) {
+            throw GradleException(
+                "CI is set and the classpath of the legacy-oracle compiler (configuration legacyCompiler) did not resolve, so the Legacy*Spec " +
+                    "differential specs would skip silently: ${legacyClasspath.exceptionOrNull()?.message ?: "no files"}",
+            )
+        }
+        systemProperty("codegen.legacy.classpath", legacyClasspath.getOrElse { "" })
     }
     // OptionsDocumentationSpec reads the Javadoc of Options behind Gradle's back.
     systemProperty("codegen.sources", layout.projectDirectory.dir("src/main/java/io/micronaut/graphql/tools/codegen").asFile.absolutePath)
