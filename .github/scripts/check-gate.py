@@ -16,6 +16,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   9. a heavy job (a job that the path classes of `classify-changes.py` skip on a pull request) does not compute its class in its first step after
      the checkout (`id: gate`, `classify-changes.py <class>`), or a later step of it lacks `if: <SKIP_ON_EDIT> && steps.gate.outputs.<class> == 'true'`
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
+ 10. the matrix of the `native` job (one `include:` entry per runner: `graalvm`, `graphql-java`, `shard`, `tasks`) names two entries with the same
+     `graphql-java` and `shard` (two jobs of one name, and one artifact name), builds a task on two shards of one leg (a native image built twice), or
+     builds a task on the ceiling that no default shard builds.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -198,6 +201,45 @@ for name, cls in HEAVY_CLASSES.items():
             problems.append(f"step `{label_of(step, n)}` of job `{name}` has a top-level `||` after the class condition: it escapes the class gate; wrap that part in parentheses")
         elif cond is None or not (cond == want or cond.startswith(want + " && ")):
             problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {want}` (alone or before `&& ...`): without the class it runs on a pull request that changes nothing the job reads")
+
+def native_shards(body):
+    """The `include:` entries of the matrix of the native job: a list of dicts of their `key: value` lines."""
+    at = next((i for i, l in enumerate(body) if re.match(r"^        include:\s*$", l)), None)
+    if at is None:
+        return None
+    entries = []
+    for l in body[at + 1:]:
+        if re.match(r"^        \S", l) or re.match(r"^    \S", l):
+            break
+        if m := re.match(r"^          - (\w[\w-]*):\s*(.*?)\s*$", l):
+            entries.append({m.group(1): m.group(2).strip("'\"")})
+        elif (m := re.match(r"^            (\w[\w-]*):\s*(.*?)\s*$", l)) and entries:
+            entries[-1][m.group(1)] = m.group(2).strip("'\"")
+    return entries
+
+
+shards = native_shards(jobs.get("native", []))
+if shards is None:
+    problems.append("the matrix of job `native` has no `include:` list of runners (`graalvm`, `graphql-java`, `shard`, `tasks` per entry)")
+else:
+    seen, built = set(), {}
+    for entry in shards:
+        missing = [k for k in ("graalvm", "graphql-java", "shard", "tasks") if not entry.get(k)]
+        if missing:
+            problems.append(f"an entry of the matrix of job `native` lacks {', '.join('`' + k + '`' for k in missing)}: {entry}")
+            continue
+        identity = (entry["graalvm"], entry["graphql-java"], entry["shard"])
+        if identity in seen:
+            problems.append(f"two entries of the matrix of job `native` are GraalVM {identity[0]}, graphql-java {identity[1]}, shard `{identity[2]}`: they would be one job name and one artifact name")
+        seen.add(identity)
+        for task in entry["tasks"].split():
+            if task in built.setdefault(entry["graphql-java"], {}) :
+                problems.append(f"native task `{task}` is built twice on the graphql-java {entry['graphql-java']} leg: by shard `{built[entry['graphql-java']][task]}` and `{entry['shard']}`")
+            built[entry["graphql-java"]][task] = entry["shard"]
+    for leg, tasks in built.items():
+        for task in tasks:
+            if leg != "default" and task not in built.get("default", {}):
+                problems.append(f"native task `{task}` runs on the graphql-java {leg} leg but on no default shard: the default leg must build every native image")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
