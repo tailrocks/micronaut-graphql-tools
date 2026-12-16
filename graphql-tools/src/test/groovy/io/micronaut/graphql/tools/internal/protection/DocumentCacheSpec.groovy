@@ -21,6 +21,7 @@ import graphql.language.Document
 import io.micronaut.core.propagation.PropagatedContext
 import io.micronaut.core.propagation.PropagatedContextElement
 import spock.lang.Specification
+import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -45,14 +46,20 @@ class DocumentCacheSpec extends Specification {
             new PreparsedDocumentEntry(Document.newDocument().build())
         }
         def pool = Executors.newFixedThreadPool(8)
+        def asked = new CountDownLatch(7)
 
-        when:
+        when: 'seven more requests ask for the text while its parse is running'
         def first = pool.submit { cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').build(), parse).get() }
         started.await(10, TimeUnit.SECONDS)
         def others = (1..7).collect {
-            pool.submit { cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').build(), parse).get() }
+            pool.submit {
+                def entry = cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').build(), parse)
+                asked.countDown()
+                entry.get()
+            }
         }
-        Thread.sleep(200)
+        // a request that joins the parse has its answer by now; one that parses on its own is stuck in the parse, and the count shows it
+        new PollingConditions(timeout: 10, delay: 0.005).eventually { assert asked.count == 0 || parses.get() > 1 }
         release.countDown()
         def entries = [first.get(10, TimeUnit.SECONDS)] + others.collect { it.get(10, TimeUnit.SECONDS) }
 
@@ -121,23 +128,28 @@ class DocumentCacheSpec extends Specification {
         }
         def seen = new ConcurrentHashMap<Integer, Integer>()
         def pool = Executors.newFixedThreadPool(8)
+        def waiting = new CountDownLatch(6)
         def request = { int id ->
             pool.submit {
                 try (def scope = PropagatedContext.empty().plus(new Marker(id)).propagate()) {
                     def future = cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').build(), parse)
-                    future.thenApply { entry ->
+                    def continued = future.thenApply { entry ->
                         seen.put(id, PropagatedContext.get().find(Marker).map { it.id }.orElse(-1))
                         entry
-                    }.get(10, TimeUnit.SECONDS)
+                    }
+                    if (id > 0) {
+                        waiting.countDown()
+                    }
+                    continued.get(10, TimeUnit.SECONDS)
                 }
             }
         }
 
-        when:
+        when: 'six waiters have their continuation registered before the owner finishes the parse'
         def futures = [request(0)]
         started.await(10, TimeUnit.SECONDS)
         futures += (1..6).collect { request(it) }
-        Thread.sleep(300)
+        assert waiting.await(10, TimeUnit.SECONDS)
         release.countDown()
         futures.each { it.get(10, TimeUnit.SECONDS) }
 

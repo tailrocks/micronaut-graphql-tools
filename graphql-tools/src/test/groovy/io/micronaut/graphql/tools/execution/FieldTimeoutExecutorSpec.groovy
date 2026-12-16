@@ -27,6 +27,7 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import reactor.core.publisher.Mono
+import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -46,6 +47,7 @@ class FieldTimeoutExecutorSpec extends AbstractSpec {
     static final String SPEC_NAME = 'FieldTimeoutExecutorSpec'
     static final CountDownLatch ENTERED = new CountDownLatch(1)
     static final CountDownLatch RELEASE = new CountDownLatch(1)
+    static volatile ThreadPoolExecutor WORKER
 
     @Language('GraphQL')
     static final String SCHEMA = """
@@ -62,11 +64,12 @@ type Query {
         def future = Mono.from(applicationContext.getBean(GraphQLInvocation)
                 .invoke(new GraphQLInvocationData('{ slow blocker }', null, [:]), null, null)).toFuture()
 
-        when: 'the sibling has blocked the only worker'
+        when: 'the sibling has blocked the only worker, and the timer of the slow field has fired'
         assert ENTERED.await(5, TimeUnit.SECONDS): 'the blocking sibling never ran'
-        Thread.sleep(500)
+        // the fired timer submits its answer to the worker: it waits in the queue behind the blocked sibling, or it is already done
+        new PollingConditions(timeout: 5, delay: 0.005).eventually { assert !WORKER.queue.isEmpty() || future.isDone() }
 
-        then: 'the timer has fired by now, but its answer is queued behind the blocked worker'
+        then: 'its answer is queued behind the blocked worker'
         !future.isDone()
 
         when: 'the worker is released'
@@ -85,7 +88,7 @@ type Query {
         @Singleton
         @Named('single')
         ExecutorService single() {
-            new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>())
+            WORKER = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>())
         }
     }
 
