@@ -59,7 +59,7 @@ class LegacyNameCaseSpec extends Specification {
                   'SelectedBookQuery', 'WithMixedQuery'] as Set
         result.files().any { it.path() == 'com/example/model/fragment/BookDetails.java' }
         new GoldenFiles().assertMatches('client-legacy-case', result.files())
-        ClientCompilation.plain(Files.createTempDirectory('legacy-case'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-case'), result.files()).success
     }
 
     def "the generated lowercase operation executes over HTTP against the original SDL"() {
@@ -127,7 +127,7 @@ class LegacyNameCaseSpec extends Specification {
 
     def "fragments that differ only in the first letter are a name collision that names both"() {
         given:
-        Path work = Files.createTempDirectory('legacy-case-collision')
+        Path work = Files.createTempDirectory(dir, 'legacy-case-collision')
         Files.writeString(work.resolve('schema.graphqls'), 'type Query { book: Book } type Book { title: String! }')
         Files.writeString(work.resolve('ops.graphql'), 'fragment bookDetails on Book { title } fragment BookDetails on Book { title } query Q { book { ...bookDetails ...BookDetails } }')
 

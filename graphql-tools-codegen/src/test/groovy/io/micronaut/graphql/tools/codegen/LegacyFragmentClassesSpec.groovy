@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,6 +32,9 @@ import java.nio.file.Paths
  * class path; the golden snapshot and the decode tests need no oracle. The replies come from an embedded server.
  */
 class LegacyFragmentClassesSpec extends Specification {
+
+    @TempDir Path dir
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(LegacyFragmentClassesSpec.getResource('/schema/client-legacy-fragment-classes').toURI())
 
@@ -128,7 +132,7 @@ class LegacyFragmentClassesSpec extends Specification {
 
     def setupSpec() {
         files = generate(FIXTURE, ClientPackageLayout.SPLIT)
-        compiled = ClientCompilation.checked(Files.createTempDirectory('legacy-fragment-classes'), files, ['com/example/Stub.java': STUB,
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'legacy-fragment-classes'), files, ['com/example/Stub.java': STUB,
                 'com/example/Holder.java': HOLDER, 'com/example/Helper.java': HELPER], FIXTURE)
         assert compiled.success: compiled.toString()
         loader = compiled.isolated('codegen.client.server.classpath')
@@ -165,7 +169,7 @@ class LegacyFragmentClassesSpec extends Specification {
 
     def "the generated sources also compile against the documented class path of the generated client"() {
         when:
-        def plain = ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-classes-plain'), files)
+        def plain = ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-classes-plain'), files)
 
         then:
         plain.success
@@ -175,7 +179,7 @@ class LegacyFragmentClassesSpec extends Specification {
     @IgnoreIf({ !LegacyOracle.available() })
     def "the nested type names of every fragment class are the names of the legacy generator"() {
         given:
-        def root = Files.createTempDirectory('legacy-fragment-classes')
+        def root = Files.createTempDirectory(dir, 'legacy-fragment-classes')
         Files.copy(FIXTURE.resolve('schema.graphqls'), root.resolve('schema.graphqls'))
         def documents = Files.list(FIXTURE.resolve('ops')).sorted().toList().collect { Files.copy(it, root.resolve(it.fileName.toString())) }
         def legacy = LegacyOracle.fragmentNames(root.resolve('schema.graphqls'), root, documents)
@@ -300,7 +304,7 @@ class LegacyFragmentClassesSpec extends Specification {
         then:
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         ['Wire1', 'Reader1', 'Fragments1'].every { source.contains("public record $it(") }
-        ClientCompilation.plain(Files.createTempDirectory('legacy-fragment-classes-helpers'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-classes-helpers'), result.files()).success
     }
 
     def "two fragments with one capitalised name in one package are a name collision that names the package and both fragments"() {

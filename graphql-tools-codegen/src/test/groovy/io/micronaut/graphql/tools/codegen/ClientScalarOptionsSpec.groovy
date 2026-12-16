@@ -34,6 +34,8 @@ import java.nio.file.Paths
  */
 class ClientScalarOptionsSpec extends Specification {
 
+    @TempDir @Shared Path sharedDir
+
     static final Path FIXTURE = Paths.get(ClientScalarOptionsSpec.getResource('/schema/client-scalar-options').toURI())
 
     static final Map<String, String> MAPPINGS = [Color: 'com.example.codec.Rgb', Stamp: 'java.time.OffsetDateTime', Local: 'java.time.LocalDateTime',
@@ -272,7 +274,7 @@ class ClientScalarOptionsSpec extends Specification {
             assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
             def extra = ['com/example/caller/OptionsCaller.java': resource('OptionsCaller.java'), 'com/example/codec/Rgb.java': resource('Rgb.java'),
                          'com/example/codec/RgbCodec.java': resource('RgbCodec.java')]
-            compiled = ClientCompilation.checked(Files.createTempDirectory('client-scalar-options'), result.files(), extra, FIXTURE)
+            compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-scalar-options'), result.files(), extra, FIXTURE)
             assert compiled.success, compiled.toString()
         }
         compiled
