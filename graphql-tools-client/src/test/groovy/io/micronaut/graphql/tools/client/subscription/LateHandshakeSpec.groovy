@@ -171,10 +171,17 @@ class LateHandshakeSpec extends Specification {
             void onNext(GraphQLResponse<Tick> t) { }
             void onError(Throwable t) {
                 errors << t
-                proxy.release()
-                // the client has had the time to open the socket before this signal returns
-                Thread.sleep(500)
-                ended.complete(null)
+                try {
+                    proxy.release()
+                    // the client has opened the socket and closed it again before this signal returns: the server sees the socket at the
+                    // handshake, before the client decided on a close code, so waiting for the connection alone would let the signal return too early
+                    new PollingConditions(timeout: 5).eventually {
+                        assert StubSocket.connections(label).size() == 1
+                        assert StubSocket.connection(label).closed.done
+                    }
+                } finally {
+                    ended.complete(null)
+                }
             }
             void onComplete() { ended.complete(null) }
         })

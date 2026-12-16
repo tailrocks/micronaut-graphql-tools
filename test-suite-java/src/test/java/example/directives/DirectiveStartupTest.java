@@ -31,7 +31,6 @@ import java.util.Map;
 import static example.support.BindingHarness.bindingFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,17 +44,15 @@ class DirectiveStartupTest {
 
     @Test
     void aDirectiveWiredByANamedAndAnEveryElementSchemaDirectiveFailsTheStartup() {
-        Throwable cause = rootFailure(Map.of(), DirectiveFixtures.CONFLICT);
+        SchemaBindingException e = rootFailure(Map.of(), DirectiveFixtures.CONFLICT);
 
-        SchemaBindingException e = assertInstanceOf(SchemaBindingException.class, cause);
         assertEquals(BindingCode.DUPLICATE_DIRECTIVE_WIRING, e.getCode());
         assertTrue(e.getMessage().startsWith("[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean"), e.getMessage());
     }
 
     @Test
     void anAppliedDirectiveWithoutAWiringFailsTheStartupByDefault() {
-        SchemaBindingException e = assertInstanceOf(SchemaBindingException.class,
-                rootFailure(Map.of(), DirectiveFixtures.UNWIRED));
+        SchemaBindingException e = rootFailure(Map.of(), DirectiveFixtures.UNWIRED);
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode());
         assertTrue(e.getMessage().startsWith("[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)"), e.getMessage());
@@ -81,8 +78,7 @@ class DirectiveStartupTest {
     void unwiredDirectivesFailFailsTheStartupEvenWithStrictOff() {
         Map<String, Object> properties = Map.of(UNWIRED_DIRECTIVES, "fail", STRICT, false);
 
-        assertEquals(BindingCode.UNWIRED_DIRECTIVE,
-                assertInstanceOf(SchemaBindingException.class, rootFailure(properties, DirectiveFixtures.UNWIRED)).getCode());
+        assertEquals(BindingCode.UNWIRED_DIRECTIVE, rootFailure(properties, DirectiveFixtures.UNWIRED).getCode());
     }
 
     @Test
@@ -104,8 +100,7 @@ class DirectiveStartupTest {
     void aSchemaLevelDirectiveThatNoSchemaCustomizerIsListedForFailsTheStartup() {
         Map<String, Object> properties = Map.of(SCHEMA_CUSTOMIZER_DIRECTIVES, List.of("other"));
 
-        SchemaBindingException e = assertInstanceOf(SchemaBindingException.class,
-                rootFailure(properties, DirectiveFixtures.SCHEMA_UNLISTED));
+        SchemaBindingException e = rootFailure(properties, DirectiveFixtures.SCHEMA_UNLISTED);
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode());
         assertTrue(e.getMessage().contains("@audit (schema definition)"), e.getMessage());
