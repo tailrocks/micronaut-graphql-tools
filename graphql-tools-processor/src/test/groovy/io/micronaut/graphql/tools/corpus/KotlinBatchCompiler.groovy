@@ -51,25 +51,65 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
     static final String KOTLIN = System.getProperty('corpus.kotlin.version', '2.1.21')
     static final String KSP = System.getProperty('corpus.ksp.version', '2.1.21-2.0.2')
     static final String VISITOR_SERVICE = 'META-INF/services/io.micronaut.inject.visitor.TypeElementVisitor'
+    /**
+     * The `pluginManagement` block of a generated build: Maven Central before the plugin portal, because Gradle does not go on to the next
+     * repository when the first one fails (HTTP 429/5xx, a refused connection, #1657). NestedBuildProperties in buildSrc owns the text and the
+     * corpusKotlin task passes it as `corpus.plugin-repositories`; a run outside Gradle has none.
+     */
+    static final String PLUGIN_REPOSITORIES = System.getProperty('corpus.plugin-repositories', '').split(';').findAll { !it.isEmpty() }
+            .collect { it + '\n' }.join('')
+
+    /**
+     * gradle.properties lines that make the generated build wait out a Maven Central HTTP 429 as the root build does (its gradle.properties
+     * is not read here, and the default is three attempts, 3 seconds in all). They are cut from the root gradle.properties by
+     * NestedBuildProperties in buildSrc, and the corpusKotlin task passes them as `corpus.download-retry` (#1635, #1637); a run outside
+     * Gradle has none.
+     */
+    static final String DOWNLOAD_RETRY = System.getProperty('corpus.download-retry', '').split(';').findAll { !it.isEmpty() }
+            .collect { it + '\n' }.join('')
+
+    /** The resource that lists the external dependencies of a case build; the seed of the dependency cache reads the same file (#1654). */
+    static final String DEPENDENCIES_RESOURCE = '/kotlin-corpus-dependencies.txt'
+
+    /**
+     * The external dependencies of a case build, as lines of its {@code dependencies { }} block: the lines of
+     * {@link #DEPENDENCIES_RESOURCE} for {@code build} ({@code case} or {@code client}) and {@code processor}, indented.
+     */
+    static String dependencyLines(String build, Processor processor, String micronaut) {
+        return dependencyLines(KotlinBatchCompiler.getResourceAsStream(DEPENDENCIES_RESOURCE).getText('UTF-8'), build, processor, micronaut)
+    }
+
+    static String dependencyLines(String text, String build, Processor processor, String micronaut) {
+        List<String> otherProcessors = Processor.values().findAll { it != processor }.collect { it.configuration }
+        List<String> lines = []
+        text.eachLine { String raw ->
+            Matcher line = (raw.trim() =~ /^(?:(case|client):\s*)?(.*)$/)
+            line.find()
+            String tag = line.group(1)
+            String body = line.group(2)
+            if (!body.empty && !body.startsWith('#') && (tag == null || tag == build) && !otherProcessors.any { body.startsWith(it + '(') }) {
+                lines.add('    ' + body.replace('@micronaut@', micronaut))
+            }
+        }
+        return lines.join('\n')
+    }
 
     /** The annotation processing the build applies: what the case is judged under. */
     enum Processor {
 
-        KSP('ksp', 'kspKotlin', 'ksp', 'com.google.devtools.ksp', 'io.micronaut:micronaut-inject-kotlin'),
-        KAPT('kapt', 'kaptKotlin', 'kapt', 'org.jetbrains.kotlin.kapt', 'io.micronaut:micronaut-inject-java')
+        KSP('ksp', 'kspKotlin', 'ksp', 'com.google.devtools.ksp'),
+        KAPT('kapt', 'kaptKotlin', 'kapt', 'org.jetbrains.kotlin.kapt')
 
         final String configuration
         final String task
         final String label
         final String plugin
-        final String micronaut
 
-        Processor(String configuration, String task, String label, String plugin, String micronaut) {
+        Processor(String configuration, String task, String label, String plugin) {
             this.configuration = configuration
             this.task = task
             this.label = label
             this.plugin = plugin
-            this.micronaut = micronaut
         }
 
         static Processor fromProperty() {
@@ -226,13 +266,7 @@ final class KotlinBatchCompiler implements CheckedCaseCompiler {
         projects.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin cases map to the Gradle project '${it}': rename one of them".toString())
         }
-        Files.writeString(buildDir.resolve('settings.gradle.kts'), """\
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+        Files.writeString(buildDir.resolve('settings.gradle.kts'), KotlinBatchCompiler.PLUGIN_REPOSITORIES + """\
 rootProject.name = "corpus-kotlin"
 ${projects.collect { "include(\"${it}\")" }.join('\n')}
 """)
@@ -248,7 +282,7 @@ plugins {
         // value stays)
         // the build runs every case in one daemon, whose default heap of 512 MiB runs out at about 80 cases
         Files.writeString(buildDir.resolve('gradle.properties'),
-                'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
+                'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n' + DOWNLOAD_RETRY)
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve('io.micronaut.inject.visitor.TypeElementVisitor'), 'io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor\n')
         List<String> visitorPath = visitorPath().collect { it.replace('\\', '/') } + [buildDir.resolve('visitor-registration').toString().replace('\\', '/')]
@@ -397,11 +431,7 @@ dependencies {
     implementation(files(
 ${classpath}
     ))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    // the version that the Micronaut platform manages, for the cases that call kotlinx.coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
-    ${processor.configuration}("${processor.micronaut}")
+${dependencyLines('case', processor, micronaut)}
 ${path.empty ? '' : "    ${processor.configuration}(files(\n${path}\n    ))\n"}}
 
 ${options}

@@ -13,6 +13,9 @@ repositories {
     mavenCentral()
 }
 
+// The root build's download retry settings, which every nested build repeats in its own gradle.properties (see NestedBuildProperties).
+val downloadRetry = io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetry(rootProject.file("gradle.properties").readText())
+
 java {
     sourceCompatibility = JavaVersion.toVersion("21")
     targetCompatibility = JavaVersion.toVersion("21")
@@ -72,6 +75,7 @@ val buildToolsTest by tasks.registering(Test::class) {
     systemProperty("sample.micronaut.platform", libs.versions.micronaut.platform.get())
     systemProperty("sample.micronaut.core-floor", libs.versions.micronaut.core.floor.get())
     systemProperty("sample.offline", gradle.startParameter.isOffline.toString())
+    systemProperty("sample.download-retry", downloadRetry.joinToString(";"))
     systemProperty("sample.micronaut-gradle-plugin", pluginPin("io.micronaut.application"))
     systemProperty("sample.kotlin", pluginPin("org.jetbrains.kotlin.jvm"))
     systemProperty("sample.apollo-kotlin", libs.versions.apollo.kotlin.get())
@@ -103,7 +107,7 @@ fun listProperty(name: String, known: List<String>): List<String> {
 val profiledSamples = listProperty("profiler.samples", allProfiledSamples)
 val profilerEdits = listProperty("profiler.edits", listOf("clean", "body", "edit"))
 
-fun profiledProperties(): String = listOf(
+fun profiledProperties(): String = (listOf(
     "graphqlToolsRepository=" + sampleRepository.get().asFile.toURI(),
     "graphqlToolsVersion=" + providers.gradleProperty("projectVersion").get(),
     "micronautPlatformVersion=" + libs.versions.micronaut.platform.get(),
@@ -113,7 +117,7 @@ fun profiledProperties(): String = listOf(
     "groovyVersion=" + libs.versions.groovy.get(),
     "org.gradle.vfs.watch=false",
     "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8",
-    "").joinToString("\n")
+    ) + downloadRetry + "").joinToString("\n")
 
 val prepareCompileTimeProfile by tasks.registering(Sync::class) {
     description = "Copies the profiled samples with the properties and the init script that the scenarios need."
@@ -123,6 +127,83 @@ val prepareCompileTimeProfile by tasks.registering(Sync::class) {
     into(profilerProjects)
     doLast {
         profiledSamples.forEach { profilerProjects.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
+    }
+}
+
+// The nested builds of CI (the profiled samples above, and the Kotlin corpus builds of graphql-tools-processor) resolve their plugin classpath
+// on their own, and it is not the classpath of this build: the root build holds the Micronaut, Kotlin, KSP and shadow plugins together, and
+// Gradle's conflict resolution lifts commons-io 2.16.1 to 2.22.0 and kotlin-daemon-client 2.3.21 to 2.4.10 there, while a sample or a
+// corpus build that applies fewer plugins keeps the older versions. The seeded dependency cache (GRADLE_RO_DEP_CACHE) holds only what
+// this build resolved, so those jars came from Maven Central or the plugin portal on every run, and an HTTP 429 or a 404 there failed the
+// nested build (#1635). `prepareNestedBuildSeed` writes the nested builds as plain projects, without the library under test, so that the
+// `dependency-cache` job can resolve their classpaths into the seed (.github/gradle/resolve-all-dependencies.init.gradle.kts).
+// The samples that `buildToolsTest` builds beyond the profiled ones apply no plugin from a remote repository, or the same plugins as a
+// profiled one (the *-generated samples: the Kotlin plugins of kotlin-ksp and kotlin-kapt, plus this project's plugin from build/repo), so
+// the profiled samples cover their classpaths. The exception is schema-export-gradle, which also applies the Apollo Kotlin plugin: no
+// profiled sample does, so its classpath comes from the repositories (through the retry settings).
+// The case builds of the Kotlin corpus add external dependencies of their own (the Kotlin standard library, kotlinx-coroutines, the Micronaut
+// processors and the platform that manages them) to the plugin classpath. They are listed in one file that KotlinBatchCompiler and
+// KotlinClientBatch read as well (kotlinCorpusDependencies below), and the `case` and `client` projects of the `corpus-kotlin` seed declare
+// them: a case build that asked Maven Central for kotlinx-coroutines failed the `kotlin corpus` job on an HTTP 429 (#1654). The seed
+// projects apply the Kotlin, KSP and kapt plugins so that the same configurations exist, which also seeds the compiler and KSP
+// classpaths that a case build resolves; the project's own modules are not declared (no repository holds them).
+// What the seed does not hold: the TestKit builds of the Gradle plugin on Gradle 8.14 (`lowestGradle`). The seed is resolved by the Gradle of
+// the wrapper, and a plugin that publishes one variant per Gradle version (the Kotlin plugin) can resolve other jars on 8.14. Seeding those
+// would need a second Gradle distribution and its own resolution in the job for a handful of jars, so those runs rely on the retry settings.
+val nestedBuildSeed = layout.buildDirectory.dir("nested-build-seed")
+// The external dependencies of the Kotlin corpus case builds (KotlinBatchCompiler.dependencyLines reads the same file).
+val kotlinCorpusDependencies = rootProject.file("graphql-tools-processor/src/test/resources/kotlin-corpus-dependencies.txt")
+fun kotlinCorpusDependencyLines(build: String): String {
+    val line = Regex("^(?:(case|client):\\s*)?(.*)$")
+    return kotlinCorpusDependencies.readLines().map { line.matchEntire(it.trim())!!.destructured }
+        .filter { (tag, body) -> body.isNotEmpty() && !body.startsWith("#") && (tag.isEmpty() || tag == build) }
+        .joinToString("\n") { (_, body) -> "    " + body.replace("@micronaut@", libs.versions.micronaut.platform.get()) }
+}
+val prepareNestedBuildSeed by tasks.registering(Sync::class) {
+    description = "Writes the nested builds that CI runs (the profiled samples, the Kotlin corpus build) for the dependency seed to resolve."
+    allProfiledSamples.forEach { from(samples.dir(it)) { into(it); exclude("build/**", ".gradle/**") } }
+    into(nestedBuildSeed)
+    val kotlin = pluginPin("org.jetbrains.kotlin.jvm")
+    val ksp = pluginPin("com.google.devtools.ksp")
+    // What doLast writes is not a file input: a pin or a version of the properties moves the written files, so it is a declared input,
+    // and the task runs again when one changes (#1637). The retry lines are inputs through profiledProperties() as well.
+    inputs.property("kotlinPin", kotlin)
+    inputs.property("kspPin", ksp)
+    inputs.file(kotlinCorpusDependencies).withPropertyName("kotlinCorpusDependencies").withPathSensitivity(PathSensitivity.NONE)
+    inputs.property("micronautPlatform", libs.versions.micronaut.platform)
+    inputs.property("profiledProperties", profiledProperties())
+    doLast {
+        allProfiledSamples.forEach { nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText(profiledProperties()) }
+        // KotlinBatchCompiler.build: the plugins of the root project of a Kotlin corpus build, at the pins of the root build.
+        // the same pluginManagement as KotlinBatchCompiler and the TestKit builds write: Maven Central before the plugin portal (#1657)
+        val pluginPortal = io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositories
+        nestedBuildSeed.get().dir("corpus-kotlin").asFile.apply {
+            mkdirs()
+            resolve("settings.gradle.kts").writeText(pluginPortal + "rootProject.name = \"corpus-kotlin\"\ninclude(\"case\", \"client\")\n")
+            resolve("build.gradle.kts").writeText(
+                "plugins {\n    id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" apply false\n    id(\"com.google.devtools.ksp\") version \"$ksp\" apply false\n" +
+                    "    id(\"org.jetbrains.kotlin.kapt\") version \"$kotlin\" apply false\n}\n")
+            // KotlinBatchCompiler.writeProject and KotlinClientBatch.writeProject: the plugins and repositories of a case build, and its external
+            // dependencies. The seed applies KSP and kapt together; a case build applies one of them.
+            listOf("case", "client").forEach { build ->
+                resolve(build).apply {
+                    mkdirs()
+                    resolve("build.gradle.kts").writeText(
+                        "plugins {\n    id(\"org.jetbrains.kotlin.jvm\")\n    id(\"com.google.devtools.ksp\")\n    id(\"org.jetbrains.kotlin.kapt\")\n}\n\n" +
+                            "repositories {\n    mavenCentral()\n}\n\ndependencies {\n${kotlinCorpusDependencyLines(build)}\n}\n")
+                }
+            }
+        }
+        // The TestKit builds of the Gradle plugin (graphql-tools-gradle-plugin, functionalTest) apply the Kotlin plugin alone as well as with
+        // KSP or kapt. Resolved alone it can keep versions that the three together lift (the conflict resolution above), so it is its own project.
+        nestedBuildSeed.get().dir("plugin-kotlin").asFile.apply {
+            mkdirs()
+            resolve("settings.gradle.kts").writeText(pluginPortal + "rootProject.name = \"plugin-kotlin\"\n")
+            resolve("build.gradle.kts").writeText("plugins {\n    id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\" apply false\n}\n")
+        }
+        listOf("corpus-kotlin", "plugin-kotlin").forEach {
+            nestedBuildSeed.get().dir(it).file("gradle.properties").asFile.writeText((downloadRetry + "").joinToString("\n"))
+        }
     }
 }
 

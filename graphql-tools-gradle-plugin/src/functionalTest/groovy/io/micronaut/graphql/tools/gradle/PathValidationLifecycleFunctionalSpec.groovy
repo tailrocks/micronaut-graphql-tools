@@ -32,7 +32,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
     def "Java applied after the plugin on an evaluated child wires generated roots on Gradle #gradle"() {
         given:
         settings()
-        write('settings.gradle.kts', 'rootProject.name = "lifecycle"\ninclude("child")\n')
+        write('settings.gradle.kts', pluginRepositories() + 'rootProject.name = "lifecycle"\ninclude("child")\n')
         write('child/build.gradle.kts', '')
         schema(SCHEMA, 'child/src/main/resources/graphql/schema.graphqls')
         write('build.gradle.kts', """
@@ -80,7 +80,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
         given:
         settings()
         def processorRepository = stubProcessorRepository()
-        write('settings.gradle.kts', 'rootProject.name = "lifecycle"\ninclude("child")\n')
+        write('settings.gradle.kts', pluginRepositories() + 'rootProject.name = "lifecycle"\ninclude("child")\n')
         write('child/build.gradle.kts', """
             plugins { java }
             dependencies { annotationProcessor("io.micronaut.graphql.tools:micronaut-graphql-tools-processor:${VERSION}") }

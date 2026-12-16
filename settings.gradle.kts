@@ -1,7 +1,10 @@
 pluginManagement {
+    // Maven Central first: Gradle asks the repositories in order and does not go on to the next one when a repository fails (HTTP 429/5xx,
+    // a dropped connection), only when it answers "not found". The io.micronaut.build plugins and their libraries are on Central; the
+    // portal answers for what Central lacks (#1657).
     repositories {
-        gradlePluginPortal()
         mavenCentral()
+        gradlePluginPortal()
     }
 }
 

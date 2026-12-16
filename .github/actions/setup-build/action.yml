@@ -66,15 +66,22 @@ runs:
     # Gradle looks in GRADLE_RO_DEP_CACHE/modules-2 before it downloads, and keeps what it downloads in its own home, so the seed
     # cannot clash with the entries that setup-gradle restores (a second copy of modules-2 into the Gradle home would).
     # The key is the hash of every file that declares a dependency or a repository, not of the commit: a pull request that does not
-    # touch them reads the entry that master wrote. The sample builds under test-suite-build are left out (they resolve their own,
-    # against the build under test). The leading `v1` resets the seeds: raise it when the entry has to be rebuilt from nothing.
+    # touch them reads the entry that master wrote. That includes the files that decide the plugin classpaths of the nested builds, which
+    # the `dependency-cache` job seeds through :test-suite-build:prepareNestedBuildSeed (#1637): the Gradle build files and properties
+    # of the sample builds under test-suite-build/samples (the seed copies the profiled ones, and a plugin added to any of them changes
+    # what it resolves; the Maven samples have their own cache) and the Kotlin corpus build, whose plugin set is KotlinBatchCompiler's
+    # (its pins come from the root build.gradle.kts, hashed above) and whose case dependencies are listed in
+    # kotlin-corpus-dependencies.txt, which KotlinBatchCompiler, KotlinClientBatch and the seed all read (#1654), and the plugin
+    # repositories that the seed, the corpus builds and the TestKit builds write into their settings (NestedBuildProperties, #1657).
+    # The leading `v1` resets the seeds: raise it when the entry has to be
+    # rebuilt from nothing.
     - name: Compute the key of the dependency seed
       id: seed-key
       if: inputs.gradle == 'true' && inputs.dependency-seed != 'skip'
       shell: bash
       run: echo "key=gradle-dependency-seed-v1-${RUNNER_OS}-${HASH}" >> "$GITHUB_OUTPUT"
       env:
-        HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts', '.github/gradle/resolve-all-dependencies.init.gradle.kts') }}
+        HASH: ${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts', '.github/gradle/resolve-all-dependencies.init.gradle.kts', 'test-suite-build/samples/**/*.gradle.kts', 'test-suite-build/samples/**/*.gradle', 'test-suite-build/samples/**/gradle.properties', '!test-suite-build/samples/**/build/**', 'graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/KotlinBatchCompiler.groovy', 'graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/KotlinClientBatch.groovy', 'graphql-tools-processor/src/test/resources/kotlin-corpus-dependencies.txt', 'buildSrc/src/main/kotlin/io/micronaut/graphql/tools/nestedbuild/NestedBuildProperties.kt') }}
     - name: Restore the seeded dependency cache
       id: seed
       if: inputs.gradle == 'true' && inputs.dependency-seed != 'skip'

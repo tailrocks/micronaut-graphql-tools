@@ -1,4 +1,6 @@
 import io.micronaut.build.docs.PublishGuideTask
+import io.micronaut.graphql.tools.pomcheck.OwnArtifactFreePom
+import org.gradle.api.publish.maven.tasks.GenerateMavenPom
 
 plugins {
     id("io.micronaut.build.internal.parent")
@@ -85,6 +87,58 @@ providers.gradleProperty("checkPom.pomsDirectory").orNull?.let { sharedPomsDirec
         }
     }
 }
+
+// `checkBom` and every module's `checkPom` ask each repository for the POM of every dependency, and for a snapshot first for its
+// maven-metadata.xml. This project's own modules are on no remote repository, so those requests can only answer 404, and under a Maven
+// Central HTTP 429 they fail the task after six retries (#1635; `-x checkPom` does not skip `checkBom`, so every job ran it). The checker
+// ignores a missing dependency of the project's own group anyway, so each checker reads a copy of the generated POM without them.
+// Every other dependency of the POM is still looked up and checked.
+// A task cannot be registered while another one is configured, so this runs once every project is evaluated and has its checkers.
+gradle.projectsEvaluated {
+    allprojects {
+        tasks.withType<io.micronaut.build.pom.PomChecker>().names.forEach { checkerName ->
+            val generatedPom = tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication")
+            val checker = tasks.named<io.micronaut.build.pom.PomChecker>(checkerName)
+            val ownFree = tasks.register<OwnArtifactFreePom>("${checkerName}OwnArtifactFreePom") {
+                pom.fileProvider(generatedPom.map { it.destination })
+                ownGroup.set(checker.flatMap { it.projectGroup })
+                filteredPom.set(layout.buildDirectory.file("pom-check/$checkerName/pom.xml"))
+            }
+            checker.configure { pomFile.set(ownFree.flatMap { it.filteredPom }) }
+        }
+    }
+}
+
+// The rewiring above is silent: without it every checker still passes, and only a Maven Central HTTP 429 shows that it reads the unfiltered
+// POM again (#1635). This task fails when a `PomChecker` of any project does not read its `pom-check/<checker>/pom.xml` copy, or does not
+// run the task that writes it (#1637). It is registered outside the `projectsEvaluated` block on purpose, so that removing that block fails it
+// instead of removing the check with it. It reads the checkers when it runs, after every project is evaluated.
+val verifyPomCheckerWiring by tasks.registering {
+    group = "verification"
+    description = "Fails when a PomChecker reads the generated POM instead of the copy without the project's own artifacts."
+    val checkers = provider { allprojects.flatMap { owner -> owner.tasks.withType<io.micronaut.build.pom.PomChecker>().map { owner to it } } }
+    doLast {
+        val found = checkers.get()
+        // the BOM has checkBom and each published module checkPom; none means the checkers were not found, not that they are fine
+        if (found.isEmpty()) throw GradleException("Found no PomChecker task: is micronaut-build's POM check still applied?")
+        // The path is the check: without the rewiring the checker reads the generated POM. Its dependency on the task that writes the copy comes
+        // from the provider chain (`ownFree.flatMap`); asking `taskDependencies` for it here reported none in CI, where the task graph differs.
+        val problems = found.mapNotNull { (owner, checker) ->
+            val expected = owner.layout.buildDirectory.file("pom-check/${checker.name}/pom.xml").get().asFile
+            val reads = checker.pomFile.get().asFile
+            when {
+                reads != expected -> "${checker.path} reads $reads, expected the filtered copy $expected"
+                else -> null
+            }
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException("A POM checker reads the unfiltered POM, so it asks Maven Central for this project's own snapshots (#1635):\n" +
+                problems.joinToString("\n") { " - $it" } + "\nRestore the `gradle.projectsEvaluated` block above.")
+        }
+        logger.lifecycle("verified {} POM checkers read the filtered POM", found.size)
+    }
+}
+tasks.matching { it.name == "check" }.configureEach { dependsOn(verifyPomCheckerWiring) }
 
 subprojects {
     if (name.endsWith("-bom")) {
