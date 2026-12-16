@@ -349,9 +349,8 @@ type First {
         when:
         ExecutionResult result = invokeAsync('{ first { second } }').block(java.time.Duration.ofSeconds(5))
         FIRST.complete(new First())
-        Thread.sleep(300)
 
-        then:
+        then: 'the stage continues on the thread that completes it, so a later field has run by now if it was going to'
         result.data == null
         result.errors.size() == 1
         result.errors[0].extensions.code == 'EXECUTION_TIMEOUT'

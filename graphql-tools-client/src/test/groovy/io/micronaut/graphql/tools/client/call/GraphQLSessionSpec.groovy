@@ -17,10 +17,13 @@ package io.micronaut.graphql.tools.client.call
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.env.PropertySource
+import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.GraphQLSession.Cookie
+import io.micronaut.graphql.tools.client.internal.CookieJarSpec.Ticking
 import io.micronaut.runtime.server.EmbeddedServer
+import io.micronaut.serde.ObjectMapper
 import reactor.core.publisher.Mono
 import spock.lang.AutoCleanup
 import spock.lang.Shared
@@ -152,15 +155,35 @@ class GraphQLSessionSpec extends Specification {
         cookieSent(session) == 'sid=new'
     }
 
-    void "a cookie expires by its Max-Age"() {
+    void "a cookie expires by its Max-Age, measured on the clock of the client"() {
         given:
-        def session = clients.stub.newSession()
+        def clock = new Ticking()
+        def client = GraphQLHttpClient.builder()
+                .endpoint(URI.create("http://localhost:${serving.port}/graphql"))
+                .objectMapper(context.getBean(ObjectMapper))
+                .sessionClock(clock)
+                .build()
+        def session = client.newSession()
         session.executeBlocking(query(), setCookies('sid=abc; Max-Age=1'))
 
         expect:
         cookieSent(session) == 'sid=abc'
-        sleep(1200)
+
+        when:
+        clock.now = clock.now.plusMillis(999)
+
+        then:
+        cookieSent(session) == 'sid=abc'
+
+        when:
+        clock.now = clock.now.plusMillis(1)
+
+        then:
         cookieSent(session) == null
+        session.getCookies().isEmpty()
+
+        cleanup:
+        client?.close()
     }
 
     void "the fixed headers are sent on every call, and a customizer can override them"() {

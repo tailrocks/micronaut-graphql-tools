@@ -20,6 +20,8 @@ import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.Unroll
 
 import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.stream.Collectors
 
 /**
@@ -252,11 +254,12 @@ class App {
         javaProject(false)
         build(gradle, 'compileJava')
         def classes = project.resolve('build/classes/java/main/example/library/model')
+        // a class that the next build rewrites gets a newer time than this one, whatever the resolution of the file system
+        classes.toFile().listFiles().each { Files.setLastModifiedTime(it.toPath(), FileTime.from(Instant.parse('2020-01-01T00:00:00Z'))) }
         def untouched = ['ListBooks.class', 'ListBooksVariables.class', 'AuthorWithBooks.class'].collectEntries {
             [(it): Files.getLastModifiedTime(classes.resolve(it))]
         }
         def changed = Files.getLastModifiedTime(classes.resolve('GetBookBook.class'))
-        sleep(1100)
 
         when:
         write('src/main/graphql/operations/GetBook.graphql', 'query GetBook($id: ID!) { book(id: $id) { id title } }\n')

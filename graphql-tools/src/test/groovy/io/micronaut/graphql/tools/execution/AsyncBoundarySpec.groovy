@@ -38,6 +38,7 @@ import io.micronaut.graphql.tools.internal.resolver.MicronautPropertyDataFetcher
 import org.intellij.lang.annotations.Language
 import reactor.core.publisher.Mono
 import reactor.core.scheduler.NonBlocking
+import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -390,17 +391,9 @@ type Parent {
             if (!attached.await(5, TimeUnit.SECONDS)) {
                 throw new IllegalStateException('the library never registered its callback on the future')
             }
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (true) {
-                def state = caller.state
-                // a caller that has returned and left (TERMINATED) holds no continuation either
-                if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING || state == Thread.State.TERMINATED) {
-                    return
-                }
-                if (System.nanoTime() > deadline) {
-                    throw new IllegalStateException("the thread that registered the callback is still $state after 5 s")
-                }
-                Thread.onSpinWait()
+            // a caller that has returned and left (TERMINATED) holds no continuation either
+            new PollingConditions(timeout: 5, delay: 0.001).eventually {
+                assert caller.state in [Thread.State.WAITING, Thread.State.TIMED_WAITING, Thread.State.TERMINATED]: "the thread that registered the callback is still ${caller.state}"
             }
         }
     }
