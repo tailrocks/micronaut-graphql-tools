@@ -15,19 +15,19 @@
  */
 package example.severity
 
+import example.support.failure
 import graphql.schema.GraphQLSchema
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
-import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
 import io.micronaut.graphql.tools.binding.BindingCode
+import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import jakarta.inject.Singleton
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -52,13 +52,9 @@ class CheckSeverityTest {
         ApplicationContext.run(properties, CHECK_SEVERITY_ENVIRONMENT).use { it.getBean(GraphQLSchema::class.java) }
 
     private fun assertFails(properties: Map<String, Any>, code: String): SchemaBindingException {
-        var e: Throwable = assertThrows(Exception::class.java) { start(properties) }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
+        val e = failure(properties, CHECK_SEVERITY_ENVIRONMENT)
         assertTrue(e.message!!.startsWith("[$code]"), e.message)
-        return e as SchemaBindingException
+        return e
     }
 
     @Test

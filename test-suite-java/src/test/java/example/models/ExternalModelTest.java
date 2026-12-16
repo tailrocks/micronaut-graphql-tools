@@ -15,41 +15,20 @@
  */
 package example.models;
 
-import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
-import io.micronaut.context.ApplicationContext;
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
+import static example.support.BindingHarness.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): classes without an annotation bind through the introspections that
 // @GraphQLModels generates, and the image needs no other metadata for them.
 class ExternalModelTest {
-
-    private static Object run(String environment, String query) {
-        try (ApplicationContext context = ApplicationContext.run(Map.of(), environment)) {
-            GraphQLSchema schema = context.getBean(GraphQLSchema.class);
-            ExecutionResult result = GraphQL.newGraphQL(schema).build().execute(query);
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-            return result.getData();
-        }
-    }
-
-    private static SchemaBindingException failure(String environment) {
-        Throwable e = assertThrows(Exception.class, () -> run(environment, "{ __typename }"));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
-        return (SchemaBindingException) e;
-    }
 
     @Test
     void listedClassesBindWithoutAnyOtherAnnotation() {

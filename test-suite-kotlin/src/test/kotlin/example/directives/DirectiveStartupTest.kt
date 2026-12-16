@@ -15,6 +15,7 @@
  */
 package example.directives
 
+import example.support.bindingFailure
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.exceptions.BeanInstantiationException
@@ -24,7 +25,6 @@ import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.runtime.server.EmbeddedServer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -34,7 +34,7 @@ class DirectiveStartupTest {
 
     @Test
     fun aDirectiveWiredByANamedAndAnEveryElementSchemaDirectiveFailsTheStartup() {
-        val e = assertInstanceOf(SchemaBindingException::class.java, failure(emptyMap(), DirectiveFixtures.CONFLICT))
+        val e = rootFailure(emptyMap(), DirectiveFixtures.CONFLICT)
 
         assertEquals(BindingCode.DUPLICATE_DIRECTIVE_WIRING, e.getCode())
         assertTrue(
@@ -45,7 +45,7 @@ class DirectiveStartupTest {
 
     @Test
     fun anAppliedDirectiveWithoutAWiringFailsTheStartupByDefault() {
-        val e = assertInstanceOf(SchemaBindingException::class.java, failure(emptyMap(), DirectiveFixtures.UNWIRED))
+        val e = rootFailure(emptyMap(), DirectiveFixtures.UNWIRED)
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode())
         assertTrue(e.message!!.startsWith("[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)"), e.message)
@@ -69,10 +69,7 @@ class DirectiveStartupTest {
 
     @Test
     fun unwiredDirectivesFailFailsTheStartupEvenWithStrictOff() {
-        val e = assertInstanceOf(
-            SchemaBindingException::class.java,
-            failure(mapOf(UNWIRED_DIRECTIVES to "fail", STRICT to false), DirectiveFixtures.UNWIRED),
-        )
+        val e = rootFailure(mapOf(UNWIRED_DIRECTIVES to "fail", STRICT to false), DirectiveFixtures.UNWIRED)
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode())
     }
@@ -94,10 +91,7 @@ class DirectiveStartupTest {
 
     @Test
     fun aSchemaLevelDirectiveThatNoSchemaCustomizerIsListedForFailsTheStartup() {
-        val e = assertInstanceOf(
-            SchemaBindingException::class.java,
-            failure(mapOf(SCHEMA_CUSTOMIZER_DIRECTIVES to listOf("other")), DirectiveFixtures.SCHEMA_UNLISTED),
-        )
+        val e = rootFailure(mapOf(SCHEMA_CUSTOMIZER_DIRECTIVES to listOf("other")), DirectiveFixtures.SCHEMA_UNLISTED)
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode())
         assertTrue(e.message!!.contains("@audit (schema definition)"), e.message)
@@ -110,13 +104,8 @@ class DirectiveStartupTest {
         }
     }
 
-    private fun failure(properties: Map<String, Any>, environment: String): Throwable {
-        var cause: Throwable = assertThrows(BeanInstantiationException::class.java) { start(properties, environment).close() }
-        while (cause !is SchemaBindingException && cause.cause != null) {
-            cause = cause.cause!!
-        }
-        return cause
-    }
+    private fun rootFailure(properties: Map<String, Any>, environment: String): SchemaBindingException =
+        assertThrows(BeanInstantiationException::class.java) { start(properties, environment).close() }.bindingFailure()
 
     private fun start(properties: Map<String, Any>, environment: String): ApplicationContext =
         ApplicationContext.run(EmbeddedServer::class.java, properties + ("micronaut.server.port" to -1), environment).applicationContext

@@ -47,7 +47,7 @@ class ClientEmitterSpec extends Specification {
 
     @Shared List<GeneratedFile> files
     @Shared ClientCompilation.Result checked
-    @Shared Path checkedDir
+    @TempDir @Shared Path checkedDir
 
     def setupSpec() {
         files = generate()
@@ -470,7 +470,6 @@ class ClientEmitterSpec extends Specification {
 
     private ClientCompilation.Result checkedCompilation() {
         if (checked == null) {
-            checkedDir = Files.createTempDirectory('client-emitter')
             checked = ClientCompilation.checked(checkedDir, files, callers(), FIXTURE)
         }
         checked

@@ -678,27 +678,15 @@ public final class WebSocketTck {
         return (List<String>) path(body, "data", "cancelledOperations");
     }
 
-    private static void awaitCancelledOperations(Env env, List<String> expected) throws IOException, InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        List<String> actual = cancelledOperations(env);
-        while (!actual.equals(expected) && System.nanoTime() < deadline) {
-            Thread.sleep(50);
-            actual = cancelledOperations(env);
-        }
-        expect(expected, actual, "operations cancelled");
+    private static void awaitCancelledOperations(Env env, List<String> expected) throws Exception {
+        Wire.until(expected, () -> cancelledOperations(env), Duration.ofSeconds(SECONDS), "operations cancelled");
         // negative check: a late or repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelledOperations(env), "operations cancelled, a moment later");
     }
 
-    private static void awaitCancelled(Env env, int expected) throws IOException, InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        int actual = cancelled(env);
-        while (actual != expected && System.nanoTime() < deadline) {
-            Thread.sleep(50);
-            actual = cancelled(env);
-        }
-        expect(expected, actual, "streams cancelled");
+    private static void awaitCancelled(Env env, int expected) throws Exception {
+        Wire.until(expected, () -> cancelled(env), Duration.ofSeconds(SECONDS), "streams cancelled");
         // negative check: a repeated cancel has no condition to wait on, so give it 200 ms to show up
         Thread.sleep(200);
         expect(expected, cancelled(env), "streams cancelled, a moment later");

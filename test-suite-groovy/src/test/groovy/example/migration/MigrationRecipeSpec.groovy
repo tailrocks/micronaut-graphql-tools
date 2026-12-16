@@ -19,9 +19,10 @@ import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.manifest.BindingManifest
 import spock.lang.Specification
+
+import static example.support.BindingHarness.failure
 
 abstract class MigrationRecipeSpec extends Specification {
 
@@ -35,18 +36,8 @@ abstract class MigrationRecipeSpec extends Specification {
     }
 
     protected static String failureCode(Map<String, Object> properties, String environment) {
-        try {
-            execute(properties, environment, '{ __typename }')
-            return null
-        } catch (Exception e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null && !cause.cause.is(cause)) {
-                cause = cause.cause
-            }
-            assert cause instanceof SchemaBindingException: cause.toString()
-            String message = cause.message
-            return message.substring(1, message.indexOf(']'))
-        }
+        String message = failure(properties, environment).message
+        message.substring(1, message.indexOf(']'))
     }
 
     // tag::recipe[]

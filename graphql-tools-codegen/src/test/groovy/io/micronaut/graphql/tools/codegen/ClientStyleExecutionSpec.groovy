@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,6 +28,8 @@ import java.nio.file.Paths
  * with one accessor for each root field, and the same call works through the generated interface.
  */
 class ClientStyleExecutionSpec extends Specification {
+
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(ClientStyleExecutionSpec.getResource('/schema/client-legacy').toURI())
 
@@ -79,7 +82,7 @@ class ClientStyleExecutionSpec extends Specification {
         def generated = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused')).withOptions(options)
                 .withSchemaDirectory(FIXTURE).build().generate()
         assert generated.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
-        compiled = ClientCompilation.checked(Files.createTempDirectory('client-style-run'), generated.files(),
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-style-run'), generated.files(),
                 ['com/example/Stub.java': STUB, 'com/example/Holder.java': HOLDER], FIXTURE)
         assert compiled.success: compiled.toString()
         loader = compiled.isolated('codegen.client.server.classpath')

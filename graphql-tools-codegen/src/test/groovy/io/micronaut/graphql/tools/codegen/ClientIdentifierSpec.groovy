@@ -31,6 +31,8 @@ import java.nio.file.Paths
  */
 class ClientIdentifierSpec extends Specification {
 
+    @TempDir @Shared Path sharedDir
+
     static final Path FIXTURE = Paths.get(ClientIdentifierSpec.getResource('/schema/client-identifiers').toURI())
 
     @TempDir Path dir
@@ -138,7 +140,7 @@ class ClientIdentifierSpec extends Specification {
 
     private ClientCompilation.Result compilation() {
         if (checked == null) {
-            checked = ClientCompilation.checked(Files.createTempDirectory('client-identifiers'), files, [:], FIXTURE)
+            checked = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-identifiers'), files, [:], FIXTURE)
         }
         checked
     }

@@ -20,13 +20,10 @@ import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.BlockingQueue
@@ -61,8 +58,7 @@ type Query {
                                          'micronaut.graphql.tools.execution.executor': 'held'])
 
         when:
-        def future = Mono.from(applicationContext.getBean(GraphQLInvocation)
-                .invoke(new GraphQLInvocationData('{ slow }', null, [:]), null, null)).toFuture()
+        def future = invokeAsync('{ slow }').toFuture()
         HELD.take().run()
         Runnable fail = HELD.take()
         SLOW.complete('late value')

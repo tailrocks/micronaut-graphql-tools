@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.upload
 
-import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
@@ -25,7 +24,7 @@ import spock.lang.Specification
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
-/** The bytecode of this module obeys the rules that the library has, and its route carries no executor annotation. */
+/** The shared rules (reflection, Jackson, public API) run over this module in `ArchitectureRulesSpec` of the library. Its route also carries no executor annotation. */
 class UploadArchitectureSpec extends Specification {
 
     static final String ROOT = 'io.micronaut.graphql.tools.upload'
@@ -34,40 +33,8 @@ class UploadArchitectureSpec extends Specification {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(ROOT)
 
-    void "the classes of the module are found"() {
-        expect:
-        classes.contain('io.micronaut.graphql.tools.upload.GraphQLUpload')
-        classes.contain('io.micronaut.graphql.tools.upload.internal.GraphQLMultipartController')
-    }
-
-    void "no class depends on Jackson"() {
-        expect:
-        noClasses().should().dependOnClassesThat(resideInAPackage('com.fasterxml.jackson..')).check(classes)
-    }
-
-    void "the public package depends on no internal package"() {
-        expect:
-        noClasses().that().resideInAPackage(ROOT).should().dependOnClassesThat(resideInAPackage(ROOT + '.internal..')).check(classes)
-    }
-
     void "the route has no @ExecuteOn: the invocation does the executor hop"() {
         expect:
         noClasses().should().dependOnClassesThat(resideInAPackage('io.micronaut.scheduling.annotation..')).check(classes)
     }
-
-    void "no class looks up a class, member or annotation by reflection"() {
-        given:
-        def reflective = ['forName', 'newInstance', 'getMethod', 'getMethods', 'getDeclaredMethod', 'getDeclaredMethods', 'getField',
-                          'getFields', 'getDeclaredField', 'getDeclaredFields', 'getConstructor', 'getConstructors',
-                          'getDeclaredConstructor', 'getDeclaredConstructors', 'getAnnotation', 'getAnnotations', 'isAnnotationPresent',
-                          'getEnumConstants'] as Set
-        def offenders = classes.collectMany { JavaClass c ->
-            c.methodCallsFromSelf.findAll { it.target.owner.name == 'java.lang.Class' && it.target.name in reflective }
-                    .collect { "${c.name} calls Class.${it.target.name}".toString() }
-        }
-
-        expect:
-        assert offenders.empty: offenders.join('\n')
-    }
-
 }

@@ -17,8 +17,6 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -30,7 +28,6 @@ import org.dataloader.DataLoader
 import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -72,16 +69,12 @@ type Author {
         BATCHES.clear()
     }
 
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
-    }
-
     void "a query dispatches the loads of one level as one batch"() {
         given:
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 3) { name } }')
+        def result = invoke('{ authors(count: 3) { name } }')
 
         then:
         result.errors.isEmpty()
@@ -94,7 +87,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { authorStream(count: 3, events: 2) { name } }')
+        def result = invoke('subscription { authorStream(count: 3, events: 2) { name } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
@@ -109,7 +102,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('subscription { feed(events: 2) { names(count: 3) } }')
+        def result = invoke('subscription { feed(events: 2) { names(count: 3) } }')
         def events = Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
 
         then:
