@@ -20,6 +20,11 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      `Build with Gradle` step, applied on the default leg only), and that list is not exactly `:<module>:test` for every module of the `check` command of `check-library`
      plus the `testOnCoreFloor` task of the client; or `check-library` stops running those tests (an `-x` of a test task in its command, or a leg other than the default):
      a test would then run in no job, or a module added to one list would be tested in none.
+ 11. the matrix of the `native` job (one `include:` entry per runner: `graalvm`, `graphql-java`, `shard`, `tasks`) names two entries with the same
+     `graphql-java` and `shard` (two jobs of one name, and one artifact name), builds a task on two shards of one leg (a native image built twice), or
+     builds a task on the ceiling that no default shard builds; the default shards together do not build exactly `NATIVE_DEFAULT_TASKS` (a task
+     dropped in a split is a native image no job builds); or the job does not pass `matrix.tasks` to Gradle and `matrix.shard` to its name and
+     its failure artifact.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -238,6 +243,65 @@ if check_body is not None and build_body is not None:
         problems.append("the Gradle command of `check-library` excludes a test task: `build` leaves those tests to it")
     if not any(re.match(r"^        graphql-java:\s*\[default\]\s*$", l) for l in check_body):
         problems.append("`check-library` must run the default graphql-java leg only (`graphql-java: [default]`): `build` leaves the library tests of its default leg to it")
+
+def native_shards(body):
+    """The `include:` entries of the matrix of the native job: a list of dicts of their `key: value` lines."""
+    at = next((i for i, l in enumerate(body) if re.match(r"^        include:\s*$", l)), None)
+    if at is None:
+        return None
+    entries = []
+    for l in body[at + 1:]:
+        if re.match(r"^        \S", l) or re.match(r"^    \S", l):
+            break
+        if m := re.match(r"^          - (\w[\w-]*):\s*(.*?)\s*$", l):
+            entries.append({m.group(1): m.group(2).strip("'\"")})
+        elif (m := re.match(r"^            (\w[\w-]*):\s*(.*?)\s*$", l)) and entries:
+            entries[-1][m.group(1)] = m.group(2).strip("'\"")
+    return entries
+
+
+# Every native image of the default leg. A new native suite is added here and to a shard of the `native` job.
+NATIVE_DEFAULT_TASKS = {
+    ":test-suite-java:nativeTest", ":test-suite-java:nativeSerdeTest", ":test-suite-java:nativeSerdeJdkTest",
+    ":test-suite-kotlin:nativeTest", ":test-suite-kotlin:nativeSerdeTest", ":test-suite-kotlin:nativeSerdeJdkTest",
+    ":test-suite-serde:nativeTest",
+    ":test-suite-codegen-java:nativeTest", ":test-suite-codegen-java-bean:nativeTest", ":test-suite-codegen-kotlin:nativeTest",
+}
+
+native_body = jobs.get("native", [])
+for needle, why in (("NATIVE_TASKS: ${{ matrix.tasks }}", "passes the tasks of its shard to Gradle"),
+                    ("${{ matrix.shard }}", "names its shard (job name and failure artifact)")):
+    count = sum(needle in l for l in native_body)
+    if count < (2 if "shard" in needle else 1):
+        problems.append(f"job `native` must contain `{needle}` ({'twice' if 'shard' in needle else 'once'}): the job {why}")
+shards = native_shards(native_body)
+if shards is None:
+    problems.append("the matrix of job `native` has no `include:` list of runners (`graalvm`, `graphql-java`, `shard`, `tasks` per entry)")
+else:
+    seen, built = set(), {}
+    for entry in shards:
+        missing = [k for k in ("graalvm", "graphql-java", "shard", "tasks") if not entry.get(k)]
+        if missing:
+            problems.append(f"an entry of the matrix of job `native` lacks {', '.join('`' + k + '`' for k in missing)}: {entry}")
+            continue
+        identity = (entry["graalvm"], entry["graphql-java"], entry["shard"])
+        if identity in seen:
+            problems.append(f"two entries of the matrix of job `native` are GraalVM {identity[0]}, graphql-java {identity[1]}, shard `{identity[2]}`: they would be one job name and one artifact name")
+        seen.add(identity)
+        for task in entry["tasks"].split():
+            if task in built.setdefault(entry["graphql-java"], {}) :
+                problems.append(f"native task `{task}` is built twice on the graphql-java {entry['graphql-java']} leg: by shard `{built[entry['graphql-java']][task]}` and `{entry['shard']}`")
+            built[entry["graphql-java"]][task] = entry["shard"]
+    default = set(built.get("default", {}))
+    if default != NATIVE_DEFAULT_TASKS:
+        for task in sorted(NATIVE_DEFAULT_TASKS - default):
+            problems.append(f"native task `{task}` is on no default shard of job `native`: its native image would not be built")
+        for task in sorted(default - NATIVE_DEFAULT_TASKS):
+            problems.append(f"native task `{task}` is not in `NATIVE_DEFAULT_TASKS` of check-gate.py: add it there")
+    for leg, tasks in built.items():
+        for task in tasks:
+            if leg != "default" and task not in built.get("default", {}):
+                problems.append(f"native task `{task}` runs on the graphql-java {leg} leg but on no default shard: the default leg must build every native image")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
