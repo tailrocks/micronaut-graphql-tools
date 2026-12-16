@@ -85,7 +85,7 @@ public final class KotlinBatch {
     public void assertCompiles(String name) {
         List<String> found = errors(name);
         if (!found.isEmpty()) {
-            throw new AssertionError("The generated sources do not compile:\n" + String.join("\n", found));
+            throw new AssertionError("The generated sources of case " + name + " do not compile:\n" + String.join("\n", found));
         }
     }
 

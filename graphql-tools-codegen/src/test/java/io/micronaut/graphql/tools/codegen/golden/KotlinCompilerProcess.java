@@ -92,12 +92,14 @@ public final class KotlinCompilerProcess {
     }
 
     static Result execute(List<String> command, Duration timeout) {
+        Process process = null;
         try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            Process started = process;
             CompletableFuture<String> output = new CompletableFuture<>();
             Thread reader = new Thread(() -> {
                 try {
-                    output.complete(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+                    output.complete(new String(started.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
                 } catch (IOException e) {
                     output.completeExceptionally(e);
                 }
@@ -116,6 +118,10 @@ public final class KotlinCompilerProcess {
             throw new AssertionError(e);
         } catch (ExecutionException | TimeoutException e) {
             throw new AssertionError("The output of the Kotlin compiler could not be read", e);
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 }

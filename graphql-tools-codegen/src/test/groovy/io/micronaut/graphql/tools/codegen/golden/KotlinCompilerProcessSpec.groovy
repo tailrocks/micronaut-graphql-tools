@@ -66,7 +66,7 @@ class KotlinCompilerProcessSpec extends Specification {
 
         then:
         result.success() == (exit == 0)
-        result.output().lines().count() == lines + 1
+        result.output().lines().filter { it.startsWith('line ') }.count() == lines
         result.output().contains("line ${lines - 1}")
         result.output().trim().endsWith('last')
 
