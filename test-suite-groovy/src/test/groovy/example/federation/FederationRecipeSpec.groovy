@@ -20,10 +20,11 @@ import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.authentication.Authentication
 import spock.lang.Specification
+
+import static example.support.BindingHarness.failure
 
 abstract class FederationRecipeSpec extends Specification {
 
@@ -78,18 +79,7 @@ abstract class FederationRecipeSpec extends Specification {
     // end::strict[]
 
     private static String findingOf(Map<String, Object> properties) {
-        Throwable e = null
-        try {
-            ApplicationContext.run(properties, FederationFixtures.FEDERATION).close()
-        } catch (Exception failure) {
-            e = failure
-        }
-        assert e != null
-        while (!(e instanceof SchemaBindingException) && e.cause != null && !e.cause.is(e)) {
-            e = e.cause
-        }
-        assert e instanceof SchemaBindingException
-        return e.message
+        failure { ApplicationContext.run(properties, FederationFixtures.FEDERATION).close() }.message
     }
 
 }

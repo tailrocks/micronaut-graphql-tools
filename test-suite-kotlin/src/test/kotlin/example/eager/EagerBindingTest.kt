@@ -15,6 +15,7 @@
  */
 package example.eager
 
+import example.support.bindingFailure
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.exceptions.BeanInstantiationException
@@ -46,7 +47,8 @@ class EagerBindingTest {
             ApplicationContext.run(EmbeddedServer::class.java, port, BROKEN_BINDING)
         }
 
-        assertTrue(rootCause(e).message!!.contains("Query.unbound"), rootCause(e).message)
+        val message = e.bindingFailure().message.orEmpty()
+        assertTrue(message.contains("Query.unbound"), message)
     }
 
     @Test
@@ -88,21 +90,11 @@ class EagerBindingTest {
         }
     }
 
-    private fun rootCause(e: Throwable): Throwable {
-        var cause = e
-        while (cause.cause != null && cause.cause !== cause) {
-            cause = cause.cause!!
-        }
-        return cause
-    }
-
     private fun contractPort(testCase: String): Map<String, Any> = port +
         (ReturnTypeContractFactory.CASE_PROPERTY to testCase)
 
     private fun assertReturnTypeMismatch(exception: BeanInstantiationException, coordinate: String, method: String) {
-        val cause = rootCause(exception)
-        assertTrue(cause is SchemaBindingException, cause.toString())
-        val failure = cause as SchemaBindingException
+        val failure = exception.bindingFailure()
         assertEquals(BindingCode.INCORRECT_CLASS_MAPPING, failure.code)
         assertEquals(coordinate, failure.coordinate)
         assertTrue(failure.message!!.contains("GraphQL coordinate: $coordinate"), failure.message)

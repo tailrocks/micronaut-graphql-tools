@@ -19,15 +19,14 @@ import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.context.ApplicationContext;
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
 import io.micronaut.graphql.tools.manifest.BindingManifest;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 abstract class MigrationRecipeSpec {
@@ -40,12 +39,7 @@ abstract class MigrationRecipeSpec {
     }
 
     protected static String failureCode(Map<String, Object> properties, String environment) {
-        Throwable e = assertThrows(Exception.class, () -> execute(properties, environment, "{ __typename }"));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
-        String message = e.getMessage();
+        String message = failure(properties, environment).getMessage();
         return message.substring(1, message.indexOf(']'));
     }
 

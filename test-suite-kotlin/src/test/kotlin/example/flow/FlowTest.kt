@@ -15,13 +15,11 @@
  */
 package example.flow
 
+import example.support.failure
 import io.micronaut.context.ApplicationContext
 import io.micronaut.runtime.server.EmbeddedServer
-import graphql.schema.GraphQLSchema
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -137,14 +135,8 @@ class FlowTest {
 
     @Test
     fun `a Flow on a query field fails the startup with a clear message`() {
-        var e: Throwable = assertThrows(Exception::class.java) {
-            ApplicationContext.run(mapOf<String, Any>(), FLOW_ON_QUERY).use { context -> context.getBean(GraphQLSchema::class.java) }
-        }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        val message = e.message!!
-        assertTrue(e is SchemaBindingException && message.contains("Query.flowOnQuery") && message.contains("Kotlin Flow") &&
+        val message = failure(FLOW_ON_QUERY).message.orEmpty()
+        assertTrue(message.contains("Query.flowOnQuery") && message.contains("Kotlin Flow") &&
             message.contains("subscription type") && message.contains("Fix:"), message)
     }
 }

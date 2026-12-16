@@ -24,10 +24,10 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): the schema has a type that no field returns, and the severity
@@ -43,13 +43,9 @@ class CheckSeverityTest {
     }
 
     private static SchemaBindingException assertFails(Map<String, Object> properties, String code) {
-        Throwable e = assertThrows(Exception.class, () -> start(properties));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
+        SchemaBindingException e = failure(properties, SeverityFactory.ENVIRONMENT);
         assertTrue(e.getMessage().startsWith("[" + code + "]"), e.getMessage());
-        return (SchemaBindingException) e;
+        return e;
     }
 
     @Test

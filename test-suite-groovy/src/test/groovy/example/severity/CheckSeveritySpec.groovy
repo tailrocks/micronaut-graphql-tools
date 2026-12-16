@@ -15,6 +15,7 @@
  */
 package example.severity
 
+import example.support.BindingHarness
 import graphql.schema.GraphQLSchema
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
@@ -42,17 +43,8 @@ class CheckSeveritySpec extends Specification {
         }
     }
 
-    private static Throwable failure(Map<String, Object> properties) {
-        try {
-            start(properties)
-            return null
-        } catch (Exception e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null && !cause.cause.is(cause)) {
-                cause = cause.cause
-            }
-            return cause
-        }
+    private static SchemaBindingException failure(Map<String, Object> properties) {
+        BindingHarness.failure(properties, ENVIRONMENT)
     }
 
     void 'an unreachable type fails the startup by default'() {

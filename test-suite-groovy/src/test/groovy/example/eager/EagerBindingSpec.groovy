@@ -37,6 +37,8 @@ import spock.lang.Specification
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 
+import static example.support.BindingHarness.bindingFailure
+
 @Factory
 @Requires(env = 'broken-binding')
 class BrokenBindingFactory {
@@ -119,7 +121,7 @@ class EagerBindingSpec extends Specification {
 
         then:
         BeanInstantiationException e = thrown()
-        rootCause(e).message.contains('Query.unbound')
+        bindingFailure(e).message.contains('Query.unbound')
     }
 
     def 'a wrapped list return cannot bind to one abstract value'() {
@@ -152,21 +154,12 @@ class EagerBindingSpec extends Specification {
         server?.close()
     }
 
-    private static Throwable rootCause(Throwable e) {
-        while (e.cause != null && !e.cause.is(e)) {
-            e = e.cause
-        }
-        e
-    }
-
     private static Map<String, Object> contractPort(String testCase) {
         PORT + [(ReturnTypeContractFactory.CASE_PROPERTY): testCase]
     }
 
     private static void assertReturnTypeMismatch(BeanInstantiationException exception, String coordinate, String method) {
-        Throwable cause = rootCause(exception)
-        assert cause instanceof SchemaBindingException
-        SchemaBindingException failure = (SchemaBindingException) cause
+        SchemaBindingException failure = bindingFailure(exception)
         assert failure.code == BindingCode.INCORRECT_CLASS_MAPPING
         assert failure.coordinate == coordinate
         assert failure.message.contains("GraphQL coordinate: ${coordinate}")
