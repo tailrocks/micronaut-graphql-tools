@@ -35,6 +35,28 @@ final class GraphQLResponseDeserializer implements Deserializer<GraphQLResponse<
     @Override
     public GraphQLResponse<?> deserialize(Decoder decoder, DecoderContext context, Argument<? super GraphQLResponse<?>> type)
             throws IOException {
-        return ResponseReader.read(decoder, context, UnwrappedResponse.dataType(type), false);
+        return ResponseReader.read(decoder, context, UnwrappedResponse.dataType(type), null, false);
+    }
+
+    @Override
+    public Deserializer<GraphQLResponse<?>> createSpecific(DecoderContext context, Argument<? super GraphQLResponse<?>> type) {
+        Argument<?> dataType = UnwrappedResponse.dataType(type);
+        Deserializer<Object> data = ResponseReader.bind(context, dataType);
+        return data == null ? this : new Bound(dataType, data);
+    }
+
+    /**
+     * A deserializer of one response type, with the deserializer of its data resolved.
+     *
+     * @param dataType the type of the data
+     * @param data     the deserializer of the data
+     */
+    private record Bound(Argument<?> dataType, Deserializer<Object> data) implements Deserializer<GraphQLResponse<?>> {
+
+        @Override
+        public GraphQLResponse<?> deserialize(Decoder decoder, DecoderContext context, Argument<? super GraphQLResponse<?>> type)
+                throws IOException {
+            return ResponseReader.read(decoder, context, dataType, data, false);
+        }
     }
 }

@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
+import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.ObjectMapper;
 import jakarta.inject.Singleton;
@@ -54,6 +55,10 @@ public final class GraphQLCodec {
     // the response types per data type, so that decoding does not build them again: a schema has a fixed set of data types
     private final Map<Argument<?>, Argument<?>> plainResponseTypes = new ConcurrentHashMap<>();
     private final Map<Argument<?>, Argument<?>> unwrappedResponseTypes = new ConcurrentHashMap<>();
+    // the mapper of each response type, by its data type, which holds the deserializer of that type: Serde builds a bean deserializer on every lookup of a
+    // type without it (#1620), and the set of response types is as small as the set of data types
+    private final Map<Argument<?>, JsonMapper> plainResponseMappers = new ConcurrentHashMap<>();
+    private final Map<Argument<?>, JsonMapper> unwrappedResponseMappers = new ConcurrentHashMap<>();
 
     GraphQLCodec(BeanProvider<ObjectMapper> mappers) {
         if (!mappers.isPresent()) {
@@ -157,6 +162,23 @@ public final class GraphQLCodec {
                 : plainResponseTypes.computeIfAbsent(dataType, GraphQLCodec::plainResponseType);
     }
 
+    /**
+     * Returns the mapper that holds the deserializer of a response type. It is created once per data type and shared by every thread,
+     * as Serde does for the mapper that {@code createSpecific} returns, and it is a mapper that finds the deserializer for each document
+     * when Serde cannot prepare one for the type. It is found by the data type, which hashes without allocating for a class, unlike the
+     * response type.
+     */
+    private JsonMapper responseMapper(Argument<?> responseType, boolean unwrap) {
+        Map<Argument<?>, JsonMapper> mappers = unwrap ? unwrappedResponseMappers : plainResponseMappers;
+        Argument<?> dataType = UnwrappedResponse.dataType(responseType);
+        JsonMapper found = mappers.get(dataType);
+        if (found != null) {
+            return found;
+        }
+        // the lambda captures this codec, so it is built only for a type that has no mapper yet
+        return mappers.computeIfAbsent(dataType, type -> mapper.createSpecific(responseType(type, unwrap)));
+    }
+
     private static Argument<?> plainResponseType(Argument<?> dataType) {
         return Argument.of(GraphQLResponse.class, dataType);
     }
@@ -201,7 +223,7 @@ public final class GraphQLCodec {
      */
     public GraphQLResponse<?> decode(byte[] body, Argument<?> responseType, boolean unwrap) {
         try {
-            Object decoded = mapper.readValue(body, responseType);
+            Object decoded = responseMapper(responseType, unwrap).readValue(body, responseType);
             return unwrap ? ((UnwrappedResponse<?>) decoded).response() : (GraphQLResponse<?>) decoded;
         } catch (IOException e) {
             throw decodeFailure(e);
@@ -246,7 +268,7 @@ public final class GraphQLCodec {
      */
     public GraphQLResponse<?> decode(JsonNode payload, Argument<?> responseType, boolean unwrap) {
         try {
-            Object decoded = mapper.readValueFromTree(payload, responseType);
+            Object decoded = responseMapper(responseType, unwrap).readValueFromTree(payload, responseType);
             return unwrap ? ((UnwrappedResponse<?>) decoded).response() : (GraphQLResponse<?>) decoded;
         } catch (IOException e) {
             throw decodeFailure(e);

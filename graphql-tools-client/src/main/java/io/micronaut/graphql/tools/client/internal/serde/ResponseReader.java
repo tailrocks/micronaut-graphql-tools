@@ -39,8 +39,9 @@ final class ResponseReader {
     private ResponseReader() {
     }
 
-    static GraphQLResponse<Object> read(Decoder decoder, Deserializer.DecoderContext context, Argument<?> dataType, boolean unwrap)
-            throws IOException {
+    // bound: the deserializer of the data that bind resolved for this data type, or null to resolve it for every response
+    static GraphQLResponse<Object> read(Decoder decoder, Deserializer.DecoderContext context, Argument<?> dataType,
+                                        Deserializer<Object> bound, boolean unwrap) throws IOException {
         Decoder object = decoder.decodeObject();
         Object data = null;
         boolean hasData = false;
@@ -50,7 +51,7 @@ final class ResponseReader {
             switch (key) {
                 case "data" -> {
                     hasData = true;
-                    data = unwrap ? readUnwrapped(object, context, dataType) : readData(object, context, dataType);
+                    data = unwrap ? readUnwrapped(object, context, dataType, bound) : readData(object, context, dataType, bound);
                 }
                 case "errors" -> {
                     errors = readErrors(object);
@@ -66,15 +67,17 @@ final class ResponseReader {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object readData(Decoder decoder, Deserializer.DecoderContext context, Argument<?> type) throws IOException {
+    private static Object readData(Decoder decoder, Deserializer.DecoderContext context, Argument<?> type, Deserializer<Object> bound)
+            throws IOException {
         if (decoder.decodeNull()) {
             return null;
         }
-        Deserializer<Object> deserializer = specific(context, type);
+        Deserializer<Object> deserializer = bound != null ? bound : specific(context, type);
         return deserializer.deserialize(decoder, context, (Argument<Object>) type);
     }
 
-    private static Object readUnwrapped(Decoder decoder, Deserializer.DecoderContext context, Argument<?> type) throws IOException {
+    private static Object readUnwrapped(Decoder decoder, Deserializer.DecoderContext context, Argument<?> type, Deserializer<Object> bound)
+            throws IOException {
         if (decoder.decodeNull()) {
             return null;
         }
@@ -84,12 +87,28 @@ final class ResponseReader {
             data.finishStructure();
             return null;
         }
-        Object value = readData(data, context, type);
+        Object value = readData(data, context, type, bound);
         if (data.decodeKey() != null) {
             throw decoder.createDeserializationException("The data has more than one root field, so it cannot be unwrapped", null);
         }
         data.finishStructure();
         return value;
+    }
+
+    // Resolves the deserializer of the data once, for a deserializer that createSpecific returns, so that a response does not resolve it
+    // again (#1620: Serde builds a bean deserializer with BeanContext.createBean on every createSpecific of a generated one).
+    // The deserializer that Serde returns from createSpecific is shared between threads and documents: it reads the context that it
+    // receives in deserialize for the per-document state (managed references, identifiers, the view), and the context that creates it
+    // only looks up the deserializers of nested types and reads the configuration.
+    // It returns null when none can be resolved: the response then resolves it as it decodes, so that a data that is not null fails
+    // with the same exception as before, and a null one still decodes.
+    static Deserializer<Object> bind(Deserializer.DecoderContext context, Argument<?> type) {
+        try {
+            return specific(context, type);
+        } catch (IOException | RuntimeException e) {
+            // Serde fails with an IOException for a type it cannot bind, and with a runtime exception for one it has no introspection of
+            return null;
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

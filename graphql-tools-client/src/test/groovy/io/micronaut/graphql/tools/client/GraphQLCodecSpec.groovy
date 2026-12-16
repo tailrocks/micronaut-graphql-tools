@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.client
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.core.beans.exceptions.IntrospectionException
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
@@ -24,6 +25,8 @@ import spock.lang.Shared
 import spock.lang.Specification
 
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 
 class GraphQLCodecSpec extends Specification {
 
@@ -215,6 +218,61 @@ class GraphQLCodecSpec extends Specification {
 
         where:
         body << ['[]', 'not json', '{"data":{"title":5.5.5}}']
+    }
+
+    void "responses of one type decode alike, repeatedly and from several threads, with the deserializer that the codec reuses"() {
+        given:
+        def type = Argument.of(Models.Book)
+        def threads = 8
+        def decodes = 500
+        def pool = Executors.newFixedThreadPool(threads)
+
+        when:
+        def results = (0..<threads).collect { thread ->
+            pool.submit({
+                (0..<decodes).collect { n ->
+                    def id = thread * decodes + n
+                    def plain = codec.decode(json('{"data":{"title":"t' + id + '","pages":' + n + ',"id":' + id + '}}'), type)
+                    def unwrapped = codec.decodeUnwrapped(json('{"data":{"book":{"title":"u' + id + '","pages":' + n + ',"id":' + id + '}}}'), type)
+                    plain.data() == new Models.Book('t' + id, n, (long) id) && unwrapped.data() == new Models.Book('u' + id, n, (long) id)
+                }
+            } as Callable)
+        }*.get().flatten()
+        pool.shutdown()
+
+        then:
+        results.size() == threads * decodes
+        results.every()
+    }
+
+    void "a data type that has no deserializer fails when its data is not null and still decodes a null one"() {
+        given:
+        def type = Argument.of(NoDeserializer)
+
+        when:
+        def empty = codec.decode(json('{"data":null}'), type)
+
+        then:
+        empty.hasData()
+        empty.data() == null
+
+        when:
+        codec.decode(json('{"data":{"a":1}}'), type)
+
+        then:
+        thrown(IntrospectionException)
+
+        when: 'the failure of the first decode is not kept'
+        def again = codec.decode(json('{"data":null}'), type)
+
+        then:
+        again.data() == null
+    }
+
+    /** Not introspected, so Micronaut Serialization cannot deserialize it. */
+    static class NoDeserializer {
+        NoDeserializer(Thread thread) {
+        }
     }
 
     void "a minimal request encodes the document only"() {
