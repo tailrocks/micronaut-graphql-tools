@@ -35,6 +35,29 @@ final class UnwrappedResponseDeserializer implements Deserializer<UnwrappedRespo
     @SuppressWarnings({"unchecked", "rawtypes"})
     public UnwrappedResponse<?> deserialize(Decoder decoder, DecoderContext context, Argument<? super UnwrappedResponse<?>> type)
             throws IOException {
-        return new UnwrappedResponse(ResponseReader.read(decoder, context, UnwrappedResponse.dataType(type), true));
+        return new UnwrappedResponse(ResponseReader.read(decoder, context, UnwrappedResponse.dataType(type), null, true));
+    }
+
+    @Override
+    public Deserializer<UnwrappedResponse<?>> createSpecific(DecoderContext context, Argument<? super UnwrappedResponse<?>> type) {
+        Argument<?> dataType = UnwrappedResponse.dataType(type);
+        Deserializer<Object> data = ResponseReader.bind(context, dataType);
+        return data == null ? this : new Bound(dataType, data);
+    }
+
+    /**
+     * A deserializer of one response type, with the deserializer of its data resolved.
+     *
+     * @param dataType the type of the data
+     * @param data     the deserializer of the data
+     */
+    private record Bound(Argument<?> dataType, Deserializer<Object> data) implements Deserializer<UnwrappedResponse<?>> {
+
+        @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        public UnwrappedResponse<?> deserialize(Decoder decoder, DecoderContext context, Argument<? super UnwrappedResponse<?>> type)
+                throws IOException {
+            return new UnwrappedResponse(ResponseReader.read(decoder, context, dataType, data, true));
+        }
     }
 }
