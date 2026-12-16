@@ -19,10 +19,16 @@ import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
+import io.micronaut.configuration.graphql.GraphQLInvocation
+import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.ApplicationContext
 import io.micronaut.core.annotation.NonNull
 import io.micronaut.core.annotation.Nullable
+import io.micronaut.http.HttpRequest
+import reactor.core.publisher.Mono
 import spock.lang.Specification
+
+import java.time.Duration
 
 abstract class AbstractSpec extends Specification {
 
@@ -56,6 +62,22 @@ abstract class AbstractSpec extends Specification {
 
     ExecutionResult executeQuery(@NonNull String query) {
         getGraphQLBean().execute(query.trim())
+    }
+
+    /** The upper bound of {@link #invoke}, so that a hung invocation fails the feature instead of the build. */
+    protected static final Duration INVOKE_TIMEOUT = Duration.ofSeconds(10)
+
+    /** Runs the operation through the {@link GraphQLInvocation} bean of the context, the way a transport does, and waits at most {@link #INVOKE_TIMEOUT}. */
+    protected ExecutionResult invoke(@NonNull String query, Map variables = [:], @Nullable String operationName = null,
+                                     @Nullable HttpRequest request = null) {
+        invokeAsync(query, variables, operationName, request).block(INVOKE_TIMEOUT)
+    }
+
+    /** The same invocation, left unsubscribed for a feature that cancels, times out or collects the result on its own. */
+    protected Mono<ExecutionResult> invokeAsync(@NonNull String query, Map variables = [:], @Nullable String operationName = null,
+                                                @Nullable HttpRequest request = null) {
+        Mono.from(applicationContext.getBean(GraphQLInvocation)
+                .invoke(new GraphQLInvocationData(query, operationName, variables), request, null))
     }
 
     void cleanup() {

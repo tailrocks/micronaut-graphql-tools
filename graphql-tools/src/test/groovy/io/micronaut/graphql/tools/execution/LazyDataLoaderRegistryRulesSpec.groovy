@@ -18,8 +18,6 @@ package io.micronaut.graphql.tools.execution
 import graphql.ExecutionResult
 import graphql.GraphQLContext
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -33,11 +31,9 @@ import org.dataloader.DataLoaderFactory
 import org.dataloader.DataLoaderRegistry
 import org.dataloader.MappedBatchLoader
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 import spock.lang.IgnoreIf
 import spock.lang.PendingFeature
 
-import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
@@ -78,17 +74,12 @@ type Author {
         REGISTRIES.clear()
     }
 
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null))
-                .block(Duration.ofSeconds(10))
-    }
-
     void "a loader that a contributor registers caches for its execution only: one batch per execution, and a second execution starts with an empty cache"() {
         given:
         startContext(SCHEMA, SPEC)
 
         when: 'two fields load the same key in one execution'
-        def first = run('{ x: hello(prefix: "a") y: hello(prefix: "a") }')
+        def first = invoke('{ x: hello(prefix: "a") y: hello(prefix: "a") }')
 
         then:
         first.errors.isEmpty()
@@ -97,7 +88,7 @@ type Author {
         CONTRIBUTED_KEYS == [['a']]
 
         when: 'the same key is loaded by a second execution'
-        def second = run('{ hello(prefix: "a") }')
+        def second = invoke('{ hello(prefix: "a") }')
 
         then: 'the second execution batches the key again: it does not read the cache of the first'
         second.errors.isEmpty()
@@ -113,7 +104,7 @@ type Author {
     void "the one-argument register rejects a loader under the name that a loader bean serves, as the two-argument register does"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         DataLoaderRegistry own = new DataLoaderRegistry()
         own.register('bookLoader', DataLoaderFactory.newDataLoader({ List<String> keys ->
