@@ -1,0 +1,32 @@
+name: Upload the Gradle daemon logs
+description: >-
+  For a failed heavy Gradle job (#1655): uploads the daemon logs of the Gradle user home (`daemon/*/daemon-*.out.log`, and the TestKit
+  daemons of `test-kit-daemon`) and the tail of the kernel log (an out-of-memory kill shows up there and nowhere in the Gradle output),
+  so that a build that ends with "Could not receive a message from the daemon" can be explained. Use it with `if: failure()`.
+inputs:
+  name:
+    description: Name of the artifact (unique in the run).
+    required: true
+runs:
+  using: composite
+  steps:
+    # The upload action skips hidden paths such as ~/.gradle, so the logs are copied to a visible directory first. Nothing here may fail
+    # the step: the kernel log needs privileges, and a job that never started a daemon has no logs.
+    - name: Collect the daemon logs and the kernel log
+      shell: bash
+      run: |
+        dest="$RUNNER_TEMP/gradle-daemon-logs"
+        mkdir -p "$dest"
+        home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        if [ -d "$home" ]; then
+          (cd "$home" && find daemon test-kit-daemon -type f -name 'daemon-*.out.log' -print0 2>/dev/null | xargs -0 -r cp --parents -t "$dest") || true
+        fi
+        { sudo -n dmesg 2>&1 || dmesg 2>&1 || echo "dmesg is not available"; } | tail -200 > "$dest/dmesg-tail.txt" || true
+        find "$dest" -type f | sort
+    - name: Upload the daemon logs
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/gradle-daemon-logs
+        if-no-files-found: ignore
+        retention-days: 7

@@ -13,26 +13,253 @@
 # The retries are bounded: at most 4 attempts (waits of 1, 2 and 3 units), and none once RETRY_BUDGET_SECONDS (default 900) have passed since the start,
 # so a long build that fails late is not run again. A Gradle run that failed on "Could not find <artifact>" is retried with
 # --refresh-dependencies: Gradle remembers a missing artifact for 24 hours, so a transient 404 from Maven Central would otherwise
-# fail every retry at once, and, written into master's Gradle cache, would fail every later run until the entry expires.
+# fail every retry at once, and, written into 1.0.x's Gradle cache, would fail every later run until the entry expires.
+# A "could not resolve plugin artifact '<marker>'" under "Plugin [id: ...] was not found" is a transient Plugin Portal failure, so it is
+# retried the same way, because Gradle caches a missing plugin marker like a missing artifact.
 # The checkPom task reports a runner repository access failure as "declares a non-resolvable dependency" for an artifact that
 # exists; that message is retried like a download failure, with --refresh-dependencies, and a failed checkPom task does not
-# count as a failed test or check. Usage: retry-on-download-failure.sh <command> [args...]
+# count as a failed test or check.
+# A Gradle client that loses its daemon prints only "Could not receive a message from the daemon." under "What went wrong": no test
+# result and no failure summary reach the log (#1655), so nothing above can classify the run. That message is retried when a
+# download failure line (a 429 or 5xx status, "Could not GET/HEAD/download") was printed before it and a failed test or task
+# before it was itself classified as a download failure (below), and not otherwise: a lost daemon with no such failure in
+# front of it is not explained, so it ends the run. The tests that did fail before the daemon was lost are still classified, so a
+# deterministic failure among them ends the run too.
+# A failed Spock test prints "Condition failed with Exception:" or "Condition not satisfied:" first, which says nothing about the cause,
+# so its whole block (every indented line up to the next line at column 0) is read, and the test counts as a download failure only when
+# a download failure IS its cause: the header is "Condition failed with Exception:" (a thrown exception, not a false assertion), the
+# first exception line of the block is a java.lang.AssertionError (CorpusRunner reports a nested build failure that way) or a Gradle
+# TypedResolveException, and the block holds a resolution chain, "Execution failed for task ..." followed by
+# "> Could not resolve all files/artifacts/dependencies for configuration ...", whose deeper "> " lines are all download steps (Could not
+# download/get resource/GET/HEAD, Could not resolve host) and end in "Received status code 429/5xx" or "Could not resolve host". Any
+# other exception line, a "Caused by:" of another class, a "> " line outside such a chain, a timeout, a MultipleFailureException, a
+# nested "There were failing tests" or a deterministic marker (a Kotlin/KSP "e: " or javac "error: " line, "No matching variant",
+# "Compilation failed") disqualifies it: a 429 line printed inside an assertion dump, next to an NPE or in a test's captured output is not
+# the cause. A nested build's own "> Task :x FAILED" line is indented inside the test output, so it counts neither as a failed test nor
+# as a failed task: only column 0 lines of the outer build do.
+# A failed TestKit test starts with "org.gradle.testkit.runner.UnexpectedBuildFailure: Unexpected build execution failure ..." and an
+# indented "Output:" that is the whole output of the nested build (#1658). It counts as a download failure only when that nested
+# output gives a download as its one failure: a single "* What went wrong:" (a second one, or "Build completed with N failures", is
+# another failure) whose description is "Execution failed for task ..." followed by "> Could not resolve all files/artifacts/
+# dependencies for configuration ...", and only resolution steps below it (Could not resolve <module>, "Required by:" with its project
+# lines, Could not parse POM, Could not download, Could not get resource, Could not GET/HEAD), every branch ending in "Received status
+# code 429/5xx" or "Could not resolve host". The nested output holds no other failure (a failed nested test, "There were failing
+# tests", an "e: " or "error: " compile line, "Compilation failed", "No matching variant", an exception line before the description), its
+# stack trace names only Gradle exceptions, and nothing but the outer stack frames follows "BUILD FAILED". A 429 line printed by a
+# nested task that passed does not count, and neither does a chain that ends in "Could not find <artifact>": the nested build is not
+# the wrapper's own, a missing dependency in a sample is as likely real as a transient 404, and the --refresh-dependencies of a retry
+# is not passed on to the runner of a nested build, so that failure ends the run.
+# A lost daemon is retried only when a FAILED test or task of the same run was classified as a download failure by those rules: a
+# download failure line in a passed test's output or in the build log does not count.
+# A task whose failure description has "There were failing tests" and any other cause line is not retried, whatever the task is named.
+# Usage: retry-on-download-failure.sh <command> [args...]
 set -o pipefail
 attempts=4
 budget=${RETRY_BUDGET_SECONDS:-900}
 unit=${RETRY_WAIT_SECONDS:-60}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency'
+download_failure='Could not (GET|HEAD|download|transfer|resolve|find) |declares a non-resolvable dependency|- Plugin Repositories [(]could not resolve plugin artifact '
 guarded_download_failure='Could not (GET|HEAD|download|transfer|find) |Could not resolve (host|name|proxy) '
 test_download_failure='Could not (GET|HEAD|download|transfer|resolve) |Received status code (429|5[0-9][0-9])|Could not resolve (host|name|proxy) '
+daemon_download_failure='Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download) '
+spock_deterministic_failure='(^|[[:space:]|>])e: |: error: |No matching variant|Compilation (failed|error)'
+spock_block_other_failure='TEST TIMEOUT|MultipleFailureException|There were failing tests|Suppressed: |Condition (failed|not satisfied)'
+spock_exception_line='^([a-z][a-zA-Z0-9_]*[.])+[A-Za-z0-9_$]*(Exception|Error|Failure)(: .*)?$'
+spock_head_allowed='^(java[.]lang[.]AssertionError|org[.]gradle[.]api[.]internal[.]artifacts[.]ivyservice[.]TypedResolveException)$'
+spock_chain_step='^> (Could not (download|get resource|GET|HEAD) |Received status code (429|5[0-9][0-9])( |$)|Could not resolve (host|name|proxy) )'
+spock_chain_terminal='^> (Received status code (429|5[0-9][0-9])( |$)|Could not (GET|HEAD) .*Received status code (429|5[0-9][0-9])( |$)|Could not resolve (host|name|proxy) )'
+testkit_chain_step='^> Could not (resolve [^[:space:]]+:[^[:space:]]+|resolve all (files|artifacts|dependencies) for configuration |parse POM |download |get resource |GET |HEAD )|^> (Received status code (429|5[0-9][0-9])( |$)|Could not resolve (host|name|proxy) )'
+testkit_exception_class='^(org[.]gradle[.]|java[.]net[.]UnknownHostException$)'
 profiler_deterministic_failure='No matching variant|Compilation (failed|error)|There were failing tests|[0-9]+ tests completed, [0-9]+ failed|Cannot find a version|Could not find any matches'
+
+# Succeeds when the run ended with the lost-daemon failure and a download failure line came before it (the daemon died with the
+# failure in flight, and its summary never reached the client).
+daemon_lost_after_download() {
+  awk -v download_failure="$daemon_download_failure" '
+    $0 ~ download_failure { download_seen = 1 }
+    /^Could not receive a message from the daemon[.]$/ && previous == "* What went wrong:" && download_seen { lost = 1 }
+    { previous = $0 }
+    END { exit !lost }
+  ' "$log"
+}
 
 only_download_failures() {
   # Gradle reports each failure separately under --continue. Each description must give a download cause.
   # The profiler reports failed Tooling API scenarios before its enclosing Exec task fails.
-  awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" \
-    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v test_download_failure="$test_download_failure" '
+  # $1 is 1 when the run ended with a lost daemon that followed a download failure: that message then counts as the download cause.
+  awk -F "'" -v download_failure="$download_failure" -v guarded_download_failure="$guarded_download_failure" -v daemon_lost="$1" \
+    -v profiler_deterministic_failure="$profiler_deterministic_failure" -v test_download_failure="$test_download_failure" \
+    -v spock_deterministic_failure="$spock_deterministic_failure" -v block_other_failure="$spock_block_other_failure" \
+    -v exception_line="$spock_exception_line" -v block_head_allowed="$spock_head_allowed" \
+    -v block_chain_step="$spock_chain_step" -v block_chain_terminal="$spock_chain_terminal" \
+    -v tk_chain_step="$testkit_chain_step" -v tk_exception_class="$testkit_exception_class" '
+    # The block of a failed Spock test: the indented lines after its "Condition ..." header, up to the next line at column 0.
+    # It is a download failure only when it is a thrown exception whose chain is a Gradle resolution failure ending in a download
+    # step (see the header of this file); anything else in it, or no such chain, makes the test an ordinary failure.
+    function close_block_chain() {
+      if (block_chain_last ~ block_chain_terminal) block_chain_ok++
+      else block_bad = 1
+      block_chain_open = 0
+    }
+    function scan_block_line(raw,   line, text, indent, rest) {
+      line = raw
+      sub(/[[:space:]]+$/, "", line)
+      if (line ~ spock_deterministic_failure || line ~ block_other_failure) block_bad = 1
+      text = line
+      sub(/^[[:space:]|]+/, "", text)
+      if (text == "" || text ~ /^at / || text ~ /^[.][.][.] [0-9]+ more$/ || text ~ /^<.*>$/) return
+      indent = length(line) - length(text)
+      if (block_chain_open) {
+        if (text ~ /^> / && indent > block_chain_indent) {
+          block_chain_last = text
+          if (text !~ block_chain_step) block_bad = 1
+          return
+        }
+        close_block_chain()
+      }
+      if (!block_head_seen) {
+        if (text ~ exception_line) {
+          block_head_seen = 1
+          block_head_class = text
+          sub(/:.*$/, "", block_head_class)
+          if (block_head_class !~ block_head_allowed) block_bad = 1
+        }
+        return
+      }
+      if (text ~ exception_line) {
+        block_bad = 1
+      } else if (text ~ /^Caused by: /) {
+        rest = text
+        sub(/^Caused by: /, "", rest)
+        sub(/:.*$/, "", rest)
+        if (rest != block_head_class) block_bad = 1
+      } else if (text ~ /^Execution failed for task /) {
+        block_exec_seen = 1
+      } else if (text ~ /^> /) {
+        if (block_exec_seen && text ~ /^> Could not resolve all (files|artifacts|dependencies) for configuration /) {
+          block_chain_open = 1
+          block_chain_indent = indent
+          block_chain_last = text
+        } else {
+          block_bad = 1
+        }
+      }
+    }
+    # The block of a failed TestKit build: "org.gradle.testkit.runner.UnexpectedBuildFailure: ..." and the indented lines up to the
+    # next line at column 0. It holds the whole output of the nested build (the header of this file gives the rule). The phases
+    # follow that output: 0 the message line, 1 "Output:" and the task lines, 2 the failure description under "* What went wrong:",
+    # 3 "* Try:", 4 "* Exception is:" (the nested stack trace), 5 "BUILD FAILED" and what follows (the outer stack trace).
+    function tk_leaf(step) {
+      if (step !~ block_chain_terminal) tk_bad = 1
+      tk_leaves++
+    }
+    function tk_close_description() {
+      if (tk_prev != "") tk_leaf(tk_prev)
+      tk_prev = ""
+    }
+    function tk_enter(phase) {
+      if (tk_phase == 2) tk_close_description()
+      tk_phase = phase
+    }
+    function scan_tk_line(raw,   line, text, indent, class) {
+      line = raw
+      sub(/[[:space:]]+$/, "", line)
+      if (line ~ spock_deterministic_failure || line ~ block_other_failure || line ~ /[0-9]+ tests? completed, [0-9]+ failed/) tk_bad = 1
+      text = line
+      sub(/^[[:space:]|]+/, "", text)
+      if (text == "") return
+      if (text ~ /^at / || text ~ /^[.][.][.] [0-9]+ more$/) {
+        if (tk_phase < 4) tk_bad = 1
+        return
+      }
+      indent = length(line) - length(text)
+      if (text == "Output:" && tk_phase == 0) { tk_phase = 1; return }
+      if (text == "FAILURE: Build failed with an exception." && tk_phase == 1 && !tk_failure_seen) { tk_failure_seen = 1; return }
+      if (text == "* What went wrong:" && tk_phase == 1 && tk_failure_seen) { tk_wrong_seen = 1; tk_enter(2); return }
+      if (text == "* Try:" && tk_phase == 2) { tk_enter(3); return }
+      if (text == "* Exception is:" && (tk_phase == 2 || tk_phase == 3)) { tk_enter(4); return }
+      if (text ~ /^BUILD FAILED/ && tk_phase >= 2 && tk_phase < 5) { tk_enter(5); return }
+      if (text ~ /^FAILURE: / || text ~ /^[*] /) { tk_bad = 1; return }
+      if (tk_phase == 1) {
+        if (text ~ exception_line || text ~ /^Caused by: / || (text ~ / > .* FAILED$/ && text !~ /^> Task /)) tk_bad = 1
+      } else if (tk_phase == 2) {
+        if (!tk_head_seen) {
+          if (text ~ /^Execution failed for task /) tk_head_seen = 1
+          else tk_bad = 1
+        } else if (text ~ /^> /) {
+          if (!tk_config_seen) {
+            if (text ~ /^> Could not resolve all (files|artifacts|dependencies) for configuration /) tk_config_seen = 1
+            else tk_bad = 1
+          } else if (text !~ tk_chain_step) {
+            tk_bad = 1
+          }
+          if (tk_prev != "" && indent <= tk_prev_indent) tk_leaf(tk_prev)
+          tk_prev = text
+          tk_prev_indent = indent
+          tk_required = 0
+        } else if (text == "Required by:") {
+          tk_required = 1
+        } else if (!(tk_required && text ~ /^(root )?project /)) {
+          tk_bad = 1
+        }
+      } else if (tk_phase == 3) {
+        if (text ~ exception_line || text ~ /^Caused by: /) tk_bad = 1
+      } else if (tk_phase == 4) {
+        if (text ~ exception_line) {
+          class = text
+          sub(/:.*$/, "", class)
+          if (class !~ tk_exception_class) tk_bad = 1
+          tk_required = 0
+        } else if (text ~ /^Caused by: /) {
+          class = text
+          sub(/^Caused by: /, "", class)
+          sub(/:.*$/, "", class)
+          if (class !~ tk_exception_class) tk_bad = 1
+          tk_required = 0
+        } else if (text == "Required by:") {
+          tk_required = 1
+        } else if (!(tk_required && text ~ /^(root )?project /)) {
+          tk_bad = 1
+        }
+      } else if (text !~ /^[0-9]+ actionable tasks?: /) {
+        tk_bad = 1
+      }
+    }
+    function start_tk_block() {
+      block_tk = 1
+      tk_phase = 0
+      tk_bad = 0
+      tk_failure_seen = 0
+      tk_wrong_seen = 0
+      tk_head_seen = 0
+      tk_config_seen = 0
+      tk_required = 0
+      tk_prev = ""
+      tk_prev_indent = 0
+      tk_leaves = 0
+    }
+    function tk_download_failure() {
+      if (tk_phase == 2) tk_close_description()
+      return tk_phase == 5 && tk_wrong_seen && tk_config_seen && tk_leaves > 0 && !tk_bad
+    }
+    function close_test_block() {
+      if (!test_block) return
+      if (block_tk) {
+        if (tk_download_failure()) test_download++
+        else test_other++
+      } else {
+        if (block_chain_open) close_block_chain()
+        if (block_exception && block_head_seen && block_chain_ok > 0 && !block_bad) test_download++
+        else test_other++
+      }
+      test_block = 0
+      block_tk = 0
+    }
+    # Closes the failure description that is open: a failed task whose description gave a download cause is evidence for a lost daemon.
+    function finish_failure() {
+      if (in_failure && failed_task != "" && download && !deterministic_failure) task_download = 1
+    }
     function record_profiler_failure(kind) {
       profiler_failure_seen = 1
       if (profiler_stage != "none") profiler_invocation_failure_seen = 1
@@ -160,6 +387,8 @@ only_download_failures() {
       profile_outer_block_count = 0
       profile_outer_block_valid = 0
     }
+    test_block && /^[^[:space:]]/ { close_test_block() }
+    test_block { if (block_tk) scan_tk_line($0); else scan_block_line($0); next }
     /^\* Writing results to / {
       if (profiler_stage != "none" && profiler_stage != "complete") {
         invalidate_profiler()
@@ -336,6 +565,7 @@ only_download_failures() {
     }
     /^\* What went wrong:$/ {
       finish_outer_failure()
+      finish_failure()
       if (in_failure && ((!download || deterministic_failure) && !wrapper_failure)) exit 1
       in_failure = 1
       download = 0
@@ -346,6 +576,8 @@ only_download_failures() {
       failed_task = ""
       guarded_task = 0
       direct_cause = 0
+      failing_tests_cause = 0
+      other_direct_cause = 0
       task_name = ""
       profile_task_in_block = 0
       outer_preamble = 0
@@ -353,6 +585,7 @@ only_download_failures() {
     }
     in_failure && /^\* (Try|Exception is):$|^=+$/ {
       finish_outer_failure()
+      finish_failure()
       if ((!download || deterministic_failure) && !wrapper_failure) exit 1
       in_failure = 0
     }
@@ -369,13 +602,32 @@ only_download_failures() {
       test_summary_failed = line + 0
       next
     }
-    /^.* > .* FAILED$/ {
+    /^[^[:space:]>].* > .* FAILED$/ {
       if (test_pending) test_other++
       test_failed++
       test_pending = 1
       next
     }
     test_pending && /[^[:space:]]/ {
+      if ($0 ~ /^[[:space:]]*Condition (failed|not satisfied)/) {
+        test_block = 1
+        block_exception = ($0 ~ /Condition failed with Exception:/)
+        block_bad = 0
+        block_head_seen = 0
+        block_head_class = ""
+        block_exec_seen = 0
+        block_chain_open = 0
+        block_chain_ok = 0
+        block_chain_last = ""
+        test_pending = 0
+        next
+      }
+      if ($0 ~ /^[[:space:]]*org[.]gradle[.]testkit[.]runner[.]UnexpectedBuildFailure: /) {
+        test_block = 1
+        start_tk_block()
+        test_pending = 0
+        next
+      }
       if ($0 ~ test_download_failure) test_download++
       else test_other++
       test_pending = 0
@@ -397,10 +649,17 @@ only_download_failures() {
       if (guarded_task && !in_failure) exit 1
       next
     }
-    in_failure && guarded_task && /^> There were failing tests/ {
+    in_failure && /^> There were failing tests/ {
       test_summary_seen_text = 1
+      failing_tests_cause = 1
+      if (other_direct_cause) deterministic_failure = 1
       if (test_ok_so_far()) download = 1
       next
+    }
+    # Whatever the task is named, a description that gives "There were failing tests" and another cause is not only the tests.
+    in_failure && /^> / && $0 !~ /^> Could not resolve all (files|artifacts|dependencies) for configuration / {
+      other_direct_cause = 1
+      if (failing_tests_cause) deterministic_failure = 1
     }
     in_failure && guarded_task && /^> / {
       direct_cause = 1
@@ -428,15 +687,19 @@ only_download_failures() {
         if (wrapper_process_cause > 1 || wrapper_other_cause > 0) deterministic_failure = 1
         next
       }
+      if (daemon_lost && !guarded_task && cause ~ /^Could not receive a message from the daemon[.]$/ &&
+        (test_ok_so_far() || task_download)) download = 1
       if ((!guarded_task || direct_cause) &&
         ((guarded_task && cause ~ "^(" guarded_download_failure ")") ||
           (!guarded_task && (cause ~ "^(" download_failure ")" || cause ~ /^POM .*declares a non-resolvable dependency/)))) download = 1
     }
     END {
+      close_test_block()
       if (test_pending) test_other++
       if ((test_failed > 0 || test_summary_seen_text || test_summary_seen) && !test_ok_so_far()) exit 1
       finish_profiler_context()
       finish_outer_failure()
+      finish_failure()
       if (in_failure && ((!download || deterministic_failure) && !wrapper_failure)) exit 1
       if (profiler_failure_seen && (!profiler_outer_task_seen || !profile_outer_block_valid)) exit 1
       if (profiler_outer_task_seen && !profile_outer_block_valid) exit 1
@@ -459,13 +722,15 @@ for attempt in $(seq 1 "$attempts"); do
   fi
   wait=$((unit * attempt))
   if [ "$attempt" -eq "$attempts" ] || [ $((SECONDS - start + wait)) -ge "$budget" ] || \
-    ! grep -qE "$download_failure" "$log"; then
+    { ! grep -qE "$download_failure" "$log" && ! daemon_lost_after_download; }; then
     exit "$status"
   fi
-  if ! profiler_retry_evidence=$(only_download_failures); then
+  lost=0
+  if daemon_lost_after_download; then lost=1; fi
+  if ! profiler_retry_evidence=$(only_download_failures "$lost"); then
     exit "$status"
   fi
-  if [ "$(basename "$1")" = gradlew ] && grep -qE 'Could not find [^ ]+|declares a non-resolvable dependency' "$log"; then
+  if [ "$(basename "$1")" = gradlew ] && grep -qE "Could not find [^ ]+|declares a non-resolvable dependency|could not resolve plugin artifact '" "$log"; then
     refresh=(--refresh-dependencies)
   fi
   profiler_retry=()

@@ -244,6 +244,11 @@ jobs:
             ${{ runner.temp }}/kotlin-processor-parity/*.log
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
 
   check-library:
     runs-on: ubuntu-latest
@@ -311,6 +316,11 @@ jobs:
             **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-check-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
 
   # Main code is compiled on the default leg and tested on the ceiling: the published jar is compiled against what
   # micronaut-graphql manages, so a graphql-java change that breaks its binary linkage (a changed return type, a removed
@@ -379,6 +389,11 @@ jobs:
             **/build/reports/checkPom/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-graphql-java-compat
 
   # The compile-time checks in real builds, by Gradle TestKit, with the processor and the library published to build/repo:
   # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven) and the Gradle
@@ -470,6 +485,11 @@ jobs:
             graphql-tools-gradle-plugin/build/reports/tests/functionalTest/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-build-tools
 
   # The Kotlin cases of the binding corpus (#143) and of the client corpus (#666), each compiled with the checks on under KSP2
   # and judged against the same expected files as the Java and Groovy cases: one Gradle TestKit build with a time budget
@@ -527,6 +547,11 @@ jobs:
             graphql-tools-processor/build/corpus/kotlin-timings.txt
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-kotlin-corpus
 
   # The compile-time budget (#418): the gradle-profiler scenarios of test-suite-build/profiler run against the samples, and the job
   # fails when a median build time exceeds the budget in compile-time-budget.properties. The profiler release is pinned by checksum.
@@ -582,6 +607,11 @@ jobs:
             graphql-tools-processor/build/reports/tests/postCompileCorpusTest/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-post-compile-corpus
 
   compile-time-budget:
     runs-on: ubuntu-latest
