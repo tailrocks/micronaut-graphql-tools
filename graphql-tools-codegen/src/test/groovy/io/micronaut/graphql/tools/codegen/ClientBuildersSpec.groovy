@@ -309,7 +309,7 @@ class ClientBuildersSpec extends Specification {
             assert result.success, result.output
             kotlinCaller = result
         }
-        def stdlib = KotlinCompilerProcess.standardLibrary().collect { new File(it).toURI().toURL() }
+        def stdlib = KotlinCompilerProcess.standardLibraryUrls()
         new URLClassLoader(([kotlinCaller.classes.toUri().toURL()] + stdlib) as URL[], java)
     }
 

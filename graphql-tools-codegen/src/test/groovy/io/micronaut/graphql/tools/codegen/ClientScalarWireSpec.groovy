@@ -179,7 +179,7 @@ class ClientScalarWireSpec extends Specification {
         def java = compilation('first')
         def kotlin = KotlinCompilation.compile(dir, ['KotlinScalarCaller.kt': resource('KotlinScalarCaller.kt')], java.classes)
         assert kotlin.success, kotlin.output
-        def stdlib = KotlinCompilerProcess.standardLibrary().collect { new File(it).toURI().toURL() }
+        def stdlib = KotlinCompilerProcess.standardLibraryUrls()
         def loader = new URLClassLoader(([kotlin.classes.toUri().toURL()] + stdlib) as URL[], java.isolated())
 
         when:

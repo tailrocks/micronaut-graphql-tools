@@ -171,7 +171,7 @@ class ClientScalarOptionsSpec extends Specification {
         def java = compilation()
         def kotlin = KotlinCompilation.compile(dir, ['KotlinOptionsCaller.kt': resource('KotlinOptionsCaller.kt')], java.classes)
         assert kotlin.success, kotlin.output
-        def stdlib = KotlinCompilerProcess.standardLibrary().collect { new File(it).toURI().toURL() }
+        def stdlib = KotlinCompilerProcess.standardLibraryUrls()
         def loader = new URLClassLoader(([kotlin.classes.toUri().toURL()] + stdlib) as URL[], java.isolated())
         def rgb = loader.loadClass('com.example.codec.Rgb')
 
