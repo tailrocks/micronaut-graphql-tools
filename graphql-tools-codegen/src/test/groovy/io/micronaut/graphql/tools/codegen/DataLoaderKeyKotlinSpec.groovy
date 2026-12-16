@@ -83,7 +83,7 @@ class NotALoader
         def result = compile(source)
 
         then: 'the argument is rejected, and the message names the class'
-        result.exit != 0
+        !result.success
         def mismatches = errorsOf(result, 'ARGUMENT_TYPE_MISMATCH')
         mismatches.size() == 1
         mismatches[0] =~ /Source\.kt:${lineOf(source, 'DataLoaderKey.ofBatch')}:\d+: error:/
@@ -99,7 +99,7 @@ class NotALoader
         def result = compile(source)
 
         then: 'the argument is rejected, and the message names the bean and the interface that the factory expects'
-        result.exit != 0
+        !result.success
         def mismatches = errorsOf(result, 'ARGUMENT_TYPE_MISMATCH')
         mismatches.size() == 1
         mismatches[0] =~ /Source\.kt:${lineOf(source, 'DataLoaderKey.ofMapped')}:\d+: error:/
