@@ -152,7 +152,7 @@ class ExecutorHopSpec extends Specification {
 
         when:
         CompletableFuture<Object> field = (CompletableFuture) pending.get(environment(PropagatedContext.empty()))
-        sleep(200)
+        pool.submit { }.get(5, TimeUnit.SECONDS)
         field.cancel(true)
 
         then:
