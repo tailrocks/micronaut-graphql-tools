@@ -149,6 +149,9 @@ expect("an allocation job that runs a second task fails", edit_job("allocation",
 expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", "--no-daemon -Pallocation.update -PgraphqlJavaLeg"), False, "-Pallocation.update")
 expect("a checkout that keeps the git token fails", edit_job("allocation", "          persist-credentials: false\n", ""), False, "persist-credentials: false")
 expect("a checkout of build that keeps the git token fails", edit_job("build", "          persist-credentials: false\n", ""), False, "job `build` must set")
+NAMED_CHECKOUT = edit_job("allocation", "      - uses: actions/checkout@", "      - name: Check out\n        uses: actions/checkout@")
+expect("a named checkout that keeps the git token fails", lambda t: edit_job("allocation", "          persist-credentials: false\n", "")(NAMED_CHECKOUT(t)), False, "persist-credentials: false")
+expect("an allocation job that excludes its task with the long option fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon --exclude-task {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")

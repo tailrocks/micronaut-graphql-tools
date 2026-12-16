@@ -341,7 +341,7 @@ else:
         problems.append(f"the matrix legs of job `allocation` {matrix_legs(allocation_body)} differ from those of `build` {matrix_legs(build_body)}: the baselines differ per graphql-java leg, so every leg that `build` runs needs its allocation run")
     alloc_run = next((l for l in allocation_body if re.match(r"^        run: .*\./gradlew ", l)), "")
     alloc_args = re.sub(r"\$\{\{.*?\}\}", "EXPR", alloc_run.partition("./gradlew ")[2]).split()
-    if [a for a in alloc_args if not a.startswith("-")] != [ALLOCATION_TASK] or "-x" in alloc_args:
+    if [a for a in alloc_args if not a.startswith("-")] != [ALLOCATION_TASK] or {"-x", "--exclude-task"} & set(alloc_args):
         problems.append(f"job `allocation` must run `./gradlew {ALLOCATION_TASK}` as its only task and not exclude it: running `build` there would build and test the whole project")
     if any(a.startswith("-Pallocation.update") for a in alloc_args):
         problems.append("job `allocation` must not pass `-Pallocation.update`: it rewrites the baselines and passes on every result")
@@ -350,7 +350,7 @@ else:
 
 for name, body in jobs.items():
     for step in steps_of(body) or []:
-        if any(re.match(r"^      - uses: actions/checkout@", l) for l in step) and not any(re.match(r"^          persist-credentials: false\s*$", l) for l in step):
+        if any(re.match(r"^(?:      - |        )uses: actions/checkout@", l) for l in step) and not any(re.match(r"^          persist-credentials: false\s*$", l) for l in step):
             problems.append(f"the checkout of job `{name}` must set `persist-credentials: false`: the job runs pull-request code, which would find the git token in `.git/config`")
 
 block = on_block(gradle)
