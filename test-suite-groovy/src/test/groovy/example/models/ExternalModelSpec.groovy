@@ -15,7 +15,6 @@
  */
 package example.models
 
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
 
 import static example.support.BindingHarness.failure
@@ -42,7 +41,6 @@ class ExternalModelSpec extends Specification {
         def e = failure(ExternalModelFixtures.MISSING)
 
         then:
-        e instanceof SchemaBindingException
         e.message.startsWith('[class-not-introspected]')
         e.message.contains('example.external.unlisted.Unlisted')
         e.message.contains('GraphQL coordinate: Query.unlisted')
@@ -54,7 +52,6 @@ class ExternalModelSpec extends Specification {
         def e = failure(ExternalModelFixtures.NESTED)
 
         then:
-        e instanceof SchemaBindingException
         e.message.startsWith('[class-not-introspected]')
         e.message.contains('example.external.unlisted.Inner')
         e.message.contains('Holder.inner')

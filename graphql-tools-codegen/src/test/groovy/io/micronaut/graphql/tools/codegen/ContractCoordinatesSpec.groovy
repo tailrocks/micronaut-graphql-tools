@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -53,7 +52,6 @@ type Rule { id: ID! case(prefix: String): String! }
                 .identifierMappings(mappings).rootContracts(roots).build())
     }
 
-    @Unroll
     def "#language only the renamed contract methods carry their schema coordinate"() {
         when:
         def files = generate(language, MAPPINGS)
@@ -70,7 +68,6 @@ type Rule { id: ID! case(prefix: String): String! }
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    @Unroll
     def "#language contracts without a renamed method carry no coordinate"() {
         when:
         def files = generate(language, [:], SCHEMA.replace('class', 'kind').replace('case', 'rule'))
@@ -82,7 +79,6 @@ type Rule { id: ID! case(prefix: String): String! }
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    @Unroll
     def "#language the same field of two root types keeps a coordinate only on the renamed contract"() {
         when:
         def files = generate(language, ['Query.class': 'classValue'], RENAMED_ROOTS)
@@ -98,7 +94,6 @@ type Rule { id: ID! case(prefix: String): String! }
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    @Unroll
     def "#language a contract of several fields declares the coordinate on every method once one is renamed"() {
         when:
         def files = generate(language, MAPPINGS, SCHEMA, RootContracts.PER_TYPE)

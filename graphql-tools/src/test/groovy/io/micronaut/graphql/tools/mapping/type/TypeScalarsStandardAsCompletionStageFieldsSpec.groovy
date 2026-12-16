@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -68,7 +67,6 @@ type Test {
 }
 """
 
-    @Unroll
     void "use standard graphql scalars as method return types wrapped with CompletionStage"() {
         given:
         startContext(schema, SPEC_NAME)

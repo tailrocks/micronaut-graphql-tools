@@ -17,11 +17,9 @@ package io.micronaut.graphql.tools.codegen.schema
 
 import io.micronaut.graphql.tools.codegen.Options
 import spock.lang.Specification
-import spock.lang.Unroll
 
 class NodeTextSpec extends Specification {
 
-    @Unroll
     def "the text '#text' is escaped once for a comment"() {
         expect:
         NodeText.escape(text) == escaped

@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.codegen
 
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -110,7 +109,6 @@ class OptionsSpec extends Specification {
         thrown(UnsupportedOperationException)
     }
 
-    @Unroll
     def "the round trip through the string form is lossless: #name"() {
         expect:
         def result = Options.fromMap(options.toMap())
@@ -179,7 +177,6 @@ class OptionsSpec extends Specification {
         Options.fromMap([:]).options() == Options.builder().build()
     }
 
-    @Unroll
     def "fromMap names the option of #key = #value"() {
         when:
         def result = Options.fromMap([(key): value])
@@ -255,7 +252,6 @@ class OptionsSpec extends Specification {
         result.diagnostics()*.optionName() == ['language']
     }
 
-    @Unroll
     def "validate reports #option for #changed"() {
         when:
         def diagnostics = changed.validate()

@@ -22,7 +22,6 @@ import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -127,7 +126,6 @@ scalar Date
         files.find { it.path() == 'com/example/names/GraphQLTypeNames.java' }.content().contains('String PET = "Pet";')
     }
 
-    @Unroll
     def "TYPES includes externally mapped schema types in #language"() {
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
@@ -147,7 +145,6 @@ scalar Date
         Language.GROOVY | 'groovy'  | 'String EXTERNAL = "External";'
     }
 
-    @Unroll
     def "the underscore schema name has a valid type constant identifier in #language"() {
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).nameConstants(NameConstants.TYPES)
@@ -189,7 +186,6 @@ scalar Date
         diagnostic.message().contains("the field 'Pet.foo_bar'")
     }
 
-    @Unroll
     def "a field named type gets TYPE_FIELD, so that it does not clash with the type constant, in #language"() {
         when:
         def files = generate(Options.builder().packageName('com.example').language(language).build(),

@@ -20,7 +20,6 @@ import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.ir.IrSnapshot
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -34,7 +33,6 @@ class IrGoldenSpec extends Specification {
 
     static final Path SAMPLE = Paths.get(IrGoldenSpec.getResource('/schema/sample').toURI())
 
-    @Unroll
     def "the IR of the sample schema with #name options matches its snapshot"() {
         when:
         def result = IrBuilder.fromDirectory(SAMPLE, options)

@@ -23,7 +23,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 class TypeResolverScalarsExtendedAsInputValuesSpec extends AbstractSpec {
 
@@ -88,7 +87,6 @@ input HelloInput {
 """
 
 
-    @Unroll
     void "use extended graphql-java scalars as input's properties"() {
         given:
         startContext(schema, SPEC_NAME, config)

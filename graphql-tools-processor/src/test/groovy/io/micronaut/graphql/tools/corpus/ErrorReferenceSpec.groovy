@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import io.micronaut.graphql.tools.visitor.ProcessorCodeScenarios
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -47,7 +46,6 @@ class ErrorReferenceSpec extends Specification {
         examples.size() >= 10
     }
 
-    @Unroll
     void "the example of #caseName is the message of the startup"() {
         given:
         CorpusCase corpusCase = corpus.byName(caseName)
@@ -73,7 +71,6 @@ class ErrorReferenceSpec extends Specification {
     @Shared
     Map<String, String> compileExamples = readExamples('// compile: ')
 
-    @Unroll
     void "the example of the compile-time scenario #scenario is the message of the compile error"() {
         expect:
         ProcessorCodeScenarios.message(scenario) == expected

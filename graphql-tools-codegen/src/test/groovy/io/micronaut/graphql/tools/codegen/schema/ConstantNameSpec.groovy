@@ -16,11 +16,9 @@
 package io.micronaut.graphql.tools.codegen.schema
 
 import spock.lang.Specification
-import spock.lang.Unroll
 
 class ConstantNameSpec extends Specification {
 
-    @Unroll
     def "the identifier of the schema name #name is #identifier"() {
         expect:
         Lowering.constantName(name) == identifier

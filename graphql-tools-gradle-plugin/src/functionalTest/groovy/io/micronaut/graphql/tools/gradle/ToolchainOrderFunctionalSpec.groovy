@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
 
 /**
  * The plugin does not read anything that depends on the Java toolchain while the project is configured, so a build that assigns
@@ -30,7 +29,6 @@ class ToolchainOrderFunctionalSpec extends PluginFunctionalSpec {
         }
     '''
 
-    @Unroll
     def "a toolchain set in afterEvaluate configures, on Gradle #gradle with the configuration cache #cache"() {
         given:
         settings()
@@ -50,7 +48,6 @@ class ToolchainOrderFunctionalSpec extends PluginFunctionalSpec {
         [gradle, cache] << [GRADLE_VERSIONS, ['--configuration-cache', '--no-configuration-cache']].combinations()
     }
 
-    @Unroll
     def "a toolchain set in the java block and in an applied script configures, on Gradle #gradle with the configuration cache #cache"() {
         given:
         settings()

@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /** The checks that fail a build before the generation task deletes a directory, and the spec name and language checks. */
 class PathGuardsFunctionalSpec extends PluginFunctionalSpec {
@@ -40,7 +39,6 @@ class PathGuardsFunctionalSpec extends PluginFunctionalSpec {
         """.stripIndent()
     }
 
-    @Unroll
     def "an output directory that is a source root fails in the Kotlin DSL before anything is deleted on Gradle #gradle"() {
         given:
         settings()
@@ -60,7 +58,6 @@ class PathGuardsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an output directory that is a source root fails in the Groovy DSL before anything is deleted on Gradle #gradle"() {
         given:
         settings()
@@ -128,7 +125,6 @@ class PathGuardsFunctionalSpec extends PluginFunctionalSpec {
         result.task(':generateOtherGraphQL').outcome == TaskOutcome.SUCCESS
     }
 
-    @Unroll
     def "the spec name '#name' fails when the spec is created"() {
         given:
         settings()
@@ -145,7 +141,6 @@ class PathGuardsFunctionalSpec extends PluginFunctionalSpec {
         name << ['My Client', '']
     }
 
-    @Unroll
     def "the language #language without its plugin fails naming the plugin in the Kotlin DSL"() {
         given:
         settings()

@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.Origin
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -184,7 +183,6 @@ class SchemaLoaderSpec extends Specification {
         result.diagnostics()[0].message() == "The field 'Query.a' is defined twice: at a.graphqls:1:14 and at b.graphqls:1:21."
     }
 
-    @Unroll
     def "an extension that #kind is a diagnostic"() {
         given:
         write('a.graphqls', 'type Query { a: String }\nenum E { X }')

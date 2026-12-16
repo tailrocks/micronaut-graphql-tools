@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
+import io.micronaut.graphql.tools.codegen.golden.KotlinCompilerProcess
 import com.sun.net.httpserver.HttpServer
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -179,8 +179,7 @@ class ClientScalarWireSpec extends Specification {
         def java = compilation('first')
         def kotlin = KotlinCompilation.compile(dir, ['KotlinScalarCaller.kt': resource('KotlinScalarCaller.kt')], java.classes)
         assert kotlin.success, kotlin.output
-        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
-                .collect { new File(it).toURI().toURL() }
+        def stdlib = KotlinCompilerProcess.standardLibraryUrls()
         def loader = new URLClassLoader(([kotlin.classes.toUri().toURL()] + stdlib) as URL[], java.isolated())
 
         when:
@@ -301,7 +300,6 @@ class ClientScalarWireSpec extends Specification {
         generateMessage(e).contains('java.time.YearMonth')
     }
 
-    @Unroll
     def "a generated #className codec accepts #tokenForm #notation input at the digit limit and rejects one more digit"() {
         given:
         def loader = compilation('second').isolated()
@@ -374,7 +372,6 @@ class ClientScalarWireSpec extends Specification {
         compiled.errors.empty
     }
 
-    @Unroll
     def "the default STRING codec rejects compact #sign exponents read from a #tokenForm token"() {
         given:
         def loader = compilation('first').isolated()
@@ -406,7 +403,6 @@ class ClientScalarWireSpec extends Specification {
         'number'  | 'negative' | '1e-1024'
     }
 
-    @Unroll
     def "the default STRING codec handles the #boundary expanded BigDecimal digit count"() {
         given:
         def loader = compilation('first').isolated()

@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.client.declarative
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.env.PropertySource
-import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.call.StubController
 import io.micronaut.graphql.tools.client.declarative.Types.Book
@@ -33,7 +32,6 @@ import reactor.core.publisher.Flux
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.util.concurrent.ExecutionException
 
@@ -259,7 +257,6 @@ class DeclarativeClientSpec extends Specification {
         e.cause instanceof GraphQLErrorsException
     }
 
-    @Unroll
     def "errors fail #name"() {
         when:
         call()
@@ -375,7 +372,6 @@ class DeclarativeClientSpec extends Specification {
         e.message.contains('micronaut-graphql-tools-processor')
     }
 
-    @Unroll
     def "#name is refused as an unsupported signature"() {
         when:
         call()

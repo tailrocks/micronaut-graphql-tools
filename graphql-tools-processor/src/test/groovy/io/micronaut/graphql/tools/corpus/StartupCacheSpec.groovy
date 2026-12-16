@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.corpus
 
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -85,7 +84,6 @@ class StartupCacheSpec extends Specification {
         key(new BindRequest(load(), Language.JAVA, first.compiler, first.unchecked, dir.resolve('other-work'))) == key(first)
     }
 
-    @Unroll
     void "the key follows #input"() {
         given:
         copyCase()

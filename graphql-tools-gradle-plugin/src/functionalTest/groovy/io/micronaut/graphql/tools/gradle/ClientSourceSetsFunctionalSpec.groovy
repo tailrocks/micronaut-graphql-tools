@@ -17,9 +17,10 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.stream.Collectors
 
 /**
@@ -181,7 +182,6 @@ class App {
         new java.util.zip.ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
     }
 
-    @Unroll
     def "compileJava alone generates first, the source calls the generated request, and Serde introspects the records on Gradle #gradle"() {
         given:
         javaProject()
@@ -199,7 +199,6 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "sourcesJar alone generates first and carries the generated client files on Gradle #gradle"() {
         given:
         javaProject()
@@ -217,7 +216,6 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the compile of the generated client is reused from the build cache and the configuration cache on Gradle #gradle"() {
         given:
         javaProject()
@@ -246,17 +244,17 @@ class App {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a change to one document recompiles the classes of its operation only on Gradle #gradle"() {
         given:
         javaProject(false)
         build(gradle, 'compileJava')
         def classes = project.resolve('build/classes/java/main/example/library/model')
+        // a class that the next build rewrites gets a newer time than this one, whatever the resolution of the file system
+        classes.toFile().listFiles().each { Files.setLastModifiedTime(it.toPath(), FileTime.from(Instant.parse('2020-01-01T00:00:00Z'))) }
         def untouched = ['ListBooks.class', 'ListBooksVariables.class', 'AuthorWithBooks.class'].collectEntries {
             [(it): Files.getLastModifiedTime(classes.resolve(it))]
         }
         def changed = Files.getLastModifiedTime(classes.resolve('GetBookBook.class'))
-        sleep(1100)
 
         when:
         write('src/main/graphql/operations/GetBook.graphql', 'query GetBook($id: ID!) { book(id: $id) { id title } }\n')
@@ -303,7 +301,6 @@ class App {
         introspected()
     }
 
-    @Unroll
     def "compileGroovy alone generates first, and the Groovy source compiles against the generated client on Gradle #gradle"() {
         given:
         groovyProject()

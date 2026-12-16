@@ -20,7 +20,6 @@ import io.micronaut.http.HttpResponse
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.MediaType
 import spock.lang.Specification
-import spock.lang.Unroll
 
 /** The choice of the response media type from {@code Accept} and the status that follows from it. */
 class GraphQLHttpResponsesSpec extends Specification {
@@ -28,7 +27,6 @@ class GraphQLHttpResponsesSpec extends Specification {
     static final MediaType JSON = MediaType.APPLICATION_JSON_TYPE
     static final MediaType GRAPHQL = GraphQLHttpResponses.GRAPHQL_RESPONSE_JSON_TYPE
 
-    @Unroll
     void "Accept '#accept' selects #expected"() {
         expect:
         GraphQLHttpResponses.negotiate((String) accept) == expected

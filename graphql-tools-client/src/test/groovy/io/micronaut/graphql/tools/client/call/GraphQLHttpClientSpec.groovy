@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.client.call
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.env.PropertySource
 import io.micronaut.core.type.Argument
-import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLMediaTypes
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.OperationType
@@ -26,14 +25,12 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.http.HttpMethod
 import io.micronaut.http.client.HttpClient
-import io.micronaut.http.client.annotation.Client
 import io.micronaut.runtime.server.EmbeddedServer
 import io.micronaut.serde.ObjectMapper
 import reactor.core.publisher.Mono
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -74,7 +71,6 @@ class GraphQLHttpClientSpec extends Specification {
         GraphQLRequest.builder().document('{ a }').build()
     }
 
-    @Unroll
     void "a #status response with a #kind body is #expected"() {
         when:
         def response

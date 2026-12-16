@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.execution
 
-import graphql.ExecutionResult
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec

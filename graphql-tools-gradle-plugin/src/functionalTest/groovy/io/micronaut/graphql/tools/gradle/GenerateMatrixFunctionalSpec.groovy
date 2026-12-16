@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -120,7 +119,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         Files.writeString(file, text.replace(from, to))
     }
 
-    @Unroll
     def "an unchanged build is UP-TO-DATE for #language on Gradle #gradle"() {
         given:
         languageProject(language)
@@ -138,7 +136,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         [gradle, language] << [GRADLE_VERSIONS, LANGUAGES].combinations()
     }
 
-    @Unroll
     def "a clean build restores the generation from the build cache for #language on Gradle #gradle"() {
         given:
         languageProject(language)
@@ -156,7 +153,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         [gradle, language] << [GRADLE_VERSIONS, LANGUAGES].combinations()
     }
 
-    @Unroll
     def "the configuration cache is stored, then reused, with no violation for #language on Gradle #gradle"() {
         given:
         languageProject(language)
@@ -185,7 +181,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         [gradle, language] << [GRADLE_VERSIONS, LANGUAGES].combinations()
     }
 
-    @Unroll
     def "an edit of an unrelated source does not run the generator for #language on Gradle #gradle"() {
         given:
         languageProject(language)
@@ -203,7 +198,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         [gradle, language] << [GRADLE_VERSIONS, LANGUAGES].combinations()
     }
 
-    @Unroll
     def "a one-line edit of an unrelated Java file rewrites one class file and leaves the generator alone on Gradle #gradle"() {
         given:
         plainProject()
@@ -230,7 +224,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a removed schema file deletes the generated sources and classes of its types on Gradle #gradle"() {
         given:
         plainProject()
@@ -253,7 +246,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a removed type deletes its generated source and class on Gradle #gradle"() {
         given:
         plainProject(SCHEMA + GENRE)
@@ -274,7 +266,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a type that a schema edit renamed leaves only the new generated source and class on Gradle #gradle"() {
         given:
         plainProject()
@@ -296,7 +287,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a changed option regenerates into the new package, and the old option comes back from the cache on Gradle #gradle"() {
         given:
         plainProject()
@@ -323,7 +313,7 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
     }
 
     private void moduleProject() {
-        write('settings.gradle.kts', """
+        write('settings.gradle.kts', pluginRepositories() + """
             rootProject.name = "sample"
             include("contracts", "app")
             buildCache { local { directory = file("${buildCache.toString().replace('\\', '/')}") } }
@@ -346,7 +336,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
                 '        return new Book("1", "Title");\n    }\n}\n')
     }
 
-    @Unroll
     def "the schema module generates once, the consuming module compiles against it, and a clean build restores it from the cache on Gradle #gradle"() {
         given:
         settings()
@@ -375,7 +364,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the configuration cache is stored, then reused, across the schema module and the consuming module on Gradle #gradle"() {
         given:
         settings()

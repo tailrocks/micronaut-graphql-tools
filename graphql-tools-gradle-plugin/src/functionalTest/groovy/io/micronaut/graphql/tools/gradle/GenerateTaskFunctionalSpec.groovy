@@ -16,13 +16,11 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 
 class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
 
-    @Unroll
     def "the extension DSL works in a Kotlin build script on Gradle #gradle"() {
         given:
         settings()
@@ -41,7 +39,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the extension DSL works in a Groovy build script on Gradle #gradle"() {
         given:
         settings()
@@ -84,7 +81,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the generator is neither on the build-script classpath nor on the application's classpaths on Gradle #gradle"() {
         given:
         settings()
@@ -122,7 +118,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an invalid option fails the task with the diagnostic of the generator on Gradle #gradle"() {
         given:
         settings()
@@ -140,7 +135,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the generator is declared at the version of the plugin on Gradle #gradle"() {
         given:
         settings()
@@ -163,7 +157,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the runtime dependency is added by default and not when it is off on Gradle #gradle"() {
         given:
         settings()
@@ -194,7 +187,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an unchanged build is up to date, an edit reruns the task, and a clean build comes from the cache on Gradle #gradle"() {
         given:
         settings()
@@ -222,7 +214,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the task recreates its output directory, so a removed file leaves nothing stale on Gradle #gradle"() {
         given:
         settings()
@@ -242,7 +233,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a spec with no schema file fails with a message that names the schema directory setting on Gradle #gradle"() {
         given:
         settings()
@@ -258,7 +248,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "includes and excludes narrow the schema files on Gradle #gradle"() {
         given:
         settings()
@@ -276,7 +265,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a schema file that is not GraphQL fails the task with its location on Gradle #gradle"() {
         given:
         settings()
@@ -294,7 +282,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the globs are the generator's globs: a bracket is literal and a directory wildcard matches no directory on Gradle #gradle"() {
         given:
         settings()
@@ -312,7 +299,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a missing package name fails the task with the diagnostic of the generator on Gradle #gradle"() {
         given:
         settings()
@@ -329,7 +315,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a modelInterfaces name that is a class fails the task with a message that starts with the option on Gradle #gradle"() {
         given:
         settings()
@@ -346,7 +331,6 @@ class GenerateTaskFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a JDK interface and a name that is not on the class path are added to the models on Gradle #gradle"() {
         given:
         settings()

@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.Options
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -124,7 +123,6 @@ class ClientOperationRootsSpec extends Specification {
         result.ir().operations()*.names()*.sdlName() == ['Q']
     }
 
-    @Unroll
     def "two operations of one name in two roots are one diagnostic that names both files, #name"() {
         given:
         write('module/ops/A.graphql', first)

@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import spock.lang.Unroll
 
 /**
  * A schema directory that is set replaces the default one, whichever of from, setFrom and assignment sets it: on a spec, on the
@@ -79,7 +78,6 @@ type Item {
         text.toString()
     }
 
-    @Unroll
     def "a client spec in a Kotlin build that sets schemaDirs with #form reads only that directory on Gradle #gradle"() {
         given:
         projectFiles()
@@ -101,7 +99,6 @@ type Item {
                 ['assignment', 'schemaDirs = files("src/main/graphql/shared")']]].combinations().collect { [it[0], it[1][0], it[1][1]] }
     }
 
-    @Unroll
     def "a client spec in a Groovy build that sets schemaDirs with #form reads only that directory on Gradle #gradle"() {
         given:
         projectFiles()
@@ -130,7 +127,6 @@ type Item {
                 ['assignment', "schemaDirs = files('src/main/graphql/shared')"]]].combinations().collect { [it[0], it[1][0], it[1][1]] }
     }
 
-    @Unroll
     def "graphqlTools.schemaDirs.from replaces the default for a spec that sets nothing in a #dsl build on Gradle #gradle"() {
         given:
         settings()

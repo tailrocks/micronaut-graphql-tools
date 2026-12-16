@@ -121,6 +121,9 @@ tasks.register<Test>("functionalTest") {
     systemProperty("plugin.ksp", pluginPin("com.google.devtools.ksp"))
     systemProperty("plugin.micronaut-platform", libs.versions.micronaut.platform.get())
     systemProperty("plugin.groovy", libs.versions.groovy.get())
+    // the root build's download retry settings, which each scenario repeats in its gradle.properties (the root's file is not read there)
+    systemProperty("plugin.plugin-repositories", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositoriesProperty())
+    systemProperty("plugin.download-retry", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetryProperty(rootProject.file("gradle.properties").readText()))
     // the client scenarios resolve the client library that the generated client code uses
     dependsOn(":micronaut-graphql-tools-client:publishAllPublicationsToBuildRepository")
     outputs.upToDateWhen { false }

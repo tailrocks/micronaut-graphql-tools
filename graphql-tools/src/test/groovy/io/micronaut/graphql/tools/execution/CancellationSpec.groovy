@@ -38,6 +38,7 @@ import io.micronaut.graphql.tools.internal.execution.ExecutorHopDataFetcher
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -151,9 +152,8 @@ type First {
         awaitFirstCall()
         future.cancel(true)
         FIRST.complete(new First())
-        Thread.sleep(200)
 
-        then: 'the child field never ran'
+        then: 'the child field never ran: the stage continues on the thread that completes it, so it would have by now'
         SECOND_CALLS.get() == 0
     }
 
@@ -361,11 +361,7 @@ type First {
     }
 
     private static void awaitFirstCall() {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (!FIRST_CALLED.get() && System.nanoTime() < deadline) {
-            Thread.sleep(10)
-        }
-        assert FIRST_CALLED.get()
+        new PollingConditions(timeout: 5, delay: 0.005).eventually { assert FIRST_CALLED.get() }
     }
 
     static final java.util.concurrent.atomic.AtomicBoolean FIRST_CALLED = new java.util.concurrent.atomic.AtomicBoolean()

@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.opentelemetry
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
 import io.micronaut.runtime.server.EmbeddedServer
+import spock.util.concurrent.PollingConditions
 
 /** With the HTTP server integration of Micronaut Tracing, the request span is a child of the HTTP server span. */
 class HttpParentSpec extends AbstractOpenTelemetrySpec {
@@ -30,10 +31,7 @@ class HttpParentSpec extends AbstractOpenTelemetrySpec {
 
         when:
         def response = client.toBlocking().retrieve(HttpRequest.GET('/graphql?query=%7Btraced%7D'), String)
-        def deadline = System.currentTimeMillis() + 5000
-        while (finished().size() < 3 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-        }
+        new PollingConditions(timeout: 5, delay: 0.02).eventually { assert finished().size() >= 3 }
         def request = finished().find { it.name == 'query' }
         def http = finished().find { it.parentSpanId == '0000000000000000' || !finished()*.spanId.contains(it.parentSpanId) }
         def work = finished().find { it.name.endsWith('#resolver.work') }

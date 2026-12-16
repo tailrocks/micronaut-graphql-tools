@@ -64,7 +64,7 @@ tasks.withType<Test>().configureEach {
     if (project.hasProperty("client.corpus.update")) {
         systemProperty("client.corpus.update", "true")
     }
-    // The corpus compiles about 300 units in process and starts the application of each in a class loader of its own, in one JVM. Two
+    // The corpus compiles its units in process and starts the application of each in a class loader of its own, in one JVM. Two
     // retentions used to keep every unit's loader (about 14 MB of metaspace and 6 MB of heap per unit), found with a heap dump:
     // - Groovy keeps its ClassInfo of a class in a java.lang.ClassValue, and a ClassValue stores the value in the Class it is asked
     //   about. The Groovy copy of a unit's loader asks about JDK classes (Integer, String), which live as long as the JVM, so their
@@ -126,7 +126,7 @@ tasks.register<Test>("corpusUpdate") {
     outputs.upToDateWhen { false }
 }
 
-// The corpus compiles 31 units in process (about 70 s of a 2 minute job). Its verdicts do not depend on the graphql-java leg
+// The corpus compiles every unit (a case in one language) in process. Its verdicts do not depend on the graphql-java leg
 // (the floor and ceiling runs record the same verdicts as the default leg), so it runs on the default leg only, on JDK 21 and 25;
 // the floor and ceiling legs run every other test of this module unchanged. CorpusRunnerSpec (the runner's own tests, 3 s) runs on every leg.
 val corpusOnThisLeg = providers.gradleProperty("graphqlJavaLeg").orElse("default").get() == "default"
@@ -166,8 +166,8 @@ tasks.named<Test>("test") {
         }
     }
 }
-// The post-compile parity run recompiles every corpus unit (about 460 Java and Groovy units, a fresh compiler and class loader each, about
-// 2 s per unit), which is longer than the rest of `test` together. It is its own task, part of `check`, and runs in its own CI job on
+// The post-compile parity run recompiles every Java and Groovy corpus unit (a fresh compiler and class loader each), which is longer than
+// the rest of `test` together. It is its own task, part of `check`, and runs in its own CI job on
 // JDK 21 only (the verdicts do not depend on the JDK or the graphql-java leg); the jobs that run `check` or `build` pass
 // `-x :micronaut-graphql-tools-processor:postCompileCorpusTest`.
 tasks.register<Test>("postCompileCorpusTest") {
@@ -202,6 +202,8 @@ tasks.register<Test>("corpusKotlin") {
     systemProperty("corpus.kotlin.errors.dir", layout.buildDirectory.dir("corpus-kotlin-errors").get().asFile.absolutePath)
     systemProperty("corpus.kotlin.client.dir", layout.buildDirectory.dir("corpus-kotlin-client").get().asFile.absolutePath)
     systemProperty("corpus.gradle-user-home", gradle.gradleUserHomeDir.absolutePath)
+    systemProperty("corpus.plugin-repositories", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositoriesProperty())
+    systemProperty("corpus.download-retry", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetryProperty(rootProject.file("gradle.properties").readText()))
     systemProperty("corpus.micronaut.platform", libs.versions.micronaut.platform.get())
     systemProperty("corpus.kotlin.version", pluginPin("org.jetbrains.kotlin.jvm"))
     systemProperty("corpus.ksp.version", pluginPin("com.google.devtools.ksp"))

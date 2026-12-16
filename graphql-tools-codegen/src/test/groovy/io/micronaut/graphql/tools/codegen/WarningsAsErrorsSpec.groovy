@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.codegen
 
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -57,7 +56,6 @@ class WarningsAsErrorsSpec extends Specification {
         result.diagnostics()[0].message().contains('ProbeInput.secret')
     }
 
-    @Unroll
     def "warningsAsErrors #flag on an object type guard: errors #errors"() {
         when:
         def result = server(Options.builder().packageName('com.example').warningsAsErrors(flag)
@@ -76,7 +74,6 @@ class WarningsAsErrorsSpec extends Specification {
         false | false
     }
 
-    @Unroll
     def "warningsAsErrors #flag in client mode: errors #errors"() {
         when:
         def result = client(Options.builder().mode(Mode.CLIENT).packageName('com.example')

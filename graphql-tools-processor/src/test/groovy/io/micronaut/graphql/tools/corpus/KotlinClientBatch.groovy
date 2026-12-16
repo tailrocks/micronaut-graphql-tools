@@ -104,13 +104,7 @@ final class KotlinClientBatch implements ClientCaseCompiler {
         cases.collect { projectName(it) }.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin client cases map to the Gradle project '${it}': rename one of them".toString())
         }
-        Files.writeString(buildDir.resolve('settings.gradle.kts'), """\
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+        Files.writeString(buildDir.resolve('settings.gradle.kts'), KotlinBatchCompiler.PLUGIN_REPOSITORIES + """\
 rootProject.name = "corpus-kotlin-client"
 ${cases.collect { "include(\"${projectName(it)}\")" }.join('\n')}
 """)
@@ -121,7 +115,7 @@ plugins {
     id("org.jetbrains.kotlin.kapt") version "${KotlinBatchCompiler.KOTLIN}" apply false
 }
 """)
-        Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n')
+        Files.writeString(buildDir.resolve('gradle.properties'), 'kapt.workers.isolation=process\norg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g\n' + KotlinBatchCompiler.DOWNLOAD_RETRY)
         Path registration = Files.createDirectories(buildDir.resolve('visitor-registration/META-INF/services'))
         Files.writeString(registration.resolve(KotlinBatchCompiler.VISITOR_SERVICE.substring('META-INF/services/'.length())),
                 'io.micronaut.graphql.tools.visitor.GraphQLToolsVisitor\nio.micronaut.graphql.tools.visitor.client.GraphQLClientVisitor\n')
@@ -197,10 +191,7 @@ dependencies {
     implementation(files(
 ${classpath}
     ))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    ${processor.configuration}(platform("io.micronaut.platform:micronaut-platform:${micronaut}"))
-    ${processor.configuration}("${processor.micronaut}")
-    ${processor.configuration}("io.micronaut.serde:micronaut-serde-processor")
+${KotlinBatchCompiler.dependencyLines('client', processor, micronaut)}
     ${processor.configuration}(files(
 ${path}
     ))

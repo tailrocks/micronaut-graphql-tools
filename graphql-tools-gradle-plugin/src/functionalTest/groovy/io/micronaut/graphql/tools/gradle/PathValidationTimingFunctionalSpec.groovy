@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 
@@ -135,7 +134,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         Files.readString(project.resolve(path))
     }
 
-    @Unroll
     def "a late protected #outputKind path fails before build-cache restoration and preserves its input on Gradle #gradle"() {
         given:
         settings()
@@ -170,7 +168,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         }
     }
 
-    @Unroll
     def "an output containing another spec's #inputKind directory fails before it is deleted on Gradle #gradle"() {
         given:
         settings()
@@ -209,7 +206,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         }
     }
 
-    @Unroll
     def "a custom source root declared #setup remains protected when it is also generated output on Gradle #gradle"() {
         given:
         settings()
@@ -252,7 +248,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         }
     }
 
-    @Unroll
     def "an output nested under a custom source root fails before its files are deleted on Gradle #gradle"() {
         given:
         settings()
@@ -272,7 +267,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a generated output cannot contain another spec's actual task-level #actualKind output on Gradle #gradle"() {
         given:
         settings()
@@ -304,7 +298,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         }
     }
 
-    @Unroll
     def "disjoint actual task output overrides remain valid on Gradle #gradle"() {
         given:
         settings()
@@ -322,7 +315,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a source root added in a later afterEvaluate callback is guarded before output cleanup on Gradle #gradle"() {
         given:
         settings()
@@ -357,7 +349,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a schema directory configured in a later afterEvaluate callback is protected on Gradle #gradle"() {
         given:
         settings()
@@ -382,7 +373,6 @@ class PathValidationTimingFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a spec created in a later afterEvaluate callback generates and protects its actual output on Gradle #gradle"() {
         given:
         settings()

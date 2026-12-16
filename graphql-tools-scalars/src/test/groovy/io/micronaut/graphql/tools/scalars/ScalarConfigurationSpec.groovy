@@ -18,12 +18,10 @@ package io.micronaut.graphql.tools.scalars
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping
 import spock.lang.Specification
-import spock.lang.Unroll
 
 /** A configuration value that a scalar cannot use fails the startup, and the message names the key. */
 class ScalarConfigurationSpec extends Specification {
 
-    @Unroll
     void "#key = '#value' fails with a message that names the key"() {
         when:
         def context = ApplicationContext.run([('micronaut.graphql.tools.scalars.' + key): value, 'micronaut.graphql.tools.eager-init': false], 'test')
@@ -69,7 +67,6 @@ class ScalarConfigurationSpec extends Specification {
         StandardScalar.values().every { e.message.contains(it.getId()) }
     }
 
-    @Unroll
     void "the misspelled property #key under a valid scalar id fails the startup and is named with the valid ones"() {
         when:
         def context = ApplicationContext.run([('micronaut.graphql.tools.scalars.' + key): 'x', 'micronaut.graphql.tools.eager-init': false], 'test')

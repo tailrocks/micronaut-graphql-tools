@@ -21,7 +21,6 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 
 class TypeScalarsExtendedAsFieldsSpec extends AbstractSpec {
 
@@ -77,7 +76,6 @@ type Test {
 }
 """
 
-    @Unroll
     void "use extended graphql-java scalars as method return types"() {
         given:
         startContext(schema, SPEC_NAME)

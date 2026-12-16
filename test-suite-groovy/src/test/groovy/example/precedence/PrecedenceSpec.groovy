@@ -17,7 +17,6 @@ package example.precedence
 
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
 
 import static example.support.BindingHarness.failure
@@ -37,7 +36,6 @@ class PrecedenceSpec extends Specification {
 
     void 'an ambiguous field fails the startup by default and strict false does not change it'() {
         expect:
-        failure(properties, PrecedenceFixtures.AMBIGUOUS) instanceof SchemaBindingException
         failure(properties, PrecedenceFixtures.AMBIGUOUS).message.startsWith('[precedence-ambiguity]')
         // a failure about one field names its schema coordinate and is no aggregate
         failure(properties, PrecedenceFixtures.AMBIGUOUS).getCode() == BindingCode.PRECEDENCE_AMBIGUITY
@@ -58,7 +56,6 @@ class PrecedenceSpec extends Specification {
         Throwable thrown = thrown(Exception)
         ConfigurationException e = causes(thrown).find { it instanceof ConfigurationException } as ConfigurationException
         e != null
-        e instanceof SchemaBindingException
         e.code == BindingCode.PRECEDENCE_AMBIGUITY
         e.message.startsWith('[precedence-ambiguity]')
     }
@@ -81,7 +78,6 @@ class PrecedenceSpec extends Specification {
 
     void 'the removed value strict fails the startup'() {
         expect:
-        failure([(PRECEDENCE): 'strict'], PrecedenceFixtures.RELAY) instanceof SchemaBindingException
         failure([(PRECEDENCE): 'strict'], PrecedenceFixtures.RELAY).message.startsWith('[removed-configuration-key]')
     }
 

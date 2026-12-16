@@ -22,7 +22,6 @@ import io.micronaut.serde.exceptions.SerdeException
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.time.Instant
 
@@ -39,7 +38,6 @@ class InputValueDecodingSpec extends Specification {
         mapper.readValue(json, Models.Readable)
     }
 
-    @Unroll
     def "a field that is #state is read as #expected"() {
         expect:
         patch(json).title() == expected

@@ -21,10 +21,11 @@ import org.apache.maven.plugin.testing.MojoRule
 import org.junit.Rule
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.stream.Collectors
 
 /**
@@ -146,7 +147,6 @@ class ClientModeMojoSpec extends Specification {
         !generated().keySet().any { it.contains('Broken') || it.contains('Next') }
     }
 
-    @Unroll
     def "two operations of one name in two directories fail with one diagnostic that names both files, #name"() {
         given:
         write('src/main/graphql/Books.graphql', first)
@@ -199,11 +199,15 @@ class ClientModeMojoSpec extends Specification {
         def roots = "<operationDirectory>src/main/graphql</operationDirectory><operationDirectory>${workspace.resolve('shared')}</operationDirectory>"
         project('', roots).mojo.execute()
         def before = generated()
+        // a file that the next run rewrites gets a newer time than this one, whatever the resolution of the file system
+        def past = FileTime.from(Instant.parse('2020-01-01T00:00:00Z'))
+        ['GetBook', 'GetBookBook', 'GetBookVariables', 'Genre'].each {
+            Files.setLastModifiedTime(dir.resolve(OUTPUT).resolve("${MODEL}${it}.java"), past)
+        }
         def stamps = ['GetBook', 'GetBookBook', 'GetBookVariables', 'Genre'].collectEntries {
             [(it): Files.getLastModifiedTime(dir.resolve(OUTPUT).resolve("${MODEL}${it}.java"))]
         }
         infos.clear()
-        sleep(1100)
 
         when: 'nothing changed, then a document of the outside directory does'
         project('', roots).mojo.execute()

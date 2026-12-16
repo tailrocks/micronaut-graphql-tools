@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.binding.internal.model.TypeRef
 import io.micronaut.graphql.tools.binding.internal.rules.NullabilityRules
 import io.micronaut.graphql.tools.binding.internal.rules.ReturnVerdict
 import spock.lang.Specification
-import spock.lang.Unroll
 
 class NullabilityRulesSpec extends Specification {
 
@@ -41,7 +40,6 @@ class NullabilityRulesSpec extends Specification {
         new ReturnVerdict(depth, false, null, ReturnVerdict.Reactive.NONE, false, element)
     }
 
-    @Unroll
     void "an input declared #declared at #schema is #code"() {
         expect:
         NullabilityRules.input(kotlin(declared), schema, 'argument')?.code()?.getCode() == code
@@ -55,7 +53,6 @@ class NullabilityRulesSpec extends Specification {
         Nullability.UNKNOWN  | NON_NULL | null
     }
 
-    @Unroll
     void "a return declared #declared at #schema is #code"() {
         expect:
         NullabilityRules.returned(kotlin(declared), schema, plain())*.code()*.getCode() == (code ? [code] : [])

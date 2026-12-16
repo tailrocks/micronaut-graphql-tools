@@ -21,7 +21,6 @@ import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import org.intellij.lang.annotations.Language
-import spock.lang.Unroll
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.binding.BindingCode
 
@@ -51,7 +50,6 @@ type Query {
 }
 """
 
-    @Unroll
     void "the String field points to a method which returns an Integer"() {
         given:
         startContext(schema, SPEC_NAME)
