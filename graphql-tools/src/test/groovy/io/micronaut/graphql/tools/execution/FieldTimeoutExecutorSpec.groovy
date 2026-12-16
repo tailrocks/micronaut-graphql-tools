@@ -64,13 +64,12 @@ type Query {
         def future = Mono.from(applicationContext.getBean(GraphQLInvocation)
                 .invoke(new GraphQLInvocationData('{ slow blocker }', null, [:]), null, null)).toFuture()
 
-        when: 'the sibling has blocked the only worker, and the timer of the slow field has fired'
-        assert ENTERED.await(5, TimeUnit.SECONDS): 'the blocking sibling never ran'
-        // the fired timer submits its answer to the worker: it waits in the queue behind the blocked sibling, or it is already done
-        new PollingConditions(timeout: 5, delay: 0.005).eventually { assert !WORKER.queue.isEmpty() || future.isDone() }
+        when: 'the sibling has blocked the only worker'
+        boolean entered = ENTERED.await(5, TimeUnit.SECONDS)
 
-        then: 'its answer is queued behind the blocked worker'
-        !future.isDone()
+        then: 'the timer of the slow field fires and its answer waits in the queue behind the blocked worker'
+        entered
+        new PollingConditions(timeout: 5, delay: 0.005).eventually { assert WORKER.queue.size() == 1 }
 
         when: 'the worker is released'
         RELEASE.countDown()
