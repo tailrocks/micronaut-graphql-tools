@@ -22,6 +22,8 @@ import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
 
+import static example.support.BindingHarness.bindingFailure
+
 // The Groovy suite runs on the JVM: a hand-written class and a record implement the open model interface of an interfaceTypes type,
 // and both bind through the introspection of the interface.
 class OpenModelSpec extends Specification {
@@ -84,13 +86,9 @@ class OpenModelSpec extends Specification {
         ApplicationContext.run([:], OpenModelFixtures.UNLISTED).close()
 
         then:
-        def e = thrown(Exception)
-        Throwable cause = e
-        while (!(cause instanceof SchemaBindingException) && cause.cause != null) {
-            cause = cause.cause
-        }
-        cause instanceof SchemaBindingException
-        ((SchemaBindingException) cause).code == BindingCode.UNWIRED_DIRECTIVE
-        cause.message.contains('@open (Entity)')
+        Throwable caught = thrown(Exception)
+        SchemaBindingException e = bindingFailure(caught)
+        e.code == BindingCode.UNWIRED_DIRECTIVE
+        e.message.contains('@open (Entity)')
     }
 }

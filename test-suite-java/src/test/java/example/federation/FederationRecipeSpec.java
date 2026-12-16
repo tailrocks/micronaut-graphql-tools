@@ -28,9 +28,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 abstract class FederationRecipeSpec {
 
@@ -80,12 +80,7 @@ abstract class FederationRecipeSpec {
     // end::strict[]
 
     private static void assertFindings(Map<String, Object> properties, String code) {
-        Throwable e = assertThrows(Exception.class,
-                () -> ApplicationContext.run(properties, FederationFixtures.FEDERATION).close());
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
+        SchemaBindingException e = failure(() -> ApplicationContext.run(properties, FederationFixtures.FEDERATION).close());
         assertTrue(e.getMessage().contains(code), e.getMessage());
     }
 

@@ -25,6 +25,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,16 +35,46 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * One operation over a real socket, for the checks that need request headers: a POST over HTTP and a one-operation
- * {@code graphql-transport-ws} connection, both with headers of the caller's choice.
+ * The plumbing of the checks that talk to the server themselves. One operation over a real socket, for the checks that
+ * need request headers: a POST over HTTP and a one-operation {@code graphql-transport-ws} connection, both with headers
+ * of the caller's choice. And {@link #until}, the bounded wait for a value that the server produces.
  */
 final class Wire {
 
     static final Argument<Map<String, Object>> OBJECT = Argument.mapOf(String.class, Object.class);
 
     private static final long SECONDS = 10;
+    private static final long POLL_MILLIS = 20;
 
     private Wire() {
+    }
+
+    /** Reads the current value, for example a counter of the application under test. */
+    @FunctionalInterface
+    interface Probe<T, E extends Exception> {
+        T read() throws E;
+    }
+
+    /**
+     * Reads the probe until it returns the expected value. A check that has no condition to wait on (nothing should
+     * happen) does not use it.
+     *
+     * @param what    names the value in the failure message
+     * @param timeout the longest wait; the probe is read once more after it
+     * @throws AssertionError when the probe has not returned the expected value after the timeout
+     */
+    static <T, E extends Exception> void until(T expected, Probe<T, E> probe, Duration timeout, String what)
+            throws E, InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        T actual = probe.read();
+        while (!expected.equals(actual)) {
+            if (System.nanoTime() - deadline >= 0) {
+                throw new AssertionError("expected <" + expected + "> but was <" + actual + "> after waiting "
+                        + timeout.toMillis() + " ms: " + what);
+            }
+            Thread.sleep(POLL_MILLIS);
+            actual = probe.read();
+        }
     }
 
     /**

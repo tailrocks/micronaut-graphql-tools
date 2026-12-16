@@ -15,14 +15,13 @@
  */
 package example.migration
 
+import example.support.failure
 import graphql.ExecutionResult
 import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
-import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.manifest.BindingManifest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -35,12 +34,7 @@ abstract class MigrationRecipeSpec {
         }
 
     protected fun failureCode(properties: Map<String, Any>, environment: String): String {
-        var e: Throwable = assertThrows(Exception::class.java) { execute(properties, environment, "{ __typename }") }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
-        val message = e.message!!
+        val message = failure(properties, environment).message.orEmpty()
         return message.substring(1, message.indexOf(']'))
     }
 

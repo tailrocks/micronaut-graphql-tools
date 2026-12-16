@@ -15,9 +15,8 @@
  */
 package example.precedence
 
-import graphql.GraphQL
-import graphql.schema.GraphQLSchema
-import io.micronaut.context.ApplicationContext
+import example.support.failure
+import example.support.runQuery
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
@@ -32,29 +31,17 @@ class PrecedenceTest {
 
     private val precedence = "micronaut.graphql.tools.precedence"
 
-    private fun run(properties: Map<String, Any>, environment: String, query: String): Any? =
-        ApplicationContext.run(properties, environment).use { context ->
-            val schema = context.getBean(GraphQLSchema::class.java)
-            val result = GraphQL.newGraphQL(schema).build().execute(query)
-            assertTrue(result.errors.isEmpty(), result.errors.toString())
-            result.getData<Any>()
-        }
-
     private fun assertFails(properties: Map<String, Any>, environment: String, code: String): SchemaBindingException {
-        var e: Throwable = assertThrows(Exception::class.java) { run(properties, environment, "{ __typename }") }
-        while (e !is SchemaBindingException && e.cause != null && e.cause !== e) {
-            e = e.cause!!
-        }
-        assertTrue(e is SchemaBindingException, e.toString())
+        val e = failure(properties, environment)
         assertTrue(e.message!!.startsWith("[$code]"), e.message)
-        return e as SchemaBindingException
+        return e
     }
 
     @Test
     fun `a resolver that declares its coordinate binds the field next to a property`() {
         assertEquals(
             mapOf("gizmo" to mapOf("id" to "global", "name" to "cog")),
-            run(mapOf(), PRECEDENCE_RELAY, "{ gizmo { id ... on Sprocket { name } } }")
+            runQuery(mapOf(), PRECEDENCE_RELAY, "{ gizmo { id ... on Sprocket { name } } }")
         )
     }
 
@@ -72,7 +59,7 @@ class PrecedenceTest {
 
     @Test
     fun `a broken binding fails the startup with a ConfigurationException in the cause chain`() {
-        var e: Throwable = assertThrows(Exception::class.java) { run(mapOf(), PRECEDENCE_AMBIGUOUS, "{ __typename }") }
+        var e: Throwable = assertThrows(Exception::class.java) { runQuery(mapOf(), PRECEDENCE_AMBIGUOUS, "{ __typename }") }
         while (e !is ConfigurationException && e.cause != null && e.cause !== e) {
             e = e.cause!!
         }
@@ -86,11 +73,11 @@ class PrecedenceTest {
     fun `the lenient settings decide the field`() {
         assertEquals(
             mapOf("gadget" to mapOf("label" to "resolved pen")),
-            run(mapOf(precedence to "resolver-first"), PRECEDENCE_AMBIGUOUS, "{ gadget { label } }")
+            runQuery(mapOf(precedence to "resolver-first"), PRECEDENCE_AMBIGUOUS, "{ gadget { label } }")
         )
         assertEquals(
             mapOf("gadget" to mapOf("label" to "own")),
-            run(mapOf(precedence to "property-first"), PRECEDENCE_AMBIGUOUS, "{ gadget { label } }")
+            runQuery(mapOf(precedence to "property-first"), PRECEDENCE_AMBIGUOUS, "{ gadget { label } }")
         )
     }
 

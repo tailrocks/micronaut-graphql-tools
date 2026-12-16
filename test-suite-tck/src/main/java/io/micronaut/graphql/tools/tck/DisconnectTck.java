@@ -29,6 +29,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -115,14 +116,9 @@ public final class DisconnectTck {
         expect(0, env.count("childRuns"), "child fields that ran after the client disconnected");
     }
 
-    private static void awaitStarts(Env env, int expected) throws IOException, InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        int actual = env.count("slowStarts");
-        while (actual != expected && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-            actual = env.count("slowStarts");
-        }
-        expect(expected, actual, "slow fields started before the client disconnected");
+    private static void awaitStarts(Env env, int expected) throws Exception {
+        Wire.until(expected, () -> env.count("slowStarts"), Duration.ofSeconds(SECONDS),
+                "slow fields started before the client disconnected");
     }
 
     private static void expect(Object expected, Object actual, Object context) {

@@ -15,36 +15,18 @@
  */
 package example.executeon
 
-import graphql.schema.GraphQLSchema
-import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
 
+import static example.support.BindingHarness.failure
+
 // The Groovy suite runs on the JVM: the startup failures of @ExecuteOn.
 class ExecuteOnFailureSpec extends Specification {
 
-    private static Throwable failure(String environment) {
-        try {
-            ApplicationContext context = ApplicationContext.run([:], environment)
-            try {
-                context.getBean(GraphQLSchema)
-            } finally {
-                context.close()
-            }
-            return null
-        } catch (Exception e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null && !cause.cause.is(cause)) {
-                cause = cause.cause
-            }
-            return cause
-        }
-    }
-
     void 'an unknown executor fails the startup and lists the executor beans'() {
         when:
-        SchemaBindingException e = (SchemaBindingException) failure(ExecuteOnFixtures.UNKNOWN)
+        SchemaBindingException e = failure(ExecuteOnFixtures.UNKNOWN)
 
         then:
         e.getCode() == BindingCode.UNKNOWN_EXECUTOR
@@ -57,7 +39,7 @@ class ExecuteOnFailureSpec extends Specification {
 
     void '@ExecuteOn on a property fails the startup and says how to fix it'() {
         when:
-        SchemaBindingException e = (SchemaBindingException) failure(ExecuteOnFixtures.PROPERTY)
+        SchemaBindingException e = failure(ExecuteOnFixtures.PROPERTY)
 
         then:
         e.getCode() == BindingCode.EXECUTE_ON_PROPERTY
