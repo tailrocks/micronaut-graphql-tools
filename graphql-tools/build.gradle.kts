@@ -32,7 +32,7 @@ dependencies {
     testAnnotationProcessor(projects.micronautGraphqlToolsProcessor)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(libs.jetbrains.annotations)
-    // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and the binding module.
+    // ArchitectureRulesSpec: the reflection, Jackson and public-API rules read the bytecode of the library and of every published module that runs in an application.
     testImplementation(libs.archunit)
     // DocsCoverageSpec reads spring-configuration-metadata.json with groovy.json.JsonSlurper
     testImplementation(mn.groovy.json)
