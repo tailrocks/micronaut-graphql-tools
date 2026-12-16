@@ -23,3 +23,4 @@ ce494306da6d24e33b42e16418ed22b9612e5579 equivalent on 2.0.x in 75d01bc9dd256e50
 21ef078f3110bf2c8d5252787d6309eed960a81e equivalent on 2.0.x in d123d9e9b13e00b0dfe2b6e8fbc5b860ab0c3355 (#1619)
 eaef0374bc01dd9a5785ae914d4532ee42356d48 Gradle wrapper patch bump on the 1.0 line (#1605); 2.0.x keeps 9.9.3 for 2.0.0-RC1 and takes wrapper updates separately
 5253b98da203aee402a10ef0a4b1c571c4d4a45c 1.0.x line table and pointers to the 2.x line; 2.0.x docs carry their own line table (#1643)
+fe5dadd500522f58f5422b3a1b964c2eda6acf05 equivalent on 2.0.x in e4c1dc4f9efd4a1497ef8d3252a710860b6af839 (#1596); 1.0.x port of it (#1678)
