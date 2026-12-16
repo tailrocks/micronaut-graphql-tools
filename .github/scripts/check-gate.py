@@ -18,7 +18,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
  10. the matrix of the `native` job (one `include:` entry per runner: `graalvm`, `graphql-java`, `shard`, `tasks`) names two entries with the same
      `graphql-java` and `shard` (two jobs of one name, and one artifact name), builds a task on two shards of one leg (a native image built twice), or
-     builds a task on the ceiling that no default shard builds.
+     builds a task on the ceiling that no default shard builds; the default shards together do not build exactly `NATIVE_DEFAULT_TASKS` (a task
+     dropped in a split is a native image no job builds); or the job does not pass `matrix.tasks` to Gradle and `matrix.shard` to its name and
+     its failure artifact.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -218,7 +220,21 @@ def native_shards(body):
     return entries
 
 
-shards = native_shards(jobs.get("native", []))
+# Every native image of the default leg. A new native suite is added here and to a shard of the `native` job.
+NATIVE_DEFAULT_TASKS = {
+    ":test-suite-java:nativeTest", ":test-suite-java:nativeSerdeTest", ":test-suite-java:nativeSerdeJdkTest",
+    ":test-suite-kotlin:nativeTest", ":test-suite-kotlin:nativeSerdeTest", ":test-suite-kotlin:nativeSerdeJdkTest",
+    ":test-suite-serde:nativeTest",
+    ":test-suite-codegen-java:nativeTest", ":test-suite-codegen-java-bean:nativeTest", ":test-suite-codegen-kotlin:nativeTest",
+}
+
+native_body = jobs.get("native", [])
+for needle, why in (("NATIVE_TASKS: ${{ matrix.tasks }}", "passes the tasks of its shard to Gradle"),
+                    ("${{ matrix.shard }}", "names its shard (job name and failure artifact)")):
+    count = sum(needle in l for l in native_body)
+    if count < (2 if "shard" in needle else 1):
+        problems.append(f"job `native` must contain `{needle}` ({'twice' if 'shard' in needle else 'once'}): the job {why}")
+shards = native_shards(native_body)
 if shards is None:
     problems.append("the matrix of job `native` has no `include:` list of runners (`graalvm`, `graphql-java`, `shard`, `tasks` per entry)")
 else:
@@ -236,6 +252,12 @@ else:
             if task in built.setdefault(entry["graphql-java"], {}) :
                 problems.append(f"native task `{task}` is built twice on the graphql-java {entry['graphql-java']} leg: by shard `{built[entry['graphql-java']][task]}` and `{entry['shard']}`")
             built[entry["graphql-java"]][task] = entry["shard"]
+    default = set(built.get("default", {}))
+    if default != NATIVE_DEFAULT_TASKS:
+        for task in sorted(NATIVE_DEFAULT_TASKS - default):
+            problems.append(f"native task `{task}` is on no default shard of job `native`: its native image would not be built")
+        for task in sorted(default - NATIVE_DEFAULT_TASKS):
+            problems.append(f"native task `{task}` is not in `NATIVE_DEFAULT_TASKS` of check-gate.py: add it there")
     for leg, tasks in built.items():
         for task in tasks:
             if leg != "default" and task not in built.get("default", {}):
