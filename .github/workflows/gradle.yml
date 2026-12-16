@@ -155,15 +155,35 @@ jobs:
       - name: Create the POM directory of checkPom
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         run: mkdir -p "$HOME/checkpom-poms"
+      # On the default leg the Test tasks of the library modules are left out (`-x` of $LIBRARY_TESTS_OF_CHECK_LIBRARY): `check library` runs them on the same JDK
+      # and the same leg, in parallel, on a pull request exactly when this step runs (its class `librarydocs` contains the class `library` of this job). Everything
+      # else of those modules stays here: compile, test compile, javadoc, checkstyle, spotless, apiCheck. The floor and ceiling legs run
+      # the tests, because the graphql-java version under test is not the one `check library` runs. `check-gate.py` (rule 10) fails a list that is not the module
+      # list of the `check` command of `check-library` (plus the `testOnCoreFloor` task of the client).
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms $LIBRARY_TESTS_OF_CHECK_LIBRARY' }}
         env:
           # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
           GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
           GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
           GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
           PREDICTIVE_TEST_SELECTION: 'false'
+          LIBRARY_TESTS_OF_CHECK_LIBRARY: >-
+            -x :micronaut-graphql-tools:test
+            -x :micronaut-graphql-tools-binding:test
+            -x :micronaut-graphql-tools-processor:test
+            -x :micronaut-graphql-tools-scalars:test
+            -x :micronaut-graphql-tools-micrometer:test
+            -x :micronaut-graphql-tools-opentelemetry:test
+            -x :micronaut-graphql-tools-upload:test
+            -x :micronaut-graphql-tools-security:test
+            -x :micronaut-graphql-tools-testing:test
+            -x :micronaut-graphql-tools-client:test
+            -x :micronaut-graphql-tools-codegen:test
+            -x :micronaut-graphql-tools-maven-plugin:test
+            -x :micronaut-graphql-tools-gradle-plugin:test
+            -x :micronaut-graphql-tools-client:testOnCoreFloor
       # A run on the default line (2.0.x) saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
       - name: Save the POMs of checkPom
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/2.0.x')

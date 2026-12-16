@@ -108,6 +108,19 @@ expect_class("a design note does not run check-library", "librarydocs", ["docs/n
 expect_class("a library main source runs check-library", "librarydocs", ["graphql-tools/src/main/java/A.java"], True)
 expect_class("a library main source among documents runs the library jobs", "library", ["README.md", "graphql-tools/src/main/java/A.java"], True)
 
+# The default leg of `build` leaves the library tests to `check-library` (check-gate.py, rule 10), so on a pull request `check-library` must run
+# wherever `build` runs its steps. A job skips only when EVERY path is on its allowlist, so it is enough that the allowlist of `librarydocs` is a subset
+# of the allowlist of `library` (one path that `librarydocs` does not skip is then not skipped by `library` either, and RUN_ALWAYS is common to both).
+extra = [p.pattern for p in classify.SKIP["librarydocs"] if p.pattern not in {q.pattern for q in classify.SKIP["library"]}]
+if extra:
+    failures.append(f"the allowlist of librarydocs (check-library) has patterns that library (build) does not: {extra}; build would run its steps on a pull request where check-library is skipped, and the library tests would run nowhere")
+for path in ["graphql-tools/src/main/java/A.java", "graphql-tools-processor/src/test/groovy/ASpec.groovy", "graphql-tools-codegen/src/test/resources/golden/A.java",
+             "graphql-tools-client/README.md", "README.md", "CONTRIBUTING.md", "MAINTAINING.md", "src/main/docs/guide/a.adoc", "docs/notes.md", "build.gradle.kts",
+             "gradle/libs.versions.toml", ".github/workflows/gradle.yml", ".github/scripts/check-gate.py", ".github/scripts/classify-changes.py", "test-suite-java/src/main/java/A.java",
+             "unknown/file.txt", ".github/renovate.json"]:
+    if classify.affected("library", [path])[0] and not classify.affected("librarydocs", [path])[0]:
+        failures.append(f"{path} runs the library jobs (build) but not check-library, which owns the library tests of the default leg")
+
 # The heavy jobs read the scripts that the workflow runs, and no allowlist may skip one of them. The names come from gradle.yml itself.
 workflow = (root / ".github" / "workflows" / "gradle.yml").read_text().splitlines()
 heavy = ("build", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "docs")

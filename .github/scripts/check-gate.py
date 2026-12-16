@@ -16,6 +16,10 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   9. a heavy job (a job that the path classes of `classify-changes.py` skip on a pull request) does not compute its class in its first step after
      the checkout (`id: gate`, `classify-changes.py <class>`), or a later step of it lacks `if: <SKIP_ON_EDIT> && steps.gate.outputs.<class> == 'true'`
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
+ 10. the default leg of `build` leaves the Test tasks of the library modules to `check-library` (`LIBRARY_TESTS_OF_CHECK_LIBRARY`, a list of `-x` options in the env of its
+     `Build with Gradle` step, applied on the default leg only), and that list is not exactly `:<module>:test` for every module of the `check` command of `check-library`
+     plus the `testOnCoreFloor` task of the client; or `check-library` stops running those tests (an `-x` of a test task in its command, or a leg other than the default):
+     a test would then run in no job, or a module added to one list would be tested in none.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -198,6 +202,42 @@ for name, cls in HEAVY_CLASSES.items():
             problems.append(f"step `{label_of(step, n)}` of job `{name}` has a top-level `||` after the class condition: it escapes the class gate; wrap that part in parentheses")
         elif cond is None or not (cond == want or cond.startswith(want + " && ")):
             problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {want}` (alone or before `&& ...`): without the class it runs on a pull request that changes nothing the job reads")
+
+# The default leg of `build` does not run the Test tasks that `check-library` runs on the same JDK and leg. The classes agree by construction (the class of `check-library`
+# contains the class of `build`: test-classify-changes.py), and this rule keeps the two module lists equal.
+LIBRARY_TESTS_VAR = "LIBRARY_TESTS_OF_CHECK_LIBRARY"
+EXTRA_TEST_TASKS = {":micronaut-graphql-tools-client:testOnCoreFloor"}  # Test tasks other than `test` that the `check` of a library module runs
+check_body, build_body = jobs.get("check-library"), jobs.get("build")
+if check_body is not None and build_body is not None:
+    check_run = next((l for l in check_body if re.match(r"^        run: .*\./gradlew ", l)), "")
+    checked = re.findall(r"(:micronaut-graphql-tools(?:-[a-z]+)*):check\b", check_run)
+    wanted = {f"{m}:test" for m in checked} | EXTRA_TEST_TASKS
+    build_steps = steps_of(build_body) or []
+    gradle_step = next((st for st in build_steps if any(re.match(r"^        run: .*\./gradlew build ", l) for l in st)), None)
+    if not checked:
+        problems.append("job `check-library` has no `:<module>:check` in its Gradle command: the module list of the library tests cannot be checked")
+    elif gradle_step is None:
+        problems.append("job `build` has no step that runs `./gradlew build`")
+    else:
+        at = next((i for i, l in enumerate(gradle_step) if re.match(rf"^          {LIBRARY_TESTS_VAR}:\s*>-?\s*$", l)), None)
+        excluded = []
+        for l in gradle_step[at + 1:] if at is not None else []:
+            if not re.match(r"^            \S", l):
+                break
+            excluded += re.findall(r"-x\s+(\S+)", l)
+        if at is None:
+            problems.append(f"the `./gradlew build` step of job `build` has no `{LIBRARY_TESTS_VAR}` (a folded `>-` list of `-x` options in its `env:`): the library tests run in `build` and in `check-library`")
+        elif set(excluded) != wanted or len(excluded) != len(set(excluded)):
+            problems.append(f"`{LIBRARY_TESTS_VAR}` of job `build` does not equal the modules of `check-library`: missing {sorted(wanted - set(excluded))}, unexpected {sorted(set(excluded) - wanted)}"
+                            f"{', duplicates' if len(excluded) != len(set(excluded)) else ''}")
+        run_line = next(l for l in gradle_step if re.match(r"^        run: ", l))
+        before, _, after = run_line.partition("' || '")
+        if f"${LIBRARY_TESTS_VAR}" in before or f"${LIBRARY_TESTS_VAR}" not in after:
+            problems.append(f"the `./gradlew build` command must pass `${LIBRARY_TESTS_VAR}` on the default leg only (the part after `' || '` of its graphql-java condition): the floor and ceiling legs run the library tests")
+    if re.search(r"-x\s+\S*:(test|testOnCoreFloor)\b", check_run):
+        problems.append("the Gradle command of `check-library` excludes a test task: `build` leaves those tests to it")
+    if not any(re.match(r"^        graphql-java:\s*\[default\]\s*$", l) for l in check_body):
+        problems.append("`check-library` must run the default graphql-java leg only (`graphql-java: [default]`): `build` leaves the library tests of its default leg to it")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
