@@ -15,10 +15,6 @@
  */
 package example.precedence;
 
-import graphql.ExecutionResult;
-import graphql.GraphQL;
-import graphql.schema.GraphQLSchema;
-import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
@@ -26,6 +22,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
+import static example.support.BindingHarness.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,23 +34,10 @@ class PrecedenceTest {
 
     private static final String PRECEDENCE = "micronaut.graphql.tools.precedence";
 
-    private static Object run(Map<String, Object> properties, String environment, String query) {
-        try (ApplicationContext context = ApplicationContext.run(properties, environment)) {
-            GraphQLSchema schema = context.getBean(GraphQLSchema.class);
-            ExecutionResult result = GraphQL.newGraphQL(schema).build().execute(query);
-            assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
-            return result.getData();
-        }
-    }
-
     private static SchemaBindingException assertFails(Map<String, Object> properties, String environment, String code) {
-        Throwable e = assertThrows(Exception.class, () -> run(properties, environment, "{ __typename }"));
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null && e.getCause() != e) {
-            e = e.getCause();
-        }
-        assertTrue(e instanceof SchemaBindingException, e.toString());
+        SchemaBindingException e = failure(properties, environment);
         assertTrue(e.getMessage().startsWith("[" + code + "]"), e.getMessage());
-        return (SchemaBindingException) e;
+        return e;
     }
 
     @Test

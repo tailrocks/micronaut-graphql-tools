@@ -15,40 +15,16 @@
  */
 package example.rename
 
-import graphql.GraphQL
-import graphql.schema.GraphQLSchema
-import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import spock.lang.Specification
+
+import static example.support.BindingHarness.failure
+import static example.support.BindingHarness.run
 
 // The Groovy suite runs on the JVM: a field bound to a member with another name.
 class RenameSpec extends Specification {
 
     static final String PREFIXES = 'micronaut.graphql.tools.resolver-accessor-prefixes'
-
-    private static Object run(Map<String, Object> properties, String environment, String query) {
-        ApplicationContext context = ApplicationContext.run(properties, environment)
-        try {
-            def result = GraphQL.newGraphQL(context.getBean(GraphQLSchema)).build().execute(query)
-            assert result.errors.isEmpty(): result.errors.toString()
-            return result.getData()
-        } finally {
-            context.close()
-        }
-    }
-
-    private static Throwable failure(Map<String, Object> properties, String environment) {
-        try {
-            run(properties, environment, '{ __typename }')
-            return null
-        } catch (Exception e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null && !cause.cause.is(cause)) {
-                cause = cause.cause
-            }
-            return cause
-        }
-    }
 
     void 'a field named like a keyword binds to a member with another name'() {
         expect:

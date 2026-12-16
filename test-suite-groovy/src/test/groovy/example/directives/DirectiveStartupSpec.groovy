@@ -15,9 +15,9 @@
  */
 package example.directives
 
+import example.support.BindingHarness
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
-import io.micronaut.context.exceptions.BeanInstantiationException
 import io.micronaut.graphql.tools.manifest.BindingManifest
 import io.micronaut.runtime.server.EmbeddedServer
 import spock.lang.Specification
@@ -124,17 +124,8 @@ class DirectiveStartupSpec extends Specification {
         context?.close()
     }
 
-    private static Throwable failure(Map<String, Object> properties, String environment) {
-        try {
-            start(properties, environment).close()
-        } catch (BeanInstantiationException e) {
-            Throwable cause = e
-            while (!(cause instanceof SchemaBindingException) && cause.cause != null) {
-                cause = cause.cause
-            }
-            return cause
-        }
-        throw new AssertionError('the startup did not fail')
+    private static SchemaBindingException failure(Map<String, Object> properties, String environment) {
+        BindingHarness.failure { start(properties, environment).close() }
     }
 
     private static ApplicationContext start(Map<String, Object> properties, String environment) {

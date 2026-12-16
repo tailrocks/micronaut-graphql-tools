@@ -27,9 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static example.support.BindingHarness.failure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): a hand-written class and a record implement the open model interface of an
@@ -78,11 +77,7 @@ class OpenModelTest {
 
     @Test
     void theMarkerDirectiveNeedsToBeInertOrWired() {
-        Throwable e = assertThrows(Exception.class, () -> ApplicationContext.run(Map.of(), OpenModelFixtures.UNLISTED).close());
-        while (!(e instanceof SchemaBindingException) && e.getCause() != null) {
-            e = e.getCause();
-        }
-        SchemaBindingException failure = assertInstanceOf(SchemaBindingException.class, e);
+        SchemaBindingException failure = failure(OpenModelFixtures.UNLISTED);
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, failure.getCode());
         assertTrue(failure.getMessage().contains("@open (Entity)"), failure.getMessage());
     }
