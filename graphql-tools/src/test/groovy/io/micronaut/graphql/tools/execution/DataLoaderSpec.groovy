@@ -114,16 +114,12 @@ type Author {
         REGISTRIES.clear()
     }
 
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
-    }
-
     void "a list of 50 parents with a typed DataLoader parameter issues one batch call"() {
         given:
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 50) { id book } }')
+        def result = invoke('{ authors(count: 50) { id book } }')
 
         then:
         result.errors.isEmpty()
@@ -138,7 +134,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 3) { id titled(prefix: "Dr. ") } }')
+        def result = invoke('{ authors(count: 3) { id titled(prefix: "Dr. ") } }')
 
         then:
         result.errors.isEmpty()
@@ -151,7 +147,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 4) { id book bookByName } }')
+        def result = invoke('{ authors(count: 4) { id book bookByName } }')
 
         then:
         result.errors.isEmpty()
@@ -165,14 +161,14 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def none = run('{ loaders }')
+        def none = invoke('{ loaders }')
 
         then:
         none.errors.isEmpty()
         none.data.loaders == []
 
         when:
-        def one = run('{ authors(count: 1) { book } loaders }')
+        def one = invoke('{ authors(count: 1) { book } loaders }')
 
         then:
         one.errors.isEmpty()
@@ -184,7 +180,7 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        def result = run('{ authors(count: 1) { book } contextual loaders }')
+        def result = invoke('{ authors(count: 1) { book } contextual loaders }')
 
         then:
         result.errors.isEmpty()
@@ -195,7 +191,7 @@ type Author {
         given:
         startContext(SCHEMA, SPEC + '.concurrent')
         def threads = (1..2).collect { n ->
-            Thread.start { run('{ authors(count: 2) { book } }') }
+            Thread.start { invoke('{ authors(count: 2) { book } }') }
         }
 
         when:
@@ -213,8 +209,8 @@ type Author {
         startContext(SCHEMA, SPEC)
 
         when:
-        run('{ authors(count: 2) { book } }')
-        run('{ authors(count: 2) { book } }')
+        invoke('{ authors(count: 2) { book } }')
+        invoke('{ authors(count: 2) { book } }')
 
         then:
         BOOK_BATCHES.get() == 2
@@ -228,7 +224,7 @@ type Author {
         when:
         def scope = PropagatedContext.getOrEmpty().plus(marker).propagate()
         try {
-            run('{ contextual }')
+            invoke('{ contextual }')
         } finally {
             scope.close()
         }
@@ -252,7 +248,7 @@ type Author {
     void "the four loader kinds all batch: batch, with context, mapped and mapped with context"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ contextual }')
+        invoke('{ contextual }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -274,7 +270,7 @@ type Author {
     void "a by-name lookup of an unknown loader fails with the requested name and the names that exist"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ contextual }')
+        invoke('{ contextual }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -292,7 +288,7 @@ type Author {
     void "a handle built from the class of a loader bean returns the loader that its name returns, for every kind of batch loader"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ contextual }')
+        invoke('{ contextual }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         expect:
@@ -306,7 +302,7 @@ type Author {
     void "a handle of a class that is no loader bean fails with the class and the names that exist, and never returns null"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ contextual }')
+        invoke('{ contextual }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -321,7 +317,7 @@ type Author {
     void "two beans of one loader class make the handle of the class ambiguous, and both stay reachable by name"() {
         given:
         startContext(SCHEMA2, SPEC + '.twin')
-        run('{ hello(prefix: "a") }')
+        invoke('{ hello(prefix: "a") }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -343,7 +339,7 @@ type Author {
     void "a handle made by the factory of another interface than the bean is served as is rejected with both interfaces named"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ contextual }')
+        invoke('{ contextual }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -369,7 +365,7 @@ type Author {
     void "a bean that implements BatchLoader and MappedBatchLoader is served as the mapped loader"() {
         given:
         startContext(SCHEMA2, SPEC + '.both')
-        run('{ hello(prefix: "a") }')
+        invoke('{ hello(prefix: "a") }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         expect:
@@ -386,7 +382,7 @@ type Author {
     void "in an application with no loader bean and no contributor a handle throws IllegalArgumentException with the fix"() {
         given:
         startContext(SCHEMA2, SPEC + '.none')
-        run('{ hello(prefix: "a") }')
+        invoke('{ hello(prefix: "a") }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when:
@@ -412,7 +408,7 @@ type Author {
     void "application code cannot register a loader under a name a loader bean serves, created or not, and the bean loader stays"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         DataLoader<String, String> beanLoader = registry.getDataLoader('bookLoader')
         DataLoader<String, String> other = newLoader()
@@ -442,7 +438,7 @@ type Author {
     void "registerAndGet rejects a name a loader bean serves"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         expect: 'the method belongs to the library registry, so it is called on every java-dataloader leg'
@@ -452,7 +448,7 @@ type Author {
     void "application code registers a loader under a name no loader bean uses"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         DataLoader<String, String> own = newLoader()
 
@@ -468,7 +464,7 @@ type Author {
     void "a loader bean's name cannot be unregistered, and the bean loader stays"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         DataLoader<String, String> beanLoader = registry.getDataLoader('bookLoader')
 
@@ -484,7 +480,7 @@ type Author {
     void "unregister removes a loader that application code registered"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         registry.register('ownLoader', newLoader())
 
@@ -498,7 +494,7 @@ type Author {
     void "a @Named loader bean's simple class name is not a name it serves, so application code may register it"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
 
         when: 'the bean is named by its qualifier, so its class name is free'
@@ -518,7 +514,7 @@ type Author {
     void "computeIfAbsent with a name a loader bean serves returns the bean loader and does not call the mapping function"() {
         given:
         startContext(SCHEMA, SPEC)
-        run('{ authors(count: 1) { book } }')
+        invoke('{ authors(count: 1) { book } }')
         DataLoaderRegistry registry = REGISTRIES.last()
         def calls = new AtomicInteger()
 
@@ -550,7 +546,7 @@ type Author {
         startContext(SCHEMA, SPEC + '.merged')
 
         when:
-        def result = run('{ authors(count: 5) { id book edition } }')
+        def result = invoke('{ authors(count: 5) { id book edition } }')
 
         then:
         result.errors.isEmpty()
@@ -565,7 +561,7 @@ type Author {
         startContext(SCHEMA, SPEC + '.replaced')
 
         when:
-        def result = run('{ authors(count: 1) { id book } }')
+        def result = invoke('{ authors(count: 1) { id book } }')
 
         then:
         result.errors.size() == 1
@@ -580,7 +576,7 @@ type Author {
         def expected = ExecutionInput.newExecutionInput().query('{ hello(prefix: "x") }').build().dataLoaderRegistry
 
         when:
-        def result = run('{ hello(prefix: "x") }')
+        def result = invoke('{ hello(prefix: "x") }')
 
         then:
         result.data.hello == 'x'
@@ -599,8 +595,8 @@ type Author {
         startContext(SCHEMA2, SPEC + '.contributed')
 
         when:
-        def first = run('{ hello(prefix: "a") }')
-        def second = run('{ hello(prefix: "b") }')
+        def first = invoke('{ hello(prefix: "a") }')
+        def second = invoke('{ hello(prefix: "b") }')
 
         then:
         first.errors.isEmpty()
@@ -688,7 +684,7 @@ type Author {
         startContext(SCHEMA2, SPEC + '.wildcard', ['micronaut.graphql.tools.eager-init': true])
 
         expect:
-        run('{ hello(prefix: "a") }').data.hello == 'wild:a'
+        invoke('{ hello(prefix: "a") }').data.hello == 'wild:a'
     }
 
     void "a DataLoader parameter of other element types than the loader fails with data-loader-not-found and names the parameter types"() {
@@ -719,7 +715,7 @@ type Author {
         startContext(SCHEMA2, SPEC + '.named', ['micronaut.graphql.tools.eager-init': true])
 
         then:
-        run('{ hello(prefix: "a") }').data.hello == 'second:a'
+        invoke('{ hello(prefix: "a") }').data.hello == 'second:a'
     }
 
     void "a raw DataLoader parameter fails the startup with argument-mismatch"() {
