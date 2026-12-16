@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,6 +34,8 @@ import java.nio.file.Paths
 @IgnoreIf({ !LegacyOracle.available() })
 class LegacyPackagesSpec extends Specification {
 
+    @TempDir Path dir
+
     static final Path FIXTURE = Paths.get(LegacyPackagesSpec.getResource('/schema/client-legacy-packages').toURI())
     static final Path OPERATIONS = FIXTURE.resolve('ops')
 
@@ -44,7 +47,7 @@ class LegacyPackagesSpec extends Specification {
 
     def "SPLIT with SOURCE gives every top-level type the package of the legacy generator"() {
         given:
-        def root = Files.createTempDirectory('legacy-packages')
+        def root = Files.createTempDirectory(dir, 'legacy-packages')
         Files.copy(FIXTURE.resolve('schema.graphqls'), root.resolve('schema.graphqls'))
         def copies = documents.collect { document ->
             def target = root.resolve(OPERATIONS.relativize(document).toString())
@@ -63,7 +66,7 @@ class LegacyPackagesSpec extends Specification {
 
     def "SPLIT gives the request classes the package of the root, as the legacy generator does for documents at the root"() {
         given:
-        def root = Files.createTempDirectory('legacy-packages')
+        def root = Files.createTempDirectory(dir, 'legacy-packages')
         Files.copy(FIXTURE.resolve('schema.graphqls'), root.resolve('schema.graphqls'))
         def copies = documents.collect { document ->
             Files.copy(document, root.resolve(document.fileName.toString()))

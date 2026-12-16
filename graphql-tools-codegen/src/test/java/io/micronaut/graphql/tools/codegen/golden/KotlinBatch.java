@@ -35,12 +35,14 @@ import java.util.stream.Stream;
 /**
  * The Kotlin cases of one spec, compiled by one {@link KotlinInMemoryCompiler#compileAll} call the first time a case asks for its
  * result, so a spec with many Kotlin rows starts the compiler JVM once. A case that does not compile fails its own assertion with its
- * own compiler errors. Every case needs a package of its own, which {@link #generate} takes from the options.
+ * own compiler errors; a case that names a class to load also has that class loaded, and {@link #assertLoads} returns it. Every case
+ * needs a package of its own, which {@link #generate} takes from the options.
  */
 public final class KotlinBatch {
 
     private final Map<String, Supplier<List<GeneratedFile>>> cases = new LinkedHashMap<>();
     private final Map<String, String> loads = new LinkedHashMap<>();
+    private final Map<String, Class<?>> classes = new LinkedHashMap<>();
     private Map<String, List<String>> errors;
 
     /**
@@ -87,11 +89,36 @@ public final class KotlinBatch {
         }
     }
 
+    /**
+     * Fails like {@link #assertCompiles} and returns the class that the case named to load. The class is loaded and linked, so its
+     * constructors and methods can be used by reflection.
+     *
+     * @param name the name of a case of the batch that was added with a class name
+     * @return the loaded class
+     */
+    public Class<?> assertLoads(String name) {
+        assertCompiles(name);
+        Class<?> loaded;
+        synchronized (this) {
+            loaded = classes.get(name);
+        }
+        if (loaded == null) {
+            throw new IllegalArgumentException("The case " + name + " was added without a class to load");
+        }
+        return loaded;
+    }
+
     private synchronized List<String> errors(String name) {
         if (errors == null) {
             Map<String, List<GeneratedFile>> sources = new LinkedHashMap<>();
-            cases.forEach((key, files) -> sources.put(key, files.get()));
-            errors = new KotlinInMemoryCompiler().compileAll(sources, loads);
+            cases.forEach((key, files) -> {
+                try {
+                    sources.put(key, files.get());
+                } catch (RuntimeException | AssertionError e) {
+                    throw new AssertionError("The sources of the case " + key + " could not be generated: " + e.getMessage(), e);
+                }
+            });
+            errors = new KotlinInMemoryCompiler().compileAll(sources, loads, classes);
         }
         List<String> found = errors.get(name);
         if (found == null) {
