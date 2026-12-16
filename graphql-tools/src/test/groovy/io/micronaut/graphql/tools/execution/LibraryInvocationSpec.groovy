@@ -36,7 +36,6 @@ import io.micronaut.context.annotation.Primary
 import io.micronaut.context.annotation.Replaces
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.BeanInstantiationException
-import io.micronaut.core.annotation.Order
 import io.micronaut.core.propagation.PropagatedContext
 import io.micronaut.core.propagation.PropagatedContextElement
 import io.micronaut.graphql.tools.AbstractSpec
@@ -62,6 +61,7 @@ import reactor.core.publisher.Mono
 import reactor.util.context.Context
 import spock.lang.IgnoreIf
 import spock.lang.Requires as SpockRequires
+import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CountDownLatch
@@ -114,10 +114,6 @@ type Child {
         applicationContext.getBean(LibraryGraphQLInvocation)
     }
 
-    private ExecutionResult run(String query = '{ hello child { name } }') {
-        invoke(query)
-    }
-
     void "the library replaces the transport's default invocation"() {
         given:
         startContext(SCHEMA, SPEC_NAME)
@@ -133,7 +129,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        def result = run()
+        def result = invoke('{ hello child { name } }')
 
         then:
         result.errors.isEmpty()
@@ -148,7 +144,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'none'])
 
         when:
-        def result = run()
+        def result = invoke('{ hello child { name } }')
 
         then:
         result.errors.isEmpty()
@@ -163,7 +159,7 @@ type Child {
                                          'micronaut.executors.counting.nThreads'      : 1])
 
         when:
-        def result = run()
+        def result = invoke('{ hello child { name } }')
 
         then:
         result.errors.isEmpty()
@@ -178,7 +174,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME + '.subclass', ['micronaut.graphql.tools.execution.executor': 'io'])
 
         when:
-        run()
+        invoke('{ hello child { name } }')
 
         then:
         CUSTOMIZER_THREADS.size() == 1
@@ -189,7 +185,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME + '.customizer', ['micronaut.graphql.tools.execution.executor': 'io'])
 
         when:
-        def result = run()
+        def result = invoke('{ hello child { name } }')
 
         then: 'the customizer replaced the input and its query ran'
         result.errors.isEmpty()
@@ -242,10 +238,10 @@ type Child {
         def scheduler = applicationContext.getBean(TimeoutScheduler)
 
         when:
-        200.times { run('{ hello }') }
+        200.times { invoke('{ hello }') }
 
         then:
-        new spock.util.concurrent.PollingConditions(timeout: 10).eventually { scheduler.queue.size() == 0 }
+        new PollingConditions(timeout: 10).eventually { assert scheduler.queue.size() == 0 }
     }
 
     void "twenty operations time out together while each cancellation callback blocks, and every client gets its answer (#exec)"() {
@@ -281,13 +277,10 @@ type Child {
         when:
         def result = Mono.from(invocation().invoke(new GraphQLInvocationData('{ hello }', null, [:]), null, null))
                 .block(java.time.Duration.ofSeconds(10))
-        for (int i = 0; i < 100 && ProbeCustomizer.CANCELLED.get() == 0; i++) {
-            Thread.sleep(50)
-        }
 
         then:
         result.errors[0].extensions.code == 'EXECUTION_TIMEOUT'
-        ProbeCustomizer.CANCELLED.get() == 1
+        new PollingConditions(timeout: 10).eventually { assert ProbeCustomizer.CANCELLED.get() == 1 }
     }
 
     void "the completion of an operation and its timeout never both win the outcome"() {
@@ -409,7 +402,7 @@ type Child {
         when:
         def scope = PropagatedContext.getOrEmpty().plus(element).propagate()
         try {
-            result = run()
+            result = invoke('{ hello child { name } }')
         } finally {
             scope.close()
         }
@@ -479,7 +472,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'rejecting'])
 
         when:
-        def result = run()
+        def result = invoke('{ hello child { name } }')
 
         then:
         result.data == null
@@ -578,7 +571,7 @@ type Child {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'virtual'])
 
         when:
-        run()
+        invoke('{ hello child { name } }')
 
         then:
         RESOLVER_THREADS.every { it.isVirtual() }
