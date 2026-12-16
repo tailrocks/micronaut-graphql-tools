@@ -19,9 +19,7 @@
   "schedule": [
     "every weekend"
   ],
-  "dependencyDashboard": {
-    "enabled": true
-  },
+  "dependencyDashboard": false,
   "labels": [
     "type: dependency-upgrade"
   ],
