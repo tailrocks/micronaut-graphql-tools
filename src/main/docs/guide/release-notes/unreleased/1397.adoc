@@ -1,1 +1,0 @@
-* A `@GraphQLType` on a custom annotation (a stereotype) under Groovy (#1397): the startup no longer registers the annotation type itself as an implementation of the contract interface, so the bean that the stereotype marks binds as it does under Java and Kotlin, and the contract check no longer fails with `incorrect-implementation`.

@@ -1,1 +1,0 @@
-* A return type that a bean property holds and the field does not take (an `Optional` at a non-null field), and an enum constant that the schema enum lacks on an enum that a bean property returns, are reported at compile time as warnings, as the startup already reports them (#1504).
