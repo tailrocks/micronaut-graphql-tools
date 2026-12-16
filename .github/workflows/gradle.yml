@@ -163,9 +163,12 @@ jobs:
       # else of those modules stays here: compile, test compile, javadoc, checkstyle, spotless, apiCheck. The floor and ceiling legs run
       # the tests, because the graphql-java version under test is not the one `check library` runs. `check-gate.py` (rule 10) fails a list that is not the module
       # list of the `check` command of `check-library` (plus the `testOnCoreFloor` task of the client).
+      # `allocationTest` is left out of every leg (`-x :test-suite-benchmarks:allocationTest`): it runs in the `allocation` job below, on the same legs, on a
+      # runner of its own. It is a serial tail (one fork, 40 JVMs, after every other Test task of the build), so in this job it ran alone for 3 to 9 minutes at the
+      # end. `check-gate.py` (rule 12) fails a `build` that runs it or an `allocation` job that does not.
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms $LIBRARY_TESTS_OF_CHECK_LIBRARY' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x :test-suite-benchmarks:allocationTest ${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms $LIBRARY_TESTS_OF_CHECK_LIBRARY' }}
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
           LIBRARY_TESTS_OF_CHECK_LIBRARY: >-
@@ -270,6 +273,80 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
+
+  # The allocation gate: `:test-suite-benchmarks:allocationTest` (one operation per JVM, one fork at a time, C1 only), on the legs of `build`. The baselines of
+  # four operations differ per graphql-java leg, so every leg runs it. In `build` it was the serial tail of each leg (it starts after every other Test task of the
+  # build, `mustRunAfter`, and ran alone for 3 to 9 minutes), so it has a runner of its own here: that runner builds only what the task needs (the library jars,
+  # the benchmark classes and the client benchmarks, no `build`), and the figures stay those of a task that is alone on the machine. `build` leaves it out
+  # (`-x`); `check-gate.py` (rule 12) fails an `allocation` job that is not on the same legs as `build` or that does not run the task. Gated like `build`
+  # (class `library`: a pull request runs the Java 25 default leg only, and a pull request that changes none of the library inputs skips every step).
+  allocation:
+    runs-on: ubuntu-latest
+    needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - java: '25'
+            graphql-java: floor
+          - java: '25'
+            graphql-java: default
+          - java: '25'
+            graphql-java: ceiling
+    name: allocation (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        with:
+          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+      - name: Decide whether the library jobs apply
+        id: gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          library=true
+          if [ "$EVENT" = pull_request ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+            else
+              echo "Could not diff against the base: running the library jobs."
+            fi
+          fi
+          echo "library=$library" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
+        with:
+          jdk: ${{ matrix.java }}
+          tools: java
+      - name: Run the allocation tests
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=${{ matrix.graphql-java }}
+        env:
+          # Optional: build scans and remote cache when the secrets exist; the build passes without them (forks).
+          GRADLE_ENTERPRISE_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
+          GRADLE_ENTERPRISE_CACHE_USERNAME: ${{ secrets.GRADLE_ENTERPRISE_CACHE_USERNAME }}
+          GRADLE_ENTERPRISE_CACHE_PASSWORD: ${{ secrets.GRADLE_ENTERPRISE_CACHE_PASSWORD }}
+          PREDICTIVE_TEST_SELECTION: 'false'
+      - name: Upload test reports
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allocation-reports-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
+          path: |
+            test-suite-benchmarks/build/test-results/allocationTest/TEST-*.xml
+            test-suite-benchmarks/build/reports/tests/allocationTest/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-allocation-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
 
   check-library:
     runs-on: ubuntu-latest
@@ -1043,7 +1120,7 @@ jobs:
     # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
     # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
     if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
-    needs: [actionlint, dependency-cache, build, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, dependency-cache, build, allocation, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:

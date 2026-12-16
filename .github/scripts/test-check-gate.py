@@ -130,6 +130,22 @@ expect("the exclusions unused fail", edit_job("build", f"$HOME/checkpom-poms ${V
 expect("check-library that excludes a test task fails", edit_job("check-library", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -x :micronaut-graphql-tools-codegen:test"), False, "excludes a test task")
 expect("check-library on another leg fails", edit_job("check-library", "graphql-java: [default]", "graphql-java: [ceiling]"), False, "default graphql-java leg only")
 
+# `allocationTest` runs in the `allocation` job, on the legs of `build`, and `build` leaves it out on every leg.
+ALLOC = ":test-suite-benchmarks:allocationTest"
+DEFAULT_ONLY = "${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '"
+expect("build that runs allocationTest as its tail fails", edit_job("build", f" -x {ALLOC} ${{{{ matrix", " ${{ matrix"), False, "on every leg")
+expect("build that leaves allocationTest out on the default leg only fails", edit_job("build", f"-x {ALLOC} {DEFAULT_ONLY}", f"{DEFAULT_ONLY}-x {ALLOC} "), False, "on every leg")
+expect("a workflow without the allocation job fails", lambda t: t.replace("\n  allocation:\n", "\n  allocation-renamed:\n"), False, "no `allocation` job")
+expect("an allocation job that is not in required checks fails", edit_job("required", "build, allocation, ", "build, "), False, "job `allocation` is not in the `needs:`")
+expect("an allocation job without the ceiling leg fails", edit_job("allocation", "          - java: '25'\n            graphql-java: ceiling\n", ""), False, "matrix legs of job `allocation`")
+expect("an allocation job with a leg that build lacks fails", edit_job("allocation", "            graphql-java: ceiling\n", "            graphql-java: ceiling\n          - java: '25'\n            graphql-java: latest\n"), False, "matrix legs of job `allocation`")
+expect("an allocation job that runs build fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", "./gradlew build --no-daemon"), False, "as its only task")
+expect("an allocation job that excludes its task fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon -x {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
+expect("an allocation job on the default leg only fails", edit_job("allocation", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}", "-PgraphqlJavaLeg=default"), False, "must pass `-PgraphqlJavaLeg=")
+expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {LIB}\n"), True)
+expect("an allocation job with a plain if fails", edit_job("allocation", SEED_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
+
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
 expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")

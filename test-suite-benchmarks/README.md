@@ -47,7 +47,7 @@ Benchmark code, not a library package: no `package-info.java`. Nothing here is A
 
 ## Who uses it
 
-Maintainers and CI. The CI `check` runs `jmhSmokeTest` and `allocationTest`. No application depends on this module.
+Maintainers and CI. A local `check` runs `jmhSmokeTest` and `allocationTest`; in CI `build` runs `jmhSmokeTest` and the `allocation` job runs `allocationTest` (one job per graphql-java leg, on a runner of its own). No application depends on this module.
 
 ## Public and internal
 

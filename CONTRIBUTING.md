@@ -469,7 +469,7 @@ Two checks run on every `./gradlew check`:
 
 - `:test-suite-benchmarks:jmhSmokeTest` runs every JMH benchmark once in the test JVM (no fork, single shot), so the benchmarks
   compile and start. Its numbers mean nothing.
-- `:test-suite-benchmarks:allocationTest` fails when an operation allocates more than its baseline in
+- `:test-suite-benchmarks:allocationTest` (in CI the `allocation` job of `gradle.yml`, one run per graphql-java leg; `build` leaves it out) fails when an operation allocates more than its baseline in
   `test-suite-benchmarks/allocation-baselines.properties`. It measures the bytes the calling thread allocates per operation
   (`getCurrentThreadAllocatedBytes`), discards the first round and takes the minimum of the others. Each operation runs
   in its own JVM, compiled by C1 only: the figure is every allocation the code performs, before the escape analysis of

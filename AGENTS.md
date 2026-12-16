@@ -54,7 +54,7 @@ Run the checks that cover what you changed, and before you push run the full bui
   missing. CI fails on the log, so run this after `docs`:
   `grep -E 'NO FILE FOUND|not found in include file|include file not found|unexpected end tag|detected unclosed tag|mismatched end tag|unterminated .* block|Unresolved directive' docs.log`
   It must print nothing (grep exits 1 when there is no match, so read the output, not the status).
-- Benchmarks: `:test-suite-benchmarks:check` runs a JMH smoke test and `allocationTest`, which fails when an operation allocates more
+- Benchmarks: `:test-suite-benchmarks:check` runs a JMH smoke test and `allocationTest` (in CI `allocation` runs the latter on its own runner per leg and `build` excludes it), which fails when an operation allocates more
   than its baseline in `test-suite-benchmarks/allocation-baselines.properties`. A change that allocates more on purpose updates the
   baselines for the three legs on JDK 25 (`./gradlew :test-suite-benchmarks:allocationTest -Pallocation.update
   -PgraphqlJavaLeg=<leg>`) and commits the file. Wall-clock numbers come from `./gradlew :test-suite-benchmarks:jmh`, or from the

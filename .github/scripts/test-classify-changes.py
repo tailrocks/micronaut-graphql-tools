@@ -123,7 +123,7 @@ for path in ["graphql-tools/src/main/java/A.java", "graphql-tools-processor/src/
 
 # The heavy jobs read the scripts that the workflow runs, and no allowlist may skip one of them. The names come from gradle.yml itself.
 workflow = (root / ".github" / "workflows" / "gradle.yml").read_text().splitlines()
-heavy = ("build", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "docs")
+heavy = ("build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "docs")
 job, bodies = None, {}
 for line in workflow:
     if m := re.match(r"^  ([a-z-]+):\s*$", line):

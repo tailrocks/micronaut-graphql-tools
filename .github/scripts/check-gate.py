@@ -25,6 +25,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      builds a task on the ceiling that no default shard builds; the default shards together do not build exactly `NATIVE_DEFAULT_TASKS` (a task
      dropped in a split is a native image no job builds); or the job does not pass `matrix.tasks` to Gradle and `matrix.shard` to its name and
      its failure artifact.
+ 12. `allocationTest` is left to the `allocation` job: the `./gradlew build` command of `build` excludes it on every leg (`-x :test-suite-benchmarks:allocationTest` before the
+     graphql-java condition), and the `allocation` job exists, runs the same matrix legs as `build`, and runs that task alone (not `build`, not excluded, with the leg of its matrix):
+     a leg would otherwise run the allocation gate twice, or never.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -179,7 +182,7 @@ def top_level_or(expression):
 
 # The heavy jobs: each computes its path class first (after the checkout) and every later step is gated on that class.
 HEAVY_CLASSES = {
-    "build": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
+    "build": "library", "allocation": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
     "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs", "native": "native", "native-groovy-smoke": "native",
 }
 for name, cls in HEAVY_CLASSES.items():
@@ -302,6 +305,42 @@ else:
         for task in tasks:
             if leg != "default" and task not in built.get("default", {}):
                 problems.append(f"native task `{task}` runs on the graphql-java {leg} leg but on no default shard: the default leg must build every native image")
+
+
+# `allocationTest` is the serial tail of a build: it runs in the `allocation` job, on the legs of `build`, and `build` leaves it out on every leg.
+ALLOCATION_TASK = ":test-suite-benchmarks:allocationTest"
+
+
+def matrix_legs(body):
+    """The (java, graphql-java) pairs of the `include:` list of a job's matrix."""
+    legs, java = [], None
+    for l in body:
+        if m := re.match(r"^          - java: '?(\d+)'?\s*$", l):
+            java = m.group(1)
+        elif (m := re.match(r"^            graphql-java: (\w+)\s*$", l)) and java:
+            legs.append((java, m.group(1)))
+            java = None
+    return legs
+
+
+allocation_body = jobs.get("allocation")
+if build_body is not None:
+    gradle_step = next((st for st in steps_of(build_body) or [] if any(re.match(r"^        run: .*\./gradlew build ", l) for l in st)), None)
+    if gradle_step is not None:
+        run_line = next(l for l in gradle_step if re.match(r"^        run: ", l))
+        every_leg = run_line.partition("${{ matrix.graphql-java != 'default'")[0]
+        if not re.search(rf"-x\s+{re.escape(ALLOCATION_TASK)}(\s|$)", every_leg):
+            problems.append(f"the `./gradlew build` command of job `build` must pass `-x {ALLOCATION_TASK}` on every leg (before the graphql-java condition): the `allocation` job runs it on its own runner, and `build` would run it again as its serial tail")
+if allocation_body is None:
+    problems.append(f"gradle.yml has no `allocation` job: `build` leaves `{ALLOCATION_TASK}` out, so no job would run the allocation gate")
+else:
+    if build_body is not None and matrix_legs(allocation_body) != matrix_legs(build_body):
+        problems.append(f"the matrix legs of job `allocation` {matrix_legs(allocation_body)} differ from those of `build` {matrix_legs(build_body)}: the baselines differ per graphql-java leg, so every leg that `build` runs needs its allocation run")
+    alloc_run = next((l for l in allocation_body if re.match(r"^        run: .*\./gradlew ", l)), "")
+    if not re.search(rf"\./gradlew {re.escape(ALLOCATION_TASK)}(\s|$)", alloc_run) or re.search(r"-x\s+\S*allocationTest\b", alloc_run):
+        problems.append(f"job `allocation` must run `./gradlew {ALLOCATION_TASK}` as its only task and not exclude it: running `build` there would build and test the whole project")
+    if "-PgraphqlJavaLeg=${{ matrix.graphql-java }}" not in alloc_run:
+        problems.append("the Gradle command of job `allocation` must pass `-PgraphqlJavaLeg=${{ matrix.graphql-java }}`: without it every leg would measure the default one")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
