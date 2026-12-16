@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 
@@ -35,7 +34,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
             'Set graphqlTools.codegen.outputDirectory to a directory that only the task writes to, for example build/generated/sources/graphqlTools/main.'
     private static final String MERGED_DISABLED_SCHEMA_DIAGNOSTIC = "The merged GraphQL resources directory (late-build/generated/resources/graphqlTools-module) overlaps the schema directory of the spec 'main' late-build/generated/resources/graphqlTools-module/schema. Configure the build directory or input directory to avoid this overlap."
 
-    @Unroll
     def "an output below an existing alias into a source root is rejected before generation on Gradle #gradle"() {
         given:
         settings()
@@ -64,7 +62,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a lexical input below output remains protected when its alias resolves outside on Gradle #gradle"() {
         given:
         settings()
@@ -96,7 +93,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "merge preflight protects a disabled spec schema under a late build directory on Gradle #gradle"() {
         given:
         settings()
@@ -129,7 +125,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "merge preflight reads a disabled spec operation root without depending on its producer on Gradle #gradle"() {
         given:
         settings()
@@ -180,7 +175,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "merge preflight runs after a KSP task of the same build without pulling it in on Gradle #gradle"() {
         given:
         settings()
@@ -204,7 +198,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "merge preflight is not ordered after a test KSP task that depends on processResources on Gradle #gradle"() {
         given:
         settings()
@@ -226,7 +219,6 @@ class PathAliasValidationFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a Java project without codegen specs runs help and registers no GraphQL tasks on Gradle #gradle"() {
         given:
         settings()

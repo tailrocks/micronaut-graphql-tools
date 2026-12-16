@@ -1595,7 +1595,7 @@ class CorpusRunnerSpec extends Specification {
         message { runner(root, Verdict.failed([MISSING]), Verdict.failed([UNBOUND])).run(c, Language.JAVA) }.contains('soundness')
     }
 
-    void "the compile-time backend does not exist yet: the stub says so and the runner needs no compile.txt"() {
+    void "without a compile-time backend the stub says so and the runner needs no compile.txt"() {
         given:
         Path root = corpus(['runtime.txt': 'ok\n'])
 

@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,7 +29,6 @@ class GenerateCacheFunctionalSpec extends PluginFunctionalSpec {
 
     private static final String GENRE = '\nenum Genre {\n  FANTASY\n  HORROR\n}\n'
 
-    @Unroll
     def "a project directory that moved still hits the build cache on Gradle #gradle"() {
         given:
         settings()
@@ -58,7 +56,6 @@ class GenerateCacheFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a schema type that the schema no longer has loses its generated file on Gradle #gradle"() {
         given:
         settings()
@@ -79,7 +76,6 @@ class GenerateCacheFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "two projects in different directories generate the same bytes on Gradle #gradle"() {
         given:
         settings()

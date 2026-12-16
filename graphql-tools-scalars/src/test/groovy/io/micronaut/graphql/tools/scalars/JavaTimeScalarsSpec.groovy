@@ -24,7 +24,6 @@ import graphql.schema.CoercingParseValueException
 import graphql.schema.CoercingSerializeException
 import io.micronaut.graphql.tools.scalars.internal.time.TimeScalars
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.time.Duration
 import java.time.Instant
@@ -46,7 +45,6 @@ class JavaTimeScalarsSpec extends Specification {
     static final GraphQLContext CONTEXT = GraphQLContext.getDefault()
     static final Instant INSTANT = Instant.parse('2026-12-24T10:15:30Z')
 
-    @Unroll
     void "#scalar with the format #format writes #wire and reads it back"() {
         given:
         def coercing = TimeScalars.coercing(scalar, scalar.getDefaultName(), format)
@@ -88,7 +86,6 @@ class JavaTimeScalarsSpec extends Specification {
         StandardScalar.PERIOD                  | null                      | Period.of(1, 2, 3)                                                     | 'P1Y2M3D'
     }
 
-    @Unroll
     void "#scalar rejects the input #input"() {
         given:
         def coercing = TimeScalars.coercing(scalar, scalar.getDefaultName(), format)
@@ -288,7 +285,6 @@ class JavaTimeScalarsSpec extends Specification {
         }
     }
 
-    @Unroll
     void "#scalar with the optional-section pattern #format reads #wire and writes #written"() {
         given:
         def coercing = TimeScalars.coercing(scalar, scalar.getDefaultName(), format)

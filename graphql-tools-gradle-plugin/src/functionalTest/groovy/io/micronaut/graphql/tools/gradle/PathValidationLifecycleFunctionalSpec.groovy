@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,7 +29,6 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
     @TempDir
     Path workspaceRepository
 
-    @Unroll
     def "Java applied after the plugin on an evaluated child wires generated roots on Gradle #gradle"() {
         given:
         settings()
@@ -78,7 +76,6 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "plugin applied to an evaluated child generates output on Gradle #gradle"() {
         given:
         settings()
@@ -125,7 +122,6 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "source root is attached after ordinary evaluation callbacks on Gradle #gradle"() {
         given:
         settings()

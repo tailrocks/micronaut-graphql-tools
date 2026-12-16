@@ -20,7 +20,7 @@ import groovy.transform.EqualsAndHashCode
 
 /**
  * One line of a verdict: {@code <code> <coordinate> <schema-file>:<line>:<col>}. The code is a check name
- * for the checks and the simple name of the startup exception for the failures, until #237 lands. The coordinate is
+ * for the checks and the code of the startup exception for the failures ({@code BindingCode}). The coordinate is
  * the schema coordinate where the finding has one, the Java member or the schema type name where it has not. The
  * location is {@code -} when the finding has none.
  *

@@ -19,7 +19,6 @@ import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.IgnoreIf
 import spock.lang.Timeout
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -67,7 +66,6 @@ class KotlinCorpusSpec extends Specification {
         }
     }
 
-    @Unroll
     void "#corpusCase.name [kotlin]"() {
         expect:
         runner.run(corpusCase, Language.KOTLIN)
@@ -77,7 +75,6 @@ class KotlinCorpusSpec extends Specification {
     }
 
     @IgnoreIf({ CorpusFixtures.update() })
-    @Unroll
     void "#corpusCase.name [post-compile kotlin]"() {
         expect:
         postCompileRunner.run(corpusCase, Language.KOTLIN)
@@ -86,7 +83,6 @@ class KotlinCorpusSpec extends Specification {
         [corpusCase, language] << kotlinUnits
     }
 
-    @Unroll
     void "the visitor reports the JVM name of the internal method of #caseName as the startup does"() {
         given:
         CorpusCase corpusCase = corpus.byName(caseName)

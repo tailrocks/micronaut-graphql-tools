@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.TaskOutcome
-import spock.lang.Unroll
 
 /**
  * The client block of a spec: a client that sets every client option through {@code client { }} generates in the Kotlin DSL and in
@@ -85,7 +84,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
                 .replaceAll(/(\[[^\n]*)\)\n/, '$1]\n')
     }
 
-    @Unroll
     def "the Kotlin DSL sets every client option through client and generates, is up to date and comes from the cache on Gradle #gradle"() {
         given:
         sources()
@@ -114,7 +112,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the configuration cache stores and reuses the client block on Gradle #gradle"() {
         given:
         sources()
@@ -133,7 +130,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a client option is an input of the task: a changed value reruns the generation on Gradle #gradle"() {
         given:
         sources()
@@ -152,7 +148,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "the Groovy DSL sets every client option through client and generates on Gradle #gradle"() {
         given:
         groovyDsl(groovy(CLIENT_SPEC))
@@ -175,7 +170,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "a client option in server mode fails with its path in the block and the mode it needs, in the Kotlin DSL on Gradle #gradle"() {
         given:
         sources()
@@ -200,7 +194,6 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    @Unroll
     def "an operation directory in server mode fails with its path in the Groovy DSL on Gradle #gradle"() {
         given:
         groovyDsl('''

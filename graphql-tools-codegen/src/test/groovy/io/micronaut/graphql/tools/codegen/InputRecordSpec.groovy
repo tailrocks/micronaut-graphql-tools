@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import io.micronaut.graphql.tools.input.ArgumentValue
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.lang.reflect.ParameterizedType
 import java.nio.file.Files
@@ -308,7 +307,6 @@ type Query {
         source.contains('int years')
     }
 
-    @Unroll
     def "omissionFields #selectors selects #expected"() {
         given:
         def files = generate(SCHEMA, base().inputOmission(InputOmission.ARGUMENT_VALUE).omissionFields(selectors).build())

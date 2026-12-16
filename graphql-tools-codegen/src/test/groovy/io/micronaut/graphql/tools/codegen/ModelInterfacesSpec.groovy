@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -110,7 +109,6 @@ class ModelInterfacesSpec extends Specification {
         }
     }
 
-    @Unroll
     def "an interface that the schema implies is listed once in the #language model, before the listed ones"() {
         given:
         def node = qualifiedName(generate(base(language).build(), ClassLoader.platformClassLoader, IMPLIED_SCHEMA), 'Node')
@@ -128,7 +126,6 @@ class ModelInterfacesSpec extends Specification {
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    @Unroll
     def "a nested interface written in binary form is written in source form and compiles, in #language"() {
         given:
         Path classes = Files.createDirectories(dir.resolve('nested-classes'))
@@ -166,7 +163,6 @@ class ModelInterfacesSpec extends Specification {
         result.diagnostics()*.message() == ["modelInterfaces: 'example.Outer.Inner' is listed more than once"]
     }
 
-    @Unroll
     def "a modelInterfaces entry that is the name of a generated model is rejected, in #language"() {
         given:
         def pet = qualifiedName(generate(base(language).build()), 'Pet')
@@ -236,7 +232,6 @@ class ModelInterfacesSpec extends Specification {
         copy.hashCode() == original.hashCode()
     }
 
-    @Unroll
     def "a bean input implements the listed interfaces and compiles, in #language"() {
         given:
         def result = generate(base(language).inputStyle(InputStyle.BEAN).modelInterfaces(['java.io.Serializable']).build())
@@ -251,7 +246,6 @@ class ModelInterfacesSpec extends Specification {
         language << [Language.JAVA, Language.KOTLIN, Language.GROOVY]
     }
 
-    @Unroll
     def "an empty modelInterfaces list gives the output of the option left out, in #language"() {
         given:
         def unset = generate(base(language).build())

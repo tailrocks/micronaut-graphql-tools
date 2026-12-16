@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.corpus
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -50,7 +49,6 @@ class BindingCorpusSpec extends Specification {
         !runner.corpus.cases.empty
     }
 
-    @Unroll
     void "#corpusCase.name [#language.dir]"() {
         expect:
         runner.run(corpusCase, language)

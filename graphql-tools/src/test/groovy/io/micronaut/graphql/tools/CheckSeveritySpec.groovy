@@ -47,7 +47,6 @@ class CheckSeveritySpec extends AbstractSpec {
             'unbound-enum-constant'  : "!unbound-enum-constant ${StrictModeSpec.Color.name}#BLUE",
             'unused-dictionary-entry': "!unused-dictionary-entry Ghost = ${StrictModeSpec.Item.name}",
     ]
-    static final String LEGACY = "!unbound-resolver-method ${StrictModeSpec.ItemResolver.name}#legacyName(${StrictModeSpec.Item.name})"
 
     ListAppender<ILoggingEvent> appender
 
