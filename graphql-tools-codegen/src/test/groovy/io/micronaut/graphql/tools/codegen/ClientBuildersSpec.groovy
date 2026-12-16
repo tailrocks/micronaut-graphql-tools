@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen
 
-import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
+import io.micronaut.graphql.tools.codegen.golden.KotlinCompilerProcess
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Shared
 import spock.lang.Specification
@@ -89,7 +89,6 @@ class ClientBuildersSpec extends Specification {
     @Shared ClientCompilation.Result compiled
     @Shared ClientCompilation.Result served
     @Shared KotlinCompilation.Result kotlinCaller
-    @Shared Path kotlinWork
     @Shared def context
     @Shared def serverLoader
     @Shared ClassLoader previous
@@ -107,7 +106,6 @@ class ClientBuildersSpec extends Specification {
         if (previous != null) {
             Thread.currentThread().contextClassLoader = previous
         }
-        kotlinWork?.toFile()?.deleteDir()
     }
 
     def "the default style has no builders"() {
@@ -306,14 +304,12 @@ class ClientBuildersSpec extends Specification {
     // the Kotlin caller is compiled once for the whole spec: its sources and the Java classes it compiles against never change
     private ClassLoader kotlinLoader(ClassLoader java) {
         if (kotlinCaller == null) {
-            kotlinWork = Files.createTempDirectory('client-builders-kotlin')
-            def result = KotlinCompilation.compile(kotlinWork,
+            def result = KotlinCompilation.compile(Files.createTempDirectory(sharedDir, 'client-builders-kotlin'),
                     ['BuilderKotlinCaller.kt': resource('BuilderKotlinCaller.kt')], compiled.classes)
             assert result.success, result.output
             kotlinCaller = result
         }
-        def stdlib = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator).findAll { new File(it).name.startsWith('kotlin-stdlib') }
-                .collect { new File(it).toURI().toURL() }
+        def stdlib = KotlinCompilerProcess.standardLibrary().collect { new File(it).toURI().toURL() }
         new URLClassLoader(([kotlinCaller.classes.toUri().toURL()] + stdlib) as URL[], java)
     }
 

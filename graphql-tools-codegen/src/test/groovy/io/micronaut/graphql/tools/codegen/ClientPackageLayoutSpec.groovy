@@ -229,8 +229,8 @@ class ClientPackageLayoutSpec extends Specification {
         model.diagnostics().findAll { it.isError() }.every { it.message().contains('example.FindBookQuery') }
     }
 
-    private static Path collisionWork(String document) {
-        def work = Files.createTempDirectory('layout')
+    private Path collisionWork(String document) {
+        def work = Files.createTempDirectory(dir, 'layout')
         Files.createDirectories(work.resolve('schema'))
         Files.createDirectories(work.resolve('ops'))
         Files.writeString(work.resolve('schema/schema.graphqls'), 'type Query { product: Product }\ntype Product { id: ID! name: String! }')
