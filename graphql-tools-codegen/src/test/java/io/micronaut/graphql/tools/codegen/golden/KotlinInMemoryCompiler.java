@@ -33,7 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -43,8 +42,6 @@ import java.util.stream.Stream;
  * is written. A Java file in the files is passed to the compiler as a source to read, as {@code kotlinc} does with {@code .java} files.
  */
 public final class KotlinInMemoryCompiler implements InMemoryCompiler {
-
-    private static final long MINUTES = 5;
 
     @Override
     public List<String> compile(List<GeneratedFile> files) {
@@ -74,18 +71,10 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
                     command.add(target.toString());
                 }
             }
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(MINUTES, TimeUnit.MINUTES)) {
-                process.destroyForcibly();
-                throw new AssertionError("The Kotlin compiler did not finish in " + MINUTES + " minutes");
-            }
-            return process.exitValue() == 0 ? List.of() : output.lines().filter(line -> !line.isBlank()).toList();
+            KotlinCompilerProcess.Result run = KotlinCompilerProcess.run(command);
+            return run.success() ? List.of() : run.output().lines().filter(line -> !line.isBlank()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(e);
         } finally {
             delete(work);
         }
@@ -113,6 +102,20 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
      * @return the errors by case name, with an empty list for a case that compiles and loads
      */
     public Map<String, List<String>> compileAll(Map<String, List<GeneratedFile>> cases, Map<String, String> loads) {
+        return compileAll(cases, loads, new LinkedHashMap<>());
+    }
+
+    /**
+     * Like {@link #compileAll(Map, Map)}, and the classes that were loaded are kept for the caller. They stay usable after the call, as
+     * the class that {@link #assertLoads} returns does: they are loaded and linked while the temporary output exists.
+     *
+     * @param cases  the generated sources by case name
+     * @param loads  the fully qualified class to load by case name; a case that is not in the map is only compiled
+     * @param loaded receives the loaded class by case name for every case that compiled and loaded
+     * @return the errors by case name, with an empty list for a case that compiles and loads
+     */
+    public Map<String, List<String>> compileAll(Map<String, List<GeneratedFile>> cases, Map<String, String> loads,
+                                                Map<String, Class<?>> loaded) {
         Path work = null;
         try {
             work = Files.createTempDirectory("kotlin-golden-batch");
@@ -137,18 +140,13 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
                     command.add(target.toString());
                 }
             }
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(MINUTES, TimeUnit.MINUTES)) {
-                process.destroyForcibly();
-                throw new AssertionError("The Kotlin compiler did not finish in " + MINUTES + " minutes");
-            }
+            KotlinCompilerProcess.Result run = KotlinCompilerProcess.run(command);
             Map<String, List<String>> errors = new LinkedHashMap<>();
             cases.keySet().forEach(name -> errors.put(name, new ArrayList<>()));
-            if (process.exitValue() != 0) {
+            if (!run.success()) {
                 List<String> unattributed = new ArrayList<>();
                 String current = null;
-                for (String line : output.lines().filter(line -> !line.isBlank()).toList()) {
+                for (String line : run.output().lines().filter(line -> !line.isBlank()).toList()) {
                     String owner = null;
                     for (Map.Entry<String, String> prefix : prefixes.entrySet()) {
                         if (line.contains(prefix.getValue())) {
@@ -176,9 +174,10 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
                     loads.forEach((name, className) -> {
                         if (errors.containsKey(name) && errors.get(name).isEmpty()) {
                             try {
-                                Class<?> loaded = loader.loadClass(className);
-                                loaded.getDeclaredConstructors();
-                                loaded.getDeclaredMethods();
+                                Class<?> type = loader.loadClass(className);
+                                type.getDeclaredConstructors();
+                                type.getDeclaredMethods();
+                                loaded.put(name, type);
                             } catch (ClassNotFoundException e) {
                                 errors.get(name).add("The Kotlin compiler did not produce " + className);
                             } catch (LinkageError e) {
@@ -191,9 +190,6 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
             return errors;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(e);
         } finally {
             delete(work);
         }
@@ -221,14 +217,9 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
                     command.add(target.toString());
                 }
             }
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(MINUTES, TimeUnit.MINUTES)) {
-                process.destroyForcibly();
-                throw new AssertionError("The Kotlin compiler did not finish in " + MINUTES + " minutes");
-            }
-            if (process.exitValue() != 0) {
-                throw new AssertionError(output);
+            KotlinCompilerProcess.Result run = KotlinCompilerProcess.run(command);
+            if (!run.success()) {
+                throw new AssertionError(run.output());
             }
             try (URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, getClass().getClassLoader())) {
                 Class<?> loaded = loader.loadClass(className);
@@ -238,9 +229,6 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(e);
         } catch (ClassNotFoundException e) {
             throw new AssertionError("The Kotlin compiler did not produce " + className, e);
         } finally {
@@ -249,24 +237,10 @@ public final class KotlinInMemoryCompiler implements InMemoryCompiler {
     }
 
     private static List<String> command(Path classes, List<Path> extra) {
-        String compiler = property("codegen.kotlin.compiler");
-        List<String> libraries = Arrays.stream(compiler.split(File.pathSeparator))
-                .filter(entry -> new File(entry).getName().startsWith("kotlin-stdlib")).toList();
-        List<String> classPath = new ArrayList<>(Arrays.asList(property("codegen.server.classpath").split(File.pathSeparator)));
-        classPath.addAll(libraries);
+        List<String> classPath = new ArrayList<>(Arrays.asList(KotlinCompilerProcess.property("codegen.server.classpath").split(File.pathSeparator)));
+        classPath.addAll(KotlinCompilerProcess.standardLibrary());
         extra.forEach(path -> classPath.add(path.toString()));
-        List<String> command = new ArrayList<>(List.of(new File(System.getProperty("java.home"), "bin/java").toString(),
-                "-Xss16m", "-cp", compiler, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
-                "-nowarn", "-cp", String.join(File.pathSeparator, classPath), "-d", classes.toString()));
-        return command;
-    }
-
-    private static String property(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isEmpty()) {
-            throw new IllegalStateException("The system property " + name + " is not set");
-        }
-        return value;
+        return new ArrayList<>(List.of("-cp", String.join(File.pathSeparator, classPath), "-d", classes.toString()));
     }
 
     private static void delete(Path directory) {

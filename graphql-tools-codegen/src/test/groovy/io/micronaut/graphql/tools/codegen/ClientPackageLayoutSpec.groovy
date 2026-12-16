@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -28,6 +29,8 @@ import java.nio.file.Paths
  * directory of the operation document, the inputs, enums and scalar codecs in a type package, and the fragments in a fragment package.
  */
 class ClientPackageLayoutSpec extends Specification {
+
+    @TempDir Path dir
 
     static final Path FIXTURE = Paths.get(ClientPackageLayoutSpec.getResource('/schema/client-legacy-packages').toURI())
 
@@ -79,7 +82,7 @@ class ClientPackageLayoutSpec extends Specification {
 
     def "the generated sources compile in every layout"() {
         expect:
-        ClientCompilation.plain(Files.createTempDirectory('layout'), files).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'layout'), files).success
 
         where:
         files << [flat, split, source]
@@ -109,7 +112,7 @@ class ClientPackageLayoutSpec extends Specification {
         flatResult.diagnostics().find { it.isError() }.message().contains('example.ProductQuery')
         splitResult.diagnostics().findAll { it.isError() }.isEmpty()
         paths(splitResult.files()) == ['example/ProductQuery.java', 'example/fragment/ProductQuery.java']
-        ClientCompilation.plain(Files.createTempDirectory('layout'), splitResult.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'layout'), splitResult.files()).success
     }
 
     def "two fragments of one capitalised name collide inside the fragment package"() {
@@ -185,7 +188,7 @@ class ClientPackageLayoutSpec extends Specification {
 
     def "the client interface, the scalar codecs and the builders work across the packages"() {
         given:
-        def work = Files.createTempDirectory('layout')
+        def work = Files.createTempDirectory(dir, 'layout')
         Files.createDirectories(work.resolve('schema'))
         Files.createDirectories(work.resolve('ops/query'))
         Files.writeString(work.resolve('schema/schema.graphqls'), '''scalar Date
@@ -204,7 +207,7 @@ class ClientPackageLayoutSpec extends Specification {
         result.diagnostics().findAll { it.isError() }.isEmpty()
         paths(files) == ['example/Client.java', 'example/query/EventsQuery.java', 'example/type/DateWire.java', 'example/type/Range.java']
         files.find { it.path() == 'example/Client.java' }.content().contains('import example.query.EventsQuery')
-        ClientCompilation.plain(Files.createTempDirectory('layout'), files).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'layout'), files).success
     }
 
     def "two request classes of one simple name are two classes in the packages of SOURCE and collide in one package"() {

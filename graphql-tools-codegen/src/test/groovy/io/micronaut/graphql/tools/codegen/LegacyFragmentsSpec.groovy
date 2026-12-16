@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.codegen
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,6 +30,9 @@ import java.nio.file.Paths
  * embedded server.
  */
 class LegacyFragmentsSpec extends Specification {
+
+    @TempDir Path dir
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(LegacyFragmentsSpec.getResource('/schema/client-legacy-fragments').toURI())
 
@@ -101,7 +105,7 @@ class LegacyFragmentsSpec extends Specification {
         assert generated.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         assert generated.diagnostics().findAll { it.severity() == Diagnostic.Severity.WARNING }.isEmpty()
         files = generated.files()
-        compiled = ClientCompilation.checked(Files.createTempDirectory('legacy-fragments'), files, ['com/example/Stub.java': STUB,
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'legacy-fragments'), files, ['com/example/Stub.java': STUB,
                 'com/example/Holder.java': HOLDER], FIXTURE)
         assert compiled.success: compiled.toString()
         loader = compiled.isolated('codegen.client.server.classpath')
@@ -127,7 +131,7 @@ class LegacyFragmentsSpec extends Specification {
 
     def "the generated sources also compile against the documented class path of the generated client"() {
         when:
-        def plain = ClientCompilation.plain(Files.createTempDirectory('legacy-fragments-plain'), files)
+        def plain = ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragments-plain'), files)
 
         then:
         plain.success
