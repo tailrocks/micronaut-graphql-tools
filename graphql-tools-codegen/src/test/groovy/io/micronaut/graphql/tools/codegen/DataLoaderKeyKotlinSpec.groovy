@@ -15,12 +15,12 @@
  */
 package io.micronaut.graphql.tools.codegen
 
+import io.micronaut.graphql.tools.codegen.golden.KotlinCompilerProcess
 import spock.lang.Specification
 import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 
 /**
  * The Kotlin compiler rejects a {@code DataLoaderKey} whose key or value type is not the one of the bean (#1415): the handle is typed
@@ -52,7 +52,7 @@ class NotALoader
 ''')
 
     then:
-        result.exit == 0
+        result.success
         result.errors == []
     }
 
@@ -67,7 +67,7 @@ class NotALoader
         def result = compile(source)
 
         then: 'the compile fails with one error, reported on the call, naming the declared type'
-        result.exit != 0
+        !result.success
         result.errors.size() == 1
         result.errors[0] =~ /Source\.kt:${callLine}:\d+: error:/
         result.errors[0].contains("DataLoader<String, String>")
@@ -121,15 +121,10 @@ class NotALoader
         Path out = Files.createDirectories(dir.resolve('classes'))
         Path file = src.resolve('Source.kt')
         Files.writeString(file, source)
-        List<String> compiler = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator) as List<String>
-        List<String> libraries = compiler.findAll { new File(it).name.startsWith('kotlin-stdlib') }
-        String classPath = (System.getProperty('codegen.server.classpath').split(File.pathSeparator).toList() + libraries).join(File.pathSeparator)
-        List<String> command = [new File(System.getProperty('java.home'), 'bin/java').toString(), '-cp', compiler.join(File.pathSeparator),
-                                'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-nowarn',
-                                '-Xrender-internal-diagnostic-names', '-cp', classPath, '-d', out.toString(), file.toString()]
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start()
-        String output = process.inputStream.text
-        assert process.waitFor(5, TimeUnit.MINUTES): 'the Kotlin compiler did not finish'
-        [exit: process.exitValue(), output: output, errors: output.readLines().findAll { it.contains(": error: ") }]
+        String classPath = (System.getProperty('codegen.server.classpath').split(File.pathSeparator).toList() +
+                KotlinCompilerProcess.standardLibrary()).join(File.pathSeparator)
+        KotlinCompilerProcess.Result run = KotlinCompilerProcess.run(['-Xrender-internal-diagnostic-names', '-cp', classPath, '-d', out.toString(),
+                                                                      file.toString()])
+        [success: run.success(), output: run.output(), errors: run.output().readLines().findAll { it.contains(": error: ") }]
     }
 }

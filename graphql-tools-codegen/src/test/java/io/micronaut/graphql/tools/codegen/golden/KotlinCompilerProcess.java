@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.codegen.golden;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -74,6 +76,21 @@ public final class KotlinCompilerProcess {
     public static List<String> standardLibrary() {
         return Arrays.stream(property("codegen.kotlin.compiler").split(File.pathSeparator))
                 .filter(entry -> new File(entry).getName().startsWith("kotlin-stdlib")).toList();
+    }
+
+    /**
+     * The Kotlin standard library as class loader URLs, for loading the classes that kotlinc compiled.
+     *
+     * @return the URLs of the {@code kotlin-stdlib} jars
+     */
+    public static List<URL> standardLibraryUrls() {
+        return standardLibrary().stream().map(entry -> {
+            try {
+                return new File(entry).toURI().toURL();
+            } catch (MalformedURLException e) {
+                throw new UncheckedIOException(e);
+            }
+        }).toList();
     }
 
     /**

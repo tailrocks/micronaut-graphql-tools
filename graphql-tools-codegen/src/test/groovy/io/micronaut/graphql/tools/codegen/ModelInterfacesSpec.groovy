@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.graphql.tools.codegen.golden.GroovyInMemoryCompiler
-import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import spock.lang.Specification
 import spock.lang.TempDir
 
