@@ -24,6 +24,8 @@ import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpResponse
 import org.reactivestreams.Subscription
+import spock.lang.AutoCleanup
+import spock.lang.Shared
 import spock.lang.Specification
 
 import java.nio.charset.StandardCharsets
@@ -35,16 +37,12 @@ import java.util.function.Consumer
 
 class CallObservationSpec extends Specification {
 
-    ApplicationContext context
-    GraphQLCodec codec
+    @Shared @AutoCleanup ApplicationContext context
+    @Shared GraphQLCodec codec
 
-    void setup() {
+    void setupSpec() {
         context = ApplicationContext.run()
         codec = context.getBean(GraphQLCodec)
-    }
-
-    void cleanup() {
-        context?.close()
     }
 
     void "a response ends one call with its GraphQL outcome"() {

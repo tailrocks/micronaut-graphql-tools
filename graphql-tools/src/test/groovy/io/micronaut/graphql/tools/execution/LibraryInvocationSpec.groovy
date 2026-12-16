@@ -115,7 +115,7 @@ type Child {
     }
 
     private ExecutionResult run(String query = '{ hello child { name } }') {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).block()
+        invoke(query)
     }
 
     void "the library replaces the transport's default invocation"() {

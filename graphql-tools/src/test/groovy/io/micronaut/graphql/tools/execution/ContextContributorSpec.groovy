@@ -19,8 +19,6 @@ import graphql.ExecutionResult
 import graphql.GraphQLContext
 import graphql.GraphqlErrorException
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Order
 import io.micronaut.core.propagation.PropagatedContext
@@ -30,7 +28,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.http.HttpRequest
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 
 /** The per-execution context contributors: order, thread, context, the request view and the failure rules. */
 class ContextContributorSpec extends AbstractSpec {
@@ -61,7 +58,7 @@ type Query {
     }
 
     private ExecutionResult run(String query = '{ a: value(key: "first") b: value(key: "second") }', HttpRequest request = null) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), request, null)).block()
+        invoke(query, [:], null, request)
     }
 
     void "a contributor puts values in the context that the resolvers read"() {

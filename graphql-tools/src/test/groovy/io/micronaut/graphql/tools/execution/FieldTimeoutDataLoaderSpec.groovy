@@ -17,8 +17,6 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -28,12 +26,10 @@ import jakarta.inject.Singleton
 import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
-import java.util.concurrent.TimeUnit
 
 /**
  * A field timeout on a field that waits for a batch loader. The timer starts when the field is fetched, so a batch that is
@@ -64,17 +60,12 @@ type Item {
     }
 
     // the invocation creates the registry of the execution, which holds the batch loaders
-    private ExecutionResult run(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null))
-                .toFuture().get(5, TimeUnit.SECONDS)
-    }
-
     void "a batch-backed field that is quick still times out when a sibling of its level delays the dispatch"() {
         given:
         startContext(SCHEMA, SPEC_NAME, [(ENTRIES + '[Item.name]'): '150ms'])
 
         when:
-        def result = run('{ items(count: 1) { name slowSibling } }')
+        def result = invoke('{ items(count: 1) { name slowSibling } }')
 
         then:
         result.data == [items: [[name: null, slowSibling: 'slow']]]
@@ -91,7 +82,7 @@ type Item {
         startContext(SCHEMA, SPEC_NAME, [(ENTRIES + '[Item.name]'): '10s'])
 
         when:
-        def result = run('{ items(count: 1) { name slowSibling } }')
+        def result = invoke('{ items(count: 1) { name slowSibling } }')
 
         then:
         result.errors.isEmpty()
