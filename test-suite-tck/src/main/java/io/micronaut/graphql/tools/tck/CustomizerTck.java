@@ -159,13 +159,7 @@ public final class CustomizerTck {
     }
 
     private static void awaitCount(GraphQLInvocation invocation, String field, int expected) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SECONDS);
-        int actual = count(invocation, field);
-        while (actual != expected && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-            actual = count(invocation, field);
-        }
-        expect(expected, actual, field);
+        Await.until(expected, () -> count(invocation, field), Duration.ofSeconds(SECONDS), "the counter " + field);
     }
 
     private static void expect(Object expected, Object actual, Object context) {
