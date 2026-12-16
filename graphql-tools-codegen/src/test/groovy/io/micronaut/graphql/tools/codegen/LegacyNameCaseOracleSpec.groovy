@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen
 
 import spock.lang.IgnoreIf
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,11 +31,13 @@ import java.nio.file.Paths
 @IgnoreIf({ !LegacyOracle.available() })
 class LegacyNameCaseOracleSpec extends Specification {
 
+    @TempDir Path dir
+
     static final Path FIXTURE = Paths.get(LegacyNameCaseOracleSpec.getResource('/schema/client-legacy-case').toURI())
 
     def "the simple names of fragments, operations, inputs and enums are those of the legacy generator"() {
         given:
-        def root = Files.createTempDirectory('legacy-case')
+        def root = Files.createTempDirectory(dir, 'legacy-case')
         Files.copy(FIXTURE.resolve('schema.graphqls'), root.resolve('schema.graphqls'))
         def document = Files.copy(FIXTURE.resolve('ops/ops.graphql'), root.resolve('ops.graphql'))
         def legacy = LegacyOracle.packages(root.resolve('schema.graphqls'), root, [document]).keySet() - 'CustomType'

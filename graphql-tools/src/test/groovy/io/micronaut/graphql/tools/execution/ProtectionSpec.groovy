@@ -25,7 +25,6 @@ import graphql.execution.instrumentation.SimplePerformantInstrumentation
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters
 import graphql.language.Document
 import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -38,7 +37,6 @@ import io.micronaut.scheduling.annotation.ExecuteOn
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.BlockingQueue
@@ -88,16 +86,12 @@ type First {
         HELD.tasks.clear()
     }
 
-    private ExecutionResult run(String query) {
-        executeQuery(query)
-    }
-
     void "the same query text is parsed once"() {
         given:
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        def results = (1..5).collect { run('{ hello }') }
+        def results = (1..5).collect { executeQuery('{ hello }') }
 
         then:
         results.every { it.data == [hello: 'world'] }
@@ -109,9 +103,9 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        run('{ hello }')
-        run('{ node { name } }')
-        run('{ hello }')
+        executeQuery('{ hello }')
+        executeQuery('{ node { name } }')
+        executeQuery('{ hello }')
 
         then:
         PARSES.get() == 2
@@ -122,8 +116,8 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        def first = run('{ nothing }')
-        def second = run('{ nothing }')
+        def first = executeQuery('{ nothing }')
+        def second = executeQuery('{ nothing }')
 
         then:
         first.errors.size() == 1
@@ -136,7 +130,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.document-cache-size': 0])
 
         when:
-        3.times { run('{ hello }') }
+        3.times { executeQuery('{ hello }') }
 
         then:
         PARSES.get() == 3
@@ -147,14 +141,14 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.document-cache-size': 2])
 
         when:
-        run('{ hello }')
-        run('{ node { name } }')
-        run('{ hello }')
-        run('{ node { child { name } } }')
+        executeQuery('{ hello }')
+        executeQuery('{ node { name } }')
+        executeQuery('{ hello }')
+        executeQuery('{ node { child { name } } }')
         int before = PARSES.get()
-        run('{ hello }')
+        executeQuery('{ hello }')
         int afterRecent = PARSES.get()
-        run('{ node { name } }')
+        executeQuery('{ node { name } }')
 
         then:
         before == 3
@@ -167,8 +161,8 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 3])
 
         when:
-        def within = run('{ node { child { name } } }')
-        def over = run('{ node { child { child { name } } } }')
+        def within = executeQuery('{ node { child { name } } }')
+        def over = executeQuery('{ node { child { child { name } } } }')
 
         then:
         within.errors.isEmpty()
@@ -182,8 +176,8 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-complexity': 3])
 
         when:
-        def within = run('{ node { child { name } } }')
-        def over = run('{ node { name child { name } } }')
+        def within = executeQuery('{ node { child { name } } }')
+        def over = executeQuery('{ node { name child { name } } }')
 
         then:
         within.errors.isEmpty()
@@ -198,8 +192,8 @@ type First {
         def appender = captureObserved()
 
         when:
-        def within = run('query Within { node { child { name } } }')
-        def over = run('query Deep { node { child { child { name } } } }')
+        def within = executeQuery('query Within { node { child { name } } }')
+        def over = executeQuery('query Deep { node { child { child { name } } } }')
         def messages = appender.list*.formattedMessage
 
         then:
@@ -224,7 +218,7 @@ type First {
         def appender = captureObserved()
 
         when:
-        def over = run('query Wide { node { name child { name } } }')
+        def over = executeQuery('query Wide { node { name child { name } } }')
         def messages = appender.list*.formattedMessage
 
         then:
@@ -247,8 +241,8 @@ type First {
                                          'micronaut.graphql.tools.protection.max-complexity': 3])
 
         when:
-        def deepButSmall = run('{ node { child { child { name } } } }')
-        def wide = run('{ node { name child { name } } }')
+        def deepButSmall = executeQuery('{ node { child { child { name } } } }')
+        def wide = executeQuery('{ node { name child { name } } }')
 
         then:
         deepButSmall.errors.size() == 1
@@ -262,7 +256,7 @@ type First {
         def documents = (1..80).collect { randomDocument(random) }
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 4,
                                          'micronaut.graphql.tools.protection.max-complexity': 6])
-        def rejected = documents.findAll { !run(it).errors.isEmpty() }
+        def rejected = documents.findAll { !executeQuery(it).errors.isEmpty() }
         applicationContext.close()
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 4,
                                          'micronaut.graphql.tools.protection.max-depth-observe-only': true,
@@ -273,7 +267,7 @@ type First {
         when:
         def results = documents.collect { document ->
             int before = appender.list.size()
-            def result = run(document)
+            def result = executeQuery(document)
             [document: document, result: result, observed: appender.list.size() > before]
         }
 
@@ -327,8 +321,8 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         expect:
-        run('{ __schema { queryType { name } } }').data.__schema.queryType.name == 'Query'
-        run('{ __type(name: "Node") { name } }').data.__type.name == 'Node'
+        executeQuery('{ __schema { queryType { name } } }').data.__schema.queryType.name == 'Query'
+        executeQuery('{ __type(name: "Node") { name } }').data.__type.name == 'Node'
     }
 
     void "introspection that is turned off is rejected with an error, and __typename and other fields keep working"() {
@@ -336,9 +330,9 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.introspection': false])
 
         when:
-        def schema = run('{ __schema { queryType { name } } }')
-        def type = run('{ __type(name: "Node") { name } }')
-        def typename = run('{ __typename hello }')
+        def schema = executeQuery('{ __schema { queryType { name } } }')
+        def type = executeQuery('{ __type(name: "Node") { name } }')
+        def typename = executeQuery('{ __typename hello }')
 
         then:
         schema.errors.size() == 1
@@ -353,7 +347,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.timeout': '300ms'])
 
         when:
-        ExecutionResult result = invoke('{ first { second } }').block(java.time.Duration.ofSeconds(5))
+        ExecutionResult result = invokeAsync('{ first { second } }').block(java.time.Duration.ofSeconds(5))
         FIRST.complete(new First())
 
         then: 'the stage continues on the thread that completes it, so a later field has run by now if it was going to'
@@ -370,7 +364,7 @@ type First {
                                          'spec.held': 'true'])
 
         when:
-        def future = invoke('{ first { second } }').toFuture()
+        def future = invokeAsync('{ first { second } }').toFuture()
         HELD.take().run()
         def completion = HELD.take()
         def cancellation = HELD.take()
@@ -391,7 +385,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.timeout': '5s'])
 
         when:
-        ExecutionResult result = invoke('{ hello }').block(java.time.Duration.ofSeconds(5))
+        ExecutionResult result = invokeAsync('{ hello }').block(java.time.Duration.ofSeconds(5))
 
         then:
         result.data == [hello: 'world']
@@ -404,7 +398,7 @@ type First {
 
         when:
         long start = System.nanoTime()
-        ExecutionResult result = invoke('{ slowSync }').block(java.time.Duration.ofSeconds(10))
+        ExecutionResult result = invoke('{ slowSync }')
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
 
         then:
@@ -418,7 +412,7 @@ type First {
 
         when:
         long start = System.nanoTime()
-        ExecutionResult result = invoke('{ slowAsync }').block(java.time.Duration.ofSeconds(10))
+        ExecutionResult result = invoke('{ slowAsync }')
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
 
         then:
@@ -431,7 +425,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.timeout': '1s'])
 
         expect:
-        invoke('{ fastHop }').block(java.time.Duration.ofSeconds(10)).data == [fastHop: 'quick']
+        invoke('{ fastHop }').data == [fastHop: 'quick']
     }
 
     void "without a timeout a slow operation waits"() {
@@ -439,7 +433,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        def future = invoke('{ first { second } }').toFuture()
+        def future = invokeAsync('{ first { second } }').toFuture()
         Thread.sleep(300)
 
         then:
@@ -470,11 +464,6 @@ type First {
             text.append(t.message).append(' ')
         }
         text.toString()
-    }
-
-    private Mono<ExecutionResult> invoke(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation)
-                .invoke(new GraphQLInvocationData(query, null, [:]), null, null))
     }
 
     /** An executor that queues every task until the test takes it, so that the test decides the order of the timeout work. */

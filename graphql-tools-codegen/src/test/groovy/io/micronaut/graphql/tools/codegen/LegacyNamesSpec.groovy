@@ -20,6 +20,7 @@ import io.micronaut.graphql.tools.codegen.schema.LegacyNames
 import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,6 +32,8 @@ import java.nio.file.Paths
  * ({@code codegen.legacy.classpath}); the golden snapshots of the names do not.
  */
 class LegacyNamesSpec extends Specification {
+
+    @TempDir Path dir
 
     static final Path FIXTURE = Paths.get(LegacyNamesSpec.getResource('/schema/client-legacy-names').toURI())
 
@@ -120,7 +123,7 @@ class LegacyNamesSpec extends Specification {
 
     def "the generated sources of the corpus compile"() {
         when:
-        def compiled = ClientCompilation.plain(Files.createTempDirectory('legacy-names'), files)
+        def compiled = ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-names'), files)
 
         then:
         compiled.success
@@ -149,7 +152,7 @@ class LegacyNamesSpec extends Specification {
 
     def "the names do not depend on other operations or on the order of the documents"() {
         given:
-        def work = Files.createTempDirectory('legacy-names')
+        def work = Files.createTempDirectory(dir, 'legacy-names')
         Files.writeString(work.resolve('schema.graphqls'), Files.readString(FIXTURE.resolve('schema.graphqls')))
         def only = Files.createDirectories(work.resolve('ops')).resolve('only.graphql')
         Files.writeString(only, Files.readString(FIXTURE.resolve('ops/aliases.graphql')))
@@ -169,7 +172,7 @@ class LegacyNamesSpec extends Specification {
     // the legacy generator fails on such a key, so it has no differential case: the name falls back to the capitalised key and the counter applies
     def "a list key that singularises to nothing is named after the capitalised key, and the counter applies"() {
         given:
-        def work = Files.createTempDirectory('legacy-names')
+        def work = Files.createTempDirectory(dir, 'legacy-names')
         Files.writeString(work.resolve('schema.graphqls'), Files.readString(FIXTURE.resolve('schema.graphqls')))
         Files.writeString(Files.createDirectories(work.resolve('ops')).resolve('empty.graphql'),
                 'query Empty { s: authors { name s: books { title } } }')

@@ -23,9 +23,11 @@ import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.OperationPackages
 import spock.lang.Specification
+import spock.lang.TempDir
 import spock.lang.Unroll
 
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
 
 /**
@@ -34,6 +36,8 @@ import java.nio.file.Paths
  * Name Uniqueness); across documents this generator applies the same rule to the whole operation set. A change to the rule fails here first.
  */
 class OperationNameUniquenessSpec extends Specification {
+
+    @TempDir Path dir
 
     static final String SCHEMA = '''
         type Query { books: [Book!]! }
@@ -101,7 +105,7 @@ class OperationNameUniquenessSpec extends Specification {
     @Unroll
     def "a duplicate operation name makes client generation emit no file, and one duplicate-operation error names both files, in #style"() {
         given:
-        def work = Files.createTempDirectory('operation-names')
+        def work = Files.createTempDirectory(dir, 'operation-names')
         Files.createDirectories(work.resolve('schema'))
         Files.createDirectories(work.resolve('ops'))
         Files.writeString(work.resolve('schema/schema.graphqls'), SCHEMA)

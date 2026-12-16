@@ -16,8 +16,6 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -27,7 +25,6 @@ import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -76,8 +73,7 @@ type Query {
 
     private ExecutionResult get(String field, String partition, String... keys) {
         def list = keys.collect { '"' + it + '"' }.join(', ')
-        Mono.from(applicationContext.getBean(GraphQLInvocation).invoke(
-                new GraphQLInvocationData("query(\$p: String) { ${field}(p: \$p, keys: [${list}]) }".toString(), null, [p: partition]), null, null)).block()
+        invoke("query(\$p: String) { ${field}(p: \$p, keys: [${list}]) }".toString(), [p: partition])
     }
 
     void "invalidate drops one key and leaves the others cached"() {

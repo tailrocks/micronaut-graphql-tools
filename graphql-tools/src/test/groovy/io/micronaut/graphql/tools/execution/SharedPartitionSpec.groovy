@@ -17,8 +17,6 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
 import graphql.schema.DataFetchingEnvironment
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -28,7 +26,6 @@ import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -78,14 +75,9 @@ type Query {
         MAPPED_KEYS.clear()
     }
 
-    private ExecutionResult run(String query, String partition) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation)
-                .invoke(new GraphQLInvocationData(query, null, [p: partition]), null, null)).block()
-    }
-
     private ExecutionResult get(String field, String partition, String... keys) {
         def list = keys.collect { '"' + it + '"' }.join(', ')
-        run("query(\$p: String) { ${field}(p: \$p, keys: [${list}]) }".toString(), partition)
+        invoke("query(\$p: String) { ${field}(p: \$p, keys: [${list}]) }".toString(), [p: partition])
     }
 
     void "two partitions never see the value that the other loaded, and one partition shares it between executions"() {
@@ -150,7 +142,7 @@ type Query {
         startContext(SCHEMA, SPEC, CONFIG)
 
         when:
-        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', 'one')
+        def result = invoke('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', [p: 'one'])
 
         then:
         result.errors.isEmpty()
@@ -205,7 +197,7 @@ type Query {
         startContext(SCHEMA, SPEC, CONFIG)
 
         when:
-        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', 'boom')
+        def result = invoke('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', [p: 'boom'])
 
         then:
         result.errors.size() == 3
@@ -221,7 +213,7 @@ type Query {
         startContext(SCHEMA, SPEC, CONFIG)
 
         when:
-        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', null)
+        def result = invoke('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) c: mapped(p: $p, keys: ["c"]) }', [p: null])
 
         then:
         result.errors.size() == 3
@@ -236,7 +228,7 @@ type Query {
         startContext(SCHEMA, SPEC, CONFIG)
 
         when:
-        def result = run('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) }', 'flaky')
+        def result = invoke('query($p: String) { a: mapped(p: $p, keys: ["a"]) b: list(p: $p, keys: ["b"]) }', [p: 'flaky'])
 
         then:
         result.errors.size() == 2

@@ -16,8 +16,6 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -26,7 +24,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
@@ -61,8 +58,7 @@ type Query {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.field-timeouts[Query.slow]': '100ms',
                                          'micronaut.graphql.tools.execution.executor': 'single'])
-        def future = Mono.from(applicationContext.getBean(GraphQLInvocation)
-                .invoke(new GraphQLInvocationData('{ slow blocker }', null, [:]), null, null)).toFuture()
+        def future = invokeAsync('{ slow blocker }').toFuture()
 
         when: 'the sibling has blocked the only worker'
         boolean entered = ENTERED.await(5, TimeUnit.SECONDS)

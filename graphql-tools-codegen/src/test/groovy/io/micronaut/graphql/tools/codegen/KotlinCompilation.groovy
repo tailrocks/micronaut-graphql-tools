@@ -15,9 +15,10 @@
  */
 package io.micronaut.graphql.tools.codegen
 
+import io.micronaut.graphql.tools.codegen.golden.KotlinCompilerProcess
+
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 
 /**
  * Compiles Kotlin sources against compiled Java classes, in a process of its own: the Kotlin compiler (the system property
@@ -38,18 +39,10 @@ class KotlinCompilation {
             Files.writeString(file, content)
             files << file.toString()
         }
-        List<String> compiler = System.getProperty('codegen.kotlin.compiler').split(File.pathSeparator) as List<String>
-        List<String> libraries = compiler.findAll { new File(it).name.startsWith('kotlin-stdlib') }
-        String classPath = ([javaClasses.toString()] + System.getProperty('codegen.client.classpath').split(File.pathSeparator).toList() + libraries)
-                .join(File.pathSeparator)
-        List<String> command = [new File(System.getProperty('java.home'), 'bin/java').toString(), '-cp', compiler.join(File.pathSeparator),
-                                'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '17', '-nowarn',
-                                NULLABILITY, '-cp', classPath, '-d', out.toString()] + files
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start()
-        String output = process.inputStream.text
-        boolean finished = process.waitFor(5, TimeUnit.MINUTES)
-        assert finished: 'the Kotlin compiler did not finish'
-        new Result(process.exitValue() == 0, output, out)
+        String classPath = ([javaClasses.toString()] + System.getProperty('codegen.client.classpath').split(File.pathSeparator).toList() +
+                KotlinCompilerProcess.standardLibrary()).join(File.pathSeparator)
+        KotlinCompilerProcess.Result run = KotlinCompilerProcess.run([NULLABILITY, '-cp', classPath, '-d', out.toString()] + files)
+        new Result(run.success(), run.output(), out)
     }
 
     static class Result {

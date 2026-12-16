@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,6 +31,9 @@ import java.nio.file.Paths
  * Kotlin and Groovy and against a server that applies the default of an argument.
  */
 class ClientBuildersSpec extends Specification {
+
+    @TempDir Path dir
+    @TempDir @Shared Path sharedDir
 
     static final Path FIXTURE = Paths.get(ClientBuildersSpec.getResource('/schema/client-legacy-builders').toURI())
 
@@ -93,7 +97,7 @@ class ClientBuildersSpec extends Specification {
 
     def setupSpec() {
         legacy = generate(options(ClientStyle.APOLLO_LEGACY))
-        compiled = ClientCompilation.checked(Files.createTempDirectory('client-builders'), legacy, [
+        compiled = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-builders'), legacy, [
                 'com/example/caller/BuilderJavaCaller.java': resource('BuilderJavaCaller.java')], FIXTURE)
         assert compiled.success: compiled.toString()
     }
@@ -113,7 +117,7 @@ class ClientBuildersSpec extends Specification {
 
     def "an input record with a field named builder gets no builder, and the output compiles"() {
         given:
-        def work = Files.createTempDirectory('client-builders-name')
+        def work = Files.createTempDirectory(dir, 'client-builders-name')
         Files.writeString(work.resolve('schema.graphqls'), 'type Query { f(input: Options): Int }\ninput Options { builder: String }')
         Files.writeString(work.resolve('a.graphql'), 'query Q($input: Options) { f(input: $input) }')
         def result = GraphQLCodeGenerator.builder().withOutputDirectory(Paths.get('build/unused')).withOptions(options(ClientStyle.APOLLO_LEGACY))
@@ -122,7 +126,7 @@ class ClientBuildersSpec extends Specification {
         expect:
         result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.isEmpty()
         !result.files().find { it.path() == 'com/example/model/Options.java' }.content().contains('Builder')
-        ClientCompilation.plain(Files.createTempDirectory('client-builders-name-c'), result.files()).success
+        ClientCompilation.plain(Files.createTempDirectory(dir, 'client-builders-name-c'), result.files()).success
     }
 
     def "a request that the builders make has the same JSON as the one that the constructors make"() {
@@ -363,7 +367,7 @@ class ClientBuildersSpec extends Specification {
     private server() {
         if (context == null) {
             def sdl = new File(FIXTURE.toFile(), 'schema.graphqls').text
-            served = ClientCompilation.checked(Files.createTempDirectory('client-builders-run'), legacy, [
+            served = ClientCompilation.checked(Files.createTempDirectory(sharedDir, 'client-builders-run'), legacy, [
                     'com/example/Stub.java': STUB.replace('@@SDL@@', sdl)], FIXTURE)
             assert served.success: served.toString()
             serverLoader = served.isolated('codegen.client.server.classpath')

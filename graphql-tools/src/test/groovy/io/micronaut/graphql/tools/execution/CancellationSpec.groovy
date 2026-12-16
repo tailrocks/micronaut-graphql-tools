@@ -22,8 +22,6 @@ import graphql.execution.AbortExecutionException
 import graphql.schema.DataFetcher
 import graphql.schema.DataFetchingEnvironment
 import graphql.schema.DataFetchingEnvironmentImpl
-import io.micronaut.configuration.graphql.GraphQLInvocation
-import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -40,7 +38,6 @@ import io.micronaut.graphql.tools.internal.execution.ExecutorHopDataFetcher
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
-import reactor.core.publisher.Mono
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
@@ -84,11 +81,6 @@ type First {
         FIRST_CALLED.set(false)
     }
 
-    private Mono<ExecutionResult> invoke(String query) {
-        Mono.from(applicationContext.getBean(GraphQLInvocation)
-                .invoke(new GraphQLInvocationData(query, null, [:]), null, null))
-    }
-
     private static DataFetchingEnvironment environment(ExecutionState state) {
         GraphQLContext graphQlContext = GraphQLContext.newContext().build()
         state.storeIn(graphQlContext)
@@ -121,7 +113,7 @@ type First {
         queued.execute { release.await() }
 
         when: 'the operation waits behind the blocker and the client disconnects'
-        def future = invoke('{ hello }').toFuture()
+        def future = invokeAsync('{ hello }').toFuture()
         future.cancel(true)
         release.countDown()
         queued.shutdown()
@@ -138,7 +130,7 @@ type First {
         CapturingExecutor executor = applicationContext.getBean(CapturingExecutor)
 
         when:
-        def future = invoke('{ hello }').toFuture()
+        def future = invokeAsync('{ hello }').toFuture()
         executor.task.state.cancel()
         executor.task.run()
         ExecutionResult result = future.get(5, TimeUnit.SECONDS)
@@ -156,7 +148,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         when: 'the client disconnects while the first field is pending, and the field completes afterwards'
-        def future = invoke('{ first { second } }').toFuture()
+        def future = invokeAsync('{ first { second } }').toFuture()
         awaitFirstCall()
         future.cancel(true)
         FIRST.complete(new First())
@@ -170,7 +162,7 @@ type First {
         startContext(SCHEMA, SPEC_NAME)
 
         when:
-        def future = invoke('{ first { second } }').toFuture()
+        def future = invokeAsync('{ first { second } }').toFuture()
         awaitFirstCall()
         FIRST.complete(new First())
         ExecutionResult result = future.get(5, TimeUnit.SECONDS)
