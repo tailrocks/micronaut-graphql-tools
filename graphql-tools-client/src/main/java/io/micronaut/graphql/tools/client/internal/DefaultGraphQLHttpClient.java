@@ -41,6 +41,7 @@ import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.simple.SimpleHttpRequest;
 import org.reactivestreams.Publisher;
 
 import java.net.URLEncoder;
@@ -66,8 +67,10 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
     static final ClientRequestObserver[] EMPTY_OBSERVERS = new ClientRequestObserver[0];
     private static final Argument<byte[]> BYTES = Argument.of(byte[].class);
+    private static final String NETTY_CLIENT = "io.micronaut.http.client.netty.DefaultHttpClient";
 
     private final HttpClient transport;
+    private final boolean nettyRequests;
     private final GraphQLCodec codec;
     private final String endpoint;
     private final String path;
@@ -105,6 +108,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                              ClientRequestObserver[] observers, Map<String, String> defaultSessionHeaders, Clock sessionClock) {
         JdkTransportCookies.keepNone(transport);
         this.transport = transport;
+        this.nettyRequests = isNettyClient(transport);
         this.codec = codec;
         this.endpoint = endpoint;
         this.path = path;
@@ -373,7 +377,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         requireHttp(type);
         MutableHttpRequest<?> http;
         if (request.getHttpMethod() == HttpMethod.GET) {
-            http = HttpRequest.GET(endpoint + queryString(request.getDocument(), request.getOperationName(), json(request.getVariables()),
+            http = get(endpoint + queryString(request.getDocument(), request.getOperationName(), json(request.getVariables()),
                     json(request.getExtensions())));
         } else {
             http = post(() -> codec.encode(request));
@@ -385,7 +389,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         requireHttp(request.operationType());
         MutableHttpRequest<?> http;
         if (request.httpMethod() == HttpMethod.GET) {
-            http = HttpRequest.GET(endpoint + queryString(request.document(), request.operationName(),
+            http = get(endpoint + queryString(request.document(), request.operationName(),
                     request.variableNames().length == 0 ? null : codec.encodeVariables(request), null));
         } else {
             http = post(() -> codec.encode(request));
@@ -407,10 +411,40 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         try (UploadScan scan = UploadScan.open()) {
             byte[] json = encoding.get();
             if (scan.isEmpty()) {
-                return HttpRequest.POST(endpoint, json).contentType(MediaType.APPLICATION_JSON_TYPE);
+                return post(json).contentType(MediaType.APPLICATION_JSON_TYPE);
             }
-            return MultipartEncoder.request(endpoint, codec, json, scan);
+            return post(MultipartEncoder.body(codec, json, scan)).contentType(MediaType.MULTIPART_FORM_DATA_TYPE);
         }
+    }
+
+    /*
+     * The request types. The static factories of HttpRequest hand out the request type of the first HTTP client on the classpath,
+     * which is the Netty request when the Netty client is there. The Netty transport gets that request, as it always did. Any other
+     * transport gets a SimpleHttpRequest: the JDK transport reads the cookies of a request through HttpRequest.getCookies(), which
+     * the Netty request does not implement, so a Netty request failed every call there.
+     */
+    private MutableHttpRequest<?> get(String uri) {
+        return nettyRequests ? HttpRequest.GET(uri) : new SimpleHttpRequest<>(HttpMethod.GET, uri, null);
+    }
+
+    private <B> MutableHttpRequest<B> post(B body) {
+        return nettyRequests ? HttpRequest.POST(endpoint, body) : new SimpleHttpRequest<>(HttpMethod.POST, endpoint, body);
+    }
+
+    /**
+     * Whether the transport is the Netty client or a subclass of it, by class name: the module does not depend on the Netty client,
+     * and a native image cannot load a class by name that nothing registers for reflection.
+     *
+     * @param transport the HTTP client
+     * @return whether the client gets the Netty request
+     */
+    static boolean isNettyClient(HttpClient transport) {
+        for (Class<?> type = transport.getClass(); type != null; type = type.getSuperclass()) {
+            if (NETTY_CLIENT.equals(type.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void requireHttp(OperationType type) {

@@ -25,7 +25,6 @@ import io.micronaut.graphql.tools.client.OperationType
 import io.micronaut.graphql.tools.client.Upload
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.http.HttpMethod
-import io.micronaut.http.HttpRequest
 import io.micronaut.http.bind.DefaultRequestBinderRegistry
 import io.micronaut.http.body.MessageBodyHandlerRegistry
 import io.micronaut.http.client.DefaultHttpClientConfiguration
@@ -33,9 +32,8 @@ import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.LoadBalancer
 import io.micronaut.http.client.jdk.DefaultJdkHttpClient
 import io.micronaut.http.client.jdk.JdkClientSslBuilder
-import io.micronaut.http.client.jdk.cookie.CookieDecoder
+import io.micronaut.http.client.jdk.cookie.DefaultCookieDecoder
 import io.micronaut.http.codec.MediaTypeCodecRegistry
-import io.micronaut.http.cookie.Cookies
 import io.micronaut.serde.ObjectMapper
 import spock.lang.AutoCleanup
 import spock.lang.Shared
@@ -49,19 +47,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 class UploadRequestSpec extends Specification {
 
     static final String DOCUMENT = 'mutation($file: Upload!) { upload(file: $file) }'
-
-    /** Reads no cookies from a request: the JDK transport needs a decoder, and the test sends no cookies. */
-    static final CookieDecoder NO_COOKIES = new CookieDecoder() {
-        @Override
-        Optional<Cookies> decode(HttpRequest<?> request) {
-            Optional.empty()
-        }
-
-        @Override
-        int getOrder() {
-            0
-        }
-    }
 
     /** One request as the server received it. */
     static class Seen {
@@ -127,13 +112,13 @@ class UploadRequestSpec extends Specification {
                 .endpoint(endpoint)
                 .objectMapper(mapper)
                 .build()
-        // The JDK transport takes the multipart writer from the application context, as an application does. It gets no cookie decoder
-        // of its own: the test classpath has Netty, so the request is a Netty request, whose getCookies is not implemented.
+        // The JDK transport takes the multipart writer from the application context, as an application does, and the stock cookie decoder,
+        // which reads HttpRequest.getCookies(): the request must not be a Netty request, though the test classpath has Netty.
         ConversionService conversion = context.getBean(ConversionService)
         jdkTransport = new DefaultJdkHttpClient(LoadBalancer.fixed(URI.create("http://127.0.0.1:${server.address.port}")), null,
                 new DefaultHttpClientConfiguration(), null, null, null, context.getBean(MediaTypeCodecRegistry),
                 context.getBean(MessageBodyHandlerRegistry), new DefaultRequestBinderRegistry(conversion), null, conversion,
-                new JdkClientSslBuilder(new ResourceResolver()), NO_COOKIES)
+                new JdkClientSslBuilder(new ResourceResolver()), new DefaultCookieDecoder())
         jdkClient = GraphQLHttpClient.builder()
                 .endpoint(endpoint)
                 .httpClient(jdkTransport)

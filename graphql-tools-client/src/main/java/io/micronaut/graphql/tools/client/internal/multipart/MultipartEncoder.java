@@ -19,9 +19,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.Upload;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
-import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MediaType;
-import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.multipart.MultipartBody;
 import io.micronaut.json.tree.JsonNode;
 
@@ -36,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Builds the request of the GraphQL multipart request specification from the JSON body that holds the placeholders of an
+ * Builds the body of the GraphQL multipart request specification from the JSON body that holds the placeholders of an
  * {@link UploadScan}: the {@code operations} part, the {@code map} part and one part for each file, in that order.
  */
 @Internal
@@ -46,15 +44,14 @@ public final class MultipartEncoder {
     }
 
     /**
-     * Makes the POST request of a body that holds files.
+     * Makes the multipart body of a request that holds files.
      *
-     * @param endpoint the path of the request
-     * @param codec    the codec that reads and writes the JSON
-     * @param json     the JSON body, in which each file is a placeholder
-     * @param scan     the scan that met the files
-     * @return the request
+     * @param codec the codec that reads and writes the JSON
+     * @param json  the JSON body, in which each file is a placeholder
+     * @param scan  the scan that met the files
+     * @return the body
      */
-    public static MutableHttpRequest<?> request(String endpoint, GraphQLCodec codec, byte[] json, UploadScan scan) {
+    public static MultipartBody body(GraphQLCodec codec, byte[] json, UploadScan scan) {
         String prefix = scan.prefix();
         Map<Integer, List<String>> paths = new LinkedHashMap<>();
         JsonNode operations = replace(codec.readTree(new String(json, StandardCharsets.UTF_8)), prefix, "", paths);
@@ -64,7 +61,7 @@ public final class MultipartEncoder {
         for (int i = 0; i < uploads.size(); i++) {
             add(body, Integer.toString(i), uploads.get(i));
         }
-        return HttpRequest.POST(endpoint, body.build()).contentType(MediaType.MULTIPART_FORM_DATA_TYPE);
+        return body.build();
     }
 
     private static void add(MultipartBody.Builder body, String part, Upload upload) {

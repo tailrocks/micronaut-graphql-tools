@@ -191,6 +191,15 @@ class DeclarativeClientSpec extends Specification {
         result.variables == [count: 3]
     }
 
+    def "every cookie parameter reaches the server in one Cookie header"() {
+        when:
+        def result = books.echoCookies(1, 'x', 'y')
+
+        then:
+        result.cookies == [a: 'x', b: 'y']
+        result.headers['cookie'].size() == 1
+    }
+
     def "the filter of the service id runs and sees the operation attributes"() {
         when:
         int before = DeclFilter.CALLS.get()
