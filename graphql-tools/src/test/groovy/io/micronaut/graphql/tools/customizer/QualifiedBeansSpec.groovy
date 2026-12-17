@@ -48,17 +48,6 @@ class QualifiedBeansSpec extends AbstractSpec {
     static final String PRIMARY_QUALIFIED_GRAPHQL = "QualifiedBeansSpec.primaryQualifiedGraphQL"
 
     @Language("GraphQL")
-    static final String SCHEMA = """
-schema {
-  query: Query
-}
-
-type Query {
-  hello: String
-}
-"""
-
-    @Language("GraphQL")
     static final String ADMIN_SDL = """
 schema {
   query: AdminQuery
@@ -83,7 +72,7 @@ type AdminQuery {
 
     void "a qualified second GraphQLSchema leaves the library's binding active"() {
         given:
-        startContext(SCHEMA, QUALIFIED_SCHEMA)
+        startContext(HELLO_SCHEMA, QUALIFIED_SCHEMA)
 
         when:
         def schema = applicationContext.getBean(GraphQLSchema)
@@ -106,7 +95,7 @@ type AdminQuery {
 
     void "a qualified second GraphQL bean does not disable the library's engine"() {
         given:
-        startContext(SCHEMA, QUALIFIED_GRAPHQL)
+        startContext(HELLO_SCHEMA, QUALIFIED_GRAPHQL)
 
         when:
         def engine = getGraphQLBean()
@@ -124,7 +113,7 @@ type AdminQuery {
 
     void "an unqualified application GraphQL bean still replaces the library's, and the log names it"() {
         given:
-        startContext(SCHEMA, UNQUALIFIED_GRAPHQL)
+        startContext(HELLO_SCHEMA, UNQUALIFIED_GRAPHQL)
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1
@@ -137,7 +126,7 @@ type AdminQuery {
 
     void "a @Primary application GraphQL bean with a qualifier also replaces the library's"() {
         given:
-        startContext(SCHEMA, PRIMARY_QUALIFIED_GRAPHQL)
+        startContext(HELLO_SCHEMA, PRIMARY_QUALIFIED_GRAPHQL)
 
         expect:
         applicationContext.getBeansOfType(GraphQL).size() == 1

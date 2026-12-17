@@ -77,11 +77,11 @@ schema {
 }
 
 type Query {
-  testString: [String]!
-  testBoolean: [Boolean]!
-  testInt: [Int]!
-  testFloat: [Float]!
-  testID: [ID]!
+  testString: [String!]!
+  testBoolean: [Boolean!]!
+  testInt: [Int!]!
+  testFloat: [Float!]!
+  testID: [ID!]!
 }
 """
 

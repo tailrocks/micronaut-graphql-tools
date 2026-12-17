@@ -30,7 +30,6 @@ class DependencyMappingsTransformFunctionalSpec extends PluginFunctionalSpec {
     static final String MAPPINGS = 'META-INF/micronaut-graphql-tools/type-mappings.properties'
     static final String SCHEMA_WITH_MAPPED_TYPES = 'type Query {\n  pet: Pet\n  price: Money\n}\nscalar Money\n'
     static final String RESOURCE = 'build/generated/resources/graphqlTools/main/' + MAPPINGS
-    static final String CONFIGURATION_CACHE = '--configuration-cache'
 
     private void module(String name, String version, Map<String, String> entries) {
         def dir = project.resolve("repo/org/lib/$name/$version")
