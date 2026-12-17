@@ -521,6 +521,33 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         observer.outcomes == [ClientRequestOutcome.ERROR]
     }
 
+    void "a call that fails on an error status ends its observation as an error"() {
+        given:
+        def observer = new RecordingObserver()
+        def transport = Mock(HttpClient)
+        1 * transport.exchange(_ as HttpRequest, _ as Argument, _ as Argument) >> new Publisher<HttpResponse<byte[]>>() {
+            @Override
+            void subscribe(Subscriber<? super HttpResponse<byte[]>> subscriber) {
+                subscriber.onSubscribe(new RecordingSubscription())
+                subscriber.onNext(HttpResponse.<byte[]>status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body('{"errors":[{"message":"overloaded"}]}'.getBytes(StandardCharsets.UTF_8)))
+                subscriber.onComplete()
+            }
+        }
+        def client = new DefaultGraphQLHttpClient(transport, codec, '/graphql', '/graphql', CookieJar.Limits.DEFAULT,
+                [observer] as ClientRequestObserver[], [:], java.time.Clock.systemUTC(), true)
+
+        when:
+        client.executeAsync(request('Lookup', OperationType.QUERY)).get(1, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(ExecutionException)
+        e.cause instanceof io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
+        e.cause.status == 503
+        observer.startedNames == ['Lookup']
+        observer.outcomes == [ClientRequestOutcome.ERROR]
+    }
+
     void "a session stores cookies from a late #responseKind response"() {
         given:
         def publisher = new DelayedPublisher()

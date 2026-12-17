@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client.call
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.env.PropertySource
 import io.micronaut.core.type.Argument
+import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLMediaTypes
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.OperationType
@@ -108,6 +109,62 @@ class GraphQLHttpClientSpec extends Specification {
         where:
         [status, kind] << [[200, 294, 400, 401, 403, 404, 405, 429, 500, 503, 300, 302, 304], StubController.KIND_NAMES].combinations()
         expected = classify(status, kind)
+    }
+
+    void "a strict client throws for a #status response with a #kind body exactly when a default client returns a GraphQL body of an error status"() {
+        when:
+        def strictResult = outcome(clients.strict, status, kind)
+        def lenientResult = outcome(clients.stub, status, kind)
+
+        then:
+        if (errorStatusWithGraphQLBody(status, kind)) {
+            assert lenientResult.type == 'a response'
+            assert strictResult.type == 'a transport failure'
+            def failure = strictResult.failure
+            assert failure.code == 'transport-error'
+            assert failure.status == status
+            assert !failure.timeout
+            assert failure.headers.contains('Content-Type')
+            assert failure.body.startsWith('{') && failure.body.endsWith('}')
+            assert failure.message.startsWith("[transport-error] The server answered $status: the status is an error (failOnErrorStatus) and the body holds GraphQL ")
+            if (kind == 'errors') {
+                assert failure.message.endsWith('errors: boom')
+                assert failure.body == '{"errors":[{"message":"boom"}]}'
+            }
+            if (kind == 'partial') {
+                assert failure.message.endsWith('errors: p')
+            }
+        } else {
+            assert strictResult.type == lenientResult.type
+            assert strictResult.failure?.message == lenientResult.failure?.message
+            assert strictResult.failure?.code == lenientResult.failure?.code
+            if (strictResult.type == 'a response') {
+                def strictResponse = strictResult.response
+                def lenientResponse = lenientResult.response
+                assert strictResponse.httpResponse().code() == lenientResponse.httpResponse().code()
+                assert strictResponse.errors() == lenientResponse.errors()
+                assert strictResponse.hasData() == lenientResponse.hasData()
+                assert strictResponse.data() == lenientResponse.data()
+            }
+        }
+
+        where:
+        [status, kind] << [[200, 294, 400, 401, 403, 404, 405, 429, 500, 503, 300, 302, 304], StubController.KIND_NAMES].combinations()
+    }
+
+    private static Map outcome(GraphQLHttpClient client, int status, String kind) {
+        try {
+            def response = client.executeBlocking(query(), headers(status, kind))
+            [type: 'a response', response: response]
+        } catch (GraphQLTransportException e) {
+            [type: 'a transport failure', failure: e]
+        } catch (GraphQLClientException e) {
+            [type: 'a client failure', failure: e]
+        }
+    }
+
+    private static boolean errorStatusWithGraphQLBody(int status, String kind) {
+        status in [400, 401, 403, 405, 429, 500, 503] && kind in ['data', 'errors', 'partial', 'null-data']
     }
 
     void "a plain text body declared as JSON ends a session call with the status, the headers and the body"() {

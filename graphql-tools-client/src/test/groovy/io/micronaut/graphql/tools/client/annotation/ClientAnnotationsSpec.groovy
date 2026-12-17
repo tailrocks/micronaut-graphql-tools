@@ -64,6 +64,7 @@ class ClientAnnotationsSpec extends Specification {
         metadata.classValue(Client, 'configuration').get() == ClientFixtures.CustomConfiguration
         metadata.stringValue(GraphQLClient, 'webSocketEndpoint').get() == '/api/ws'
         metadata.stringValue(GraphQLClient, 'schema').get() == 'library'
+        metadata.booleanValue(GraphQLClient, 'failOnErrorStatus').get()
     }
 
     def "a client without a value keeps the defaults"() {
@@ -75,6 +76,7 @@ class ClientAnnotationsSpec extends Specification {
         metadata.stringValue(Client, 'id').orElse('') == ''
         metadata.stringValue(GraphQLClient, 'webSocketEndpoint').orElse('') == ''
         metadata.stringValue(GraphQLClient, 'schema').orElse('') == ''
+        !metadata.booleanValue(GraphQLClient, 'failOnErrorStatus').orElse(false)
         !metadata.classValue(Client, 'configuration').filter { it != HttpClientConfiguration }.isPresent()
     }
 

@@ -43,15 +43,18 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
     private final GraphQLCodec codec;
     private final Argument<?> responseType;
     private final boolean unwrap;
+    private final boolean failOnErrorStatus;
     private final Outcome outcome;
     private final Consumer<HttpHeaders> observer;
     private volatile Subscription subscription;
 
-    Call(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, Outcome outcome, @Nullable Consumer<HttpHeaders> observer) {
+    Call(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
+         @Nullable Consumer<HttpHeaders> observer) {
         this.observer = observer;
         this.codec = codec;
         this.responseType = responseType;
         this.unwrap = unwrap;
+        this.failOnErrorStatus = failOnErrorStatus;
         this.outcome = outcome;
     }
 
@@ -72,7 +75,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
             if (isDone()) {
                 return;
             }
-            finish(ResponseClassifier.classify(codec, responseType, unwrap, response, response.body()));
+            finish(ResponseClassifier.classify(codec, responseType, unwrap, failOnErrorStatus, response, response.body()));
         } catch (Throwable e) {
             fail(e);
         }
@@ -88,7 +91,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
                     return;
                 }
                 byte[] body = response.getBody(byte[].class).orElse(null);
-                finish(ResponseClassifier.classify(codec, responseType, unwrap, response, body));
+                finish(ResponseClassifier.classify(codec, responseType, unwrap, failOnErrorStatus, response, body));
             } else {
                 if (isDone()) {
                     return;

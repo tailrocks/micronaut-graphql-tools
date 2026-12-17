@@ -207,7 +207,7 @@ class CallObservationSpec extends Specification {
     }
 
     private ObservedCall<?> observedCall(List<ClientRequestObserver> observers, Consumer<HttpHeaders> headerObserver = null) {
-        new ObservedCall<>(codec, codec.responseType(Argument.mapOf(String, Object), false), false, Outcome.RESPONSE, headerObserver,
+        new ObservedCall<>(codec, codec.responseType(Argument.mapOf(String, Object), false), false, false, Outcome.RESPONSE, headerObserver,
                 observers.toArray(new ClientRequestObserver[0]), 'Lookup', OperationType.QUERY)
     }
 

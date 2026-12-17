@@ -284,6 +284,23 @@ public interface GraphQLHttpClient {
         Builder sessionClock(Clock clock);
 
         /**
+         * Sets whether a 4xx or 5xx response, other than 404, whose body is a GraphQL response fails the call with a
+         * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} instead of being returned as a
+         * {@link GraphQLResponse}. The default is {@code false}. Every other response is classified as before.
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param failOnErrorStatus whether to fail on an error status
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 1.0.0
+         */
+        default Builder failOnErrorStatus(boolean failOnErrorStatus) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support failOnErrorStatus");
+        }
+
+        /**
          * Builds the client. When no HTTP client was supplied, the result owns the client it creates.
          *
          * @return a managed client

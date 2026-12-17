@@ -47,16 +47,16 @@ final class ObservedCall<R> extends Call<R> {
     private boolean publicationReady;
     private Replacement<R> replacement;
 
-    ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, Outcome outcome,
+    ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
                  @Nullable Consumer<HttpHeaders> responseHeadersObserver, ClientRequestObserver[] observers,
                  @Nullable String operationName, @Nullable OperationType operationType) {
-        this(codec, responseType, unwrap, outcome,
+        this(codec, responseType, unwrap, failOnErrorStatus, outcome,
                 ClientCallObservation.start(observers, operationName, operationType, responseHeadersObserver));
     }
 
-    private ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, Outcome outcome,
+    private ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
                          ClientCallObservation observation) {
-        super(codec, responseType, unwrap, outcome, observation);
+        super(codec, responseType, unwrap, failOnErrorStatus, outcome, observation);
         this.observation = observation;
     }
 

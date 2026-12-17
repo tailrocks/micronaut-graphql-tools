@@ -28,6 +28,8 @@ When you create the mapper outside an `ApplicationContext`, include the client p
 
 `sessionClock` controls when a session considers a cookie expired. It defaults to the system UTC clock.
 
+`failOnErrorStatus(true)` makes a 4xx or 5xx response whose body is a GraphQL response end the call with a `GraphQLTransportException`, the same as the member of `@GraphQLClient` that sets it for an injected client. It defaults to `false`, see <<clientFailOnErrorStatus,Failing on an error status>>. The default method of the `Builder` interface throws `UnsupportedOperationException`; the builder of `GraphQLHttpClient.builder()` supports it.
+
 A programmatic client sends requests to the exact endpoint URI. If you supply an `HttpClient`, configure it without a context-path prefix. `build()` returns a `GraphQLHttpClient.Managed`. A managed client closes the transport it creates. If you supply an `HttpClient`, you own that transport and close it separately. The supplied transport remains open and usable after the managed client closes.
 
 In the example, both endpoint variables are absolute URIs, the mapper is configured as above, and `borrowedTransport` is a separately supplied `HttpClient`.
