@@ -32,7 +32,6 @@ class TypeResolverScalarsExtendedAsInputValuesSpec extends AbstractSpec {
 
     static final String SCHEMA2 = TypeScalarsExtendedAsInputValuesSpec.SCHEMA2
 
-
     void "use extended graphql-java scalars as input's properties"() {
         given:
         startContext(schema, SPEC_NAME, config)

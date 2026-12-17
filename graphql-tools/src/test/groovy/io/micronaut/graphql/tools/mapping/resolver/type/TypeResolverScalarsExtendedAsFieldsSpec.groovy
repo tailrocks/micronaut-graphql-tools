@@ -31,7 +31,6 @@ class TypeResolverScalarsExtendedAsFieldsSpec extends AbstractSpec {
 
     static final String SCHEMA2 = TypeScalarsExtendedAsFieldsSpec.SCHEMA2
 
-
     void "use extended graphql-java scalars as method return types"() {
         given:
         startContext(schema, SPEC_NAME)

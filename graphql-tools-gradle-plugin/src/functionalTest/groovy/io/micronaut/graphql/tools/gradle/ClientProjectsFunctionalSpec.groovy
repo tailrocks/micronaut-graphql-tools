@@ -28,7 +28,6 @@ import java.util.stream.Collectors
  */
 abstract class ClientProjectsFunctionalSpec extends PluginFunctionalSpec {
 
-
     static final Map<String, String> SCHEMA_FILES = [
             'query.graphqls'     : '''type Query {
   book(id: ID!): Book

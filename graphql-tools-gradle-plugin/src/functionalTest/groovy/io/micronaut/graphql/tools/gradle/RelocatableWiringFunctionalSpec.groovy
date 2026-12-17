@@ -187,7 +187,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-
     private void groovyProject(String repository) {
         settings()
         schema()

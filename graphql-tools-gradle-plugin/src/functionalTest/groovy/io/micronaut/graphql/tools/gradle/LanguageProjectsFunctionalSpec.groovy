@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-
 import java.nio.file.Files
 import java.util.stream.Collectors
 

@@ -30,9 +30,7 @@ class TypeResolverScalarsStandardAsInputValuesSpec extends AbstractSpec {
 
     static final String SCHEMA1 = TypeScalarsStandardAsInputValuesSpec.SCHEMA1
 
-
     static final String SCHEMA2 = TypeScalarsStandardAsInputValuesSpec.SCHEMA2
-
 
     void "use standard graphql scalars as method return types"() {
         given:

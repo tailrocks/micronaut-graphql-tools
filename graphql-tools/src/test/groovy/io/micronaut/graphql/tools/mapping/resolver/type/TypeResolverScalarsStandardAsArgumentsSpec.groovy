@@ -29,9 +29,7 @@ class TypeResolverScalarsStandardAsArgumentsSpec extends AbstractSpec {
 
     static final String SCHEMA1 = TypeScalarsStandardAsArgumentsSpec.SCHEMA1
 
-
     static final String SCHEMA2 = TypeScalarsStandardAsArgumentsSpec.SCHEMA2
-
 
     void "use standard graphql scalars as method's parameters"() {
         given:
