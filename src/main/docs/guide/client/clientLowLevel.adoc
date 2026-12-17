@@ -40,6 +40,21 @@ After the last request, close both managed clients:
 
 snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-close", indent="0"]
 
+[[clientRuntimeEndpoint]]
+=== A client for an endpoint that is known at run time
+
+`@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, create the client with the builder:
+
+. Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI and `objectMapper(...)`. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
+. To set timeouts, redirects or other transport settings, create the transport yourself with `HttpClient.create(url, configuration)` and an `HttpClientConfiguration` of your own, and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
+. Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. Also close a transport that you supplied: you own it, and closing the managed client does not close it.
+
+A client from the builder differs from an injected one in what it does not carry:
+
+* It has no client observers. An injected client reports each request to the observers that the application's modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder passes no observers, so it records no `graphql.client.requests` timer, whatever transport it uses.
+* It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates or that you supply.
+* The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
+
 == A typed request
 
 The request names the type of its data, so the response is decoded into it:

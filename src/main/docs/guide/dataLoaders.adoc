@@ -41,6 +41,7 @@ snippet::example.tck.DataLoaderHandleScenario[project-base="test-suite", source=
 * A loader that a contributor registers has no bean class and no handle; look it up by name.
 * The lookup by name stays for loaders without a bean class: it is not checked before the application runs, and it fails at the call for a name that no loader has. Prefer the typed parameter or the handle.
 
+[[registryPerExecution]]
 == One registry for each execution
 
 The registry of an execution holds no loader when it is created. A loader is created on first use, from its bean, and is registered in the registry then; so `dispatchAll`, the list of loaders and the statistics see only the loaders that the execution used. A loader that is registered as a bean and never used by an operation is never created for it, and costs nothing: the cost of an operation does not grow with the number of loader beans.
@@ -60,6 +61,26 @@ The library does not dispatch loaders itself: graphql-java does, and the library
 * On the floor leg (graphql-java 21.x) the `DataLoaderDispatcherInstrumentation` of graphql-java tracks the registry that the execution input carries, and treats only its own empty registry instance as "no data loaders". The lazy registry is not that instance, so the loaders created during the execution are dispatched, level by level.
 * From graphql-java 22 the execution selects a `DataLoaderDispatchStrategy`: `NO_OP` for the empty registry (an application without loader beans), and the per-level strategy for any other registry. Newer lines of graphql-java can dispatch from a thread that is not the one that fetched the field. The batch function wrapper installs the context there.
 * The tests of the library run these checks on the floor, default and ceiling legs.
+
+[[dispatchStrategies]]
+==== Opt-in dispatch strategies of graphql-java 25 and later
+
+graphql-java 25.0 added two opt-in strategies that change when it dispatches the registry: chained dispatch (the chained stack of `PerLevelDataLoaderDispatchStrategy`) and exhausted dispatch (`ExhaustedDataLoaderDispatchStrategy`). graphql-java 21.5, 22.4, 23.1 and 24.3 do not contain them. Both are off by default. graphql-java reads a flag of each from the `GraphQLContext` of the execution:
+
+[cols="3,4", options="header"]
+|===
+|Context key |Helper in `graphql.execution.instrumentation.dataloader.DataLoaderDispatchingContextKeys`
+|`__GJ_enable_data_loader_chaining` |`setEnableDataLoaderChaining(GraphQLContext, boolean)`
+|`__GJ_enable_data_loader_exhausted_dispatching` |`setEnableDataLoaderExhaustedDispatching(GraphQLContext, boolean)`
+|===
+
+Set one of them for every execution in an api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] bean: call the helper with the `GraphQLContext` that the contributor receives. The library needs no setting for it. The helper class exists only from graphql-java 25.0. A contributor that calls `context.put("__GJ_enable_data_loader_chaining", true)` compiles against every graphql-java line, and a line without the strategy ignores the key.
+
+* Enable at most one of the two. With both on, graphql-java fails the execution with a `GraphQLException` that says the two cannot be enabled at the same time.
+* graphql-java selects a strategy only for an execution whose registry is not its shared empty one. A contributor bean makes the library set a new registry for each execution, so the flag takes effect without a loader bean (see <<registryPerExecution,One registry for each execution>>).
+* The legs of the library run graphql-java 21.5 (floor), 22.4 (default) and 26.2 (ceiling) on the 1.0 line. The default leg has neither strategy: an application that wants one raises graphql-java itself to 25.0 or later.
+* The tests of the library do not enable either strategy, so this page makes no claim about which loads they cover. Read the graphql-java documentation of the release you use, and test the access pattern of your resolvers.
+* The library adds no timer that dispatches the registry when loads wait.
 
 [[sharedCache]]
 == Sharing a cache across executions
