@@ -56,5 +56,5 @@ Run from the repository root:
 ```
 
 The module compiles with `--release 17`, so the check also runs on JDK 17. The tests are Spock specs in `src/test/groovy`:
-`GraphQLTesterSpec` (the request, the paths and the assertions, against a stub invocation), the architecture rules and
-`DocsPageSpec`. The behaviour against a real schema is tested in the three example suites.
+`GraphQLTesterSpec` (the request, the paths and the assertions, against a stub invocation), `GraphQLTesterRequestSpec` (the
+synthetic request a contributor reads, with the Netty HTTP client on the classpath), the architecture rules and `DocsPageSpec`. The behaviour against a real schema is tested in the three example suites.
