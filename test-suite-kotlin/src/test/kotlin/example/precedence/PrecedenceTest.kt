@@ -33,7 +33,7 @@ class PrecedenceTest {
 
     private fun assertFails(properties: Map<String, Any>, environment: String, code: String): SchemaBindingException {
         val e = failure(properties, environment)
-        assertTrue(e.message!!.startsWith("[$code]"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[$code]"), e.message)
         return e
     }
 
@@ -65,7 +65,7 @@ class PrecedenceTest {
         }
         assertTrue(e is ConfigurationException, e.toString())
         assertEquals(BindingCode.PRECEDENCE_AMBIGUITY, (e as SchemaBindingException).getCode())
-        assertTrue(e.message!!.startsWith("[precedence-ambiguity]"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[precedence-ambiguity]"), e.message)
     }
 
     @Test

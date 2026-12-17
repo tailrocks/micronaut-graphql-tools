@@ -47,17 +47,17 @@ class ExternalModelTest {
     @Test
     fun `a returned class that nothing lists fails the startup with the class and the field`() {
         val e = failure(EXTERNAL_MISSING)
-        assertTrue(e.message!!.startsWith("[class-not-introspected]"), e.message)
-        assertTrue(e.message!!.contains("example.external.unlisted.Unlisted"), e.message)
-        assertTrue(e.message!!.contains("GraphQL coordinate: Query.unlisted"), e.message)
-        assertTrue(e.message!!.contains("@GraphQLModels"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[class-not-introspected]"), e.message)
+        assertTrue(e.message.orEmpty().contains("example.external.unlisted.Unlisted"), e.message)
+        assertTrue(e.message.orEmpty().contains("GraphQL coordinate: Query.unlisted"), e.message)
+        assertTrue(e.message.orEmpty().contains("@GraphQLModels"), e.message)
     }
 
     @Test
     fun `a class reached through a property that nothing lists fails the startup with the field`() {
         val e = failure(EXTERNAL_NESTED)
-        assertTrue(e.message!!.startsWith("[class-not-introspected]"), e.message)
-        assertTrue(e.message!!.contains("example.external.unlisted.Inner"), e.message)
-        assertTrue(e.message!!.contains("Holder.inner"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[class-not-introspected]"), e.message)
+        assertTrue(e.message.orEmpty().contains("example.external.unlisted.Inner"), e.message)
+        assertTrue(e.message.orEmpty().contains("Holder.inner"), e.message)
     }
 }

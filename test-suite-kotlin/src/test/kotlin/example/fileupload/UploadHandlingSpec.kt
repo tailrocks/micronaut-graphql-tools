@@ -50,9 +50,12 @@ abstract class UploadHandlingSpec {
         context.createBean(HttpClient::class.java, embedded.url).use { client ->
             val response = client.toBlocking()
                 .retrieve(HttpRequest.POST("/graphql", body).contentType(MediaType.MULTIPART_FORM_DATA_TYPE), String::class.java)
-            return context.getBean(JsonMapper::class.java).readValue(response, Map::class.java)!!
+            return parse(context, response)
         }
     }
+
+    private fun parse(context: ApplicationContext, json: String): Map<*, *> =
+        checkNotNull(context.getBean(JsonMapper::class.java).readValue(json, Map::class.java)) { "no JSON object in $json" }
 
     // tag::top-level[]
     @Test
@@ -138,8 +141,7 @@ abstract class UploadHandlingSpec {
             val failure = assertThrows(HttpClientResponseException::class.java) { post(embedded, body) }
 
             assertEquals(HttpStatus.BAD_REQUEST, failure.status)
-            val parsed = embedded.applicationContext.getBean(JsonMapper::class.java)
-                .readValue(failure.response.getBody(String::class.java).orElseThrow(), Map::class.java)!!
+            val parsed = parse(embedded.applicationContext, failure.response.getBody(String::class.java).orElseThrow())
             val error = (parsed["errors"] as List<*>)[0] as Map<*, *>
             assertEquals(GraphQLUpload.INVALID_REQUEST_CODE, (error["extensions"] as Map<*, *>)["code"])
             assertTrue(error["message"].toString().contains("no such part"))

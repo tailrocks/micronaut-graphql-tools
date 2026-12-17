@@ -30,7 +30,7 @@ class DataClassTest {
             val schema = context.getBean(GraphQLSchema::class.java)
             val result = GraphQL.newGraphQL(schema).build().execute(query)
             assertTrue(result.errors.isEmpty(), result.errors.toString())
-            result.getData<Map<String, Any?>>()!!
+            checkNotNull(result.getData<Map<String, Any?>>()) { "the response has no data" }
         }
 
     @Test

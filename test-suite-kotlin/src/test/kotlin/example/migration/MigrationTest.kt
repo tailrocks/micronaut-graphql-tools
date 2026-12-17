@@ -28,7 +28,7 @@ class MigrationTest : MigrationRecipeSpec() {
     private fun data(properties: Map<String, Any>, environment: String, query: String): Map<String, Any?> {
         val result = execute(properties, environment, query)
         assertTrue(result.errors.isEmpty(), result.errors.toString())
-        return result.getData<Map<String, Any?>>()!!
+        return checkNotNull(result.getData<Map<String, Any?>>()) { "the response has no data" }
     }
 
     @Test

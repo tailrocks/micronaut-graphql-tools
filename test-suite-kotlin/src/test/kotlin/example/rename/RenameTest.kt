@@ -62,8 +62,8 @@ class RenameTest {
     @Test
     fun `a renamed member and another member for one field fail the startup`() {
         val e = failure(mapOf(), RENAME_CLASH)
-        assertTrue(e.message!!.startsWith("[multiple-methods-found]"), e.message)
-        assertTrue(e.message!!.contains("GraphQL coordinate: Slip.title"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[multiple-methods-found]"), e.message)
+        assertTrue(e.message.orEmpty().contains("GraphQL coordinate: Slip.title"), e.message)
     }
 
     @Test
@@ -87,6 +87,6 @@ class RenameTest {
             runQuery(mapOf(prefixes to true), RENAME_PREFIXES, "{ stamp parcel { id author active } }")
         )
         val off = failure(mapOf(), RENAME_PREFIXES)
-        assertTrue(off.message!!.contains("[field-not-bound]"), off.message)
+        assertTrue(off.message.orEmpty().contains("[field-not-bound]"), off.message)
     }
 }

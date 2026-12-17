@@ -52,11 +52,12 @@ class InputBeansTest {
     fun aNestedInputIsMutableToo() {
         val contact = Contact(name = "Ada", count = 1, address = Address(street = "Main"))
 
-        contact.address!!.street = "Side"
-        contact.address!!.city = ArgumentValue.ofNullable("Paris")
+        val address = checkNotNull(contact.address) { "the contact has no address" }
+        address.street = "Side"
+        address.city = ArgumentValue.ofNullable("Paris")
 
-        assertEquals("Side", contact.address!!.street)
-        assertEquals("Paris", contact.address!!.city.value)
+        assertEquals("Side", contact.address?.street)
+        assertEquals("Paris", contact.address?.city?.value)
     }
 
     @Test

@@ -97,9 +97,9 @@ class EagerBindingTest {
         val failure = exception.bindingFailure()
         assertEquals(BindingCode.INCORRECT_CLASS_MAPPING, failure.code)
         assertEquals(coordinate, failure.coordinate)
-        assertTrue(failure.message!!.contains("GraphQL coordinate: $coordinate"), failure.message)
-        assertTrue(failure.message!!.contains("Mapped method: "), failure.message)
-        assertTrue(failure.message!!.contains("Mapped method: $method()"), failure.message)
+        assertTrue(failure.message.orEmpty().contains("GraphQL coordinate: $coordinate"), failure.message)
+        assertTrue(failure.message.orEmpty().contains("Mapped method: "), failure.message)
+        assertTrue(failure.message.orEmpty().contains("Mapped method: $method()"), failure.message)
     }
 
 }

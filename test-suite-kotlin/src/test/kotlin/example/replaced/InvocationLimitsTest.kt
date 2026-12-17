@@ -31,7 +31,7 @@ class InvocationLimitsTest {
     fun `an invocation that is only secondary fails the startup with the way out`() {
         val failure = assertThrows(Throwable::class.java) { ApplicationContext.run(port, LIMITS_SECONDARY) }
 
-        val message = configuration(failure).message!!
+        val message = configuration(failure).message.orEmpty()
         assertTrue(message.contains("@Secondary"), message)
         assertTrue(message.contains("Fix: remove @Secondary"), message)
     }
@@ -40,7 +40,7 @@ class InvocationLimitsTest {
     fun `a schema template over every invocation fails the startup with the way out`() {
         val failure = assertThrows(Throwable::class.java) { ApplicationContext.run(port, LIMITS_EACH_INVOCATION) }
 
-        val message = configuration(failure).message!!
+        val message = configuration(failure).message.orEmpty()
         assertTrue(message.contains("@EachBean(GraphQLInvocation.class)"), message)
         assertTrue(message.contains("target the application's own bean type"), message)
     }
