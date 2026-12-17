@@ -19,8 +19,21 @@ import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
 import org.dataloader.Try
 import org.dataloader.ValueCache
 import spock.lang.Specification
+import spock.util.concurrent.PollingConditions
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -45,6 +58,8 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         volatile Closure<CompletableFuture> lookup
         volatile Throwable setFailure
         volatile Throwable deleteFailure
+        /** when set, every delete after this many fails */
+        volatile Integer failDeletesAfter
 
         @Override
         CompletableFuture<String> get(String key) {
@@ -73,12 +88,18 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
             Map<String, String> batch = [:]
             keys.eachWithIndex { String key, int i -> batch[key] = newValues[i] }
             sets << batch
+            if (setGate != null) {
+                // the values land (or the store fails) only when the gate opens, as a slow remote cache would answer
+                return setGate.thenApply {
+                    if (setFailure != null) {
+                        throw new CompletionException(setFailure)
+                    }
+                    values.putAll(batch)
+                    newValues
+                }
+            }
             if (setFailure != null) {
                 return CompletableFuture.<List<String>> failedFuture(setFailure)
-            }
-            if (setGate != null) {
-                // the values land only when the gate opens, as a slow remote cache would store them
-                return setGate.thenApply { values.putAll(batch); newValues }
             }
             values.putAll(batch)
             CompletableFuture.completedFuture(newValues)
@@ -87,8 +108,8 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         @Override
         CompletableFuture<Void> delete(String key) {
             deletes << key
-            if (deleteFailure != null) {
-                return CompletableFuture.<Void> failedFuture(deleteFailure)
+            if (deleteFailure != null || (failDeletesAfter != null && deletes.size() > failDeletesAfter)) {
+                return CompletableFuture.<Void> failedFuture(deleteFailure ?: new IllegalStateException('cache down'))
             }
             if (deleteGate != null) {
                 return deleteGate.thenAccept { values.remove(key) }
@@ -134,6 +155,18 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
 
     static <T> T await(CompletionStage<T> stage) {
         stage.toCompletableFuture().get(10, TimeUnit.SECONDS)
+    }
+
+    /** Runs the work on the pool, and returns once the work has started, so that "not done yet" says that it waits and not that it never ran. */
+    private static CompletableFuture<Void> background(ExecutorService pool, Closure work) {
+        def started = new CountDownLatch(1)
+        def future = CompletableFuture.runAsync({ started.countDown(); work.call() }, pool)
+        assert started.await(10, TimeUnit.SECONDS)
+        future
+    }
+
+    private static void eventually(Closure conditions) {
+        new PollingConditions(timeout: 10).eventually(conditions)
     }
 
     private void invalidate(String... keys) {
@@ -393,11 +426,10 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         def pool = Executors.newSingleThreadExecutor()
 
         when:
-        def invalidation = CompletableFuture.runAsync({ invalidate('a') }, pool)
-        Thread.sleep(200)
+        def invalidation = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
 
         then: 'the delete ran, and the invalidation still waits for the store that it overtook'
-        cache.deletes == ['a']
         !invalidation.isDone()
 
         when:
@@ -420,11 +452,10 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         def pool = Executors.newSingleThreadExecutor()
 
         when:
-        def invalidation = CompletableFuture.runAsync({ store.invalidateAll() }, pool)
-        Thread.sleep(200)
+        def invalidation = background(pool) { store.invalidateAll() }
+        eventually { assert cache.clears.get() == 1 }
 
         then:
-        cache.clears.get() == 1
         !invalidation.isDone()
 
         when:
@@ -445,8 +476,8 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         def pool = Executors.newSingleThreadExecutor()
 
         when:
-        def invalidation = CompletableFuture.runAsync({ invalidate('a') }, pool)
-        Thread.sleep(200)
+        def invalidation = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
 
         then:
         !invalidation.isDone()
@@ -460,6 +491,283 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
 
         cleanup:
         pool.shutdownNow()
+    }
+
+    def "two overlapping invalidations both wait for the value that is still on its way, and neither returns while it can land"() {
+        given: 'a value whose store is slow, and a delete that is slow once the store has landed'
+        cache.setGate = new CompletableFuture<Void>()
+        await(store.resolve(['a'], immediate))
+        def pool = Executors.newFixedThreadPool(2)
+
+        when: 'two invalidations of the key run while the store is pending'
+        def first = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
+        def second = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a', 'a'] }
+
+        then: 'the second one does not return on the strength of its own delete'
+        !first.isDone()
+        !second.isDone()
+
+        when: 'the store lands while the delete that repairs it is held'
+        cache.deleteGate = new CompletableFuture<Void>()
+        cache.setGate.complete(null)
+        eventually { assert cache.values == [a: 'A'] && cache.deletes.size() == 3 }
+
+        then: 'the stale value is in the cache and neither call has returned'
+        !first.isDone()
+        !second.isDone()
+
+        when:
+        cache.deleteGate.complete(null)
+        first.get(10, TimeUnit.SECONDS)
+        second.get(10, TimeUnit.SECONDS)
+
+        then: 'when the second call returned, the cache was empty'
+        cache.values.isEmpty()
+        store.inFlightSize() == 0
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "an invalidation from a continuation of a load result returns: the store is issued before the callers complete"() {
+        given:
+        cache.setGate = new CompletableFuture<Void>()
+        def batch = new CompletableFuture<Map<String, String>>()
+        def invalidated = new CompletableFuture<Void>()
+        def pool = Executors.newSingleThreadExecutor()
+        store.resolve(['a'], { batch }).thenAccept {
+            invalidate('a')
+            invalidated.complete(null)
+        }
+
+        when: 'the batch function completes on another thread, so the continuation runs there'
+        pool.submit { batch.complete([a: 'A']) }
+
+        then: 'the set was issued although the continuation is already waiting for it'
+        eventually { assert cache.sets == [[a: 'A']] && cache.deletes == ['a'] }
+        !invalidated.isDone()
+
+        when:
+        cache.setGate.complete(null)
+        invalidated.get(10, TimeUnit.SECONDS)
+
+        then:
+        cache.values.isEmpty()
+        cache.deletes == ['a', 'a']
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "an invalidation while the lookup of the cache is pending stores nothing of that load"() {
+        given:
+        def lookup = new CompletableFuture<List<Try<String>>>()
+        cache.lookup = { keys -> lookup }
+        def owner = store.resolve(['a'], immediate)
+
+        when:
+        invalidate('a')
+        lookup.complete([Try.<String> failed(new NoSuchElementException('a'))])
+
+        then:
+        await(owner) == [a: 'A']
+        cache.deletes == ['a']
+        cache.sets.isEmpty()
+        cache.values.isEmpty()
+        store.inFlightSize() == 0
+    }
+
+    def "the key is deleted again when the store that was overtaken failed"() {
+        given:
+        cache.setGate = new CompletableFuture<Void>()
+        cache.setFailure = new IllegalStateException('cache down')
+        await(store.resolve(['a'], immediate))
+        def pool = Executors.newSingleThreadExecutor()
+
+        when:
+        def invalidation = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
+        cache.setGate.complete(null)
+        invalidation.get(10, TimeUnit.SECONDS)
+
+        then: 'a failed store is no failed invalidation, and the key was deleted again anyway'
+        cache.deletes == ['a', 'a']
+        cache.values.isEmpty()
+        store.inFlightSize() == 0
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "an invalidation fails when the delete that repairs an overtaken store fails"() {
+        given:
+        cache.setGate = new CompletableFuture<Void>()
+        cache.failDeletesAfter = 1
+        await(store.resolve(['a'], immediate))
+        def pool = Executors.newSingleThreadExecutor()
+
+        when:
+        def invalidation = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
+        cache.setGate.complete(null)
+        invalidation.get(10, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(java.util.concurrent.ExecutionException)
+        e.cause instanceof IllegalStateException
+        e.cause.message.contains("'names'")
+        cache.deletes == ['a', 'a']
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "a key of another type than the cache's is skipped by an invalidation"() {
+        given:
+        def typed = Mock(ValueCache)
+        typed.delete(_) >> { throw new ClassCastException('not a String') }
+        def local = new ValueCacheSharedLoaderStore<String, String>('names', typed, [])
+
+        when:
+        local.invalidateKeys([42] as Set, { it })
+
+        then:
+        noExceptionThrown()
+    }
+
+    def "a cache that cannot delete or clear fails the invalidation"() {
+        given:
+        def unsupported = Mock(ValueCache)
+        unsupported.delete(_) >> { throw new ValueCache.ValueCachingNotSupported() }
+        unsupported.clear() >> { throw new ValueCache.ValueCachingNotSupported() }
+        def local = new ValueCacheSharedLoaderStore<String, String>('names', unsupported, [])
+
+        when:
+        local.invalidateKeys(['a'] as Set, { it })
+
+        then:
+        thrown(IllegalStateException)
+
+        when:
+        local.invalidateAll()
+
+        then:
+        thrown(IllegalStateException)
+    }
+
+    def "the lists that the store hands to the cache cannot be changed by the cache"() {
+        given:
+        def seen = []
+        def spying = Mock(ValueCache)
+        spying.getValues(_) >> { List keys -> seen << keys; CompletableFuture.completedFuture([Try.failed(new NoSuchElementException())]) }
+        spying.setValues(_, _) >> { List keys, List values -> seen << keys << values; CompletableFuture.completedFuture(values) }
+        def local = new ValueCacheSharedLoaderStore<String, String>('names', spying, [])
+
+        when:
+        await(local.resolve(['a'], immediate))
+        seen.each { it.add('x') }
+
+        then:
+        thrown(UnsupportedOperationException)
+    }
+
+    def "the first failure of a lookup and the first failure of a store are logged at WARN, and later ones are not"() {
+        given:
+        def appender = new ListAppender<ILoggingEvent>()
+        appender.start()
+        def logger = (Logger) LoggerFactory.getLogger(ValueCacheSharedLoaderStore)
+        logger.addAppender(appender)
+        cache.lookup = { keys -> CompletableFuture.failedFuture(new IllegalStateException('cache down')) }
+        cache.setFailure = new IllegalStateException('cache down')
+
+        when:
+        3.times { await(store.resolve(['a'], immediate)) }
+
+        then:
+        appender.list.findAll { it.level == Level.WARN && it.formattedMessage.contains('lookup') }.size() == 1
+        appender.list.findAll { it.level == Level.WARN && it.formattedMessage.contains('store loaded values') }.size() == 1
+
+        cleanup:
+        logger.detachAppender(appender)
+    }
+
+    def "concurrent loads and invalidations over a slow asynchronous cache never leave a value older than the last invalidation"() {
+        given: 'a cache whose every call answers after a random delay up to 1.5 ms, three writers over three keys, and readers that keep loads in flight'
+        def scheduler = Executors.newScheduledThreadPool(4)
+        def delay = { ThreadLocalRandom.current().nextInt(0, 1500) }
+        def later = { Closure op ->
+            def future = new CompletableFuture()
+            scheduler.schedule({
+                try {
+                    future.complete(op.call())
+                } catch (Throwable t) {
+                    future.completeExceptionally(t)
+                }
+            } as Runnable, (long) delay(), TimeUnit.MICROSECONDS)
+            future
+        }
+        def memory = new ConcurrentHashMap<String, Integer>()
+        def slow = [
+                get       : { String k -> later { memory[k] ?: { throw new NoSuchElementException(k) }() } },
+                getValues : { List<String> ks -> later { ks.collect { String k -> memory[k] == null ? Try.failed(new NoSuchElementException(k)) : Try.succeeded(memory[k]) } } },
+                set       : { String k, Integer v -> later { memory[k] = v; v } },
+                setValues : { List<String> ks, List<Integer> vs -> later { ks.eachWithIndex { String k, int i -> memory[k] = vs[i] }; vs } },
+                delete    : { String k -> later { memory.remove(k); null } },
+                clear     : { -> later { memory.clear(); null } },
+        ] as ValueCache<String, Integer>
+        def local = new ValueCacheSharedLoaderStore<String, Integer>('numbers', slow, [])
+        def keys = ['k0', 'k1', 'k2']
+        def db = keys.collectEntries { [(it): new java.util.concurrent.atomic.AtomicInteger()] }
+        def violations = new AtomicLong()
+        def verified = new AtomicLong()
+        def stop = new AtomicBoolean()
+        def pool = Executors.newFixedThreadPool(9)
+        def loader = { List<String> ks ->
+            later { ks.collectEntries { String k -> [(k): db[k].get()] } }
+        }
+
+        when:
+        def futures = (0..<3).collect { int writer ->
+            pool.submit {
+                def random = new Random(writer)
+                while (!stop.get()) {
+                    String key = keys[random.nextInt(keys.size())]
+                    int written = db[key].incrementAndGet()
+                    local.invalidateKeys([key] as Set, { it })
+                    def cached = memory[key]
+                    if (cached != null && cached < written) {
+                        violations.incrementAndGet()
+                    }
+                    def seen = local.resolve([key], loader).toCompletableFuture().get(10, TimeUnit.SECONDS)
+                    verified.incrementAndGet()
+                    if (seen[key] < written) {
+                        violations.incrementAndGet()
+                    }
+                }
+            }
+        } + (0..<6).collect { int reader ->
+            pool.submit {
+                def random = new Random(100 + reader)
+                while (!stop.get()) {
+                    local.resolve([keys[random.nextInt(keys.size())]], loader).toCompletableFuture().get(10, TimeUnit.SECONDS)
+                }
+            }
+        }
+        Thread.sleep(2500)
+        stop.set(true)
+        futures*.get(30, TimeUnit.SECONDS)
+        println "ValueCacheSharedLoaderStore stress: verified=${verified.get()} violations=${violations.get()}"
+
+        then:
+        verified.get() > 100
+        violations.get() == 0
+        eventually { assert local.inFlightSize() == 0 }
+
+        cleanup:
+        pool.shutdownNow()
+        scheduler.shutdownNow()
     }
 
     def "a cache that fails to delete or clear fails the invalidation, after every key was tried"() {

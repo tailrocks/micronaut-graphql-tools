@@ -50,14 +50,17 @@ import java.util.function.Function;
  * never fails a load. One lock guards the map of loads in progress. It is held only for map operations, never while the cache or the
  * batch function runs or while a future completes.</p>
  *
- * <p>The callers and the joiners of a load complete as soon as the batch function returns. The entry stays in flight until
- * {@code setValues} has completed, so that there is no moment at which a key is neither in flight nor in the cache: a call
- * in between joins the finished entry. Only a value is stored. A failure, a missing key and a {@code null} value complete the entry and
- * are forgotten, and are never passed to the cache. A failure of {@code setValues} is logged and does not fail the load.</p>
+ * <p>When the batch function returns, the store issues {@code setValues} and does not wait for it, and then completes the callers and
+ * the joiners of the load. The issue comes first because a continuation of a caller may invalidate, and an invalidation waits for the
+ * pending sets. The entry stays in flight until {@code setValues} has completed, so that there is no moment at which a key is neither
+ * in flight nor in the cache: a call in between joins the finished entry. Only a value is stored. A failure, a missing key and a
+ * {@code null} value complete the entry and are forgotten, and are never passed to the cache. A failure of {@code setValues} is logged
+ * and does not fail the load.</p>
  *
- * <p>Invalidation drops the entry in flight, so that a load that started before it stores nothing, and then deletes the key in the
- * cache and waits for the cache. A {@code setValues} that was already issued when the key was dropped may complete after the delete,
- * so once it has completed the key is deleted again, and the invalidation waits for that too.</p>
+ * <p>Invalidation drops the entry in flight, so that a load that started before it stores nothing, deletes the key in the cache and
+ * waits. It also waits for every {@code setValues} of the key that has not completed, whoever dropped it: such a set may land after the
+ * delete, so once it has completed the store deletes the key again, and the invalidation waits for that delete too. When an
+ * invalidation returns, no value that was loaded before it is in the cache or on its way there.</p>
  *
  * @param <K> the key type, with a stable {@code equals} and {@code hashCode}
  * @param <V> the value type
@@ -72,7 +75,10 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
     private final List<GraphQLSharedLoaderListener> listeners;
     private final ReentrantLock lock = new ReentrantLock();
     private final Map<K, InFlight<V>> inFlight = new HashMap<>();
+    /** The entries whose {@code setValues} has not settled yet, by key, in the order they started; guarded by the lock. */
+    private final Map<K, List<InFlight<V>>> pendingSets = new HashMap<>();
     private final AtomicBoolean setFailureLogged = new AtomicBoolean();
+    private final AtomicBoolean lookupFailureLogged = new AtomicBoolean();
 
     public ValueCacheSharedLoaderStore(String name, ValueCache<K, V> cache, List<GraphQLSharedLoaderListener> listeners) {
         this.name = name;
@@ -130,9 +136,8 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
             if (failure != null) {
                 result.completeExceptionally(SharedLoaderStore.unwrap(failure));
             } else {
-                synchronized (found) {
-                    result.complete(found);
-                }
+                // every write to found happened before the future that this runs on completed, so no monitor is needed
+                result.complete(found);
             }
         });
         return result;
@@ -145,7 +150,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         List<K> ownedKeys = new ArrayList<>(owned.keySet());
         CompletionStage<List<Try<V>>> lookup;
         try {
-            lookup = cache.getValues(ownedKeys);
+            lookup = cache.getValues(List.copyOf(ownedKeys));
             if (lookup == null) {
                 lookup = CompletableFuture.failedFuture(new IllegalStateException("getValues returned null"));
             }
@@ -165,10 +170,10 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
 
     private void answered(Map<K, InFlight<V>> owned, List<K> ownedKeys, int joins, @Nullable List<Try<V>> tries, @Nullable Throwable failure,
                           Function<List<K>, CompletionStage<Map<K, V>>> loader, Map<K, V> found, CompletableFuture<Void> done) {
-        if (failure != null) {
-            LOG.debug("The ValueCache of the shared loader '{}' failed to answer a lookup, which counts as a miss", name, failure);
-        }
         boolean usable = failure == null && tries != null && tries.size() == ownedKeys.size();
+        if (!usable) {
+            lookupFailed(failure, tries == null ? null : tries.size(), ownedKeys.size());
+        }
         Map<K, V> hits = new LinkedHashMap<>();
         Map<K, InFlight<V>> missing = new LinkedHashMap<>();
         for (int i = 0; i < ownedKeys.size(); i++) {
@@ -214,6 +219,17 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         stage.whenComplete((loaded, loadFailure) -> loaded(missing, loaded, loadFailure, found, done));
     }
 
+    private void lookupFailed(@Nullable Throwable failure, @Nullable Integer answered, int asked) {
+        String what = failure != null ? SharedLoaderStore.unwrap(failure).toString()
+                : answered == null ? "it answered no list" : "it answered " + answered + " entries for " + asked + " keys";
+        if (lookupFailureLogged.compareAndSet(false, true)) {
+            LOG.warn("The ValueCache of the shared loader '{}' did not answer a lookup, which counts as a miss, so the keys are loaded; "
+                    + "the loads are not affected. Later failures of this cache are logged at DEBUG: {}", name, what);
+        } else {
+            LOG.debug("The ValueCache of the shared loader '{}' did not answer a lookup, which counts as a miss: {}", name, what, failure);
+        }
+    }
+
     /** Completes the entries of a finished batch function, and then stores the values that are still current. */
     private void loaded(Map<K, InFlight<V>> missing, @Nullable Map<K, V> loaded, @Nullable Throwable loadFailure, Map<K, V> found,
                         CompletableFuture<Void> done) {
@@ -237,8 +253,8 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                 if (value == null) {
                     inFlight.remove(key);
                 } else {
-                    // the entry stays in flight until the cache has the value
-                    own.getValue().setting = true;
+                    // the entry stays in flight until the cache has the value, and counts as a pending set until then
+                    pendingSets.computeIfAbsent(key, k -> new ArrayList<>(1)).add(own.getValue());
                     setKeys.add(key);
                     setValues.add(value);
                     setting.add(own.getValue());
@@ -247,7 +263,18 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         } finally {
             lock.unlock();
         }
+        for (int i = 0; i < setKeys.size(); i++) {
+            K key = setKeys.get(i);
+            InFlight<V> entry = setting.get(i);
+            entry.settled.whenComplete((ignored, failure) -> forgetPending(key, entry));
+        }
         try {
+            // the store is issued before anything completes: a continuation of a caller may invalidate, and an invalidation waits for
+            // the pending sets, so the set must already be on its way when the first continuation runs
+            if (!setKeys.isEmpty()) {
+                store(setKeys, setValues, setting);
+            }
+        } finally {
             for (Map.Entry<K, InFlight<V>> own : missing.entrySet()) {
                 if (cause != null) {
                     own.getValue().future.completeExceptionally(cause);
@@ -265,17 +292,28 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                 }
                 done.complete(null);
             }
-        } finally {
-            if (!setKeys.isEmpty()) {
-                store(setKeys, setValues, setting);
+        }
+    }
+
+    private void forgetPending(K key, InFlight<V> entry) {
+        lock.lock();
+        try {
+            List<InFlight<V>> pending = pendingSets.get(key);
+            if (pending != null) {
+                pending.remove(entry);
+                if (pending.isEmpty()) {
+                    pendingSets.remove(key);
+                }
             }
+        } finally {
+            lock.unlock();
         }
     }
 
     private void store(List<K> keys, List<V> values, List<InFlight<V>> entries) {
         CompletionStage<?> set;
         try {
-            set = cache.setValues(keys, values);
+            set = cache.setValues(List.copyOf(keys), List.copyOf(values));
             if (set == null) {
                 set = CompletableFuture.completedFuture(null);
             }
@@ -344,9 +382,12 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         lock.lock();
         try {
             for (Object key : loaderKeys) {
-                InFlight<V> dropped = inFlight.remove((K) key);
-                if (dropped != null && dropped.setting) {
-                    settling.add(dropped);
+                inFlight.remove((K) key);
+                // every set that has not settled, not only the ones that this call dropped: an earlier invalidation may have dropped
+                // one, and this call must not return while that value can still land
+                List<InFlight<V>> sets = pendingSets.get((K) key);
+                if (sets != null) {
+                    settling.addAll(sets);
                 }
             }
         } finally {
@@ -358,7 +399,20 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         for (InFlight<V> entry : settling) {
             pending.add(entry.settled);
         }
-        await(pending, loaderKeys.size() + " key(s)");
+        try {
+            await(pending, loaderKeys.size() + " key(s)");
+        } finally {
+            // a load that began after the first drop may have looked the key up before the delete landed, and holds a stale value:
+            // it must not be joinable by a call that starts after this one returns
+            lock.lock();
+            try {
+                for (Object key : loaderKeys) {
+                    inFlight.remove((K) key);
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
     }
 
     @Override
@@ -366,10 +420,8 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         List<InFlight<V>> settling = new ArrayList<>();
         lock.lock();
         try {
-            for (InFlight<V> entry : inFlight.values()) {
-                if (entry.setting) {
-                    settling.add(entry);
-                }
+            for (List<InFlight<V>> sets : pendingSets.values()) {
+                settling.addAll(sets);
             }
             inFlight.clear();
         } finally {
@@ -380,7 +432,17 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         for (InFlight<V> entry : settling) {
             pending.add(entry.settled);
         }
-        await(pending, "every key");
+        try {
+            await(pending, "every key");
+        } finally {
+            // see invalidateKeys: loads that began between the first drop and the end of the clear may hold a value that the clear missed
+            lock.lock();
+            try {
+                inFlight.clear();
+            } finally {
+                lock.unlock();
+            }
+        }
     }
 
     /** @return the number of loads in progress, including the values that are on their way to the cache */
@@ -397,6 +459,9 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         try {
             CompletableFuture<Void> deleted = cache.delete(key);
             return deleted == null ? CompletableFuture.completedFuture(null) : deleted;
+        } catch (ClassCastException wrongKeyType) {
+            // a key of another type than the loader's cannot be in the cache, as in the cache of the library
+            return CompletableFuture.completedFuture(null);
         } catch (Throwable thrown) {
             return CompletableFuture.failedFuture(thrown);
         }
@@ -435,8 +500,6 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         final CompletableFuture<V> future = new CompletableFuture<>();
         /** Completes when the cache has stored the value of this entry, and the key was deleted again if it was dropped meanwhile. */
         final CompletableFuture<Void> settled = new CompletableFuture<>();
-        /** Whether the batch function returned and the value is on its way to the cache; guarded by the lock of the store. */
-        boolean setting;
 
         void settle(@Nullable Throwable failure) {
             if (failure == null) {

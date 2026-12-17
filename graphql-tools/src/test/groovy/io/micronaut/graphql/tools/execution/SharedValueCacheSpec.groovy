@@ -488,9 +488,58 @@ type Item {
         found[0].formattedMessage.contains('value-cache=true')
     }
 
+    void "a cache bean that injects a Provider of GraphQLSharedLoaderCache starts, and can invalidate through it"() {
+        given:
+        startContext(SCHEMA, SPEC + '.provider', entry('product-loader'))
+        load('productLoader', 'a')
+
+        when:
+        cache(ProviderCache).invalidateThroughTheLibrary('a')
+
+        then:
+        cache(ProviderCache).deletes == ['a']
+        load('productLoader', 'a').data.load == ['a#2']
+    }
+
+    void "a cache bean that injects GraphQLSharedLoaderCache itself is a cycle that fails the startup, which the guide says to break with a Provider"() {
+        when:
+        startContext(SCHEMA, SPEC + '.cycle', entry('product-loader') + ['micronaut.graphql.tools.eager-init': true])
+
+        then:
+        def e = thrown(Exception)
+        causes(e).any { it instanceof io.micronaut.context.exceptions.BeanInstantiationException }
+        // where the stack runs out decides whether the JVM reports it as the overflow or as a failed bootstrap of a lambda
+        causes(e).any { it instanceof StackOverflowError || it instanceof BootstrapMethodError }
+    }
+
+    void "the cache bean is found by the qualifier of Micronaut: without regard to case, and by the simple class name when it has no @Named"() {
+        given:
+        startContext(SCHEMA, SPEC + '.qualifier', entry('product-loader') + entry('brand-loader'))
+
+        when:
+        load('productLoader', 'a')
+        load('productLoader', 'a')
+        load('brandLoader', 'b')
+        load('brandLoader', 'b')
+
+        then: '@Named("PRODUCTloader") serves productLoader, and the class BrandLoader serves brandLoader'
+        batches('productLoader') == 1
+        batches('brandLoader') == 1
+        cache(UpperCaseCache).values == [a: 'a#1']
+        cache(QualifierBeans.BrandLoader).values == [b: 'b#1']
+    }
+
     private List<ExecutionResult> subscribe(int events) {
         def result = invoke("subscription { items(events: ${events}) { title } }".toString())
         Flux.from(result.<Publisher<ExecutionResult>> getData()).collectList().block()
+    }
+
+    private static List<Throwable> causes(Throwable e) {
+        List<Throwable> chain = []
+        for (Throwable cause = e; cause != null && !chain.contains(cause); cause = cause.cause) {
+            chain << cause
+        }
+        chain
     }
 
     /** The message of the failure that the startup raised: the cause that carries a code, not the wrapper that lists the failures. */
@@ -664,6 +713,55 @@ type Item {
     @Singleton
     @Named('flakyLoader')
     static class FlakyCache extends RecordingCache {
+    }
+
+    @Requires(property = 'spec.name', value = SPEC + '.qualifier')
+    @Singleton
+    @Named('PRODUCTloader')
+    static class UpperCaseCache extends RecordingCache {
+    }
+
+    /** Holds a cache bean that has no qualifier, so that Micronaut names it after its simple class name. */
+    static class QualifierBeans {
+        @Requires(property = 'spec.name', value = SPEC + '.qualifier')
+        @Singleton
+        static class BrandLoader extends RecordingCache {
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC + '(\\..*)?')
+    @Singleton
+    static class BrandLoader implements MappedBatchLoader<String, String> {
+        @Override
+        CompletionStage<Map<String, String>> load(Set<String> keys) {
+            int batch = count('brandLoader')
+            CompletableFuture.completedFuture(keys.collectEntries { [(it): it + '#' + batch] } as Map<String, String>)
+        }
+    }
+
+    /** A cache that reaches the library's invalidation through a {@code Provider}, which does not make a cycle. */
+    @Requires(property = 'spec.name', value = SPEC + '.provider')
+    @Singleton
+    @Named('productLoader')
+    static class ProviderCache extends RecordingCache {
+        private final jakarta.inject.Provider<GraphQLSharedLoaderCache> library
+
+        ProviderCache(jakarta.inject.Provider<GraphQLSharedLoaderCache> library) {
+            this.library = library
+        }
+
+        void invalidateThroughTheLibrary(String key) {
+            library.get().invalidate('productLoader', key)
+        }
+    }
+
+    /** A cache that injects the library's invalidation directly, which is a cycle. */
+    @Requires(property = 'spec.name', value = SPEC + '.cycle')
+    @Singleton
+    @Named('productLoader')
+    static class CycleCache extends RecordingCache {
+        CycleCache(GraphQLSharedLoaderCache library) {
+        }
     }
 
     /** Gives {@code productLoader} an own ValueCache through its options. */

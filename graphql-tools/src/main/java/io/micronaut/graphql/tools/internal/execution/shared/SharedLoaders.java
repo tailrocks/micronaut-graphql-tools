@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.context.BeanContext;
+import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
@@ -155,9 +156,9 @@ public final class SharedLoaders {
             String problem = fix < 0 ? message : message.substring(0, fix);
             String remedy = fix < 0 ? "" : stripEnd(message.substring(fix + "Fix: ".length())) + ", or ";
             String key = PREFIX + "." + configuration.getName();
-            throw failure(e.getCode(), problem + "The default entry " + key + " applies to the loader '" + loader
+            throw new ExecutionSetupException(e.getCode(), problem + "The default entry " + key + " applies to the loader '" + loader
                     + "' because its name matches " + key + ".applies-to. Fix: " + remedy + "narrow " + key
-                    + ".applies-to so that it leaves the loader out, or give the loader an entry of its own.");
+                    + ".applies-to so that it leaves the loader out, or give the loader an entry of its own.", e.getCause());
         }
     }
 
@@ -245,10 +246,20 @@ public final class SharedLoaders {
         Optional<ValueCache> cache;
         try {
             cache = beans.findBean(ValueCache.class, Qualifiers.byName(loader));
+        } catch (NonUniqueBeanException e) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true, and more than one org.dataloader.ValueCache bean "
+                    + "matches the qualifier @Named(\"" + loader + "\") for the loader '" + loader + "'. Fix: keep exactly one of them, or "
+                    + "give the others another qualifier.", e);
         } catch (RuntimeException e) {
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true, and the ValueCache bean with the qualifier @Named(\""
-                    + loader + "\") for the loader '" + loader + "' cannot be used: " + e.getMessage()
-                    + " Fix: register exactly one ValueCache bean with that qualifier.");
+                    + loader + "\") for the loader '" + loader + "' cannot be created: " + e.getClass().getSimpleName()
+                    + (root == e ? "" : ", caused by " + root) + ". A cache bean that injects GraphQLSharedLoaderCache is a cycle; inject a "
+                    + "Provider of it instead. Fix: correct the failure of the bean, which is the cause of this exception, or remove "
+                    + key + ".value-cache.", e);
         }
         if (cache.isEmpty()) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true, and the application has no org.dataloader.ValueCache "
@@ -326,6 +337,10 @@ public final class SharedLoaders {
 
     private static ExecutionSetupException failure(BindingCode code, String message) {
         return new ExecutionSetupException(code, message);
+    }
+
+    private static ExecutionSetupException failure(BindingCode code, String message, Throwable cause) {
+        return new ExecutionSetupException(code, message, cause);
     }
 
     /** The default entry together with its parsed {@code applies-to} patterns. */
