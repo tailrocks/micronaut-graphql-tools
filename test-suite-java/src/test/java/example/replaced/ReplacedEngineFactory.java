@@ -25,7 +25,11 @@ import jakarta.inject.Singleton;
 @Factory
 public class ReplacedEngineFactory {
 
-    public static final String ENGINE = "replaced-engine";
+    /**
+     * Not the environment of {@link ReplacedBeansFactory#ENGINE}: that factory brings its own schema and engine, so
+     * activating both in one context makes the {@code GraphQL} bean ambiguous.
+     */
+    public static final String ENGINE = "replaced-engine-on-library-schema";
 
     @Requires(env = ENGINE)
     @Bean
