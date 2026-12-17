@@ -10,7 +10,7 @@ The schema does not declare a `Connection` interface or the `node` interface of 
 
 == The classes
 
-One class backs each object type. Each is a Java record, a Kotlin data class or a Groovy class that carries `@GraphQLType`, so that its introspection is generated at compile time:
+One class backs each object type. Each is a Java record, a Kotlin data class or a Groovy class that is introspected (`@Introspected` or `@GraphQLType`), so that its introspection is generated at compile time:
 
 snippet::example.relay.ArticleConnection[project-base="test-suite", source="test", tags="types", indent="0"]
 
