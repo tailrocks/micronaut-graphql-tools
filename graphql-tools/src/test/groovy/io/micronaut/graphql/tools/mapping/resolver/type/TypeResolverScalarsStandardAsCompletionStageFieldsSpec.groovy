@@ -21,7 +21,7 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
-import org.intellij.lang.annotations.Language
+import io.micronaut.graphql.tools.mapping.type.TypeScalarsStandardAsCompletionStageFieldsSpec
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -30,43 +30,9 @@ class TypeResolverScalarsStandardAsCompletionStageFieldsSpec extends AbstractSpe
 
     static final String SPEC_NAME = "TypeResolverScalarsStandardAsCompletionStageFieldsSpec"
 
-    @Language("GraphQL")
-    static final String SCHEMA1 = """
-schema {
-  query: Query
-}
+    static final String SCHEMA1 = TypeScalarsStandardAsCompletionStageFieldsSpec.SCHEMA1
 
-type Query {
-  test: Test
-}
-
-type Test {
-  testString: String
-  testBoolean: Boolean
-  testInt: Int
-  testFloat: Float
-  testID: ID
-}
-"""
-
-    @Language("GraphQL")
-    static final String SCHEMA2 = """
-schema {
-  query: Query
-}
-
-type Query {
-  test: Test
-}
-
-type Test {
-  testString: String!
-  testBoolean: Boolean!
-  testInt: Int!
-  testFloat: Float!
-  testID: ID!
-}
-"""
+    static final String SCHEMA2 = TypeScalarsStandardAsCompletionStageFieldsSpec.SCHEMA2
 
     void "use standard graphql scalars as method return types wrapped with CompletionStage"() {
         given:

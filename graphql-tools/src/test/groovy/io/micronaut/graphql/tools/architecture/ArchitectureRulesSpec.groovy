@@ -121,7 +121,7 @@ class ArchitectureRulesSpec extends Specification {
         assert unreadRuntime.empty: "The shared rules do not read these classes of the modules that run in an application: ${unreadRuntime}"
         assert missingBuildTool.empty: "The published modules do not contain these build-tool classes: ${missingBuildTool}"
         assert readBuildTool.empty: "The shared rules read these build-tool classes: ${readBuildTool}"
-        runtimeClasses.size() > classes.size()
+        assert runtimeClasses.size() > classes.size(): "The shared rules read ${runtimeClasses.size()} classes, no more than the ${classes.size()} of the library and the binding module: the other modules that run in an application are not imported"
     }
 
     void "the classes of the library and the binding module are found"() {

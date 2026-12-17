@@ -38,17 +38,6 @@ class EagerInitSpec extends AbstractSpec {
     static final AtomicInteger BINDINGS = new AtomicInteger()
 
     @Language("GraphQL")
-    static final String VALID = """
-schema {
-  query: Query
-}
-
-type Query {
-  hello: String
-}
-"""
-
-    @Language("GraphQL")
     static final String BROKEN = """
 schema {
   query: Query
@@ -71,7 +60,7 @@ type Query {
 
     void "a valid schema starts, and the first request does no binding work"() {
         when:
-        startContext(VALID, SPEC_NAME)
+        startContext(HELLO_SCHEMA, SPEC_NAME)
 
         then: 'bound at startup'
         BINDINGS.get() == 1
@@ -87,7 +76,7 @@ type Query {
 
     void "a valid schema starts with an application-defined GraphQL bean, and the schema is already bound"() {
         when:
-        startContext(VALID, SPEC_NAME_OWN_GRAPHQL)
+        startContext(HELLO_SCHEMA, SPEC_NAME_OWN_GRAPHQL)
 
         then:
         BINDINGS.get() == 1
@@ -113,7 +102,7 @@ type Query {
 
     void "with eager-init false a valid schema is bound on first use"() {
         when:
-        startContext(VALID, SPEC_NAME, ['micronaut.graphql.tools.eager-init': false])
+        startContext(HELLO_SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.eager-init': false])
 
         then:
         BINDINGS.get() == 0

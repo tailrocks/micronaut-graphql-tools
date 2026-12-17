@@ -22,64 +22,16 @@ import io.micronaut.graphql.tools.annotation.GraphQLInput
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
-import org.intellij.lang.annotations.Language
+import io.micronaut.graphql.tools.mapping.type.TypeScalarsStandardAsInputValuesSpec
 
 class TypeResolverScalarsStandardAsInputValuesSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "TypeResolverScalarsStandardAsInputValuesSpec"
 
-    @Language("GraphQL")
-    static final String SCHEMA1 = """
-schema {
-  query: Query
-}
-
-type Query {
-  test: Test
-}
-
-type Test {
-  hello(input: HelloInput): String
-}
-
-input HelloInput {
-  testString: String
-  testBoolean1: Boolean
-  testBoolean2: Boolean
-  testInt1: Int
-  testInt2: Int
-  testFloat1: Float
-  testFloat2: Float
-  testID: ID
-}
-"""
+    static final String SCHEMA1 = TypeScalarsStandardAsInputValuesSpec.SCHEMA1
 
 
-    @Language("GraphQL")
-    static final String SCHEMA2 = """
-schema {
-  query: Query
-}
-
-type Query {
-  test: Test
-}
-
-type Test {
-  hello(input: HelloInput!): String
-}
-
-input HelloInput {
-  testString: String!
-  testBoolean1: Boolean!
-  testBoolean2: Boolean!
-  testInt1: Int!
-  testInt2: Int!
-  testFloat1: Float!
-  testFloat2: Float!
-  testID: ID!
-}
-"""
+    static final String SCHEMA2 = TypeScalarsStandardAsInputValuesSpec.SCHEMA2
 
 
     void "use standard graphql scalars as method return types"() {

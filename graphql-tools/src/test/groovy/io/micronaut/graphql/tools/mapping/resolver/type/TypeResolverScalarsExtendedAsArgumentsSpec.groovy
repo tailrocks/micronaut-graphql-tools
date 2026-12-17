@@ -21,65 +21,15 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
-import org.intellij.lang.annotations.Language
+import io.micronaut.graphql.tools.mapping.type.TypeScalarsExtendedAsArgumentsSpec
 
 class TypeResolverScalarsExtendedAsArgumentsSpec extends AbstractSpec {
 
     static final String SPEC_NAME = "TypeResolverScalarsExtendedAsArgumentsSpec"
 
-    @Language("GraphQL")
-    static final String SCHEMA1 = """
-scalar Long
-scalar Short
-scalar BigDecimal
-scalar BigInteger
+    static final String SCHEMA1 = TypeScalarsExtendedAsArgumentsSpec.SCHEMA1
 
-schema {
-  query: Query
-}
-
-type Query {
-  test: Test
-}
-
-type Test {
-  hello(
-      testLong1: Long
-      testLong2: Long
-      testShort1: Short
-      testShort2: Short
-      testBigDecimal: BigDecimal
-      testBigInteger: BigInteger
-  ): String
-}
-"""
-
-    @Language("GraphQL")
-    static final String SCHEMA2 = """
-scalar Long
-scalar Short
-scalar BigDecimal
-scalar BigInteger
-
-schema {
-  query: Query
-}
-
-type Query {
-  test: Test
-}
-
-type Test {
-  hello(
-      testLong1: Long!
-      testLong2: Long!
-      testShort1: Short!
-      testShort2: Short!
-      testBigDecimal: BigDecimal!
-      testBigInteger: BigInteger
-  ): String
-}
-"""
+    static final String SCHEMA2 = TypeScalarsExtendedAsArgumentsSpec.SCHEMA2
 
     void "use extended graphql-java scalars as method's parameters"() {
         given:

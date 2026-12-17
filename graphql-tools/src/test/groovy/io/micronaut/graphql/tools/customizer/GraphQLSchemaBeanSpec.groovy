@@ -27,7 +27,6 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
-import org.intellij.lang.annotations.Language
 
 class GraphQLSchemaBeanSpec extends AbstractSpec {
 
@@ -36,20 +35,9 @@ class GraphQLSchemaBeanSpec extends AbstractSpec {
     static final String SPEC_NAME_OWN_GRAPHQL_FROM_LIBRARY_SCHEMA = "GraphQLSchemaBeanSpec.ownGraphQLFromLibrarySchema"
     static final String SPEC_NAME_OWN_SCHEMA = "GraphQLSchemaBeanSpec.ownSchema"
 
-    @Language("GraphQL")
-    static final String SCHEMA = """
-schema {
-  query: Query
-}
-
-type Query {
-  hello: String
-}
-"""
-
     void "the schema is a bean, and the library's GraphQL bean runs it"() {
         given:
-        startContext(SCHEMA, SPEC_NAME)
+        startContext(HELLO_SCHEMA, SPEC_NAME)
 
         when:
         def schema = applicationContext.getBean(GraphQLSchema)
@@ -62,7 +50,7 @@ type Query {
 
     void "an application that provides its own GraphQL bean gets no second one"() {
         given:
-        startContext(SCHEMA, SPEC_NAME_OWN_GRAPHQL)
+        startContext(HELLO_SCHEMA, SPEC_NAME_OWN_GRAPHQL)
 
         when:
         def graphQLs = applicationContext.getBeansOfType(GraphQL)
@@ -75,7 +63,7 @@ type Query {
 
     void "an application that builds its own GraphQL bean from the library's schema"() {
         given:
-        startContext(SCHEMA, SPEC_NAME_OWN_GRAPHQL_FROM_LIBRARY_SCHEMA)
+        startContext(HELLO_SCHEMA, SPEC_NAME_OWN_GRAPHQL_FROM_LIBRARY_SCHEMA)
 
         when:
         def graphQLs = applicationContext.getBeansOfType(GraphQL)
@@ -103,7 +91,7 @@ type Query {
 
     static GraphQLSchema ownSchema() {
         return new SchemaGenerator().makeExecutableSchema(
-                new SchemaParser().parse(SCHEMA),
+                new SchemaParser().parse(HELLO_SCHEMA),
                 RuntimeWiring.newRuntimeWiring()
                         .type('Query') { it.dataFetcher('hello', new StaticDataFetcher('own')) }
                         .build()

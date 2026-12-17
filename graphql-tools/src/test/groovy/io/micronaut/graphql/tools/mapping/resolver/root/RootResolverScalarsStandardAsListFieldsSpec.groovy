@@ -70,21 +70,6 @@ type Query {
 }
 """
 
-    @Language("GraphQL")
-    static final String SCHEMA4 = """
-schema {
-  query: Query
-}
-
-type Query {
-  testString: [String]!
-  testBoolean: [Boolean]!
-  testInt: [Int]!
-  testFloat: [Float]!
-  testID: [ID]!
-}
-"""
-
     void "use standard graphql scalars as List method return types"() {
         given:
         startContext(schema, SPEC_NAME)
@@ -109,7 +94,7 @@ type Query {
         result.data.testID == ['id1', 'id2']
 
         where:
-        schema << [SCHEMA1, SCHEMA2, SCHEMA3, SCHEMA4]
+        schema << [SCHEMA1, SCHEMA2, SCHEMA3]
     }
 
     @Requires(property = 'spec.name', value = SPEC_NAME)

@@ -58,17 +58,6 @@ class QualifiedBeansEdgesSpec extends AbstractSpec {
     static final String LIBRARY = 'QualifiedBeansEdgesSpec.library'
 
     @Language("GraphQL")
-    static final String SCHEMA = """
-schema {
-  query: Query
-}
-
-type Query {
-  hello: String
-}
-"""
-
-    @Language("GraphQL")
     static final String ADMIN_SDL = """
 schema {
   query: AdminQuery
@@ -270,7 +259,7 @@ type AdminQuery {
 
     static TypeDefinitionRegistry registry() {
         def registry = new TypeDefinitionRegistry()
-        registry.merge(new SchemaParser().parse(SCHEMA))
+        registry.merge(new SchemaParser().parse(HELLO_SCHEMA))
         registry
     }
 
