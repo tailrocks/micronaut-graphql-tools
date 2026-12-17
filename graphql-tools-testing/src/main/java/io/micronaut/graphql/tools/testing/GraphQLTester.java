@@ -19,9 +19,10 @@ import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.NonNull;
-import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.simple.SimpleHttpRequest;
 import jakarta.inject.Singleton;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Mono;
@@ -90,7 +91,9 @@ public final class GraphQLTester {
     }
 
     GraphQLTestResponse run(GraphQLTestRequest call) {
-        MutableHttpRequest<String> http = HttpRequest.POST(PATH, "");
+        // Not HttpRequest.POST: the static factory returns the request of the first HttpRequestFactory on the classpath, which is the
+        // Netty client request when an application has the Netty client, and that request does not implement getCookies().
+        MutableHttpRequest<String> http = new SimpleHttpRequest<>(HttpMethod.POST, PATH, "");
         call.headers().forEach(http::header);
         if (!call.context().isEmpty()) {
             http.setAttribute(CONTEXT_ATTRIBUTE, Map.copyOf(call.context()));
