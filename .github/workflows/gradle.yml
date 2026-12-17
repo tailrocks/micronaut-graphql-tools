@@ -16,8 +16,10 @@ on:
   # A manual run of the whole file on a ref, for example `gh workflow run gradle.yml --ref 2.0.x`: the one green full run of a commit (a milestone tag)
   # while merges keep arriving. It has its own concurrency group (below), so no push or pull request run cancels it.
   workflow_dispatch:
+# `actions: read` lets the gate step of a push read the push run of the parent commit (`.github/scripts/push-gate.sh`).
 permissions:
   contents: read
+  actions: read
 # The run name tells the edit-only runs apart from the real ones: `required checks` of an edit run reads the real run by it.
 run-name: ${{ github.event.action == 'edited' && github.event.changes.base == null && 'Java CI (title or body edit)' || 'Java CI' }}
 concurrency:
@@ -95,7 +97,8 @@ jobs:
           key: ${{ steps.setup.outputs.seed-key }}
 
   # A pull request runs the Java 25 default leg only: the other legs skip every step and end green, so their names and the required checks stay.
-  # A push, a merge queue run and a manual run run every leg, so a break on the floor or the ceiling shows on 2.0.x (revert on red).
+  # A push, a merge queue run and a manual run run every leg, so a break on the floor or the ceiling shows on 2.0.x (revert on red). Every leg also skips its steps when no changed path is a library input
+  # (a push: when it is one commit on top of a parent whose push run was green and it changes only documents or CI files).
   build:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
@@ -121,17 +124,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -309,11 +319,17 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -369,17 +385,24 @@ jobs:
           persist-credentials: false
       # Decides from the changed paths whether the library checks have work: `classify-changes.py librarydocs` (the library class, but a
       # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -439,17 +462,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -504,17 +534,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the build tools jobs have work: `classify-changes.py buildtools`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the build tools jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           buildtools=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              buildtools=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py buildtools)
+              buildtools=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py buildtools "${flags[@]}")
             else
               echo "Could not diff against the base: running the build tools jobs."
             fi
@@ -601,17 +638,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -662,17 +706,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           library=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library)
+              library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
               echo "Could not diff against the base: running the library jobs."
             fi
@@ -719,19 +770,29 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # The job always runs (a skipped job would fail `required checks`); this step decides whether the profile does. A pull request that
-      # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. Every other event
-      # (merge queue, push) profiles, and the nightly run profiles every scenario.
+      # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. So does a push of one commit (a
+      # squash merge) on top of a parent with a green push run, that changes only documents or CI files (`push-gate.sh`, then `classify-changes.py compiletime --push`). Every other push and the merge queue profile,
+      # and the nightly run profiles every scenario.
       - name: Decide whether the compile-time budget applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           run=true
-          if [ "$EVENT" = pull_request ]; then
-            if changed=$(git diff --name-only HEAD^1 HEAD); then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               if grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$' <<<"$changed"; then
                 echo "A path that can move the compile time changed: profiling."
+              elif [ "${#flags[@]}" -gt 0 ]; then
+                # a push also needs every path to be a document or a CI file (the same push rule as the other gates)
+                run=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py compiletime "${flags[@]}")
               else
                 run=false
                 echo "No path that can move the compile time changed: the profile is skipped (the nightly run covers it)."
@@ -820,17 +881,24 @@ jobs:
           persist-credentials: false
       # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
-      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
+      # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           native=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native "${flags[@]}")
             else
               echo "Could not diff against the base: building the native images."
             fi
@@ -885,17 +953,24 @@ jobs:
           persist-credentials: false
       # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
-      # `test-classify-changes.py` checks it against the build files). Every other event (push, merge queue, manual run) and every doubt builds them.
+      # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
+      # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           native=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native)
+              native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native "${flags[@]}")
             else
               echo "Could not diff against the base: building the native images."
             fi
@@ -956,6 +1031,9 @@ jobs:
       - name: Test the gate check
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-check-gate.py
+      - name: Test the push gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: .github/scripts/test-push-gate.sh
       - name: Test the title or body edit mirror
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-mirror-real-run.py
@@ -990,17 +1068,24 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. Every other event runs them.
+      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
+      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
       - name: Decide whether the docs job applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           docs=true
-          if [ "$EVENT" = pull_request ]; then
+          flags=()
+          if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+            flags=(--push)
+          fi
+          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-              docs=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py docs)
+              docs=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py docs "${flags[@]}")
             else
               echo "Could not diff against the base: running the docs job."
             fi
