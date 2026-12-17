@@ -23,6 +23,7 @@ import graphql.schema.GraphQLObjectType
 import graphql.schema.GraphQLSchema
 import graphql.schema.GraphQLUnionType
 import spock.lang.Specification
+import spock.util.concurrent.PollingConditions
 
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
@@ -205,12 +206,11 @@ class AbstractTypeResolverSpec extends Specification {
 
         when:
         def references = DiscardableClassLoaderFixture.resolveFromDiscardableLoader(subject, schema, "Album")
-        for (int i = 0; i < 100 && references.any { it.get() != null }; i++) {
-            System.gc()
-            Thread.sleep(50)
-        }
 
-        then:
-        references.every { it.get() == null }
+        then: 'collections run until the class loader and its classes are gone'
+        new PollingConditions(timeout: 10, delay: 0.05).eventually {
+            System.gc()
+            assert references.every { it.get() == null }
+        }
     }
 }
