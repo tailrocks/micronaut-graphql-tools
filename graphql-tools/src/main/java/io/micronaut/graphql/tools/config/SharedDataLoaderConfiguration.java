@@ -21,6 +21,7 @@ import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Makes the cache of one batch loader shared by all executions, under
@@ -31,12 +32,19 @@ import java.time.Duration;
  *
  * <p>An entry that is invalid, or names no loader, fails the startup. {@link #getScope()} and {@link #getMaxSize()} have no
  * default: sharing is a decision about who may see whose data, and the application states it.</p>
+ *
+ * <p>The entry named {@value #DEFAULT} is the default entry. It is not a loader name: it holds the settings for every loader whose
+ * name matches a pattern of {@link #getAppliesTo()} and that has no entry of its own. A loader with an entry of its own never
+ * takes anything from the default entry.</p>
  */
 @EachProperty(SharedDataLoaderConfiguration.PREFIX)
 public class SharedDataLoaderConfiguration {
 
     /** The prefix of the entries: {@value}. */
     public static final String PREFIX = GraphQLToolsConfiguration.PREFIX + ".execution.shared-data-loaders";
+
+    /** The name of the default entry, which is not the name of a loader: {@value}. */
+    public static final String DEFAULT = "default";
 
     /** The value of {@link #getScope()} for a cache that every caller shares: {@value}. */
     public static final String SCOPE_GLOBAL = "global";
@@ -50,6 +58,7 @@ public class SharedDataLoaderConfiguration {
     private Duration timeToLive;
     private boolean allowContext;
     private boolean inSubscriptions;
+    private List<String> appliesTo;
 
     /**
      * @param name the name of the entry, as written in the property key
@@ -160,6 +169,27 @@ public class SharedDataLoaderConfiguration {
      */
     public void setInSubscriptions(boolean inSubscriptions) {
         this.inSubscriptions = inSubscriptions;
+    }
+
+    /**
+     * @return the patterns of the loader names that the default entry covers, or {@code null} when it is not set
+     */
+    @Nullable
+    public List<String> getAppliesTo() {
+        return appliesTo;
+    }
+
+    /**
+     * Sets the loaders that the default entry (the entry named {@value #DEFAULT}) covers: a list of loader names, in which {@code *}
+     * stands for any run of characters, such as {@code [product*, brand]}, or {@code ["*"]} for every loader. A loader is shared
+     * by the default entry when its name matches a pattern and it has no entry of its own. Matching ignores case and the characters
+     * {@code -}, {@code _} and {@code .}, as the name of an entry does. Required for the default entry, so that nothing is shared
+     * by accident, and ignored by any other entry. Every pattern must match a loader, or the startup fails.
+     *
+     * @param appliesTo the patterns of the loader names
+     */
+    public void setAppliesTo(@Nullable List<String> appliesTo) {
+        this.appliesTo = appliesTo;
     }
 
 }

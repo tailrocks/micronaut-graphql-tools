@@ -95,6 +95,7 @@ public final class DataLoaderTable {
             customizersByName.computeIfAbsent(String.valueOf(customizer.getLoaderName()), name -> new ArrayList<>()).add(customizer);
         }
         Map<String, SharedDataLoaderConfiguration> shared = SharedLoaders.byName(sharedConfigurations);
+        SharedLoaders.DefaultEntry defaultEntry = SharedLoaders.takeDefault(shared);
         SharedLoaders.rejectAmbiguous(kinds.keySet().stream().map(DataLoaderTable::nameOf).toList(), shared);
         List<Entry> list = new ArrayList<>(kinds.size());
         Map<String, Entry> names = new HashMap<>();
@@ -110,6 +111,9 @@ public final class DataLoaderTable {
             List<GraphQLDataLoaderOptionsCustomizer> own = customizersByName.remove(name);
             GraphQLDataLoaderOptionsCustomizer[] customizerArray = own == null ? NO_CUSTOMIZERS : own.toArray(NO_CUSTOMIZERS);
             SharedDataLoaderConfiguration sharedConfiguration = shared.remove(SharedLoaders.normalized(name));
+            if (sharedConfiguration == null && defaultEntry != null && defaultEntry.covers(name)) {
+                sharedConfiguration = defaultEntry.configuration();
+            }
             SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
                     : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
                             definition.getBeanType().getName(), customizerArray, listeners, partitioners);
@@ -130,6 +134,15 @@ public final class DataLoaderTable {
                 }
             }
             list.add(entry);
+        }
+        if (defaultEntry != null) {
+            List<String> unmatched = defaultEntry.unmatched(list.stream().map(Entry::name).toList());
+            if (!unmatched.isEmpty()) {
+                throw new ExecutionSetupException(BindingCode.DATA_LOADER_NOT_FOUND, SharedLoaders.PREFIX + "."
+                        + defaultEntry.configuration().getName() + ".applies-to has the pattern '" + unmatched.get(0)
+                        + "', which matches no batch loader bean. " + known(list)
+                        + " Fix: write a name of a loader, as written in its @Named qualifier or its class name, with * for any run of characters.");
+            }
         }
         if (!shared.isEmpty()) {
             SharedDataLoaderConfiguration unknown = shared.values().iterator().next();

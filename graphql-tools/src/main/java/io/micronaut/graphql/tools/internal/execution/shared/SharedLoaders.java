@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -75,7 +76,31 @@ public final class SharedLoaders {
                         + other.getName() + " name the same loader. Fix: keep one of them.");
             }
         }
+        for (SharedDataLoaderConfiguration configuration : configurations) {
+            if (configuration.getAppliesTo() != null && !isDefault(configuration)) {
+                String key = PREFIX + "." + configuration.getName();
+                throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".applies-to is set, but only the entry " + PREFIX + "."
+                        + SharedDataLoaderConfiguration.DEFAULT + " has an applies-to; the entry of a loader is named after the loader. "
+                        + "Fix: remove " + key + ".applies-to, or move the settings to " + PREFIX + "." + SharedDataLoaderConfiguration.DEFAULT + ".");
+            }
+        }
         return byName;
+    }
+
+    /** @return whether the entry is the default entry, which holds the settings of the loaders that its {@code applies-to} names */
+    private static boolean isDefault(SharedDataLoaderConfiguration configuration) {
+        return normalized(configuration.getName()).equals(SharedDataLoaderConfiguration.DEFAULT);
+    }
+
+    /**
+     * Takes the default entry out of the entries by name, because it names no loader.
+     *
+     * @param configurations the entries by their normalized name; the default entry is removed from it
+     * @return the default entry, or {@code null} when the application has none
+     */
+    public static DefaultEntry takeDefault(Map<String, SharedDataLoaderConfiguration> configurations) {
+        SharedDataLoaderConfiguration configuration = configurations.remove(SharedDataLoaderConfiguration.DEFAULT);
+        return configuration == null ? null : new DefaultEntry(configuration);
     }
 
     /**
@@ -113,6 +138,32 @@ public final class SharedLoaders {
                                                           String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
                                                           List<GraphQLSharedLoaderListener> listeners,
                                                           List<GraphQLSharedCachePartitioner> partitioners) {
+        try {
+            return build(configuration, loader, contextual, beanType, customizers, listeners, partitioners);
+        } catch (ExecutionSetupException e) {
+            if (!isDefault(configuration)) {
+                throw e;
+            }
+            // the loader has no entry of its own: say why the default entry reaches it, and extend the one fix of the message
+            String message = e.getMessage();
+            int fix = message.lastIndexOf("Fix: ");
+            String problem = fix < 0 ? message : message.substring(0, fix);
+            String remedy = fix < 0 ? "" : stripEnd(message.substring(fix + "Fix: ".length())) + ", or ";
+            String key = PREFIX + "." + configuration.getName();
+            throw failure(e.getCode(), problem + "The default entry " + key + " applies to the loader '" + loader
+                    + "' because its name matches " + key + ".applies-to. Fix: " + remedy + "narrow " + key
+                    + ".applies-to so that it leaves the loader out, or give the loader an entry of its own.");
+        }
+    }
+
+    private static String stripEnd(String sentence) {
+        return sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
+    }
+
+    private static SharedLoaderStore<Object, Object> build(SharedDataLoaderConfiguration configuration, String loader, boolean contextual,
+                                                           String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
+                                                           List<GraphQLSharedLoaderListener> listeners,
+                                                           List<GraphQLSharedCachePartitioner> partitioners) {
         String key = PREFIX + "." + configuration.getName();
         String scope = configuration.getScope();
         if (scope == null) {
@@ -208,6 +259,97 @@ public final class SharedLoaders {
 
     private static ExecutionSetupException failure(BindingCode code, String message) {
         return new ExecutionSetupException(code, message);
+    }
+
+    /** The default entry together with its parsed {@code applies-to} patterns. */
+    public static final class DefaultEntry {
+
+        private final SharedDataLoaderConfiguration configuration;
+        private final List<String> patterns;
+        private final List<String> written;
+
+        /**
+         * @param configuration the entry named {@code default}
+         * @throws ExecutionSetupException when it has no {@code applies-to}, or a pattern in it is blank
+         */
+        DefaultEntry(SharedDataLoaderConfiguration configuration) {
+            this.configuration = configuration;
+            String key = PREFIX + "." + configuration.getName() + ".applies-to";
+            List<String> appliesTo = configuration.getAppliesTo();
+            if (appliesTo == null || appliesTo.isEmpty()) {
+                throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + " is not set. The default entry shares the cache of the "
+                        + "loaders it lists, so that nothing is shared by accident. Fix: list the loader names it covers, with * for any "
+                        + "run of characters, such as " + key + "=product*,brand, or " + key + "=* for every loader that has no entry "
+                        + "of its own; or remove " + PREFIX + "." + configuration.getName() + ".");
+            }
+            List<String> normalizedPatterns = new ArrayList<>(appliesTo.size());
+            for (String pattern : appliesTo) {
+                String normalized = pattern == null ? "" : normalized(pattern.strip());
+                if (normalized.isEmpty()) {
+                    throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + " has an empty pattern. Fix: write a loader name, with * "
+                            + "for any run of characters, or remove the pattern.");
+                }
+                normalizedPatterns.add(normalized);
+            }
+            this.patterns = List.copyOf(normalizedPatterns);
+            this.written = appliesTo.stream().map(String::strip).toList();
+        }
+
+        /** @return the default entry */
+        public SharedDataLoaderConfiguration configuration() {
+            return configuration;
+        }
+
+        /**
+         * @param loader the name of a loader
+         * @return whether a pattern of {@code applies-to} matches it
+         */
+        public boolean covers(String loader) {
+            String name = normalized(loader);
+            return patterns.stream().anyMatch(pattern -> glob(pattern, name));
+        }
+
+        /**
+         * @param loaders the names of all loaders
+         * @return the patterns, as written, that match none of them
+         */
+        public List<String> unmatched(List<String> loaders) {
+            List<String> names = loaders.stream().map(SharedLoaders::normalized).toList();
+            List<String> none = new ArrayList<>();
+            for (int i = 0; i < patterns.size(); i++) {
+                String pattern = patterns.get(i);
+                if (names.stream().noneMatch(name -> glob(pattern, name))) {
+                    none.add(written.get(i));
+                }
+            }
+            return none;
+        }
+
+        /** Matches a name against a pattern in which {@code *} stands for any run of characters, the empty one included. */
+        private static boolean glob(String pattern, String name) {
+            int p = 0;
+            int n = 0;
+            int star = -1;
+            int resume = 0;
+            while (n < name.length()) {
+                if (p < pattern.length() && pattern.charAt(p) == '*') {
+                    star = p++;
+                    resume = n;
+                } else if (p < pattern.length() && pattern.charAt(p) == name.charAt(n)) {
+                    p++;
+                    n++;
+                } else if (star >= 0) {
+                    p = star + 1;
+                    n = ++resume;
+                } else {
+                    return false;
+                }
+            }
+            while (p < pattern.length() && pattern.charAt(p) == '*') {
+                p++;
+            }
+            return p == pattern.length();
+        }
     }
 
 }

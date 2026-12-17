@@ -16,6 +16,7 @@ interface-field-resolver
 errors
 data-loader
 data-loader-options
+data-loader-value-cache
 enums
 error-mapping
 bean-scopes

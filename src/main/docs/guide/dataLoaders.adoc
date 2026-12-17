@@ -108,6 +108,7 @@ micronaut:
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero and at most about 292 years; a longer value fails the startup with `shared-data-loader-config`.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.allow-context` | `false` | Accepts a loader that receives the execution context.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.in-subscriptions` | `false` | Lets subscription operations use the shared cache.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.applies-to` | none, required for the entry named `default` | The loader names that the entry `default` covers, with `*` for any run of characters (see <<sharedDefault,One entry for many loaders>>). Ignored by any other entry.
 |===
 
 * `scope` and `max-size` have no default: sharing is a decision about who may see whose data, and a shared cache is always bounded. `*` is the name of the loader.
@@ -125,6 +126,39 @@ CAUTION: A shared value is loaded by one caller and handed to every other caller
 A loader that receives the context (`BatchLoaderWithContext`, `MappedBatchLoaderWithContext`) is context dependent by construction, so the startup rejects it as shared with `[shared-data-loader-context]` unless the entry sets `allow-context: true`. The batch function then runs with the context of the execution that started the load, and the key contexts of the calls that hit or joined are not passed.
 
 The startup also fails with `[shared-data-loader-options]` when a `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. To check this the startup calls `customize` once on fresh options, so a customizer must work without an execution. A `GraphQLSharedLoaderListener` bean observes lookups (hits, joins and misses), evictions and expirations, for metrics.
+
+[[sharedDefault]]
+=== One entry for many loaders
+
+An application with many reference-data loaders does not need an entry for each. The entry named `default` has the same keys as the entry of a loader, plus a required `applies-to`: the list of loader names it covers. A name may use `*` for any run of characters, so `product*` covers `productLoader` and `productTypeLoader`, and `"*"` covers every loader. As for a named entry, matching ignores case and the characters `-`, `_` and `.`. Quote a `*` in YAML, which reads an unquoted one as an alias:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      execution:
+        shared-data-loaders:
+          default:
+            scope: global
+            max-size: 5000
+            time-to-live: 10m
+            applies-to: ["product*", "brand-loader", "category*"]
+          category-loader:
+            scope: global
+            max-size: 100
+----
+
+In a properties file or an environment variable the list is a comma separated text: `micronaut.graphql.tools.execution.shared-data-loaders.default.applies-to=product*,brand-loader`.
+
+CAUTION: The default entry shares data between callers exactly as a named entry does, and it is easier to widen by mistake. A cache that the whole JVM shares hands the value that one caller loaded to every other caller, and a hit skips the authorization of the batch function. List only the loaders whose values are the same for every caller, such as reference data. Never cover a loader whose values depend on the user, the role or the permissions of the caller, and be careful with `"*"`: it also covers every loader that you add later. `scope: partitioned` separates tenants only. `allow-context: true` on the default entry accepts every covered loader that receives the execution context, so it states that none of them depends on it.
+
+* A loader is shared by the default entry when its name matches a pattern of `applies-to` and it has no entry of its own. An entry of its own wins entirely: the loader takes nothing from the default entry, so the entry needs its own `scope` and `max-size`. In the example `category-loader` has `max-size: 100`, and the pattern `category*` does not apply to it.
+* The default entry gives each loader its own cache: `max-size` and `time-to-live` apply to each covered loader, not to all of them together.
+* Without `applies-to`, or with an empty list, the entry fails the startup with `[shared-data-loader-config]` that names the key, so that nothing is shared by accident. A pattern that matches no loader fails the startup with `[data-loader-not-found]`.
+* Every check of a named entry applies to each loader that the default covers: `scope`, `max-size` and `time-to-live`, `allow-context` for a loader that receives the context, a partitioner bean for `partitioned`, and the options of its customizers. The message names the loader and the key `default`.
+* `default` is not a loader name under this prefix. A loader that is itself named `default` has no entry of its own; list `default` in `applies-to` to share it with the settings of the default entry.
+* The default entry covers a loader that has a customizer too, and the startup rejects a customizer that sets a cache map or a cache key function there. A customizer that sets a `ValueCache` (see <<applicationCache,An application cache through the options customizer>>) is not rejected, and its cache would sit behind the shared one, so name such a loader in `applies-to` by pattern rather than cover it with `"*"`.
 
 === One cache for each partition
 
@@ -176,8 +210,28 @@ snippet::example.tck.DataLoaderOptionsScenario[project-base="test-suite", source
 * The customizer applies to its loader and to no other. A customizer that names no loader bean fails the startup with `[data-loader-not-found]`, and the message lists the loaders that exist.
 * Several customizers of one loader run by order (`@Order` or `Ordered#getOrder()`), lowest first, and each gets the options that the previous one returned.
 * A customizer should return new options rather than change the ones it was given. Changing the argument in place can be ignored on java-dataloader 3.x (see the caching of a subscription below); the options that a customizer returns are always used.
-* It runs each time the loader is created, so once for each execution that uses the loader. Return new options (and a new cache map, if you set one) rather than shared ones.
+* It runs each time the loader is created, so once for each execution that uses the loader. Options that hold state, such as a cache map, are then new for each execution unless the customizer returns the same object on purpose. That is correct only for an object that is thread-safe and meant to outlive an execution, such as the application cache below; do not hand the same mutable options or cache map to several executions otherwise.
 * The library calls no setter of `DataLoaderOptions`, because the setters differ between java-dataloader 3.x, where the options are mutable and a setter returns the same object, and 6.x, where they are immutable and are copied with `transform`. Write the body with the API of the version that your application has. The example overrides `maxBatchSize()`, which both lines have; with the setters of 3.x it is `return options.setMaxBatchSize(2);`, and with 6.x it is `return options.transform(builder -> builder.setMaxBatchSize(2));`.
+
+[[applicationCache]]
+=== An application cache through the options customizer
+
+A loader that is not under `shared-data-loaders` can use a cache that the application owns, which several executions share, for example one backed by Caffeine or Redis. Register the cache as a `@Singleton` `ValueCache` bean and give it to the loader from its customizer:
+
+snippet::example.tck.DataLoaderValueCacheScenario[project-base="test-suite", source="test", tags="value-cache", indent="0"]
+
+snippet::example.tck.DataLoaderValueCacheScenario[project-base="test-suite", source="test", tags="customizer", indent="0"]
+
+The loader still keeps its own cache for each execution, in front of the value cache, so a key is asked of the application cache once for each execution. A failed future from `get` is a miss; the value of a batch is passed to `set`.
+
+* Use a `ValueCache`, not a `CacheMap`. The `ValueCache` interface is the same in java-dataloader 3.x and 6.x. The `CacheMap` interface is not (`set` in 3.x, `putIfAbsentAtomically` in 6.x), so one would tie the application to a line, and `DefaultCacheMap` is not thread-safe in 3.x, so a cache map shared by executions needs a concurrent implementation of its own.
+* The example returns new options with `valueCache()` overridden, which both lines have, as the example above overrides `maxBatchSize()`. New options discard the options that the customizer received, including the settings of customizers that ran before it, such as `maxBatchSize`. That version-neutral form is safe only when no other customizer rebuilds the options of that loader: the copy constructor of 3.x and `transform` of 6.x read the cache that was set with the setter, not the overridden method, so a later customizer that copies or transforms the options drops the cache without a message. On 6.x that is every later customizer.
+* When another customizer of the loader exists, or you want to keep the received settings, write the body with the API of your version and run this customizer last, with the highest order (`@Order` or `Ordered#getOrder()`; customizers run lowest first), so that nothing rebuilds the options after it. With java-dataloader 3.x it is `return options.setValueCache(cache);`, and with 6.x it is `return options.transform(builder -> builder.setValueCache(cache));`. Keep the check that returns the options as they are when caching is off, so a subscription event still has no cache.
+* Each loader needs its own `ValueCache` instance. The keys of one loader are not the keys of another, so a bean that two customizers return would mix their values; inject a separate bean for each loader, for example with `@Named`.
+* The library does not check the cache: it is yours to bound (a size and an expiry, or the example grows without end), to make thread-safe, and to invalidate. The value is shared by reference, so it must be immutable or thread-safe.
+* Do not use it for a loader that is also under `shared-data-loaders`: the startup rejects a cache map there, and a value cache would stack on the shared cache.
+
+CAUTION: A cache that the whole JVM shares hands the value that one caller loaded to every other caller, and a hit skips the authorization that the batch function does. Use it only for values that do not depend on who asks, such as reference data, never for data that depends on the user, the tenant or the permissions of the caller, unless the key of the cache holds that identity. The shared cache of the library has the same caveat (see <<sharedCache,Sharing a cache across executions>>).
 
 == Caching in a subscription
 

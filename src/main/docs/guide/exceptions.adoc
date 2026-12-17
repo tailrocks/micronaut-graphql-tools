@@ -1104,7 +1104,7 @@ An object of the implementing class would match both GraphQL types. Map each Gra
   Mapped method: hello(java.lang.String prefix, org.dataloader.DataLoader loader)
 ----
 
-An entry of `shared-data-loaders` for a loader that does not exist fails with the same code:
+An entry of `shared-data-loaders` for a loader that does not exist fails with the same code, and so does a pattern in the `applies-to` of the `default` entry that matches no loader:
 
 // corpus: startup/shared-data-loader-unknown-loader
 [source,text]
@@ -1119,7 +1119,7 @@ An entry of `shared-data-loaders` for a loader that does not exist fails with th
 [[example-shared-data-loader-config]]
 === `shared-data-loader-config`
 
-*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, an unknown scope (the scopes are `global` and `partitioned`), and an entry name that matches two loaders.
+*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, an unknown scope (the scopes are `global` and `partitioned`), an entry name that matches two loaders, and a `default` entry that has no `applies-to`, or an empty pattern in it. A failure of the `default` entry for one loader names the loader and the key `default` (see <<sharedDefault,One entry for many loaders>>).
 
 // corpus: startup/shared-data-loader-scope-missing
 [source,text]
