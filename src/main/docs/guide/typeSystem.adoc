@@ -53,12 +53,14 @@ A field, an argument or an input field of a built-in scalar takes the Java class
 [[typeDictionary]]
 == The classes of union members and interface implementations
 
-A field that returns an object type tells the library its class through the return type. The members of a union and the object types that implement an interface are not named by any return type, so each needs a class. Four sources give it, and the first one that has an answer wins:
+A field that returns an object type tells the library its class through the return type. The members of a union and the object types that implement an interface are not named by any return type, so each needs a class. Five sources give it, and the first one that has an answer wins:
 
 . *The dictionary.* `SchemaMappingDictionary.registerType("Book", BookModel.class)`, from a api:io.micronaut.graphql.tools.customizer.GraphQLSchemaMappingDictionaryCustomizer[] bean, always wins. It is the escape hatch for a class that no rule below finds.
 . *`@GraphQLType(name = "Book")`* on the class. The class stands for the object type of that name. The annotation is read from the bean introspection, so the build-time processor and the startup see the same declaration.
 . *The naming convention* `micronaut.graphql.tools.type-class-convention`, a pattern that holds `{Type}` once. With `{Type}Graph`, the object type `Book` is the introspected class whose simple name is `BookGraph`. A class that declares a name with `@GraphQLType(name)` is matched by that name only. There is no convention by default.
 . *The sealed hierarchy.* After the dictionary, annotation and naming convention, if the Java type declared for the union or interface is sealed or has a sealed ancestor, the library matches the object type to an introspected candidate assignable to the declared type whose `@GraphQLType(name)`, or, where it declares none, whose simple name, is the type name. Without a sealed declared type or ancestor, this fallback does not apply. The schema still defines the member list, so the same schema gives the same members in Java, Kotlin and Groovy. See <<sealedTypes,Sealed types>>.
+
+. *The contract of an interface implementation.* After the four sources above, if the Java type declared for an interface is not sealed, an introspected interface that is assignable to the declared type and declares the name with `@GraphQLType(name = "Book")` stands for the object type. It is the contract of an object type that hand-written classes implement, and the generator writes it, with the schema name, on the open interface of a renamed type (`interfaceTypes` with a type-name prefix or suffix). A concrete class that matches by annotation or by naming convention wins over such an interface, and two such interfaces that declare one name fail the startup with `[ambiguous-type-class]`. Only the declared name matches an interface: neither its simple name nor the naming convention does. A member of a union does not use it, because the generated open interface of a member does not extend the union's interface.
 
 snippet::example.tck.TypeClassDerivationScenario[project-base="test-suite", source="test", tags="type-classes", indent="0"]
 
@@ -67,6 +69,8 @@ With `type-class-convention: "{Type}Graph"`, `DerivedBook` and `DerivedPoster` m
 A class that carries a prefix or a suffix names its type the same way. The code generator writes `@GraphQLType(name = "<SDL name>")` on each model whose Java name differs from its SDL name, so a union and an interface over such models bind with no dictionary entry and no hand-written mapping:
 
 snippet::example.tck.SuffixedModelsScenario[project-base="test-suite", source="test", tags="suffixed-models", indent="0"]
+
+The generator writes the annotation on the open interface of a renamed type as well, so the hand-written classes that implement an interface of such types need no annotation and no dictionary entry (the fifth source above).
 
 The generator emits no type dictionary and no index of the generated contracts: the models are sealed members or annotated classes that the library finds itself, and the compile-time checks read the generated sources as ordinary sources.
 
