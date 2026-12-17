@@ -101,6 +101,14 @@ public class ReplacedBeansFactory {
     @Singleton
     GraphQL primaryApplicationEngine(GraphQLSchema schema) {
         return GraphQL.newGraphQL(schema).preparsedDocumentProvider(new PreparsedDocumentProvider() {
+            // graphql-java 21 declares this one abstract (and calls it from the default getDocumentAsync); later lines
+            // removed it, so it carries no @Override to compile on every leg
+            public PreparsedDocumentEntry getDocument(ExecutionInput executionInput,
+                                                      Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
+                PROVIDED.incrementAndGet();
+                return parseAndValidate.apply(executionInput);
+            }
+
             @Override
             public CompletableFuture<PreparsedDocumentEntry> getDocumentAsync(ExecutionInput executionInput,
                                                                               Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
