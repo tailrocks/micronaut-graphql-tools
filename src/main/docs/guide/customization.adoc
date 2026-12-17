@@ -33,6 +33,29 @@ The library installs the `Instrumentation` beans before the customizers run; see
 
 An application that declares its own `GraphQL` bean keeps the library's `GraphQLSchema` and builds the engine from it (see <<customizationReplace,Replacing the schema or the engine>>). A `GraphQLBuilderCustomizer` configures the builder of the library's bean, so it does not apply to a bean that the application creates.
 
+[[customizationEngine]]
+== Customize the library's engine instead of replacing it
+
+An application `GraphQL` bean makes the library step aside: it does not create its own `GraphQL` bean. The settings and beans below belong to the library's engine factory, so none of them is applied to the application's bean:
+
+[cols="3,4", options="header"]
+|===
+|Not applied to an application `GraphQL` bean |Where it is set
+|The depth and complexity limits, and their observe-only variants |`micronaut.graphql.tools.protection.max-depth`, `max-complexity`, `max-depth-observe-only`, `max-complexity-observe-only` (see <<protection,Protection>>)
+|The parsed-document cache |`micronaut.graphql.tools.protection.document-cache-size`
+|The introspection switch |`micronaut.graphql.tools.protection.introspection`
+|The field timeouts |`micronaut.graphql.tools.execution.field-timeout` and `field-timeouts`
+|The library's exception handler, with its mappers and details setting |see <<errors,Errors>>
+|The `Instrumentation` beans, and `ObserverInstrumentation`, the library's own bean that exists when a `RequestObserver` bean exists (the metrics and tracing modules add observers) |see <<observability,Observability>>
+|The `GraphQLBuilderCustomizer` beans |this page
+|===
+
+The application's engine then has the limits and the handler that it sets itself. To keep the library's engine and still change it, declare api:io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer[] beans instead of a `GraphQL` bean. The customizers receive the `GraphQL.Builder` after the library applied the settings above, so the limits, the cache, the timeouts and the handler keep working. A customizer can set the execution strategies, and it can replace the handler or the `PreparsedDocumentProvider`. A value that a customizer sets replaces the library's value, so the setting that fed it has no effect then: a provider that a customizer sets replaces the document cache (the library still wraps it in the guard against a mutation over `GET`).
+
+Add an `Instrumentation` as a bean, not in a customizer (see <<observability,Observability>>). The builder holds one instrumentation, and the library has already installed the whole chain on it before the customizers run: the `Instrumentation` beans, the depth and complexity limits, the field timeouts and `ObserverInstrumentation`. A customizer that calls `instrumentation(...)` on the builder replaces that chain, and the limits, the timeouts and the metrics and tracing of the observers are lost.
+
+The operation timeout, `micronaut.graphql.tools.execution.timeout`, and the refusal of a mutation over `GET` (see <<get-mutation,A mutation over GET>>) are not part of the engine factory. The library's `GraphQLInvocation` applies both, so they hold with an application `GraphQL` bean as long as the library's invocation serves the request. An application `GraphQLInvocation` (see <<customizationReplace,Replacing the schema or the engine>>) runs the operations itself and applies neither.
+
 
 [[customizationReplace]]
 == Replacing the schema or the engine
