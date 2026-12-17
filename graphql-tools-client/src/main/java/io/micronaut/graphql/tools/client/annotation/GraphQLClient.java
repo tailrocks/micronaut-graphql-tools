@@ -80,6 +80,14 @@ public @interface GraphQLClient {
     String schema() default "";
 
     /**
+     * @return whether a 4xx or 5xx response, other than 404, whose body is a GraphQL response fails the call with a
+     * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} instead of being returned as a value, so that a
+     * retry or a circuit breaker sees it; {@code false} by default
+     * @since 1.0.1
+     */
+    boolean failOnErrorStatus() default false;
+
+    /**
      * @return the HTTP client configuration class; an alias of {@link Client#configuration()}
      */
     @AliasFor(annotation = Client.class, member = "configuration")

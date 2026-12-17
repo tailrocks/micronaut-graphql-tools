@@ -78,6 +78,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     private final ClientRequestObserver[] observers;
     private final Map<String, String> defaultSessionHeaders;
     private final Clock sessionClock;
+    private final boolean failOnErrorStatus;
 
     /**
      * Creates a client.
@@ -101,11 +102,12 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              ClientRequestObserver[] observers) {
-        this(transport, codec, endpoint, path, cookieLimits, observers, Map.of(), Clock.systemUTC());
+        this(transport, codec, endpoint, path, cookieLimits, observers, Map.of(), Clock.systemUTC(), false);
     }
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
-                             ClientRequestObserver[] observers, Map<String, String> defaultSessionHeaders, Clock sessionClock) {
+                             ClientRequestObserver[] observers, Map<String, String> defaultSessionHeaders, Clock sessionClock,
+                             boolean failOnErrorStatus) {
         JdkTransportCookies.keepNone(transport);
         this.transport = transport;
         this.nettyRequests = isNettyClient(transport);
@@ -116,6 +118,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         this.observers = observers;
         this.defaultSessionHeaders = immutableHeaders(defaultSessionHeaders);
         this.sessionClock = Objects.requireNonNull(sessionClock, "sessionClock");
+        this.failOnErrorStatus = failOnErrorStatus;
     }
 
     static ClientRequestObserver[] snapshotObservers(List<ClientRequestObserver> observers) {
@@ -356,8 +359,8 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         }
         ClientRequestObserver[] activeObservers = observers;
         Call<R> call = activeObservers.length == 0
-                ? new Call<>(codec, responseType, unwrap, outcome, responseHeadersObserver)
-                : new ObservedCall<>(codec, responseType, unwrap, outcome, responseHeadersObserver, activeObservers, operationName,
+                ? new Call<>(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver)
+                : new ObservedCall<>(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver, activeObservers, operationName,
                         operationType);
         CompletableFuture<R> result = call.resultFuture();
         try {

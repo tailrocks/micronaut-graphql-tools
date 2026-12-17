@@ -53,18 +53,20 @@ final class GraphQLHttpClientFactory {
         }
         return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, endpoints.httpPath(metadata),
                 endpoints.serverPath(metadata), configuration.sessionCookieLimits(),
-                DefaultGraphQLHttpClient.snapshotObservers(observers), Map.of(), Clock.systemUTC());
+                DefaultGraphQLHttpClient.snapshotObservers(observers), Map.of(), Clock.systemUTC(), endpoints.failOnErrorStatus(metadata));
     }
 
     static DefaultGraphQLHttpClient create(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
                                            CookieJar.Limits cookieLimits, ClientRequestObserver[] observers,
-                                           Map<String, String> sessionHeaders, Clock sessionClock) {
-        return new DefaultGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, sessionHeaders, sessionClock);
+                                           Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus) {
+        return new DefaultGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, sessionHeaders, sessionClock,
+                failOnErrorStatus);
     }
 
     static GraphQLHttpClient.Managed createManaged(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
                                                    CookieJar.Limits cookieLimits, Map<String, String> sessionHeaders, Clock sessionClock,
-                                                   @Nullable HttpClient ownedTransport) {
-        return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, sessionHeaders, sessionClock, ownedTransport);
+                                                   boolean failOnErrorStatus, @Nullable HttpClient ownedTransport) {
+        return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, sessionHeaders, sessionClock, failOnErrorStatus,
+                ownedTransport);
     }
 }

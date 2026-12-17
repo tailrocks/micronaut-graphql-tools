@@ -160,6 +160,16 @@ public final class ServiceEndpoints {
         }
     }
 
+    /**
+     * Tells whether the client fails a call on an error status: the {@code failOnErrorStatus} member of {@code @GraphQLClient}.
+     *
+     * @param metadata the annotation metadata of the client
+     * @return {@code true} when a 4xx or 5xx response with a GraphQL body is a transport failure
+     */
+    public boolean failOnErrorStatus(AnnotationMetadata metadata) {
+        return metadata.booleanValue(GraphQLClient.class, "failOnErrorStatus").orElse(false);
+    }
+
     private static Optional<String> member(AnnotationMetadata metadata, String name) {
         return metadata.stringValue(GraphQLClient.class, name).filter(value -> !value.isEmpty());
     }

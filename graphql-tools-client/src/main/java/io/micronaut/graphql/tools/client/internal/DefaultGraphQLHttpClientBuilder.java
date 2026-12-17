@@ -39,6 +39,7 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     private HttpClient httpClient;
     private Map<String, String> sessionHeaders = Map.of();
     private Clock sessionClock = Clock.systemUTC();
+    private boolean failOnErrorStatus;
 
     /**
      * Creates the builder.
@@ -77,6 +78,12 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     }
 
     @Override
+    public GraphQLHttpClient.Builder failOnErrorStatus(boolean failOnErrorStatus) {
+        this.failOnErrorStatus = failOnErrorStatus;
+        return this;
+    }
+
+    @Override
     public GraphQLHttpClient.Managed build() {
         URI endpoint = requireEndpoint(this.endpoint);
         ObjectMapper objectMapper = this.objectMapper;
@@ -92,7 +99,7 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
         }
         try {
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
-                    CookieJar.Limits.DEFAULT, sessionHeaders, sessionClock, ownsTransport ? transport : null);
+                    CookieJar.Limits.DEFAULT, sessionHeaders, sessionClock, failOnErrorStatus, ownsTransport ? transport : null);
         } catch (RuntimeException | Error failure) {
             if (ownsTransport) {
                 try {

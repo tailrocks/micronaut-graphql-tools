@@ -33,12 +33,13 @@ import java.nio.charset.StandardCharsets;
 final class ResponseClassifier {
 
     private static final int MAX_CAUSES = 8;
+    private static final int MAX_MESSAGE_LENGTH = 256;
 
     private ResponseClassifier() {
     }
 
-    static GraphQLResponse<?> classify(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, HttpResponse<?> http,
-                                       @Nullable byte[] body) {
+    static GraphQLResponse<?> classify(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus,
+                                       HttpResponse<?> http, @Nullable byte[] body) {
         int status = http.code();
         boolean success = status >= 200 && status < 300;
         boolean failure = status >= 400 && status < 600 && status != 404;
@@ -60,6 +61,9 @@ final class ResponseClassifier {
         if (!response.hasData() && response.errors().isEmpty()) {
             throw notGraphQL(http, body, "the body has neither data nor errors", null);
         }
+        if (failure && failOnErrorStatus) {
+            throw errorStatus(http, body, response);
+        }
         return response.withHttpResponse(http);
     }
 
@@ -80,6 +84,40 @@ final class ResponseClassifier {
     private static GraphQLTransportException notGraphQL(HttpResponse<?> http, @Nullable byte[] body, String reason, @Nullable Throwable cause) {
         return new GraphQLTransportException("The server answered " + http.code() + ": " + reason, http.code(), http.getHeaders(), prefix(body), false,
                 cause);
+    }
+
+    private static GraphQLTransportException errorStatus(HttpResponse<?> http, @Nullable byte[] body, GraphQLResponse<?> response) {
+        String detail = response.errors().isEmpty()
+                ? "the body holds GraphQL data"
+                : "the body holds GraphQL errors: " + abbreviate(response.errors().get(0).message());
+        return new GraphQLTransportException("The server answered " + http.code() + ": the status is an error (failOnErrorStatus) and " + detail,
+                http.code(), http.getHeaders(), prefix(body), false, null);
+    }
+
+    /**
+     * Makes server text safe for a log line: every run of whitespace and control characters becomes one space, and the result is cut
+     * to {@link #MAX_MESSAGE_LENGTH} characters.
+     */
+    private static String abbreviate(String message) {
+        StringBuilder text = new StringBuilder(Math.min(message.length(), MAX_MESSAGE_LENGTH + 1));
+        boolean space = true;
+        for (int i = 0; i < message.length() && text.length() <= MAX_MESSAGE_LENGTH; i++) {
+            char c = message.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) {
+                if (!space) {
+                    text.append(' ');
+                    space = true;
+                }
+            } else {
+                text.append(c);
+                space = false;
+            }
+        }
+        int end = text.length();
+        if (end > 0 && text.charAt(end - 1) == ' ') {
+            text.setLength(--end);
+        }
+        return end <= MAX_MESSAGE_LENGTH ? text.toString() : text.substring(0, MAX_MESSAGE_LENGTH) + "...";
     }
 
     private static @Nullable String prefix(@Nullable byte[] body) {
