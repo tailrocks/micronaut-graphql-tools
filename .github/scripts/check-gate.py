@@ -28,6 +28,7 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      is not enough: an unconditional `flags=(--push)`, `-ge 0`, a dropped `[ "$EVENT" = push ]` or a dropped call of the script each skip work that a push must run.
  11. a gate step or the last step of a gated job does not wire the tested-tree skip (a push skips a job that already passed on the same git tree, MAINTAINING.md "A push uses the same gates"):
      the gate must read `github.job` and `toJSON(matrix)` through `env: JOB:` and `env: MATRIX:`, compute the marker with exactly these lines in a row
+         set -o pipefail
          tree=$(git rev-parse 'HEAD^{tree}')
          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
@@ -261,6 +262,7 @@ for name, cls in GATE_CLASSES.items():
 # Rule 11: the tested-tree skip. Every gate step computes the marker of its job and leg, a push asks tested-tree.sh once, and the job ends with the step that records the marker.
 GATE_OUTPUT = {**HEAVY_CLASSES, "compile-time-budget": "run"}  # the output of the gate step is named like its class, except for the budget
 MARKER_WIRING = [
+    "set -o pipefail",  # actionlint: the marker hashes through a pipe, so a failed sha256sum must fail the step
     "tree=$(git rev-parse 'HEAD^{tree}')",
     'marker="tested-${tree}-${JOB}-$(printf \'%s\' "$MATRIX" | sha256sum | cut -c1-12)"',
     'printf \'%s\\n\' "$tree" > "$RUNNER_TEMP/tested-tree"',
