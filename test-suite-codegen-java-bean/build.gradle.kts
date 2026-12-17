@@ -128,6 +128,20 @@ val generateGuardedModels = tasks.register<GenerateServerCode>("generateGuardedM
     resourcesDirectory.set(layout.buildDirectory.dir("generated/guardedModels/resources"))
     doFirst { cleanOutputs() }
 }
+// Models whose names carry a type-name suffix and that the generator writes as open interfaces: hand-written classes implement them, and no dictionary names them.
+val generateRenamedModels = tasks.register<GenerateServerCode>("generateRenamedModels") {
+    description = "Generates the renamed open-interface models that hand-written classes implement."
+    schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/renamed-models"))
+    generatorOptions.set(listOf(
+        "packageName=example.generated.renamed", "modelStyle=BEAN", "beanConstructor=ALL_ARGS", "typeNameSuffix=Graph",
+        "sealedAbstractTypes=NEVER",
+        "interfaceTypes.size=1", "interfaceTypes.0=@asInterface"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/renamedModels/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/renamedModels/resources"))
+    doFirst { cleanOutputs() }
+}
 // A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
 val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
     description = "Generates the models whose object type carries a mapped guard directive."
@@ -150,6 +164,7 @@ sourceSets.main {
 }
 sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
+    java.srcDir(generateRenamedModels.flatMap { it.sourcesDirectory })
     resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })
