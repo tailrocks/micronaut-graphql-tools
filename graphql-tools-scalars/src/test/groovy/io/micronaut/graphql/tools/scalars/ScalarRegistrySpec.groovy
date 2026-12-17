@@ -34,13 +34,14 @@ class ScalarRegistrySpec extends AbstractScalarsSpec {
         applicationContext.getBeansOfType(GraphQLScalarMapping).isEmpty()
     }
 
-    void "the module registers every standard scalar once"() {
+    void "the module registers every standard scalar that is on by default once"() {
         when:
         startContext('schema { query: Query } type Query { ok: String }', MINIMAL)
         def names = applicationContext.getBeansOfType(GraphQLScalarMapping)*.name
 
         then:
-        names.toSorted() == StandardScalar.values()*.getDefaultName().toSorted()
+        names.toSorted() == StandardScalar.values().findAll { it != StandardScalar.DATE }*.getDefaultName().toSorted()
+        !names.contains('Date')
     }
 
     @Requires(property = 'spec.name', value = MINIMAL)

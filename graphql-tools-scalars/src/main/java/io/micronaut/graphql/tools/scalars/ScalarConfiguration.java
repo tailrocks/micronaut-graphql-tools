@@ -38,7 +38,7 @@ public class ScalarConfiguration implements Toggleable {
 
     private final String id;
     private final StandardScalar scalar;
-    private boolean enabled = ScalarsConfiguration.DEFAULT_ENABLED;
+    private boolean enabled;
     private String name;
     private String format;
     private boolean configured;
@@ -49,6 +49,7 @@ public class ScalarConfiguration implements Toggleable {
     public ScalarConfiguration(@Parameter String id) {
         this.id = id;
         this.scalar = Arrays.stream(StandardScalar.values()).filter(s -> s.getId().equals(id)).findFirst().orElse(null);
+        this.enabled = scalar != StandardScalar.DATE;
     }
 
     /**
@@ -85,7 +86,7 @@ public class ScalarConfiguration implements Toggleable {
 
     /**
      * Sets whether the scalar has a mapping. Turn a scalar off to register your own mapping with the same name. Default:
-     * {@code true}.
+     * {@code true}, except for {@code date}, which is {@code false}: it exists for graphql-java-datetime users, so it is opt-in.
      *
      * @param enabled {@code false} to register no mapping for the scalar
      */
@@ -131,8 +132,9 @@ public class ScalarConfiguration implements Toggleable {
     }
 
     /**
-     * Sets the wire format of a {@code java.time} scalar: {@code iso}, a keyword of the scalar or a
-     * {@code DateTimeFormatter} pattern. Default: {@code iso}.
+     * Sets the wire format of a {@code java.time} scalar: {@code iso}, a keyword of the scalar, a {@code DateTimeFormatter} pattern or,
+     * for the scalars that graphql-java-datetime has, {@code graphql-java-datetime}. Default: {@code iso}, or the profile of
+     * {@code micronaut.graphql.tools.scalars.compatibility}.
      *
      * @param format the format
      * @throws ConfigurationException when the format is blank or the scalar has one wire format only

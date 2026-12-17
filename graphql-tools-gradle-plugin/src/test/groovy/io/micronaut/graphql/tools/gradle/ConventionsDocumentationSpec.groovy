@@ -32,7 +32,7 @@ class ConventionsDocumentationSpec extends Specification {
             clientStyle: 'style', clientPackageLayout: 'packageLayout', operationPackages: 'operationPackages', typePackage: 'typePackage',
             fragmentPackage: 'fragmentPackage', clientInterface: 'interfaceName', clientId: 'id', clientSchema: 'schema',
             generateInterface: 'generateInterface', duplicateOperations: 'duplicateOperations',
-            deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars'].asImmutable()
+            deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars', scalarCompatibility: 'scalarCompatibility'].asImmutable()
 
     def "the default column of the option reference states the convention of every option"() {
         given:

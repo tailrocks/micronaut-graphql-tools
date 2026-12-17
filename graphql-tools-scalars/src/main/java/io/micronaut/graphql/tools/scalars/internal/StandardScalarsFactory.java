@@ -22,18 +22,22 @@ import io.micronaut.context.exceptions.DisabledBeanException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping;
+import io.micronaut.graphql.tools.scalars.ScalarCompatibility;
 import io.micronaut.graphql.tools.scalars.ScalarConfiguration;
 import io.micronaut.graphql.tools.scalars.ScalarsConfiguration;
 import io.micronaut.graphql.tools.scalars.StandardScalar;
+import io.micronaut.graphql.tools.scalars.internal.time.TimeScalars;
 import io.micronaut.json.JsonMapper;
 import jakarta.inject.Singleton;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.function.Supplier;
 
 /**
  * Registers a {@link GraphQLScalarMapping} bean for each scalar of {@link StandardScalar}. The master switch is
- * {@link ScalarsConfiguration#ENABLED_CONFIG}; a scalar whose {@link ScalarConfiguration#isEnabled()} is {@code false} is a
- * disabled bean, so it has no mapping. There is one method for each scalar because a method makes one bean. A mapping only takes
+ * {@link ScalarsConfiguration#ENABLED_CONFIG}; a scalar whose {@link ScalarConfiguration#isEnabled()} is {@code false}, or that is
+ * off by default ({@link StandardScalar#DATE}) and not switched on, is a disabled bean, so it has no mapping. There is one method for each scalar because a method makes one bean. A mapping only takes
  * effect for a scalar that the schema declares, so the beans of unused scalars do no work beyond their creation.
  */
 @Internal
@@ -41,19 +45,34 @@ import java.util.function.Supplier;
 @Requires(property = ScalarsConfiguration.ENABLED_CONFIG, notEquals = "false")
 public final class StandardScalarsFactory {
 
+    private static final Logger LOG = LoggerFactory.getLogger(StandardScalarsFactory.class);
+
     private final ScalarsConfiguration configuration;
 
     StandardScalarsFactory(ScalarsConfiguration configuration) {
         this.configuration = configuration;
+        warnWhenZoneHasNoEffect(configuration);
+    }
+
+    // zone-conversion-enabled and zone act on the scalars that have the graphql-java-datetime wire, by the profile or by their own format
+    private static void warnWhenZoneHasNoEffect(ScalarsConfiguration configuration) {
+        if (!configuration.isZoneConversionEnabled() && configuration.getZone() == null
+                || configuration.getCompatibility() != ScalarCompatibility.NONE
+                || configuration.getScalars().values().stream().anyMatch(scalar -> TimeScalars.GRAPHQL_JAVA_DATETIME.equalsIgnoreCase(scalar.getFormat()))) {
+            return;
+        }
+        LOG.warn("{}.zone-conversion-enabled or {}.zone is set, but no scalar has the graphql-java-datetime wire, so the setting has no effect."
+                + " Set {}.compatibility to graphql-java-datetime, or the format of a scalar.", ScalarsConfiguration.PREFIX,
+                ScalarsConfiguration.PREFIX, ScalarsConfiguration.PREFIX);
     }
 
     private GraphQLScalarMapping mapping(StandardScalar scalar, @Nullable Supplier<JsonMapper> mapper) {
         ScalarConfiguration scalarConfiguration = configuration.get(scalar);
-        if (scalarConfiguration != null && !scalarConfiguration.isEnabled()) {
+        if (scalarConfiguration == null ? scalar == StandardScalar.DATE : !scalarConfiguration.isEnabled()) {
             throw new DisabledBeanException("The scalar " + scalar.getId() + " is switched off by " + ScalarsConfiguration.PREFIX + "."
                     + scalar.getId() + ".enabled");
         }
-        return StandardMappings.create(scalar, scalarConfiguration, mapper);
+        return StandardMappings.create(scalar, scalarConfiguration, configuration, mapper);
     }
 
     @Singleton
@@ -109,6 +128,11 @@ public final class StandardScalarsFactory {
     @Singleton
     GraphQLScalarMapping period() {
         return mapping(StandardScalar.PERIOD, null);
+    }
+
+    @Singleton
+    GraphQLScalarMapping date() {
+        return mapping(StandardScalar.DATE, null);
     }
 
     @Singleton

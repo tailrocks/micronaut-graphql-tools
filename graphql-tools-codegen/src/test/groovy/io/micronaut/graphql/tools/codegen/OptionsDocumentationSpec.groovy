@@ -43,7 +43,7 @@ class OptionsDocumentationSpec extends Specification {
 
     def "every component has a key in the string form of a changed value"() {
         given:
-        def map = OptionsSpec.everything().toMap() + Options.builder().mode(Mode.CLIENT).scalarWireForms([Date: 'STRING']).unmappedScalars(UnmappedScalars.OBJECT).scalarCodecs([Date: 'a.B']).build().toMap() +
+        def map = OptionsSpec.everything().toMap() + Options.builder().mode(Mode.CLIENT).scalarWireForms([Date: 'STRING']).unmappedScalars(UnmappedScalars.OBJECT).scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).scalarCodecs([Date: 'a.B']).build().toMap() +
                 Options.builder().resolverReturnType('COMPLETION_STAGE').asyncResolverFields(['Query']).build().toMap() +
                 Options.builder().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build().toMap() +
                 Options.builder().mode(Mode.CLIENT).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)

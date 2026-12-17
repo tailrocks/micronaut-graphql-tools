@@ -44,6 +44,9 @@ final class ScalarCodecs {
     private static final ClassName ZONED_DATE_TIME = ClassName.get("java.time", "ZonedDateTime");
     private static final ClassName LOCAL_DATE_TIME = ClassName.get("java.time", "LocalDateTime");
     private static final ClassName ZONE_OFFSET = ClassName.get("java.time", "ZoneOffset");
+    private static final ClassName LOCAL_DATE = ClassName.get("java.time", "LocalDate");
+    private static final ClassName DATE = ClassName.get("java.util", "Date");
+    private static final ClassName DATE_TIME_PARSE_EXCEPTION = ClassName.get("java.time.format", "DateTimeParseException");
     private static final String SAFE = "9007199254740991L";
     private static final int MAX_BIG_NUMBER_DIGITS = 512;
 
@@ -93,6 +96,9 @@ final class ScalarCodecs {
                 .returns(type).addParameter(DECODER, "decoder")
                 .addCode(read(scalar.className(), form))
                 .build());
+        if (form == ScalarWireForm.UTC_INSTANT) {
+            spec.addMethod(utcWallClock());
+        }
         if (isBigNumber(scalar.className())) {
             spec.addMethod(bigNumberDigitCheck());
         }
@@ -112,6 +118,24 @@ final class ScalarCodecs {
 
     private static boolean isBigDecimal(String className) {
         return className.equals("java.math.BigDecimal");
+    }
+
+    // the read of the UTC_INSTANT form: an instant or an offset date-time (converted to UTC), a local date-time, or a date at the start of the day
+    private static MethodSpec utcWallClock() {
+        return MethodSpec.methodBuilder("utcWallClock")
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .returns(LOCAL_DATE_TIME)
+                .addParameter(String.class, "text")
+                .beginControlFlow("for ($T formatter : new $T[] {$T.ISO_INSTANT.withZone($T.UTC), $T.ISO_LOCAL_DATE_TIME})", FORMATTER, FORMATTER,
+                        FORMATTER, ZONE_OFFSET, FORMATTER)
+                .beginControlFlow("try")
+                .addStatement("return $T.parse(text, formatter)", LOCAL_DATE_TIME)
+                .nextControlFlow("catch ($T ignored)", DATE_TIME_PARSE_EXCEPTION)
+                .addComment("the next shape")
+                .endControlFlow()
+                .endControlFlow()
+                .addStatement("return $T.parse(text).atStartOfDay()", LOCAL_DATE)
+                .build();
     }
 
     private static MethodSpec bigNumberDigitCheck() {
@@ -162,6 +186,7 @@ final class ScalarCodecs {
             case NUMBER_OR_STRING -> "a JSON number, or a JSON string when a JavaScript number cannot hold the value";
             case EPOCH_MILLIS -> "a JSON number of milliseconds";
             case EPOCH_SECONDS -> "a JSON number of seconds";
+            case UTC_INSTANT -> "a JSON string with an ISO-8601 instant in UTC";
         };
     }
 
@@ -198,6 +223,13 @@ final class ScalarCodecs {
                     ? "encoder.encodeLong(value.toEpochMilli())" : "encoder.encodeLong(value.toMillis())");
             case EPOCH_SECONDS -> code.addStatement(className.equals("java.time.Instant")
                     ? "encoder.encodeLong(value.getEpochSecond())" : "encoder.encodeLong(value.getSeconds())");
+            case UTC_INSTANT -> {
+                if (className.equals("java.util.Date")) {
+                    code.addStatement("encoder.encodeString($T.ISO_INSTANT.format(value.toInstant()))", FORMATTER);
+                } else {
+                    code.addStatement("encoder.encodeString($T.ISO_INSTANT.format(value.atOffset($T.UTC)))", FORMATTER, ZONE_OFFSET);
+                }
+            }
             default -> throw new IllegalArgumentException(form.name());
         }
         return code.build();
@@ -242,6 +274,13 @@ final class ScalarCodecs {
                             CodeBlock.of("offset.withOffsetSameInstant($T.UTC).toLocalDateTime()", ZONE_OFFSET),
                             CodeBlock.of("($T) parsed", LOCAL_DATE_TIME));
                     default -> code.addStatement("return $T.parse(decoder.decodeString())", type);
+                }
+            }
+            case UTC_INSTANT -> {
+                if (className.equals("java.util.Date")) {
+                    code.addStatement("return $T.from(utcWallClock(decoder.decodeString()).toInstant($T.UTC))", DATE, ZONE_OFFSET);
+                } else {
+                    code.addStatement("return utcWallClock(decoder.decodeString())");
                 }
             }
             case EPOCH_MILLIS -> code.addStatement(className.equals("java.time.Instant")

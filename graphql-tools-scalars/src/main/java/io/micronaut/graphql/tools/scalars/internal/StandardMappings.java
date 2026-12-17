@@ -21,11 +21,13 @@ import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping;
+import io.micronaut.graphql.tools.scalars.ScalarCompatibility;
 import io.micronaut.graphql.tools.scalars.ScalarConfiguration;
 import io.micronaut.graphql.tools.scalars.ScalarsConfiguration;
 import io.micronaut.graphql.tools.scalars.StandardScalar;
 import io.micronaut.graphql.tools.scalars.internal.json.JsonCoercing;
 import io.micronaut.graphql.tools.scalars.internal.time.TimeScalars;
+import io.micronaut.graphql.tools.scalars.internal.time.WireProfile;
 import io.micronaut.json.JsonMapper;
 
 import java.math.BigInteger;
@@ -47,15 +49,18 @@ final class StandardMappings {
     /**
      * @param scalar the scalar
      * @param configuration the configuration of the scalar, or {@code null} when it has none
+     * @param module the configuration of the module, which selects the wire profile of the date and time scalars
      * @param mapper the source of the {@link JsonMapper}, for the JSON scalar only
      * @return the mapping
      */
-    static GraphQLScalarMapping create(StandardScalar scalar, @Nullable ScalarConfiguration configuration, @Nullable Supplier<JsonMapper> mapper) {
+    static GraphQLScalarMapping create(StandardScalar scalar, @Nullable ScalarConfiguration configuration, ScalarsConfiguration module,
+                                       @Nullable Supplier<JsonMapper> mapper) {
         String name = configuration == null ? scalar.getDefaultName() : configuration.getName();
         String format = configuration == null ? null : configuration.getFormat();
         switch (scalar.getGroup()) {
             case JAVA_TIME:
-                return timeMapping(scalar, name, format);
+                return timeMapping(scalar, name, format, new WireProfile(module.getCompatibility() == ScalarCompatibility.GRAPHQL_JAVA_DATETIME,
+                        module.isZoneConversionEnabled(), module.getZone()));
             case JSON:
                 GraphQLScalarType json = GraphQLScalarType.newScalar().name(name).description(JSON_DESCRIPTION)
                         .coercing(new JsonCoercing(name, mapper)).build();
@@ -69,11 +74,13 @@ final class StandardMappings {
         }
     }
 
-    private static GraphQLScalarMapping timeMapping(StandardScalar scalar, String name, @Nullable String format) {
+    private static GraphQLScalarMapping timeMapping(StandardScalar scalar, String name, @Nullable String format, WireProfile profile) {
         try {
+            String described = TimeScalars.isCompatible(scalar, format, profile) ? TimeScalars.GRAPHQL_JAVA_DATETIME
+                    : format == null ? TimeScalars.ISO : format;
             GraphQLScalarType type = GraphQLScalarType.newScalar().name(name)
-                    .description("A " + scalar.getJavaClass().getSimpleName() + " in the format " + (format == null ? TimeScalars.ISO : format))
-                    .coercing(TimeScalars.coercing(scalar, name, format)).build();
+                    .description("A " + scalar.getJavaClass().getSimpleName() + " in the format " + described)
+                    .coercing(TimeScalars.coercing(scalar, name, format, profile)).build();
             return GraphQLScalarMapping.of(type, scalar.getJavaClass());
         } catch (IllegalArgumentException e) {
             throw new ConfigurationException("The format '" + format + "' of " + ScalarsConfiguration.PREFIX + "." + scalar.getId()

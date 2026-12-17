@@ -39,7 +39,15 @@ public enum ScalarWireForm {
     EPOCH_MILLIS,
 
     /** A JSON number of the seconds since the epoch ({@code Instant}) or of the length ({@code Duration}). */
-    EPOCH_SECONDS;
+    EPOCH_SECONDS,
+
+    /**
+     * A JSON string with an ISO-8601 instant in UTC, {@code yyyy-MM-dd'T'HH:mm:ss[.SSS]'Z'}: the wall clock of a {@code LocalDateTime}
+     * taken as UTC, or a {@code java.util.Date}. The text is written with the seconds and the fraction in groups of three digits, and read
+     * from an instant, an offset date-time, a local date-time or a date, with an offset converted to UTC. It is the wire of
+     * graphql-java-datetime.
+     */
+    UTC_INSTANT;
 
     private static final Map<String, Set<ScalarWireForm>> SUPPORTED = Map.ofEntries(
             Map.entry("java.lang.Long", EnumSet.of(STRING, NUMBER, NUMBER_OR_STRING)),
@@ -51,7 +59,8 @@ public enum ScalarWireForm {
             Map.entry("java.time.Duration", EnumSet.of(STRING, EPOCH_MILLIS, EPOCH_SECONDS)),
             Map.entry("java.time.OffsetDateTime", EnumSet.of(STRING)),
             Map.entry("java.time.ZonedDateTime", EnumSet.of(STRING)),
-            Map.entry("java.time.LocalDateTime", EnumSet.of(STRING)),
+            Map.entry("java.time.LocalDateTime", EnumSet.of(STRING, UTC_INSTANT)),
+            Map.entry("java.util.Date", EnumSet.of(UTC_INSTANT)),
             Map.entry("java.time.LocalDate", EnumSet.of(STRING)),
             Map.entry("java.time.LocalTime", EnumSet.of(STRING)),
             Map.entry("java.time.OffsetTime", EnumSet.of(STRING)));

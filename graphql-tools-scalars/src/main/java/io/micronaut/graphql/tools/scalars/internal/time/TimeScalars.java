@@ -37,11 +37,14 @@ import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalQuery;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Builds the coercion of a {@code java.time} scalar from its format: {@code iso} (the default), a keyword of the scalar
- * ({@code epoch-seconds}, {@code epoch-millis}, {@code seconds}, {@code millis}) or a {@link DateTimeFormatter} pattern.
- * A pattern is read with {@link Locale#ROOT}, and an {@code Instant} pattern is read and written in UTC.
+ * ({@code epoch-seconds}, {@code epoch-millis}, {@code seconds}, {@code millis}), {@code graphql-java-datetime} or a
+ * {@link DateTimeFormatter} pattern. A pattern is read with {@link Locale#ROOT}, and an {@code Instant} pattern is read and written in
+ * UTC. The {@code graphql-java-datetime} wire is the default of the scalars that have it when the {@link WireProfile} says so; a
+ * pattern of a {@code LocalDate} or a {@code LocalDateTime} is then tried before the lenient ISO read, as graphql-java-datetime does.
  */
 @Internal
 public final class TimeScalars {
@@ -49,10 +52,15 @@ public final class TimeScalars {
     /** The value of the format that selects ISO-8601. */
     public static final String ISO = "iso";
 
+    /** The value of the format that selects the graphql-java-datetime wire. */
+    public static final String GRAPHQL_JAVA_DATETIME = "graphql-java-datetime";
+
     private TimeScalars() {
     }
 
     /**
+     * The coercion of a scalar on the default wire profile: ISO, with no conversion.
+     *
      * @param scalar a scalar of the group {@link StandardScalar.Group#JAVA_TIME}
      * @param name   the name of the scalar in the schema
      * @param format the wire format; {@code null} is the default
@@ -60,11 +68,33 @@ public final class TimeScalars {
      * @throws IllegalArgumentException when the format is not valid for the scalar
      */
     public static Coercing<?, ?> coercing(StandardScalar scalar, String name, String format) {
+        return coercing(scalar, name, format, WireProfile.NONE);
+    }
+
+    /**
+     * @param scalar a scalar of the group {@link StandardScalar.Group#JAVA_TIME}
+     * @param name   the name of the scalar in the schema
+     * @param format the wire format; {@code null} is the default
+     * @param profile the module-wide wire profile
+     * @return the coercion
+     * @throws IllegalArgumentException when the format is not valid for the scalar
+     */
+    public static Coercing<?, ?> coercing(StandardScalar scalar, String name, String format, WireProfile profile) {
         String wanted = format == null ? ISO : format;
-        if (!scalar.isFormatConfigurable() && !ISO.equalsIgnoreCase(wanted)) {
+        if (!scalar.isFormatConfigurable() && !ISO.equalsIgnoreCase(wanted) && !GRAPHQL_JAVA_DATETIME.equalsIgnoreCase(wanted)) {
             throw new IllegalArgumentException("the scalar " + scalar.getId() + " has one format and cannot be configured");
         }
         boolean iso = ISO.equalsIgnoreCase(wanted);
+        if (isCompatible(scalar, format, profile)) {
+            return CompatibleScalars.coercing(scalar, name, null, profile);
+        }
+        if (GRAPHQL_JAVA_DATETIME.equalsIgnoreCase(wanted)) {
+            throw new IllegalArgumentException("the format " + GRAPHQL_JAVA_DATETIME + " is valid for the scalars " + CompatibleScalars.SCALARS.stream()
+                    .map(StandardScalar::getId).sorted().collect(Collectors.joining(", ")) + ", not for " + scalar.getId());
+        }
+        if (profile.graphqlJavaDatetime() && !iso && (scalar == StandardScalar.LOCAL_DATE || scalar == StandardScalar.LOCAL_DATE_TIME)) {
+            return CompatibleScalars.coercing(scalar, name, formatter(wanted), profile);
+        }
         switch (scalar) {
             case INSTANT:
                 return instant(name, wanted, iso);
@@ -99,6 +129,23 @@ public final class TimeScalars {
             default:
                 throw new IllegalArgumentException("not a java.time scalar: " + scalar.getId());
         }
+    }
+
+    /**
+     * @param scalar  a scalar of the group {@link StandardScalar.Group#JAVA_TIME}
+     * @param format  the configured wire format, or {@code null} for the default
+     * @param profile the module-wide wire profile
+     * @return whether the scalar reads and writes the graphql-java-datetime wire with no pattern of its own: {@code Date} always, the other
+     * scalars that have it when their format is {@code graphql-java-datetime}, or when they have none and the profile selects it
+     */
+    public static boolean isCompatible(StandardScalar scalar, String format, WireProfile profile) {
+        if (scalar == StandardScalar.DATE) {
+            return true;
+        }
+        if (!CompatibleScalars.SCALARS.contains(scalar)) {
+            return false;
+        }
+        return format == null ? profile.graphqlJavaDatetime() : GRAPHQL_JAVA_DATETIME.equalsIgnoreCase(format);
     }
 
     private static Coercing<?, ?> instant(String name, String format, boolean iso) {

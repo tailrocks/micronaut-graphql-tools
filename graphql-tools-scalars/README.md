@@ -13,12 +13,16 @@ A scalar has a configurable name and, for `java.time`, a configurable wire forma
 
 - One `GraphQLScalarMapping` bean for each scalar of `StandardScalar`: `Instant`, `LocalDate`, `LocalTime`,
   `LocalDateTime`, `OffsetTime`, `OffsetDateTime`, `ZonedDateTime`, `YearMonth`, `Year`, `Duration`, `Period`, `JSON`,
-  `Url`, `UUID`, `Locale`, `Currency` and the signed `Int` and `Float` scalars.
+  `Url`, `UUID`, `Locale`, `Currency` and the signed `Int` and `Float` scalars, and `Date` (`java.util.Date`), which is off
+  unless `date.enabled` is `true`.
 - The coercions of the `java.time` scalars (ISO-8601 by default, `epoch-seconds`, `epoch-millis`, `seconds`, `millis` or a
   `DateTimeFormatter` pattern) and of the JSON scalar.
 - The configuration under `micronaut.graphql.tools.scalars`: `enabled`, and `<id>.enabled`, `<id>.name` and `<id>.format`
   for each scalar, bound to `ScalarsConfiguration` and `ScalarConfiguration`. A value that a scalar cannot use, or a key
   that is not the id of a scalar, fails the startup with a message that names the key.
+- The wire profile `compatibility: graphql-java-datetime` (with `zone-conversion-enabled` and `zone`): the date and time scalars
+  read and write what graphql-java-datetime 6.0.0 does, for a migration without a change on the wire. A test compares them with
+  that library.
 - The JSON scalar converts a value that is not JSON yet with the application's `JsonMapper` (Micronaut Serialization in an
   application that uses it). The module uses no Jackson and brings no JSON implementation.
   It rejects a number that is not finite (NaN, infinity) at any depth of a map or a list, in output and in variables, and a
@@ -34,10 +38,10 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.scalars` | Public API | `StandardScalar`: the ids, default names and Java classes; `ScalarsConfiguration` and `ScalarConfiguration`: the configuration |
+| `io.micronaut.graphql.tools.scalars` | Public API | `StandardScalar`: the ids, default names and Java classes; `ScalarsConfiguration`, `ScalarConfiguration` and `ScalarCompatibility`: the configuration |
 | `...scalars.internal` | Internal | The factory of the mapping beans, the shared coercion |
 | `...scalars.internal.json` | Internal | The JSON scalar |
-| `...scalars.internal.time` | Internal | The `java.time` scalars and the builder that picks one from its format |
+| `...scalars.internal.time` | Internal | The `java.time` scalars, the builder that picks one from its format, and the coercions of the `graphql-java-datetime` profile |
 
 ## Who uses it
 
@@ -45,7 +49,7 @@ Applications that use `micronaut-graphql-tools` and have `java.time`, JSON or ex
 
 ## Public and internal
 
-- `StandardScalar` is the only public type. It describes the scalars; it does not create them.
+- `StandardScalar` describes the scalars; it does not create them. `ScalarsConfiguration`, `ScalarConfiguration` and `ScalarCompatibility` are the public configuration types.
 - Every class under `io.micronaut.graphql.tools.scalars.internal` is `@Internal`. Do not use it from application code.
 - The configuration keys and the formats are documented in the guide page on scalars (`src/main/docs/guide/scalars.adoc`).
 

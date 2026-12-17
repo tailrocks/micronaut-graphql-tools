@@ -10,6 +10,8 @@
 
     <!-- Options keeps a constructor with the components of the first release next to the record header. -->
     <suppress checks="ParameterNumber" files="codegen[\\/]Options\.java" />
+    <!-- Options also keeps a deprecated canonical constructor for each release that added a component, each with the whole list. -->
+    <suppress checks="FileLength" files="codegen[\\/]Options\.java" />
 
     <suppress checks="MissingJavadocType" files=".*doc-examples.*" />
 
