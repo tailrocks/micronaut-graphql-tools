@@ -25,12 +25,12 @@ run-name: ${{ github.event.action == 'edited' && github.event.changes.base == nu
 concurrency:
   # A title or body edit has its own group, so it can neither cancel a real run nor be cancelled by one (a base change is a real run: group `code`).
   # One group per ref, and only a pull request cancels: a newer push to a pull request cancels the run of the commit it supersedes, queued or running, but a
-  # push to master (or a maintenance branch) never does. A running push run finishes, and GitHub keeps at most ONE pending run per group (a newer pending run
+  # push to 1.0.x (or a maintenance branch) never does. A running push run finishes, and GitHub keeps at most ONE pending run per group (a newer pending run
   # replaces the older pending one), so the queue stays bounded and every run-length window ends in a verdict on the newest commit that was pending. A
-  # push run that cancelled on the next merge never produced one: three consecutive master push runs were cancelled in one evening, so no commit got a verdict.
+  # push run that cancelled on the next merge never produced one: three consecutive master (now 1.0.x) push runs were cancelled in one evening, so no commit got a verdict.
   # A PER-COMMIT group is not the answer: with a merge every 25 minutes and a runner queue of an hour, ~50 runs of a per-commit group queued, none of them
   # finished, and their jobs queued ahead of the pull requests. One group per ref has no such queue: one running run and one pending run. Every pull
-  # request run builds the merge of the pull request with master as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
+  # request run builds the merge of the pull request with 1.0.x as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
   # own and is never cancelled: it is how a commit that is replaced while pending gets its one green full run.
   # `check-gate.py` fails a per-commit group, a push that cancels in progress, a pull request that does not, and a missing `workflow_dispatch`.
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
@@ -42,7 +42,7 @@ jobs:
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
   # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
-  # files that declare dependencies: a run on unchanged declarations finds master's entry and ends after the lookup, and a pull request that
+  # files that declare dependencies: a run on unchanged declarations finds 1.0.x's entry and ends after the lookup, and a pull request that
   # changes them builds its own entry (scoped to the pull request) before the jobs start. It needs no secret, so a fork pull request runs it too.
   dependency-cache:
     runs-on: ubuntu-latest
@@ -61,7 +61,7 @@ jobs:
           tools: java
           dependency-seed: lookup
       # A pull request from a fork neither builds nor saves a seed: its Gradle logic is not trusted, and entries it could save under
-      # ever new keys would use up the repository's cache quota and evict the seed of master. Its jobs read master's seed or download.
+      # ever new keys would use up the repository's cache quota and evict the seed of 1.0.x. Its jobs read 1.0.x's seed or download.
       - name: Resolve every dependency of every leg
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
@@ -566,7 +566,7 @@ jobs:
           tools: java maven
       # The Maven samples keep their local repository under the build directory of the module, which is empty on every runner: the first
       # runs of `mvn` downloaded every plugin and dependency from Maven Central (11 of the 71 specs of master's run 49071117990 stalled on
-      # HTTP 429 and ended on the 270 s budget of MavenSample). Like the Gradle home, the repository is written from master and the
+      # HTTP 429 and ended on the 270 s budget of MavenSample). Like the Gradle home, the repository is written from 1.0.x and the
       # release line only, and a pull request restores it. What the build under test publishes (io.micronaut.graphql.tools) is removed before the save, so the entry never holds a stale copy of it.
       # The Gradle TestKit builds need no entry of their own: they run in the Gradle user home of this job (setup-gradle's cache) and
       # inherit GRADLE_RO_DEP_CACHE from it.
@@ -900,7 +900,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
-      # The trimmed profile (pull requests, and the merge_group and master push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
+      # The trimmed profile (pull requests, and the merge_group and 1.0.x push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
       # document edit, one warm-up and three measured builds, against the same budgets and the same checks-on versus checks-off ratio, with a slack of 900 ms (CompileTimeBudget).
       # The nightly run (perf-nightly.yml) measures all eight samples, the body edit and five builds, and fails on a budget miss.
       - name: Profile and check the budget
@@ -1355,7 +1355,7 @@ jobs:
 
   # The only required status check. It runs even when a gated job fails or is cancelled,
   # and it is green only when every job of this file succeeded (a failed `dependency-cache` job alone excepted: the jobs that need it run without it). Add a job to `needs:`, never to the ruleset.
-  # The ruleset also requires the branch to be up to date with master, so a green run is a run on top of the current master.
+  # The rulesets do not require the branch to be up to date (`strict_required_status_checks_policy: false`, MAINTAINING.md rule 2): a green run is a run on the merge with the 1.0.x of the start of that run.
   required:
     name: required checks
     # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
