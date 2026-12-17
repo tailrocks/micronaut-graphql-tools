@@ -129,6 +129,11 @@ jobs:
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || matrix.graphql-java == 'default')
@@ -136,8 +141,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           library=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -149,7 +159,11 @@ jobs:
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$library" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            library=false
+          fi
           echo "library=$library" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
@@ -263,6 +277,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   check-library:
     runs-on: ubuntu-latest
@@ -290,6 +317,11 @@ jobs:
       # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -297,8 +329,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           library=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -310,7 +347,11 @@ jobs:
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$library" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            library=false
+          fi
           echo "librarydocs=$library" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
         with:
@@ -339,6 +380,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-check-java${{ matrix.java }}-graphql-java-${{ matrix.graphql-java }}
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # Main code is compiled on the default leg and tested on the ceiling: the published jar is compiled against what
   # micronaut-graphql manages, so a graphql-java change that breaks its binary linkage (a changed return type, a removed
@@ -367,6 +421,11 @@ jobs:
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -374,8 +433,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           library=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -387,7 +451,11 @@ jobs:
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$library" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            library=false
+          fi
           echo "library=$library" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
@@ -416,6 +484,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-graphql-java-compat
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # The compile-time checks in real builds, by Gradle TestKit, with the processor and the library published to build/repo:
   # the sample projects that apply the processor with the documented snippets (the build wiring; Gradle and Maven) and the Gradle
@@ -439,6 +520,11 @@ jobs:
       # Decides from the changed paths whether the build tools jobs have work: `classify-changes.py buildtools`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the build tools jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -446,8 +532,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           buildtools=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -459,7 +550,11 @@ jobs:
               echo "Could not diff against the base: running the build tools jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$buildtools" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            buildtools=false
+          fi
           echo "buildtools=$buildtools" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true'
         with:
@@ -520,6 +615,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-build-tools
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # The Kotlin cases of the binding corpus (#143) and of the client corpus (#666), each compiled with the checks on under KSP2
   # and judged against the same expected files as the Java and Groovy cases: one Gradle TestKit build with a time budget
@@ -543,6 +651,11 @@ jobs:
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -550,8 +663,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           library=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -563,7 +681,11 @@ jobs:
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$library" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            library=false
+          fi
           echo "library=$library" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
@@ -590,6 +712,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-kotlin-corpus
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # The compile-time budget (#418): the gradle-profiler scenarios of test-suite-build/profiler run against the samples, and the job
   # fails when a median build time exceeds the budget in compile-time-budget.properties. The profiler release is pinned by checksum.
@@ -612,6 +747,11 @@ jobs:
       # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -619,8 +759,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           library=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -632,7 +777,11 @@ jobs:
               echo "Could not diff against the base: running the library jobs."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$library" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            library=false
+          fi
           echo "library=$library" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
         with:
@@ -658,6 +807,19 @@ jobs:
         uses: ./.github/actions/upload-daemon-logs
         with:
           name: gradle-daemon-logs-post-compile-corpus
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   compile-time-budget:
     runs-on: ubuntu-latest
@@ -677,6 +839,11 @@ jobs:
       # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. So does a push of one commit (a
       # squash merge) on top of a parent with a green push run, that changes only documents or CI files (`push-gate.sh`, then `classify-changes.py compiletime --push`). Every other push and the merge queue profile,
       # and the nightly run profiles every scenario.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the compile-time budget applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -684,8 +851,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           run=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -705,7 +877,11 @@ jobs:
               echo "Could not diff against the base: profiling."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$run" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            run=false
+          fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true'
         with:
@@ -738,6 +914,19 @@ jobs:
             test-suite-build/build/reports/compile-time/
           if-no-files-found: ignore
           retention-days: 7
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # Native image tests on Oracle GraalVM from mise.toml (it provides native-image).
   native:
@@ -764,6 +953,11 @@ jobs:
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
       # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
       # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -771,8 +965,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           native=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -784,7 +983,11 @@ jobs:
               echo "Could not diff against the base: building the native images."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$native" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            native=false
+          fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         with:
@@ -815,6 +1018,19 @@ jobs:
             test-suite-*/build/test-results/*/TEST-*.xml
           if-no-files-found: ignore
           retention-days: 7
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   # Groovy has no native test: this builds the native executable of test-suite-groovy, starts it and asserts the
   # GraphQL responses (#276).
@@ -842,6 +1058,11 @@ jobs:
       # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
       # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
       # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -849,8 +1070,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           native=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -862,7 +1088,11 @@ jobs:
               echo "Could not diff against the base: building the native images."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$native" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            native=false
+          fi
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true'
         with:
@@ -873,6 +1103,19 @@ jobs:
         env:
           GRAALVM_QUICK_BUILD: 'true'
           PREDICTIVE_TEST_SELECTION: 'false'
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
 
   actionlint:
     runs-on: ubuntu-latest
@@ -921,6 +1164,9 @@ jobs:
       - name: Test the push gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: .github/scripts/test-push-gate.sh
+      - name: Test the tested-tree lookup
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        run: .github/scripts/test-tested-tree.sh
       - name: Test the title or body edit mirror
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         run: python3 .github/scripts/test-mirror-real-run.py
@@ -951,6 +1197,11 @@ jobs:
       # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`, the classifier of the native
       # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
       # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
+      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
+      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
+      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
+      # caches are written from a 1.0.x push only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the docs job applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -958,8 +1209,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.job }}
+          MATRIX: ${{ toJSON(matrix) }}
         run: |
           docs=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
           flags=()
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
@@ -971,7 +1227,11 @@ jobs:
               echo "Could not diff against the base: running the docs job."
             fi
           fi
+          if [ "$EVENT" = push ] && [ "$docs" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then
+            docs=false
+          fi
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-build
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true'
         with:
@@ -996,6 +1256,19 @@ jobs:
           name: guide
           path: build/docs
           retention-days: 7
+          if-no-files-found: error
+      # Last step: the record of this job. Only a job that ran its work and passed uploads it, and a push looks it up in its gate (`tested-tree.sh`). It is
+      # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
+      # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
+      - name: Record that this tree passed
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.marker }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
           if-no-files-found: error
 
   # Consumer-name guard: fails when the working tree or the PR title/body contains a forbidden consumer name. The pattern list

@@ -46,6 +46,8 @@ expect("the setup action", [".github/actions/setup-build/action.yml"], True)
 expect("the download retry wrapper", [".github/scripts/retry-on-download-failure.sh"], True)
 expect("the push gate script (every gate step runs it)", [".github/scripts/push-gate.sh"], True)
 expect("the push gate test is a gate script test", [".github/scripts/test-push-gate.sh"], False)
+expect("the tested tree script (every gate step runs it on a push)", [".github/scripts/tested-tree.sh"], True)
+expect("the tested tree test is a gate script test", [".github/scripts/test-tested-tree.sh"], False)
 expect("the canary (checkNativeCoverage reads it)", [".github/workflows/canary.yml"], True)
 expect("the publishing init script", [".github/gradle/publish-github-packages.init.gradle.kts"], True)
 # Tests of a library module
@@ -88,6 +90,7 @@ CLASS_CASES = [
     ("the download wrapper every heavy job runs", [".github/scripts/retry-on-download-failure.sh"], (True, True, True, True)),
     ("the classifier itself", [".github/scripts/classify-changes.py"], (True, True, True, True)),
     ("the push gate script every gate step runs", [".github/scripts/push-gate.sh"], (True, True, True, True)),
+    ("the tested tree script every gate step runs on a push", [".github/scripts/tested-tree.sh"], (True, True, True, True)),
     ("the workflow", [".github/workflows/gradle.yml"], (True, True, True, True)),
     ("the setup action", [".github/actions/setup-build/action.yml"], (True, True, True, True)),
     ("an init script of the cache seed", [".github/gradle/resolve-all-dependencies.init.gradle.kts"], (True, True, True, True)),
@@ -167,6 +170,9 @@ PUSH_CASES = [
     ("the push gate script", [".github/scripts/push-gate.sh"], (True, True, True, True, True, True)),
     ("the push gate script next to a document", ["README.md", ".github/scripts/push-gate.sh"], (True, True, True, True, True, True)),
     ("the test of the push gate script", [".github/scripts/test-push-gate.sh"], (False, False, False, False, False, False)),
+    ("the tested tree script", [".github/scripts/tested-tree.sh"], (True, True, True, True, True, True)),
+    ("the tested tree script next to a document", ["README.md", ".github/scripts/tested-tree.sh"], (True, True, True, True, True, True)),
+    ("the test of the tested tree script", [".github/scripts/test-tested-tree.sh"], (False, False, False, False, False, False)),
     ("a build file", ["graphql-tools-binding/build.gradle.kts"], (True, True, True, True, True, True)),
     ("the version catalog", ["gradle/libs.versions.toml"], (True, True, True, True, True, True)),
     ("gradle.properties", ["gradle.properties"], (True, True, True, True, True, True)),
@@ -192,7 +198,7 @@ expect_push("a main source runs the compile-time budget", "compiletime", ["graph
 # A push is never less strict than a pull request: whatever a pull request runs, a push runs. The paths are those of every case above and of the allowlists.
 every_path = [p for _, paths, _ in CLASS_CASES + PUSH_CASES for p in paths] + [
     "docs/a.md", "README.md", "a/README.md", ".github/ISSUE_TEMPLATE/x.yaml", ".github/dependabot.yml", ".github/CODEOWNERS", ".github/scripts/new-script.py",
-    "src/main/docs/a.adoc", "src/README.md", "src/test/java/A.java", ".github/scripts/push-gate.sh", "graphql-tools/src/test/java/A.java", "x/src/test/java/A.java", "x/y/src/main/z.txt"]
+    "src/main/docs/a.adoc", "src/README.md", "src/test/java/A.java", ".github/scripts/push-gate.sh", ".github/scripts/tested-tree.sh", "graphql-tools/src/test/java/A.java", "x/src/test/java/A.java", "x/y/src/main/z.txt"]
 for cls in ("native", "library", "librarydocs", "buildtools", "docs"):
     for path in every_path:
         if classify.affected(cls, [path])[0] and not classify.affected(cls, [path], push=True)[0]:
@@ -254,6 +260,85 @@ if run("docs/a.md\n", "library", "--bogus").returncode == 0:
     failures.append("an unknown flag must fail")
 if subprocess.run([sys.executable, str(scripts / "classify-changes.py")], input="", capture_output=True, text=True).returncode == 0:
     failures.append("a missing argument must fail")
+
+# The cache inputs: a push that changes a path that is hashed into a cache key must run its jobs, because the caches are written from a 1.0.x push only (tested-tree.sh asks
+# `classify-changes.py --cache-inputs`). Everything RUN_ALWAYS matches is one; so are the rest of the inputs of the keys; documents, sources and tests are not.
+def expect_cache(name, paths, touches):
+    got, why = classify.touches_cache_input(paths)
+    if got != touches:
+        failures.append(f"{name}: touches_cache_input={got} ({why}), expected {touches}")
+
+
+for name, path in [
+    ("the version catalog", "gradle/libs.versions.toml"), ("the wrapper properties", "gradle/wrapper/gradle-wrapper.properties"), ("the root build file", "build.gradle.kts"),
+    ("the settings file", "settings.gradle.kts"), ("a module build file", "graphql-tools-client/build.gradle.kts"), ("gradle.properties", "gradle.properties"),
+    ("a buildSrc script", "buildSrc/src/main/kotlin/a.gradle.kts"), ("a buildSrc source", "buildSrc/src/main/kotlin/io/A.kt"), ("a config script", "config/checkstyle.gradle.kts"),
+    ("mise.toml", "mise.toml"), ("a mise overlay", "mise.jdk25.toml"), (".tool-versions", ".tool-versions"), ("a mise lock file", "mise.lock"), ("a mise overlay lock file", "mise.jdk25.lock"), ("a mise directory config", "mise/config.toml"), ("a .config mise config", ".config/mise/config.toml"), ("a .config mise conf.d file", ".config/mise/conf.d/a.toml"), ("a .config mise lock", ".config/mise.jdk25.lock"), ("a root versions.properties", "versions.properties"), ("a module versions.properties", "graphql-tools/versions.properties"),
+    ("the seed init script", ".github/gradle/resolve-all-dependencies.init.gradle.kts"), ("the workflow", ".github/workflows/gradle.yml"), ("the setup action", ".github/actions/setup-build/action.yml"),
+    ("a sample pom", "test-suite-build/samples/maven/pom.xml"), ("a sample build file", "test-suite-build/samples/gradle/build.gradle.kts"), ("a sample settings file", "test-suite-build/samples/gradle/settings.gradle.kts"),
+    ("a groovy sample build file", "test-suite-build/samples/g/build.gradle"), ("a sample gradle.properties", "test-suite-build/samples/g/gradle.properties"), ("a sample property file", "test-suite-build/samples/g/type-mappings.properties"),
+    ("a sample catalog", "test-suite-build/samples/g/libs.versions.toml"), ("the corpus batch compiler", "graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/KotlinBatchCompiler.groovy"),
+    ("the corpus dependency list", "graphql-tools-processor/src/test/resources/kotlin-corpus-dependencies.txt"), ("the classifier", ".github/scripts/classify-changes.py"), ("the tested tree script", ".github/scripts/tested-tree.sh"),
+]:
+    expect_cache(f"{name} is a cache input", [path], True)
+    expect_cache(f"{name} among documents is a cache input", ["README.md", "docs/a.md", path], True)
+for name, path in [
+    ("a root document", "README.md"), ("a module readme", "graphql-tools-client/README.md"), ("a design note", "docs/design/a.md"), ("the guide", "src/main/docs/guide/a.adoc"),
+    ("a main source", "graphql-tools-client/src/main/java/A.java"), ("a test source", "graphql-tools/src/test/java/ATest.java"), ("a sample source", "test-suite-build/samples/g/src/main/java/A.java"),
+    ("a sample document", "test-suite-build/samples/g/README.md"), ("an issue template", ".github/ISSUE_TEMPLATE/a.yaml"), ("the test of a gate script", ".github/scripts/test-tested-tree.sh"),
+    ("a proto file", "graphql-tools/src/main/proto/a.proto"),
+]:
+    expect_cache(f"{name} is no cache input", [path], False)
+expect_cache("an empty list is a doubt", [], True)
+expect_cache("blank lines are an empty list", ["", "  "], True)
+expect_cache("documents and sources are no cache input", ["README.md", "docs/a.md", "graphql-tools/src/main/java/A.java"], False)
+for stdin, want in [("README.md\ngraphql-tools/src/main/java/A.java\n", "false"), ("README.md\ngradle/libs.versions.toml\n", "true"), ("", "true"), ("\n", "true")]:
+    out = subprocess.run([sys.executable, str(scripts / "classify-changes.py"), "--cache-inputs"], input=stdin, capture_output=True, text=True)
+    if (out.returncode, out.stdout.strip()) != (0, want):
+        failures.append(f"command line --cache-inputs for {stdin!r}: {out.returncode} {out.stdout!r} {out.stderr!r}, expected {want}")
+if subprocess.run([sys.executable, str(scripts / "classify-changes.py"), "--cache-inputs", "library"], input="", capture_output=True, text=True).returncode == 0:
+    failures.append("--cache-inputs with a class must fail")
+
+
+# Every `hashFiles(...)` of a cache key of the workflow and of the setup action must be covered: a pattern that is a cache input only in a file that nobody classifies would let a push skip
+# the job that saves the key. A hashFiles in an `if:` is a test of build output, not a key, and is skipped. Each glob is expanded to concrete paths (`**/` matches no directory and two;
+# `*` is a name), and each path must be a cache input. A negated pattern (`!...`) only removes files from the hash: ignored, which is the stricter reading.
+def expand(glob):
+    paths = {""}
+    for part in re.split(r"(\*\*/|\*\*|\*)", glob):
+        if part == "**/":
+            options = ["", "a/", "a/b/"]
+        elif part == "**":
+            options = ["x", "a/x"]
+        elif part == "*":
+            options = ["x"]
+        else:
+            options = [part]
+        paths = {p + o for p in paths for o in options}
+    return sorted(paths)
+
+
+KEY_FILES = [root / ".github/workflows/gradle.yml", root / ".github/actions/setup-build/action.yml"]
+hashed = []
+for f in KEY_FILES:
+    for number, line in enumerate(f.read_text().splitlines(), 1):
+        if line.lstrip().startswith(("#", "if:", "- if:")):
+            continue
+        for call in re.finditer(r"hashFiles\(([^)]*)\)", line):
+            for pattern in re.findall(r"'([^']*)'", call.group(1)):
+                hashed.append((f"{f.relative_to(root)}:{number}", pattern))
+if len({where for where, _ in hashed}) < 4:
+    failures.append(f"the cache key test found hashFiles in only {len({where for where, _ in hashed})} places of {[str(f.relative_to(root)) for f in KEY_FILES]}, expected at least 4 (checkPom, two Maven sample keys, the seed): did the syntax change?")
+for where, pattern in hashed:
+    if pattern.startswith("!"):
+        continue
+    for path in expand(pattern):
+        if not classify.touches_cache_input([path])[0]:
+            failures.append(f"{where}: hashFiles('{pattern}') matches {path}, which classify-changes.py --cache-inputs does not call a cache input: a push that changes it would skip the job that saves the key")
+for f in KEY_FILES:  # the mise cache of the setup action hashes the mise files, which no hashFiles names
+    if "cache_key_prefix" in f.read_text():
+        for path in ("mise.toml", "mise.jdk25.toml", ".tool-versions"):
+            expect_cache(f"{f.name} caches mise: {path}", [path], True)
 
 # The allowlist rests on one fact: no build file of the native suites names a test directory of a library module, except the codegen test
 # resources. A new reference fails here until the allowlist is changed with it.
