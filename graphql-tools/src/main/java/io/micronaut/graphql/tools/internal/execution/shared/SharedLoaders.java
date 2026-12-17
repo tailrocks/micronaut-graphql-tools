@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.execution.shared;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
@@ -22,7 +23,9 @@ import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import org.dataloader.DataLoaderOptions;
+import org.dataloader.ValueCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /** Validates the configuration of the shared caches of batch loaders at startup and builds their stores. */
@@ -132,14 +136,15 @@ public final class SharedLoaders {
      * @param customizers   the options customizers of the loader
      * @param listeners     the observers of the cache
      * @param partitioners  the partitioner beans of the application
+     * @param beans         where the {@code ValueCache} bean of an entry with {@code value-cache} is looked up
      * @return the cache
      */
     public static SharedLoaderStore<Object, Object> store(SharedDataLoaderConfiguration configuration, String loader, boolean contextual,
                                                           String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
                                                           List<GraphQLSharedLoaderListener> listeners,
-                                                          List<GraphQLSharedCachePartitioner> partitioners) {
+                                                          List<GraphQLSharedCachePartitioner> partitioners, BeanContext beans) {
         try {
-            return build(configuration, loader, contextual, beanType, customizers, listeners, partitioners);
+            return build(configuration, loader, contextual, beanType, customizers, listeners, partitioners, beans);
         } catch (ExecutionSetupException e) {
             if (!isDefault(configuration)) {
                 throw e;
@@ -163,7 +168,7 @@ public final class SharedLoaders {
     private static SharedLoaderStore<Object, Object> build(SharedDataLoaderConfiguration configuration, String loader, boolean contextual,
                                                            String beanType, GraphQLDataLoaderOptionsCustomizer[] customizers,
                                                            List<GraphQLSharedLoaderListener> listeners,
-                                                           List<GraphQLSharedCachePartitioner> partitioners) {
+                                                           List<GraphQLSharedCachePartitioner> partitioners, BeanContext beans) {
         String key = PREFIX + "." + configuration.getName();
         String scope = configuration.getScope();
         if (scope == null) {
@@ -174,6 +179,9 @@ public final class SharedLoaders {
         if (!SharedDataLoaderConfiguration.SCOPE_GLOBAL.equalsIgnoreCase(scope) && !partitioned(configuration)) {
             throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".scope is '" + scope + "', which is not a scope. Fix: use '"
                     + SharedDataLoaderConfiguration.SCOPE_GLOBAL + "' or '" + SharedDataLoaderConfiguration.SCOPE_PARTITIONED + "'.");
+        }
+        if (configuration.isValueCache()) {
+            return valueCacheStore(configuration, loader, contextual, beanType, customizers, listeners, beans);
         }
         Integer maxSize = configuration.getMaxSize();
         if (maxSize == null || maxSize <= 0) {
@@ -190,12 +198,7 @@ public final class SharedLoaders {
                     + "duration a cache can keep a value (" + MAX_TIME_TO_LIVE.toDays() + " days). Fix: set a shorter duration such as 5m, or "
                     + "remove it to keep a value until the size evicts it.");
         }
-        if (contextual && !configuration.isAllowContext()) {
-            throw failure(BindingCode.SHARED_DATA_LOADER_CONTEXT, "The loader '" + loader + "' ("
-                    + beanType + ") receives the execution context, so its values may depend on who asks, "
-                    + "and a shared cache would hand them to every caller. Fix: use a loader that does not take the context, or set "
-                    + key + ".allow-context=true if the values do not depend on it.");
-        }
+        rejectContext(configuration, loader, contextual, beanType);
         if (partitioned(configuration) && partitioners.size() != 1) {
             throw failure(BindingCode.SHARED_DATA_LOADER_PARTITIONER, key + ".scope is 'partitioned' for the loader '" + loader
                     + "', which needs exactly one GraphQLSharedCachePartitioner bean to name the partition of each execution, and the application has "
@@ -204,8 +207,57 @@ public final class SharedLoaders {
                     + ". Fix: register " + (partitioners.isEmpty() ? "a bean that implements" : "only one bean of")
                     + " GraphQLSharedCachePartitioner, or use scope=global for values that do not depend on the caller.");
         }
-        probe(key, loader, customizers);
-        return new SharedLoaderStore<>(loader, maxSize, ttl, System::nanoTime, listeners);
+        probe(key, loader, customizers, false);
+        return new LruSharedLoaderStore<>(loader, maxSize, ttl, System::nanoTime, listeners);
+    }
+
+    private static void rejectContext(SharedDataLoaderConfiguration configuration, String loader, boolean contextual, String beanType) {
+        if (contextual && !configuration.isAllowContext()) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONTEXT, "The loader '" + loader + "' ("
+                    + beanType + ") receives the execution context, so its values may depend on who asks, "
+                    + "and a shared cache would hand them to every caller. Fix: use a loader that does not take the context, or set "
+                    + PREFIX + "." + configuration.getName() + ".allow-context=true if the values do not depend on it.");
+        }
+    }
+
+    /** The entry keeps its values in the {@code ValueCache} bean of the application that is named after the loader. */
+    private static SharedLoaderStore<Object, Object> valueCacheStore(SharedDataLoaderConfiguration configuration, String loader,
+                                                                     boolean contextual, String beanType,
+                                                                     GraphQLDataLoaderOptionsCustomizer[] customizers,
+                                                                     List<GraphQLSharedLoaderListener> listeners, BeanContext beans) {
+        String key = PREFIX + "." + configuration.getName();
+        if (partitioned(configuration)) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true and " + key + ".scope is 'partitioned' for the loader '"
+                    + loader + "'. The ValueCache sees the plain keys of the loader, so it cannot keep the partitions apart. Fix: set "
+                    + key + ".scope=global and let the key of the loader hold the tenant, or remove " + key + ".value-cache to use the cache "
+                    + "of the library with the partitioned scope.");
+        }
+        if (configuration.getMaxSize() != null) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".max-size is set for the loader '" + loader + "', and " + key
+                    + ".value-cache is true. The ValueCache of the application bounds itself. Fix: remove " + key + ".max-size.");
+        }
+        if (configuration.getTimeToLive() != null) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".time-to-live is set for the loader '" + loader + "', and " + key
+                    + ".value-cache is true. The ValueCache of the application expires its values itself. Fix: remove " + key + ".time-to-live.");
+        }
+        rejectContext(configuration, loader, contextual, beanType);
+        probe(key, loader, customizers, true);
+        Optional<ValueCache> cache;
+        try {
+            cache = beans.findBean(ValueCache.class, Qualifiers.byName(loader));
+        } catch (RuntimeException e) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true, and the ValueCache bean with the qualifier @Named(\""
+                    + loader + "\") for the loader '" + loader + "' cannot be used: " + e.getMessage()
+                    + " Fix: register exactly one ValueCache bean with that qualifier.");
+        }
+        if (cache.isEmpty()) {
+            throw failure(BindingCode.SHARED_DATA_LOADER_CONFIG, key + ".value-cache is true, and the application has no org.dataloader.ValueCache "
+                    + "bean with the qualifier @Named(\"" + loader + "\") for the loader '" + loader + "'. Fix: register a @Singleton "
+                    + "@Named(\"" + loader + "\") bean that implements ValueCache, or remove " + key + ".value-cache.");
+        }
+        @SuppressWarnings("unchecked")
+        ValueCache<Object, Object> valueCache = cache.get();
+        return new ValueCacheSharedLoaderStore<>(loader, valueCache, listeners);
     }
 
     /**
@@ -216,8 +268,12 @@ public final class SharedLoaders {
         return SharedDataLoaderConfiguration.SCOPE_PARTITIONED.equalsIgnoreCase(configuration.getScope());
     }
 
-    /** Applies the customizers to fresh options once; this calls the code of the customizers at startup. */
-    private static void probe(String key, String loader, GraphQLDataLoaderOptionsCustomizer[] customizers) {
+    /**
+     * Applies the customizers to fresh options once; this calls the code of the customizers at startup.
+     *
+     * @param valueCache whether the entry makes a {@code ValueCache} bean the store, which a {@code ValueCache} of a customizer would contest
+     */
+    private static void probe(String key, String loader, GraphQLDataLoaderOptionsCustomizer[] customizers, boolean valueCache) {
         DataLoaderOptions options = new DataLoaderOptions();
         for (GraphQLDataLoaderOptionsCustomizer customizer : customizers) {
             try {
@@ -243,6 +299,17 @@ public final class SharedLoaders {
             throw failure(BindingCode.SHARED_DATA_LOADER_OPTIONS, "The customizers of the shared loader '" + loader + "' " + problem
                     + ", and the shared cache needs the keys as they are and the cache of the loader on. Fix: remove that option, or "
                     + "remove " + key + " to keep the cache of each execution.");
+        }
+        if (options.valueCache().isPresent()) {
+            if (valueCache) {
+                throw failure(BindingCode.SHARED_DATA_LOADER_OPTIONS, "The customizers of the shared loader '" + loader + "' set a ValueCache, and "
+                        + key + ".value-cache makes the ValueCache bean named '" + loader + "' the store of the shared cache, so two caches "
+                        + "would answer for the loader. Fix: remove the ValueCache from the customizer, or remove " + key + ".value-cache.");
+            }
+            LOG.warn("The customizers of the shared loader '{}' set a ValueCache. It sits behind the shared cache of the library, so each value "
+                    + "is cached twice and the invalidation of GraphQLSharedLoaderCache never reaches it. Set {}.value-cache=true to make "
+                    + "the ValueCache bean named '{}' the store of the shared cache, or remove the ValueCache from the customizer.",
+                    loader, key, loader);
         }
     }
 

@@ -30,6 +30,12 @@ import java.util.Collection;
  * its key is dropped does not store its result: the executions that already wait for it still get that result, and the next load
  * of the key calls the batch function again. For a loader with the {@code partitioned} scope, a key is dropped in every
  * partition.</p>
+ *
+ * <p>For a loader whose entry sets {@code value-cache}, the store is the application's {@code ValueCache}: each call also deletes the
+ * keys in that cache (or clears it, for {@code invalidateAll}) and returns only when the cache has finished, so it blocks on the
+ * cache and must not run on an event loop thread. A {@code ValueCache} that fails a delete or a clear makes the call fail with an
+ * {@link IllegalStateException}, because stale values may remain. Invalidate through this bean rather than by calling the cache
+ * directly, which cannot detach a load that is in progress.</p>
  */
 public interface GraphQLSharedLoaderCache {
 
@@ -60,7 +66,10 @@ public interface GraphQLSharedLoaderCache {
      */
     void invalidateAll(@NonNull String loader);
 
-    /** Drops every key of every shared loader. The loaders are emptied one after the other, so the call is not atomic across loaders. */
+    /**
+     * Drops every key of every shared loader. The loaders are emptied one after the other, so the call is not atomic across loaders. A
+     * loader whose {@code ValueCache} fails does not stop the others; the first failure is thrown at the end.
+     */
     void invalidateAll();
 
 }

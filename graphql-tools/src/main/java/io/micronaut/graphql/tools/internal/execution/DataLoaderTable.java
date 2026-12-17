@@ -116,7 +116,7 @@ public final class DataLoaderTable {
             }
             SharedLoaderStore<Object, Object> store = sharedConfiguration == null ? null
                     : SharedLoaders.store(sharedConfiguration, name, kind == Kind.BATCH_WITH_CONTEXT || kind == Kind.MAPPED_WITH_CONTEXT,
-                            definition.getBeanType().getName(), customizerArray, listeners, partitioners);
+                            definition.getBeanType().getName(), customizerArray, listeners, partitioners, beanContext);
             Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
                     sharedConfiguration != null && sharedConfiguration.isInSubscriptions(),
                     sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration),
@@ -182,36 +182,56 @@ public final class DataLoaderTable {
     }
 
     /**
-     * Drops keys from the shared cache of a loader, in every partition.
+     * Drops keys from the shared cache of a loader, in every partition. For a loader whose store is an application {@code ValueCache}
+     * the call returns after the cache has deleted the keys.
      *
      * @param name the name of the loader
      * @param keys the loader keys
      * @throws IllegalArgumentException when no loader has the name, or the loader is not shared
+     * @throws IllegalStateException    when the {@code ValueCache} of the loader failed to delete a key
      */
     public void invalidateKeys(String name, Collection<?> keys) {
         Set<Object> copy = new HashSet<>(keys);
         SharedLoaderStore<Object, Object> store = sharedStore(name);
         if (!copy.isEmpty()) {
-            store.invalidateMatching(stored -> copy.contains(ContextualBatchLoaders.unwrapKey(stored)));
+            store.invalidateKeys(copy, ContextualBatchLoaders::unwrapKey);
         }
     }
 
     /**
-     * Drops every key of the shared cache of a loader.
+     * Drops every key of the shared cache of a loader. For a loader whose store is an application {@code ValueCache} the call
+     * returns after the cache has been cleared.
      *
      * @param name the name of the loader
      * @throws IllegalArgumentException when no loader has the name, or the loader is not shared
+     * @throws IllegalStateException    when the {@code ValueCache} of the loader failed to clear
      */
     public void invalidateAll(String name) {
         sharedStore(name).invalidateAll();
     }
 
-    /** Drops every key of every shared cache. */
+    /**
+     * Drops every key of every shared cache. A failure of one cache does not stop the others; the first failure is thrown at the end.
+     *
+     * @throws IllegalStateException when the {@code ValueCache} of a loader failed to clear
+     */
     public void invalidateAll() {
+        RuntimeException failure = null;
         for (Entry entry : entries) {
             if (entry.shared() != null) {
-                entry.shared().invalidateAll();
+                try {
+                    entry.shared().invalidateAll();
+                } catch (RuntimeException e) {
+                    if (failure == null) {
+                        failure = e;
+                    } else {
+                        failure.addSuppressed(e);
+                    }
+                }
             }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

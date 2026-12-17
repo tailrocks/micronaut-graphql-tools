@@ -108,24 +108,25 @@ micronaut:
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.time-to-live` | none | How long a value stays, counted from the moment its load completes. Greater than zero and at most about 292 years; a longer value fails the startup with `shared-data-loader-config`.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.allow-context` | `false` | Accepts a loader that receives the execution context.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.in-subscriptions` | `false` | Lets subscription operations use the shared cache.
+| `micronaut.graphql.tools.execution.shared-data-loaders.*.value-cache` | `false` | Keeps the values in the `ValueCache` bean of the application that is named after the loader, instead of in the cache of the library (see <<sharedValueCache,An application cache as the store>>). Needs `scope: global` and no `max-size` or `time-to-live`.
 | `micronaut.graphql.tools.execution.shared-data-loaders.*.applies-to` | none, required for the entry named `default` | The loader names that the entry `default` covers, with `*` for any run of characters (see <<sharedDefault,One entry for many loaders>>). Ignored by any other entry.
 |===
 
-* `scope` and `max-size` have no default: sharing is a decision about who may see whose data, and a shared cache is always bounded. `*` is the name of the loader.
+* `scope` and `max-size` have no default: sharing is a decision about who may see whose data, and a shared cache is always bounded. An entry with `value-cache: true` takes no `max-size`: the application's cache bounds itself. `*` is the name of the loader.
 * The per-execution `DataLoader` stays: it still batches, dispatches and caches inside the execution. The shared cache sits behind its batch function. For each key of a batch call the cache answers with a hit (a value that is cached), a join (another execution is loading the key now, so this call waits for that load and the batch function is not called for it) or a miss (this call loads the key). Only the misses reach the batch function. A batch that is all hits does not call it, and does not count in the batch statistics, which count the keys that reach the batch function (see <<observability,Observability>>).
 * Only a value is cached. A failure, a missing key and a `null` value are not cached: the calls that joined the load get the failure or `null`, and the next call loads again. A call that joined a load that fails fails with the error of the load, and there is no retry.
 * A key that occurs twice in one batch is loaded once.
 * A load is never cancelled by a joiner, and a joiner never runs in the context of the execution that loads: the result of a call that waited completes in its own propagated context. A batch function that never completes keeps its entry in flight for the life of the process, so every later execution that loads that key waits on it, not only the execution that started the load. Give the batch function a timeout (for example, `orTimeout` on the stage it returns), so that the entry fails and the next call loads again.
 * The key is the whole identity of the value. It needs a stable `equals` and `hashCode`, which run on every lookup, and must be immutable. Do not use a key that is an array or a mutable object, because it never hits. The value is shared by reference, so it must be immutable or thread-safe. `cacheKeyFunction` is not supported.
-* Beans that the application registers itself, such as a loader that a `GraphQLContextContributor` puts in the registry, are never shared.
+* A loader that application code puts into the registry itself, for example in a `GraphQLContextContributor`, is never shared, because the library does not create it. Make its batch function a loader bean and get the library's loader by the name of the bean (see <<applicationLoaders,Loaders that application code builds>>).
 * Subscriptions do not use the shared cache, because the loader of a subscription has no cache by design, so that each event sees fresh data. Set `in-subscriptions: true` on the entry to include them.
-* The cache lives in the application context; there is nothing to close, and it is empty after a restart. Invalidation by the application is not available yet.
+* The cache of the library lives in the application context; there is nothing to close, and it is empty after a restart. The application drops entries through `GraphQLSharedLoaderCache` (see <<sharedInvalidation,Invalidating a shared cache>>), or keeps the values in a cache of its own (see <<sharedValueCache,An application cache as the store>>).
 
 CAUTION: A shared value is loaded by one caller and handed to every other caller, under the propagated context and the `GraphQLContext` of the caller that loaded it. The `global` scope is for data that does not depend on who asks: reference data, not data that is filtered by tenant, role or any other property of the caller. A hit also skips the authorization that the batch function does for that caller, and a failure that one caller got (such as an access denied) fans out to the callers that joined its load. Put authorization in front of the loader, in the resolver, not in the batch function. The scope `partitioned` splits the cache by tenant (see below); it does not separate callers of one tenant, so it is no more suited than `global` to data that depends on the role or the permissions of the caller.
 
 A loader that receives the context (`BatchLoaderWithContext`, `MappedBatchLoaderWithContext`) is context dependent by construction, so the startup rejects it as shared with `[shared-data-loader-context]` unless the entry sets `allow-context: true`. The batch function then runs with the context of the execution that started the load, and the key contexts of the calls that hit or joined are not passed.
 
-The startup also fails with `[shared-data-loader-options]` when a `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. To check this the startup calls `customize` once on fresh options, so a customizer must work without an execution. A `GraphQLSharedLoaderListener` bean observes lookups (hits, joins and misses), evictions and expirations, for metrics.
+The startup also fails with `[shared-data-loader-options]` when a `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. A customizer that sets a `ValueCache` on a shared loader is not rejected, unless the entry has `value-cache: true`: the startup logs one warning that names the loader, because the `ValueCache` would sit behind the shared cache and hold every value a second time. To check this the startup calls `customize` once on fresh options, so a customizer must work without an execution. A `GraphQLSharedLoaderListener` bean observes lookups (hits, joins and misses), evictions and expirations, for metrics.
 
 [[sharedDefault]]
 === One entry for many loaders
@@ -158,7 +159,46 @@ CAUTION: The default entry shares data between callers exactly as a named entry 
 * Without `applies-to`, or with an empty list, the entry fails the startup with `[shared-data-loader-config]` that names the key, so that nothing is shared by accident. A pattern that matches no loader fails the startup with `[data-loader-not-found]`.
 * Every check of a named entry applies to each loader that the default covers: `scope`, `max-size` and `time-to-live`, `allow-context` for a loader that receives the context, a partitioner bean for `partitioned`, and the options of its customizers. The message names the loader and the key `default`.
 * `default` is not a loader name under this prefix. A loader that is itself named `default` has no entry of its own; list `default` in `applies-to` to share it with the settings of the default entry.
-* The default entry covers a loader that has a customizer too, and the startup rejects a customizer that sets a cache map or a cache key function there. A customizer that sets a `ValueCache` (see <<applicationCache,An application cache through the options customizer>>) is not rejected, and its cache would sit behind the shared one, so name such a loader in `applies-to` by pattern rather than cover it with `"*"`.
+* The default entry covers a loader that has a customizer too, and the startup rejects a customizer that sets a cache map or a cache key function there. A customizer that sets a `ValueCache` (see <<applicationCache,An application cache through the options customizer>>) is not rejected, but the startup logs a warning that names the loader, because its cache would sit behind the shared one. Keep such a loader out of `applies-to`, or set `value-cache: true` on the default entry and remove the `ValueCache` from the customizer.
+* The default entry can set `value-cache: true` (see <<sharedValueCache,An application cache as the store>>): each loader that it covers then needs a `ValueCache` bean of its own, named after the loader.
+
+[[sharedValueCache]]
+=== An application cache as the store
+
+The cache that the library keeps in memory has a size and an expiry, and nothing but `GraphQLSharedLoaderCache` reaches it. An application that already has a cache of its own for a loader, with its own invalidation (a second-level cache, a change data capture consumer), can make that cache the store of the shared loader. Register an `org.dataloader.ValueCache` bean whose `@Named` qualifier is the name of the loader, and set `value-cache: true` on the entry of the loader (or on the entry `default`):
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      execution:
+        shared-data-loaders:
+          label-loader:
+            scope: global
+            value-cache: true
+----
+
+snippet::example.tck.SharedDataLoaderValueCacheScenario[project-base="test-suite", source="test", tags="value-cache-store", indent="0"]
+
+The library keeps what makes a loader shared: the executions that ask for one key while it loads wait for that one load, and the batch function, the dispatch and the failures are handled as for any shared loader. Only the place of the values changes: they are read from and written to your cache, so a value that your cache already holds, or that another instance stored, is used without a load, and what your cache evicts or expires is loaded again.
+
+* The qualifier is the name of the loader as the library names it: the `@Named` value of the loader bean, or else its simple class name with a lower-case first letter. The qualifier of the cache bean must be exactly that name (`@Named("labelLoader")`). The key of the entry can use the forms that the entry accepts (`label-loader`, `labelLoader`), but the qualifier cannot. Each loader needs a cache bean of its own, because the keys of one loader are not the keys of another; an entry `default` with `value-cache: true` makes each covered loader look up its own bean.
+* The bean is looked up at startup. A loader without a bean fails the startup with `[shared-data-loader-config]`, which names the entry, the loader and the qualifier that the bean needs. The cache bean is created while the library builds its loaders, so it must not inject `GraphQLSharedLoaderCache`, which would be a circular dependency: inject that bean in the code that handles the change.
+* `scope` must be `global`. `max-size`, `time-to-live` and `scope: partitioned` fail the startup with `[shared-data-loader-config]`: your cache bounds and expires itself, and it sees only the plain keys of the loader, so it cannot keep partitions apart. A cache for data that depends on a tenant needs a loader key that holds the tenant.
+* The library calls only `getValues`, `setValues`, `delete` and `clear` of the cache. They are the same in java-dataloader 3.x and 6.x. It never gives the cache a `null`, a failure or a key that the batch function did not return.
+* A `getValues` that fails, throws `ValueCachingNotSupported`, returns a failed or `null` entry or the wrong number of entries is a miss: the keys are loaded, so a cache that is down slows the loader but does not fail it. A `setValues` that fails does not fail the load either; the failure is logged at `WARN` once for the loader, and at `DEBUG` after that, and the next call loads the key again.
+* The callers and the executions that joined a load get its result as soon as the batch function returns. The key stays registered as loading until `setValues` has completed, so a call in between joins the finished load, and a call after it finds the value in your cache.
+* Your cache is called from the thread that completes a load or a lookup, which may be an event loop thread, and a call that never completes keeps its keys loading, so every later execution of such a key waits. Make the cache non-blocking or move its I/O to its own threads, and give it a timeout.
+* A subscription skips the cache unless the entry sets `in-subscriptions: true`, and a loader that receives the context needs `allow-context: true`, as for any entry. A `GraphQLSharedLoaderListener` sees hits, joins and misses; it sees no evictions or expirations, because the library does not own them.
+* A `GraphQLDataLoaderOptionsCustomizer` of the loader must not set a `ValueCache`: two caches would answer for the loader, and the startup fails with `[shared-data-loader-options]`. Cache map, cache key function and caching off stay rejected as for any shared loader.
+
+Invalidation works as for the cache of the library (see <<sharedInvalidation,Invalidating a shared cache>>), with your cache behind it:
+
+* `GraphQLSharedLoaderCache` drops the load in progress of each key, so that a load that started before the change stores nothing, and then calls `delete` for each key, or `clear` for `invalidateAll`. The call returns when your cache has finished, so it blocks: never call it on an event loop thread. If a `setValues` for the key was already running, the key is deleted again after that `setValues` has completed, and the call waits for that too, because a slow store can land after a delete. A cache that fails a `delete` or a `clear` makes the call throw an `IllegalStateException`, because a stale value may remain.
+* Your own invalidation keeps working: a key that your cache drops (an expiry, a change event that deletes it, a second-level cache that evicts it) is a miss at the next call. A delete that bypasses `GraphQLSharedLoaderCache` cannot stop a load that is already in progress from storing the value it read before the change, so call the bean from the code that handles the change when that matters.
+
+CAUTION: The cross-caller caveat above applies to your cache as well. A value that one caller loaded is handed to every other caller, and a hit skips the authorization of the batch function. Use `value-cache` for data that does not depend on who asks.
 
 === One cache for each partition
 
@@ -184,6 +224,7 @@ class TenantPartitioner implements GraphQLSharedCachePartitioner {
 * A partition separates tenants, not users or roles. A value that a privileged caller loaded is served to every other caller of the partition, so keep authorization out of the batch function, as for the `global` scope.
 * The loader still sees the plain keys: the partition is not passed to the batch function.
 
+[[sharedInvalidation]]
 === Invalidating a shared cache
 
 Data that a shared loader keeps can change outside any request, for example when a change event arrives or a scheduled job refreshes it. Inject api:io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache[] and drop the stale entries by loader name (the `@Named` qualifier, or the class name with a lower-case first letter):
@@ -200,6 +241,22 @@ snippet::example.tck.CatalogEvents[project-base="test-suite", source="test", tag
 * The cache drops what the application names. It does not watch the source: call the bean when the source changes. In a cluster each instance has its own cache, so call it on every instance.
 
 To empty the shared caches before each test, call `invalidateAll()` from a test lifecycle hook, as shown in <<resetSharedCaches,Resetting shared caches between tests>> in the testing guide.
+
+[[applicationLoaders]]
+=== Loaders that application code builds
+
+A loader that application code builds and puts into the registry (`register(name, loader)`, or `computeIfAbsent(name, function)` from a contributor, an execution-input customizer or a resolver) is never shared. The library did not create it, so it cannot put a shared cache behind its batch function, and an entry of `shared-data-loaders` can only name a loader bean. To share such a loader, make its batch function a loader bean, give that bean an entry, and ask the registry for the library's loader by the name of the bean:
+
+[source,java]
+----
+// registry: the DataLoaderRegistry of the execution, for example from a DataFetchingEnvironment
+DataLoader<String, String> loader = registry.getDataLoader("labelLoader");
+----
+
+* `getDataLoader(name)` with the name of a loader bean returns the loader that the library created for the execution, the one a typed `DataLoader` parameter gets. It is the loader that has the shared cache behind it.
+* `computeIfAbsent(name, function)` with the name of a loader bean returns the same loader and never calls the function. Code that builds its loaders with `computeIfAbsent` therefore shares the loader once it asks for the name of the bean, and the function can stay as the fallback for other names. For any other name the registry behaves as java-dataloader does and the loader that the function builds is per execution.
+* The options of such a loader come from its `GraphQLDataLoaderOptionsCustomizer` beans, not from the code that asks for it: the options that the function would have used are ignored with the function.
+* `register(name, loader)` with the name of a loader bean is rejected, as <<registryNames,Names in the registry of an execution>> says.
 
 == Options of one loader
 
@@ -225,11 +282,11 @@ snippet::example.tck.DataLoaderValueCacheScenario[project-base="test-suite", sou
 The loader still keeps its own cache for each execution, in front of the value cache, so a key is asked of the application cache once for each execution. A failed future from `get` is a miss; the value of a batch is passed to `set`.
 
 * Use a `ValueCache`, not a `CacheMap`. The `ValueCache` interface is the same in java-dataloader 3.x and 6.x. The `CacheMap` interface is not (`set` in 3.x, `putIfAbsentAtomically` in 6.x), so one would tie the application to a line, and `DefaultCacheMap` is not thread-safe in 3.x, so a cache map shared by executions needs a concurrent implementation of its own.
-* The example returns new options with `valueCache()` overridden, which both lines have, as the example above overrides `maxBatchSize()`. New options discard the options that the customizer received, including the settings of customizers that ran before it, such as `maxBatchSize`. That version-neutral form is safe only when no other customizer rebuilds the options of that loader: the copy constructor of 3.x and `transform` of 6.x read the cache that was set with the setter, not the overridden method, so a later customizer that copies or transforms the options drops the cache without a message. On 6.x that is every later customizer.
+* The example returns new options with `valueCache()` overridden, which both lines have, as the example above overrides `maxBatchSize()`. New options discard the options that the customizer received, including the settings of customizers that ran before it, such as `maxBatchSize`. That version-neutral form is safe only when no other customizer rebuilds the options of that loader: the copy constructor of 3.x and `transform` of 6.x read the cache that was set with the setter, not the overridden method, so a later customizer that copies or transforms the options drops the cache without a message. On 6.x that is every later customizer that changes the options.
 * When another customizer of the loader exists, or you want to keep the received settings, write the body with the API of your version and run this customizer last, with the highest order (`@Order` or `Ordered#getOrder()`; customizers run lowest first), so that nothing rebuilds the options after it. With java-dataloader 3.x it is `return options.setValueCache(cache);`, and with 6.x it is `return options.transform(builder -> builder.setValueCache(cache));`. Keep the check that returns the options as they are when caching is off, so a subscription event still has no cache.
 * Each loader needs its own `ValueCache` instance. The keys of one loader are not the keys of another, so a bean that two customizers return would mix their values; inject a separate bean for each loader, for example with `@Named`.
 * The library does not check the cache: it is yours to bound (a size and an expiry, or the example grows without end), to make thread-safe, and to invalidate. The value is shared by reference, so it must be immutable or thread-safe.
-* Do not use it for a loader that is also under `shared-data-loaders`: the startup rejects a cache map there, and a value cache would stack on the shared cache.
+* Do not use it for a loader that is also under `shared-data-loaders`: the startup rejects a cache map there, and a value cache would stack on the shared cache and is logged as a warning. To give a shared loader a cache of your own, set `value-cache: true` on its entry instead (see <<sharedValueCache,An application cache as the store>>).
 
 CAUTION: A cache that the whole JVM shares hands the value that one caller loaded to every other caller, and a hit skips the authorization that the batch function does. Use it only for values that do not depend on who asks, such as reference data, never for data that depends on the user, the tenant or the permissions of the caller, unless the key of the cache holds that identity. The shared cache of the library has the same caveat (see <<sharedCache,Sharing a cache across executions>>).
 
