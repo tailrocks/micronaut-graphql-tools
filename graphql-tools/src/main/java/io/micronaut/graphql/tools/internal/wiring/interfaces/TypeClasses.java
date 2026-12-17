@@ -34,8 +34,10 @@ import java.util.List;
  * convention. An explicit dictionary entry wins, and multiple derived matches fail startup. If these lookups find
  * nothing and the declared Java type or one of its ancestors is sealed, a candidate that implements or extends the
  * declared type is matched by its {@code @GraphQLType(name)} value or simple name. Without a sealed ancestor, no
- * sealed-hierarchy fallback applies. Lookup runs once for each type at startup using compile-time introspection
- * metadata; requests use the cached type resolver.
+ * sealed-hierarchy fallback applies, but an introspected interface that is assignable to the declared type (it may be the
+ * declared type itself) and declares the name with {@code @GraphQLType(name)} stands for the object type: the contract that
+ * a hand-written class implements. Lookup runs once for each type at startup using compile-time introspection metadata;
+ * requests use the cached type resolver.
  */
 @Internal
 final class TypeClasses {
@@ -76,16 +78,18 @@ final class TypeClasses {
      * @param declaredClass  the Java type that the field declares for the union or interface
      * @param mappingContext where the failure is reported
      * @return the dictionary or derived type, else a name-matched introspected candidate assignable to
-     * {@code declaredClass} when it or an ancestor is sealed, else {@code null}
+     * {@code declaredClass} when it or an ancestor is sealed, else an introspected interface assignable to
+     * {@code declaredClass} that declares the name with {@code @GraphQLType(name)}, else {@code null}
      * @throws AmbiguousTypeClassException if no dictionary entry exists and several classes match
      */
     @Nullable
     Class<?> find(TypeDefinition<?> type, Class<?> declaredClass, MappingContext mappingContext) {
         Class<?> found = find(type, mappingContext);
-        if (found != null || !hasSealedAncestor(declaredClass)) {
+        if (found != null) {
             return found;
         }
-        return findPermitted(type, declaredClass, mappingContext);
+        return hasSealedAncestor(declaredClass) ? findPermitted(type, declaredClass, mappingContext)
+                : findDeclaredContract(type, declaredClass, mappingContext);
     }
 
     /**
@@ -123,8 +127,9 @@ final class TypeClasses {
         if (derived != null) {
             return derived;
         }
-        if (declaredClass != null && hasSealedAncestor(declaredClass)) {
-            Class<?> permitted = findPermitted(type, declaredClass, mappingContext);
+        if (declaredClass != null) {
+            Class<?> permitted = hasSealedAncestor(declaredClass) ? findPermitted(type, declaredClass, mappingContext)
+                    : findDeclaredContract(type, declaredClass, mappingContext);
             if (permitted != null) {
                 return permitted;
             }
@@ -165,6 +170,18 @@ final class TypeClasses {
         // an object type that a hand-written class implements has no class of its own: its contract, a permitted interface
         return found != null ? found : findPermitted(objectType, registry.getContractCandidates().stream()
                 .filter(it -> sealedClass.isAssignableFrom(registry.getCandidateClass(it.className())))
+                .toList(), mappingContext);
+    }
+
+    // The contract of an object type that a hand-written class implements, where the declared type is not sealed: an introspected
+    // interface that is assignable to the declared type and declares the name with @GraphQLType(name), which is how the code
+    // generator names the open interface of a renamed model. Only a declared name matches, never a simple name, because an
+    // interface has no naming convention and the declared type is not a closed set of permitted subtypes.
+    @Nullable
+    private Class<?> findDeclaredContract(TypeDefinition<?> objectType, Class<?> declaredClass, MappingContext mappingContext) {
+        return findPermitted(objectType, registry.getContractCandidates().stream()
+                .filter(it -> !it.declaredName().isEmpty())
+                .filter(it -> declaredClass.isAssignableFrom(registry.getCandidateClass(it.className())))
                 .toList(), mappingContext);
     }
 

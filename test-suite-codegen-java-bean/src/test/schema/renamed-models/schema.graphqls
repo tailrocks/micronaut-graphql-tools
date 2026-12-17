@@ -1,0 +1,25 @@
+directive @asInterface on OBJECT
+
+interface PaymentSettings {
+  publicKey: String!
+}
+
+type CardPaymentSettings implements PaymentSettings @asInterface {
+  publicKey: String!
+}
+
+type WalletPaymentSettings implements PaymentSettings @asInterface {
+  publicKey: String!
+  walletId: String!
+  walletUrl: String
+}
+
+union PaymentResult = CardPayment | WalletPayment
+
+type CardPayment {
+  last4: String!
+}
+
+type WalletPayment {
+  walletId: String!
+}
