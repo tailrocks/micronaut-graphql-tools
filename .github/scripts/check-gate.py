@@ -40,6 +40,17 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      a job with an `id: gate` step that is in neither HEAVY_CLASSES nor GATE_CLASSES fails (a new gated job is not left unchecked);
      the script `push-gate.sh` must exist and be executable, and the workflow must grant `actions: read` (the script reads the run of the parent). A presence check
      is not enough: an unconditional `flags=(--push)`, `-ge 0`, a dropped `[ "$EVENT" = push ]` or a dropped call of the script each skip work that a push must run.
+ 15. a gate step or the last step of a gated job does not wire the tested-tree skip (a push skips a job that already passed on the same git tree, MAINTAINING.md "A push uses the same gates"):
+     the gate must read `github.job` and `toJSON(matrix)` through `env: JOB:` and `env: MATRIX:`, compute the marker with exactly these lines in a row
+         set -o pipefail
+         tree=$(git rev-parse 'HEAD^{tree}')
+         marker="tested-${tree}-${JOB}-$(printf '%s' "$MATRIX" | sha256sum | cut -c1-12)"
+         printf '%s\n' "$tree" > "$RUNNER_TEMP/tested-tree"
+     call `.github/scripts/tested-tree.sh "$marker"` once, only as the condition of `if [ "$EVENT" = push ] && [ "$<class>" = true ] && [ "$(...)" = tested ]; then <class>=false; fi`, after the
+     classification and before the class is written to `$GITHUB_OUTPUT`, and write `marker` to the output. The job must end with the one step that records the marker: the pinned
+     `actions/upload-artifact`, named `${{ steps.gate.outputs.marker }}`, with `retention-days: 7`, `overwrite: true` (a rerun replaces the record of its first attempt), `if-no-files-found: error`
+     (an empty record would be a lie), `continue-on-error: true` (a failed upload must not turn a green job red) and the gated `if:` plus `&& success()`, so only a job that ran its work and passed leaves a record.
+     No `run:` of any job of gradle.yml may use `toJSON(matrix)` or `github.token` inline (a value in a script is code). `tested-tree.sh` must exist and be executable.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -378,7 +389,8 @@ for name, body in jobs.items():
     if name not in GATE_CLASSES and any(re.match(r"^        id: gate\s*$", l) for l in body):
         problems.append(f"job `{name}` has a gate step (`id: gate`) but is in neither HEAVY_CLASSES nor GATE_CLASSES of check-gate.py: add it, so that its push wiring is checked")
 DIFF_LINE = 'if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then'
-ENV_LINES = {"EVENT": "          EVENT: ${{ github.event_name }}", "BEFORE": "          BEFORE: ${{ github.event.before }}", "GH_TOKEN": "          GH_TOKEN: ${{ github.token }}"}
+ENV_LINES = {"EVENT": "          EVENT: ${{ github.event_name }}", "BEFORE": "          BEFORE: ${{ github.event.before }}", "GH_TOKEN": "          GH_TOKEN: ${{ github.token }}",
+             "JOB": "          JOB: ${{ github.job }}", "MATRIX": "          MATRIX: ${{ toJSON(matrix) }}"}
 for name, cls in GATE_CLASSES.items():
     steps = steps_of(jobs.get(name, [])) or []
     gates = [step for step in steps if any(re.match(r"^        id: gate\s*$", l) for l in step)]
@@ -390,9 +402,9 @@ for name, cls in GATE_CLASSES.items():
     for var, line in ENV_LINES.items():
         if not any(l.rstrip() == line for l in text):
             problems.append(f"the gate step of job `{name}` must have `{line.strip()}` in its `env:`: {var} is how the push gate reads the event")
-    inline = [l for l in text if ("github.event.before" in l or "github.token" in l) and l.rstrip() not in ENV_LINES.values()]
+    inline = [l for l in text if any(x in l for x in ("github.event.before", "github.token", "github.job", "toJSON(matrix)")) and l.rstrip() not in ENV_LINES.values()]
     if inline:
-        problems.append(f"the gate step of job `{name}` uses `github.event.before` or `github.token` outside `env:`: pass them through `env:` (BEFORE, GH_TOKEN) and read the variable, never inline in a script")
+        problems.append(f"the gate step of job `{name}` uses `github.event.before`, `github.token`, `github.job` or `toJSON(matrix)` outside `env:`: pass them through `env:` (BEFORE, GH_TOKEN, JOB, MATRIX) and read the variable, never inline in a script")
     if not any(stripped[i:i + len(PUSH_WIRING)] == PUSH_WIRING for i in range(len(stripped))):
         problems.append(f"the gate step of job `{name}` does not have these lines in a row, so a push could skip work it must run: " + " / ".join(PUSH_WIRING))
     assignments = [l for l in stripped if re.match(r"^flags(\+)?=", l)]
@@ -404,6 +416,94 @@ for name, cls in GATE_CLASSES.items():
         problems.append(f"the gate step of job `{name}` does not pass `\"${{flags[@]}}\"` to `classify-changes.py {cls}`")
     if not any(re.match(r"^      - uses: actions/checkout@", st[0]) and any(re.match(r"^          fetch-depth: 2\s*$", l) for l in st) for st in steps):
         problems.append(f"job `{name}` has a gate step but no checkout with `fetch-depth: 2`: a push needs its first parent to be diffed")
+
+# Rule 15: the tested-tree skip. Every gate step computes the marker of its job and leg, a push asks tested-tree.sh once, and the job ends with the step that records the marker.
+GATE_OUTPUT = {**HEAVY_CLASSES, "compile-time-budget": "run"}  # the output of the gate step is named like its class, except for the budget
+MARKER_WIRING = [
+    "set -o pipefail",  # actionlint: the marker hashes through a pipe, so a failed sha256sum must fail the step
+    "tree=$(git rev-parse 'HEAD^{tree}')",
+    'marker="tested-${tree}-${JOB}-$(printf \'%s\' "$MATRIX" | sha256sum | cut -c1-12)"',
+    'printf \'%s\\n\' "$tree" > "$RUNNER_TEMP/tested-tree"',
+]
+MARKER_OUTPUT = 'echo "marker=$marker" >> "$GITHUB_OUTPUT"'
+UPLOAD_ARTIFACT = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2"
+TESTED_TREE_CALL = re.compile(r"\.github/scripts/tested-tree\.sh")
+
+
+def run_lines(step):
+    """The lines of the `run:` script of a step (the one-line form too), without the comment lines."""
+    lines, in_block = [], False
+    for l in step:
+        if in_block:
+            if l.strip() and not l.startswith("          "):
+                in_block = False
+            elif not l.lstrip().startswith("#"):
+                lines.append(l)
+                continue
+        if m := re.match(r"^(?:      - |        )run:\s*(.*)$", l):
+            if re.match(r"^[|>][-+]?\s*$", m.group(1)):
+                in_block = True
+            else:
+                lines.append(m.group(1))
+    return lines
+
+
+for name, body in jobs.items():
+    for n, step in enumerate(steps_of(body) or [], 1):
+        for l in run_lines(step):
+            if "toJSON(matrix)" in l or "github.token" in l:
+                problems.append(f"step `{label_of(step, n)}` of job `{name}` uses `toJSON(matrix)` or `github.token` inline in `run:`: pass it through `env:` and read the variable")
+total_calls = sum(1 for l in gradle if TESTED_TREE_CALL.search(l) and not l.lstrip().startswith("#"))
+if total_calls != len(GATE_OUTPUT):
+    problems.append(f"gradle.yml calls `.github/scripts/tested-tree.sh` on {total_calls} lines, expected one per gate step ({len(GATE_OUTPUT)}) and nowhere else: only a push, from a gate, may ask whether a tree was tested")
+for name, out in GATE_OUTPUT.items():
+    steps = steps_of(jobs.get(name, [])) or []
+    gates = [step for step in steps if any(re.match(r"^        id: gate\s*$", l) for l in step)]
+    if len(gates) != 1:
+        continue  # rule 14 reported it
+    text = [l.strip() for l in gates[0] if not l.lstrip().startswith("#")]
+    wiring_at = next((i for i in range(len(text)) if text[i:i + len(MARKER_WIRING)] == MARKER_WIRING), None)
+    if wiring_at is None:
+        problems.append(f"the gate step of job `{name}` does not compute the marker with these lines in a row: " + " / ".join(MARKER_WIRING))
+    echoes = [i for i, l in enumerate(text) if re.match(rf'^echo "{out}=\$\w+" >> "\$GITHUB_OUTPUT"$', l)]
+    if len(echoes) != 1:
+        problems.append(f"the gate step of job `{name}` must write its class with exactly one `echo \"{out}=$<variable>\" >> \"$GITHUB_OUTPUT\"`, it has {len(echoes)}")
+        continue
+    var = re.match(r'^echo "\w+=\$(\w+)"', text[echoes[0]]).group(1)
+    lookup = [
+        f'if [ "$EVENT" = push ] && [ "${var}" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then',
+        f"{var}=false",
+        "fi",
+    ]
+    at = next((i for i in range(len(text)) if text[i:i + len(lookup)] == lookup), None)
+    calls = [i for i, l in enumerate(text) if TESTED_TREE_CALL.search(l)]
+    classifier = [i for i, l in enumerate(text) if "classify-changes.py" in l]
+    if at is None:
+        problems.append(f"the gate step of job `{name}` does not call tested-tree.sh as these lines in a row, so a job that never passed could be skipped, or a pull request could skip: " + " / ".join(lookup))
+    elif calls != [at]:
+        problems.append(f"the gate step of job `{name}` calls `tested-tree.sh` outside the push condition (lines {calls})")
+    elif not classifier or at < max(classifier) or at > echoes[0]:
+        problems.append(f"the gate step of job `{name}` must ask `tested-tree.sh` after the classification and before it writes the class to `$GITHUB_OUTPUT`")
+    if text.count(MARKER_OUTPUT) != 1:
+        problems.append(f"the gate step of job `{name}` must write the marker with exactly one `{MARKER_OUTPUT}`")
+    records = [step for step in steps if any("steps.gate.outputs.marker" in l for l in step)]
+    if len(records) != 1 or not steps or records[0] is not steps[-1]:
+        problems.append(f"job `{name}` must end with exactly one step that records the marker (`name: ${{{{ steps.gate.outputs.marker }}}}`), and no step may follow it: a step after it could fail a job that already left its record")
+        continue
+    record = records[0]
+    want = f"{SKIP_ON_EDIT} && steps.gate.outputs.{out} == 'true' && success()"
+    if cond_of(record) != want:
+        problems.append(f"the record step of job `{name}` must have `if: {want}`: only a job that ran its work and passed may record a tree")
+    record_lines = [l.rstrip() for l in record]
+    if f"        uses: {UPLOAD_ARTIFACT}" not in record_lines and f"      - uses: {UPLOAD_ARTIFACT}" not in record_lines:
+        problems.append(f"the record step of job `{name}` must use `{UPLOAD_ARTIFACT}` (the pinned action of this file)")
+    for required_line in ("          name: ${{ steps.gate.outputs.marker }}", "          path: ${{ runner.temp }}/tested-tree", "          retention-days: 7",
+                          "          overwrite: true", "          if-no-files-found: error", "        continue-on-error: true"):
+        if required_line not in record_lines:
+            problems.append(f"the record step of job `{name}` must have `{required_line.strip()}`")
+tested_tree = Path(__file__).resolve().parent / "tested-tree.sh"
+if not tested_tree.is_file() or not os.access(tested_tree, os.X_OK):
+    problems.append("`.github/scripts/tested-tree.sh` is missing or not executable: every gate step runs it on a push, and without it nothing could say that a tree was tested")
 
 push_gate = Path(__file__).resolve().parent / "push-gate.sh"
 if not push_gate.is_file() or not os.access(push_gate, os.X_OK):

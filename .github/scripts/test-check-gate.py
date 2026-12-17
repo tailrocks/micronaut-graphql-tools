@@ -181,6 +181,76 @@ expect("a comment may name github.event.before", edit_job("docs", "          doc
 expect("a comment between the wiring lines is accepted", edit_job("docs", "          flags=()\n", "          flags=()\n          # the parent must be green\n"), True)
 expect("a workflow without actions: read fails", lambda t: t.replace("  contents: read\n  actions: read\n", "  contents: read\n", 1), False, "`actions: read`")
 
+# The tested-tree skip (rule 15): the marker of the job and leg, the one push-only call of tested-tree.sh and the record step that ends the job. As above, each mutation
+# is run on every gate, and each one is a change that a looser rule (line presence) would have let through.
+TREE_JOBS = {"build": ("library", "library"), "check-library": ("library", "librarydocs"), "graphql-java-compat": ("library", "library"), "build-tools": ("buildtools", "buildtools"),
+             "kotlin-corpus": ("library", "library"), "post-compile-corpus": ("library", "library"), "compile-time-budget": ("run", "run"), "native": ("native", "native"),
+             "native-groovy-smoke": ("native", "native"), "docs": ("docs", "docs")}
+LOOKUP = 'if [ "$EVENT" = push ] && [ "$@VAR@" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then\n'
+MARKER_LINE = 'marker="tested-${tree}-${JOB}-$(printf \'%s\' "$MATRIX" | sha256sum | cut -c1-12)"\n'
+RECORD_NAME = "          name: ${{ steps.gate.outputs.marker }}\n"
+ECHO_MARKER = '          echo "marker=$marker" >> "$GITHUB_OUTPUT"\n'
+
+
+def compose(*mutations):
+    def mutate(text):
+        for one in mutations:
+            text = one(text)
+        return text
+    return mutate
+
+
+def append_to_job(job, step):
+    def mutate(text):
+        start = text.index(f"\n  {job}:\n")
+        found = re.search(r"\n  \S", text[start + 1:])
+        end = start + 1 + found.start() if found else len(text)
+        body = text[start:end]
+        stripped = body.rstrip("\n")
+        return text[:start] + stripped + "\n" + step + "\n" * (len(body) - len(stripped) - 1) + text[end:]
+    return mutate
+
+
+for job, (var, out) in TREE_JOBS.items():
+    lookup = LOOKUP.replace("@VAR@", var)
+    expect(f"{job}: a gate without the JOB env fails", edit_job(job, "          JOB: ${{ github.job }}\n", ""), False, "`JOB: ${{ github.job }}` in its `env:`")
+    expect(f"{job}: a gate without the MATRIX env fails", edit_job(job, "          MATRIX: ${{ toJSON(matrix) }}\n", ""), False, "`MATRIX: ${{ toJSON(matrix) }}` in its `env:`")
+    expect(f"{job}: a marker with a shorter hash fails", edit_job(job, "cut -c1-12", "cut -c1-6"), False, "does not compute the marker")
+    expect(f"{job}: a marker without the job id fails", edit_job(job, "-${JOB}-", "-"), False, "does not compute the marker")
+    expect(f"{job}: a marker of the commit instead of the tree fails", edit_job(job, "git rev-parse 'HEAD^{tree}'", "git rev-parse HEAD"), False, "does not compute the marker")
+    expect(f"{job}: a marker that hashes no matrix fails", edit_job(job, '"$MATRIX" | sha256sum', '"$JOB" | sha256sum'), False, "does not compute the marker")
+    expect(f"{job}: a gate that writes no record file fails", edit_job(job, '          printf \'%s\\n\' "$tree" > "$RUNNER_TEMP/tested-tree"\n', ""), False, "does not compute the marker")
+    expect(f"{job}: a gate that does not output the marker fails", edit_job(job, ECHO_MARKER, ""), False, "must write the marker")
+    expect(f"{job}: a lookup that also runs on a pull request fails", edit_job(job, '[ "$EVENT" = push ] && [ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree', '[ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree'), False, "does not call tested-tree.sh")
+    expect(f"{job}: a lookup that skips a class that is already false fails", edit_job(job, '&& [ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree', '&& [ "$(.github/scripts/tested-tree'), False, "does not call tested-tree.sh")
+    expect(f"{job}: a lookup that does not compare its answer fails", edit_job(job, '"$(.github/scripts/tested-tree.sh "$marker")" = tested', '-n "$(.github/scripts/tested-tree.sh "$marker")"'), False, "does not call tested-tree.sh")
+    expect(f"{job}: a lookup that sets the class to true fails", edit_job(job, f"            {var}=false\n          fi\n          echo", f"            {var}=true\n          fi\n          echo"), False, "does not call tested-tree.sh")
+    expect(f"{job}: a lookup that does not pass the marker fails", edit_job(job, 'tested-tree.sh "$marker")', 'tested-tree.sh)'), False, "does not call tested-tree.sh")
+    expect(f"{job}: a second call outside the push condition fails", edit_job(job, f'          echo "{out}=', '          .github/scripts/tested-tree.sh "$marker"\n' + f'          echo "{out}='), False, "outside the push condition")
+    moved = compose(edit_job(job, "          " + lookup + f"            {var}=false\n          fi\n", ""), edit_job(job, ECHO_MARKER, ECHO_MARKER + "          " + lookup + f"            {var}=false\n          fi\n"))
+    expect(f"{job}: a lookup after the class is written fails", moved, False, "after the classification")
+    expect(f"{job}: a record step that is not gated on success fails", edit_job(job, " && success()\n", "\n"), False, "must have `if:")
+    expect(f"{job}: a record step gated on failure fails", edit_job(job, " && success()\n", " && failure()\n"), False, "must have `if:")
+    expect(f"{job}: a record step without the class fails", edit_job(job, f" && steps.gate.outputs.{out} == 'true' && success()\n", " && success()\n"), False, "must have `if:")
+    expect(f"{job}: a record step named by something else fails", edit_job(job, RECORD_NAME, "          name: tested\n"), False, "must end with exactly one step that records the marker")
+    expect(f"{job}: a record step with the wrong path fails", edit_job(job, "          path: ${{ runner.temp }}/tested-tree\n", "          path: build/\n"), False, "must have `path: ${{ runner.temp }}/tested-tree`")
+    expect(f"{job}: a record step that keeps the file for 90 days fails", edit_job(job, "          retention-days: 7\n          overwrite: true", "          retention-days: 90\n          overwrite: true"), False, "must have `retention-days: 7`")
+    expect(f"{job}: a record step without overwrite fails", edit_job(job, "          overwrite: true\n", ""), False, "must have `overwrite: true`")
+    expect(f"{job}: a record step that does not overwrite fails", edit_job(job, "          overwrite: true\n", "          overwrite: false\n"), False, "must have `overwrite: true`")
+    expect(f"{job}: a record step without if-no-files-found fails", edit_job(job, "          overwrite: true\n          if-no-files-found: error\n", "          overwrite: true\n"), False, "must have `if-no-files-found: error`")
+    expect(f"{job}: a record step that ignores a missing file fails", edit_job(job, "          overwrite: true\n          if-no-files-found: error\n", "          overwrite: true\n          if-no-files-found: ignore\n"), False, "must have `if-no-files-found: error`")
+    expect(f"{job}: a record step that can fail the job fails", edit_job(job, "        continue-on-error: true\n", ""), False, "must have `continue-on-error: true`")
+    expect(f"{job}: a record step with continue-on-error false fails", edit_job(job, "        continue-on-error: true\n", "        continue-on-error: false\n"), False, "must have `continue-on-error: true`")
+    expect(f"{job}: a record step of an unpinned action fails", edit_job(job, "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n" + RECORD_NAME, "        uses: actions/upload-artifact@v7\n        with:\n" + RECORD_NAME), False, "must use `actions/upload-artifact@cf430e")
+    expect(f"{job}: a step after the record step fails", append_to_job(job, f"      - run: echo after\n        if: {SKIP}\n"), False, "must end with exactly one step that records the marker")
+    expect(f"{job}: toJSON(matrix) inline in a script fails", edit_job(job, "          tree=$(git", "          echo '${{ toJSON(matrix) }}'\n          tree=$(git"), False, "outside `env:`")
+expect("toJSON(matrix) inline in run of another job fails", insert_step("actionlint", f"      - run: echo '${{{{ toJSON(matrix) }}}}'\n        if: {SKIP}\n"), False, "inline in `run:`")
+expect("github.token inline in run of another job fails", insert_step("actionlint", f"      - run: echo ${{{{ github.token }}}}\n        if: {SKIP}\n"), False, "inline in `run:`")
+expect("github.token inline in a run block of another job fails", insert_step("actionlint", f"      - run: |\n          echo ${{{{ github.token }}}}\n        if: {SKIP}\n"), False, "inline in `run:`")
+expect("toJSON(matrix) in an env of another job is accepted", insert_step("actionlint", f"      - run: echo ok\n        if: {SKIP}\n        env:\n          M: ${{{{ toJSON(matrix) }}}}\n"), True)
+expect("a call of tested-tree.sh outside a gate fails", insert_step("actionlint", f"      - run: .github/scripts/tested-tree.sh x\n        if: {SKIP}\n"), False, "nowhere else")
+expect("a comment that names tested-tree.sh is accepted", edit_job("docs", "          docs=true\n", "          # .github/scripts/tested-tree.sh is asked below\n          docs=true\n"), True)
+
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
 expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")
