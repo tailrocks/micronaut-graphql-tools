@@ -113,7 +113,8 @@ Run the checks that cover what you changed, and before you push run the full bui
   included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
   `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
   are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `1.0.x`: a PR is tested
-  on the merge with the `1.0.x` of the start of its run, and updating the branch is optional. If `1.0.x` goes red after a merge, fix it or revert the offending merge promptly.
+  on the merge with the `1.0.x` of the start of its run, and updating the branch is optional. Merges go through the merge queue (`gh pr merge <n> --squash`),
+  which runs every job and every leg (floor and ceiling included) before the squash; the PR body is the squash commit message. If `1.0.x` goes red after a merge, fix it or revert the offending merge promptly.
 - No admin bypass: a red, cancelled or pending check blocks the merge.
 
 ## Model routing
