@@ -54,6 +54,7 @@ public class EchoController {
     private final ObjectMapper mapper;
     private final BookClient client;
     private final AtomicInteger flaky = new AtomicInteger();
+    private final AtomicInteger busy = new AtomicInteger();
     private volatile Seen last;
 
     public EchoController(ObjectMapper mapper, BookClient client) {
@@ -71,6 +72,14 @@ public class EchoController {
 
     public int flakyCalls() {
         return flaky.get();
+    }
+
+    public void resetBusy() {
+        busy.set(0);
+    }
+
+    public int busyCalls() {
+        return busy.get();
     }
 
     @Post("/graphql")
@@ -108,8 +117,14 @@ public class EchoController {
     @SuppressWarnings("unchecked")
     private HttpResponse<String> answer(HttpRequest<?> request, Map<String, Object> body) throws IOException {
         Map<String, Object> variables = body.get("variables") instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
-        String data = switch ((String) body.get("operationName")) {
+        String operation = (String) body.get("operationName");
+        if ("Overloaded".equals(operation) || "Busy".equals(operation) && busy.incrementAndGet() < 3) {
+            return HttpResponse.<String>status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "7")
+                    .body("{\"errors\":[{\"message\":\"overloaded\"}]}").contentType("application/graphql-response+json");
+        }
+        String data = switch (operation) {
             case "Book" -> "{\"data\":{\"book\":{\"title\":\"T" + variables.get("id") + "\",\"pages\":3,\"id\":" + variables.get("id") + "}}}";
+            case "Busy" -> "{\"data\":{\"book\":{\"title\":\"ok\",\"pages\":1,\"id\":1}}}";
             case "Missing" -> "{\"data\":{\"book\":null}}";
             case "Fail" -> "{\"data\":{\"book\":{\"title\":\"partial\",\"pages\":1,\"id\":1}},\"errors\":[{\"message\":\"boom\"}]}";
             case "Touch" -> "{\"data\":{\"touch\":true}}";

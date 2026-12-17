@@ -31,6 +31,10 @@ public class Clients {
     public GraphQLHttpClient stub;
 
     @Inject
+    @GraphQLClient(id = "stub", failOnErrorStatus = true)
+    public GraphQLHttpClient strict;
+
+    @Inject
     @GraphQLClient(id = "slow", endpoint = "/slow")
     public GraphQLHttpClient slow;
 

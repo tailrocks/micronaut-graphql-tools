@@ -41,7 +41,7 @@ public final class ClientFixtures {
     }
 
     /** A client that sets every attribute of the client annotation. */
-    @GraphQLClient(id = "authors", endpoint = "/api/graphql", webSocketEndpoint = "/api/ws", schema = "library",
+    @GraphQLClient(id = "authors", endpoint = "/api/graphql", webSocketEndpoint = "/api/ws", schema = "library", failOnErrorStatus = true,
             configuration = CustomConfiguration.class)
     public interface FullClient {
 

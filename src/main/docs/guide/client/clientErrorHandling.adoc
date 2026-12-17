@@ -14,7 +14,7 @@ A response is classified by its status and its body. A body is a GraphQL body wh
 | A `GraphQLResponse`. `dataOrThrow()` throws `GraphQLErrorsException` when it has errors.
 
 | A 4xx or 5xx status other than 404 with a well-formed GraphQL body
-| A `GraphQLResponse`, the same as above.
+| A `GraphQLResponse`, the same as above. With <<clientFailOnErrorStatus,`failOnErrorStatus`>>: `GraphQLTransportException`.
 
 | A 2xx status with a body that starts like a GraphQL response but does not decode
 | `GraphQLClientException` with the code `decode-error`.
@@ -46,7 +46,7 @@ The same rules, status by status. "GraphQL body" is a body that is a GraphQL res
 | `GraphQLTransportException`
 
 | 400, 401, 403, 405, 429
-| `GraphQLResponse`
+| `GraphQLResponse` (`GraphQLTransportException` with `failOnErrorStatus`)
 | `GraphQLTransportException`
 
 | 404
@@ -54,7 +54,7 @@ The same rules, status by status. "GraphQL body" is a body that is a GraphQL res
 | `GraphQLTransportException`
 
 | 5xx (500, 502, 503 and the others)
-| `GraphQLResponse`
+| `GraphQLResponse` (`GraphQLTransportException` with `failOnErrorStatus`)
 | `GraphQLTransportException`
 |===
 
@@ -67,6 +67,26 @@ The media type of the response is not checked; the body is. A proxy or a gateway
 snippet::example.client.UndecodableBodyTest[project-base="test-suite", source="serdeTest", tags="plain-body", indent="0"]
 
 `getBody()` of the exception is the start of the body as text, at most 1024 characters, and empty when the response has no body. A 2xx status with a body that is not JSON at all (a plain text `OK`) is a transport failure with the status and the body. A 2xx status with a body that starts like a GraphQL response and then breaks is the `decode-error` of the table.
+
+[[clientFailOnErrorStatus]]
+=== Failing on an error status
+
+By default a 4xx or 5xx response with a GraphQL body is a value, so that a caller can read its errors and its headers. A caller that wants a 502, a 503 or a 429 to reach a retry or a circuit breaker as an exception sets `failOnErrorStatus`: the member `failOnErrorStatus = true` of `@GraphQLClient` (a declarative interface or an injected `GraphQLHttpClient`), or `failOnErrorStatus(true)` on `GraphQLHttpClient.builder()`. The default is `false`.
+
+With the setting, exactly the cells that the matrix marks as `GraphQLResponse` on a 4xx or 5xx status change: the call ends with a `GraphQLTransportException` (code `transport-error`, never a timeout) whose `getStatus()`, `getHeaders()` (a `Retry-After` is there) and `getBody()` (the start of the body, at most 1024 characters) describe the response, and whose message names the status and the first GraphQL error: `The server answered 503: the status is an error (failOnErrorStatus) and the body holds GraphQL errors: <message>`. The message of that error is shown on one line (each run of whitespace or control characters becomes one space) and cut to 256 characters. When the body holds data and no errors, the message ends with `the body holds GraphQL data` instead. Every other answer is unchanged: a 2xx status stays a response even when it carries errors, 404, a 3xx status and a body that is not a GraphQL body are the transport failures they were, and the `GraphQLResponse` of a 2xx status keeps `httpResponse()`. A declarative method of every return shape (payload, `GraphQLResponse`, `void`, future, publisher) and every session of the client follow the same rule. A session still stores the cookies of the failed response, as it does for any response, and a client observer records the call as a failure.
+
+The exception carries the raw body, not the decoded response. A server that answers a request error with a 4xx status and a GraphQL body, as this library's own server does under `application/graphql-response+json` (a parse or validation error is a 400, see <<media-types,Media types and status>>), therefore throws too: read the errors from `getBody()`, or leave the setting off to get them as a structured `GraphQLResponse`.
+
+[source,java]
+----
+@GraphQLClient(id = "books", failOnErrorStatus = true)
+public interface BookClient {
+
+    @Retryable(includes = GraphQLTransportException.class, attempts = "3", delay = "100ms")
+    @GraphQLOperation("query { books { title } }")
+    List<Book> books();
+}
+----
 
 == The exceptions
 

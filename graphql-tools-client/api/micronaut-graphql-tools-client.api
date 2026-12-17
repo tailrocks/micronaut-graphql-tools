@@ -57,6 +57,7 @@ public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Buil
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder sessionClock(java.time.Clock);
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder sessionHeaders(java.util.Map<java.lang.String, java.lang.String>);
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed build();
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder failOnErrorStatus(boolean);
 }
 
 public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed extends io.micronaut.graphql.tools.client.GraphQLHttpClient,java.lang.AutoCloseable {
@@ -205,6 +206,7 @@ public final class io.micronaut.graphql.tools.client.Upload {
 }
 
 public interface io.micronaut.graphql.tools.client.annotation.GraphQLClient extends java.lang.annotation.Annotation {
+  public abstract boolean failOnErrorStatus();
   public abstract java.lang.Class<? extends io.micronaut.http.client.HttpClientConfiguration> configuration();
   public abstract java.lang.String endpoint();
   public abstract java.lang.String id();

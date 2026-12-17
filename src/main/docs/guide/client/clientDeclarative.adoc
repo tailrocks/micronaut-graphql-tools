@@ -170,6 +170,9 @@ The request is the one of the <<clientLowLevel,low-level client>>: POST with the
 | `webSocketEndpoint`
 | The path of the WebSocket endpoint that subscriptions use. Empty means the value of `endpoint`.
 
+| `failOnErrorStatus`
+| Whether a 4xx or 5xx response with a GraphQL body fails the call with a `GraphQLTransportException` instead of returning it, so that `@Retryable` or a circuit breaker sees it. The default is `false`, see <<clientFailOnErrorStatus,Failing on an error status>>.
+
 | `schema`
 | The name of the client schema that the operations are checked against at compile time.
 

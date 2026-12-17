@@ -21,6 +21,7 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.GraphQLSession.Cookie
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.internal.CookieJarSpec.Ticking
 import io.micronaut.runtime.server.EmbeddedServer
 import io.micronaut.serde.ObjectMapper
@@ -219,6 +220,20 @@ class GraphQLSessionSpec extends Specification {
 
         then:
         session.getCookies().empty
+    }
+
+    void "a session of a client that fails on an error status throws on a 503 with a GraphQL body and still stores its cookies"() {
+        given:
+        def session = clients.strict.newSession()
+
+        when:
+        session.executeBlocking(query(), { it.header('X-Status', '503').header('X-Kind', 'errors').header('X-Set-Cookie', 'sid=abc') } as Consumer)
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.status == 503
+        session.getCookies()*.name() == ['sid']
+        cookieSent(session) == 'sid=abc'
     }
 
     void "seeded cookies are sent on the first call, by path"() {
