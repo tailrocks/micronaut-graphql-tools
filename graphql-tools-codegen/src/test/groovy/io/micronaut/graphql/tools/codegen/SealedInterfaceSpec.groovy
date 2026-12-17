@@ -20,7 +20,6 @@ import io.micronaut.core.annotation.Introspected
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
-import spock.lang.Requires
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -352,7 +351,6 @@ type Product { id: ID! }
         [sealing, prefix] << [SealedAbstractTypes.values().toList(), ['', 'Gql']].combinations()
     }
 
-    @Requires({ Runtime.version().feature() >= 21 })
     def "a switch over a generated union compiles without a default branch, and a new member makes it fail to compile"() {
         given:
         def compiler = new JavaInMemoryCompiler(21)
@@ -378,7 +376,6 @@ type Product { id: ID! }
         narrowed.any { it.contains('Describe.java') }
     }
 
-    @Requires({ Runtime.version().feature() >= 21 })
     def "a switch over a generated interface is exhaustive over its permitted subtypes"() {
         given:
         def source = '''package com.example.app;

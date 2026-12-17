@@ -59,8 +59,6 @@ import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Mono
 import reactor.util.context.Context
-import spock.lang.IgnoreIf
-import spock.lang.Requires as SpockRequires
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.AbstractExecutorService
@@ -553,22 +551,7 @@ type Child {
         causeOfType(e, SchemaBindingException).message.contains('scheduled')
     }
 
-    @IgnoreIf({ Runtime.version().feature() >= 21 })
-    void "virtual on JDK 17 fails the startup with unknown-executor and says so"() {
-        when:
-        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.eager-init': true,
-                                         'micronaut.graphql.tools.execution.executor': 'virtual'])
-
-        then:
-        def e = thrown(BeanInstantiationException)
-        def cause = causeOfType(e, SchemaBindingException)
-        cause.getCode() == BindingCode.UNKNOWN_EXECUTOR
-        cause.message.contains('JDK 21')
-        cause.message.contains("'blocking'")
-    }
-
-    @SpockRequires({ Runtime.version().feature() >= 21 })
-    void "virtual runs the operation on a virtual thread on JDK 21 and later"() {
+    void "virtual runs the operation on a virtual thread"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'virtual'])
 

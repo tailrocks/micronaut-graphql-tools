@@ -1424,7 +1424,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 // corpus: startup/unknown-executor
 [source,text]
 ----
-[unknown-executor] micronaut.graphql.tools.execution.executor is 'scheduled', the executor of scheduled tasks, which does not run operations. Use 'blocking' (the default), 'io', 'virtual' (JDK 21 and later), an executor configured under micronaut.executors, or 'none' to run on the calling thread.
+[unknown-executor] micronaut.graphql.tools.execution.executor is 'scheduled', the executor of scheduled tasks, which does not run operations. Use 'blocking' (the default), 'io', 'virtual', an executor configured under micronaut.executors, or 'none' to run on the calling thread.
 ----
 
 *Fix.* Use `blocking`, `io`, `none` or an executor that is configured under `micronaut.executors`.
