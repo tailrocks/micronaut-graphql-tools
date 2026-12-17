@@ -17,11 +17,16 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.Specification
 import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.jar.JarOutputStream
+import java.util.stream.Collectors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 
 /**
  * The shared setup of the TestKit scenarios: a sample project that resolves the generator from the build repository, a runner for a
@@ -33,6 +38,9 @@ abstract class PluginFunctionalSpec extends Specification {
     static final String CURRENT = System.getProperty('plugin.current-gradle')
     static final String VERSION = System.getProperty('plugin.version')
     static final List<String> GRADLE_VERSIONS = [LOWEST, CURRENT].unique()
+    protected static final String PLATFORM = System.getProperty('plugin.micronaut-platform')
+    protected static final String CONFIGURATION_CACHE = '--configuration-cache'
+    protected static final List<String> CACHE_PROBLEMS = ['problem was found', 'problems were found', 'Configuration cache problems']
 
     static final String SCHEMA = '''type Query {
   book(id: ID!): Book
@@ -133,5 +141,54 @@ type Book {
 
     protected static String repository() {
         new File(System.getProperty('plugin.repository')).toURI().toString()
+    }
+
+    protected static String platform(String configuration) {
+        "$configuration(platform(\"io.micronaut.platform:micronaut-platform:$PLATFORM\"))"
+    }
+
+    protected static TaskOutcome outcome(BuildResult result, String path) {
+        result.task(path)?.outcome
+    }
+
+    protected static boolean cacheProblems(BuildResult result) {
+        CACHE_PROBLEMS.any { result.output.contains(it) }
+    }
+
+    protected static boolean ranBefore(BuildResult result, String first, String second) {
+        def paths = result.tasks*.path
+        paths.contains(first) && paths.contains(second) && paths.indexOf(first) < paths.indexOf(second)
+    }
+
+    /** The entries of the sources jar that the project built into build/libs. */
+    protected List<String> sourcesJarEntries() {
+        def jar = Files.list(project.resolve('build/libs')).withCloseable { it.collect(Collectors.toList()) }
+                .find { it.fileName.toString().endsWith('-sources.jar') }
+        new ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
+    }
+
+    /**
+     * Writes into {@code repository} an empty artifact of the processor at the version of the plugin, so that the processor resolves
+     * (the unresolved-artifact check, and the wiring that reacts to the name) while nothing runs it: the functional repository holds
+     * no processor.
+     *
+     * @return the URI of the repository
+     */
+    protected static String stubProcessorRepository(Path repository) {
+        def directory = repository.resolve('io/micronaut/graphql/tools/micronaut-graphql-tools-processor/' + VERSION)
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.pom'), """<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.micronaut.graphql.tools</groupId>
+  <artifactId>micronaut-graphql-tools-processor</artifactId>
+  <version>${VERSION}</version>
+</project>
+""")
+        new JarOutputStream(Files.newOutputStream(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.jar'))).withCloseable {
+            it.putNextEntry(new ZipEntry('stub.txt'))
+            it.write('stub'.bytes)
+            it.closeEntry()
+        }
+        repository.toUri().toString()
     }
 }

@@ -18,10 +18,7 @@ package io.micronaut.graphql.tools.gradle
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.TempDir
 
-import java.nio.file.Files
 import java.nio.file.Path
-import java.util.jar.JarOutputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec {
@@ -79,7 +76,7 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
     def "plugin applied to an evaluated child generates output on Gradle #gradle"() {
         given:
         settings()
-        def processorRepository = stubProcessorRepository()
+        def processorRepository = stubProcessorRepository(workspaceRepository)
         write('settings.gradle.kts', pluginRepositories() + 'rootProject.name = "lifecycle"\ninclude("child")\n')
         write('child/build.gradle.kts', """
             plugins { java }
@@ -157,27 +154,5 @@ class PathValidationLifecycleFunctionalSpec extends ClientProjectsFunctionalSpec
 
         where:
         gradle << GRADLE_VERSIONS
-    }
-
-    /**
-     * A repository that holds an empty artifact of the processor at the version of the plugin: the processor must resolve for the
-     * unresolved-artifact check, and nothing runs it. The functional repository holds no processor.
-     */
-    private String stubProcessorRepository() {
-        def directory = workspaceRepository.resolve('io/micronaut/graphql/tools/micronaut-graphql-tools-processor/' + VERSION)
-        Files.createDirectories(directory)
-        Files.writeString(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.pom'), """<project xmlns="http://maven.apache.org/POM/4.0.0">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>io.micronaut.graphql.tools</groupId>
-  <artifactId>micronaut-graphql-tools-processor</artifactId>
-  <version>${VERSION}</version>
-</project>
-""")
-        new JarOutputStream(Files.newOutputStream(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.jar'))).withCloseable {
-            it.putNextEntry(new ZipEntry('stub.txt'))
-            it.write('stub'.bytes)
-            it.closeEntry()
-        }
-        workspaceRepository.toUri().toString()
     }
 }

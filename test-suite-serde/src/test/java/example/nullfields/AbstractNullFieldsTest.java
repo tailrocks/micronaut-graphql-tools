@@ -46,7 +46,10 @@ abstract class AbstractNullFieldsTest {
     @Inject
     JsonMapper jsonMapper;
 
-    abstract String expectedMapperClassName();
+    /** The JSON stack of the suite: the same for every inclusion setting. */
+    String expectedMapperClassName() {
+        return "io.micronaut.serde.jackson.JacksonJsonMapper";
+    }
 
     abstract String expectedNullPropertyJson();
 
