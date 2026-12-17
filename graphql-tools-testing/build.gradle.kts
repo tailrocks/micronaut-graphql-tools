@@ -11,6 +11,8 @@ dependencies {
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
+    // The Netty client is the usual HTTP client of an application test: its HttpRequestFactory is the one that HttpRequest.POST finds.
+    testImplementation(mn.micronaut.http.client)
     testImplementation(libs.jetbrains.annotations)
     testImplementation(libs.archunit)
     testRuntimeOnly(mnLogging.logback.classic)
