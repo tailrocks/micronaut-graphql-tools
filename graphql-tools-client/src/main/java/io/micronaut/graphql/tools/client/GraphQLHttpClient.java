@@ -294,7 +294,7 @@ public interface GraphQLHttpClient {
          * @param failOnErrorStatus whether to fail on an error status
          * @return this builder
          * @throws UnsupportedOperationException when the builder does not support the setting
-         * @since 1.0.1
+         * @since 1.0.0
          */
         default Builder failOnErrorStatus(boolean failOnErrorStatus) {
             throw new UnsupportedOperationException(getClass().getName() + " does not support failOnErrorStatus");
