@@ -27,6 +27,7 @@ import io.micronaut.context.annotation.Replaces;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -61,6 +62,7 @@ import java.util.Map;
 @Internal
 @Controller("${graphql.path:/graphql}")
 @RequiresGraphQL
+@RequiresLibraryHttp
 @Replaces(GraphQLController.class)
 public final class LibraryGraphQLController {
 

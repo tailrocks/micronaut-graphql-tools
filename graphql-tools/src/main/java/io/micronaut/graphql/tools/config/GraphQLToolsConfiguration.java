@@ -44,6 +44,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
 
+    /** The key of {@link HttpConfiguration#isEnabled()}: {@value}. */
+    public static final String HTTP_ENABLED = PREFIX + ".http.enabled";
+
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
 
@@ -57,6 +60,7 @@ public class GraphQLToolsConfiguration {
     private boolean eagerInit = true;
     private SchemaConfiguration schema = new SchemaConfiguration();
     private ManifestConfiguration manifest = new ManifestConfiguration();
+    private HttpConfiguration http = new HttpConfiguration();
     private ExecutionConfiguration execution = new ExecutionConfiguration();
     private ErrorsConfiguration errors = new ErrorsConfiguration();
     private ProtectionConfiguration protection = new ProtectionConfiguration();
@@ -251,6 +255,22 @@ public class GraphQLToolsConfiguration {
     public void setManifest(@NonNull ManifestConfiguration manifest) {
         ArgumentUtils.requireNonNull("manifest", manifest);
         this.manifest = manifest;
+    }
+
+    /**
+     * @return the options of the HTTP route, under {@value #PREFIX}.http
+     */
+    @NonNull
+    public HttpConfiguration getHttp() {
+        return http;
+    }
+
+    /**
+     * @param http the options of the HTTP route
+     */
+    public void setHttp(@NonNull HttpConfiguration http) {
+        ArgumentUtils.requireNonNull("http", http);
+        this.http = http;
     }
 
     /**
@@ -723,6 +743,36 @@ public class GraphQLToolsConfiguration {
         public void setExecutor(@NonNull String executor) {
             ArgumentUtils.requireNonNull("executor", executor);
             this.executor = executor.strip();
+        }
+
+    }
+
+    /**
+     * Options of the library's HTTP route, under {@value GraphQLToolsConfiguration#PREFIX}{@code .http}.
+     */
+    @ConfigurationProperties("http")
+    public static class HttpConfiguration {
+
+        private boolean enabled = true;
+
+        /**
+         * @return whether the library serves the GraphQL route at {@code graphql.path}
+         */
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        /**
+         * Sets whether the library registers its controllers at {@code graphql.path}: the route of the transport and the
+         * multipart route of the upload module. {@code false} leaves the path to the application, which can call the
+         * {@link io.micronaut.configuration.graphql.GraphQLInvocation} bean from its own controller; the invocation, the
+         * schema and the WebSocket endpoints stay, and {@code graphql.enabled} remains the switch of the whole transport.
+         * Default: {@code true}.
+         *
+         * @param enabled whether the library serves the route
+         */
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
 
     }

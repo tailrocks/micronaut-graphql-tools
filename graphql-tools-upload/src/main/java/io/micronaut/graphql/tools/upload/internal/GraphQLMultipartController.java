@@ -23,6 +23,7 @@ import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.graphql.tools.internal.http.GraphQLHttpResponses;
 import io.micronaut.graphql.tools.upload.GraphQLUpload;
 import io.micronaut.http.HttpRequest;
@@ -61,6 +62,7 @@ import java.util.Map;
 @Internal
 @Controller("${graphql.path:/graphql}")
 @RequiresGraphQL
+@RequiresLibraryHttp
 @Requires(property = GraphQLUpload.PREFIX + ".enabled", notEquals = "false")
 public final class GraphQLMultipartController {
 
