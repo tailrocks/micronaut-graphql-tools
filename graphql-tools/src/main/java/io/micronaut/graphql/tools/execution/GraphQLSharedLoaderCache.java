@@ -25,9 +25,9 @@ import java.util.Collection;
  * name the loader like the DataLoader page does: the {@code @Named} qualifier, or the class name with a lower-case first letter.
  *
  * <p>Every method is safe to call from any thread, including a message listener, but the calls for a loader with {@code value-cache}
- * block on the application's cache: never call them on an event loop thread, and never from a continuation of a load of the same
- * loader. A method fails with an
- * {@link IllegalArgumentException} that names the loader and lists the loaders that exist when the name is unknown, or when the
+ * block on the application's cache, so never call them on an event loop thread. A call from a continuation of a load of the same
+ * loader works, but it blocks that thread until the cache has finished: the cache must complete its futures on another thread. A
+ * method fails with an {@link IllegalArgumentException} that names the loader and lists the loaders that exist when the name is unknown, or when the
  * loader has no shared cache. The per-execution caches of executions in flight are not touched. A load that is in progress while
  * its key is dropped does not store its result: the executions that already wait for it still get that result, and the next load
  * of the key calls the batch function again. For a loader with the {@code partitioned} scope, a key is dropped in every

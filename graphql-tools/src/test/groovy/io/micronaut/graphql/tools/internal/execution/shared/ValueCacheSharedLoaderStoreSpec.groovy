@@ -770,6 +770,98 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         scheduler.shutdownNow()
     }
 
+    def "a load that began during an invalidation and read the stale value early cannot be joined once the invalidation has returned"() {
+        given: 'a cache that holds a stale value, and a delete that is held'
+        cache.values['a'] = 'STALE'
+        cache.deleteGate = new CompletableFuture<Void>()
+        def pool = Executors.newSingleThreadExecutor()
+        def invalidation = background(pool) { invalidate('a') }
+        eventually { assert cache.deletes == ['a'] }
+
+        and: 'a load that looks the key up now, reads the stale value, and gets its answer late'
+        def lookupGate = new CompletableFuture<Void>()
+        cache.lookup = { List<String> keys ->
+            def read = keys.collect { String key -> Try.succeeded(cache.values[key]) }
+            lookupGate.thenApply { read }
+        }
+        def early = store.resolve(['a'], immediate)
+
+        when: 'the delete finishes and the invalidation returns, while the late lookup is still pending'
+        cache.deleteGate.complete(null)
+        invalidation.get(10, TimeUnit.SECONDS)
+
+        and: 'a load that starts after the invalidation has returned'
+        cache.lookup = null
+        def later = store.resolve(['a'], immediate)
+        lookupGate.complete(null)
+
+        then: 'it does not join the load that holds the stale value: it gets the value of the loader'
+        await(later) == [a: 'A']
+        await(early) == [a: 'STALE']
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "a batch result whose get throws fails the load, strands no entry, and leaves the invalidations free"() {
+        given:
+        def broken = new HashMap<String, String>() {
+            @Override
+            String get(Object key) {
+                if (key == 'b') {
+                    throw new IllegalStateException('map broke')
+                }
+                super.get(key)
+            }
+        }
+        broken.putAll([a: 'A', b: 'B'])
+
+        when:
+        await(store.resolve(['a', 'b'], { keys -> CompletableFuture.completedFuture(broken) }))
+
+        then:
+        def e = thrown(java.util.concurrent.ExecutionException)
+        e.cause.message == 'map broke'
+        cache.sets.isEmpty()
+        store.inFlightSize() == 0
+
+        when: 'an invalidation does not wait for a store that was never issued'
+        def pool = Executors.newSingleThreadExecutor()
+        background(pool) { invalidate('a', 'b'); store.invalidateAll() }.get(10, TimeUnit.SECONDS)
+
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
+    def "a ClassCastException of the cache on the delete that repairs an overtaken store is a failed invalidation"() {
+        given:
+        def throwing = Mock(ValueCache)
+        throwing.getValues(_) >> CompletableFuture.completedFuture([Try.failed(new NoSuchElementException())])
+        def gate = new CompletableFuture<List>()
+        throwing.setValues(_, _) >> gate
+        int deletes = 0
+        throwing.delete(_) >> { deletes++; if (deletes > 1) { throw new ClassCastException('cache broke') }; CompletableFuture.completedFuture(null) }
+        def local = new ValueCacheSharedLoaderStore<String, String>('names', throwing, [])
+        await(local.resolve(['a'], immediate))
+        def pool = Executors.newSingleThreadExecutor()
+
+        when:
+        def invalidation = background(pool) { local.invalidateKeys(['a'] as Set, { it }) }
+        eventually { assert deletes == 1 }
+        gate.complete(['A'])
+        invalidation.get(10, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(java.util.concurrent.ExecutionException)
+        e.cause instanceof IllegalStateException
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
     def "a cache that fails to delete or clear fails the invalidation, after every key was tried"() {
         given:
         cache.deleteFailure = new IllegalStateException('cache down')

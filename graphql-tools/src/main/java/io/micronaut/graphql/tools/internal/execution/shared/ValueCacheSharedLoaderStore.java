@@ -237,6 +237,17 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         if (error == null && loaded == null) {
             error = new IllegalStateException("The batch function of the shared loader '" + name + "' completed with null instead of a result");
         }
+        // the map belongs to the application: read it once, outside the lock, so that a map that throws strands no entry
+        Map<K, V> values = new HashMap<>();
+        if (error == null) {
+            try {
+                for (K key : missing.keySet()) {
+                    values.put(key, loaded.get(key));
+                }
+            } catch (RuntimeException e) {
+                error = e;
+            }
+        }
         Throwable cause = error == null ? null : SharedLoaderStore.unwrap(error);
         List<K> setKeys = new ArrayList<>();
         List<V> setValues = new ArrayList<>();
@@ -249,7 +260,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                     // invalidated while loading: nothing is stored, the waiting calls still get the value
                     continue;
                 }
-                V value = cause == null ? loaded.get(key) : null;
+                V value = cause == null ? values.get(key) : null;
                 if (value == null) {
                     inFlight.remove(key);
                 } else {
@@ -279,7 +290,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                 if (cause != null) {
                     own.getValue().future.completeExceptionally(cause);
                 } else {
-                    own.getValue().future.complete(loaded.get(own.getKey()));
+                    own.getValue().future.complete(values.get(own.getKey()));
                 }
             }
             if (cause != null) {
@@ -287,7 +298,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
             } else {
                 synchronized (found) {
                     for (K key : missing.keySet()) {
-                        found.put(key, loaded.get(key));
+                        found.put(key, values.get(key));
                     }
                 }
                 done.complete(null);
@@ -352,7 +363,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
             InFlight<V> entry = entries.get(i);
             if (dropped[i]) {
                 // the key was invalidated while the set was in flight, and the set may have landed after the delete
-                delete(keys.get(i)).whenComplete((ignored, failure) -> entry.settle(failure));
+                delete(keys.get(i), false).whenComplete((ignored, failure) -> entry.settle(failure));
             } else {
                 entry.settle(null);
             }
@@ -394,7 +405,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
             lock.unlock();
         }
         for (Object key : loaderKeys) {
-            pending.add(delete((K) key));
+            pending.add(delete((K) key, true));
         }
         for (InFlight<V> entry : settling) {
             pending.add(entry.settled);
@@ -455,13 +466,17 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
         }
     }
 
-    private CompletableFuture<Void> delete(K key) {
+    /**
+     * @param applicationKey whether the key comes from the application's invalidation call, which may name a key of another type than the
+     *                       loader's: such a key cannot be in the cache. A key that the store itself holds has the loader's type, so a
+     *                       {@code ClassCastException} from the cache for it is a failure of the cache.
+     */
+    private CompletableFuture<Void> delete(K key, boolean applicationKey) {
         try {
             CompletableFuture<Void> deleted = cache.delete(key);
             return deleted == null ? CompletableFuture.completedFuture(null) : deleted;
         } catch (ClassCastException wrongKeyType) {
-            // a key of another type than the loader's cannot be in the cache, as in the cache of the library
-            return CompletableFuture.completedFuture(null);
+            return applicationKey ? CompletableFuture.completedFuture(null) : CompletableFuture.failedFuture(wrongKeyType);
         } catch (Throwable thrown) {
             return CompletableFuture.failedFuture(thrown);
         }
