@@ -26,6 +26,7 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.core.annotation.NonNull
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.http.HttpRequest
+import org.intellij.lang.annotations.Language
 import reactor.core.publisher.Mono
 import spock.lang.Specification
 
@@ -35,6 +36,18 @@ abstract class AbstractSpec extends Specification {
 
     /** The upper bound of {@link #invoke}, so that a hung invocation fails the feature instead of the build. */
     protected static final Duration INVOKE_TIMEOUT = Duration.ofSeconds(10)
+
+    /** The smallest schema, a query with one field: the fixture of a spec whose subject is not the schema. */
+    @Language("GraphQL")
+    protected static final String HELLO_SCHEMA = """
+schema {
+  query: Query
+}
+
+type Query {
+  hello: String
+}
+"""
 
     protected ApplicationContext applicationContext
 

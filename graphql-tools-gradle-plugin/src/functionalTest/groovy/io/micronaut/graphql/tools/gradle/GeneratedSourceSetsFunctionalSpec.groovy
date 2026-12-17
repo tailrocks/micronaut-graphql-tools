@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.gradle
 import org.gradle.testkit.runner.TaskOutcome
 
 import java.nio.file.Files
-import java.util.stream.Collectors
 
 /**
  * The generated sources reach the compilers of a Java, a Kotlin (KSP and kapt) and a Groovy project: the language compile task
@@ -31,12 +30,6 @@ class GeneratedSourceSetsFunctionalSpec extends LanguageProjectsFunctionalSpec {
     private static final List<String> GENERATED_FILES = [
             'example/model/Genre.java', 'example/model/Node.java', 'example/model/Book.java', 'example/model/Author.java',
             'example/model/SearchResult.java']
-
-    private List<String> sourcesJarEntries() {
-        def jar = Files.list(project.resolve('build/libs')).withCloseable { it.collect(Collectors.toList()) }
-                .find { it.fileName.toString().endsWith('-sources.jar') }
-        new java.util.zip.ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
-    }
 
     def "compileJava alone generates first, and Micronaut introspects the generated class on Gradle #gradle"() {
         given:
