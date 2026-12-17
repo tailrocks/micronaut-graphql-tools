@@ -3,7 +3,7 @@ The library reads its settings from `micronaut.graphql.tools`, in `application.y
 [[prefixes]]
 == Two prefixes
 
-The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route. `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists it. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
+The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route; `micronaut.graphql.tools.http.enabled` (default `true`) is the exception under the library's prefix: `false` removes only the library's controllers at that path, so the application can serve it (see <<own-route,Serving the route yourself>>). `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists it. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
 
 == Keys at a glance
 
@@ -24,6 +24,7 @@ The generated tables below list the type and the default of every key. This tabl
 |`schema.max-tokens` |graphql-java default |The most tokens that one schema file may have. Unset, the limit is graphql-java's default for SDL, the largest `int`, so no file is refused; set it to bound the size of a schema that comes from outside. A file over the limit fails the startup with a parse error that names this key; a value that is not positive fails the startup. |<<schema,Schema>>
 |`manifest.enabled`, `manifest.path` |`false`, none |Record the binding manifest as a bean, and write it to the file at startup when a path is set. |<<manifest,Binding Manifest>>
 |`endpoints.graphql-binding.enabled`, `endpoints.graphql-binding.sensitive` (outside the prefix) |`false`, `true` |Switch on the read-only `graphql-binding` management endpoint, or set its sensitivity. It exists only with Micronaut Management on the classpath and `manifest.enabled` set. |<<manifestEndpoint,Management endpoint>>
+|`http.enabled` |`true` |Whether the library registers its controllers at `graphql.path`. `false` leaves the route to the application and keeps the invocation, the schema and the WebSocket endpoints. |<<own-route,Serving the route yourself>>
 |`execution.executor` |`blocking` |The executor that every operation hops to, or `none`. |<<executionSettings,Execution>>
 |`execution.timeout` |none |How long an operation may take before the client gets an `EXECUTION_TIMEOUT` error. |<<protection,Protection>>
 |`execution.field-timeout` |none |How long a field may wait for its result, for every field of a query or a mutation; the field is `null` with a `FIELD_TIMEOUT` error. |<<field-timeout,Protection>>

@@ -12,6 +12,7 @@ graphql:
 ----
 
 * `graphql.enabled` (default `true`) switches the whole GraphQL transport, and the library's invocation with it.
+* `micronaut.graphql.tools.http.enabled` (default `true`) switches only the library's route at `graphql.path`; see <<own-route,Serving the route yourself>>.
 * `graphql.path` (default `/graphql`) is the endpoint. It takes `POST` with a JSON body of `query`, `operationName` and `variables`, and `GET` with the same three as query parameters, where `variables` is a JSON object.
 * `graphql.graphiql.enabled` (default `false`) serves the GraphiQL page, at `graphql.graphiql.path`.
 
@@ -70,6 +71,22 @@ State that belongs to one request lives in that context, never in a singleton: a
 === CORS
 
 The library does not configure CORS. Micronaut's HTTP server does, under `micronaut.server.cors.*`, and it decides which origins a browser lets read a response. CORS is not a defence against cross-site requests: a simple request (a `GET`, or a `POST` with a form, `text/plain` or multipart content type) is sent before any check, so a state-changing route that a browser authenticates with a cookie or another ambient credential needs a CSRF defence of its own (see <<csrf,CSRF>> in the File Upload guide). A read-only route, or one that authenticates only with a bearer token that the application adds itself, does not.
+
+[[own-route]]
+=== Serving the route yourself
+
+An application that needs its own controller at `graphql.path`, for example to read the request in another way or to add a header to every response, sets `micronaut.graphql.tools.http.enabled` to `false`. The library then registers no route at `graphql.path`: neither its endpoint nor the multipart route of the upload module, and the endpoint of `micronaut-graphql` stays replaced, so the application's controller is the only one at that path.
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      http:
+        enabled: false
+----
+
+Everything else stays as it is: the library's `GraphQLInvocation` bean, the schema, the execution model, the customizers, the guard against a mutation over `GET` and the WebSocket endpoints (`graphql.graphql-ws.*` and `graphql.graphql-apollo-ws.*`). The controller of the application injects the `GraphQLInvocation` and passes it the `HttpRequest` of its route; an operation that runs through the library's invocation is also refused with `405` when a `GET` request selected a mutation, as described in <<get-mutation,A mutation over GET>>, and the response of the exception is the library's. The application owns the rest of what the library's endpoint does: reading the body and the query parameters, the negotiation of the media type, the status of a response without `data`, and the `406`, `400` and `422` answers described above. An application that executes a document without the `GraphQLInvocation` must refuse a mutation over `GET` itself. `graphql.enabled` is still the switch for the whole transport, the invocation and the WebSocket endpoints included.
 
 == WebSocket
 
