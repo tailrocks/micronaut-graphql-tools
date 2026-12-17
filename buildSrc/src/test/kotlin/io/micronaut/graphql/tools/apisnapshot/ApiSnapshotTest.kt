@@ -106,7 +106,7 @@ class ApiSnapshotTest {
             "demo/Node.java" to "package demo; public sealed interface Node permits Leaf {}",
             "demo/Leaf.java" to "package demo; public final class Leaf implements Node {}",
         )
-        val message = failure(listing(sealed, "sealed"), listing(open, "open"))!!
+        val message = checkNotNull(failure(listing(sealed, "sealed"), listing(open, "open"))) { "the changed signatures did not fail the check" }
         assertTrue(message.contains("+ public interface demo.Node permits demo.Leaf"), message)
     }
 
@@ -121,7 +121,7 @@ class ApiSnapshotTest {
     fun `a changed public signature fails and names the difference and the way to update the snapshot`() {
         val snapshot = listing(stubs, "before")
         val changed = stubs + ("demo/Shape.java" to stubs.getValue("demo/Shape.java").replace("corners(int count)", "corners(long count)"))
-        val message = failure(listing(changed, "after"), snapshot)!!
+        val message = checkNotNull(failure(listing(changed, "after"), snapshot)) { "the changed signatures did not fail the check" }
         assertTrue(message.contains("- public java.util.List<T> corners(int);"), message)
         assertTrue(message.contains("+ public java.util.List<T> corners(long);"), message)
         assertTrue(message.contains("./gradlew :demo:apiDump"), message)
@@ -131,14 +131,14 @@ class ApiSnapshotTest {
     fun `a new public type and a removed one fail`() {
         val snapshot = listing(stubs, "before")
         val changed = stubs + ("demo/Extra.java" to "package demo; public interface Extra {}") - "demo/Shape.java"
-        val message = failure(listing(changed, "after"), snapshot)!!
+        val message = checkNotNull(failure(listing(changed, "after"), snapshot)) { "the changed signatures did not fail the check" }
         assertTrue(message.contains("+ public interface demo.Extra"), message)
         assertTrue(message.contains("- public class demo.Shape<T>"), message)
     }
 
     @Test
     fun `a missing snapshot fails with the way to create it`() {
-        val message = failure(listing(stubs, "before"), null)!!
+        val message = checkNotNull(failure(listing(stubs, "before"), null)) { "a missing snapshot did not fail the check" }
         assertTrue(message.contains("does not exist") && message.contains("apiDump"), message)
     }
 }

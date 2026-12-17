@@ -64,8 +64,8 @@ class SchemaDiscoveryTest {
             SchemaDiscovery.discover(locations, javaClass.classLoader, true, 5)
         }
 
-        assertTrue(e.message!!.contains(MAX_TOKENS), e.message)
-        assertTrue(e.message!!.contains("5 tokens"), e.message)
+        assertTrue(e.message.orEmpty().contains(MAX_TOKENS), e.message)
+        assertTrue(e.message.orEmpty().contains("5 tokens"), e.message)
     }
 
     @Test

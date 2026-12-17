@@ -76,6 +76,6 @@ class OpenModelTest {
     fun `the marker directive needs to be inert or wired`() {
         val failure = failure(OPEN_MODEL_UNLISTED)
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, failure.code)
-        assertTrue(failure.message!!.contains("@open (Entity)"), failure.message)
+        assertTrue(failure.message.orEmpty().contains("@open (Entity)"), failure.message)
     }
 }
