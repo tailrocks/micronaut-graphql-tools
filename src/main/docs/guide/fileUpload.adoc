@@ -39,7 +39,7 @@ An error of the operation itself (a variable that no file replaces, an unknown f
 
 == The route
 
-The library's HTTP endpoint has a `POST` route on the GraphQL path that consumes every content type and cannot read a multipart body. The module adds a second `POST` route on the same path that consumes `multipart/form-data` only. Micronaut's router picks the more specific `consumes`, so a multipart request reaches the module, and every other request still reaches the library's endpoint. Both routes negotiate the response media type and set the status in the same way, with or without this module (see the Transports guide, media types and status):
+The library's HTTP endpoint has a `POST` route on the GraphQL path that consumes every content type and cannot read a multipart body. The module adds a second `POST` route on the same path that consumes `multipart/form-data` only. Micronaut's router picks the more specific `consumes`, so a multipart request reaches the module, and every other request still reaches the library's endpoint. With `micronaut.graphql.tools.http.enabled` set to `false` the module registers no route (see the Transports guide, "Serving the route yourself"). Both routes negotiate the response media type and set the status in the same way, with or without this module (see the Transports guide, media types and status):
 
 snippet::example.fileupload.UploadHandlingSpec[project-base="test-suite", source="test", tags="precedence", indent="0"]
 
