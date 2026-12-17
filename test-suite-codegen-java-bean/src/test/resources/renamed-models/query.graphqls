@@ -1,0 +1,5 @@
+# Makes the renamed models reachable: the test runs them next to the library schema of this suite.
+extend type Query {
+  paymentSettings: [PaymentSettings!]!
+  paymentResults: [PaymentResult!]!
+}
