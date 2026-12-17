@@ -16,9 +16,20 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   9. a heavy job (a job that the path classes of `classify-changes.py` skip on a pull request) does not compute its class in its first step after
      the checkout (`id: gate`, `classify-changes.py <class>`), or a later step of it lacks `if: <SKIP_ON_EDIT> && steps.gate.outputs.<class> == 'true'`
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
+ 10. a gate step (`id: gate`: every heavy job and `compile-time-budget`) does not wire a push the one safe way. It must read `github.event.before` and `github.token`
+     only through `env: BEFORE:` and `env: GH_TOKEN:` (never inline in a script, where a crafted value would be code), carry exactly these lines in a row
+         flags=()
+         if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
+           flags=(--push)
+         fi
+         if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+     with no other assignment to `flags`, pass `"${flags[@]}"` to its `classify-changes.py <class>` and have a checkout of `fetch-depth: 2` (the parent must be there);
+     the script `push-gate.sh` must exist and be executable, and the workflow must grant `actions: read` (the script reads the run of the parent). A presence check
+     is not enough: an unconditional `flags=(--push)`, `-ge 0`, a dropped `[ "$EVENT" = push ]` or a dropped call of the script each skip work that a push must run.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -198,6 +209,56 @@ for name, cls in HEAVY_CLASSES.items():
             problems.append(f"step `{label_of(step, n)}` of job `{name}` has a top-level `||` after the class condition: it escapes the class gate; wrap that part in parentheses")
         elif cond is None or not (cond == want or cond.startswith(want + " && ")):
             problems.append(f"step `{label_of(step, n)}` of job `{name}` must have `if: {want}` (alone or before `&& ...`): without the class it runs on a pull request that changes nothing the job reads")
+
+# Rule 10: the push form of every gate step. The lines are compared exactly (after stripping), so a mutation of one of them is a failure.
+GATE_CLASSES = {**HEAVY_CLASSES, "compile-time-budget": "compiletime"}
+PUSH_WIRING = [
+    "flags=()",
+    'if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then',
+    "flags=(--push)",
+    "fi",
+    'if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then',
+]
+DIFF_LINE = 'if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then'
+ENV_LINES = {"EVENT": "          EVENT: ${{ github.event_name }}", "BEFORE": "          BEFORE: ${{ github.event.before }}", "GH_TOKEN": "          GH_TOKEN: ${{ github.token }}"}
+for name, cls in GATE_CLASSES.items():
+    steps = steps_of(jobs.get(name, [])) or []
+    gates = [step for step in steps if any(re.match(r"^        id: gate\s*$", l) for l in step)]
+    if len(gates) != 1:
+        problems.append(f"job `{name}` must have exactly one step with `id: gate`, it has {len(gates)}")
+        continue
+    text = [l for l in gates[0] if not l.lstrip().startswith("#")]
+    stripped = [l.strip() for l in text]
+    for var, line in ENV_LINES.items():
+        if not any(l.rstrip() == line for l in text):
+            problems.append(f"the gate step of job `{name}` must have `{line.strip()}` in its `env:`: {var} is how the push gate reads the event")
+    inline = [l for l in text if ("github.event.before" in l or "github.token" in l) and l.rstrip() not in ENV_LINES.values()]
+    if inline:
+        problems.append(f"the gate step of job `{name}` uses `github.event.before` or `github.token` outside `env:`: pass them through `env:` (BEFORE, GH_TOKEN) and read the variable, never inline in a script")
+    if not any(stripped[i:i + len(PUSH_WIRING)] == PUSH_WIRING for i in range(len(stripped))):
+        problems.append(f"the gate step of job `{name}` does not have these lines in a row, so a push could skip work it must run: " + " / ".join(PUSH_WIRING))
+    assignments = [l for l in stripped if re.match(r"^flags(\+)?=", l)]
+    if sorted(assignments) != sorted(["flags=()", "flags=(--push)"]):
+        problems.append(f"the gate step of job `{name}` assigns `flags` as {assignments}: only `flags=()` and, under the push-gate.sh condition, `flags=(--push)`")
+    if DIFF_LINE not in stripped:
+        problems.append(f"the gate step of job `{name}` must list the changed paths with `{DIFF_LINE}`: without --no-renames a rename lists only its new path, so moving a source file into docs/ could skip the job")
+    if not any(f"classify-changes.py {cls} " in l and '"${flags[@]}"' in l for l in stripped):
+        problems.append(f"the gate step of job `{name}` does not pass `\"${{flags[@]}}\"` to `classify-changes.py {cls}`")
+    if not any(re.match(r"^      - uses: actions/checkout@", st[0]) and any(re.match(r"^          fetch-depth: 2\s*$", l) for l in st) for st in steps):
+        problems.append(f"job `{name}` has a gate step but no checkout with `fetch-depth: 2`: a push needs its first parent to be diffed")
+
+push_gate = Path(__file__).resolve().parent / "push-gate.sh"
+if not push_gate.is_file() or not os.access(push_gate, os.X_OK):
+    problems.append("`.github/scripts/push-gate.sh` is missing or not executable: every gate step runs it, and without it nothing could say that the parent of a push was built")
+top = gradle[:jobs_at]
+perm = next((i for i, l in enumerate(top) if re.match(r"^permissions:\s*$", l)), None)
+perm_block = []
+for l in top[perm + 1:] if perm is not None else []:
+    if l.strip() and not l.startswith((" ", "#")):
+        break
+    perm_block.append(l)
+if "  actions: read" not in perm_block:
+    problems.append("gradle.yml must grant `actions: read` in its top-level `permissions:`: the push gate reads the run of the parent commit")
 
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):

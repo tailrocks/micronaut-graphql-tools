@@ -101,10 +101,35 @@ expect("a top-level || after the class fails", insert_before("check-library", " 
 expect("a || in parentheses after the class passes", insert_before("check-library", "      - name: Build with Gradle", f"      - run: echo new\n        if: {SKIP} && steps.gate.outputs.librarydocs == 'true' && (failure() || cancelled())\n"), True)
 expect("a native step without the class fails", edit_job("native", "steps.gate.outputs.native == 'true' && (failure())", "(failure())"), False, "of job `native` must have")
 expect("a step before the class is computed fails", insert_step("check-library", "      - run: echo first\n"), False, "comes before the step that computes")
-expect("a job whose class step is renamed away fails", edit_job("check-library", "classify-changes.py librarydocs)", "classify-changes.py docs)"), False, "has no step that runs `classify-changes.py librarydocs`")
+expect("a job whose class step is renamed away fails", edit_job("check-library", "classify-changes.py librarydocs ", "classify-changes.py docs "), False, "has no step that runs `classify-changes.py librarydocs`")
 expect("the class step without id gate fails", edit_job("docs", "        id: gate\n", ""), False, "must have `id: gate`")
 expect("a heavy job without a class step fails", edit_job("kotlin-corpus", "python3 .github/scripts/classify-changes.py library", "echo library"), False, "has no step that runs")
 expect("a step of a job that is not heavy needs no class", insert_step("consumer-name-guard", "      - run: echo new\n        if: " + SKIP + "\n"), True)
+
+# The push form of every gate step (rule 10): the exact wiring of the push gate script, `github.event.before` and the token only through env, and a checkout of
+# two commits. Each mutation below was a passing change under the line-presence form of the rule, so each one is run on every gate.
+BEFORE_ENV = "          BEFORE: ${{ github.event.before }}\n"
+TOKEN_ENV = "          GH_TOKEN: ${{ github.token }}\n"
+CALL = 'if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then\n'
+IN_A_ROW = "does not have these lines in a row"
+for gate_job in ("build", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "compile-time-budget", "native", "native-groovy-smoke", "docs"):
+    expect(f"{gate_job}: a gate without the BEFORE env fails", edit_job(gate_job, BEFORE_ENV, ""), False, "`BEFORE: ${{ github.event.before }}` in its `env:`")
+    expect(f"{gate_job}: a gate without the GH_TOKEN env fails", edit_job(gate_job, TOKEN_ENV, ""), False, "`GH_TOKEN: ${{ github.token }}` in its `env:`")
+    expect(f"{gate_job}: an unconditional flags=(--push) fails", edit_job(gate_job, "          " + CALL + "            flags=(--push)\n          fi\n", "          flags=(--push)\n"), False, IN_A_ROW)
+    expect(f"{gate_job}: -ge 0 instead of -gt 0 fails", edit_job(gate_job, '"${#flags[@]}" -gt 0', '"${#flags[@]}" -ge 0'), False, IN_A_ROW)
+    expect(f"{gate_job}: a gate that drops the push event test fails", edit_job(gate_job, '[ "$EVENT" = push ] && [ "$(.github', '[ "$(.github'), False, IN_A_ROW)
+    expect(f"{gate_job}: a gate that drops the script call fails", edit_job(gate_job, '[ "$(.github/scripts/push-gate.sh)" = --push ]', '[ -n "$BEFORE" ]'), False, IN_A_ROW)
+    expect(f"{gate_job}: a gate that no longer compares the script answer fails", edit_job(gate_job, '[ "$(.github/scripts/push-gate.sh)" = --push ]', '[ -n "$(.github/scripts/push-gate.sh)" ]'), False, IN_A_ROW)
+    expect(f"{gate_job}: a gate that never passes --push fails", edit_job(gate_job, "            flags=(--push)\n", "            flags=()\n"), False, IN_A_ROW)
+    expect(f"{gate_job}: a gate that sets flags a second time fails", edit_job(gate_job, "          fi\n          if [ \"$EVENT\" = pull_request ]", "          fi\n          flags+=(--push)\n          if [ \"$EVENT\" = pull_request ]"), False, "assigns `flags`")
+    expect(f"{gate_job}: a gate whose classifier gets no flags fails", edit_job(gate_job, ' "${flags[@]}")', ")"), False, "does not pass")
+    expect(f"{gate_job}: a gate whose diff drops --no-renames fails", edit_job(gate_job, "git diff --name-only --no-renames HEAD^1 HEAD", "git diff --name-only HEAD^1 HEAD"), False, "--no-renames")
+    expect(f"{gate_job}: a checkout of one commit fails", edit_job(gate_job, "fetch-depth: 2", "fetch-depth: 1"), False, "fetch-depth: 2")
+expect("github.event.before inline in the script fails", edit_job("docs", 'if [ "$EVENT" = push ]', 'if [ "${{ github.event.before }}" = x ] || [ "$EVENT" = push ]'), False, "outside `env:`")
+expect("the token inline in the script fails", edit_job("docs", "          docs=true\n", "          docs=true\n          echo ${{ github.token }}\n"), False, "outside `env:`")
+expect("a comment may name github.event.before", edit_job("docs", "          docs=true\n", "          # github.event.before is read through env\n          docs=true\n"), True)
+expect("a comment between the wiring lines is accepted", edit_job("docs", "          flags=()\n", "          flags=()\n          # the parent must be green\n"), True)
+expect("a workflow without actions: read fails", lambda t: t.replace("  contents: read\n  actions: read\n", "  contents: read\n", 1), False, "`actions: read`")
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
 expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")

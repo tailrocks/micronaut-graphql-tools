@@ -26,6 +26,12 @@ def expect_class(name, cls, paths, affected):
     if got != affected:
         failures.append(f"{name} ({cls}): affected={got} ({why}), expected {affected}")
 
+
+def expect_push(name, cls, paths, affected):
+    got, why = classify.affected(cls, paths, push=True)
+    if got != affected:
+        failures.append(f"{name} (push, {cls}): affected={got} ({why}), expected {affected}")
+
 # Documentation only
 expect("the guide", ["src/main/docs/guide/errors.adoc"], False)
 expect("root documents", ["README.md", "AGENTS.md", "MAINTAINING.md", "CONTRIBUTING.md"], False)
@@ -38,6 +44,8 @@ expect("the renovate config", [".github/renovate.json"], False)
 expect("the workflow itself", [".github/workflows/gradle.yml"], True)
 expect("the setup action", [".github/actions/setup-build/action.yml"], True)
 expect("the download retry wrapper", [".github/scripts/retry-on-download-failure.sh"], True)
+expect("the push gate script (every gate step runs it)", [".github/scripts/push-gate.sh"], True)
+expect("the push gate test is a gate script test", [".github/scripts/test-push-gate.sh"], False)
 expect("the canary (checkNativeCoverage reads it)", [".github/workflows/canary.yml"], True)
 expect("the publishing init script", [".github/gradle/publish-github-packages.init.gradle.kts"], True)
 # Tests of a library module
@@ -79,6 +87,7 @@ CLASS_CASES = [
     ("the templates", [".github/ISSUE_TEMPLATE/decision.yaml", ".github/PULL_REQUEST_TEMPLATE.md", ".github/renovate.json"], (False, False, False, False)),
     ("the download wrapper every heavy job runs", [".github/scripts/retry-on-download-failure.sh"], (True, True, True, True)),
     ("the classifier itself", [".github/scripts/classify-changes.py"], (True, True, True, True)),
+    ("the push gate script every gate step runs", [".github/scripts/push-gate.sh"], (True, True, True, True)),
     ("the workflow", [".github/workflows/gradle.yml"], (True, True, True, True)),
     ("the setup action", [".github/actions/setup-build/action.yml"], (True, True, True, True)),
     ("an init script of the cache seed", [".github/gradle/resolve-all-dependencies.init.gradle.kts"], (True, True, True, True)),
@@ -126,8 +135,99 @@ for name in sorted(script_names):
         expect_class(f"the heavy jobs run {name}", cls, [name], True)
 
 
-def run(stdin, cls="native"):
-    return subprocess.run([sys.executable, str(scripts / "classify-changes.py"), cls], input=stdin, capture_output=True, text=True)
+# A push (`--push`): a path is skipped only when the class skips it AND it is a document or a CI file outside workflows, actions and init scripts.
+# Each row: paths, then the verdict of native, library, librarydocs, buildtools, docs and compiletime on a push.
+PUSH_CASES = [
+    ("design notes", ["docs/design/code-generator.md"], (False, False, False, False, False, False)),
+    # check-library (librarydocs) runs for a readme or a root document on a pull request, so it does on a push: its docs specs read them
+    ("root documents", ["README.md", "AGENTS.md", "MAINTAINING.md"], (False, False, True, False, False, False)),
+    ("a module readme", ["graphql-tools/README.md", "test-suite-java/README.md"], (False, False, True, False, False, False)),
+    ("an issue template", [".github/ISSUE_TEMPLATE/decision.yaml"], (False, False, False, False, False, False)),
+    ("the other templates and the renovate config", [".github/PULL_REQUEST_TEMPLATE.md", ".github/renovate.json", ".github/instructions/docs.instructions.md"], (False, False, False, False, False, False)),
+    ("a gate script and its test", [".github/scripts/check-gate.py", ".github/scripts/test-check-gate.py"], (False, False, False, False, False, False)),
+    ("design notes and a template together", ["docs/a.md", ".github/ISSUE_TEMPLATE/b.yaml", "README.md"], (False, False, True, False, False, False)),
+    # CONTRIBUTING.md: the root `check` reads it, so the library class (and check-library) keep running for it
+    ("CONTRIBUTING.md", ["CONTRIBUTING.md"], (False, True, True, False, False, False)),
+    ("the port ledger script (the native class does not skip it)", [".github/scripts/port-ledger.py"], (True, False, False, False, False, False)),
+    # the guide lives under src/: a push runs it everywhere that a pull request runs it, and the library jobs too
+    ("a guide page", ["src/main/docs/guide/errors.adoc"], (True, True, True, True, True, True)),
+    ("the guide next to a root document", ["README.md", "src/main/docs/guide/errors.adoc"], (True, True, True, True, True, True)),
+    # a test of a library module: a pull request skips it for the native, build tools and docs classes, a push never does
+    ("a unit test of a library module", ["graphql-tools/src/test/groovy/io/x/YSpec.groovy"], (True, True, True, True, True, True)),
+    ("a test resource of the processor corpus", ["graphql-tools-processor/src/test/resources/corpus/binding/a/case.yaml"], (True, True, True, True, True, True)),
+    ("a functional scenario of the plugin", ["graphql-tools-gradle-plugin/src/functionalTest/groovy/XSpec.groovy"], (True, True, True, True, True, True)),
+    ("a build tools sample", ["test-suite-build/samples/java-gradle/build.gradle.kts"], (True, True, True, True, True, True)),
+    ("a test suite test", ["test-suite-java/src/test/java/io/x/YTest.java"], (True, True, True, True, True, True)),
+    ("a library main source", ["graphql-tools/src/main/java/io/x/Y.java"], (True, True, True, True, True, True)),
+    ("the workflow", [".github/workflows/gradle.yml"], (True, True, True, True, True, True)),
+    ("another workflow", [".github/workflows/canary.yml"], (True, True, True, True, True, True)),
+    ("the setup action", [".github/actions/setup-build/action.yml"], (True, True, True, True, True, True)),
+    ("an init script", [".github/gradle/resolve-all-dependencies.init.gradle.kts"], (True, True, True, True, True, True)),
+    ("the classifier and the download wrapper", [".github/scripts/classify-changes.py", ".github/scripts/retry-on-download-failure.sh"], (True, True, True, True, True, True)),
+    ("the push gate script", [".github/scripts/push-gate.sh"], (True, True, True, True, True, True)),
+    ("the push gate script next to a document", ["README.md", ".github/scripts/push-gate.sh"], (True, True, True, True, True, True)),
+    ("the test of the push gate script", [".github/scripts/test-push-gate.sh"], (False, False, False, False, False, False)),
+    ("a build file", ["graphql-tools-binding/build.gradle.kts"], (True, True, True, True, True, True)),
+    ("the version catalog", ["gradle/libs.versions.toml"], (True, True, True, True, True, True)),
+    ("gradle.properties", ["gradle.properties"], (True, True, True, True, True, True)),
+    ("a path that no allowlist names", ["osv-scanner.toml"], (True, True, True, True, True, True)),
+    ("documents and one main source", ["README.md", "docs/a.md", "graphql-tools/src/main/java/io/x/Y.java"], (True, True, True, True, True, True)),
+    ("documents and one unit test", ["README.md", "graphql-tools/src/test/groovy/io/x/YSpec.groovy"], (True, True, True, True, True, True)),
+    # src/README.md matches the module readme pattern, but it is under src/: a push never skips it
+    ("src/README.md", ["src/README.md"], (True, True, True, True, True, True)),
+    ("src/README.md next to a document", ["README.md", "src/README.md"], (True, True, True, True, True, True)),
+    ("a nested readme is no module readme", ["graphql-tools/src/main/docs/README.md", "a/b/README.md"], (True, True, True, True, True, True)),
+]
+for name, paths, verdicts in PUSH_CASES:
+    for cls, want in zip(("native", "library", "librarydocs", "buildtools", "docs", "compiletime"), verdicts):
+        expect_push(name, cls, paths, want)
+expect_push("an empty list runs on a push", "library", [], True)
+expect_push("blank lines only run on a push", "native", ["", "  "], True)
+expect_push("an empty list runs the compile-time budget on a push", "compiletime", [], True)
+# CONTRIBUTING.md is a root document that the library class does not skip on a pull request either (it stays true above); the budget has no allowlist of its own
+expect_push("CONTRIBUTING.md skips the compile-time budget", "compiletime", ["CONTRIBUTING.md"], False)
+expect_push("a module readme skips the compile-time budget on a push (the pull request grep of gradle.yml runs first and keeps it)", "compiletime", ["graphql-tools/README.md"], False)
+expect_push("a main source runs the compile-time budget", "compiletime", ["graphql-tools/src/main/java/A.java"], True)
+
+# A push is never less strict than a pull request: whatever a pull request runs, a push runs. The paths are those of every case above and of the allowlists.
+every_path = [p for _, paths, _ in CLASS_CASES + PUSH_CASES for p in paths] + [
+    "docs/a.md", "README.md", "a/README.md", ".github/ISSUE_TEMPLATE/x.yaml", ".github/dependabot.yml", ".github/CODEOWNERS", ".github/scripts/new-script.py",
+    "src/main/docs/a.adoc", "src/README.md", "src/test/java/A.java", ".github/scripts/push-gate.sh", "graphql-tools/src/test/java/A.java", "x/src/test/java/A.java", "x/y/src/main/z.txt"]
+for cls in ("native", "library", "librarydocs", "buildtools", "docs"):
+    for path in every_path:
+        if classify.affected(cls, [path])[0] and not classify.affected(cls, [path], push=True)[0]:
+            failures.append(f"{path} ({cls}): a pull request runs it and a push skips it")
+        if not classify.affected(cls, [path], push=True)[0] and not any(rx.search(path) for rx in classify.PUSH_ALLOWED):
+            failures.append(f"{path} ({cls}): a push skips a path that is not on PUSH_ALLOWED")
+        if ("/src/" in path or path.startswith("src/")) and not classify.affected(cls, [path], push=True)[0]:
+            failures.append(f"{path} ({cls}): a push skips a path under src/")
+# Without push the verdict is the one that the pull request has always had: push=False is the default and changes nothing.
+for cls in ("native", "library", "librarydocs", "buildtools", "docs"):
+    for path in every_path:
+        if classify.affected(cls, [path]) != classify.affected(cls, [path], push=False):
+            failures.append(f"{path} ({cls}): push=False differs from the default")
+
+
+# the compiletime class has no pull request rule: asking for it without push is an error, never "skip everything"
+try:
+    classify.affected("compiletime", ["docs/a.md"], push=False)
+    failures.append("affected(compiletime, push=False) must raise ValueError: it would skip every path")
+except ValueError:
+    pass
+try:
+    classify.affected("compiletime", ["docs/a.md"])
+    failures.append("affected(compiletime) without push must raise ValueError")
+except ValueError:
+    pass
+try:
+    classify.affected("compiletime", [], push=False)
+    failures.append("affected(compiletime, []) without push must raise ValueError too")
+except ValueError:
+    pass
+
+
+def run(stdin, cls="native", *flags):
+    return subprocess.run([sys.executable, str(scripts / "classify-changes.py"), cls, *flags], input=stdin, capture_output=True, text=True)
 
 
 out = run("README.md\n")
@@ -136,6 +236,22 @@ if (out.returncode, out.stdout.strip()) != (0, "false"):
 out = run("README.md\ngraphql-tools/src/main/java/A.java\n")
 if (out.returncode, out.stdout.strip()) != (0, "true"):
     failures.append(f"command line, mixed: {out.returncode} {out.stdout!r}")
+out = run("graphql-tools/src/test/groovy/io/x/YSpec.groovy\n", "native")
+if (out.returncode, out.stdout.strip()) != (0, "false"):
+    failures.append(f"command line, a unit test on a pull request: {out.returncode} {out.stdout!r} {out.stderr!r}")
+out = run("graphql-tools/src/test/groovy/io/x/YSpec.groovy\n", "native", "--push")
+if (out.returncode, out.stdout.strip()) != (0, "true"):
+    failures.append(f"command line, a unit test on a push: {out.returncode} {out.stdout!r} {out.stderr!r}")
+out = run("docs/a.md\n", "--push", "library")
+if (out.returncode, out.stdout.strip()) != (0, "false"):
+    failures.append(f"command line, the flag before the class: {out.returncode} {out.stdout!r} {out.stderr!r}")
+out = run("", "library", "--push")
+if (out.returncode, out.stdout.strip()) != (0, "true"):
+    failures.append(f"command line, an empty push list: {out.returncode} {out.stdout!r} {out.stderr!r}")
+if run("docs/a.md\n", "compiletime").returncode == 0:
+    failures.append("compiletime without --push must fail: its pull request gate is not this classifier")
+if run("docs/a.md\n", "library", "--bogus").returncode == 0:
+    failures.append("an unknown flag must fail")
 if subprocess.run([sys.executable, str(scripts / "classify-changes.py")], input="", capture_output=True, text=True).returncode == 0:
     failures.append("a missing argument must fail")
 
