@@ -167,8 +167,11 @@ class GraphQLSmokeTest(
     @Order(8)
     fun schemaEnumValuesAreTheKotlinConstants() {
         val security = schema.getType("SecurityErrorCode") as GraphQLEnumType
-        assertSame(SecurityErrorCode.NOT_AUTHENTICATED, security.getValue("NOT_AUTHENTICATED")!!.value)
+        assertSame(SecurityErrorCode.NOT_AUTHENTICATED, security.definition("NOT_AUTHENTICATED").value)
         val validation = schema.getType("ValidationErrorCode") as GraphQLEnumType
-        assertSame(ValidationErrorCode.DUPLICATE, validation.getValue("DUPLICATE")!!.value)
+        assertSame(ValidationErrorCode.DUPLICATE, validation.definition("DUPLICATE").value)
     }
+
+    private fun GraphQLEnumType.definition(value: String) =
+        checkNotNull(getValue(value)) { "$name has no value $value" }
 }

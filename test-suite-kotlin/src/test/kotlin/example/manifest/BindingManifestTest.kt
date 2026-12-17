@@ -30,7 +30,7 @@ class BindingManifestTest {
 
     @Test
     fun `the manifest of the sample equals the golden file`() {
-        val golden = javaClass.getResourceAsStream("/binding-manifest.txt")!!.use { String(it.readAllBytes(), Charsets.UTF_8) }
+        val golden = checkNotNull(javaClass.getResourceAsStream("/binding-manifest.txt")) { "missing /binding-manifest.txt" }.use { String(it.readAllBytes(), Charsets.UTF_8) }
         assertEquals(golden, bindingManifest.lines.joinToString("\n") + "\n")
     }
 

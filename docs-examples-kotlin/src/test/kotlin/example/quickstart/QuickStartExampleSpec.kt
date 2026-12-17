@@ -34,8 +34,8 @@ abstract class QuickStartExampleSpec {
             val result = graphQL.execute("{ allBooks { id title } }")
 
             assertTrue(result.errors.isEmpty())
-            val data: Map<String, List<Map<String, Any>>> = result.getData()!!
-            assertEquals("The Fractured Sage", data["allBooks"]!!.first()["title"])
+            val data: Map<String, List<Map<String, Any>>> = checkNotNull(result.getData()) { "no data: ${result.errors}" }
+            assertEquals("The Fractured Sage", data["allBooks"]?.first()?.get("title"))
         }
     }
     // end::query[]

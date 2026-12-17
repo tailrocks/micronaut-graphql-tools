@@ -23,7 +23,6 @@ import io.micronaut.context.ApplicationContext
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -40,10 +39,11 @@ abstract class ObservabilityExampleSpec {
             val result = execute(context, "query Hello { observedHello }", "Hello")
             assertTrue(result.errors.isEmpty(), result.errors.toString())
 
-            val timer = context.getBean(MeterRegistry::class.java).find("graphql.request")
-                .tags("operation", "Hello", "outcome", "success").timer()
-            assertNotNull(timer)
-            assertEquals(1, timer!!.count())
+            val timer = checkNotNull(
+                context.getBean(MeterRegistry::class.java).find("graphql.request")
+                    .tags("operation", "Hello", "outcome", "success").timer(),
+            ) { "no graphql.request timer tagged operation=Hello, outcome=success" }
+            assertEquals(1, timer.count())
         }
     }
     // end::metrics[]
@@ -103,9 +103,8 @@ abstract class ObservabilityExampleSpec {
             val result = execute(context, "query Work { observedTimed }", "Work")
             assertTrue(result.errors.isEmpty(), result.errors.toString())
 
-            val timer = context.getBean(MeterRegistry::class.java).find("observed.timed").timer()
-            assertNotNull(timer)
-            assertEquals(1, timer!!.count())
+            val timer = checkNotNull(context.getBean(MeterRegistry::class.java).find("observed.timed").timer()) { "no observed.timed timer" }
+            assertEquals(1, timer.count())
         }
     }
     // end::timed-resolver[]

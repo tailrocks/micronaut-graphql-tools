@@ -27,7 +27,7 @@ class ExecuteOnFailureTest {
     @Test
     fun `an unknown executor fails the startup and lists the executor beans`() {
         val e = failure(EXECUTE_ON_UNKNOWN)
-        val message = e.message!!
+        val message = e.message.orEmpty()
         assertEquals(BindingCode.UNKNOWN_EXECUTOR, e.getCode())
         assertTrue(message.startsWith("[unknown-executor] ") && message.contains("@ExecuteOn(\"no-such-executor\")") &&
             message.contains("Query.slowLookup"), message)
@@ -38,7 +38,7 @@ class ExecuteOnFailureTest {
     @Test
     fun `@ExecuteOn on a property fails the startup and says how to fix it`() {
         val e = failure(EXECUTE_ON_PROPERTY)
-        val message = e.message!!
+        val message = e.message.orEmpty()
         assertEquals(BindingCode.EXECUTE_ON_PROPERTY, e.getCode())
         assertTrue(message.startsWith("[execute-on-property] "), message)
         assertTrue(message.contains("@GraphQLField method") && message.contains("type resolver"), message)

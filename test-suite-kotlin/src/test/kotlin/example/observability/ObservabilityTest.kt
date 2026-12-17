@@ -23,7 +23,6 @@ import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.ApplicationContext
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -52,10 +51,11 @@ class ObservabilityTest : ObservabilityExampleSpec() {
             val result = invoke(context, "query L { observedLoaded }")
             assertTrue(result.errors.isEmpty(), result.errors.toString())
 
-            val timer = context.getBean(MeterRegistry::class.java).find("graphql.dataloader.batch.duration")
-                .tags("loader", "observedTitles", "outcome", "success").timer()
-            assertNotNull(timer)
-            assertEquals(1, timer!!.count())
+            val timer = checkNotNull(
+                context.getBean(MeterRegistry::class.java).find("graphql.dataloader.batch.duration")
+                    .tags("loader", "observedTitles", "outcome", "success").timer(),
+            ) { "no graphql.dataloader.batch.duration timer tagged loader=observedTitles, outcome=success" }
+            assertEquals(1, timer.count())
         }
     }
 
@@ -107,5 +107,7 @@ class ObservabilityTest : ObservabilityExampleSpec() {
 
     // the data loaders of the library live in its invocation: a plain GraphQL execution has no registry
     private fun invoke(context: ApplicationContext, query: String): ExecutionResult =
-        Mono.from(context.getBean(GraphQLInvocation::class.java).invoke(GraphQLInvocationData(query, null, emptyMap()), null, null)).block()!!
+        checkNotNull(
+            Mono.from(context.getBean(GraphQLInvocation::class.java).invoke(GraphQLInvocationData(query, null, emptyMap()), null, null)).block(),
+        ) { "the invocation emitted no result" }
 }

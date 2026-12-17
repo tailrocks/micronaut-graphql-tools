@@ -38,7 +38,7 @@ class DirectiveStartupTest {
 
         assertEquals(BindingCode.DUPLICATE_DIRECTIVE_WIRING, e.getCode())
         assertTrue(
-            e.message!!.startsWith("[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean"),
+            e.message.orEmpty().startsWith("[duplicate-directive-wiring] Directive @upper is wired by both a named and an every-element SchemaDirective bean"),
             e.message,
         )
     }
@@ -48,7 +48,7 @@ class DirectiveStartupTest {
         val e = rootFailure(emptyMap(), DirectiveFixtures.UNWIRED)
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode())
-        assertTrue(e.message!!.startsWith("[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[unwired-directive] The schema applies directives that have no wiring: @legacy (Book)"), e.message)
     }
 
     @Test
@@ -94,7 +94,7 @@ class DirectiveStartupTest {
         val e = rootFailure(mapOf(SCHEMA_CUSTOMIZER_DIRECTIVES to listOf("other")), DirectiveFixtures.SCHEMA_UNLISTED)
 
         assertEquals(BindingCode.UNWIRED_DIRECTIVE, e.getCode())
-        assertTrue(e.message!!.contains("@audit (schema definition)"), e.message)
+        assertTrue(e.message.orEmpty().contains("@audit (schema definition)"), e.message)
     }
 
     @Test
