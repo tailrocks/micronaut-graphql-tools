@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.TempDir
 
 import java.nio.file.Files
@@ -30,9 +28,6 @@ import java.util.stream.Collectors
  */
 abstract class ClientProjectsFunctionalSpec extends PluginFunctionalSpec {
 
-    static final String PLATFORM = System.getProperty('plugin.micronaut-platform')
-    static final String CONFIGURATION_CACHE = '--configuration-cache'
-    static final List<String> CACHE_PROBLEMS = ['problem was found', 'problems were found', 'Configuration cache problems']
 
     static final Map<String, String> SCHEMA_FILES = [
             'query.graphqls'     : '''type Query {
@@ -139,17 +134,5 @@ extend type Query {
         Files.walk(root).withCloseable { paths ->
             paths.filter { Files.isRegularFile(it) }.collect(Collectors.toList())
         }.collectEntries { [(root.relativize(it).toString().replace('\\', '/')): Files.readString(it)] }.sort()
-    }
-
-    protected static TaskOutcome outcome(BuildResult result, String path) {
-        result.task(path)?.outcome
-    }
-
-    protected static boolean cacheProblems(BuildResult result) {
-        CACHE_PROBLEMS.any { result.output.contains(it) }
-    }
-
-    protected static String platform(String configuration) {
-        "$configuration(platform(\"io.micronaut.platform:micronaut-platform:$PLATFORM\"))"
     }
 }

@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 
 import java.nio.file.Files
@@ -169,17 +168,6 @@ class App {
             paths.map { it.fileName.toString() }.collect(Collectors.toSet())
         }
         names.containsAll(INTROSPECTIONS)
-    }
-
-    private static boolean ranBefore(BuildResult result, String first, String second) {
-        def paths = result.tasks*.path
-        paths.contains(first) && paths.contains(second) && paths.indexOf(first) < paths.indexOf(second)
-    }
-
-    private List<String> sourcesJarEntries() {
-        def jar = Files.list(project.resolve('build/libs')).withCloseable { it.collect(Collectors.toList()) }
-                .find { it.fileName.toString().endsWith('-sources.jar') }
-        new java.util.zip.ZipFile(jar.toFile()).withCloseable { zip -> zip.entries().collect { it.name } }
     }
 
     def "compileJava alone generates first, the source calls the generated request, and Serde introspects the records on Gradle #gradle"() {

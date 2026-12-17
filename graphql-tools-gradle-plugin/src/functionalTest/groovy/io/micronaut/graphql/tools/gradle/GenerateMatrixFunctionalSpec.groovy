@@ -36,8 +36,6 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
     private static final List<String> LANGUAGES = ['java', 'kotlin-ksp', 'kotlin-kapt', 'groovy']
     private static final String GENERATED_BOOK = 'build/generated/sources/graphqlTools/main/example/model/Book.java'
     private static final String GENRE = '\nenum Genre {\n  FANTASY\n  HORROR\n}\n'
-    private static final String CONFIGURATION_CACHE = '--configuration-cache'
-    private static final List<String> CACHE_PROBLEMS = ['problem was found', 'problems were found', 'Configuration cache problems']
 
     private static final Map<String, List<String>> COMPILE_TASKS = [
             'java'       : [':compileJava'],
@@ -89,16 +87,8 @@ class GenerateMatrixFunctionalSpec extends LanguageProjectsFunctionalSpec {
         """.stripIndent()
     }
 
-    private static TaskOutcome outcome(BuildResult result, String path) {
-        result.task(path)?.outcome
-    }
-
     private static List<TaskOutcome> outcomes(BuildResult result, List<String> paths) {
         paths.collect { outcome(result, it) }
-    }
-
-    private static boolean cacheProblems(BuildResult result) {
-        CACHE_PROBLEMS.any { result.output.contains(it) }
     }
 
     private Map<String, Long> classTimes() {

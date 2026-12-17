@@ -20,8 +20,6 @@ import spock.lang.TempDir
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.jar.JarOutputStream
-import java.util.zip.ZipEntry
 
 /**
  * The compile-time wiring is not part of the cache key of a compile task, and it reads the schema directories and the processor
@@ -84,7 +82,7 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         given:
         settings()
         schema()
-        write('build.gradle.kts', kotlinPlugins('id("com.google.devtools.ksp") version "' + System.getProperty('plugin.ksp') + '"', stubProcessorRepository()) + """
+        write('build.gradle.kts', kotlinPlugins('id("com.google.devtools.ksp") version "' + System.getProperty('plugin.ksp') + '"', stubProcessorRepository(workspaceRepository)) + """
             dependencies { ksp("$PROCESSOR") }
             tasks.register("report") {
                 doLast {
@@ -108,7 +106,7 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         given:
         settings()
         schema()
-        write('build.gradle.kts', kotlinPlugins('id("org.jetbrains.kotlin.kapt") version "' + System.getProperty('plugin.kotlin') + '"', stubProcessorRepository()) + """
+        write('build.gradle.kts', kotlinPlugins('id("org.jetbrains.kotlin.kapt") version "' + System.getProperty('plugin.kotlin') + '"', stubProcessorRepository(workspaceRepository)) + """
             dependencies { kapt("$PROCESSOR") }
             tasks.register("report") {
                 doLast {
@@ -189,24 +187,6 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
-    /** A repository that holds an empty artifact with the name of the processor: the wiring reacts to the name, and nothing runs. */
-    private String stubProcessorRepository() {
-        def directory = workspaceRepository.resolve('io/micronaut/graphql/tools/micronaut-graphql-tools-processor/' + VERSION)
-        Files.createDirectories(directory)
-        Files.writeString(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.pom'), """<project xmlns="http://maven.apache.org/POM/4.0.0">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>io.micronaut.graphql.tools</groupId>
-  <artifactId>micronaut-graphql-tools-processor</artifactId>
-  <version>${VERSION}</version>
-</project>
-""")
-        new JarOutputStream(Files.newOutputStream(directory.resolve('micronaut-graphql-tools-processor-' + VERSION + '.jar'))).withCloseable {
-            it.putNextEntry(new ZipEntry('stub.txt'))
-            it.write('stub'.bytes)
-            it.closeEntry()
-        }
-        workspaceRepository.toUri().toString()
-    }
 
     private void groovyProject(String repository) {
         settings()
@@ -225,7 +205,7 @@ class RelocatableWiringFunctionalSpec extends PluginFunctionalSpec {
 
     def "the same project in another directory takes compileGroovy from the shared build cache, and a schema edit reruns it, on Gradle #gradle"() {
         given:
-        def repository = stubProcessorRepository()
+        def repository = stubProcessorRepository(workspaceRepository)
         groovyProject(repository)
         def first = build(gradle, 'compileGroovy').task(':compileGroovy').outcome
         def original = project

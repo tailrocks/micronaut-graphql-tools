@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.gradle
 
-import org.gradle.testkit.runner.BuildResult
 
 import java.nio.file.Files
 import java.util.stream.Collectors
@@ -27,7 +26,6 @@ import java.util.stream.Collectors
  */
 abstract class LanguageProjectsFunctionalSpec extends PluginFunctionalSpec {
 
-    protected static final String PLATFORM = System.getProperty('plugin.micronaut-platform')
     protected static final String MODEL_SCHEMA = '''type Query {
   book(id: ID!): Book
   search(text: String!): [SearchResult!]!
@@ -56,10 +54,6 @@ enum Genre {
 '''
     protected static final List<String> INTROSPECTIONS = ['$Book$Introspection.class', '$Author$Introspection.class', '$Node$Introspection.class']
     protected static final String SOURCES_JAR = 'java { withSourcesJar() }\n'
-
-    protected String platform(String configuration) {
-        "$configuration(platform(\"io.micronaut.platform:micronaut-platform:$PLATFORM\"))"
-    }
 
     protected void javaProject() {
         settings()
@@ -221,10 +215,5 @@ class App {
             paths.map { it.fileName.toString() }.collect(Collectors.toSet())
         }
         names.containsAll(INTROSPECTIONS)
-    }
-
-    protected static boolean ranBefore(BuildResult result, String first, String second) {
-        def paths = result.tasks*.path
-        paths.contains(first) && paths.contains(second) && paths.indexOf(first) < paths.indexOf(second)
     }
 }
