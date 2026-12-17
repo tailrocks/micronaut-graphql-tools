@@ -22,7 +22,7 @@ When more than one method can bind one root field (two beans with a method of th
 
 == Object types and models
 
-A Java class stands for an object type when a field returns it. The binding reads its properties through the bean introspection that Micronaut generates at compile time, so a class that you write carries `@GraphQLType`, and a class that you cannot annotate is listed with `@GraphQLModels` (see <<models,Model Classes>>). A class that backs an object type and has no introspection fails the startup with `[class-not-introspected]`.
+A Java class stands for an object type when a field returns it. The binding reads its properties through the bean introspection that Micronaut generates at compile time, so a class that you write must be introspected (`@Introspected`, or `@GraphQLType`, which carries it), and a class that you cannot annotate is listed with `@GraphQLModels` (see <<models,Model Classes>>). A class that backs an object type and has no introspection fails the startup with `[class-not-introspected]`.
 
 A property is read through the introspection; a method is read as a field when it carries `@GraphQLField`. `@GraphQLIgnore` on a member removes it from the candidates.
 
