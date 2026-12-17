@@ -132,6 +132,32 @@ A `Map` as the source of an object type is a gap, see below.
 
 graphql-java-tools reads the files that the application code names. Here the schema files are found by `micronaut.graphql.tools.schema.locations`, which defaults to `classpath:graphql/**/*.graphqls`. Move the schema files under `graphql/` with the extension `.graphqls`, or set the locations. The default location does not find a file with the extension `.graphql`. See <<schema,Schema>>.
 
+[[migrationComments]]
+== Comment descriptions
+
+Both libraries use the `#` comment lines before a definition as its description, when the definition has no string description. They read the lines differently, so the introspection descriptions and the printed schema of a migrated schema can differ, although the schema files are the same.
+
+[cols="2,3,3", options="header"]
+|===
+| |graphql-java-tools |This library (graphql-java)
+|The `#` of a line |removed |removed
+|A line that starts with `##` |dropped |kept, as a line that starts with `#`
+|Spaces at the end of a line |removed |kept
+|Indentation |the indentation that all lines share is removed |kept, with the space after the `#`
+|A blank comment line (`#` alone, or `#` and spaces) |kept as an empty line |discards every line above it, so only the lines below it are the description
+|===
+
+graphql-java keeps the text of each comment as it is: the comment `# A book.` becomes the description ` A book.`, with the leading space. graphql-java-tools reads the comments only when its `SchemaParserOptions.useCommentsForDescriptions` is on, which is the default. This library has no such switch: it always reads them, and it offers no setting that changes how (see <<schema,Schema>>).
+
+To get the description that graphql-java-tools served in the cases of the table, declare one api:io.micronaut.graphql.tools.customizer.GraphQLSchemaCustomizer[] bean. It runs after the schema is generated and returns a schema whose descriptions are rewritten:
+
+. Run `graphql.schema.SchemaTransformer.transformSchema(schema, visitor)` with a `GraphQLTypeVisitorStub` subclass.
+. Override one `visit` method for each element that carries a description: `visitGraphQLObjectType`, `visitGraphQLInterfaceType`, `visitGraphQLUnionType`, `visitGraphQLEnumType`, `visitGraphQLEnumValueDefinition`, `visitGraphQLInputObjectType`, `visitGraphQLInputObjectField`, `visitGraphQLFieldDefinition`, `visitGraphQLArgument`, `visitGraphQLScalarType` and `visitGraphQLDirective`.
+. In each method, compute the trimmed text of `getDescription()`. When it differs, return `changeNode(context, element.transform(builder -> builder.description(trimmed)))`, and otherwise `TraversalControl.CONTINUE`.
+. To trim a text, drop each line that starts with `#`, remove the spaces at the end of each line, and remove the indentation that the non-blank lines share. Remove a blank first line and a blank last line, as Kotlin's `trimIndent` does. An empty result is a description of `null`.
+
+The customizer works on the text that graphql-java produced, so it cannot restore what graphql-java discarded: the lines above a blank `#` line are gone before it runs. Write such a comment without the blank `#` line, or give the definition a `"""` description. The customizer also cannot tell where a description came from, so it trims a description that the schema gives as a `"""` string the same way: it drops a line of it that starts with `#`, and removes its trailing spaces and shared indentation. Keep such text out of the string descriptions of the schema, or do not use the customizer. The customizer is a recipe: the library does not ship it, and does not check what it changes. See <<customization,Customization>>.
+
 == Optional and nullability
 
 * `Optional<T>` and the primitive optionals are accepted as the return type of a field with a nullable GraphQL type. An empty one becomes `null`. On a non-null type the startup fails. See <<typeSystem,Type System>>. The `note` field of the example returns `Optional<Note>`.
