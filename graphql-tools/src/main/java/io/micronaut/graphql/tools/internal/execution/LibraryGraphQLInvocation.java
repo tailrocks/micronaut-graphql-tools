@@ -274,8 +274,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
         if (name.equals(TaskExecutors.SCHEDULED)) {
             throw new ExecutionSetupException(BindingCode.UNKNOWN_EXECUTOR, EXECUTOR_KEY + " is 'scheduled', the executor of "
-                    + "scheduled tasks, which does not run operations. Use 'blocking' (the default), 'io', 'virtual' (JDK 21 and "
-                    + "later), an executor configured under " + ExecutorConfiguration.PREFIX + ", or 'none' to run on the calling thread.");
+                    + "scheduled tasks, which does not run operations. Use 'blocking' (the default), 'io', 'virtual', "
+                    + "an executor configured under " + ExecutorConfiguration.PREFIX + ", or 'none' to run on the calling thread.");
         }
         return selector.select(name).orElseThrow(() -> new ExecutionSetupException(BindingCode.UNKNOWN_EXECUTOR,
                 unknownExecutor(EXECUTOR_KEY + " is '" + name + "'", name, beanContext,
@@ -294,10 +294,6 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         beanContext.getBeanRegistrations(ExecutorService.class).forEach(registration -> names.add(registration.getIdentifier().getName()));
         names.sort(null);
         StringBuilder message = new StringBuilder(subject).append(", which names no executor bean. ");
-        if (name.equals(TaskExecutors.VIRTUAL) && Runtime.version().feature() < 21) {
-            message.append("The 'virtual' executor needs JDK 21 or later, and this JVM is JDK ").append(Runtime.version().feature())
-                    .append("; use 'blocking', which is the io pool on JDK 17 and virtual threads on JDK 21 and later. ");
-        }
         message.append("The executor beans are: ").append(String.join(", ", names)).append(". ").append(fix);
         return message.toString();
     }

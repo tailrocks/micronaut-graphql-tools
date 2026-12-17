@@ -74,7 +74,7 @@ public final class FieldExecutors {
         }
         if (name.equals(TaskExecutors.SCHEDULED)) {
             throw new ExecuteOnException(BindingCode.UNKNOWN_EXECUTOR, "@ExecuteOn(\"scheduled\") names the executor of scheduled "
-                    + "tasks, which does not run work. Use 'blocking', 'io', 'virtual' (JDK 21 and later) or an executor configured "
+                    + "tasks, which does not run work. Use 'blocking', 'io', 'virtual' or an executor configured "
                     + "under " + ExecutorConfiguration.PREFIX + ".", mappingContext);
         }
         Executor executor = selector().select(name).orElseThrow(() -> new ExecuteOnException(BindingCode.UNKNOWN_EXECUTOR,

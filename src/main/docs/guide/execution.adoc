@@ -31,14 +31,14 @@ micronaut:
 [cols="1,4", options="header"]
 |===
 | Value | Operations run on
-| `blocking` (the default) | Micronaut's blocking executor: virtual threads on JDK 21 and later, the `io` pool on JDK 17. Micronaut chooses; the library makes no call that needs JDK 21.
+| `blocking` (the default) | Micronaut's blocking executor: virtual threads. Micronaut chooses the threads.
 | `io` | The `io` pool.
-| `virtual` | A virtual thread per operation. JDK 21 and later only.
+| `virtual` | A virtual thread per operation.
 | any other name | An executor you configure under `micronaut.executors.<name>`, or an `ExecutorService` bean with that `@Named` qualifier.
 | `none` | The thread that receives the operation: the Netty event loop over HTTP and WebSocket. No hop, no extra thread change.
 |===
 
-`scheduled` is rejected: it is the executor for scheduled tasks, not for work. A name that matches no executor bean, and `virtual` on JDK 17, fail the startup with `[unknown-executor]`, which lists the executor beans that exist.
+`scheduled` is rejected: it is the executor for scheduled tasks, not for work. A name that matches no executor bean fails the startup with `[unknown-executor]`, which lists the executor beans that exist.
 
 The default is `blocking` because the library cannot prove that a resolver never blocks. `none` is for applications whose resolvers never block and that want to avoid the hop; it is the behaviour of the transport's own invocation. Size a bounded executor for the operations that wait on it: when it rejects the hop, the client gets a GraphQL response with the status 200, `data` of `null` and one error whose `extensions.code` is `EXECUTION_REJECTED`, and the library logs a warning. An executor that throws any other exception from `execute` (a custom executor with a bug) does not make `invoke` throw: the exception is the error of the returned publisher, and the transport answers as it does for any failed publisher.
 
