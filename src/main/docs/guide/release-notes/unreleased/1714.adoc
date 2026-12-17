@@ -1,0 +1,1 @@
+* `@GraphQLClient#failOnErrorStatus()` and `GraphQLHttpClient.Builder#failOnErrorStatus(boolean)` make a client call fail with its HTTP error when the server answers an error status (4xx or 5xx), instead of reading the body as a GraphQL response (#1714). The option is off by default, so existing clients behave as before.

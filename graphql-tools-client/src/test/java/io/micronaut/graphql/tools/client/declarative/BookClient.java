@@ -48,6 +48,7 @@ public interface BookClient {
 
     String BOOK = "query Book($id: ID!) { book(id: $id) { title pages id } }";
     String ECHO = "query Echo($id: ID, $filter: Filter, $count: Int!, $sorts: [Sort!], $missing: String) { echo }";
+    String OVERLOADED = "query Overloaded { book { title pages id } }";
     String FAIL = "query Fail { book { title pages id } }";
 
     @GraphQLOperation(BOOK)
@@ -176,6 +177,10 @@ public interface BookClient {
     @GraphQLOperation(ECHO)
     @GraphQLOperationMetadata(document = ECHO, operationName = "Echo", variables = {"count"}, payload = "field")
     Map<String, Object> echoCookies(int count, @CookieValue("a") String a, @CookieValue("b") String b);
+
+    @GraphQLOperation(OVERLOADED)
+    @GraphQLOperationMetadata(document = OVERLOADED, operationName = "Overloaded", payload = "field")
+    GraphQLResponse<Book> overloadedResponse();
 
     @GraphQLOperation(FAIL)
     @GraphQLOperationMetadata(document = FAIL, operationName = "Fail", payload = "field")

@@ -48,6 +48,7 @@ class DeclarativeClientSpec extends Specification {
     @Shared BrokenClient broken = context.getBean(BrokenClient)
     @Shared StubClient stub = context.getBean(StubClient)
     @Shared FlakyClient flaky = context.getBean(FlakyClient)
+    @Shared StrictClient strict = context.getBean(StrictClient)
     @Shared EchoController echo = context.getBean(EchoController)
     @Shared StubController stubServer = context.getBean(StubController)
 
@@ -368,6 +369,58 @@ class DeclarativeClientSpec extends Specification {
         def e = thrown(GraphQLTransportException)
         e.status == 503
         echo.flakyCalls() == 1
+    }
+
+    def "an error status with a GraphQL body is a value for a default interface and a transport failure for one with failOnErrorStatus"() {
+        when:
+        def response = books.overloadedResponse()
+
+        then:
+        response.httpResponse().code() == 503
+        response.errors()*.message() == ['overloaded']
+
+        when:
+        strict.overloadedResponse()
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.status == 503
+        e.headers.get('Retry-After') == '7'
+        e.body == '{"errors":[{"message":"overloaded"}]}'
+        e.message == '[transport-error] The server answered 503: the status is an error (failOnErrorStatus) and the body holds GraphQL errors: overloaded'
+
+        when:
+        strict.overloaded()
+
+        then:
+        thrown(GraphQLTransportException)
+    }
+
+    def "a response with errors on a success status is still a value for an interface with failOnErrorStatus"() {
+        when:
+        def response = strict.failResponse()
+
+        then:
+        response.httpResponse().code() == 200
+        response.errors()*.message() == ['boom']
+    }
+
+    def "Micronaut Retry repeats a call that fails on a 503 with a GraphQL body"() {
+        given:
+        echo.resetBusy()
+
+        expect:
+        strict.retried().title() == 'ok'
+        echo.busyCalls() == 3
+
+        when:
+        echo.resetBusy()
+        strict.once()
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.status == 503
+        echo.busyCalls() == 1
     }
 
     def "a method that the processor did not compile fails and tells to apply it"() {
