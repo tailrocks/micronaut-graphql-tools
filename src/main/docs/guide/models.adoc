@@ -48,4 +48,4 @@ The compile-time check reports the same finding for the class that a resolver me
 
 == Kotlin data classes
 
-A Kotlin data class that carries `@GraphQLType` is a model like any other class: its properties are read through the introspection, with no other annotation. See <<languageSupport,Language Support>> for data classes as input classes and the handling of default arguments.
+An introspected Kotlin data class (`@Introspected` or `@GraphQLType`) is a model like any other class: its properties are read through the introspection, with no other annotation. See <<languageSupport,Language Support>> for data classes as input classes and the handling of default arguments.

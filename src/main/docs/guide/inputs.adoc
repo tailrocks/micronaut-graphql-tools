@@ -44,7 +44,7 @@ A `java.util.concurrent.Future<T>` argument is not supported: only `CompletionSt
 
 == Input classes
 
-An input class is a class annotated with @api:io.micronaut.graphql.tools.annotation.GraphQLInput[], which is `@Introspected`. The library instantiates it through the introspected constructor, which takes the input fields that match its parameters. Every other input field is then set through its property. A record, a Kotlin data class and an immutable class need nothing but the annotation:
+An input class is an introspected class: it carries `@Introspected` or @api:io.micronaut.graphql.tools.annotation.GraphQLInput[], which carries it, or it is listed with @api:io.micronaut.graphql.tools.annotation.GraphQLModels[]. The library instantiates it through the introspected constructor, which takes the input fields that match its parameters. Every other input field is then set through its property. A record, a Kotlin data class and an immutable class need nothing but the introspection:
 
 snippet::example.tck.ArgumentsScenario[project-base="test-suite", source="test", tags="constructor-input", indent="0"]
 
