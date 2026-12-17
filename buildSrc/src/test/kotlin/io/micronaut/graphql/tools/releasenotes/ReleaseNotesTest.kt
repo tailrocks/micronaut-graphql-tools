@@ -115,7 +115,8 @@ class ReleaseNotesTest {
         val empty = fragment("3.adoc", "\n")
         for (file in listOf(two, prose, empty)) {
             val error = assertThrows(IllegalArgumentException::class.java) { ReleaseNotes.fragments(listOf(file)) }
-            assertTrue(error.message!!.contains(file.name) && error.message!!.contains("exactly one line"), error.message)
+            val message = error.message.orEmpty()
+            assertTrue(message.contains(file.name) && message.contains("exactly one line"), error.message)
         }
     }
 
@@ -124,7 +125,7 @@ class ReleaseNotesTest {
         val error = assertThrows(IllegalArgumentException::class.java) {
             ReleaseNotes.fragments(listOf(fragment("fix-cache.adoc", "* Text (#1).\n")))
         }
-        assertTrue(error.message!!.contains("<issue>.adoc"), error.message)
+        assertTrue(error.message.orEmpty().contains("<issue>.adoc"), error.message)
     }
 
     @Test
@@ -134,6 +135,6 @@ class ReleaseNotesTest {
         val error = assertThrows(IllegalStateException::class.java) {
             ReleaseNotes.assemble(stray, ReleaseNotes.fragments(listOf(fragment("1.adoc", "* A (#1).\n"))), "9.9.9")
         }
-        assertTrue(error.message!!.contains("bullet of its own"), error.message)
+        assertTrue(error.message.orEmpty().contains("bullet of its own"), error.message)
     }
 }

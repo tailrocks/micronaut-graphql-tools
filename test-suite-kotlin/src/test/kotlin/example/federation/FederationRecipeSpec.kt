@@ -88,6 +88,6 @@ abstract class FederationRecipeSpec {
 
     private fun assertFindings(properties: Map<String, Any>, code: String) {
         val e = failure { ApplicationContext.run(properties, FEDERATION).close() }
-        assertTrue(e.message!!.contains(code), e.message)
+        assertTrue(e.message.orEmpty().contains(code), e.message)
     }
 }

@@ -19,7 +19,6 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.manifest.BindingManifest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -45,9 +44,8 @@ class GeneratedManifestTest {
             Files.writeString(Path.of(update).resolve("binding-manifest.txt"), actual)
             return
         }
-        val golden = GeneratedManifestTest::class.java.classLoader.getResourceAsStream(GOLDEN)
-        assertNotNull(golden, "missing $GOLDEN")
-        assertEquals(String(golden!!.readAllBytes(), Charsets.UTF_8), actual)
+        val golden = checkNotNull(GeneratedManifestTest::class.java.classLoader.getResourceAsStream(GOLDEN)) { "missing $GOLDEN" }
+        assertEquals(String(golden.readAllBytes(), Charsets.UTF_8), actual)
     }
 
     companion object {

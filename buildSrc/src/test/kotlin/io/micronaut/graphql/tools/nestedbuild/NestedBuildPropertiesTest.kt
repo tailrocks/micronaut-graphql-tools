@@ -33,7 +33,7 @@ class NestedBuildPropertiesTest {
         val failure = assertThrows<IllegalStateException> {
             NestedBuildProperties.downloadRetry("# systemProp.org.gradle.internal.repository.max.tentatives=6\norg.gradle.parallel=true")
         }
-        assertTrue(failure.message!!.contains("max.tentatives"))
+        assertTrue(failure.message.orEmpty().contains("max.tentatives"))
     }
 
     @Test

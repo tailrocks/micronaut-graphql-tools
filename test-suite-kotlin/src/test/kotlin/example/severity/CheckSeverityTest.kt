@@ -53,7 +53,7 @@ class CheckSeverityTest {
 
     private fun assertFails(properties: Map<String, Any>, code: String): SchemaBindingException {
         val e = failure(properties, CHECK_SEVERITY_ENVIRONMENT)
-        assertTrue(e.message!!.startsWith("[$code]"), e.message)
+        assertTrue(e.message.orEmpty().startsWith("[$code]"), e.message)
         return e
     }
 
@@ -107,7 +107,7 @@ class CheckSeverityTest {
     @Test
     fun `an invalid severity fails the startup with the property and the valid values`() {
         val e = assertFails(mapOf(prefix + "checks.unreachable-type" to "sometimes"), "invalid-check-setting")
-        assertTrue(e.message!!.contains(prefix + "checks.unreachable-type"), e.message)
-        assertTrue(e.message!!.contains("fail, warn, ignore"), e.message)
+        assertTrue(e.message.orEmpty().contains(prefix + "checks.unreachable-type"), e.message)
+        assertTrue(e.message.orEmpty().contains("fail, warn, ignore"), e.message)
     }
 }

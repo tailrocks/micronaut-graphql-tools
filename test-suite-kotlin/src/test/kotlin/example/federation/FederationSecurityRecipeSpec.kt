@@ -73,7 +73,11 @@ abstract class FederationSecurityRecipeSpec {
         HttpClient.newHttpClient().use { client ->
             val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
             val body: Map<String, Any?> =
-                if (response.statusCode() == 200) json.readValue(response.body(), Argument.mapOf(String::class.java, Any::class.java))!! else emptyMap()
+                if (response.statusCode() == 200) {
+                    checkNotNull(json.readValue(response.body(), Argument.mapOf(String::class.java, Any::class.java))) { "no JSON object in ${response.body()}" }
+                } else {
+                    emptyMap()
+                }
             return Reply(response.statusCode(), response.body(), body)
         }
     }
