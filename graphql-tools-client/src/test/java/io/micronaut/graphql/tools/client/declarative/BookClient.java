@@ -173,6 +173,10 @@ public interface BookClient {
     Map<String, Object> echoHeaders(int count, @Header("X-Token") String token, @Header String requestId, @CookieValue("session") String session,
                                     @Nullable @Header("X-Absent") String absent, @Header("X-Number") int number);
 
+    @GraphQLOperation(ECHO)
+    @GraphQLOperationMetadata(document = ECHO, operationName = "Echo", variables = {"count"}, payload = "field")
+    Map<String, Object> echoCookies(int count, @CookieValue("a") String a, @CookieValue("b") String b);
+
     @GraphQLOperation(FAIL)
     @GraphQLOperationMetadata(document = FAIL, operationName = "Fail", payload = "field")
     Book fail();
