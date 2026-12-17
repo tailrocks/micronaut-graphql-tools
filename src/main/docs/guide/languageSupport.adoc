@@ -4,14 +4,14 @@
 
 A Kotlin data class is a model, an input class and a parameter type. The library reads and builds it through the bean introspection that Micronaut generates at compile time, as it does a Java record.
 
-As a model, a data class needs @api:io.micronaut.graphql.tools.annotation.GraphQLType[] and nothing else; the properties are read through the introspection:
+As a model, a data class must be introspected, with @api:io.micronaut.graphql.tools.annotation.GraphQLType[] or `@Introspected`, and needs nothing else; the properties are read through the introspection:
 
 [source,kotlin]
 ----
 include::{dataclass-sources}/example/dataclass/DataClassFixtures.kt[tags=model]
 ----
 
-As an input class, it needs @api:io.micronaut.graphql.tools.annotation.GraphQLInput[]. The primary constructor takes the input fields, and a default argument stands for a field that the client leaves out:
+As an input class, it must be introspected: @api:io.micronaut.graphql.tools.annotation.GraphQLInput[] or `@Introspected` does that. The primary constructor takes the input fields, and a default argument stands for a field that the client leaves out:
 
 [source,kotlin]
 ----

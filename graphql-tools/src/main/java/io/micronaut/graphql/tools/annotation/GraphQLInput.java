@@ -25,6 +25,12 @@ import java.lang.annotation.Target;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
 /**
+ * Marks a class that represents a GraphQL input object type. It is introspected: the binding builds an input object
+ * through the bean introspection of the class, and it checks only that the class is introspected.
+ *
+ * <p>The annotation is not required. {@link Introspected} is equivalent, and so is a class that {@link GraphQLModels}
+ * lists.</p>
+ *
  * @author Alexey Zhokhov
  */
 @Documented

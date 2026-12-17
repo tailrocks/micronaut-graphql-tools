@@ -113,7 +113,7 @@ Arguments bind by name here. The parameters of a method can be in any order, and
 * A parameter that names no argument fails the startup with `[argument-mismatch]`, and there is no positional fallback. Rename the parameter, or bind it with `@GraphQLArgument("name")`. See <<inputs,Inputs>>.
 * The parameter names come from the source of a class that Micronaut processes, so a class of the application needs no compiler flag.
 * A `DataFetchingEnvironment`, a `GraphQLContext`, a `DataLoader` and the other kinds of <<resolverParameters,Resolver Parameters>> are injected by type and can be in any position after the source object.
-* An input object is a class with `@GraphQLInput`, built from its bean introspection. The library reads no Jackson annotation and uses no `ObjectMapper` (see <<inputs,Inputs>>).
+* An input object is an introspected class (`@GraphQLInput` or `@Introspected`), built from its bean introspection. The library reads no Jackson annotation and uses no `ObjectMapper` (see <<inputs,Inputs>>).
 
 An `Optional` argument is not accepted, see the gaps below. `ArgumentValue<T>` tells an omitted argument from a `null` one, and `asOptional()` gives the `Optional`.
 
@@ -121,7 +121,7 @@ An `Optional` argument is not accepted, see the gaps below. `ArgumentValue<T>` t
 
 The binding reads the classes behind object types through their bean introspection, which Micronaut generates when the application compiles, so a model class needs one.
 
-* A class you write carries `@GraphQLType`. A Kotlin data class needs the same annotation and nothing else.
+* A class you write must be introspected (`@Introspected` or `@GraphQLType`). A Kotlin data class needs the same and nothing else.
 * A class that cannot carry an annotation, such as a generated class or a class of a library, is listed in `@GraphQLModels`. See <<models,Model Classes>>.
 * A class that nothing introspects fails the startup with `[class-not-introspected]`, and the message names the class and the field.
 * The class of an interface or union member that no field returns comes from the dictionary, from `@GraphQLType(name)` or from `type-class-convention`. See <<typeSystem,Type System>>.
@@ -176,7 +176,7 @@ These are the places where a resolver of the old setup does not carry over as it
 |===
 |Old resolver |What the startup reports |Workaround
 |An `Optional<T>` argument |`[incorrect-class-mapping]` |Declare the parameter as `ArgumentValue<T>` and call `asOptional()`, or use the wrapper class and test for `null`.
-|A `Map` as the source of an object type |`[implementation-not-found]` |Return a class with `@GraphQLType`, such as a record, and give it the accessors of the fields.
+|A `Map` as the source of an object type |`[implementation-not-found]` |Return an introspected class (`@Introspected` or `@GraphQLType`), such as a record, and give it the accessors of the fields.
 |A method named `getX` or `isX` on a resolver |`[field-not-bound]` |Rename the method to `x`, or set `resolver-accessor-prefixes: true`.
 |A field with an underscore, bound by a member with the camel-case name |`[field-not-bound]` |Put `@GraphQLField("created_at")` on the member, or `@GraphQLSchemaCoordinate` on the resolver method.
 |A `ReceiveChannel` returned by a subscription resolver |The type is not one of the return types of <<subscriptions,Subscriptions>> |Return a `Flow` (`receiveAsFlow()` of kotlinx-coroutines converts a channel) or a `Publisher`.
