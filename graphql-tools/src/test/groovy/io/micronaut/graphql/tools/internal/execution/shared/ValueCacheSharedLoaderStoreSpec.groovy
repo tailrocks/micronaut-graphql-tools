@@ -836,6 +836,40 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         pool.shutdownNow()
     }
 
+    def "a batch result whose get throws an Error fails the load too, and strands no entry"() {
+        given:
+        def broken = new HashMap<String, String>() {
+            @Override
+            String get(Object key) {
+                if (key == 'b') {
+                    throw new AssertionError('map broke')
+                }
+                super.get(key)
+            }
+        }
+        broken.putAll([a: 'A', b: 'B'])
+        def future = store.resolve(['a', 'b'], { keys -> CompletableFuture.completedFuture(broken) }).toCompletableFuture()
+
+        when:
+        future.get(10, TimeUnit.SECONDS)
+
+        then: 'the callers are not left waiting'
+        def e = thrown(java.util.concurrent.ExecutionException)
+        e.cause instanceof AssertionError
+        cache.sets.isEmpty()
+        store.inFlightSize() == 0
+
+        when:
+        def pool = Executors.newSingleThreadExecutor()
+        background(pool) { invalidate('a', 'b'); store.invalidateAll() }.get(10, TimeUnit.SECONDS)
+
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        pool.shutdownNow()
+    }
+
     def "a ClassCastException of the cache on the delete that repairs an overtaken store is a failed invalidation"() {
         given:
         def throwing = Mock(ValueCache)

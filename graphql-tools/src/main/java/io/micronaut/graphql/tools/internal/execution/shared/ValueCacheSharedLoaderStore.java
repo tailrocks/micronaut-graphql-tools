@@ -244,8 +244,9 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                 for (K key : missing.keySet()) {
                     values.put(key, loaded.get(key));
                 }
-            } catch (RuntimeException e) {
-                error = e;
+            } catch (Throwable thrown) {
+                // an Error of the map too: it would escape into a completion callback and leave the callers waiting
+                error = thrown;
             }
         }
         Throwable cause = error == null ? null : SharedLoaderStore.unwrap(error);
