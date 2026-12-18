@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** The shared cache of one batch loader: hits, joins of loads in progress, the size and time bounds, and every way a load can end. */
-class SharedLoaderStoreSpec extends Specification {
+class LruSharedLoaderStoreSpec extends Specification {
 
     static class Counts implements GraphQLSharedLoaderListener {
         final AtomicInteger hits = new AtomicInteger()
@@ -59,8 +59,8 @@ class SharedLoaderStoreSpec extends Specification {
     Counts counts = new Counts()
     List<List<String>> calls = Collections.synchronizedList([])
 
-    SharedLoaderStore<String, String> store(int maxSize, Duration ttl = null) {
-        new SharedLoaderStore<String, String>('names', maxSize, ttl, { now.get() }, [counts])
+    LruSharedLoaderStore<String, String> store(int maxSize, Duration ttl = null) {
+        new LruSharedLoaderStore<String, String>('names', maxSize, ttl, { now.get() }, [counts])
     }
 
     /** a loader that answers at once with upper-case values */
@@ -348,7 +348,7 @@ class SharedLoaderStoreSpec extends Specification {
 
     def "invalidateMatching drops the values and the loads in progress of the matching keys only"() {
         given:
-        def store = new SharedLoaderStore<Object, String>('names', 10, null, { now.get() }, [counts])
+        def store = new LruSharedLoaderStore<Object, String>('names', 10, null, { now.get() }, [counts])
         def load = { Collection keys -> CompletableFuture.completedFuture(keys.collectEntries { [(it): 'v'] }) }
         await(store.resolve(['one:a', 'two:a', 'one:b'], load))
         def pending = new CompletableFuture<Map<Object, String>>()
@@ -367,7 +367,7 @@ class SharedLoaderStoreSpec extends Specification {
 
     def "concurrent loads and invalidations from several threads neither deadlock nor lose an answer, and an invalidated key loads again"() {
         given:
-        def store = new SharedLoaderStore<String, String>('names', 50, null, { now.get() }, [counts])
+        def store = new LruSharedLoaderStore<String, String>('names', 50, null, { now.get() }, [counts])
         def generation = new AtomicInteger()
         def pool = Executors.newFixedThreadPool(8)
         def failures = Collections.synchronizedList([])
@@ -413,7 +413,7 @@ class SharedLoaderStoreSpec extends Specification {
                 throw new IllegalStateException('listener')
             }
         }
-        def store = new SharedLoaderStore<String, String>('names', 2, null, { now.get() }, [faulty])
+        def store = new LruSharedLoaderStore<String, String>('names', 2, null, { now.get() }, [faulty])
 
         expect:
         await(store.resolve(['a'], immediate)) == [a: 'A']

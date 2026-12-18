@@ -21,6 +21,7 @@ import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Makes the cache of one batch loader shared by all executions, under
@@ -31,12 +32,22 @@ import java.time.Duration;
  *
  * <p>An entry that is invalid, or names no loader, fails the startup. {@link #getScope()} and {@link #getMaxSize()} have no
  * default: sharing is a decision about who may see whose data, and the application states it.</p>
+ *
+ * <p>The entry named {@value #DEFAULT} is the default entry. It is not a loader name: it holds the settings for every loader whose
+ * name matches a pattern of {@link #getAppliesTo()} and that has no entry of its own. A loader with an entry of its own never
+ * takes anything from the default entry.</p>
+ *
+ * <p>With {@link #isValueCache()} the values are not kept by the library but by the {@code org.dataloader.ValueCache} bean of the
+ * application that has the loader's name as its {@code @Named} qualifier, so the application's own invalidation keeps working.</p>
  */
 @EachProperty(SharedDataLoaderConfiguration.PREFIX)
 public class SharedDataLoaderConfiguration {
 
     /** The prefix of the entries: {@value}. */
     public static final String PREFIX = GraphQLToolsConfiguration.PREFIX + ".execution.shared-data-loaders";
+
+    /** The name of the default entry, which is not the name of a loader: {@value}. */
+    public static final String DEFAULT = "default";
 
     /** The value of {@link #getScope()} for a cache that every caller shares: {@value}. */
     public static final String SCOPE_GLOBAL = "global";
@@ -50,6 +61,8 @@ public class SharedDataLoaderConfiguration {
     private Duration timeToLive;
     private boolean allowContext;
     private boolean inSubscriptions;
+    private List<String> appliesTo;
+    private boolean valueCache;
 
     /**
      * @param name the name of the entry, as written in the property key
@@ -160,6 +173,49 @@ public class SharedDataLoaderConfiguration {
      */
     public void setInSubscriptions(boolean inSubscriptions) {
         this.inSubscriptions = inSubscriptions;
+    }
+
+    /**
+     * @return the patterns of the loader names that the default entry covers, or {@code null} when it is not set
+     */
+    @Nullable
+    public List<String> getAppliesTo() {
+        return appliesTo;
+    }
+
+    /**
+     * Sets the loaders that the default entry (the entry named {@value #DEFAULT}) covers: a list of loader names, in which {@code *}
+     * stands for any run of characters, such as {@code [product*, brand]}, or {@code ["*"]} for every loader. A loader is shared
+     * by the default entry when its name matches a pattern and it has no entry of its own. Matching ignores case and the characters
+     * {@code -}, {@code _} and {@code .}, as the name of an entry does. Required for the default entry, so that nothing is shared
+     * by accident, and ignored by any other entry. Every pattern must match a loader, or the startup fails.
+     *
+     * @param appliesTo the patterns of the loader names
+     */
+    public void setAppliesTo(@Nullable List<String> appliesTo) {
+        this.appliesTo = appliesTo;
+    }
+
+    /**
+     * @return whether the values of the loader live in an application {@code ValueCache}
+     */
+    public boolean isValueCache() {
+        return valueCache;
+    }
+
+    /**
+     * Sets whether the store of the shared cache is a {@code org.dataloader.ValueCache} bean of the application, the one with
+     * the loader's name as its {@code @Named} qualifier (the name that the entry matches, written as the loader bean has it), instead
+     * of the cache that the library keeps in memory. The library still joins the executions that load one key at the same time,
+     * dispatches and handles failures; the application owns the size, the expiry and the places where the values live. The entry
+     * then needs {@code scope: global} and must not set {@code max-size} or {@code time-to-live}, because the cache bounds itself. A
+     * missing bean fails the startup. Valid on the entry {@value #DEFAULT} too: each loader that it covers resolves its own bean.
+     * Default: {@code false}.
+     *
+     * @param valueCache whether the application's {@code ValueCache} is the store
+     */
+    public void setValueCache(boolean valueCache) {
+        this.valueCache = valueCache;
     }
 
 }

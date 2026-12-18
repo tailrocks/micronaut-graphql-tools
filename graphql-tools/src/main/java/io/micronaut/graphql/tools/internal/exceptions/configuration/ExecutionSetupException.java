@@ -34,4 +34,8 @@ public final class ExecutionSetupException extends SchemaBindingException {
         super(code, message);
     }
 
+    public ExecutionSetupException(BindingCode code, String message, Throwable cause) {
+        super(code, message, cause);
+    }
+
 }

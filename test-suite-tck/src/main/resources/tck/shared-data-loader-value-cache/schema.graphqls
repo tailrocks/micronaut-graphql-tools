@@ -1,0 +1,11 @@
+# Extends the Query of the example schema that every suite serves; the names below must not clash with it.
+extend type Query {
+  # the title of a label, loaded by a loader that the executions share, with an application ValueCache as the store
+  labelTitle(code: String!): String!
+
+  # how many times the batch function of that loader ran
+  labelBatches: Int!
+
+  # whether the application ValueCache holds the value of a code
+  labelStored(code: String!): Boolean!
+}

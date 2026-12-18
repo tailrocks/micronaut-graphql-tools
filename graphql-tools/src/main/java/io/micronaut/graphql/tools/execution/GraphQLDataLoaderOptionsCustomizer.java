@@ -33,8 +33,10 @@ import org.dataloader.DataLoaderOptions;
  * options are mutable in 3.x (a setter returns the same object) and immutable in 6.x (the options are copied with
  * {@code transform}, or {@code DataLoaderOptions.newOptions(options)}). The customizer therefore returns the options that the
  * loader must use, and the library uses what it returns. Write it with the API of the java-dataloader version that the
- * application has. Return a new object each time rather than a shared one when the options hold state, such as a
- * cache map: the loader is created again for every execution.</p>
+ * application has. The loader is created again for every execution, so options that hold state, such as a cache map, are
+ * new for each execution unless the customizer returns one object on purpose. Share an object between executions only when it
+ * is thread-safe and meant to outlive an execution, such as an application {@code ValueCache} bean; the guide shows that
+ * recipe. A cache that executions share hands the value that one caller loaded to the others.</p>
  */
 public interface GraphQLDataLoaderOptionsCustomizer extends Ordered {
 
