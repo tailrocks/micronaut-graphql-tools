@@ -95,6 +95,40 @@ jobs:
         with:
           path: ~/gradle-ro-dep-cache
           key: ${{ steps.setup.outputs.seed-key }}
+      # The POMs of `checkPom` (see `Check the POMs` in `build`) are saved by this job, in a push run of the line branch. A cache is read
+      # only by the runs of the ref that saved it, the pull requests into that ref and the default branch: an entry saved by a merge queue run
+      # (ref gh-readonly-queue/...) is read by no later run, a queue run reads only its own ref and the default branch (not the line's
+      # entry: it still fetches 1.0.x's POMs, behind the retry of `Check the POMs`), and the build job of a push skips a tree that its queue run already tested, so a
+      # save there never ran on 1.0.x and every run fetched every POM from Maven Central (#1743). This job runs on every push. It downloads the
+      # POMs only when the line has no entry for the current dependency declarations (1.0.x had none: it restored 2.0.x's entry, which holds
+      # the POMs of other versions). `--rerun` and the build cache off make every checkPom download: one that the build cache answers
+      # downloads nothing, and the step saves only a directory that holds POMs. A failure here only leaves the cache cold.
+      - name: Look up the POMs of checkPom
+        id: checkpom-poms
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/checkpom-poms
+          key: checkpom-poms-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts') }}
+          lookup-only: true
+      - name: Download the POMs of checkPom
+        id: checkpom-download
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push' && steps.checkpom-poms.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p "$HOME/checkpom-poms"
+          .github/scripts/retry-on-download-failure.sh ./gradlew checkPom --rerun --no-daemon --no-build-cache --continue -PgraphqlJavaLeg=default "-PcheckPom.pomsDirectory=$HOME/checkpom-poms"
+          count=$(find "$HOME/checkpom-poms" -name '*.pom' | wc -l)
+          echo "POMs downloaded: $count"
+          test "$count" -gt 0
+      - name: Save the POMs of checkPom
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push' && steps.checkpom-download.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/checkpom-poms
+          key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
 
   # A pull request runs the two default-graphql-java legs, Java 25 and Java 21 (a pull request that changes library code still proves the full JDK 21 build, which no
   # other job runs, post-compile corpus apart); the floor and ceiling legs skip every step and end green, so their names and the required checks stay. A push, a merge queue run and a
@@ -173,7 +207,7 @@ jobs:
       # `checkPom` runs in this one job (the default leg on JDK 25: the leg whose POM is published; `release.yml` checks it again before it publishes) and is
       # left out of every other job with `-x checkPom`. It downloads each dependency POM itself, outside Gradle's cache and the seed, with no retry, so a
       # job that runs it fetches them all from Maven Central, and an HTTP 429 there fails the job as "declares a non-resolvable dependency".
-      # Here the POMs come from a cache: see `Restore the POMs of checkPom` (the key and the save follow the seeded dependency cache of setup-build).
+      # Here the POMs come from a cache, which the `dependency cache` job saves in a push run of the line branch (see its `Look up the POMs of checkPom`).
       - name: Restore the POMs of checkPom
         id: checkpom-poms
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
@@ -182,7 +216,7 @@ jobs:
           path: ~/checkpom-poms
           key: checkpom-poms-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'buildSrc/**/*.kts', 'config/*.gradle.kts') }}
           restore-keys: checkpom-poms-v1-${{ runner.os }}-
-      # The directory exists even when the build cache answers checkPom and nothing downloads, so the save below has a path.
+      # The directory exists before `Check the POMs` runs, also when the restore above found no entry.
       - name: Create the POM directory of checkPom
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         run: mkdir -p "$HOME/checkpom-poms"
@@ -197,13 +231,6 @@ jobs:
         run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true' || '' }} -x checkPom
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
-      # A 1.0.x run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
-      - name: Save the POMs of checkPom
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && matrix.java == '25' && matrix.graphql-java == 'default' && steps.checkpom-poms.outputs.cache-hit != 'true' && github.ref == 'refs/heads/1.0.x'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/checkpom-poms
-          key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
       - name: Compare generated Kotlin bindings under KSP2 and kapt
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (matrix.java == '25' && matrix.graphql-java == 'default')
         shell: bash
