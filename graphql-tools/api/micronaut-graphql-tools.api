@@ -174,19 +174,24 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
   public boolean isAllowContext();
   public boolean isInSubscriptions();
+  public boolean isValueCache();
   public io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration(java.lang.String);
   public java.lang.Integer getMaxSize();
   public java.lang.String getName();
   public java.lang.String getScope();
   public java.time.Duration getTimeToLive();
+  public java.util.List<java.lang.String> getAppliesTo();
+  public static final java.lang.String DEFAULT = "default";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools.execution.shared-data-loaders";
   public static final java.lang.String SCOPE_GLOBAL = "global";
   public static final java.lang.String SCOPE_PARTITIONED = "partitioned";
   public void setAllowContext(boolean);
+  public void setAppliesTo(java.util.List<java.lang.String>);
   public void setInSubscriptions(boolean);
   public void setMaxSize(java.lang.Integer);
   public void setScope(java.lang.String);
   public void setTimeToLive(java.time.Duration);
+  public void setValueCache(boolean);
 }
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer {
