@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A programmatic client that closes only the transport it created.
+ * A programmatic client that closes only the transport it created, and sends nothing once it is closed.
  */
 @Internal
 final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements GraphQLHttpClient.Managed {
@@ -42,10 +42,22 @@ final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements
         this.ownedTransport = ownedTransport;
     }
 
+    /**
+     * Closes the transport that the builder created, if any, and refuses every later call. The refusal is this client's own: closing the
+     * JDK transport of Micronaut is a no-op that leaves the {@code java.net.http.HttpClient} below it open, so the transport alone would
+     * still send a call that comes after the close. A borrowed transport is never closed.
+     */
     @Override
     public void close() {
-        if (ownedTransport != null && closed.compareAndSet(false, true)) {
+        if (closed.compareAndSet(false, true) && ownedTransport != null) {
             ownedTransport.close();
+        }
+    }
+
+    @Override
+    void requireOpen() {
+        if (closed.get()) {
+            throw new IllegalStateException("The client is closed; a call after close() is not sent");
         }
     }
 }

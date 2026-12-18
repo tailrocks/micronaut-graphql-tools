@@ -352,6 +352,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                                           Argument<?> responseType, boolean unwrap, Outcome outcome, @Nullable String operationName,
                                           OperationType operationType,
                                           @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+        requireOpen();
         if (customizer != null) {
             customizer.accept(http);
             http.setAttribute(GraphQLClientAttributes.OPERATION_NAME, operationName);
@@ -373,6 +374,17 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             }
         }
         return result;
+    }
+
+    /**
+     * Refuses a call that must not be sent. Every call of this client and of its sessions passes through {@link #send} on its way to the
+     * transport, and {@code send} runs this first; the callers of {@code send} turn a throw into a failed future, so an asynchronous or
+     * reactive call fails with it and a blocking call throws it. A client that nobody closes, such as the client of the registry,
+     * accepts every call.
+     *
+     * @throws IllegalStateException when this client is closed
+     */
+    void requireOpen() {
     }
 
     private MutableHttpRequest<?> build(GraphQLRequest<?> request) {
