@@ -128,6 +128,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `refresh` | `micronaut.graphql.tools.codegen.refresh` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory`
 | `scalarWireForms` | none (a map) | empty, plus the presets of client mode
 | `unmappedScalars` | `micronaut.graphql.tools.codegen.unmapped.scalars` | `ERROR`
+| `scalarCompatibility` | `micronaut.graphql.tools.codegen.scalar.compatibility` | `NONE`; `GRAPHQL_JAVA_DATETIME` is the wire of a server with the scalars profile of the same name; client mode only
 | `scalarCodecs` | none (a map) | empty
 | `nameConstants` | `micronaut.graphql.tools.codegen.name.constants` | `FIELDS`
 | `includes` | `micronaut.graphql.tools.codegen.includes` (comma separated) | `**/*.graphqls`, `**/*.graphql`

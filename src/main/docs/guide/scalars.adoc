@@ -41,6 +41,7 @@ The id is the key of the scalar in the configuration. The name is the default na
 | `year` | `Year` | `java.time.Year` | `iso`: `2026`. Or a pattern.
 | `duration` | `Duration` | `java.time.Duration` | `iso`: `PT1H30M`. Also `seconds` and `millis` (a whole number; `seconds` drops the fraction of a second).
 | `period` | `Period` | `java.time.Period` | `iso` only: `P1Y2M3D`.
+| `date` | `Date` | `java.util.Date` | The instant in UTC with millisecond precision: `2026-12-24T10:15:30.250Z`. One wire format, the one of graphql-java-datetime, for the migration from that library. Off unless `date.enabled` is `true`, see <<scalarsCompatibility,graphql-java-datetime compatibility>>.
 | `json` | `JSON` | `java.lang.Object` | Any JSON value. Arguments are a `Map`, a `List`, a string, a number or a boolean.
 | `url` | `Url` | `java.net.URL` | A URL string.
 | `uuid` | `UUID` | `java.util.UUID` | A UUID string.
@@ -62,6 +63,8 @@ The code generator writes these classes for a field of these scalars, and `JSON`
 
 `Long`, `Short`, `BigDecimal` and `BigInteger` are built in and are not part of the table.
 
+The `Date` scalar is the only one that is not registered by default: a schema that does not declare `scalar Date` is not affected, and an application that has its own `Date` scalar keeps it. Set `micronaut.graphql.tools.scalars.date.enabled` to `true` to register it.
+
 A pattern is resolved strictly: a date that does not exist, such as `2026-02-31`, is refused. The letter `y` is read as the proleptic year, so a year reads and writes the same digits as written. A pattern may hold an optional section, and an era section is supported: `[G ]yyyy-MM-dd` reads `2026-05-01` and `AD 2026-05-01` as the same date (a text without an era is read as AD) and writes `AD 2026-05-01` (the era text is the one of the JDK, `CE` on JDK 25 and later). An optional section of any other field is supported when the fields outside it still resolve the value; a pattern that cannot resolve a value fails as a value that does not parse.
 
 The `java.time` scalars write a string (or a count for the epoch and duration keywords) and read it back. A value that does not parse is a GraphQL error that names the scalar and the expected format, in the phase it happened: a bad literal fails the validation of the query, a bad variable fails the coercion of the variables, and a bad value that a resolver returns fails that field.
@@ -80,7 +83,11 @@ All keys are under `micronaut.graphql.tools.scalars`.
 | `enabled` | `true` | `false` turns every scalar of the module off. The module then registers no mapping. The key is `ScalarsConfiguration.ENABLED_CONFIG`.
 | `<id>.enabled` | `true` | `false` turns one scalar off, for example when the application registers its own mapping with the same name.
 | `<id>.name` | the name in the table | The name of the scalar in the schema. A schema that declares the scalar under this name binds; one that still uses the default name fails the startup with `[scalar-mapping-not-provided]`.
-| `<id>.format` | `iso` | The wire format of a `java.time` scalar: `iso`, a keyword of the scalar (`epoch-seconds`, `epoch-millis`, `seconds`, `millis`), or a `java.time.format.DateTimeFormatter` pattern. The pattern is read with `Locale.ROOT`.
+| `<id>.format` | `iso` | The wire format of a `java.time` scalar: `iso`, a keyword of the scalar (`epoch-seconds`, `epoch-millis`, `seconds`, `millis`), `graphql-java-datetime`, or a `java.time.format.DateTimeFormatter` pattern. The pattern is read with `Locale.ROOT`. Under `compatibility`, a scalar without a `format` has the wire of the profile.
+| `date.enabled` | `false` | The `Date` scalar is the one scalar that is off by default; `true` registers it.
+| `compatibility` | `none` | The wire profile of the date and time scalars: `none` (the formats of the table) or `graphql-java-datetime`, see <<scalarsCompatibility,graphql-java-datetime compatibility>>.
+| `zone-conversion-enabled` | `false` | Converts between a zone and UTC in the scalars of the `graphql-java-datetime` wire. It has no effect on the other scalars.
+| `zone` | the default zone of the JVM | The zone of `zone-conversion-enabled`: a region such as `Europe/Paris`, an offset such as `+02:00`, or `UTC`.
 |===
 
 snippet::example.scalars.ScalarHandlingSpec[project-base="test-suite", source="test", tags="renamed", indent="0"]
@@ -89,7 +96,77 @@ The keys bind to api:io.micronaut.graphql.tools.scalars.ScalarsConfiguration[] (
 
 snippet::example.scalars.ScalarHandlingSpec[project-base="test-suite", source="test", tags="configured", indent="0"]
 
-A value that a scalar cannot use fails the startup with a message that names the key: a name that is not a GraphQL name, a pattern that `DateTimeFormatter` rejects, a `format` for a scalar that has one format only (`period`, `json` and the extended scalars), or an empty value. A key under `micronaut.graphql.tools.scalars` that is not the id of a scalar, such as the typo `local-dat.enabled`, fails the startup with a message that names the key and lists the valid ids. A key under the id of a scalar that is not one of its three properties, a typo such as `local-date.nmae`, fails the startup the same way: the message names the whole key and lists `enabled`, `name` and `format`. Without that check a misspelled property would be ignored and the setting would never take effect.
+A value that a scalar cannot use fails the startup with a message that names the key: a name that is not a GraphQL name, a pattern that `DateTimeFormatter` rejects, a `format` for a scalar that has one format only (`period`, `json` and the extended scalars), or an empty value. A key under `micronaut.graphql.tools.scalars` that is neither the id of a scalar nor one of the keys of the module (`enabled`, `compatibility`, `zone-conversion-enabled`, `zone`), such as the typo `local-dat.enabled` or `compatibilty`, fails the startup with a message that names the key and lists the valid ids. A `compatibility` that is not a profile and a `zone` that is not a zone fail it too. A key under the id of a scalar that is not one of its three properties, a typo such as `local-date.nmae`, fails the startup the same way: the message names the whole key and lists `enabled`, `name` and `format`. Without that check a misspelled property would be ignored and the setting would never take effect.
+
+[[scalarsCompatibility]]
+== graphql-java-datetime compatibility
+
+An application that served the `java.time` scalars with graphql-java-datetime 6.0.0 can switch to the scalars of this module and keep every byte on the wire. One property selects the wire of that library:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      scalars:
+        compatibility: graphql-java-datetime
+----
+
+The profile gives `LocalDate`, `LocalDateTime`, `LocalTime`, `OffsetDateTime`, `YearMonth` and `Duration` (and `Date`, which is on when `date.enabled` is `true`) the wire of graphql-java-datetime: the same text on write, the same inputs accepted on read, the same inputs refused, and the same exception type for each failure (`CoercingSerializeException`, `CoercingParseValueException` and `CoercingParseLiteralException`). The text of the error message is the one of this module. The other scalars of the module (`Instant`, `ZonedDateTime`, `OffsetTime`, `Year`, `Period` and the rest) are not in graphql-java-datetime and keep their formats. The page <<fromGraphqlJavaDatetime,Migrating from graphql-java-datetime>> maps the properties of that library to these.
+
+A scalar can leave the profile or join it on its own: `<id>.format: iso` gives that scalar the strict ISO wire under `compatibility: graphql-java-datetime`, and `<id>.format: graphql-java-datetime` gives it the wire of that library without the profile. The value `graphql-java-datetime` is valid for `local-date`, `local-date-time`, `local-time`, `offset-date-time`, `year-month` and `duration`; for any other scalar it fails the startup.
+
+=== Why `iso` stays the default
+
+The strict ISO wire is the default, and the compatibility is a property to set, for four reasons:
+
+* The ISO wire is what the module does without configuration, so a different default would change the wire of every application that uses the scalars today. The property only adds a choice.
+* For four of the six scalars the two wires are the same text already. Only `LocalDateTime` is written differently and only three scalars read more than the ISO shape.
+* The wire of graphql-java-datetime is a poor default: a `LocalDateTime` is written with a `Z` that labels a local wall clock as UTC, and the reads accept text that is not the shape of the scalar (a date for a `LocalDateTime`, a full date-time for a `YearMonth`), so a client mistake is not caught.
+* A migration touches the configuration anyway: the scalar beans of the old library go, the module comes in, and one property says which wire to keep.
+
+=== What is written and what is read
+
+The text written for a value, and the texts that a scalar reads and refuses, are the same as in graphql-java-datetime. A literal in a query must be a string; the other kinds are refused. A scalar reads the Java value as it is and accepts a string for `serialize` that reads as the value (a data fetcher that returns `"2026-12-24"` for a `LocalDate` field is written as `2026-12-24`).
+
+[cols="2,3,4", options="header"]
+|===
+| Scalar | Written | Read (variable and literal) and refused
+| `LocalDateTime` | The instant of the wall clock taken as UTC: `2026-12-24T10:15:30Z`. The seconds are always there, and a fraction is written in groups of three digits (`.120Z`, `.123456Z`, `.123456789Z`). | Tried in this order: an instant (`2026-12-24T10:15:30Z`, with `z`, a fraction of one to nine digits, or an offset such as `+02:00`, which is converted to UTC, and the offset is dropped), a local date-time (`2026-12-24T10:15:30`, `2026-12-24T10:15`, `2026-12-24T10:15:30.5`), a date (`2026-12-24`, read as the start of the day). Refused: a zone id (`[Europe/Paris]`), an offset without a colon (`+0200`), a blank, `20261224`, `2026-12-24 10:15:30` and a number.
+| `LocalDate` | `2026-12-24`. | The shapes of `LocalDateTime`, and the date of the result: `2026-12-24`, `2026-12-24T23:59:59Z`, `2026-12-24T23:59:59+05:00` (the date after the conversion to UTC). Refused: `20261224` and `2026-12-4`.
+| `LocalTime` | `ISO_LOCAL_TIME`: `10:15:30`, `10:15:30.5`; the seconds are always written. | `10:15`, `10:15:30`, `10:15:30.123456789`. Refused: an offset or `Z`, `24:00`.
+| `OffsetDateTime` | `ISO_OFFSET_DATE_TIME`: `2026-12-24T10:15:30+01:00`, `Z` for offset zero. The offset is kept. | The same text, with `Z` or `z` or an offset with a colon. Refused: no offset, `+0200`, a zone id.
+| `YearMonth` | `2026-12`. | The first `yyyy-M` of the text, so `2026-12`, `2026-1`, `2026-12-24` and `2026-12-24T10:15:30Z` all read as December 2026. Refused: `2026-13`, `2026/12`, `202612` and a number. A year or a month cut out of a longer run of digits is refused, see below.
+| `Duration` | `Duration.toString`: `PT27H`, `PT1.5S`, `PT0S`. | `Duration.parse`: `PT1H30M`, `P1DT3H`, `-PT1H`, `pt1h`. Refused: years and months (`P3Y6M4DT12H30M5S`), `1DT3H`.
+| `Date` | The instant with its milliseconds: `2026-12-24T10:15:30.250Z`, `2026-12-24T10:15:30Z`. A `java.sql.Timestamp` is written with its fraction. | The shapes of `LocalDateTime`, as the instant in UTC. Refused: a number of milliseconds.
+|===
+
+=== Zone conversion
+
+graphql-java-datetime can convert a `LocalDateTime` between the zone of the JVM and UTC. The key `zone-conversion-enabled` does the same, with the same reach: a `LocalDateTime` is converted on write (from the zone to UTC) and on read (from UTC to the zone), and a `LocalDate` on read, when the text is a date-time. A text without a time is never converted. The other scalars do not convert. The zone is the key `zone`, and it is the default zone of the JVM, read at each conversion, when the key is not set. A fixed `zone` makes the result independent of the JVM:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      scalars:
+        compatibility: graphql-java-datetime
+        zone-conversion-enabled: true
+        zone: Europe/Paris
+----
+
+With this configuration `2026-12-24T10:15:30` of a `LocalDateTime` field is written as `2026-12-24T09:15:30Z`, and `2026-12-24T09:15:30Z` is read as `2026-12-24T10:15:30`. As in graphql-java-datetime, a text without a `Z` (`2026-12-24T10:15:30`) is also read as UTC and converted. The ISO wire never converts, whatever these keys say; a scalar converts when it has the `graphql-java-datetime` wire, by the profile or by its own `format`.
+
+=== Patterns
+
+A `format` that is a pattern replaces the ISO form of a scalar, as it does without the profile. Under the profile, a `local-date` or `local-date-time` pattern keeps one behavior of graphql-java-datetime: the pattern is tried first, and when the text does not match it the ISO shapes of the table above are read. The pattern is resolved strictly, with `Locale.ROOT`, as everywhere in this module, and `y` is the proleptic year: graphql-java-datetime resolves leniently, so a pattern such as `MM/dd/yyyy` reads `02/30/2026` there as 28 February and is refused here, and `yyyy` of a year of 0 or less is written there as the year of the era. The pattern of the other scalars is not a graphql-java-datetime feature; it keeps its meaning.
+
+=== The deliberate difference
+
+One read differs, because the read of graphql-java-datetime for it is a bug: its `YearMonth` finds the first `yyyy-M` anywhere in the text, so a year or a month that is part of a longer number is cut out of it, and `12345-01` is read as `2345-01`, `2026-123` as `2026-12` and `2017-0709` as `2017-07`. Here a first match that is cut out of a longer run of digits is refused. The other differences are the strict pattern, the `Locale.ROOT` of a pattern, and the coercion exception that a value out of range gets where graphql-java-datetime lets the exception of the JDK out; the page <<fromGraphqlJavaDatetime,Migrating from graphql-java-datetime>> lists them. Everything else is the read of graphql-java-datetime, including the ones that look wrong, such as `foo 2026-12 bar`. A test compares the scalars with graphql-java-datetime 6.0.0 for every input of a table of valid, lenient and invalid values, and these inputs are the only ones asserted to differ. The README of graphql-java-datetime lists `P3Y6M4DT12H30M5S` as a valid `Duration`; the code of that library refuses it, and so does this module.
+
+The client has the same profile, see <<codegenClientScalars,Custom scalars and their wire forms>>.
 
 == Your own scalars
 

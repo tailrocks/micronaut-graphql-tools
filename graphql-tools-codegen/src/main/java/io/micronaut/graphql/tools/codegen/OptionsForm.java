@@ -84,6 +84,7 @@ final class OptionsForm {
         put(map, "typeMappingsFromDependencies", o.typeMappingsFromDependencies(), defaults.typeMappingsFromDependencies());
         o.scalarWireForms().forEach((key, value) -> map.put(SCALAR_WIRE_FORMS + key, value));
         put(map, "unmappedScalars", o.unmappedScalars(), defaults.unmappedScalars());
+        put(map, "scalarCompatibility", o.scalarCompatibility(), defaults.scalarCompatibility());
         o.scalarCodecs().forEach((key, value) -> map.put(SCALAR_CODECS + key, value));
         o.identifierMappings().forEach((key, value) -> map.put(IDENTIFIER_MAPPINGS + key, value));
         o.dataLoaderParameters().forEach((key, value) -> map.put(DATA_LOADER_PARAMETERS + key, value));
@@ -179,6 +180,7 @@ final class OptionsForm {
         reader.bool("typeMappingsFromDependencies", b::typeMappingsFromDependencies);
         reader.keyed(SCALAR_WIRE_FORMS, b::scalarWireForms);
         reader.enumValue("unmappedScalars", UnmappedScalars.values(), b::unmappedScalars);
+        reader.enumValue("scalarCompatibility", ScalarCompatibility.values(), b::scalarCompatibility);
         reader.keyed(SCALAR_CODECS, b::scalarCodecs);
         reader.keyed(IDENTIFIER_MAPPINGS, b::identifierMappings);
         reader.keyed(DATA_LOADER_PARAMETERS, b::dataLoaderParameters);

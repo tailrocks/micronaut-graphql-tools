@@ -20,6 +20,7 @@ import io.micronaut.graphql.tools.gradle.options.client.ClientStyle;
 import io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs;
 import io.micronaut.graphql.tools.gradle.options.client.DuplicateOperations;
 import io.micronaut.graphql.tools.gradle.options.client.OperationPackages;
+import io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility;
 import io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars;
 import org.gradle.api.Action;
 import org.gradle.api.provider.Property;
@@ -61,6 +62,7 @@ public abstract class ClientSpec {
         getDuplicateOperations().convention(DuplicateOperations.ERROR);
         getDeprecatedRequiredInputs().convention(DeprecatedRequiredInputs.ERROR);
         getUnmappedScalars().convention(UnmappedScalars.ERROR);
+        getScalarCompatibility().convention(ScalarCompatibility.NONE);
     }
 
     private static Map<String, String> paths() {
@@ -77,6 +79,7 @@ public abstract class ClientSpec {
         paths.put("duplicateOperations", "client.duplicateOperations");
         paths.put("deprecatedRequiredInputs", "client.deprecatedRequiredInputs");
         paths.put("unmappedScalars", "client.unmappedScalars");
+        paths.put("scalarCompatibility", "client.scalarCompatibility");
         paths.put("operationIncludes", "client.operations.includes");
         paths.put("operationExcludes", "client.operations.excludes");
         paths.put("operationDirs", "client.operations.dirs");
@@ -173,6 +176,15 @@ public abstract class ClientSpec {
     public abstract Property<UnmappedScalars> getUnmappedScalars();
 
     /**
+     * The wire profile of the date and time scalars: {@code NONE} (the default) or {@code GRAPHQL_JAVA_DATETIME}, which reads and writes
+     * the text of a server with {@code micronaut.graphql.tools.scalars.compatibility=graphql-java-datetime}. A scalar that sets a
+     * {@code wireForm} or a {@code codec} in {@code scalars} keeps it.
+     *
+     * @return the property
+     */
+    public abstract Property<ScalarCompatibility> getScalarCompatibility();
+
+    /**
      * The operation documents: their directories and the globs that select them.
      *
      * @return the operation documents
@@ -207,6 +219,7 @@ public abstract class ClientSpec {
         CodegenSpec.put(map, "duplicateOperations", getDuplicateOperations(), DuplicateOperations.ERROR);
         CodegenSpec.put(map, "deprecatedRequiredInputs", getDeprecatedRequiredInputs(), DeprecatedRequiredInputs.ERROR);
         CodegenSpec.put(map, "unmappedScalars", getUnmappedScalars(), UnmappedScalars.ERROR);
+        CodegenSpec.put(map, "scalarCompatibility", getScalarCompatibility(), ScalarCompatibility.NONE);
         CodegenSpec.putList(map, "operationIncludes", getOperations().getIncludes(), OperationsSpec.DEFAULT_INCLUDES);
         CodegenSpec.putList(map, "operationExcludes", getOperations().getExcludes());
     }

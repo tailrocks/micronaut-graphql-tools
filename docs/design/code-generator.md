@@ -198,6 +198,7 @@ under the same rules):
 | Mapping | `typeMappingsFromDependencies` | boolean | `true` |
 | Mapping | `scalarWireForms` | map from an SDL scalar name to a wire form | empty, plus presets; client mode only |
 | Mapping | `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only |
+| Mapping | `scalarCompatibility` | `NONE` or `GRAPHQL_JAVA_DATETIME` | `NONE`; client mode only |
 | Mapping | `scalarCodecs` | map from an SDL scalar name to a `ScalarCodec` class | empty; client mode only |
 | Names | `nameConstants` | enum `NONE`, `TYPES`, `FIELDS` | `FIELDS` |
 | Schema | `includes`, `excludes` | list of globs | `**/*.graphqls`, `**/*.graphql`; none |

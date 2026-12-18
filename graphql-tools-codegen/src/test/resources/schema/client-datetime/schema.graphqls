@@ -1,0 +1,28 @@
+scalar LocalDate
+
+scalar LocalDateTime
+
+scalar LocalTime
+
+scalar OffsetDateTime
+
+scalar YearMonth
+
+scalar Duration
+
+scalar Date
+
+type Reading {
+  date: LocalDate!
+  dateTime: LocalDateTime!
+  time: LocalTime!
+  offsetDateTime: OffsetDateTime!
+  month: YearMonth!
+  duration: Duration!
+  moment: Date!
+}
+
+type Query {
+  echo(date: LocalDate!, dateTime: LocalDateTime!, time: LocalTime!, offsetDateTime: OffsetDateTime!, month: YearMonth!, duration: Duration!, moment: Date!): Reading!
+  wallClock(dateTime: LocalDateTime!): String!
+}

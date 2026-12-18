@@ -31,6 +31,7 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.util.Currency;
+import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -66,6 +67,12 @@ public enum StandardScalar {
     DURATION("duration", "Duration", Duration.class, Group.JAVA_TIME, "iso"),
     /** {@link Period}, ISO-8601 only. */
     PERIOD("period", "Period", Period.class, Group.JAVA_TIME, null),
+    /**
+     * {@link Date}, written as the ISO-8601 instant in UTC with millisecond precision and read from an instant, a local date-time
+     * or a date. It exists for the migration from graphql-java-datetime, so it has one wire format, and it is off unless
+     * {@code micronaut.graphql.tools.scalars.date.enabled} is {@code true}.
+     */
+    DATE("date", "Date", Date.class, Group.JAVA_TIME, null),
 
     /** Any JSON value, converted with the application's {@code JsonMapper}. */
     JSON("json", "JSON", Object.class, Group.JSON, null),

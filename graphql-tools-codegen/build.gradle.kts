@@ -65,6 +65,16 @@ val generatedClientServerClasspath by configurations.creating {
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
     }
 }
+// The same as a server that has the scalars of the library, for the specs that run a generated client against the date and time scalars
+// of a server with the graphql-java-datetime profile (ClientDateTimeCompatibilitySpec).
+val generatedClientScalarsServerClasspath by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+    }
+}
 // What the generated server sources compile against: the library (the resolver markers, the annotations and ArgumentValue) and what it
 // exposes (graphql-java and the Micronaut annotations), the reactive streams API for the subscription return type, and kotlinx-coroutines for a Flow. The Kotlin specs
 // (KotlinInMemoryCompiler) compile the Kotlin output against it with the compiler below.
@@ -105,6 +115,14 @@ dependencies {
     generatedClientServerClasspath(mn.micronaut.http.client)
     generatedClientServerClasspath(mnGraphql.graphql.java)
     generatedClientServerClasspath(mnLogging.logback.classic)
+    generatedClientScalarsServerClasspath(platform(libs.micronaut.platform))
+    generatedClientScalarsServerClasspath(projects.micronautGraphqlToolsClient)
+    generatedClientScalarsServerClasspath(projects.micronautGraphqlToolsScalars)
+    generatedClientScalarsServerClasspath(mnSerde.micronaut.serde.jackson)
+    generatedClientScalarsServerClasspath(mn.micronaut.http.server.netty)
+    generatedClientScalarsServerClasspath(mn.micronaut.http.client)
+    generatedClientScalarsServerClasspath(mnGraphql.graphql.java)
+    generatedClientScalarsServerClasspath(mnLogging.logback.classic)
     kotlinCompiler(libs.kotlin.compiler.embeddable)
     generatedServerClasspath(platform(libs.micronaut.platform))
     generatedServerClasspath(projects.micronautGraphqlTools)
@@ -189,6 +207,7 @@ tasks.named<Test>("test") {
     inputs.files(generatedClientRuntimeClasspath).withPropertyName("generatedClientRuntimeClasspath")
     inputs.files(kotlinCompiler).withPropertyName("kotlinCompiler")
     inputs.files(generatedServerClasspath).withPropertyName("generatedServerClasspath")
+    inputs.files(generatedClientScalarsServerClasspath).withPropertyName("generatedClientScalarsServerClasspath")
     inputs.property("legacyCompilerVersion", libs.versions.apollo.legacy.compiler)
     // a run that skipped the oracle specs must not stand in for a CI run, which fails instead
     inputs.property("ci", ciBuild)
@@ -197,6 +216,7 @@ tasks.named<Test>("test") {
         systemProperty("codegen.client.classpath", generatedClientClasspath.asPath)
         systemProperty("codegen.client.runtime.classpath", generatedClientRuntimeClasspath.asPath)
         systemProperty("codegen.client.server.classpath", generatedClientServerClasspath.asPath)
+        systemProperty("codegen.client.scalars.server.classpath", generatedClientScalarsServerClasspath.asPath)
         systemProperty("codegen.kotlin.compiler", kotlinCompiler.asPath)
         systemProperty("codegen.server.classpath", generatedServerClasspath.asPath)
         // On CI the oracle must resolve: a resolution failure propagates as Gradle's own error (which the retry wrapper of CI recognises as a

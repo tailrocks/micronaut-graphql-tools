@@ -34,5 +34,11 @@ public enum ScalarWireForm {
     EPOCH_MILLIS,
 
     /** A JSON number of the seconds since the epoch ({@code Instant}) or of the length ({@code Duration}). */
-    EPOCH_SECONDS
+    EPOCH_SECONDS,
+
+    /**
+     * A JSON string with an ISO-8601 instant in UTC, as graphql-java-datetime writes it: the wall clock of a {@code LocalDateTime}
+     * taken as UTC, or a {@code java.util.Date}. It is read from an instant, an offset date-time, a local date-time or a date.
+     */
+    UTC_INSTANT
 }

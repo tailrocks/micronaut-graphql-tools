@@ -119,6 +119,10 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "scalarWireForms",
                     "The option scalarWireForms is the wire form of a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        if (options.mode() != Mode.CLIENT && options.scalarCompatibility() != ScalarCompatibility.NONE) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "scalarCompatibility",
+                    "The option scalarCompatibility is the wire profile of a client, so it needs mode CLIENT, not " + options.mode() + "."));
+        }
         if (options.mode() == Mode.CLIENT && !options.dataFetcherResultFields().isEmpty()) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "dataFetcherResultFields",
                     "The option dataFetcherResultFields wraps the methods of resolver contracts and the properties of generated object types,"

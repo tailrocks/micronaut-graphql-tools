@@ -52,6 +52,12 @@ class DocsPageSpec extends Specification {
         ['micronaut.graphql.tools.scalars', '`enabled`', '`<id>.enabled`', '`<id>.name`', '`<id>.format`'].every { page.contains(it) }
     }
 
+    void "the compatibility keys and the profile are documented"() {
+        expect:
+        ['`compatibility`', '`zone-conversion-enabled`', '`zone`', '`date.enabled`', 'graphql-java-datetime', '`none`'].every { page.contains(it) }
+        ScalarCompatibility.values().every { page.contains("`${it.name().toLowerCase().replace('_', '-')}`") || it == ScalarCompatibility.NONE }
+    }
+
     void "the formats of the page are the ones the code accepts"() {
         expect:
         ['epoch-seconds', 'epoch-millis', '`seconds`', '`millis`'].every { page.contains(it) }

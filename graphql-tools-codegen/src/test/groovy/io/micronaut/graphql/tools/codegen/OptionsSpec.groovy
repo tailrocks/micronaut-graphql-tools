@@ -454,20 +454,20 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 6 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 7 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
-        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
                 it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 6).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 7).collect { options."${it.name}"() } as Object[]) == options
         withoutOpen != null
-        withoutOpen.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
         withoutReference != null
-        withoutReference.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
         options.referenceDirectory() == null
         !options.refresh()
     }
@@ -476,13 +476,26 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').openInterfaceTypes(['Node']).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
                 it.parameterTypes.last() == Boolean.TYPE && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
         options.dataLoaderParameters().isEmpty()
+    }
+
+    def "the canonical constructor before scalarCompatibility is deprecated and gives NONE"() {
+        given:
+        def options = Options.builder().packageName('com.example').dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
+        def count = Options.getRecordComponents().length
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+                it.parameterTypes.last() == Map && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        options.scalarCompatibility() == ScalarCompatibility.NONE
     }
 
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {
