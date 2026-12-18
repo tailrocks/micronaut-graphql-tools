@@ -311,13 +311,22 @@ public interface GraphQLHttpClient {
     }
 
     /**
-     * A client built by {@link Builder}. Closing it closes only a transport created by the builder; a borrowed transport remains
-     * owned by its caller.
+     * A client built by {@link Builder}. Closing it closes only a transport created by the builder; a borrowed transport, one passed to
+     * {@link Builder#httpClient(HttpClient)}, stays the caller's: this client never closes it and the caller closes it.
+     *
+     * <p>After {@link #close()}, every call of this client and of its sessions, whether the client owns its transport or borrows it,
+     * fails with an {@link IllegalStateException} and sends no request. A blocking call throws it. A call that returns a
+     * {@link java.util.concurrent.CompletableFuture} or a {@link Publisher} returns a failed future or an error publisher, as it does
+     * for any other failure before the request is sent. The client guards the call itself because closing the JDK transport of
+     * Micronaut does not shut down the {@code java.net.http.HttpClient} below it (on Micronaut 4.10.x and 5.3.x), so a call after the
+     * close would otherwise still reach the server.
      */
     interface Managed extends GraphQLHttpClient, AutoCloseable {
 
         /**
-         * Closes this client's internally created transport, if it has one.
+         * Closes this client's internally created transport, if it has one, and makes every later call of this client and of its
+         * sessions fail with an {@link IllegalStateException}. A borrowed transport is not closed. Closing a client that is closed
+         * already does nothing.
          */
         @Override
         void close();
