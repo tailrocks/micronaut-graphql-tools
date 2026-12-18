@@ -10,6 +10,21 @@ Changes since the 2.0.0-RC1 cut.
 
 include::{unreleased-notes}[]
 
+== 2.0.0-RC3
+
+The third release candidate of the 2.0 line, on Micronaut 5, with the same changes as 1.0.0-RC3 of the 1.0 line. It adds two opt-in features, shared DataLoader caches that an application configures by pattern and backs with its own cache, and a compatibility mode for the date and time scalars, and one fix: a closed standalone client no longer sends requests. The public API only gains members, and both features are off by default, so no breaking change follows 2.0.0-RC2. The one change of behavior is the third item below: a client built by `GraphQLHttpClient.builder()` fails every call after `close()` with `IllegalStateException`. The final `2.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== What this release changes
+
+* Shared DataLoader caches by pattern and through an application `ValueCache` (#1730): `micronaut.graphql.tools.execution.shared-data-loaders.default` is an opt-in entry with a required `applies-to` list of loader-name patterns (exact names and `*`) that shares every matching loader that has no entry of its own, so an application with many such loaders no longer needs one entry for each; a named entry wins entirely, and one caller's value is served to every caller, so list only loaders whose values do not depend on the caller. `value-cache: true` (also on the `default` entry) makes the application's `org.dataloader.ValueCache` bean named after the loader (`@Named("<loader>")`) the store of a shared loader, while the library keeps dispatch, batching, in-flight joins and invalidation (`GraphQLSharedLoaderCache.invalidate` and `invalidateAll` reach the cache's `delete` and `clear`). See <<dataLoaders,Data Loaders>>. Nothing changes for a configuration that sets neither option. A pattern that matches no loader bean fails the start-up, and a `value-cache` entry needs `scope: global` and takes no `max-size` or `time-to-live`.
+* `micronaut.graphql.tools.scalars.compatibility: graphql-java-datetime` gives the date and time scalars (`LocalDate`, `LocalDateTime`, `LocalTime`, `OffsetDateTime`, `YearMonth`, `Duration`, and `Date` once `micronaut.graphql.tools.scalars.date.enabled` is on) the wire of graphql-java-datetime 6.0.0, so that an application can replace that library with no change on the wire (#1733). The code generator and the Gradle and Maven plugins take the same profile for generated clients. An unknown `micronaut.graphql.tools.scalars.zone` fails at startup. The profile is off by default. See <<fromGraphqlJavaDatetime,Migrating from graphql-java-datetime>>.
+* A client built by `GraphQLHttpClient.builder()` sends nothing after `close()` (#1734): every call fails with `IllegalStateException` before the request is encoded, on every transport and through every session. On the JDK HTTP client a call after `close()` still reached the server, because closing a Micronaut JDK client does not shut down its `java.net.http.HttpClient`; on the Netty client it failed with a `GraphQLTransportException`. An HTTP client passed to `Builder#httpClient(...)` stays the caller's, and the caller closes it. See <<clientLowLevel,Low-Level Client>>.
+* Documentation: the README and the Quick Start name 2.0.0-RC2 and 1.0.0-RC2 (#1736).
+
+=== Known limitations
+
+* Closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient` (verified on Micronaut 5.3.1): a JDK client that an application creates and passes to `Builder#httpClient(...)` is not shut down at `close()`, so the resources of that client are not released then. The library's own clients no longer send after `close()` (#1734).
+
 == 2.0.0-RC2
 
 The second release candidate of the 2.0 line, on Micronaut 5. It adds two opt-in options and fixes found since 2.0.0-RC1; most of them are ports of changes of the 1.0 line. Neither option changes the default behavior, and no breaking change follows 2.0.0-RC1; the one change of behavior, the request type that a request customizer gets on the JDK transport, is in the first item below. The final `2.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
