@@ -24,6 +24,8 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.OperationDescriptor
 import io.micronaut.graphql.tools.client.OperationType
+import io.micronaut.graphql.tools.client.Upload
+import io.micronaut.graphql.tools.client.upload.UploadRequestSpec
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.graphql.tools.client.internal.serde.OperationRequest
 import io.micronaut.http.HttpMethod
@@ -187,6 +189,65 @@ class ClosedClientSpec extends Specification {
 
         where:
         [transport, path] << [['JDK owned', 'JDK borrowed', 'Netty owned'], calls().keySet()].combinations()
+    }
+
+    /** A tracked stream that also counts the reads that it served. */
+    static class CountingStream extends UploadRequestSpec.TrackedStream {
+        int reads
+
+        CountingStream(byte[] content) {
+            super(content)
+        }
+
+        @Override
+        int read(byte[] buffer, int offset, int length) throws IOException {
+            reads++
+            super.read(buffer, offset, length)
+        }
+    }
+
+    void "after close, an upload stream is neither read nor closed and nothing is sent on #transport"() {
+        given:
+        def client = make(transport)
+        assert client.executeBlocking(query()).data == [a: 1]
+        def stream = new CountingStream('streamed'.bytes)
+        def upload = GraphQLRequest.builder().document('mutation($file: Upload!) { upload(file: $file) }').operationType(OperationType.MUTATION)
+                .variables([file: Upload.ofStream('s.txt', 'text/plain', stream, 8)]).build()
+
+        when:
+        client.close()
+        failsClosed { client.executeBlocking(upload) }
+        failsClosed { client.executeAsync(upload) }
+        failsClosed { client.execute(upload) }
+        failsClosed { client.newSession().executeBlocking(upload) }
+
+        then:
+        stream.reads == 0
+        !stream.closed
+        requests.get() == 1
+
+        cleanup:
+        client?.close()
+
+        where:
+        transport << ['JDK owned', 'JDK borrowed', 'Netty owned']
+    }
+
+    void "after close, a subscription request fails with IllegalStateException, not IllegalArgumentException, on #transport"() {
+        given:
+        def client = make(transport)
+        client.close()
+        def subscription = GraphQLRequest.builder().document('subscription { s }').operationType(OperationType.SUBSCRIPTION).build()
+
+        expect:
+        failsClosed { client.executeBlocking(subscription) }
+        failsClosed { client.executeAsync(subscription) }
+        failsClosed { client.execute(subscription) }
+        failsClosed { client.newSession().executeBlocking(subscription) }
+        requests.get() == 0
+
+        where:
+        transport << ['JDK owned', 'JDK borrowed', 'Netty owned']
     }
 
     void "a session created before the close fails after it"() {
