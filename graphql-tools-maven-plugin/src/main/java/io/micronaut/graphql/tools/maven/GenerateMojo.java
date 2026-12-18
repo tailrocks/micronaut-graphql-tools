@@ -274,7 +274,7 @@ public class GenerateMojo extends AbstractMojo {
 
     /**
      * The wire form of a custom scalar in client mode, keyed by the SDL name of the scalar: {@code STRING}, {@code NUMBER},
-     * {@code NUMBER_OR_STRING}, {@code EPOCH_MILLIS} or {@code EPOCH_SECONDS}.
+     * {@code NUMBER_OR_STRING}, {@code EPOCH_MILLIS}, {@code EPOCH_SECONDS} or {@code UTC_INSTANT}.
      */
     @Parameter
     private Map<String, String> scalarWireForms;
@@ -285,6 +285,13 @@ public class GenerateMojo extends AbstractMojo {
      */
     @Parameter(property = PROPERTY + "unmapped.scalars", defaultValue = "ERROR")
     private String unmappedScalars;
+
+    /**
+     * The wire profile of the date and time scalars in client mode: {@code NONE} (the default) or {@code GRAPHQL_JAVA_DATETIME}, which
+     * reads and writes the text of a server with {@code micronaut.graphql.tools.scalars.compatibility=graphql-java-datetime}.
+     */
+    @Parameter(property = PROPERTY + "scalar.compatibility", defaultValue = "NONE")
+    private String scalarCompatibility;
 
     /**
      * The codec class of a custom scalar in client mode, keyed by the SDL name of the scalar: the qualified name of a
@@ -717,6 +724,7 @@ public class GenerateMojo extends AbstractMojo {
             scalarWireForms.forEach((key, value) -> map.put("scalarWireForms." + key, value));
         }
         put(map, "unmappedScalars", unmappedScalars);
+        put(map, "scalarCompatibility", scalarCompatibility);
         if (scalarCodecs != null) {
             scalarCodecs.forEach((key, value) -> map.put("scalarCodecs." + key, value));
         }

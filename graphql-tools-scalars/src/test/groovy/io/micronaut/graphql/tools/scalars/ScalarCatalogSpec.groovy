@@ -20,12 +20,15 @@ import spock.lang.Specification
 
 class ScalarCatalogSpec extends Specification {
 
+    // a scalar that is off by default is not in the catalog: an application that declares a scalar of that name keeps its own mapping
+    static final List<StandardScalar> OFF_BY_DEFAULT = [StandardScalar.DATE]
+
     void "the catalog maps each standard scalar name to its Java class, and no standard scalar is missing"() {
         given:
-        Map<String, Class<?>> expected = StandardScalar.values().collectEntries { [(it.defaultName): it.javaClass] }
+        Map<String, Class<?>> expected = (StandardScalar.values().toList() - OFF_BY_DEFAULT).collectEntries { [(it.defaultName): it.javaClass] }
 
         expect:
-        expected.size() == StandardScalar.values().length
+        expected.size() == StandardScalar.values().length - OFF_BY_DEFAULT.size()
         ScalarCatalog.standardScalars == expected
     }
 }

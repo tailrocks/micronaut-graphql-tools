@@ -34,6 +34,7 @@ import io.micronaut.graphql.tools.codegen.SealedAbstractTypes
 import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.RootContracts
 import io.micronaut.graphql.tools.codegen.TypeContracts
+import io.micronaut.graphql.tools.codegen.ScalarCompatibility
 import io.micronaut.graphql.tools.codegen.UnmappedScalars
 import org.apache.maven.artifact.DefaultArtifact
 import org.apache.maven.artifact.handler.DefaultArtifactHandler
@@ -142,6 +143,7 @@ class GenerateMojoSpec extends Specification {
             <inputStyle>BEAN</inputStyle>
             <scalarWireForms><Moment>EPOCH_MILLIS</Moment></scalarWireForms>
             <unmappedScalars>OBJECT</unmappedScalars>
+            <scalarCompatibility>GRAPHQL_JAVA_DATETIME</scalarCompatibility>
             <scalarCodecs><Color>example.ColorCodec</Color></scalarCodecs>
             <nameConstants>TYPES</nameConstants>
             <includes><include>**/*.gql</include></includes>
@@ -191,7 +193,7 @@ class GenerateMojoSpec extends Specification {
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true)
                 .typeMappings([Date: 'java.time.LocalDate', 'Book.title': 'example.Title']).typeMappingsFromDependencies(false)
-                .scalarWireForms([Moment: 'EPOCH_MILLIS']).unmappedScalars(UnmappedScalars.OBJECT).scalarCodecs([Color: 'example.ColorCodec'])
+                .scalarWireForms([Moment: 'EPOCH_MILLIS']).unmappedScalars(UnmappedScalars.OBJECT).scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).scalarCodecs([Color: 'example.ColorCodec'])
                 .nameConstants(NameConstants.TYPES).includes(['**/*.gql']).excludes(['**/draft/**'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
@@ -240,6 +242,18 @@ class GenerateMojoSpec extends Specification {
         built.mojo.options().unmappedScalars() == UnmappedScalars.OBJECT
         built.mojo.options().scalarCodecs() == [Color: 'example.ColorCodec']
         built.mojo.options().toMap()['scalarCodecs.Color'] == 'example.ColorCodec'
+    }
+
+    def "scalarCompatibility is the wire profile of the date and time scalars of a client, NONE when it is not set"() {
+        when:
+        def set = MojoProject.create(rule, dir, '<mode>CLIENT</mode><packageName>example.api</packageName><scalarCompatibility>GRAPHQL_JAVA_DATETIME</scalarCompatibility>')
+        def unset = MojoProject.create(rule, dir, '<mode>CLIENT</mode><packageName>example.api</packageName>')
+
+        then:
+        set.mojo.options().scalarCompatibility() == ScalarCompatibility.GRAPHQL_JAVA_DATETIME
+        set.mojo.options().toMap()['scalarCompatibility'] == 'GRAPHQL_JAVA_DATETIME'
+        unset.mojo.options().scalarCompatibility() == ScalarCompatibility.NONE
+        !unset.mojo.options().toMap().containsKey('scalarCompatibility')
     }
 
     def "an empty element is an absent value, so none stands for no annotation"() {

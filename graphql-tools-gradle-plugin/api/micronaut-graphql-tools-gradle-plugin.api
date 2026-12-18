@@ -5,6 +5,7 @@ public abstract class io.micronaut.graphql.tools.gradle.ClientSpec {
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs> getDeprecatedRequiredInputs();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.DuplicateOperations> getDuplicateOperations();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.OperationPackages> getOperationPackages();
+  public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility> getScalarCompatibility();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars> getUnmappedScalars();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateInterface();
   public abstract org.gradle.api.provider.Property<java.lang.String> getFragmentPackage();
@@ -326,12 +327,20 @@ public final class io.micronaut.graphql.tools.gradle.options.client.OperationPac
   public static io.micronaut.graphql.tools.gradle.options.client.OperationPackages[] values();
 }
 
+public final class io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility> {
+  public static final io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility NONE;
+  public static final io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility GRAPHQL_JAVA_DATETIME;
+  public static io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility[] values();
+}
+
 public final class io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm> {
   public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm STRING;
   public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm NUMBER;
   public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm NUMBER_OR_STRING;
   public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm EPOCH_MILLIS;
   public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm EPOCH_SECONDS;
+  public static final io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm UTC_INSTANT;
   public static io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm[] values();
 }

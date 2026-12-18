@@ -305,7 +305,7 @@ final class Lowering {
         if (mapped == null && !BUILTIN.containsKey(name)) {
             MergedType type = schema.types.get(name);
             if (type == null || type.kind == Kind.SCALAR) {
-                mapped = ScalarPresets.presets().get(name);
+                mapped = CompatibilityProfile.scalarClass(options, name);
             }
             if (mapped == null && type != null && type.kind == Kind.SCALAR && options.mode() == Mode.CLIENT && options.unmappedScalars() == UnmappedScalars.OBJECT) {
                 mapped = OBJECT;
@@ -326,7 +326,7 @@ final class Lowering {
             return null;
         }
         if (named == null) {
-            return ScalarWireForm.presetOf(className);
+            return CompatibilityProfile.wireForm(options, className);
         }
         for (ScalarWireForm form : ScalarWireForm.supportedBy(className)) {
             if (form.name().equals(named)) {

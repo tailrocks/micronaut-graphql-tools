@@ -109,7 +109,7 @@ class ScalarConfigurationSpec extends Specification {
         names.contains('Date')
         !names.contains('UUID')
         !names.contains('LocalDate')
-        names.size() == StandardScalar.values().size() - 1
+        names.size() == StandardScalar.values().size() - 2
     }
 
     void "the master switch turns the module off"() {

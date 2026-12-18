@@ -23,12 +23,16 @@ class ScalarPresetsSpec extends Specification {
 
     static final List<String> LIBRARY_EXTENSIONS = ['Long', 'Short', 'BigDecimal', 'BigInteger']
 
+    // a scalar that is off by default has no preset and is not in the runtime catalog: an application scalar of that name keeps its own class
+    static final List<StandardScalar> OFF_BY_DEFAULT = [StandardScalar.DATE]
+
     def "every standard scalar has the preset of its class, and the presets hold nothing else"() {
         given:
-        Map<String, String> expected = StandardScalar.values().collectEntries { [(it.defaultName): it.javaClass.name] }
+        Map<String, String> expected = (StandardScalar.values().toList() - OFF_BY_DEFAULT).collectEntries { [(it.defaultName): it.javaClass.name] }
 
         expect:
-        expected.size() == StandardScalar.values().length
+        expected.size() == StandardScalar.values().length - OFF_BY_DEFAULT.size()
+!ScalarPresets.presets().containsKey('Date')
         ScalarPresets.presets().findAll { name, className -> expected.containsKey(name) } == expected
         ScalarPresets.presets().keySet() - expected.keySet() as Set == (LIBRARY_EXTENSIONS + 'Upload') as Set
     }
