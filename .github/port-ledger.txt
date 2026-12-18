@@ -27,3 +27,8 @@ fe5dadd500522f58f5422b3a1b964c2eda6acf05 equivalent on 2.0.x in e4c1dc4f9efd4a14
 48dad09ae2023300ebd2ce64d6af2a4c8f3a78d2 1.0.x branch-name comments and the 1.0.x perf-nightly matrix (#1700); 2.0.x already names its own branch
 862b9cdbed76b8694b80547f32fc5e829b6ea8bb release notes of 1.0.0-RC2 (#1725); 2.0.x writes its own from release-note fragments, and 2.0.x has no @since 1.0.1
 571eaba5e04abd1c026bd5e6c2565a5c1b4c8646 version bump to 1.0.0-RC2 (#1731); 2.0.x bumps its own coordinates in #1736
+779bb4decfbe9510f58a12389e2c257e7d806549 equivalent on 2.0.x in d27f0e05a0d4ace98e0389147f3fa9e1aec62750 (#1735); its squash message lost the cherry-pick trailer
+994fd2cd9429afca7cfbe011965b255d7eca904a equivalent on 2.0.x in 03c7967e36981c34b766c3b269f718761939b938 (#1737); its squash message lost the cherry-pick trailer
+2a1ec416c458ae8b94fc9127baa5f929a213be87 equivalent on 2.0.x in 89a795fb780198a0efc7ebf79440267589cdee9e (#1739); its squash message lost the cherry-pick trailer
+816ded2ce97bb963c8edc8ee427f44f516b0b278 release notes of 1.0.0-RC3 (#1738); 2.0.x writes its own from release-note fragments (#1741)
+a77cf334e40566c243062f7fae53939b01891bb6 version bump to 1.0.0-RC3 (#1740); 2.0.x bumps its own coordinates in its own pull request
