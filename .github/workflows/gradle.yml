@@ -186,9 +186,15 @@ jobs:
       - name: Create the POM directory of checkPom
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         run: mkdir -p "$HOME/checkpom-poms"
+      # checkPom runs before the build and on its own: the retry wrapper retries a run only within its budget (RETRY_BUDGET_SECONDS,
+      # 900 s from the start), and inside the build a checkPom that failed in minute 3 surfaced only when the build ended in minute 30.
+      # On its own it fails within minutes, so a 429 from Maven Central is retried, with waits and --refresh-dependencies.
+      - name: Check the POMs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew checkPom --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} "-PcheckPom.pomsDirectory=$HOME/checkpom-poms"
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true'
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true -x checkPom' || '-PcheckPom.pomsDirectory=$HOME/checkpom-poms' }}
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest ${{ matrix.java == '21' && '-Pcorpus.skip=true' || '' }} ${{ (matrix.java != '25' || matrix.graphql-java != 'default') && '-Pcodegen.goldens.skip=true' || '' }} -x checkPom
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       # A 1.0.x run saves the directory after a green build only (a failed checkPom can leave a half-written POM); a pull request never writes the cache.
