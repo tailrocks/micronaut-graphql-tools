@@ -33,6 +33,7 @@ import io.micronaut.graphql.tools.codegen.SealedAbstractTypes
 import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.RootContracts
 import io.micronaut.graphql.tools.codegen.TypeContracts
+import io.micronaut.graphql.tools.codegen.ScalarCompatibility
 import io.micronaut.graphql.tools.codegen.ScalarWireForm
 import io.micronaut.graphql.tools.codegen.UnmappedScalars
 import io.micronaut.graphql.tools.gradle.options.BeanConstructor as PluginBeanConstructor
@@ -52,6 +53,7 @@ import io.micronaut.graphql.tools.gradle.options.client.ClientStyle as PluginCli
 import io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs as PluginDeprecatedRequiredInputs
 import io.micronaut.graphql.tools.gradle.options.client.DuplicateOperations as PluginDuplicateOperations
 import io.micronaut.graphql.tools.gradle.options.client.OperationPackages as PluginOperationPackages
+import io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility as PluginScalarCompatibility
 import io.micronaut.graphql.tools.gradle.options.client.ScalarWireForm as PluginScalarWireForm
 import io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars as PluginUnmappedScalars
 import org.gradle.api.provider.ListProperty
@@ -76,7 +78,7 @@ class CodegenSpecSpec extends Specification {
             clientStyle: 'style', clientPackageLayout: 'packageLayout', operationPackages: 'operationPackages', typePackage: 'typePackage',
             fragmentPackage: 'fragmentPackage', clientInterface: 'interfaceName', clientId: 'id', clientSchema: 'schema',
             generateInterface: 'generateInterface', duplicateOperations: 'duplicateOperations',
-            deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars',
+            deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars', scalarCompatibility: 'scalarCompatibility',
             operationIncludes: 'operations.includes', operationExcludes: 'operations.excludes'].asImmutable()
 
     /** The getters of the client block that are not options. */
@@ -123,6 +125,28 @@ class CodegenSpecSpec extends Specification {
     def "the scalar wire form of the plugin has the constants of the generator in the same order"() {
         expect:
         PluginScalarWireForm.enumConstants*.name() == ScalarWireForm.enumConstants*.name()
+    }
+
+    def "the scalar compatibility of the plugin has the constants of the generator in the same order"() {
+        expect:
+        PluginScalarCompatibility.enumConstants*.name() == ScalarCompatibility.enumConstants*.name()
+    }
+
+    def "scalarCompatibility is the wire profile of the date and time scalars of a client"() {
+        given:
+        def spec = newSpec()
+        spec.packageName.set('com.example')
+        spec.mode.set(PluginMode.CLIENT)
+        spec.client.scalarCompatibility.set(PluginScalarCompatibility.GRAPHQL_JAVA_DATETIME)
+
+        when:
+        def result = Options.fromMap(spec.toOptionMap())
+
+        then:
+        result.diagnostics().empty
+        result.options().scalarCompatibility() == ScalarCompatibility.GRAPHQL_JAVA_DATETIME
+        spec.toOptionMap().scalarCompatibility == 'GRAPHQL_JAVA_DATETIME'
+        spec.client.setPaths() == ['client.scalarCompatibility']
     }
 
     def "the type of each property is the string form of the component, and the plugin enum of an enum component"() {
@@ -374,6 +398,7 @@ class CodegenSpecSpec extends Specification {
             it.duplicateOperations.set(PluginDuplicateOperations.DEDUPLICATE)
             it.deprecatedRequiredInputs.set(PluginDeprecatedRequiredInputs.ALLOW)
             it.unmappedScalars.set(PluginUnmappedScalars.OBJECT)
+            it.scalarCompatibility.set(PluginScalarCompatibility.GRAPHQL_JAVA_DATETIME)
             it.operations {
                 it.dirs.from('ops')
                 it.includes.add('**/*.gql')
@@ -386,12 +411,12 @@ class CodegenSpecSpec extends Specification {
                 packageName: 'example.legacy', mode: 'CLIENT', clientStyle: 'APOLLO_LEGACY', clientPackageLayout: 'SPLIT',
                 operationPackages: 'SOURCE', typePackage: 'example.t', fragmentPackage: 'example.f', clientInterface: 'LegacyClient',
                 clientId: 'legacy', clientSchema: 'server', generateInterface: 'true', duplicateOperations: 'DEDUPLICATE',
-                deprecatedRequiredInputs: 'ALLOW', unmappedScalars: 'OBJECT', 'operationIncludes.size': '1', 'operationIncludes.0': '**/*.gql',
+                deprecatedRequiredInputs: 'ALLOW', unmappedScalars: 'OBJECT', scalarCompatibility: 'GRAPHQL_JAVA_DATETIME', 'operationIncludes.size': '1', 'operationIncludes.0': '**/*.gql',
                 'operationExcludes.size': '1', 'operationExcludes.0': '**/draft/**']
         spec.toOptionMap().keySet() as List == spec.toOptionMap().keySet().sort() as List
         spec.client.setPaths() == ['client.style', 'client.packageLayout', 'client.operationPackages', 'client.typePackage',
                 'client.fragmentPackage', 'client.interfaceName', 'client.id', 'client.schema', 'client.generateInterface',
-                'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.operations.includes',
+                'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.scalarCompatibility', 'client.operations.includes',
                 'client.operations.excludes', 'client.operations.dirs']
         Options.fromMap(spec.toOptionMap()).diagnostics().empty
     }
@@ -437,6 +462,7 @@ class CodegenSpecSpec extends Specification {
         spec.mode.get() == PluginMode.SERVER
         spec.includes.get() == Options.DEFAULT_INCLUDES
         spec.client.unmappedScalars.get() == PluginUnmappedScalars.ERROR
+        spec.client.scalarCompatibility.get() == PluginScalarCompatibility.NONE
     }
 
     def "the conventions of the options that depend on a preset or on the mode follow them"() {

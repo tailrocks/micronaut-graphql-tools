@@ -15,7 +15,7 @@
  */
 /**
  * The enums of the Gradle plugin for the options that only the client mode of the generator reads: {@code client.style},
- * {@code client.packageLayout}, {@code client.operationPackages}, {@code client.unmappedScalars}, the wire form of a {@code scalars} entry, {@code client.duplicateOperations} and
+ * {@code client.packageLayout}, {@code client.operationPackages}, {@code client.unmappedScalars}, {@code client.scalarCompatibility}, the wire form of a {@code scalars} entry, {@code client.duplicateOperations} and
  * {@code client.deprecatedRequiredInputs}. Each has the constants of the generator's enum of the same name.
  *
  * <p><b>Audience.</b> Build-tool surface. The enum constant names are supported; the Java types are build-tool internals, not frozen for 1.0. A build script imports the enums to set the options of a client spec.</p>

@@ -1,0 +1,15 @@
+query Echo($date: LocalDate!, $dateTime: LocalDateTime!, $time: LocalTime!, $offsetDateTime: OffsetDateTime!, $month: YearMonth!, $duration: Duration!, $moment: Date!) {
+  echo(date: $date, dateTime: $dateTime, time: $time, offsetDateTime: $offsetDateTime, month: $month, duration: $duration, moment: $moment) {
+    date
+    dateTime
+    time
+    offsetDateTime
+    month
+    duration
+    moment
+  }
+}
+
+query WallClock($dateTime: LocalDateTime!) {
+  wallClock(dateTime: $dateTime)
+}

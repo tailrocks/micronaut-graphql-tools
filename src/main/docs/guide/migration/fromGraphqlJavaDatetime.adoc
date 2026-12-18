@@ -1,0 +1,64 @@
+This page is for an application that serves the date and time scalars with graphql-java-datetime 6.0.0 and moves to the scalars of `micronaut-graphql-tools-scalars`. The goal is a migration with no change on the wire: the clients of the service, and the services that it calls, send and read the same text before and after. The facts about graphql-java-datetime are the ones of version 6.0.0.
+
+== The order of work
+
+. Add the module `micronaut-graphql-tools-scalars` (see <<scalarSettings,Scalars>>) and remove graphql-java-datetime and its starter, together with the scalar beans that the application took from it.
+. Set one property:
++
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      scalars:
+        compatibility: graphql-java-datetime
+----
+. If the application used `zone-conversion-enabled`, set the same key and, for a result that does not depend on the machine, the zone (see below).
+. If the schema declares `scalar Date` (`java.util.Date`), set `micronaut.graphql.tools.scalars.date.enabled` to `true`: that scalar is off by default.
+. Run the tests of the application against the same requests as before. A request that a client sent keeps its answer, and the answer to an invalid value keeps its kind of error.
+
+== What the profile covers
+
+The profile gives `LocalDate`, `LocalDateTime`, `LocalTime`, `OffsetDateTime`, `YearMonth`, `Duration` and `Date` the wire of graphql-java-datetime, for the text that is written, the text that is read, the values that are refused and the exception type of each refusal. The tables are on the <<scalarsCompatibility,scalars page>>. The error messages are the ones of this module, so a client that matches on the text of a message needs a look.
+
+The scalars that graphql-java-datetime does not have (`Instant`, `ZonedDateTime`, `OffsetTime`, `Year`, `Period`) keep their formats under the profile.
+
+== The properties
+
+[cols="3,3,4", options="header"]
+|===
+| graphql-java-datetime | This module | Note
+| `graphql.datetime.scalars.<id>.scalar-name` | `micronaut.graphql.tools.scalars.<id>.name` | The ids are `date`, `local-date`, `local-date-time`, `local-time`, `offset-date-time`, `year-month` and `duration`, as in the table of the scalars page.
+| `graphql.datetime.scalars.<id>.format` | `micronaut.graphql.tools.scalars.<id>.format` | A `DateTimeFormatter` pattern, for `local-date` and `local-date-time` as in graphql-java-datetime. Here the other scalars accept a pattern too, which graphql-java-datetime ignored: do not copy a `format` that was ignored. A pattern is resolved strictly here, see below.
+| `graphql.datetime.scalars.zone-conversion-enabled` | `micronaut.graphql.tools.scalars.zone-conversion-enabled` | Only with the profile (or a scalar with `format: graphql-java-datetime`). The default stays `false`.
+| no key: the zone is the default zone of the JVM | `micronaut.graphql.tools.scalars.zone` | Optional. Without it the default zone of the JVM is used, at each conversion, as in graphql-java-datetime. Set it to make the result independent of the machine.
+| no key: the seven scalars are always registered | `micronaut.graphql.tools.scalars.<id>.enabled` | Set to `false` to turn one off. `date` is off by default.
+|===
+
+== Differences that remain
+
+* `Date` is off until `date.enabled` is `true`.
+* A pattern of `format` is resolved strictly, as everywhere in this module. graphql-java-datetime resolves it leniently: `02/30/2026` for `MM/dd/yyyy` is 28 February there and an error here, and a year of 0 or less is written as the year of the era there and as the proleptic year here. Check a pattern of an application that has dates at the edge of a month.
+* The `YearMonth` read refuses a year or a month that is cut out of a longer run of digits. graphql-java-datetime finds the first `yyyy-M` anywhere in the text: `12345-01` is `2345-01` there, `2026-123` is `2026-12`, `2017-0709` is `2017-07` and `20170-01` is `0170-01`. Each is an error here. This is the one read that differs on purpose, because the read of graphql-java-datetime for it is a bug. Everything else that it accepts, including `foo 2026-12 bar`, is read the same.
+* The `Duration` that the README of graphql-java-datetime shows as valid, `P3Y6M4DT12H30M5S`, is refused by the code of that library, and so it is here.
+* A value out of the range of the class is a `Coercing*Exception` here. graphql-java-datetime lets the exception of the JDK out instead, so the request fails with an internal error and not with a coercion error. The cases are a `Date` read from a text of the year `+999999999` (an `IllegalArgumentException` there), a `java.sql.Date` returned for a `Date` field (an `UnsupportedOperationException`), and, with `zone-conversion-enabled`, a `LocalDateTime.MIN` written, and a text such as `+999999999-12-31T23:59:59Z` read, as a `LocalDateTime` (a `DateTimeException`). A test lists each of them.
+* A `format` that is a pattern is read with `Locale.ROOT` here. graphql-java-datetime reads it with the default locale of the JVM, so a pattern with a name of a month or of a day (`MMM`, `EEE`) reads the names of the locale of the machine there.
+* The text of an error message differs.
+
+== The client
+
+A client that is generated from the schema of such a service has the same switch. In the Gradle plugin:
+
+[source,kotlin]
+----
+graphqlTools {
+    codegenSpecs.register("main") {
+        mode = Mode.CLIENT
+        client {
+            scalarCompatibility = ScalarCompatibility.GRAPHQL_JAVA_DATETIME
+        }
+    }
+}
+----
+
+and in the Maven plugin the parameter `scalarCompatibility` (property `micronaut.graphql.tools.codegen.scalar.compatibility`). The client then writes a `LocalDateTime` and a `Date` as an instant in UTC and reads the shapes that the server writes, so a generated client and a server with the profile round-trip. See <<codegenClientScalars,Custom scalars and their wire forms>>.

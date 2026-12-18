@@ -1,3 +1,10 @@
+public final class io.micronaut.graphql.tools.scalars.ScalarCompatibility extends java.lang.Enum<io.micronaut.graphql.tools.scalars.ScalarCompatibility> {
+  public static final io.micronaut.graphql.tools.scalars.ScalarCompatibility NONE;
+  public static final io.micronaut.graphql.tools.scalars.ScalarCompatibility GRAPHQL_JAVA_DATETIME;
+  public static io.micronaut.graphql.tools.scalars.ScalarCompatibility valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.scalars.ScalarCompatibility[] values();
+}
+
 public class io.micronaut.graphql.tools.scalars.ScalarConfiguration implements io.micronaut.core.util.Toggleable {
   public boolean isEnabled();
   public io.micronaut.graphql.tools.scalars.ScalarConfiguration(java.lang.String);
@@ -11,13 +18,19 @@ public class io.micronaut.graphql.tools.scalars.ScalarConfiguration implements i
 
 public class io.micronaut.graphql.tools.scalars.ScalarsConfiguration implements io.micronaut.core.util.Toggleable {
   public boolean isEnabled();
+  public boolean isZoneConversionEnabled();
+  public io.micronaut.graphql.tools.scalars.ScalarCompatibility getCompatibility();
   public io.micronaut.graphql.tools.scalars.ScalarConfiguration get(io.micronaut.graphql.tools.scalars.StandardScalar);
   public io.micronaut.graphql.tools.scalars.ScalarsConfiguration();
+  public java.time.ZoneId getZone();
   public java.util.Map<java.lang.String, io.micronaut.graphql.tools.scalars.ScalarConfiguration> getScalars();
   public static final boolean DEFAULT_ENABLED = true;
   public static final java.lang.String ENABLED_CONFIG = "micronaut.graphql.tools.scalars.enabled";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools.scalars";
+  public void setCompatibility(io.micronaut.graphql.tools.scalars.ScalarCompatibility);
   public void setEnabled(boolean);
+  public void setZone(java.time.ZoneId);
+  public void setZoneConversionEnabled(boolean);
 }
 
 public final class io.micronaut.graphql.tools.scalars.StandardScalar extends java.lang.Enum<io.micronaut.graphql.tools.scalars.StandardScalar> {
@@ -32,6 +45,7 @@ public final class io.micronaut.graphql.tools.scalars.StandardScalar extends jav
   public static final io.micronaut.graphql.tools.scalars.StandardScalar YEAR;
   public static final io.micronaut.graphql.tools.scalars.StandardScalar DURATION;
   public static final io.micronaut.graphql.tools.scalars.StandardScalar PERIOD;
+  public static final io.micronaut.graphql.tools.scalars.StandardScalar DATE;
   public static final io.micronaut.graphql.tools.scalars.StandardScalar JSON;
   public static final io.micronaut.graphql.tools.scalars.StandardScalar URL;
   public static final io.micronaut.graphql.tools.scalars.StandardScalar UUID;
