@@ -21,7 +21,7 @@ The guide sources are in `src/main/docs/guide`, listed in [`toc.yml`](src/main/d
 
 ```groovy
 dependencies {
-    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-RC1") // 1.x, Micronaut 4; see the line table below for 2.x
+    implementation("io.micronaut.graphql.tools:micronaut-graphql-tools:1.0.0-RC2") // 1.x, Micronaut 4; see the line table below for 2.x
 }
 ```
 
@@ -96,14 +96,14 @@ The repository has one line per Micronaut major (see the branch model in [MAINTA
 
 | Line | Branch | Micronaut | JDK | Latest version | Status |
 |---|---|---|---|---|---|
-| 1.x | `1.0.x` | 4 | 17 or later (the annotation processor needs JDK 21 or later at compile time) | `1.0.0-RC1` | Fixes and security only |
+| 1.x | `1.0.x` | 4 | 17 or later (the annotation processor needs JDK 21 or later at compile time) | `1.0.0-RC2` | Fixes and security only |
 | 2.x | `2.0.x` (default) | 5 | 25 or later | none published (`2.0.0-SNAPSHOT` in the build) | Development |
 
 Import the BOM of your line, then name the modules without a version:
 
 ```groovy
 dependencies {
-    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-RC1")) // 1.x, Micronaut 4
+    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:1.0.0-RC2")) // 1.x, Micronaut 4
 }
 ```
 
