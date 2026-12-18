@@ -26,3 +26,4 @@ eaef0374bc01dd9a5785ae914d4532ee42356d48 Gradle wrapper patch bump on the 1.0 li
 fe5dadd500522f58f5422b3a1b964c2eda6acf05 equivalent on 2.0.x in e4c1dc4f9efd4a1497ef8d3252a710860b6af839 (#1596); 1.0.x port of it (#1678)
 48dad09ae2023300ebd2ce64d6af2a4c8f3a78d2 1.0.x branch-name comments and the 1.0.x perf-nightly matrix (#1700); 2.0.x already names its own branch
 862b9cdbed76b8694b80547f32fc5e829b6ea8bb release notes of 1.0.0-RC2 (#1725); 2.0.x writes its own from release-note fragments, and 2.0.x has no @since 1.0.1
+571eaba5e04abd1c026bd5e6c2565a5c1b4c8646 version bump to 1.0.0-RC2 (#1731); 2.0.x bumps its own coordinates in #1736
