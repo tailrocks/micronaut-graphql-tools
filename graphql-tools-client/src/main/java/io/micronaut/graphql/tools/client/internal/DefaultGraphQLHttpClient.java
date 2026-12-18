@@ -257,6 +257,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     public <R> CompletableFuture<R> executeOperation(OperationRequest request, @Nullable Consumer<MutableHttpRequest<?>> customizer,
                                                      boolean unwrap, Outcome outcome) {
         try {
+            requireOpen();
             return send(build(request), customizer, request.responseType(), unwrap, outcome, request.operationName(), request.operationType(), null);
         } catch (Exception e) {
             return CompletableFuture.failedFuture(e);
@@ -330,6 +331,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     private <D> CompletableFuture<GraphQLResponse<D>> call(GraphQLRequest<D> request, @Nullable Consumer<MutableHttpRequest<?>> customizer,
                                                            @Nullable Consumer<HttpHeaders> observer) {
         try {
+            requireOpen();
             return send(build(request), customizer, codec.responseType(request.getDataType(), false), false, Outcome.RESPONSE,
                     request.getOperationName(), request.getOperationType(), observer);
         } catch (Exception e) {
@@ -340,6 +342,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     final <V, R> CompletableFuture<GraphQLResponse<R>> call(OperationDescriptor<V, R> operation, @Nullable Consumer<MutableHttpRequest<?>> customizer,
                                                       @Nullable Consumer<HttpHeaders> observer) {
         try {
+            requireOpen();
             boolean unwrap = operation.getRootField() != null;
             return send(build(operation), customizer, codec.responseType(operation.getResultType(), unwrap), unwrap, Outcome.RESPONSE,
                     operation.getName(), operation.getKind(), observer);
@@ -352,6 +355,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                                           Argument<?> responseType, boolean unwrap, Outcome outcome, @Nullable String operationName,
                                           OperationType operationType,
                                           @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+        requireOpen();
         if (customizer != null) {
             customizer.accept(http);
             http.setAttribute(GraphQLClientAttributes.OPERATION_NAME, operationName);
@@ -373,6 +377,17 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             }
         }
         return result;
+    }
+
+    /**
+     * Refuses a call that must not be sent. Every call of this client and of its sessions passes through {@link #send} on its way to the
+     * transport, and {@code send} runs this as a backstop, and each caller runs it before it encodes the request, so a closed client neither reads an upload stream nor rejects a subscription first; the callers of {@code send} turn a throw into a failed future, so an asynchronous or
+     * reactive call fails with it and a blocking call throws it. A client that nobody closes, such as the client of the registry,
+     * accepts every call.
+     *
+     * @throws IllegalStateException when this client is closed
+     */
+    void requireOpen() {
     }
 
     private MutableHttpRequest<?> build(GraphQLRequest<?> request) {
