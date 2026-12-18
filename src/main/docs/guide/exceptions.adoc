@@ -1106,7 +1106,7 @@ An object of the implementing class would match both GraphQL types. Map each Gra
   Mapped method: hello(java.lang.String prefix, org.dataloader.DataLoader loader)
 ----
 
-An entry of `shared-data-loaders` for a loader that does not exist fails with the same code:
+An entry of `shared-data-loaders` for a loader that does not exist fails with the same code, and so does a pattern in the `applies-to` of the `default` entry that matches no loader:
 
 // corpus: startup/shared-data-loader-unknown-loader
 [source,text]
@@ -1121,7 +1121,7 @@ An entry of `shared-data-loaders` for a loader that does not exist fails with th
 [[example-shared-data-loader-config]]
 === `shared-data-loader-config`
 
-*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, an unknown scope (the scopes are `global` and `partitioned`), and an entry name that matches two loaders.
+*Cause.* An entry under `micronaut.graphql.tools.execution.shared-data-loaders` has no `scope`. Sharing hands the value that one caller loaded to the others, so the scope and the `max-size` have no defaults. Other causes of the same code: a `max-size` that is not greater than zero, a `time-to-live` that is not greater than zero or is longer than about 292 years, an unknown scope (the scopes are `global` and `partitioned`), an entry name that matches two loaders, a `default` entry that has no `applies-to`, or an empty pattern in it, and an entry with `value-cache: true` that sets `max-size`, `time-to-live` or the scope `partitioned`, or whose loader has no `ValueCache` bean with the loader name as its qualifier (see <<sharedValueCache,An application cache as the store>>). A failure of the `default` entry for one loader names the loader and the key `default` (see <<sharedDefault,One entry for many loaders>>).
 
 // corpus: startup/shared-data-loader-scope-missing
 [source,text]
@@ -1192,7 +1192,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 [[example-shared-data-loader-options]]
 === `shared-data-loader-options`
 
-*Cause.* A `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. The shared cache uses the keys as they are and needs the cache of the loader on.
+*Cause.* A `GraphQLDataLoaderOptionsCustomizer` of a shared loader turns caching off, or sets a cache key function or a cache map. The shared cache uses the keys as they are and needs the cache of the loader on. The same code is raised for a customizer that sets a `ValueCache` on a loader whose entry has `value-cache: true`, because the application's cache bean is already the store.
 
 // corpus: startup/shared-data-loader-options
 [source,text]
