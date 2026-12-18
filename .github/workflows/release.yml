@@ -28,13 +28,15 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
-  # The full build of the tagged commit, exactly as the default leg of gradle.yml runs it, plus the version check.
+  # The full build of the tagged commit on the default leg of gradle.yml, plus the version check. The serial allocation
+  # benchmarks run in a step of their own after the build, so that no heavy suite shares the runner with them (gradle.yml
+  # runs the post-compile corpus in a job of its own).
   verify:
     name: verify
     if: github.repository == 'tailrocks/micronaut-graphql-tools'
     runs-on: ubuntu-latest
-    # The full no-cache build takes 35-50 minutes on the CI pool; 90 leaves headroom.
-    timeout-minutes: 90
+    # The no-cache build took 80 minutes for 1.0.0-RC1 on the CI pool, and the allocation benchmarks run after it; 150 leaves headroom.
+    timeout-minutes: 150
     env:
       MISE_ENV: jdk25
     outputs:
@@ -98,7 +100,16 @@ jobs:
       - name: Build with Gradle
         working-directory: source
         run: |
-          "$GITHUB_WORKSPACE/.github/scripts/retry-on-download-failure.sh" ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default -PprojectVersion="$TAG"
+          "$GITHUB_WORKSPACE/.github/scripts/retry-on-download-failure.sh" ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default -PprojectVersion="$TAG" -x :test-suite-benchmarks:allocationTest
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PREDICTIVE_TEST_SELECTION: 'false'
+      # allocationTest measures one JVM per operation, serially. Run inside the parallel build it shared the runner with
+      # the post-compile corpus suite and hit its 55-minute task timeout (1.0.0-RC2). Alone it takes minutes.
+      - name: Run the allocation benchmarks
+        working-directory: source
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/retry-on-download-failure.sh" ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=default -PprojectVersion="$TAG"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           PREDICTIVE_TEST_SELECTION: 'false'
@@ -124,6 +135,8 @@ jobs:
           path: |
             source/**/build/test-results/test/TEST-*.xml
             source/**/build/reports/tests/test/
+            source/**/build/test-results/allocationTest/TEST-*.xml
+            source/**/build/reports/tests/allocationTest/
           if-no-files-found: ignore
           retention-days: 7
 
