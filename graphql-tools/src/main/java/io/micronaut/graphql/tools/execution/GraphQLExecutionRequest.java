@@ -25,7 +25,7 @@ import io.micronaut.http.MutableHttpResponse;
 import java.util.Optional;
 
 /**
- * A read-only view of one execution, which a {@link GraphQLContextContributor} receives. It is the library's own
+ * A read-only view of one execution, which a {@link GraphQLContextContributor} and a {@link GraphQLExecutionInputContributor} receive. It is the library's own
  * per-execution state: the library creates no extra object for it.
  */
 public interface GraphQLExecutionRequest {
@@ -56,7 +56,8 @@ public interface GraphQLExecutionRequest {
     ConvertibleValues<Object> getConnectionAttributes();
 
     /**
-     * @return the input of the execution, as the {@code GraphQLExecutionInputCustomizer} left it
+     * @return the input of the execution, as the {@code GraphQLExecutionInputCustomizer} left it; for a
+     * {@link GraphQLExecutionInputContributor}, as the contributors before it left it
      */
     @NonNull
     ExecutionInput getExecutionInput();

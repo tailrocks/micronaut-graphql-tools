@@ -3,6 +3,7 @@ package com.example.model.fragment;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import javax.annotation.processing.Generated;
 import org.jspecify.annotations.Nullable;
@@ -53,6 +54,6 @@ public record LibraryParts(
     )
     public record AsSearchResult(
             String __typename
-    ) implements Featured {
+    ) implements Featured, OtherType {
     }
 }

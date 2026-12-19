@@ -25,7 +25,7 @@ A field that only a hand-written `DataFetcher` serves has no Java member, so the
 
 == Configuring the `GraphQL` bean
 
-`GraphQLBuilderCustomizer` beans receive the `GraphQL.Builder` of the library's `GraphQL` bean before it is built. The bean uses the selected `GraphQLSchema`: the library's, or an application schema that replaces it, lowest order first. They set a `PreparsedDocumentProvider`, the execution strategies, the default `DataFetcherExceptionHandler` and the like; the <<errors,Errors>> page has an example.
+`GraphQLBuilderCustomizer` beans receive the `GraphQL.Builder` of the library's `GraphQL` bean before it is built. The bean uses the selected `GraphQLSchema`: the library's, or an application schema that replaces it, lowest order first. They set the execution strategies, the default `DataFetcherExceptionHandler` and the like; the <<errors,Errors>> page has an example. A `PreparsedDocumentProvider` that a customizer sets replaces the library's document cache; to guard or rewrite what the execution parses and keep the cache, use a api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[] (see <<protection,Protection>>).
 
 The library installs the `Instrumentation` beans before the customizers run; see <<observability,Observability>>.
 
@@ -47,10 +47,10 @@ An application `GraphQL` bean makes the library step aside: it does not create i
 |The field timeouts |`micronaut.graphql.tools.execution.field-timeout` and `field-timeouts`
 |The library's exception handler, with its mappers and details setting |see <<errors,Errors>>
 |The `Instrumentation` beans, and `ObserverInstrumentation`, the library's own bean that exists when a `GraphQLRequestObserver` bean exists (the metrics and tracing modules add observers) |see <<observability,Observability>>
-|The `GraphQLBuilderCustomizer` beans |this page
+|The `GraphQLBuilderCustomizer` and `GraphQLDocumentProviderDecorator` beans |this page and <<protection,Protection>>
 |===
 
-The application's engine then has the limits and the handler that it sets itself. To keep the library's engine and still change it, declare api:io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer[] beans instead of a `GraphQL` bean. The customizers receive the `GraphQL.Builder` after the library applied the settings above, so the limits, the cache, the timeouts and the handler keep working. A customizer can set the execution strategies, and it can replace the handler or the `PreparsedDocumentProvider`. A value that a customizer sets replaces the library's value, so the setting that fed it has no effect then: a provider that a customizer sets replaces the document cache (the library still wraps it in the guard against a mutation over `GET`).
+The application's engine then has the limits and the handler that it sets itself. To keep the library's engine and still change it, declare api:io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer[] beans instead of a `GraphQL` bean. The customizers receive the `GraphQL.Builder` after the library applied the settings above, so the limits, the cache, the timeouts and the handler keep working. A customizer can set the execution strategies, and it can replace the handler or the `PreparsedDocumentProvider`. A value that a customizer sets replaces the library's value, so the setting that fed it has no effect then: a provider that a customizer sets replaces the document cache and every api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[], and `document-cache-size` has no effect (the library still wraps the provider in the guard against a mutation over `GET`). To guard or resolve what the execution parses and keep the cache, declare a `GraphQLDocumentProviderDecorator` bean instead of setting a provider in a customizer.
 
 Add an `Instrumentation` as a bean, not in a customizer (see <<observability,Observability>>). The builder holds one instrumentation, and the library has already installed the whole chain on it before the customizers run: the `Instrumentation` beans, the depth and complexity limits, the field timeouts and `ObserverInstrumentation`. A customizer that calls `instrumentation(...)` on the builder replaces that chain, and the limits, the timeouts and the metrics and tracing of the observers are lost.
 
@@ -92,10 +92,11 @@ The chains and what the order means for each:
 * `GraphQLSchemaCustomizer`: each one receives the schema that the one before returned. The order is part of the result.
 * `GraphQLErrorsCustomizer`: each one receives the list of errors that the one before returned.
 * `GraphQLFieldFetcherDecorator`: the lowest value is the outermost wrapper of a field.
+* `GraphQLDocumentProviderDecorator`: the lowest value is the outermost link and runs first, so the highest value is the closest to the document cache (see <<protection,Protection>>).
 * `GraphQLExceptionMapper`: the mappers whose type matches are tried lowest value first, and the first one that answers wins.
 * `GraphQLConnectionInterceptor`: lowest value first, until one rejects the connection.
 
 [[experimentalTypes]]
 == Types that are marked `@Experimental`
 
-`io.micronaut.core.annotation.Experimental` marks an API that can still change within its line. The <<publicApi,Public API>> page marks it. Five types of the library carry it: `DataLoaderBatchStatistics`, `GraphQLGeneratedBindings`, `GraphQLMeterTags`, `GraphQLRequestObserver` and `GraphQLServerRequest`. The first two can still change within the 1.0 line, and the last three, which the 2.0 line added, within the 2.0 line. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.
+`io.micronaut.core.annotation.Experimental` marks an API that can still change within its line. The <<publicApi,Public API>> page marks it. Six types of the library carry it: `DataLoaderBatchStatistics`, `GraphQLExecutionInputContributor`, `GraphQLGeneratedBindings`, `GraphQLMeterTags`, `GraphQLRequestObserver` and `GraphQLServerRequest`. The first three can still change within the 1.0 line, and the last three, which the 2.0 line added, within the 2.0 line. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.

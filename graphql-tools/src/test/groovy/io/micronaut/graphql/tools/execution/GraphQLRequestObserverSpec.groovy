@@ -19,8 +19,10 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import graphql.ExecutionInput
 import graphql.ExecutionResult
 import graphql.GraphQLContext
+import graphql.GraphqlErrorException
 import io.micronaut.context.annotation.Property
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Nullable
@@ -37,6 +39,7 @@ class GraphQLRequestObserverSpec extends AbstractSpec {
     static final String SPEC = 'GraphQLRequestObserverSpec'
     static final String WITH_OBSERVERS = 'GraphQLRequestObserverSpecObserved'
     static final String THROWS_IN = 'GraphQLRequestObserverSpecThrowsIn'
+    static final String INPUT_CONTRIBUTOR = 'GraphQLRequestObserverSpecInputContributor'
 
     static final List<String> CALLS = Collections.synchronizedList([])
 
@@ -180,6 +183,35 @@ type Mutation {
         logger?.detachAppender(appender)
     }
 
+    void "a request whose input contributor returns a fresh input is observed, and the observer reads the context of the executed input"() {
+        given:
+        startContext(SCHEMA, SPEC, [(WITH_OBSERVERS): true, (INPUT_CONTRIBUTOR): 'fresh'])
+
+        when:
+        def result = invoke('query Greet { hello }', [:], 'Greet')
+
+        then:
+        result.errors.isEmpty()
+        CALLS.findAll { it.startsWith('first ') } == [
+                'first start marker=fresh',
+                'first operationStarted token=first-token name=Greet type=query',
+                'first dispatched token=first-token',
+                'first end token=first-token name=Greet type=query result=world failure=none',
+        ]
+    }
+
+    void "a request that an input contributor rejects never reaches graphql-java, so no observer is called, as for a context contributor"() {
+        given:
+        startContext(SCHEMA, SPEC, [(WITH_OBSERVERS): true, (INPUT_CONTRIBUTOR): 'reject'])
+
+        when:
+        def result = invoke('query Greet { hello }', [:], 'Greet')
+
+        then:
+        result.errors*.message == ['not allowed']
+        CALLS.isEmpty()
+    }
+
     static String describe(@Nullable ExecutionResult result, @Nullable Throwable failure) {
         String outcome = result == null ? 'none' : !result.errors.isEmpty() ? 'errors' : result.<Map<String, Object>> getData().values().first()
         "result=$outcome failure=${failure == null ? 'none' : failure.class.simpleName}"
@@ -203,7 +235,8 @@ type Mutation {
 
         @Override
         Object start(GraphQLContext context) {
-            CALLS << (label() + ' start')
+            Object marker = context.get('observerSpecMarker')
+            CALLS << (label() + ' start' + (marker == null ? '' : ' marker=' + marker))
             label() + '-token'
         }
 
@@ -284,6 +317,26 @@ type Mutation {
                  @Nullable Throwable failure, GraphQLContext context) {
             super.end(token, operationName, operationType, result, failure, context)
             failIn('end')
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC)
+    @Requires(property = INPUT_CONTRIBUTOR)
+    @Singleton
+    static class InputContributor implements GraphQLExecutionInputContributor {
+        private final String mode
+
+        InputContributor(@Property(name = INPUT_CONTRIBUTOR) String mode) {
+            this.mode = mode
+        }
+
+        @Override
+        ExecutionInput contribute(ExecutionInput input, GraphQLExecutionRequest request) {
+            if (mode == 'reject') {
+                throw GraphqlErrorException.newErrorException().message('not allowed').build()
+            }
+            ExecutionInput.newExecutionInput().query(input.query).operationName(input.operationName).variables(input.variables)
+                    .graphQLContext([observerSpecMarker: 'fresh']).build()
         }
     }
 

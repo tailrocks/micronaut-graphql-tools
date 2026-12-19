@@ -3,6 +3,7 @@ package com.example.model.fragment;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import javax.annotation.processing.Generated;
 
@@ -73,6 +74,6 @@ public sealed interface NodeDetails permits NodeDetails.AsBook, NodeDetails.AsAu
     record AsNode(
             String __typename,
             String id
-    ) implements NodeDetails {
+    ) implements NodeDetails, OtherType {
     }
 }

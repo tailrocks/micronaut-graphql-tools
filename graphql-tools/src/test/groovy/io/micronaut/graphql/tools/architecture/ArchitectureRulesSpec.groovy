@@ -97,8 +97,12 @@ class ArchitectureRulesSpec extends Specification {
 
     /**
      * Methods without a parameter that return a value but are not accessors of state: they run an action. A method that
-     * implements a method of a type outside the library keeps the name of that type and is exempt as well.
+     * implements a method of a type outside the library keeps the name of that type and is exempt as well. The method
+     * {@code __typename} of {@code OtherType} is exempt too: it is the component that every generated result record has, so that the
+     * records implement the marker.
      */
+    static final String OTHER_TYPE = 'io.micronaut.graphql.tools.client.OtherType'
+
     static final Set<String> ACCESSOR_RULE_EXEMPT = ['hashCode', 'toString', 'build', 'render', 'execute', 'assertNoErrors', 'generate'] as Set
 
     @Shared JavaClasses classes = new ClassFileImporter()
@@ -312,13 +316,17 @@ class ArchitectureRulesSpec extends Specification {
                 item.methods.findAll { JavaMethod m ->
                     m.modifiers.contains(JavaModifier.PUBLIC) && !m.modifiers.contains(JavaModifier.STATIC) &&
                             !m.modifiers.contains(JavaModifier.SYNTHETIC) && !m.modifiers.contains(JavaModifier.BRIDGE) &&
-                            m.parameters.empty && m.rawReturnType.name != 'void' && !(m.name in ACCESSOR_RULE_EXEMPT) &&
+                            m.parameters.empty && m.rawReturnType.name != 'void' && !(m.name in ACCESSOR_RULE_EXEMPT) && !markerAccessor(item, m) &&
                             !(m.name =~ /^(get|is)[A-Z]/) && !(m.name =~ /^(to|as|new|decorates)[A-Z]/) && !overridesForeignMethod(item, m)
                 }.each { JavaMethod m ->
                     events.add(SimpleConditionEvent.violated(m, "${m.fullName} is a record-style accessor in a class or interface"))
                 }
             }
         }
+    }
+
+    private static boolean markerAccessor(JavaClass owner, JavaMethod method) {
+        owner.name == OTHER_TYPE && method.name == '__typename'
     }
 
     private static boolean overridesForeignMethod(JavaClass owner, JavaMethod method) {

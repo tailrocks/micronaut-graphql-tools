@@ -24,8 +24,6 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpResponse;
 
-import java.nio.charset.StandardCharsets;
-
 /**
  * Decides, from the status and the body, whether an HTTP response is a GraphQL response or a transport failure.
  */
@@ -33,7 +31,6 @@ import java.nio.charset.StandardCharsets;
 final class ResponseClassifier {
 
     private static final int MAX_CAUSES = 8;
-    private static final int MAX_MESSAGE_LENGTH = 256;
 
     private ResponseClassifier() {
     }
@@ -62,7 +59,7 @@ final class ResponseClassifier {
             throw notGraphQL(http, body, "the body has neither data nor errors", null);
         }
         if (failure && failOnErrorStatus) {
-            throw errorStatus(http, body, response);
+            throw GraphQLTransportException.errorStatus("failOnErrorStatus", http, body, response.withHttpResponse(http));
         }
         return response.withHttpResponse(http);
     }
@@ -82,50 +79,8 @@ final class ResponseClassifier {
     }
 
     private static GraphQLTransportException notGraphQL(HttpResponse<?> http, @Nullable byte[] body, String reason, @Nullable Throwable cause) {
-        return new GraphQLTransportException("The server answered " + http.code() + ": " + reason, http.code(), http.getHeaders(), prefix(body), false,
+        return new GraphQLTransportException("The server answered " + http.code() + ": " + reason, http.code(), http.getHeaders(), GraphQLTransportException.bodyPrefix(body), false,
                 cause);
-    }
-
-    private static GraphQLTransportException errorStatus(HttpResponse<?> http, @Nullable byte[] body, GraphQLResponse<?> response) {
-        String detail = response.errors().isEmpty()
-                ? "the body holds GraphQL data"
-                : "the body holds GraphQL errors: " + abbreviate(response.errors().get(0).message());
-        return new GraphQLTransportException("The server answered " + http.code() + ": the status is an error (failOnErrorStatus) and " + detail,
-                http.code(), http.getHeaders(), prefix(body), false, null);
-    }
-
-    /**
-     * Makes server text safe for a log line: every run of whitespace and control characters becomes one space, and the result is cut
-     * to {@link #MAX_MESSAGE_LENGTH} characters.
-     */
-    private static String abbreviate(String message) {
-        StringBuilder text = new StringBuilder(Math.min(message.length(), MAX_MESSAGE_LENGTH + 1));
-        boolean space = true;
-        for (int i = 0; i < message.length() && text.length() <= MAX_MESSAGE_LENGTH; i++) {
-            char c = message.charAt(i);
-            if (Character.isWhitespace(c) || Character.isISOControl(c)) {
-                if (!space) {
-                    text.append(' ');
-                    space = true;
-                }
-            } else {
-                text.append(c);
-                space = false;
-            }
-        }
-        int end = text.length();
-        if (end > 0 && text.charAt(end - 1) == ' ') {
-            text.setLength(--end);
-        }
-        return end <= MAX_MESSAGE_LENGTH ? text.toString() : text.substring(0, MAX_MESSAGE_LENGTH) + "...";
-    }
-
-    private static @Nullable String prefix(@Nullable byte[] body) {
-        if (body == null) {
-            return null;
-        }
-        int length = Math.min(body.length, GraphQLTransportException.MAX_BODY_LENGTH * 4);
-        return new String(body, 0, length, StandardCharsets.UTF_8);
     }
 
     private static boolean startsObject(@Nullable byte[] body) {

@@ -142,6 +142,69 @@ class FailOnErrorStatusSpec extends Specification {
         'long'      | 'x' * 256 + '...'
     }
 
+    void "a strict failure carries the decoded response, and a lenient response gives the same failure through requireSuccessStatus on the #transport transport"() {
+        when:
+        strict[transport].executeBlocking(query(), answering(503, 'errors'))
+
+        then:
+        def strictFailure = thrown(GraphQLTransportException)
+        strictFailure.response.errors()*.message() == ['overloaded']
+        strictFailure.response.httpResponse().code() == 503
+
+        when:
+        lenient[transport].executeBlocking(query(), answering(503, 'errors')).requireSuccessStatus()
+
+        then:
+        def failure = thrown(GraphQLTransportException)
+        failure.status == 503
+        failure.headers.get('Retry-After') == '7'
+        failure.body == '{"errors":[{"message":"overloaded"}]}'
+        failure.response.errors()*.message() == ['overloaded']
+        failure.message == strictFailure.message.replace('failOnErrorStatus', 'requireSuccessStatus')
+
+        where:
+        transport << ['netty', 'jdk']
+    }
+
+    void "requireSuccessStatus returns the response of a 200 status on the #transport transport"() {
+        when:
+        def ok = lenient[transport].executeBlocking(query(), answering(200, 'errors'))
+
+        then:
+        ok.successStatus
+        ok.requireSuccessStatus().is(ok)
+
+        where:
+        transport << ['netty', 'jdk']
+    }
+
+    // the JDK transport rejects a status that HttpStatus does not define before the client sees it, so only the Netty transport takes this
+    void "a 520 response is a value for a lenient client and fails through requireSuccessStatus"() {
+        when:
+        def other = lenient.netty.executeBlocking(query(), answering(520, 'errors'))
+
+        then:
+        other.httpResponse().code() == 520
+        !other.successStatus
+
+        when:
+        other.requireSuccessStatus()
+
+        then:
+        def failure = thrown(GraphQLTransportException)
+        failure.status == 520
+        failure.response.errors()*.message() == ['overloaded']
+    }
+
+    void "a failure that is not a GraphQL body has no response"() {
+        when:
+        strict.netty.executeBlocking(query(), answering(502, 'plain'))
+
+        then:
+        def failure = thrown(GraphQLTransportException)
+        failure.response == null
+    }
+
     void "a strict failure whose body holds data and no errors says so"() {
         when:
         strict.netty.executeBlocking(query(), answering(503, 'data'))

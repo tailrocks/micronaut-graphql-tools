@@ -29,14 +29,17 @@ import example.codegen.current.model.SignUpInput
 import example.codegen.current.model.SignUpVariables
 import example.codegen.older.model.SignInSignInError
 import example.codegen.older.model.SignInSignInErrorOther
+import example.codegen.older.model.SignInSignInErrorValidationError
 import example.codegen.older.model.ValidationErrorCode
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.OperationType
+import io.micronaut.graphql.tools.client.OtherType
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -102,6 +105,7 @@ class GeneratedModelsTest(
         val error = assertInstanceOf(SignInSignInErrorSecurityError::class.java, payload.error)
         assertEquals(SecurityErrorCode.INCORRECT_CREDENTIALS, error.securityCode)
         assertEquals("SecurityError", error.__typename)
+        assertFalse(payload.error is OtherType)
         val viaDescriptor = http.executeBlocking(SignIn(SignInVariables("test", "test")))
         assertNull(viaDescriptor.dataOrThrow().error)
         assertEquals("test", viaDescriptor.dataOrThrow().data!!.username)
@@ -131,6 +135,23 @@ class GeneratedModelsTest(
         val error: SignInSignInError? = response.dataOrThrow().error
         val other = assertInstanceOf(SignInSignInErrorOther::class.java, error)
         assertEquals("SecurityError", other.__typename)
+    }
+
+    @Test
+    fun aTypeTheSelectionDoesNotNameMatchesTheOtherTypeMarker() {
+        val response = http.executeBlocking(
+            example.codegen.older.model.SignIn(example.codegen.older.model.SignInVariables("test", "wrong"))
+        )
+
+        // tag::other-type[]
+        val described = when (val error: SignInSignInError? = response.dataOrThrow().error) {
+            is SignInSignInErrorValidationError -> "invalid: " + error.message
+            is OtherType -> "other type: " + error.__typename()
+            else -> "no error"
+        }
+        // end::other-type[]
+
+        assertEquals("other type: SecurityError", described)
     }
 
 }

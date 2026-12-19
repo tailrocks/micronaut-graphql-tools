@@ -468,7 +468,7 @@
           <type>boolean</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Whether # comment lines before a definition are its description. The runtime always serves them as its description (the graphql-java default); set true so that generated docs match introspection.</description>
+          <description>Whether # comment lines before a definition are its description. The runtime serves them as its description unless micronaut.graphql.tools.schema.comment-descriptions is none; set true so that generated docs carry the text that the default raw serves.</description>
         </parameter>
         <parameter>
           <name>operationIncludes</name>
