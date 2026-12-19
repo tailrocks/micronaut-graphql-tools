@@ -351,7 +351,7 @@ A `GraphQLRuntimeWiringCustomizer` may only add to the runtime wiring. One that 
 
 Fix: add to the library's wiring in the customizer. To serve a field with a hand-written `DataFetcher`, return its coordinate from `getClaimedFields()`. The library then does not bind the field. The library does not traverse the return type of a claimed field, so that type must also be reached through another bound field, or listed in `allow.unreachable`.
 
-Status: approved, no opt-out. `getClaimedFields()` is on `master`.
+Status: approved, no opt-out.
 
 [source,java]
 ----
@@ -494,7 +494,7 @@ Resolver parameters are bound to field arguments by name, not by position. A par
 
 Fix: rename the parameter to the argument name, or add `@GraphQLArgument("<argument name>")`.
 
-Status: breaking by design; no opt-out. The runtime half is on `master` (PR #257). The compile-time visitor of `graphql-tools-processor` applies the same rule (#15), with the same code and coordinate. #291 registers the visitor in a build, so a misnamed or missing parameter fails the compilation.
+Status: breaking by design; no opt-out. The runtime half is PR #257. The compile-time visitor of `graphql-tools-processor` applies the same rule (#15), with the same code and coordinate. #291 registers the visitor in a build, so a misnamed or missing parameter fails the compilation.
 
 A parameter of a method inherited from a class file that carries no parameter names (built without `-parameters`, or without `-g` for a method with a body) has the name `arg0`. The failure then says to compile the class that declares the method with `-parameters`, or to add `@GraphQLArgument`. The guide page "Inputs" lists where the names come from.
 
