@@ -207,7 +207,8 @@ public interface GraphQLHttpClient {
     GraphQLSession newSession();
 
     /**
-     * Starts a session that also sends fixed headers on every call.
+     * Starts a session that also sends the given headers on its calls, as the headers it starts with; {@link GraphQLSession#setHeader}
+     * changes them later.
      *
      * @param headers the headers to send, by name
      * @return a new session with an empty cookie jar
@@ -228,7 +229,7 @@ public interface GraphQLHttpClient {
     GraphQLSession newSession(List<GraphQLSession.Cookie> cookies);
 
     /**
-     * Starts a session that sends fixed headers on every call and already holds the given cookies.
+     * Starts a session that sends the given headers on its calls, as the headers it starts with, and already holds the given cookies.
      *
      * @param headers the headers to send, by name
      * @param cookies the cookies to start with

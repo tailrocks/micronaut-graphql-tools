@@ -129,6 +129,10 @@ public interface io.micronaut.graphql.tools.client.GraphQLSession extends io.mic
   public abstract void clearCookies();
   public abstract void removeCookie(java.lang.String);
   public abstract void removeCookie(java.lang.String, java.lang.String);
+  public default io.micronaut.graphql.tools.client.GraphQLWebSocketClient webSocket();
+  public default java.lang.String cookieHeader();
+  public default java.util.Map<java.lang.String, java.lang.String> getHeaders();
+  public default void setHeader(java.lang.String, java.lang.String);
 }
 
 public static final class io.micronaut.graphql.tools.client.GraphQLSession$Cookie extends java.lang.Record {

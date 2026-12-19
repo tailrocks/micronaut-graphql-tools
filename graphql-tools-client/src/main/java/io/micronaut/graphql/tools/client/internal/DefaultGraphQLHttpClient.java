@@ -80,6 +80,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     private final Map<String, String> defaultSessionHeaders;
     private final Clock sessionClock;
     private final boolean failOnErrorStatus;
+    private final @Nullable SessionWebSockets webSockets;
 
     /**
      * Creates a client.
@@ -103,12 +104,13 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              GraphQLClientObserver[] observers) {
-        this(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), false);
+        this(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), false, null);
     }
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              GraphQLClientObserver[] observers, @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
-                             Map<String, String> defaultSessionHeaders, Clock sessionClock, boolean failOnErrorStatus) {
+                             Map<String, String> defaultSessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
+                             @Nullable SessionWebSockets webSockets) {
         this.transport = transport;
         this.nettyRequests = isNettyClient(transport);
         this.codec = codec;
@@ -120,6 +122,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         this.defaultSessionHeaders = immutableHeaders(defaultSessionHeaders);
         this.sessionClock = Objects.requireNonNull(sessionClock, "sessionClock");
         this.failOnErrorStatus = failOnErrorStatus;
+        this.webSockets = webSockets;
     }
 
     static GraphQLClientObserver[] snapshotObservers(List<GraphQLClientObserver> observers) {
@@ -145,7 +148,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     public GraphQLSession newSession(Map<String, String> headers, List<GraphQLSession.Cookie> cookies) {
         Map<String, String> sessionHeaders = headers;
         if (defaultSessionHeaders.isEmpty()) {
-            return new DefaultGraphQLSession(this, path, sessionHeaders, cookies, sessionClock);
+            return new DefaultGraphQLSession(this, path, sessionHeaders, cookies, sessionClock, webSockets);
         }
         if (!headers.isEmpty()) {
             LinkedHashMap<String, String> merged = new LinkedHashMap<>(defaultSessionHeaders);
@@ -160,7 +163,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         } else {
             sessionHeaders = defaultSessionHeaders;
         }
-        return new DefaultGraphQLSession(this, path, sessionHeaders, cookies, sessionClock);
+        return new DefaultGraphQLSession(this, path, sessionHeaders, cookies, sessionClock, webSockets);
     }
 
     static Map<String, String> immutableHeaders(Map<String, String> headers) {

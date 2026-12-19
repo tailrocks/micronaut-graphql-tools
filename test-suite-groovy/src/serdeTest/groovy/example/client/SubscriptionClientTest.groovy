@@ -17,8 +17,10 @@ package example.client
 
 import groovy.transform.Canonical
 import io.micronaut.context.annotation.Property
+import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
@@ -72,6 +74,10 @@ class SubscriptionClientTest extends Specification {
     @GraphQLClient(id = '/', webSocketEndpoint = '/legacy-subscriptions')
     GraphQLWebSocketClient legacy
 
+    @Inject
+    @GraphQLClient(id = '/', webSocketEndpoint = '/subscriptions')
+    GraphQLHttpClient http
+
     private static final Duration WAIT = Duration.ofSeconds(10)
 
     private static GraphQLRequest<Tick> ticks(boolean hang, String label = UUID.randomUUID().toString(), int count = 3) {
@@ -95,6 +101,37 @@ class SubscriptionClientTest extends Specification {
         results*.data() == [new Tick(1), new Tick(2), new Tick(3)]
         // end::authenticated[]
         SubscriptionServer.connection(label).received[0] == '{"type":"connection_init","payload":{"token":"secret"}}'
+    }
+
+    def 'a subscription of a session carries the headers and the cookies of the session'() {
+        when:
+        // tag::session-subscription[]
+        GraphQLSession session = http.newSession(['X-Tenant': 'books'])
+        session.setHeader('Authorization', 'Bearer login-token')
+        session.addCookie(GraphQLSession.Cookie.of('sid', 'abc'))
+
+        // the handshake of each subscription carries the headers and the cookies that match its path
+        GraphQLWebSocketClient socket = session.webSocket()
+        String label = UUID.randomUUID().toString()
+        List<GraphQLResponse<Tick>> results = Flux.from(socket.subscribe(ticks(false, label), new Credentials('secret')))
+                .collectList().block(WAIT)
+        // end::session-subscription[]
+        def handshake = SubscriptionServer.connection(label).headers
+
+        then:
+        results.size() == 3
+        handshake['x-tenant'] == 'books'
+        handshake['authorization'] == 'Bearer login-token'
+        handshake['cookie'] == 'sid=abc'
+
+        when:
+        session.setHeader('X-Tenant', 'films')
+        String next = UUID.randomUUID().toString()
+        Flux.from(socket.subscribe(ticks(false, next), new Credentials('secret'))).collectList().block(WAIT)
+
+        then:
+        SubscriptionServer.connection(next).headers['x-tenant'] == 'films'
+        SubscriptionServer.connection(label).headers['x-tenant'] == 'books'
     }
 
     def 'a map is a connection payload too'() {

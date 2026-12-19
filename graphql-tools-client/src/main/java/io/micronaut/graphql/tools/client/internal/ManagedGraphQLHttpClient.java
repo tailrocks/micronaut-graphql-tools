@@ -41,8 +41,9 @@ final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements
     ManagedGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              GraphQLClientObserver[] observers, @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                              Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
-                             @Nullable HttpClient ownedTransport) {
-        super(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders, sessionClock, failOnErrorStatus);
+                             @Nullable SessionWebSockets webSockets, @Nullable HttpClient ownedTransport) {
+        super(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders, sessionClock, failOnErrorStatus,
+                webSockets);
         this.ownedTransport = ownedTransport;
     }
 

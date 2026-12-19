@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.subscription;
 
+import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import jakarta.inject.Inject;
@@ -61,4 +62,16 @@ public class Clients {
     @Inject
     @GraphQLClient(id = "based", endpoint = "stream/graphql")
     public GraphQLWebSocketClient basedEndpoint;
+
+    @Inject
+    @GraphQLClient(id = "stub", webSocketEndpoint = "/subscriptions")
+    public GraphQLHttpClient stubHttp;
+
+    @Inject
+    @GraphQLClient(id = "stub", webSocketEndpoint = "/legacy")
+    public GraphQLHttpClient legacyHttp;
+
+    @Inject
+    @GraphQLClient(id = "based", endpoint = "stream/graphql")
+    public GraphQLHttpClient basedHttp;
 }

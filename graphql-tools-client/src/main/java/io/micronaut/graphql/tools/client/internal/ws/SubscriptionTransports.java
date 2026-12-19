@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration;
 import io.micronaut.graphql.tools.client.internal.ServiceEndpoints;
+import io.micronaut.graphql.tools.client.internal.SessionWebSockets;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.TaskScheduler;
@@ -60,5 +61,16 @@ public final class SubscriptionTransports {
         return new DefaultGraphQLWebSocketClient(registry.getWebSocketClient(endpoints.transportMetadata(metadata)), codec,
                 scheduler, subscriptions.getConnectionAckTimeout(), subscriptions.getMaxPendingResults(),
                 endpoints.webSocketPath(metadata));
+    }
+
+    /**
+     * Makes the WebSocket transport that the sessions of an HTTP client open subscriptions with.
+     *
+     * @param metadata the annotation metadata of the client interface or injection point, which carries {@code @GraphQLClient}
+     * @return the WebSocket transport that the sessions of the HTTP client of the same metadata open subscriptions with. The transport is
+     *         looked up when a session asks for it, so a client that never opens a WebSocket resolves none.
+     */
+    public SessionWebSockets sessions(AnnotationMetadata metadata) {
+        return handshake -> create(metadata).bound(endpoints.serverWebSocketPath(metadata), handshake);
     }
 }

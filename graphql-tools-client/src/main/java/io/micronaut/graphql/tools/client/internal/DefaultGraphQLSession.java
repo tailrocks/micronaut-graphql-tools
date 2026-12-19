@@ -21,47 +21,86 @@ import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLSession;
+import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.MutableHttpRequest;
 import org.reactivestreams.Publisher;
 
 import java.time.Clock;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
- * A {@link GraphQLSession} over a client of the registry: it adds the fixed headers and the matching cookies to each request, and
- * stores the cookies of each response before the call completes.
+ * A {@link GraphQLSession} over a client of the registry: it adds its headers and the matching cookies to each request, and stores the
+ * cookies of each response before the call completes. The headers are one immutable value that a change replaces, so a call reads them
+ * once, with no lock, and keeps what it read.
  */
 @Internal
 public final class DefaultGraphQLSession implements GraphQLSession {
 
     private final DefaultGraphQLHttpClient client;
     private final String path;
-    private final Map<String, String> headers;
+    private final Object headersLock = new Object();
     private final CookieJar jar;
+    private final @Nullable SessionWebSockets webSockets;
+    private volatile SessionHeaders headers;
 
     /**
      * Creates a session.
      *
      * @param client  the client that sends the requests
      * @param path    the path of the endpoint on the server
-     * @param headers the fixed headers
+     * @param headers the headers that the session starts with
      * @param cookies the cookies to start with
      * @param clock   the clock that the expiry of a cookie is measured with
+     * @param webSockets the WebSocket transport of the client, or {@code null} for a client that has none
      */
     public DefaultGraphQLSession(DefaultGraphQLHttpClient client, String path, Map<String, String> headers, List<Cookie> cookies,
-                                 Clock clock) {
+                                 Clock clock, @Nullable SessionWebSockets webSockets) {
         this.client = client;
         this.path = path;
-        this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+        this.headers = SessionHeaders.of(headers);
         this.jar = new CookieJar(clock, client.cookieLimits());
         this.jar.seed(cookies);
+        this.webSockets = webSockets;
+    }
+
+    @Override
+    public void setHeader(String name, @Nullable String value) {
+        HeaderRules.requireName(name, HeaderRules.SESSION);
+        if (value != null) {
+            HeaderRules.requireValue(name, value);
+        }
+        synchronized (headersLock) {
+            headers = value == null ? headers.without(name) : headers.with(name, value);
+        }
+    }
+
+    @Override
+    public Map<String, String> getHeaders() {
+        return headers.asMap();
+    }
+
+    @Override
+    public @Nullable String cookieHeader() {
+        return jar.header(path);
+    }
+
+    @Override
+    public GraphQLWebSocketClient webSocket() {
+        if (webSockets == null) {
+            throw noWebSocketTransport();
+        }
+        return webSockets.bind(this::handshake);
+    }
+
+    static IllegalStateException noWebSocketTransport() {
+        return new IllegalStateException("This client has no WebSocket transport: a session opens a WebSocket only on a client that the "
+                + "container creates (inject it with @GraphQLClient) with the Micronaut WebSocket client and the Netty HTTP client on the "
+                + "class path");
     }
 
     @Override
@@ -173,8 +212,9 @@ public final class DefaultGraphQLSession implements GraphQLSession {
     }
 
     private Consumer<MutableHttpRequest<?>> session(@Nullable Consumer<MutableHttpRequest<?>> customizer) {
+        SessionHeaders snapshot = headers;
         return http -> {
-            headers.forEach((name, value) -> http.getHeaders().set(name, value));
+            snapshot.applyTo(http.getHeaders());
             String cookie = jar.header(path);
             if (cookie != null) {
                 http.getHeaders().set(HttpHeaders.COOKIE, cookie);
@@ -183,6 +223,14 @@ public final class DefaultGraphQLSession implements GraphQLSession {
                 customizer.accept(http);
             }
         };
+    }
+
+    private void handshake(MutableHttpRequest<?> http, String serverPath) {
+        headers.applyTo(http.getHeaders());
+        String cookie = jar.header(serverPath);
+        if (cookie != null) {
+            http.getHeaders().set(HttpHeaders.COOKIE, cookie);
+        }
     }
 
     private void store(HttpHeaders responseHeaders) {

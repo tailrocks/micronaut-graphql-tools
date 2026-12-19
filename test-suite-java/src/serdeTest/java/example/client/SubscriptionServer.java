@@ -15,15 +15,19 @@
  */
 package example.client;
 
+import io.micronaut.http.HttpRequest;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
+import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,6 +49,7 @@ public class SubscriptionServer {
     static final class Connection {
         final List<String> received = new CopyOnWriteArrayList<>();
         final CompletableFuture<Integer> closed = new CompletableFuture<>();
+        volatile Map<String, String> headers = Map.of();
     }
 
     private static final Map<String, Connection> SESSIONS = new ConcurrentHashMap<>();
@@ -62,6 +67,13 @@ public class SubscriptionServer {
             throw new AssertionError("No connection subscribed with the label " + label);
         }
         return connection;
+    }
+
+    @OnOpen
+    public void onOpen(WebSocketSession session, HttpRequest<?> request) {
+        Map<String, String> headers = new HashMap<>();
+        request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(Locale.ROOT), String.join(",", values)));
+        SESSIONS.computeIfAbsent(session.getId(), id -> new Connection()).headers = headers;
     }
 
     @OnMessage

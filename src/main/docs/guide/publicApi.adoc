@@ -136,6 +136,6 @@ The review of the client module keeps every type in the table above as stable: n
 * The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
 * The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#ofNullable`, `InputValue#presentIfNotNull`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`, `InputValue#orElse`, `InputValue#asOptional`, `InputValue#ifPresent`, `InputValue#map`.
 * The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
-* The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
+* The session API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`, and the 2.0 additions `GraphQLSession#setHeader`, `GraphQLSession#getHeaders`, `GraphQLSession#cookieHeader` and `GraphQLSession#webSocket`.
 
 The client exceptions are described in the <<clientErrors,client errors>> section of the <<exceptions,Exceptions>> page, and the types of the client in the pages of the <<client,Client>> section.

@@ -15,12 +15,15 @@
  */
 package example.client
 
+import io.micronaut.http.HttpRequest
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
 import io.micronaut.websocket.annotation.OnClose
 import io.micronaut.websocket.annotation.OnMessage
+import io.micronaut.websocket.annotation.OnOpen
 import io.micronaut.websocket.annotation.ServerWebSocket
+import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,6 +37,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 @ServerWebSocket(value = "/subscriptions", subprotocols = "graphql-transport-ws")
 class SubscriptionServer(private val mapper: ObjectMapper) {
+
+    @OnOpen
+    fun onOpen(session: WebSocketSession, request: HttpRequest<*>) {
+        sessions.computeIfAbsent(session.id) { Connection() }.headers =
+            request.headers.asMap().entries.associate { (name, values) -> name.lowercase(Locale.ROOT) to values.joinToString(",") }
+    }
 
     @OnMessage
     @Suppress("UNCHECKED_CAST")
@@ -110,6 +119,9 @@ class SubscriptionServer(private val mapper: ObjectMapper) {
     class Connection {
         val received = CopyOnWriteArrayList<String>()
         val closed = CompletableFuture<Int>()
+
+        @Volatile
+        var headers: Map<String, String> = emptyMap()
     }
 
     companion object {
