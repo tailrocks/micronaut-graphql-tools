@@ -90,6 +90,17 @@ class LegacyStyleTest(
     }
 
     @Test
+    fun anIfNotNullSetterChangesNothingForNullWhileThePlainSetterSendsNull() {
+        assertEquals("{}", mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(null).build().variables))
+        assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).build().variables))
+        assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(2).build().variables))
+        assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(2).limitIfNotNull(null).build().variables))
+        assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).limitIfNotNull(null).build().variables))
+        assertEquals(3, http.executeBlocking(RecentBooksQuery.builder().limitIfNotNull(null).build()).dataOrThrow().recentBooks.size)
+        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).dataOrThrow().recentBooks.size)
+    }
+
+    @Test
     fun aRequiredPositionThatWasNeverSetFailsWhenTheRequestIsBuilt() {
         val failure = assertThrows(IllegalStateException::class.java) { SignUpInput.builder().username("test").build() }
 

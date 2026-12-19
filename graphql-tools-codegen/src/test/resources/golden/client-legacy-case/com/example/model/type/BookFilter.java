@@ -55,6 +55,16 @@ public record BookFilter(
         }
 
         /**
+         * Sends the value of {@code title} when it is not null, and changes nothing when it is null.
+         */
+        public Builder titleIfNotNull(@Nullable String title) {
+            if (title != null) {
+                this.title = InputValue.of(title);
+            }
+            return this;
+        }
+
+        /**
          * Sends the value of {@code kind}; null sends an explicit null.
          */
         public Builder kind(@Nullable Genre kind) {
@@ -67,6 +77,16 @@ public record BookFilter(
          */
         public Builder kindInput(InputValue<Genre> kind) {
             this.kind = Objects.requireNonNull(kind, "kind");
+            return this;
+        }
+
+        /**
+         * Sends the value of {@code kind} when it is not null, and changes nothing when it is null.
+         */
+        public Builder kindIfNotNull(@Nullable Genre kind) {
+            if (kind != null) {
+                this.kind = InputValue.of(kind);
+            }
             return this;
         }
 

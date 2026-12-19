@@ -30,7 +30,8 @@ import java.util.Objects;
 /**
  * The builders of the style {@code APOLLO_LEGACY}: a nested {@code Builder} and a static {@code builder()} for each request class and
  * each input record. A position that may be left out is an {@code InputValue} that starts omitted; its plain setter takes the value
- * ({@code null} is an explicit null) and its {@code ...Input} setter takes the {@code InputValue}. A required position has the plain
+ * ({@code null} is an explicit null), its {@code ...Input} setter takes the {@code InputValue} and its {@code ...IfNotNull} setter takes the
+ * value and changes nothing for {@code null}. A required position has the plain
  * setter only, and {@code build()} fails for one that was never set or was set to {@code null}.
  */
 final class ClientBuilders {
@@ -83,6 +84,13 @@ final class ClientBuilders {
                         .addJavadoc("Sets {@code $L} to a value, to an explicit null, or back to omitted.\n", name)
                         .addParameter(state, name)
                         .addStatement("this.$N = $T.requireNonNull($N, $S)", name, Objects.class, name, name)
+                        .addStatement("return this").build());
+                spec.addMethod(MethodSpec.methodBuilder(name + "IfNotNull").addModifiers(Modifier.PUBLIC).returns(builder)
+                        .addJavadoc("Sends the value of {@code $L} when it is not null, and changes nothing when it is null.\n", name)
+                        .addParameter(slot.type(), name)
+                        .beginControlFlow("if ($N != null)", name)
+                        .addStatement("this.$N = $T.of($N)", name, INPUT_VALUE, name)
+                        .endControlFlow()
                         .addStatement("return this").build());
             }
             arguments.add(first ? "$N" : ", $N", name);

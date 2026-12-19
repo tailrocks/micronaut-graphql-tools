@@ -166,7 +166,7 @@ A variable or an input field that may be left out has three states, and the serv
 
 snippet::example.client.DefaultStyleTest[project-base="test-suite", source="serdeTest", tags="presence", indent="0"]
 
-The legacy style starts every such position omitted. `limit(2)` sends a value, `limit(null)` sends an explicit `null`, and `limitInput(InputValue.omitted())` sets any of the three states by value, which is what a caller that forwards a state of its own needs:
+The legacy style starts every such position omitted. `limit(2)` sends a value, `limit(null)` sends an explicit `null`, `limitIfNotNull(value)` sends a value as `limit` does and changes nothing for `null`, so a position that was never set stays omitted, and `limitInput(InputValue.omitted())` sets any of the three states by value, which is what a caller that forwards a state of its own needs:
 
 snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="presence", indent="0"]
 
