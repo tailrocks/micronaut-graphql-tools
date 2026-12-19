@@ -117,6 +117,7 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push' && steps.checkpom-poms.outputs.cache-hit != 'true'
         continue-on-error: true
         run: |
+          set -o pipefail
           mkdir -p "$HOME/checkpom-poms"
           .github/scripts/retry-on-download-failure.sh ./gradlew checkPom --rerun --no-daemon --no-build-cache --continue -PgraphqlJavaLeg=default "-PcheckPom.pomsDirectory=$HOME/checkpom-poms"
           count=$(find "$HOME/checkpom-poms" -name '*.pom' | wc -l)
