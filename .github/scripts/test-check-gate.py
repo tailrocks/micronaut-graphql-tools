@@ -125,14 +125,14 @@ expect("a duplicated build exclusion fails", edit_job("build", "            -x :
 expect("a module added to check-library only fails", edit_job("check-library", ":micronaut-graphql-tools-gradle-plugin:check ", ":micronaut-graphql-tools-gradle-plugin:check :micronaut-graphql-tools-bom:check "), False, "missing [':micronaut-graphql-tools-bom:test']")
 expect("a module dropped from check-library only fails", edit_job("check-library", ":micronaut-graphql-tools-upload:check ", ""), False, "unexpected [':micronaut-graphql-tools-upload:test']")
 expect("no exclusion list in build fails", edit_job("build", f"          {VAR}: >-\n", "          UNRELATED: >-\n"), False, f"has no `{VAR}`")
-expect("the exclusions on every leg fail", edit_job("build", "-Pcodegen.goldens.skip=true -x checkPom'", f"-Pcodegen.goldens.skip=true -x checkPom ${VAR}'"), False, "default leg only")
-expect("the exclusions unused fail", edit_job("build", f"$HOME/checkpom-poms ${VAR}'", "$HOME/checkpom-poms'"), False, "default leg only")
+expect("the exclusions on every leg fail", edit_job("build", "-Pcodegen.goldens.skip=true'", f"-Pcodegen.goldens.skip=true ${VAR}'"), False, "default leg only")
+expect("the exclusions unused fail", edit_job("build", f"|| '${VAR}' }}}}", "|| '' }}"), False, "default leg only")
 expect("check-library that excludes a test task fails", edit_job("check-library", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom", "-x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom -x :micronaut-graphql-tools-codegen:test"), False, "excludes a test task")
 expect("check-library on another leg fails", edit_job("check-library", "graphql-java: [default]", "graphql-java: [ceiling]"), False, "default graphql-java leg only")
 
 # `allocationTest` runs in the `allocation` job, on the legs of `build`, and `build` leaves it out on every leg.
 ALLOC = ":test-suite-benchmarks:allocationTest"
-DEFAULT_ONLY = "${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true -x checkPom' || '"
+DEFAULT_ONLY = "${{ matrix.graphql-java != 'default' && '-Pcodegen.goldens.skip=true' || '"
 expect("build that runs allocationTest as its tail fails", edit_job("build", f" -x {ALLOC} ${{{{ matrix", " ${{ matrix"), False, "on every leg")
 expect("build that leaves allocationTest out on the default leg only fails", edit_job("build", f"-x {ALLOC} {DEFAULT_ONLY}", f"{DEFAULT_ONLY}-x {ALLOC} "), False, "on every leg")
 expect("a workflow without the allocation job fails", lambda t: t.replace("\n  allocation:\n", "\n  allocation-renamed:\n"), False, "no `allocation` job")
@@ -336,7 +336,8 @@ for event in ("push", "pull_request"):
 cache_conditions = [
     (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
     (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
-    (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-poms\.outputs\.cache-hit != 'true'.*$", ("refs/heads/2.0.x",)),
+    # The POMs of checkPom are saved by the `dependency cache` job on a push only; the push filter above accepts only the line branches.
+    (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-download\.outcome == 'success'.*$", ("github.event_name == 'push'",)),
 ]
 for path, pattern, refs in cache_conditions:
     found = re.findall(pattern, path.read_text(), re.M)
