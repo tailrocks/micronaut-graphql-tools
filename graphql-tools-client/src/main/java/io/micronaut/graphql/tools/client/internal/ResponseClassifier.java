@@ -25,6 +25,8 @@ import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpResponse;
 
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Decides, from the status and the body, whether an HTTP response is a GraphQL response or a transport failure.
@@ -34,6 +36,12 @@ final class ResponseClassifier {
 
     private static final int MAX_CAUSES = 8;
     private static final int MAX_MESSAGE_LENGTH = 256;
+    /**
+     * The message of the {@code IllegalArgumentException} that {@code io.micronaut.http.HttpStatus#valueOf(int)} (micronaut-http, 4.10.x)
+     * throws for a code outside the {@code HttpStatus} enum. The JDK transport calls it while it builds the response, so a status such as
+     * 520, 521, 523 to 527, 419, 499 or 599 fails inside the transport, before the client sees the response.
+     */
+    private static final Pattern REJECTED_STATUS = Pattern.compile("^Invalid HTTP status code: (\\d{3})$");
 
     private ResponseClassifier() {
     }
@@ -72,9 +80,22 @@ final class ResponseClassifier {
             return e;
         }
         boolean timeout = false;
+        int rejectedStatus = GraphQLTransportException.NO_STATUS;
         Throwable cause = failure;
         for (int i = 0; i < MAX_CAUSES && cause != null && !timeout; i++, cause = cause.getCause()) {
             timeout = cause.getClass().getSimpleName().endsWith("TimeoutException");
+            if (rejectedStatus == GraphQLTransportException.NO_STATUS && cause instanceof IllegalArgumentException && cause.getMessage() != null) {
+                Matcher matcher = REJECTED_STATUS.matcher(cause.getMessage());
+                if (matcher.matches()) {
+                    rejectedStatus = Integer.parseInt(matcher.group(1));
+                }
+            }
+        }
+        if (rejectedStatus != GraphQLTransportException.NO_STATUS) {
+            return new GraphQLTransportException("The server answered " + rejectedStatus + ", but the HTTP transport rejected that status before "
+                    + "the client could read the response; if exception-on-error-status is on for this client, set it to false to read such a "
+                    + "response as a value (micronaut.http.services.<id>.exception-on-error-status, or "
+                    + "HttpClientConfiguration#setExceptionOnErrorStatus)", rejectedStatus, null, false, failure);
         }
         String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         return new GraphQLTransportException((timeout ? "The call timed out: " : "The call failed: ") + message,

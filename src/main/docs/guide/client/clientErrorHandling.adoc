@@ -31,7 +31,7 @@ A response is classified by its status and its body. A body is a GraphQL body wh
 
 === The matrix by status
 
-The same rules, status by status. "GraphQL body" is a body that is a GraphQL response as defined above, and "other body" is anything else, including an empty body. On a 2xx status, a body that starts with a JSON object but cannot be decoded as a GraphQL response raises `GraphQLClientException` with the code `decode-error`. A transport failure is always a `GraphQLTransportException`, and it carries the status, the headers and the start of the body whatever the status is.
+The same rules, status by status. "GraphQL body" is a body that is a GraphQL response as defined above, and "other body" is anything else, including an empty body. On a 2xx status, a body that starts with a JSON object but cannot be decoded as a GraphQL response raises `GraphQLClientException` with the code `decode-error`. A transport failure is always a `GraphQLTransportException`, and it carries the status, the headers and the start of the body whatever the status is, except when the transport itself rejects the status (see <<clientRejectedStatus,A status that the transport rejects>>).
 
 [cols="2,3,3", options="header"]
 |===
@@ -67,6 +67,13 @@ The media type of the response is not checked; the body is. A proxy or a gateway
 snippet::example.client.UndecodableBodyTest[project-base="test-suite", source="serdeTest", tags="plain-body", indent="0"]
 
 `getBody()` of the exception is the start of the body as text, at most 1024 characters, and empty when the response has no body. A 2xx status with a body that is not JSON at all (a plain text `OK`) is a transport failure with the status and the body. A 2xx status with a body that starts like a GraphQL response and then breaks is the `decode-error` of the table.
+
+[[clientRejectedStatus]]
+=== A status that the transport rejects
+
+A proxy or an edge network can answer with a status that is not in the `HttpStatus` enum of Micronaut, such as 520, 521, 523 to 527, 419, 499 or 599 (522 is in the enum). For the client it is an error status like any other, when the transport hands the response over; the Netty HTTP client of Micronaut does, whatever its `exception-on-error-status` setting. The JDK HTTP client of Micronaut does not while that setting is on, which is the default of Micronaut: for any error status (400 or more) that is outside the enum it throws an `IllegalArgumentException` (`Invalid HTTP status code: 520`) while it builds the response, so the client never sees the headers or the body. The call then ends with a `GraphQLTransportException` that carries the status, with no headers and no body. It is caused by the failure of the transport, and its message says that the transport rejected the status and names the setting. A caller that treated such a failure as having no status (a retry predicate on `GraphQLTransportException.NO_STATUS`, for example) now sees the real status.
+
+To read such a response as a `GraphQLResponse`, with its headers and body, set `micronaut.http.services.<id>.exception-on-error-status: false` for the service, or turn `exceptionOnErrorStatus` off in the `HttpClientConfiguration` of a transport that you pass to `GraphQLHttpClient.Builder#httpClient(...)`. The client classifies every status itself. The setting belongs to the service, so every Micronaut client of the same service id reads it, a plain `@Client("<id>")` included. Read the status of such a response with `httpResponse().code()`: `httpResponse().getStatus()` still throws an `IllegalArgumentException` for a status outside the enum, and on the JDK transport so does `httpResponse().reason()`.
 
 [[clientFailOnErrorStatus]]
 === Failing on an error status
