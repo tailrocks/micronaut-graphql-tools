@@ -72,7 +72,7 @@ To keep the operation on a blocking executor, keep the default `blocking` or nam
 
 The library runs, in this order (the hop to the executor comes after the customizer, or first when there is none):
 
-. build the `ExecutionInput` from the query, the operation name and the variables, put the library's per-execution state in its `GraphQLContext`, and set the lazy `DataLoaderRegistry` (only when the application has loader beans);
+. build the `ExecutionInput` from the query, the operation name, the variables and the request `extensions` (see <<request-extensions,Request extensions>>), put the library's per-execution state in its `GraphQLContext`, and set the lazy `DataLoaderRegistry` (only when the application has loader beans);
 . call the application's `GraphQLExecutionInputCustomizer` (skipped when it is the transport's default one);
 . put the state back in the `GraphQLContext` when the customizer returned a fresh `ExecutionInput`;
 . call every api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[], in order;
