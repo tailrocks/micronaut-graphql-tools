@@ -112,7 +112,7 @@ class GraphQLJavaFloorCheckSpec extends AbstractSpec {
         where:
         running << ['unknown', '', ' ', '23', 'v23.1', 'latest', '230521-nf-execution', '2023-01-24T02-11-56-babda5f',
                     'graphql-java', '99999999999999999999.1', '23.99999999999999999999',
-                    // the Bundle-Version and the Maven version of graphql-java nightly builds, newer than any release
+                    // the Bundle-Version and the Maven version of graphql-java nightly builds, which carry no release number
                     '0.0.0.2025-09-15T00-00-07-f14da69', '0.0.0-2024-01-10T00-08-44-f6fe760', '0.0']
     }
 
