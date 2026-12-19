@@ -23,7 +23,8 @@ import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources.Source
 import spock.lang.Specification
 
 // The generator side of this case is CommentsAsDescriptionsParitySpec in graphql-tools-codegen: the same SDL and the
-// same expected texts. The runtime always serves "#" comments as descriptions; there is no setting for it.
+// same expected texts. The runtime serves "#" comments as descriptions as graphql-java reads them, the default `raw` of
+// micronaut.graphql.tools.schema.comment-descriptions.
 class SchemaCommentsAsDescriptionsSpec extends Specification {
 
     static final String SDL = '''
