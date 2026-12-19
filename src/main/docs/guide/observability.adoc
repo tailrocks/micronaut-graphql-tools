@@ -56,7 +56,7 @@ A subscription is timed until its stream is set up, not until it completes.
 
 === DataLoader metrics
 
-`graphql.dataloader.batches` counts the batches that the `DataLoader` of a batch loader bean dispatched, and `graphql.dataloader.batch.keys` the keys those batches loaded. Each is tagged with `loader`, the name of the batch loader bean. They are recorded when the request ends, from the counts that the library keeps for the execution (api:io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics[] in the GraphQL context, an experimental type; see <<experimentalTypes>>). Counting adds two atomic increments to each batch, so the library counts nothing by default: set `micronaut.graphql.tools.execution.data-loader-statistics` to `true` to get these meters. Without it no DataLoader meter exists.
+`graphql.dataloader.batches` counts the batches that the `DataLoader` of a batch loader bean dispatched, and `graphql.dataloader.batch.keys` the keys those batches loaded. Each is tagged with `loader`, the name of the batch loader bean. They are recorded when the request ends, from the counts that the library keeps for the execution (api:io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics[] in the GraphQL context, an experimental type; see <<experimentalTypes>>). Counting adds two atomic increments to each batch, so the library counts nothing by default: set `micronaut.graphql.tools.execution.data-loader-statistics` to `true` to get these meters. Without it these two counters do not exist; the meters of a shared cache have their own section (<<sharedCacheMetrics,Shared cache metrics>>).
 
 === DataLoader batch duration and span
 
@@ -64,7 +64,25 @@ A subscription is timed until its stream is set up, not until it completes.
 
 Both are off by default. Set `micronaut.graphql.tools.execution.data-loader-timing` to `true` to turn them on. Each module is asked for one handle per loader when the application starts, and without the key no handle exists: a batch runs as it does without the feature, with no timer, no span and no extra allocation. The key does not need `data-loader-statistics`.
 
-A loader with a cache shared between executions (see <<sharedCache,Sharing a cache across executions>>) counts only the keys that reach its batch function: a hit, or a join of a load that another execution runs, is not a batch key. A `GraphQLSharedLoaderListener` bean receives the hits, joins, misses, evictions and expirations of each shared cache, to feed a meter of your own. The Micrometer module does not bind meters for the shared cache yet.
+A loader with a cache shared between executions (see <<sharedCache,Sharing a cache across executions>>) counts only the keys that reach its batch function: a hit, or a join of a load that another execution runs, is not a batch key. A `GraphQLSharedLoaderListener` bean receives the hits, joins, misses, evictions and expirations of each shared cache. The Micrometer module binds meters for it, which the next section lists.
+
+[[sharedCacheMetrics]]
+=== Shared cache metrics
+
+The Micrometer module registers a `GraphQLSharedLoaderListener` bean that counts what a shared cache does. A loader gets its counters when its cache first reports, so an application without a shared loader (see <<sharedCache,Sharing a cache across executions>>) has none of them.
+
+[cols="3,2,5", options="header"]
+|===
+| Meter | Tags | Counts
+| `graphql.dataloader.cache.lookups` | `loader`, `result` | The keys of each lookup, by `result`: `hit` (the cache held the key), `join` (another execution is loading the key, so the lookup waits for that load) or `miss` (the lookup loads the key with the batch function). A key that occurs twice in one call counts once.
+| `graphql.dataloader.cache.evictions` | `loader`, `cause` | The entries that left the cache, by `cause`: `size` (the cache was over `max-size`) or `expired` (the `time-to-live` had passed). Expiry is lazy: an entry counts as expired when a later lookup finds it stale. An entry that is never looked up again leaves as a `size` eviction, or stays.
+|===
+
+`loader` is the name of the batch loader bean, as on the other DataLoader meters. The hit ratio of a loader is `hit / (hit + join + miss)`. A counter is not incremented by zero, so a meter that stays at zero means no key of that kind came. The module registers the counters of a loader on its first report; later reports read a map and increment.
+
+A shared cache whose entry has `value-cache` set is owned by your `ValueCache`, so it reports lookups and no evictions: `graphql.dataloader.cache.evictions` stays at zero for it.
+
+The listener is an ordinary `GraphQLSharedLoaderListener` bean. The library calls every such bean, so your own listener works next to it. Set `micronaut.metrics.binders.graphql.shared-cache.enabled` to `false` to leave it out; `micronaut.metrics.binders.graphql.enabled` and `micronaut.metrics.enabled` turn it off as well.
 
 [[resolverTimers]]
 === Timers for your own resolvers
@@ -162,6 +180,7 @@ A selected field pays for its span (a cost of the OpenTelemetry module only; the
 | Key | Default | Meaning
 | `micronaut.metrics.binders.graphql.enabled` | `true` | Turns the GraphQL metrics off. `micronaut.metrics.enabled=false` turns them off too, with the rest of the Micronaut metrics.
 | `micronaut.metrics.binders.graphql.max-operations` | `100` | The most distinct operation names the timer is tagged with.
+| `micronaut.metrics.binders.graphql.shared-cache.enabled` | `true` | Turns the shared cache meters (`graphql.dataloader.cache.lookups` and `.evictions`) off, with the rest of the GraphQL metrics left on.
 | `micronaut.graphql.tools.tracing.enabled` | `true` | Turns the tracing off. `micronaut.otel.enabled=false` turns it off too, with the rest of Micronaut Tracing.
 | `micronaut.graphql.tools.tracing.fields` | empty | The fields that get a span, as `Type.field` or `Type.*`.
 | `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` | `false` | Adds the operation name to the span name of a request: `query GetUser` instead of `query`.
