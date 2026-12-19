@@ -59,6 +59,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence getPrecedence();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration getProtection();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration getSchema();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration getGraphqlWs();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration();
   public java.lang.String getTypeClassConvention();
   public java.util.List<java.lang.String> getResolverDirectives();
@@ -74,6 +75,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public void setEagerInit(boolean);
   public void setErrors(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ErrorsConfiguration);
   public void setExecution(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration);
+  public void setGraphqlWs(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration);
   public void setHttp(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration);
   public void setManifest(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ManifestConfiguration);
   public void setPrecedence(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence);
@@ -169,6 +171,15 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public static final java.lang.String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
   public void setLocations(java.util.List<java.lang.String>);
   public void setMaxTokens(java.lang.Integer);
+}
+
+public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration {
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration();
+  public java.time.Duration getPingInterval();
+  public java.time.Duration getPongTimeout();
+  public static final java.time.Duration DEFAULT_PONG_TIMEOUT;
+  public void setPingInterval(java.time.Duration);
+  public void setPongTimeout(java.time.Duration);
 }
 
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
