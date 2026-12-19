@@ -1,0 +1,11 @@
+schema {
+  query: Query
+}
+
+type Query {
+  ping: String
+}
+
+type Holder {
+  name: Int
+}
