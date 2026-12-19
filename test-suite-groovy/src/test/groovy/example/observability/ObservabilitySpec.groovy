@@ -62,6 +62,26 @@ class ObservabilitySpec extends ObservabilityExampleSpec {
         context.close()
     }
 
+    void 'a shared DataLoader cache counts a miss then a hit'() {
+        given:
+        ApplicationContext context = ApplicationContext.run(
+                ['micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.scope': 'global', 'micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.max-size': 10], ObservabilityFixtures.OBSERVED)
+
+        when:
+        def first = invoke(context, 'query L { observedLoaded }')
+        def second = invoke(context, 'query L { observedLoaded }')
+        def meters = context.getBean(MeterRegistry)
+
+        then:
+        first.errors.isEmpty()
+        second.errors.isEmpty()
+        meters.find('graphql.dataloader.cache.lookups').tags('loader', 'observedTitles', 'result', 'miss').counter().count() == 1d
+        meters.find('graphql.dataloader.cache.lookups').tags('loader', 'observedTitles', 'result', 'hit').counter().count() == 1d
+
+        cleanup:
+        context.close()
+    }
+
     void 'a DataLoader batch has a span that is a child of the request span when the timing is on'() {
         given:
         ApplicationContext context = ApplicationContext.run(

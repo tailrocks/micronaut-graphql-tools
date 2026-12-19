@@ -72,7 +72,7 @@ public final class GraphQLMetrics {
     public static final String LOADER_TAG = "loader";
 
     /**
-     * The counter of every key that a lookup in the cache shared between executions looked up, whether it was a hit, a join or a
+     * The counter of every distinct key of a call that looked up the cache shared between executions, whether it was a hit, a join or a
      * miss, tagged {@link #LOADER_TAG} and {@link #RESULT_TAG}. It exists for a loader with a shared cache, unless
      * {@code micronaut.metrics.binders.graphql.shared-cache.enabled} is {@code false}.
      */
@@ -101,7 +101,8 @@ public final class GraphQLMetrics {
 
     /**
      * The value of {@link #CAUSE_TAG} for an entry that was dropped because its time to live had passed. Expiry is lazy: an entry
-     * counts when a later lookup finds it stale, and one that is never looked up again leaves as a size eviction, or stays.
+     * counts when a later lookup finds it stale, and that key also counts as a miss of the lookup. One that is never looked up again leaves
+     * as a size eviction, or stays.
      */
     public static final String CAUSE_EXPIRED = "expired";
 

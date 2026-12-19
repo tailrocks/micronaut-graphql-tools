@@ -75,7 +75,7 @@ The Micrometer module registers a `GraphQLSharedLoaderListener` bean that counts
 |===
 | Meter | Tags | Counts
 | `graphql.dataloader.cache.lookups` | `loader`, `result` | The keys of each lookup, by `result`: `hit` (the cache held the key), `join` (another execution is loading the key, so the lookup waits for that load) or `miss` (the lookup loads the key with the batch function). A key that occurs twice in one call counts once.
-| `graphql.dataloader.cache.evictions` | `loader`, `cause` | The entries that left the cache, by `cause`: `size` (the cache was over `max-size`) or `expired` (the `time-to-live` had passed). Expiry is lazy: an entry counts as expired when a later lookup finds it stale. An entry that is never looked up again leaves as a `size` eviction, or stays.
+| `graphql.dataloader.cache.evictions` | `loader`, `cause` | The entries that left the cache, by `cause`: `size` (the cache was over `max-size`) or `expired` (the `time-to-live` had passed). Expiry is lazy: an entry counts as expired when a later lookup finds it stale, and that key also counts as a `miss` of the lookup. An entry that is never looked up again leaves as a `size` eviction, or stays.
 |===
 
 `loader` is the name of the batch loader bean, as on the other DataLoader meters. The hit ratio of a loader is `hit / (hit + join + miss)`. A counter is not incremented by zero, so a meter that stays at zero means no key of that kind came. The module registers the counters of a loader on its first report; later reports read a map and increment.
