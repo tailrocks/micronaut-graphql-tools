@@ -36,7 +36,7 @@ snippet::example.client.SeededSessionTest[project-base="test-suite", source="ser
 
 A declarative method sends a header per call from its parameters, as shown under <<clientHeaders,Headers>>.
 
-The client adds no trace header of its own, and this library does not implement or test trace propagation. Micronaut's OpenTelemetry HTTP client filter (`micronaut-tracing-opentelemetry-http`), when it is on the classpath, adds trace propagation headers to every client request, including requests to third-party hosts, unless the application scopes that filter.
+A client from the builder adds no trace or baggage header unless its builder is asked to: `propagateTraceContext` and `propagateBaggage` are off by default and are two separate decisions, so a call to another host carries neither unless you say so (see <<clientTraceContext,Trace context and baggage>>). An injected client is different: Micronaut's OpenTelemetry HTTP client filter (`micronaut-tracing-opentelemetry-http`), when it is on the classpath, adds trace propagation headers to every injected client request, including requests to third-party hosts, with the propagators that the application configured, unless the application scopes that filter. The builder settings do not change that filter.
 
 == TLS and the network
 
