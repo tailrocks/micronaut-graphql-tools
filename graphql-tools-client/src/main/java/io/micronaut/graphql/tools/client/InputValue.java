@@ -20,6 +20,9 @@ import io.micronaut.core.annotation.Nullable;
 
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * The value of a nullable operation variable or input object field that tells a left-out value from an explicit {@code null}.
@@ -103,6 +106,17 @@ public final class InputValue<T> {
     }
 
     /**
+     * @param value the value to send, or {@code null} to leave the key out of the request
+     * @param <T>   the type of the value
+     * @return a value that is sent, or {@link #omitted()} for {@code null}; the counterpart of {@link #ofNullable(Object)}, which sends
+     * an explicit null for {@code null}
+     */
+    @NonNull
+    public static <T> InputValue<T> presentIfNotNull(@Nullable T value) {
+        return value == null ? omitted() : new InputValue<>(false, value);
+    }
+
+    /**
      * @return whether the value is left out of the request
      */
     public boolean isOmitted() {
@@ -141,6 +155,47 @@ public final class InputValue<T> {
             throw new NoSuchElementException(omitted ? "The value is omitted" : "The value is null");
         }
         return value;
+    }
+
+    /**
+     * @param other the value to return when there is none
+     * @return the value, or {@code other} if the value is omitted or an explicit {@code null}
+     */
+    @Nullable
+    public T orElse(@Nullable T other) {
+        return value != null ? value : other;
+    }
+
+    /**
+     * @return the value, or an empty optional if the value is omitted or an explicit {@code null}
+     */
+    @NonNull
+    public Optional<T> asOptional() {
+        return Optional.ofNullable(value);
+    }
+
+    /**
+     * Runs the action only for a value that is sent and is not {@code null}; an omitted value and an explicit {@code null} are skipped.
+     *
+     * @param action the action to run with the value
+     */
+    public void ifPresent(@NonNull Consumer<? super T> action) {
+        if (value != null) {
+            action.accept(value);
+        }
+    }
+
+    /**
+     * Changes the value that is sent. An omitted value stays omitted and an explicit {@code null} stays {@code null}, and the function
+     * is not called for either. A function that returns {@code null} gives an explicit {@code null}.
+     *
+     * @param mapper the function that changes the value
+     * @param <R>    the type of the result
+     * @return the changed value, {@link #omitted()} or {@link #nullValue()}
+     */
+    @NonNull
+    public <R> InputValue<R> map(@NonNull Function<? super T, ? extends R> mapper) {
+        return value == null ? (omitted ? omitted() : nullValue()) : ofNullable(mapper.apply(value));
     }
 
     @Override

@@ -40,6 +40,23 @@ After the last request, close both managed clients:
 
 snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-close", indent="0"]
 
+[[clientOwnedTransport]]
+=== A transport that the client creates
+
+Without `httpClient(...)`, the builder creates the transport for the endpoint and the managed client owns it and `close()` closes it. A build that fails for a missing endpoint or for both `httpClient(...)` and `httpClientConfiguration(...)` creates none.
+
+Without a configuration, the builder creates that transport with `followRedirects` off, where Micronaut has it on; every other setting is the default of Micronaut. A redirect is an answer of the server, so a 3xx status ends the call with a `GraphQLTransportException` that carries the status and the headers of the answer, `Location` included, and nothing is sent a second time. A transport that follows a redirect sends the request again (for a 307 or 308, the same POST), with its headers, to the host that the answer names.
+
+NOTE: The redirect default is a behavior change of the transport that the builder creates. Before, the builder created the transport with `HttpClient.create(url)`, which follows redirects, and a call that the server answered with a redirect returned the response of the second request. Now it fails with the 3xx status. To keep the old behavior, pass a configuration with `followRedirects` on to `httpClientConfiguration(...)`, as below.
+
+`httpClientConfiguration(HttpClientConfiguration)` makes the builder create the transport from the configuration you give it, with the same ownership. A read timeout, an HTTP version, TLS settings or a proxy need nothing else, and there is no second object to close in the right order.
+
+snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-configuration", indent="0"]
+
+The builder uses the configuration as given and never changes it, so every value is yours to decide, and the default above does not apply: a configuration that you create with `new DefaultHttpClientConfiguration()` follows redirects, as Micronaut does. A client that sends GraphQL requests should switch `followRedirects` off, as the example does, so that a redirect does not replay the request to another host. `exceptionOnErrorStatus` does not change what a call returns on Micronaut 5: the client reads the status, the headers and the body of an error status, also for a status that is not in the `HttpStatus` enum of Micronaut, such as 520 to 527 or 599, on the Netty and on the JDK transport, whether or not the transport throws for it. `httpClient(...)` and `httpClientConfiguration(...)` together are a mistake, because a transport that you supply is configured by you and a configuration is for a transport that the client creates: `build()` throws an `IllegalStateException` that says so. The `default` method of the `Builder` interface throws `UnsupportedOperationException`, like `failOnErrorStatus`; the builder of `GraphQLHttpClient.builder()` supports it. The transport keeps the configuration object by reference, so do not change it after `build()`: two builds from one object share it.
+
+A transport that you create and pass to `httpClient(...)` is yours, and the builder does not change it: create it with `HttpClient.create(url, configuration)` and a configuration that has `followRedirects` off, unless you want the redirects of Micronaut. The `HttpClient.create(url)` of the example above follows redirects.
+
 [[clientWideSettings]]
 === Settings for every call
 
@@ -75,14 +92,15 @@ A bean of type `GraphQLClientObserver` feeds every injected client and every dec
 `@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, create the client with the builder:
 
 . Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI and `objectMapper(...)`. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
-. To set timeouts, redirects or other transport settings, create the transport yourself with `HttpClient.create(url, configuration)` and an `HttpClientConfiguration` of your own, and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
-. Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. Also close a transport that you supplied: you own it, and closing the managed client does not close it.
+. To set timeouts, redirects or other transport settings, pass an `HttpClientConfiguration` of your own to `httpClientConfiguration(...)`: the builder creates the transport from it and the managed client owns and closes it, see <<clientOwnedTransport>>.
+. Alternatively, create the transport yourself with `HttpClient.create(url, configuration)` and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
+. Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. A transport that you supplied with `httpClient(...)` is yours: closing the managed client does not close it, so close it too.
 
 A client from the builder differs from an injected one in what it does not carry:
 
 * It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client reports each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
 * It adds no trace or baggage headers, and the `@ClientFilter` filters of a service id do not apply to it, so a call to any host carries the trace context of the caller only when the application sets those headers, for example in `requestCustomizer`. The builder has no setting that propagates the trace context.
-* It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates or that you supply.
+* It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates, from the configuration that you give it or with the default above, or that you supply.
 * The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
 
 == A typed request
@@ -111,7 +129,7 @@ The three forms differ in how the content is read:
 
 The JDK transport (`micronaut-http-client-jdk`) holds the whole multipart body in memory before it sends it, so a large file costs its size in heap there.
 
-A client that the standalone builder creates, `GraphQLHttpClient.builder()` without `httpClient(...)`, takes its transport from `HttpClient.create(URL)`. When the JDK transport is the HTTP client on the class path, a standalone client cannot send an upload: the application context registers the writer for the multipart body, and a client created outside it does not have that writer, so the request fails before anything is sent. A request without an upload is still sent. On the Netty transport, a client created with the standalone builder sends uploads. A client created through dependency injection sends uploads on both transports. To send uploads on the JDK transport, pass to `httpClient(...)` an `HttpClient` that dependency injection created, for example one injected with `@Client`.
+A client that the standalone builder creates, `GraphQLHttpClient.builder()` without `httpClient(...)`, takes its transport from `HttpClient.create(URL, HttpClientConfiguration)`. When the JDK transport is the HTTP client on the class path, a standalone client cannot send an upload: the application context registers the writer for the multipart body, and a client created outside it does not have that writer, so the request fails before anything is sent. A request without an upload is still sent. On the Netty transport, a client created with the standalone builder sends uploads. A client created through dependency injection sends uploads on both transports. To send uploads on the JDK transport, pass to `httpClient(...)` an `HttpClient` that dependency injection created, for example one injected with `@Client`.
 
 The content type defaults to `application/octet-stream`. A file name with a quote, a backslash or a control character, and a content type that is not a media type, are rejected with an `IllegalArgumentException`. The file name is sent as UTF-8 without RFC 5987 encoding. The length of a stream must be the number of bytes that it holds. The `map` part joins the names of the variables with a dot, so a key that holds a dot is ambiguous.
 
@@ -123,7 +141,7 @@ The client never repeats a request by itself, and a stream cannot be read twice.
 
 An api:io.micronaut.graphql.tools.client.OperationDescriptor[] describes one operation: its name (`getName()`), its kind (`getKind()`: `OperationType.QUERY`, `MUTATION` or `SUBSCRIPTION`), its document (`getDocument()`), the SHA-256 hash of the document (`getHash()`), its variables as a typed object (`getVariables()`), the type of its result (`getResultType()`) and the response key of its one root field (`getRootField()`, `null` when the operation selects more than one). The request classes that the <<codegen,code generator>> writes in client mode implement it, so a generated operation runs without a generated interface, and you can write a descriptor by hand for a document of your own. A descriptor sends nothing by itself.
 
-`GraphQLHttpClient` sends a descriptor with `execute`, `executeAsync` and `executeBlocking`, the variants above, each with the customizer form. The call is a POST that carries the document, the operation name and the variables, which Micronaut Serialization writes from the typed object, and the data of the response is decoded to the type of the result: the value of the root field when the operation selects exactly one, and the `data` object otherwise. The response is the same `GraphQLResponse` as for a request that you build, so it holds the data, the errors, the extensions and, in `httpResponse()`, the status and the headers.
+`GraphQLHttpClient` sends a descriptor with `execute`, `executeAsync` and `executeBlocking`, the variants above, each with the customizer form. The call is a POST that carries the document, the operation name and the variables, which Micronaut Serialization writes from the typed object, and the data of the response is decoded to the type of the result: the value of the root field when the operation selects exactly one, and the `data` object otherwise. The response is the same `GraphQLResponse` as for a request that you build, so it holds the data, the errors, the extensions and, in `httpResponse()`, the status and the headers. The helpers of the response, such as `requireData()`, `isPartial()` and `requireSuccessStatus()`, are in <<clientResponseHelpers,Helpers on the response and the errors>>.
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="descriptor-query", indent="0"]
 

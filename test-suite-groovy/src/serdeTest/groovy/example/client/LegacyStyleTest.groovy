@@ -88,6 +88,17 @@ class LegacyStyleTest extends Specification {
         mapper.writeValueAsString(RecentBooksQuery.builder().limit(2).limitInput(InputValue.omitted()).build().variables) == '{}'
     }
 
+    def 'an IfNotNull setter changes nothing for null while the plain setter sends null'() {
+        expect:
+        mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(null).build().variables) == '{}'
+        mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).build().variables) == '{"limit":null}'
+        mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(2).build().variables) == '{"limit":2}'
+        mapper.writeValueAsString(RecentBooksQuery.builder().limit(2).limitIfNotNull(null).build().variables) == '{"limit":2}'
+        mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).limitIfNotNull(null).build().variables) == '{"limit":null}'
+        http.executeBlocking(RecentBooksQuery.builder().limitIfNotNull(null).build()).dataOrThrow().recentBooks().size() == 3
+        http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).dataOrThrow().recentBooks().size() == 5
+    }
+
     def 'a required position that was never set fails when the request is built'() {
         when:
         SignUpInput.builder().username('test').build()
