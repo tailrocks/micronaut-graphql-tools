@@ -209,7 +209,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The class name of the annotation on a nullable type; the default follows the mode, none for no annotation.</description>
+          <description>The class name of the annotation on a nullable type; the default is org.jspecify.annotations.Nullable (io.micronaut.core.annotation.Nullable for Groovy), none for no annotation.</description>
         </parameter>
         <parameter>
           <name>rootContracts</name>

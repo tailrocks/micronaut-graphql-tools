@@ -42,7 +42,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `typeNamePrefix`, `typeNameSuffix` | string | empty; around the name of every generated type (object, interface, input, enum and union types, and in client mode the operation types) and of its `<Type>Names` class; resolver contracts keep their template names
 
-| `nullableAnnotation` | class name, empty for none | `io.micronaut.core.annotation.Nullable`; `org.jspecify.annotations.Nullable` in client mode
+| `nullableAnnotation` | class name, empty for none | `org.jspecify.annotations.Nullable`, in server and client mode; `io.micronaut.core.annotation.Nullable` for `language` `GROOVY`
 
 | `rootContracts` | `PER_FIELD`, `PER_TYPE` or `NONE` | `PER_FIELD`
 
@@ -131,6 +131,8 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 | `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.`
 
 |===
+
+A `nullableAnnotation` in `org.jspecify.annotations` also makes the `package-info` of each package that holds models `@NullMarked`, except a package that holds a class built through a no-arg constructor (bean models and inputs, Groovy inputs), whose fields start `null`. An explicit value keeps working: `io.micronaut.core.annotation.Nullable` writes the Micronaut annotation and no `@NullMarked`, and the empty string writes no annotation. On the 1.0 line the default in server mode is `io.micronaut.core.annotation.Nullable`, and it stays the default for `language` `GROOVY`: the stub that the Groovy compiler writes for a joint compilation puts a type annotation before a fully qualified type name, which `javac` rejects (`type annotation ... is not expected here`), so the Groovy output carries a declaration annotation and no `@NullMarked`.
 
 In client mode an operation name is unique across query, mutation and subscription in both `clientStyle` values. Two operations of one name fail the generation with `duplicate-operation` whatever their kinds, and `duplicateOperations` does not relax that rule.
 

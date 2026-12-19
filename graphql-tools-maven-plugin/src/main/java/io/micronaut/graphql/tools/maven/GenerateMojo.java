@@ -180,7 +180,7 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "type.name.suffix")
     private String typeNameSuffix;
 
-    /** The class name of the annotation on a nullable type; the default follows the mode, {@code none} for no annotation. */
+    /** The class name of the annotation on a nullable type; the default is {@code org.jspecify.annotations.Nullable} ({@code io.micronaut.core.annotation.Nullable} for Groovy), {@code none} for no annotation. */
     @Parameter(property = PROPERTY + "nullable.annotation")
     private String nullableAnnotation;
 

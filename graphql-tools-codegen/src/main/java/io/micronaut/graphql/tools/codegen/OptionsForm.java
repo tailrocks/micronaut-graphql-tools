@@ -60,7 +60,7 @@ final class OptionsForm {
         putList(map, "omissionFields", o.omissionFields(), defaults.omissionFields());
         put(map, "typeNamePrefix", o.typeNamePrefix(), defaults.typeNamePrefix());
         put(map, "typeNameSuffix", o.typeNameSuffix(), defaults.typeNameSuffix());
-        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.mode()));
+        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.language(), o.mode()));
         put(map, "rootContracts", o.rootContracts(), defaults.rootContracts());
         put(map, "contractNameTemplate", o.contractNameTemplate(), defaults.contractNameTemplate());
         put(map, "typeContractNameTemplate", o.typeContractNameTemplate(), defaults.typeContractNameTemplate());

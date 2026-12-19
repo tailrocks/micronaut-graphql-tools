@@ -175,7 +175,7 @@ under the same rules):
 | Models | `inputOmission` | enum `NONE`, `ARGUMENT_VALUE` | `NONE` |
 | Models | `omissionFields` | list of `Type.field` selectors, `*` for either part | empty (every nullable input field) |
 | Models | `typeNamePrefix`, `typeNameSuffix` | string | empty |
-| Models | `nullableAnnotation` | class name, empty for none | `io.micronaut.core.annotation.Nullable`; `org.jspecify.annotations.Nullable` in client mode |
+| Models | `nullableAnnotation` | class name, empty for none | `org.jspecify.annotations.Nullable`, in server and client mode; `io.micronaut.core.annotation.Nullable` for Groovy, whose joint-compilation stubs reject a type annotation |
 | Contracts | `rootContracts` | enum `PER_FIELD`, `PER_TYPE`, `NONE` | `PER_FIELD` |
 | Contracts | `typeContracts` | enum `PER_TYPE`, `PER_FIELD`, `NONE` | `PER_TYPE` |
 | Contracts | `resolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` | empty |

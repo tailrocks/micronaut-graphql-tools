@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.core.annotation.Introspected
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
+import org.jspecify.annotations.Nullable
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -223,6 +223,49 @@ type Query {
         new GoldenFiles().assertMatches('model-record-renamed-java', files)
         pet.getAnnotation(GraphQLType).name() == 'Pet'
         pet.recordComponents.find { it.name == 'owner' }.genericType.typeName == 'com.example.model.OwnerModel'
+    }
+
+    def "the server default nullable annotation is JSpecify, which null-marks the model package and annotates the types"() {
+        given:
+        def files = generate('type Pet { name: String! nickname: String tags: [String] }\n', Options.builder().packageName('com.example').build())
+        def pet = files.find { it.path() == 'com/example/model/Pet.java' }.content()
+
+        expect:
+        pet.contains('import org.jspecify.annotations.Nullable;')
+        pet.contains('@Nullable String nickname')
+        pet.contains('List<@Nullable String> tags')
+        !pet.contains('io.micronaut.core.annotation.Nullable')
+        files.find { it.path() == 'com/example/model/package-info.java' }.content() ==
+                '@NullMarked\npackage com.example.model;\n\nimport org.jspecify.annotations.NullMarked;\n'
+        new GoldenFiles().assertMatches('model-record-jspecify-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "with the default JSpecify annotation a mapped nested type is annotated as a type-use, Outer.@Nullable Inner, and compiles"() {
+        given:
+        def files = generate('scalar Mode\ntype Pet { state: Mode! maybe: Mode all: [Mode] }\n', Options.builder().packageName('com.example')
+                .typeMappings([Mode: 'java.lang.Thread.State']).build())
+        def pet = files.find { it.path() == 'com/example/model/Pet.java' }.content()
+
+        expect:
+        pet =~ /Thread\.\s*@Nullable State maybe/
+        pet =~ /List<Thread\.\s*@Nullable State> all/
+        !(pet =~ /@Nullable Thread/)
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "an explicit Micronaut nullable annotation keeps the Micronaut annotation and a package-info without @NullMarked"() {
+        given:
+        def files = generate('type Pet { name: String! nickname: String tags: [String] }\n', Options.builder().packageName('com.example')
+                .nullableAnnotation('io.micronaut.core.annotation.Nullable').build())
+        def pet = files.find { it.path() == 'com/example/model/Pet.java' }.content()
+
+        expect:
+        pet.contains('import io.micronaut.core.annotation.Nullable;')
+        !pet.contains('org.jspecify')
+        files.find { it.path() == 'com/example/model/package-info.java' }.content() == 'package com.example.model;\n'
+        new GoldenFiles().assertMatches('model-record-micronaut-java', files)
+        new JavaInMemoryCompiler().assertCompiles(files)
     }
 
     def "with the JSpecify annotation the model package is @NullMarked"() {

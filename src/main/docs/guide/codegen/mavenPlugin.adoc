@@ -31,7 +31,7 @@ include::{samples}/maven-plugin-java/pom.xml[tags=enforcer]
 [[codegenMavenPluginGenerated]]
 == What the goal generates
 
-The generated types carry the annotations of `micronaut-core` (`@Introspected`, `@Nullable` and, on a sealed interface, `@AccessorsStyle`) and are introspected by the Micronaut annotation processor of the project, so the project declares `io.micronaut:micronaut-inject` (which brings `micronaut-core`) as a dependency, as the sample does. The resolver contracts extend the marker interfaces of `micronaut-graphql-tools`, so the project declares that library too, unless `rootContracts` is `NONE`. An application that already depends on `micronaut-runtime` has the first:
+The generated types carry the annotations of `micronaut-core` (`@Introspected` and, on a sealed interface, `@AccessorsStyle`) and the JSpecify `@Nullable` of the `nullableAnnotation` default (the Micronaut `@Nullable` for `language` `GROOVY`) and are introspected by the Micronaut annotation processor of the project, so the project declares `io.micronaut:micronaut-inject` (which brings `micronaut-core`) as a dependency, as the sample does. The resolver contracts extend the marker interfaces of `micronaut-graphql-tools`, so the project declares that library too, unless `rootContracts` is `NONE`. An application that already depends on `micronaut-runtime` has the first:
 
 [source,xml]
 ----
@@ -97,7 +97,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `omissionFields` | none (a list) | empty
 | `typeNamePrefix` | `micronaut.graphql.tools.codegen.type.name.prefix` | empty
 | `typeNameSuffix` | `micronaut.graphql.tools.codegen.type.name.suffix` | empty
-| `nullableAnnotation` | `micronaut.graphql.tools.codegen.nullable.annotation` | `io.micronaut.core.annotation.Nullable` (client mode: `org.jspecify.annotations.Nullable`)
+| `nullableAnnotation` | `micronaut.graphql.tools.codegen.nullable.annotation` | `org.jspecify.annotations.Nullable` (server and client mode), `io.micronaut.core.annotation.Nullable` for `language` `GROOVY`
 | `rootContracts` | `micronaut.graphql.tools.codegen.root.contracts` | `PER_FIELD`
 | `contractNameTemplate` | `micronaut.graphql.tools.codegen.contract.name.template` | `{Field}{Operation}Resolver`
 | `typeContractNameTemplate` | `micronaut.graphql.tools.codegen.type.contract.name.template` | empty (`{Type}Resolver`, or `{Type}{Field}Resolver` for `PER_FIELD`)

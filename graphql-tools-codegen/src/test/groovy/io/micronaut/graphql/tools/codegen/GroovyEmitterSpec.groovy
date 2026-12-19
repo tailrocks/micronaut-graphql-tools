@@ -485,15 +485,61 @@ type Item implements Node { value: String! }
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    static final String PETS = 'type Pet { name: String! nickname: String }\ntype Query { pets: [Pet!]! }\n'
+
+    def "a Groovy input is built through a no-arg constructor, so the package that holds it is not null-marked"() {
+        given:
+        def files = generate(PETS + 'input PetInput { name: String! nickname: String }\n', base().build())
+
+        expect:
+        files.find { it.path() == 'com/example/model/PetInput.groovy' }.content().contains('@Nullable String nickname')
+        files.find { it.path() == 'com/example/model/package-info.groovy' }.content() == 'package com.example.model;\n'
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
     def "with the JSpecify annotation the model package is null-marked, in a package-info.groovy that compiles"() {
         given:
-        def files = generate(SCHEMA, base().nullableAnnotation('org.jspecify.annotations.Nullable').build())
+        def files = generate(PETS, base().nullableAnnotation('org.jspecify.annotations.Nullable').build())
 
         expect:
         files.find { it.path() == 'com/example/model/package-info.groovy' }.content() ==
                 '@NullMarked\npackage com.example.model;\n\nimport org.jspecify.annotations.NullMarked;\n'
         files.find { it.path() == 'com/example/resolver/package-info.groovy' }.content() == 'package com.example.resolver;\n'
         new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "a mapped nested type in a nullable position compiles in Groovy with the JSpecify annotation"() {
+        given:
+        def files = generate('scalar Mode\ntype Pet { state: Mode! maybe: Mode all: [Mode] }\n',
+                base().typeMappings([Mode: 'java.lang.Thread.State']).nullableAnnotation('org.jspecify.annotations.Nullable').build())
+        def pet = files.find { it.path() == 'com/example/model/Pet.groovy' }.content()
+
+        expect:
+        !(pet =~ /Thread\.\s*@Nullable/)
+        pet =~ /@Nullable Thread\.\s*State maybe/
+        pet =~ /List<@Nullable Thread\.\s*State> all/
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "the default nullable annotation of Groovy is the declaration annotation of Micronaut, with no JSpecify type annotation and no @NullMarked, which Groovy's Java stubs need"() {
+        given:
+        def files = generate(SCHEMA, base().build())
+
+        expect:
+        Options.defaultNullableAnnotation(Language.GROOVY, Mode.SERVER) == 'io.micronaut.core.annotation.Nullable'
+        files.find { it.path() == 'com/example/model/Book.groovy' }.content().contains('import io.micronaut.core.annotation.Nullable;')
+        files.find { it.path() == 'com/example/model/package-info.groovy' }.content() == 'package com.example.model;\n'
+        files.every { !it.content().contains('NullMarked') && !it.content().contains('org.jspecify') }
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "with modelStyle BEAN the Groovy model package is not null-marked"() {
+        given:
+        def files = generate(SCHEMA, base().modelStyle(ModelStyle.BEAN).typeMappings([Instant: 'java.time.Instant']).build())
+
+        expect:
+        files.find { it.path() == 'com/example/model/package-info.groovy' }.content() == 'package com.example.model;\n'
+        files.find { it.path() == 'com/example/model/Book.groovy' }.content().contains('@Nullable String subtitle')
     }
 
     def "groovyc 4 compiles a native record, sealed permits and non-sealed with a type-use annotation and Javadoc, which the emitter does not need for the models"() {
