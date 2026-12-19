@@ -200,6 +200,42 @@ class ClientBuildersSpec extends Specification {
         json(groovyStates(loader) { it.year(7).year(null) }).variables.input == [genre: 'FICTION', year: null]
     }
 
+    def "the IfNotNull setters change nothing for a null and send any other value, while the plain setters keep sending null"() {
+        given:
+        def loader = compiled.isolated()
+
+        expect:
+        json(groovyStates(loader) { it.yearIfNotNull(null) }).variables.input == [genre: 'FICTION']
+        json(groovyStates(loader) { it.yearIfNotNull(7) }).variables.input == [genre: 'FICTION', year: 7]
+        json(groovyStates(loader) { it.year(null) }).variables.input == [genre: 'FICTION', year: null]
+        json(groovyStates(loader) { it.tagsIfNotNull(['x']).yearIfNotNull(null) }).variables.input == [genre: 'FICTION', tags: ['x']]
+        json(groovyStates(loader) { it.tagsIfNotNull(null) }).variables.input == [genre: 'FICTION']
+
+        and: 'a null IfNotNull changes nothing, so an earlier value, null or omitted stays'
+        json(groovyStates(loader) { it.year(7).yearIfNotNull(null) }).variables.input == [genre: 'FICTION', year: 7]
+        json(groovyStates(loader) { it.year(7).yearIfNotNull(8) }).variables.input == [genre: 'FICTION', year: 8]
+        json(groovyStates(loader) { it.year(null).yearIfNotNull(null) }).variables.input == [genre: 'FICTION', year: null]
+    }
+
+    def "a position that may be left out has the IfNotNull setter and a required position has none"() {
+        given:
+        def builder = compiled.isolated().loadClass('com.example.model.LibraryFindBookInput$Builder')
+        def names = builder.methods*.name as Set
+
+        expect:
+        names.containsAll(['year', 'yearInput', 'yearIfNotNull', 'tags', 'tagsInput', 'tagsIfNotNull'])
+        !names.contains('genreIfNotNull')
+    }
+
+    def "the request class has the IfNotNull setter of a variable that may be left out"() {
+        given:
+        def loader = compiled.isolated()
+        def page = loader.loadClass('com.example.model.LibraryPageQuery')
+
+        expect:
+        (page.getMethod('builder').invoke(null).class.methods*.name as Set).contains('sizeIfNotNull')
+    }
+
     def "a position of a nested input and of a list of inputs is omitted, null or a value, from each language"() {
         given:
         def java = compiled.isolated()

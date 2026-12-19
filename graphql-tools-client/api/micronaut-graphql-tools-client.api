@@ -151,18 +151,23 @@ public interface io.micronaut.graphql.tools.client.GraphQLWebSocketClient {
 }
 
 public final class io.micronaut.graphql.tools.client.InputValue<T> {
+  public <R> io.micronaut.graphql.tools.client.InputValue<R> map(java.util.function.Function<? super T, ? extends R>);
   public T getRequired();
   public T getValue();
+  public T orElse(T);
   public boolean equals(java.lang.Object);
   public boolean isNull();
   public boolean isOmitted();
   public boolean isPresent();
   public int hashCode();
   public java.lang.String toString();
+  public java.util.Optional<T> asOptional();
   public static <T> io.micronaut.graphql.tools.client.InputValue<T> nullValue();
   public static <T> io.micronaut.graphql.tools.client.InputValue<T> of(T);
   public static <T> io.micronaut.graphql.tools.client.InputValue<T> ofNullable(T);
   public static <T> io.micronaut.graphql.tools.client.InputValue<T> omitted();
+  public static <T> io.micronaut.graphql.tools.client.InputValue<T> presentIfNotNull(T);
+  public void ifPresent(java.util.function.Consumer<? super T>);
 }
 
 public interface io.micronaut.graphql.tools.client.OperationDescriptor<V, R> {
