@@ -18,7 +18,9 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.serde.ObjectMapper;
 
 import java.net.MalformedURLException;
@@ -27,6 +29,7 @@ import java.net.URL;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 
 /**
  * Builds a client that shares the request and response implementation with injected clients.
@@ -34,9 +37,11 @@ import java.util.Objects;
 @Internal
 public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.Builder {
 
+    private final BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory;
     private URI endpoint;
     private ObjectMapper objectMapper;
     private HttpClient httpClient;
+    private HttpClientConfiguration httpClientConfiguration;
     private Map<String, String> sessionHeaders = Map.of();
     private Clock sessionClock = Clock.systemUTC();
     private boolean failOnErrorStatus;
@@ -45,6 +50,16 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
      * Creates the builder.
      */
     public DefaultGraphQLHttpClientBuilder() {
+        this(HttpClient::create);
+    }
+
+    /**
+     * Creates a builder whose owned transport comes from the factory, so that a test can choose the transport implementation.
+     *
+     * @param transportFactory creates the transport for the endpoint URL from a configuration
+     */
+    DefaultGraphQLHttpClientBuilder(BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory) {
+        this.transportFactory = transportFactory;
     }
 
     @Override
@@ -62,6 +77,12 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     @Override
     public GraphQLHttpClient.Builder httpClient(HttpClient httpClient) {
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient must not be null");
+        return this;
+    }
+
+    @Override
+    public GraphQLHttpClient.Builder httpClientConfiguration(HttpClientConfiguration configuration) {
+        this.httpClientConfiguration = Objects.requireNonNull(configuration, "httpClientConfiguration must not be null");
         return this;
     }
 
@@ -91,11 +112,17 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             throw new IllegalStateException("The objectMapper setting is required to build a GraphQLHttpClient");
         }
 
+        if (httpClient != null && httpClientConfiguration != null) {
+            throw new IllegalStateException("Set either httpClient or httpClientConfiguration to build a GraphQLHttpClient, not both: "
+                    + "a borrowed transport is configured by its owner, and the configuration is for a transport that the client creates");
+        }
+
         GraphQLCodec codec = GraphQLCodec.create(objectMapper);
         HttpClient transport = httpClient;
         boolean ownsTransport = transport == null;
         if (ownsTransport) {
-            transport = HttpClient.create(endpointUrl(endpoint));
+            transport = transportFactory.apply(endpointUrl(endpoint),
+                    httpClientConfiguration == null ? ownedTransportDefaults() : httpClientConfiguration);
         }
         try {
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
@@ -110,6 +137,18 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             }
             throw failure;
         }
+    }
+
+    /**
+     * The configuration of a transport that the builder creates when the caller gives none. A redirect is an answer of the server, not a
+     * second request: following it would send the request again, with its headers and cookies, to the host that the answer names.
+     *
+     * @return the configuration of the owned transport
+     */
+    private static HttpClientConfiguration ownedTransportDefaults() {
+        DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
+        configuration.setFollowRedirects(false);
+        return configuration;
     }
 
     private static URI requireEndpoint(URI endpoint) {
