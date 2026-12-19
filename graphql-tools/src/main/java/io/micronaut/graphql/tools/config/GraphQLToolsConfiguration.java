@@ -47,6 +47,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link HttpConfiguration#isEnabled()}: {@value}. */
     public static final String HTTP_ENABLED = PREFIX + ".http.enabled";
 
+    /** The key of {@link HttpConfiguration.GetConfiguration#isEnabled()}: {@value}. */
+    public static final String HTTP_GET_ENABLED = PREFIX + ".http.get.enabled";
+
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
 
@@ -754,6 +757,7 @@ public class GraphQLToolsConfiguration {
     public static class HttpConfiguration {
 
         private boolean enabled = true;
+        private GetConfiguration get = new GetConfiguration();
 
         /**
          * @return whether the library serves the GraphQL route at {@code graphql.path}
@@ -773,6 +777,53 @@ public class GraphQLToolsConfiguration {
          */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        /**
+         * @return the options of {@code GET} at the route, under {@value GraphQLToolsConfiguration#PREFIX}{@code .http.get}
+         */
+        @NonNull
+        public GetConfiguration getGet() {
+            return get;
+        }
+
+        /**
+         * @param get the options of {@code GET} at the route
+         */
+        public void setGet(@NonNull GetConfiguration get) {
+            ArgumentUtils.requireNonNull("get", get);
+            this.get = get;
+        }
+
+        /**
+         * Options of {@code GET} at the library's HTTP route, under
+         * {@value GraphQLToolsConfiguration#PREFIX}{@code .http.get}.
+         */
+        @ConfigurationProperties("get")
+        public static class GetConfiguration {
+
+            private boolean enabled = true;
+
+            /**
+             * @return whether the route at {@code graphql.path} answers {@code GET}
+             */
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            /**
+             * Sets whether the library's route at {@code graphql.path} serves {@code GET}. {@code false} answers every
+             * {@code GET} there with {@code 405} and {@code Allow: POST} before the request is read, with the error body of a
+             * mutation over {@code GET} and the code {@code METHOD_NOT_ALLOWED}; {@code POST} and the WebSocket endpoints are
+             * not affected. It has no effect when {@link HttpConfiguration#isEnabled()} is {@code false}.
+             * Default: {@code true}.
+             *
+             * @param enabled whether the route answers {@code GET}
+             */
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
         }
 
     }

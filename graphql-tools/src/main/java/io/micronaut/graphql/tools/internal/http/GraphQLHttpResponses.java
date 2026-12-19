@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.http;
 
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -25,7 +26,9 @@ import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The media type and the status of a GraphQL response over HTTP. A request names the types it accepts in {@code Accept}; the
@@ -160,6 +163,25 @@ public final class GraphQLHttpResponses {
             response.status(HttpStatus.BAD_REQUEST);
         }
         return response;
+    }
+
+    /**
+     * @param serializer the serializer of the response body
+     * @param request    the request, whose {@code Accept} picks the media type of the response
+     * @param message    the message of the one error of the response
+     * @return {@code 405} with {@code Allow: POST} and a GraphQL response with that error, which has the code
+     * {@code METHOD_NOT_ALLOWED}, and no {@code data}
+     */
+    public static MutableHttpResponse<String> methodNotAllowed(GraphQLJsonSerializer serializer, HttpRequest<?> request,
+                                                               String message) {
+        MediaType type = negotiate(request);
+        Map<String, Object> error = Map.of("message", message,
+                "extensions", Collections.singletonMap("code", "METHOD_NOT_ALLOWED"));
+        Map<String, Object> specification = Collections.singletonMap("errors", List.of(error));
+        MutableHttpResponse<String> response = HttpResponse.<String>status(HttpStatus.METHOD_NOT_ALLOWED)
+                .header("Allow", "POST")
+                .body(serializer.serialize(new GraphQLResponseBody(specification)));
+        return prepare(response, type == null ? MediaType.APPLICATION_JSON_TYPE : type, true);
     }
 
     /**

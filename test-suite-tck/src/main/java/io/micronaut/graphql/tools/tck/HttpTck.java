@@ -26,6 +26,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,15 +34,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
  * The end-to-end checks of the HTTP transport, run by each example suite against its own fixtures of the scenario
  * {@code http}: GET queries with variables and an operation name, the per-request context, and concurrent requests whose
- * contexts and DataLoader registries must never meet, and the media types and statuses of the responses, and the refusal of a mutation over GET. A real client talks to the running application; each check starts
+ * contexts and DataLoader registries must never meet, and the media types and statuses of the responses, the refusal of a mutation over GET, and the refusal of every GET when the library's GET route is off. A real client talks to the running application; each check starts
  * the application of its own. The data-driven POST cases of the scenario run in {@link Tck}.
  */
 public final class HttpTck {
@@ -61,7 +65,9 @@ public final class HttpTck {
             "request-errors-status",
             "request-errors-status-without-upload",
             "multipart-media-type",
-            "get-mutation-method-not-allowed");
+            "get-mutation-method-not-allowed",
+            "get-disabled",
+            "get-disabled-configured-path");
 
     private static final Argument<Map<String, Object>> OBJECT = Argument.mapOf(String.class, Object.class);
 
@@ -72,8 +78,12 @@ public final class HttpTck {
 
     private static Map<String, Object> properties(String check) {
         Map<String, Object> properties = Tck.applicationProperties("http");
-        if ("configured-path".equals(check)) {
+        if ("configured-path".equals(check) || "get-disabled-configured-path".equals(check)) {
             properties.put("graphql.path", CONFIGURED_PATH);
+        }
+        if (check.startsWith("get-disabled")) {
+            properties.put("micronaut.graphql.tools.http.get.enabled", false);
+            properties.put("graphql.graphql-ws.enabled", true);
         }
         if (check.endsWith("-without-upload")) {
             properties.put("micronaut.graphql.tools.upload.enabled", false);
@@ -100,7 +110,7 @@ public final class HttpTck {
         try (ApplicationContext context = ApplicationContext.builder().properties(properties(check)).start();
              HttpClient client = HttpClient.newHttpClient()) {
             EmbeddedServer server = context.getBean(EmbeddedServer.class).start();
-            Env env = new Env(client, context.getBean(JsonMapper.class), "http://" + server.getHost() + ":" + server.getPort() + ("configured-path".equals(check) ? CONFIGURED_PATH : "/graphql"));
+            Env env = new Env(client, context.getBean(JsonMapper.class), "http://" + server.getHost() + ":" + server.getPort() + (check.endsWith("configured-path") ? CONFIGURED_PATH : "/graphql"));
             switch (check) {
                 case "get-query" -> getQuery(env);
                 case "get-query-with-variables-and-operation-name" -> getWithVariablesAndOperationName(env);
@@ -110,6 +120,8 @@ public final class HttpTck {
                 case "request-errors-status", "request-errors-status-without-upload" -> requestErrorsStatus(env);
                 case "multipart-media-type" -> multipartMediaType(env);
                 case "get-mutation-method-not-allowed" -> getMutationMethodNotAllowed(env);
+                case "get-disabled" -> getDisabled(env, server.getHost() + ":" + server.getPort());
+                case "get-disabled-configured-path" -> getDisabledConfiguredPath(env, "http://" + server.getHost() + ":" + server.getPort());
                 default -> concurrentRequestsAreIsolated(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -316,6 +328,75 @@ public final class HttpTck {
         expect(3, data(env.send("GET", null, count).body(env)).get("httpMutationCount"), "the three POST mutations ran and no GET did");
     }
 
+    // micronaut.graphql.tools.http.get.enabled=false: every GET at the path is refused before it is read, with a query or without one,
+    // under both media types (a HEAD request too), with the body of the refusal of a mutation over GET; POST still serves queries and mutations, and the
+    // WebSocket endpoint is not affected.
+    private static void getDisabled(Env env, String authority) throws Exception {
+        String query = "{ httpMutationCount }";
+        for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+            refusesGetAndHead(env, accept, query);
+            // The trailing slash names the same route for the router, so it is refused too.
+            refusesGetAndHead(env.at(env.url() + "/"), accept, query);
+            Reply read = env.send("POST", accept, query);
+            expect(200, read.status(), "POST of a query with Accept <" + accept + ">: " + read);
+            expect(0, data(read.body(env)).get("httpMutationCount"), read);
+        }
+        Reply write = env.send("POST", null, "mutation { httpMutate(value: \"changed\") }");
+        expect(200, write.status(), "POST of a mutation: " + write);
+        expect(1, data(env.send("POST", null, query).body(env)).get("httpMutationCount"), "the POST mutation ran and no GET did");
+        // The refusal belongs to the route: a sibling path is not the route and answers as without the switch.
+        for (String sibling : new String[] {env.url() + "/other", env.url() + "x"}) {
+            Reply other = env.at(sibling).send("GET", null, query);
+            expect(404, other.status(), "a GET of the sibling path " + sibling + ": " + other);
+        }
+        Frames frames = new Frames();
+        WebSocket socket = env.client().newWebSocketBuilder().subprotocols("graphql-transport-ws")
+                .buildAsync(URI.create("ws://" + authority + "/graphql-ws"), frames).get(SECONDS, TimeUnit.SECONDS);
+        try {
+            socket.sendText("{\"type\":\"connection_init\"}", true).get(SECONDS, TimeUnit.SECONDS);
+            expect(true, frames.queue.poll(SECONDS, TimeUnit.SECONDS) instanceof String frame && frame.contains("connection_ack"),
+                    "the WebSocket endpoint acknowledges the connection");
+        } finally {
+            socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
+        }
+    }
+
+    // The refusal follows graphql.path: the moved route refuses GET (with or without the trailing slash) and HEAD, the default path is
+    // not the route and answers 404 as without the switch, and POST still serves.
+    private static void getDisabledConfiguredPath(Env env, String base) throws Exception {
+        String query = "{ httpMutationCount }";
+        for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+            refusesGetAndHead(env, accept, query);
+            refusesGetAndHead(env.at(env.url() + "/"), accept, query);
+        }
+        Reply old = env.at(base + "/graphql").send("GET", null, query);
+        expect(404, old.status(), "a GET of the default path after graphql.path moved the endpoint: " + old);
+        Reply read = env.send("POST", null, query);
+        expect(200, read.status(), "POST of a query: " + read);
+        expect(0, data(read.body(env)).get("httpMutationCount"), read);
+    }
+
+    // A GET with a query and without one is refused with the body of the refusal of a mutation over GET, which has no data, so no
+    // resolver ran; a HEAD request has no body, so its status and Allow header are the evidence.
+    private static void refusesGetAndHead(Env env, String accept, String query) throws Exception {
+        String expectedType = GRAPHQL_RESPONSE_JSON.equals(accept) ? GRAPHQL_RESPONSE_JSON : JSON;
+        for (Reply refused : List.of(env.send("GET", accept, query), env.send("GET", accept, null))) {
+            String what = "a GET of " + env.url() + " with Accept <" + accept + ">: " + refused;
+            expect(405, refused.status(), what);
+            expect("POST", refused.allow(), what);
+            expect(expectedType, refused.mediaType(), what);
+            Map<String, Object> body = refused.body(env);
+            expect(false, body.containsKey("data"), what);
+            expect(true, body.get("errors") instanceof List<?> errors && errors.size() == 1
+                    && errors.get(0) instanceof Map<?, ?> error && error.get("message") instanceof String
+                    && error.get("extensions") instanceof Map<?, ?> extensions && "METHOD_NOT_ALLOWED".equals(extensions.get("code")), what);
+        }
+        // A HEAD request runs the GET route, so it is refused as well.
+        Reply head = env.send("HEAD", accept, query);
+        expect(405, head.status(), "a HEAD of " + env.url() + " with Accept <" + accept + ">: " + head);
+        expect("POST", head.allow(), head);
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> data(Map<String, Object> body) {
         Object data = body.get("data");
@@ -332,6 +413,10 @@ public final class HttpTck {
     }
 
     private record Env(HttpClient client, JsonMapper json, String url) {
+
+        Env at(String other) {
+            return new Env(client, json, other);
+        }
 
         Map<String, Object> get(String query, String variables, String operationName) throws IOException, InterruptedException {
             StringBuilder uri = new StringBuilder(url).append("?query=").append(encode(query));
@@ -361,9 +446,10 @@ public final class HttpTck {
 
         Reply send(String method, String accept, String query, String operationName) throws IOException, InterruptedException {
             HttpRequest.Builder request;
-            if ("GET".equals(method)) {
-                request = HttpRequest.newBuilder(URI.create(url + "?query=" + encode(query)
-                        + (operationName == null ? "" : "&operationName=" + encode(operationName)))).GET();
+            if ("GET".equals(method) || "HEAD".equals(method)) {
+                request = HttpRequest.newBuilder(URI.create(query == null ? url : url + "?query=" + encode(query)
+                        + (operationName == null ? "" : "&operationName=" + encode(operationName))))
+                        .method(method, HttpRequest.BodyPublishers.noBody());
             } else {
                 Map<String, Object> payload = operationName == null ? Map.of("query", query) : Map.of("query", query, "operationName", operationName);
                 request = HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
@@ -411,6 +497,23 @@ public final class HttpTck {
 
         private static String encode(String value) {
             return URLEncoder.encode(value, StandardCharsets.UTF_8);
+        }
+    }
+
+    private static final class Frames implements WebSocket.Listener {
+
+        private final BlockingQueue<String> queue = new LinkedBlockingQueue<>();
+
+        @Override
+        public void onOpen(WebSocket webSocket) {
+            webSocket.request(1);
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            queue.add(data.toString());
+            webSocket.request(1);
+            return null;
         }
     }
 
