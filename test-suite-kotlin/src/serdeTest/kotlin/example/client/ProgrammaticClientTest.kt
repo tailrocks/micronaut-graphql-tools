@@ -156,11 +156,6 @@ class ProgrammaticClientTest {
             }
             assertEquals("The endpoint setting is required to build a GraphQLHttpClient", missingEndpoint.message)
 
-            val missingMapper = assertThrows(IllegalStateException::class.java) {
-                GraphQLHttpClient.builder().endpoint(URI.create("http://localhost/graphql")).build()
-            }
-            assertEquals("The objectMapper setting is required to build a GraphQLHttpClient", missingMapper.message)
-
             val relativeEndpoint = assertThrows(IllegalArgumentException::class.java) {
                 GraphQLHttpClient.builder().endpoint(URI.create("/graphql")).objectMapper(mapper).build()
             }

@@ -28,6 +28,7 @@ import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.InjectionPoint;
+import io.micronaut.serde.ObjectMapper;
 
 import java.time.Clock;
 import java.util.List;
@@ -65,8 +66,9 @@ final class GraphQLHttpClientFactory {
 
     static GraphQLHttpClient.Managed createManaged(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
                                                    CookieJar.Limits cookieLimits, Map<String, String> sessionHeaders, Clock sessionClock,
-                                                   boolean failOnErrorStatus, @Nullable HttpClient ownedTransport) {
+                                                   boolean failOnErrorStatus, @Nullable HttpClient ownedTransport,
+                                                   @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, sessionHeaders, sessionClock, failOnErrorStatus,
-                ownedTransport);
+                ownedTransport, ownedMapper);
     }
 }

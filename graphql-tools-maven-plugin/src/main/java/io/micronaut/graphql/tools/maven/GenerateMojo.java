@@ -23,6 +23,7 @@ import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator;
 import io.micronaut.graphql.tools.codegen.Mode;
 import io.micronaut.graphql.tools.codegen.Options;
 import io.micronaut.graphql.tools.codegen.OptionsResult;
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile;
 import io.micronaut.graphql.tools.codegen.schema.SchemaFileSelector;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Resource;
@@ -456,12 +457,17 @@ public class GenerateMojo extends AbstractMojo {
                 : typeMappingsFromDependencies ? dependencies : dependencyPaths();
 
         Map<String, Path> operationRoots = options.mode() == Mode.CLIENT ? operationRoots(schemaRoot) : Map.of();
+        CodegenStamps.Earlier earlierStamps = publishTypeMappings ? CodegenStamps.earlier(project, outputRoot.resolve(RESOURCES)) : null;
         List<Path> schemaFiles;
         String fingerprint;
         try {
             schemaFiles = SchemaFileSelector.select(schemaRoot, options.includes(), options.excludes());
             Map<String, String> fingerprinted = new TreeMap<>(options.toMap());
             fingerprinted.put("publishTypeMappings", Boolean.toString(publishTypeMappings));
+            if (earlierStamps != null) {
+                // the stamp of this execution holds the packages of the earlier ones, so a change of theirs regenerates it
+                fingerprinted.put("earlierStamps", earlierStamps.fingerprint());
+            }
             if (options.referenceDirectory() != null && !options.refresh()) {
                 // a changed reference file changes the fingerprint, so the check runs again; a refresh writes the files and needs no digest
                 fingerprinted.put("referenceDigest", referenceDigest(options));
@@ -522,7 +528,9 @@ public class GenerateMojo extends AbstractMojo {
             if (file.isResource() && !publishTypeMappings && !(generateBindingIndex && bindingIndexManifest)) {
                 continue;
             }
-            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), file.content());
+            GeneratedFile written = earlierStamps != null && CodegenVersionFile.PATH.equals(file.path())
+                    ? CodegenStamps.union(file, earlierStamps) : file;
+            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), written.content());
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
@@ -579,6 +587,7 @@ public class GenerateMojo extends AbstractMojo {
     private void registerMappingOutput(Path outputRoot) {
         if (publishTypeMappings) {
             MavenDependencies.registerMappingOutput(project, outputRoot.resolve(RESOURCES));
+            CodegenStamps.register(project, outputRoot.resolve(RESOURCES));
         }
     }
 

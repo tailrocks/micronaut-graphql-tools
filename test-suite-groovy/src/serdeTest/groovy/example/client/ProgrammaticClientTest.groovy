@@ -153,15 +153,6 @@ class ProgrammaticClientTest extends Specification {
         failure.message == 'The endpoint setting is required to build a GraphQLHttpClient'
     }
 
-    def 'a builder without an object mapper fails naming the objectMapper setting'() {
-        when:
-        GraphQLHttpClient.builder().endpoint(URI.create('http://localhost/graphql')).build()
-
-        then:
-        def failure = thrown(IllegalStateException)
-        failure.message == 'The objectMapper setting is required to build a GraphQLHttpClient'
-    }
-
     def 'a relative builder endpoint fails naming the endpoint setting'() {
         given:
         ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), 'io.micronaut.graphql.tools.client')

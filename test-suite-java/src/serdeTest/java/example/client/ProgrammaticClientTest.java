@@ -143,10 +143,6 @@ class ProgrammaticClientTest {
                     () -> GraphQLHttpClient.builder().build());
             assertEquals("The endpoint setting is required to build a GraphQLHttpClient", missingEndpoint.getMessage());
 
-            IllegalStateException missingMapper = assertThrows(IllegalStateException.class,
-                    () -> GraphQLHttpClient.builder().endpoint(URI.create("http://localhost/graphql")).build());
-            assertEquals("The objectMapper setting is required to build a GraphQLHttpClient", missingMapper.getMessage());
-
             IllegalArgumentException relativeEndpoint = assertThrows(IllegalArgumentException.class,
                     () -> GraphQLHttpClient.builder().endpoint(URI.create("/graphql")).objectMapper(mapper).build());
             assertEquals("The endpoint setting must be an absolute HTTP(S) URI with a host and no query or fragment",
