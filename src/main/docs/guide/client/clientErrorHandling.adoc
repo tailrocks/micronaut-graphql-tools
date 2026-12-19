@@ -111,6 +111,33 @@ A declarative method that returns the payload behaves like `dataOrThrow()`. A me
 
 A few methods spare a caller the null checks, the partial-data checks and its own status check. They only read what the response and its errors already hold.
 
+Data and errors can coexist in a GraphQL response, so the three ways to read the data differ in what they accept:
+
+[cols="2,2,2,2", options="header"]
+|===
+| Response | `data()` | `requireData()` | `dataOrThrow()`
+
+| Full result: data, no errors
+| The data.
+| The data.
+| The data.
+
+| Partial result: data and errors
+| The data.
+| The data, with the failed fields `null`.
+| Throws `GraphQLErrorsException`.
+
+| `data` is `null` with errors
+| `null`.
+| Throws `GraphQLErrorsException`.
+| Throws `GraphQLErrorsException`.
+
+| `data` is `null` without errors
+| `null`.
+| Throws `GraphQLClientException` (`no-data`).
+| `null`. Throws `GraphQLClientException` (`no-data`) when there is no `data` entry at all.
+|===
+
 [cols="2,5", options="header"]
 |===
 | Member | Result
@@ -122,13 +149,13 @@ A few methods spare a caller the null checks, the partial-data checks and its ow
 | `true` when the response has data and errors.
 
 | `GraphQLResponse.requireData()`
-| The data, never `null`. It throws `GraphQLErrorsException` when there are errors (also for partial data), like `dataOrThrow()`, and `GraphQLClientException` with the code `no-data` when there are no errors and the data is `null` or absent. `dataOrThrow()` returns `null` for `"data": null` without errors; `requireData()` does not.
+| The data, never `null`, also when there are errors: the data of a partial result, with the failed fields `null`. It is the non-null replacement for `data()`, like a Kotlin `data!!` with a typed exception. It throws `GraphQLErrorsException` (with the response) when the data is `null` or absent and there are errors, and `GraphQLClientException` with the code `no-data` when the data is `null` or absent and there are no errors. `dataOrThrow()` is the strict reading: it throws on any error.
 
 | `GraphQLResponse.isSuccessStatus()`
 | `true` when no HTTP response is attached or its status is 2xx.
 
 | `GraphQLResponse.requireSuccessStatus()`
-| The response itself on a success status. Otherwise it throws the `GraphQLTransportException` that <<clientFailOnErrorStatus,`failOnErrorStatus`>> throws (the message names `requireSuccessStatus`), with the status, the headers, the start of the body and `getResponse()`.
+| The response itself on a success status. Otherwise it throws the `GraphQLTransportException` that <<clientFailOnErrorStatus,`failOnErrorStatus`>> throws (the message names `requireSuccessStatus`), with the status, the headers, the start of the body and `getResponse()`. Match a `GraphQLTransportException` on `getStatus()`, `getResponse()` or the error codes, not on the message text, which belongs to the library and can change.
 
 | `GraphQLResponse.errorsWithCode(code)`
 | The errors whose `code()` is the given code, in order.
@@ -144,7 +171,7 @@ The default client keeps an error status as a value. A caller that wants a failu
 
 snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="success", indent="0"]
 
-A partial result has data and errors, and `requireData()` throws it as `GraphQLErrorsException` with the response attached:
+A partial result has data and errors. `requireData()` returns the data with the failed field `null`, and `dataOrThrow()` throws `GraphQLErrorsException` with the response attached:
 
 snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="partial", indent="0"]
 

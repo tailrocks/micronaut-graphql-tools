@@ -129,22 +129,27 @@ public record GraphQLResponse<D>(
     }
 
     /**
-     * Returns the {@code data}, which is never {@code null}. Unlike {@link #dataOrThrow()}, which returns {@code null} for
-     * {@code "data": null} without errors, this method throws then too, so the caller does not need a {@code null} check.
+     * Returns the {@code data}, which is never {@code null}: the non-null replacement for {@link #data()}. It mirrors a Kotlin
+     * {@code data!!} with a typed exception in place of a {@link NullPointerException}. GraphQL allows {@code data} and {@code errors}
+     * together, so the data of a partial result is returned, and its failed fields are {@code null} in it; read {@link #errors()} to
+     * see them. Use {@link #dataOrThrow()} for the strict reading, which throws on any error.
      *
-     * @return the {@code data}
-     * @throws GraphQLErrorsException when the response has errors, even when it has partial data
-     * @throws GraphQLClientException with the code {@link GraphQLClientException#NO_DATA} when the response has no errors and its
-     *                                {@code data} is absent or {@code null}
+     * @return the {@code data}, also when the response has errors
+     * @throws GraphQLErrorsException when the {@code data} is {@code null} or absent and the response has errors; it carries the response
+     * @throws GraphQLClientException with the code {@link GraphQLClientException#NO_DATA} when the {@code data} is {@code null} or absent
+     *                                and the response has no errors
      * @since 1.0.0
      */
     @NonNull
     public D requireData() {
-        D value = dataOrThrow();
-        if (value == null) {
-            throw new GraphQLClientException(GraphQLClientException.NO_DATA, "The response carried no data: the data is null");
+        if (data != null) {
+            return data;
         }
-        return value;
+        if (!errors.isEmpty()) {
+            throw new GraphQLErrorsException(errors, this);
+        }
+        throw new GraphQLClientException(GraphQLClientException.NO_DATA,
+                hasData ? "The response carried no data: the data is null" : "The response carried no data: it has no data entry");
     }
 
     /**

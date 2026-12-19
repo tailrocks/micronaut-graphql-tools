@@ -31,6 +31,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,15 +59,18 @@ class ResponseHelpersTest extends AbstractTest {
     }
 
     @Test
-    void aPartialResultHasDataAndErrorsAndRequireDataThrows() {
+    void aPartialResultIsReturnedByRequireDataAndThrownByDataOrThrow() {
         // tag::partial[]
         GraphQLResponse<Partial> response = client.partial();
 
         assertTrue(response.hasErrors());
         assertTrue(response.isPartial());
-        assertEquals("introduced introduced", response.data().introduced());
 
-        GraphQLErrorsException failure = assertThrows(GraphQLErrorsException.class, response::requireData);
+        Partial data = response.requireData();
+        assertEquals("introduced introduced", data.introduced());
+        assertNull(data.unreliable());
+
+        GraphQLErrorsException failure = assertThrows(GraphQLErrorsException.class, response::dataOrThrow);
         assertEquals(List.of("unreliable"), failure.getResponse().errors().getFirst().path());
         // end::partial[]
     }

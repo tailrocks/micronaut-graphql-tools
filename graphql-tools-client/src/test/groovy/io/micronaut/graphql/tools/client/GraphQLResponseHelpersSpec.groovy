@@ -76,23 +76,38 @@ class GraphQLResponseHelpersSpec extends Specification {
         response('x', true, []).requireData() == 'x'
     }
 
-    void "requireData throws the errors exception that dataOrThrow throws, with the response, also for partial data"() {
+    void "requireData returns the data of a partial result, where dataOrThrow throws with the response"() {
         given:
         def partial = response('x', true, [GraphQLError.of('boom')])
 
-        when:
-        partial.requireData()
-
-        then:
-        def e = thrown(GraphQLErrorsException)
-        e.errors == partial.errors()
-        e.response.is(partial)
+        expect:
+        partial.requireData() == 'x'
 
         when:
         partial.dataOrThrow()
 
         then:
-        thrown(GraphQLErrorsException)
+        def e = thrown(GraphQLErrorsException)
+        e.errors == partial.errors()
+        e.response.is(partial)
+    }
+
+    void "requireData throws the errors exception with the response when the data is #shape and there are errors"() {
+        given:
+        def failed = response(null, hasData, [GraphQLError.of('boom')])
+
+        when:
+        failed.requireData()
+
+        then:
+        def e = thrown(GraphQLErrorsException)
+        e.errors == failed.errors()
+        e.response.is(failed)
+
+        where:
+        shape    | hasData
+        'null'   | true
+        'absent' | false
     }
 
     void "requireData throws a no-data failure when the data is null without errors, where dataOrThrow returns null"() {
@@ -111,13 +126,22 @@ class GraphQLResponseHelpersSpec extends Specification {
         e.message == '[no-data] The response carried no data: the data is null'
     }
 
-    void "requireData throws a no-data failure when the response has no data entry and no errors"() {
+    void "requireData throws a no-data failure when the response has no data entry and no errors, as dataOrThrow does"() {
+        given:
+        def absent = response(null, false, [])
+
         when:
-        response(null, false, []).requireData()
+        absent.requireData()
 
         then:
         def e = thrown(GraphQLClientException)
         e.code == GraphQLClientException.NO_DATA
+
+        when:
+        absent.dataOrThrow()
+
+        then:
+        thrown(GraphQLClientException)
     }
 
     void "a response without an http response has a success status and requireSuccessStatus returns it"() {

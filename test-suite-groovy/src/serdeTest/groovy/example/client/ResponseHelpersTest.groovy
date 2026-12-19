@@ -51,7 +51,7 @@ class ResponseHelpersTest extends Specification {
         // end::success[]
     }
 
-    def 'a partial result has data and errors and requireData throws'() {
+    def 'a partial result is returned by requireData and thrown by dataOrThrow'() {
         when:
         // tag::partial[]
         GraphQLResponse<Partial> response = client.partial()
@@ -59,10 +59,16 @@ class ResponseHelpersTest extends Specification {
         then:
         response.hasErrors()
         response.partial
-        response.data().introduced == 'introduced introduced'
 
         when:
-        response.requireData()
+        Partial data = response.requireData()
+
+        then:
+        data.introduced == 'introduced introduced'
+        data.unreliable == null
+
+        when:
+        response.dataOrThrow()
 
         then:
         GraphQLErrorsException failure = thrown()

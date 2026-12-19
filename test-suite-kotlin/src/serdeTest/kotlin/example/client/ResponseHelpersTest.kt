@@ -21,6 +21,7 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -50,15 +51,18 @@ class ResponseHelpersTest(
     }
 
     @Test
-    fun aPartialResultHasDataAndErrorsAndRequireDataThrows() = runBlocking {
+    fun aPartialResultIsReturnedByRequireDataAndThrownByDataOrThrow() = runBlocking {
         // tag::partial[]
         val response = client.partial()
 
         assertTrue(response.hasErrors())
         assertTrue(response.isPartial)
-        assertEquals("introduced introduced", response.data()!!.introduced)
 
-        val failure = assertThrows(GraphQLErrorsException::class.java) { response.requireData() }
+        val data = response.requireData()
+        assertEquals("introduced introduced", data.introduced)
+        assertNull(data.unreliable)
+
+        val failure = assertThrows(GraphQLErrorsException::class.java) { response.dataOrThrow() }
         assertEquals(listOf<Any>("unreliable"), failure.response.errors().first().path())
         // end::partial[]
     }
