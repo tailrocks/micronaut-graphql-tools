@@ -98,6 +98,7 @@ final class ClientEmitter implements Emitter {
     private static final ClassName JSON_ENUM_DEFAULT = ClassName.get(JACKSON, "JsonEnumDefaultValue");
     private static final ClassName ARGUMENT = ClassName.get("io.micronaut.core.type", "Argument");
     private static final ClassName OPERATION_TYPE = ClassName.get("io.micronaut.graphql.tools.client", "OperationType");
+    private static final ClassName OTHER_TYPE = ClassName.get("io.micronaut.graphql.tools.client", "OtherType");
     private static final ClassName OPERATION_DESCRIPTOR = ClassName.get("io.micronaut.graphql.tools.client", "OperationDescriptor");
     private static final ClassName OBJECTS = ClassName.get(java.util.Objects.class);
     private static final String TYPENAME = "__typename";
@@ -483,6 +484,10 @@ final class ClientEmitter implements Emitter {
             }
             for (Names member : type.memberOf()) {
                 spec.addSuperinterface(JavaTypes.className(member));
+            }
+            // the record that reads the types that the selection does not name, and a type that the client does not know, is the marker
+            if (others.contains(names.qualifiedName())) {
+                spec.addSuperinterface(OTHER_TYPE);
             }
             for (Field field : components) {
                 ParameterSpec.Builder component = component(field);

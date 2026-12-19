@@ -15,6 +15,9 @@
 
     <suppress checks="MissingJavadocType" files=".*doc-examples.*" />
 
+    <!-- OtherType names its accessor as the field __typename of GraphQL, which the record components of the generated models have. -->
+    <suppress checks="MethodName" files="client[\\/]OtherType\.java" />
+
     <!-- Test sources only: fixture fields are public on purpose, so VisibilityModifier does not apply. -->
     <suppress checks="VisibilityModifier" files=".*[\\/]src[\\/]test[\\/]java[\\/].*" />
     <!-- Test sources only: stub and fixture classes are not designed for extension, so DesignForExtension does not apply. -->

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import java.util.List;
 import java.util.Objects;
@@ -241,7 +242,7 @@ public final class LibraryCreateBookMutation implements OperationDescriptor<Libr
     @Serdeable
     public record AsBookError(
             String __typename
-    ) implements Error {
+    ) implements Error, OtherType {
     }
 
     /**

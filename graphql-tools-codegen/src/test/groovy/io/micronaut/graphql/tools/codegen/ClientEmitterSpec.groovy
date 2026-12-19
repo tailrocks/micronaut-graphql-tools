@@ -199,6 +199,16 @@ class ClientEmitterSpec extends Specification {
         kotlin.output.contains('String?')
     }
 
+    def "the fallback member of every abstract selection implements OtherType and the other members do not"() {
+        given:
+        def selections = checkedCompilation().otherTypeMembers(checkedCompilation().loader())
+
+        expect:
+        selections.size() == 3
+        selections.every { it.marked.size() == 1 && it.marked.first().endsWith('Other') }
+        selections.every { it.unmarked.every { name -> !name.endsWith('Other') } }
+    }
+
     def "Micronaut Serialization reads the responses of the operations, including an unknown type and an unknown enum value"() {
         given:
         def loader = checkedCompilation().isolated()
@@ -206,6 +216,7 @@ class ClientEmitterSpec extends Specification {
         Thread.currentThread().contextClassLoader = loader
         def context = loader.loadClass('io.micronaut.context.ApplicationContext').builder().classLoader(loader).start()
         def mapper = context.getBean(loader.loadClass('io.micronaut.serde.ObjectMapper'))
+        def otherType = loader.loadClass('io.micronaut.graphql.tools.client.OtherType')
 
         when:
         def search = mapper.readValue('''{"search": [
@@ -218,6 +229,8 @@ class ClientEmitterSpec extends Specification {
         then:
         results*.class*.simpleName == ['SearchSearchFolder', 'SearchSearchFile', 'SearchSearchUser', 'SearchSearchOther']
         results*.__typename() == ['Folder', 'File', 'User', 'Mystery']
+        results*.class.collect { otherType.isAssignableFrom(it) } == [false, false, false, true]
+        otherType.cast(results[3]).__typename() == 'Mystery'
         results[0].name() == 'docs'
         results[0].createdAt() == OffsetDateTime.parse('2020-01-02T03:04:05Z')
         results[1].bytes() == 12
@@ -230,6 +243,10 @@ class ClientEmitterSpec extends Specification {
         node.class.simpleName == 'FindNodeNodeFolder'
         node.children()*.class*.simpleName == ['FolderBitsChildrenOther']
         node.children()[0].__typename() == 'File'
+
+        and: 'a type of the schema that the selection does not name is read as the other record as well, so it matches the marker'
+        otherType.isInstance(node.children()[0])
+        !otherType.isInstance(node)
 
         when:
         def user = mapper.readValue('{"user": {"id": "1", "name": "n", "role": "SUPERUSER", "posts": null}}',
