@@ -140,21 +140,21 @@ A few methods spare a caller the null checks, the partial-data checks and its ow
 | The extension as an `Optional` when it is an instance of the type.
 |===
 
-A client that keeps error statuses as values (the default) and a caller that wants one answer to end the call as an exception can combine them:
+The default client keeps an error status as a value. A caller that wants a failure to end the call as an exception combines the helpers. A successful response gives its data in one call:
 
-[source,java]
-----
-GraphQLResponse<Book> response = client.executeBlocking(request);
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="success", indent="0"]
 
-Book book = response.requireSuccessStatus().requireData();
+A partial result has data and errors, and `requireData()` throws it as `GraphQLErrorsException` with the response attached:
 
-if (response.isPartial()) {
-    // some fields failed: the others are in response.data()
-}
-if (!response.errorsWithCode("RATE_LIMITED").isEmpty()) {
-    // a retry or a back-off
-}
-----
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="partial", indent="0"]
+
+An error with an `extensions.code` is found by its code, and any other extension is read with its type:
+
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="error-code", indent="0"]
+
+An error status is a value until the caller requires the status. `requireSuccessStatus()` then throws the `GraphQLTransportException` with the decoded response:
+
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="error-status", indent="0"]
 
 == Errors that are data
 
