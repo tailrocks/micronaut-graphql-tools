@@ -24,7 +24,6 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpResponse;
 
-
 /**
  * Decides, from the status and the body, whether an HTTP response is a GraphQL response or a transport failure.
  */

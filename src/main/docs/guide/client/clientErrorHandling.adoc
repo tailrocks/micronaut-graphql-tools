@@ -98,7 +98,7 @@ A `GraphQLError` is a record with the message, the locations, the path and the e
 
 == GraphQL errors and partial data
 
-A response with errors can hold data too, because a field that fails is `null` and the others are returned. The response carries both. `dataOrThrow()` throws `GraphQLErrorsException` as soon as there is an error, and the exception keeps the response, so the partial data is not lost:
+A response with errors can hold data too, because a field that fails is `null` and the others are returned. The response carries both. `dataOrThrow()` throws `GraphQLErrorsException` as soon as there is an error, and the exception keeps the response, so the partial data is not lost. `requireData()` is the lenient reading: it returns the partial data and throws only when there is no data at all. Code that moves from Apollo Kotlin should note that the names are the other way round there, where `dataOrThrow()` is lenient:
 
 snippet::example.client.ExampleClient[project-base="test-suite", source="serdeTest", tags="partial-data", indent="0"]
 
@@ -132,10 +132,15 @@ Data and errors can coexist in a GraphQL response, so the three ways to read the
 | Throws `GraphQLErrorsException`.
 | Throws `GraphQLErrorsException`.
 
-| `data` is `null` without errors
+| `"data": null` without errors, or a nullable root field unwrapped to `null`
 | `null`.
 | Throws `GraphQLClientException` (`no-data`).
-| `null`. Throws `GraphQLClientException` (`no-data`) when there is no `data` entry at all.
+| `null`.
+
+| No `data` entry and no errors (the HTTP client rejects such a body with a `GraphQLTransportException`; a subscription result is not checked)
+| `null`.
+| Throws `GraphQLClientException` (`no-data`).
+| Throws `GraphQLClientException` (`no-data`).
 |===
 
 [cols="2,5", options="header"]

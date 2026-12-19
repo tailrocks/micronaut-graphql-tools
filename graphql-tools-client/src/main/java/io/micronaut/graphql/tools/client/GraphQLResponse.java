@@ -19,8 +19,8 @@ import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
-import io.micronaut.http.HttpResponse;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
+import io.micronaut.http.HttpResponse;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -91,6 +91,8 @@ public record GraphQLResponse<D>(
     /**
      * Returns the {@code data}, or throws when the response has errors or no {@code data} entry. The result is {@code null}
      * only when the server sent {@code "data": null} without errors, or a {@code null} root field that was unwrapped.
+     * This is the strict reading: any error throws. For a partial result, which keeps the data that did not fail, use
+     * {@link #requireData()}.
      *
      * @return the {@code data}
      * @throws GraphQLErrorsException when the response has errors, even when it has partial data

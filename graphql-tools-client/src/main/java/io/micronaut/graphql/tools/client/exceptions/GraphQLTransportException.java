@@ -153,7 +153,6 @@ public class GraphQLTransportException extends GraphQLClientException {
         return response;
     }
 
-
     /**
      * The failure of a response whose status is an error and whose body is a GraphQL response, for {@code failOnErrorStatus} and for
      * {@link GraphQLResponse#requireSuccessStatus()}. Library code only.
