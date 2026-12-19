@@ -14,10 +14,10 @@ in the sibling module
 
 ## Responsibility
 
-- One `RequestObserver` bean (`@Internal`, from `graphql-tools`) that records server metrics, and one `ClientRequestObserver`
+- One `GraphQLRequestObserver` bean (internal implementation, the public type is from `graphql-tools`) that records server metrics, and one `ClientRequestObserver`
   bean (`@Internal`, from `graphql-tools-client`) when that module is present.
 - The `graphql.request` server timer and the `graphql.client.requests` timer for dispatched HTTP queries and mutations, both
-  tagged by operation name (capped, with `other` and `anonymous`) and outcome. The client timer is also tagged by operation type. The DataLoader counters
+  tagged by operation name (capped, with `other` and `anonymous`) and outcome. The client timer is also tagged by operation type. `GraphQLMeterTags` beans of an application add tags to the server timer. The DataLoader counters
   (`graphql.dataloader.batches`, `.batch.keys`) and the batch timer `graphql.dataloader.batch.duration` (tags `loader` and `outcome`; one `BatchObserver` bean, `@Internal`, off unless `micronaut.graphql.tools.execution.data-loader-timing` is true) are guarded by `@RequiresMetrics` and
   `micronaut.metrics.binders.graphql.enabled`.
 - The configuration: `micronaut.metrics.binders.graphql.enabled` and `.max-operations`.
@@ -32,7 +32,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.micrometer` | Public API | `GraphQLMetrics`: the meter names and tags |
+| `io.micronaut.graphql.tools.micrometer` | Public API | `GraphQLMetrics`: the meter names and tags; `GraphQLMeterTags` (experimental): the tags that an application adds to the request timer |
 | `...micrometer.internal` | Internal | The observer, the cap on operation names and the configuration class |
 
 ## Who uses it
@@ -41,7 +41,7 @@ Applications that use `micronaut-graphql-tools` and want request metrics.
 
 ## Public and internal
 
-- `GraphQLMetrics` is the only public type. It names things; it creates nothing.
+- `GraphQLMetrics` names things and creates nothing. `GraphQLMeterTags` (experimental) is the one extension point: an application implements it as a bean.
 - Every class under `io.micronaut.graphql.tools.micrometer.internal` is `@Internal`. Do not use it from application code.
 - The configuration keys are documented in the guide page on observability (`src/main/docs/guide/observability.adoc`).
 

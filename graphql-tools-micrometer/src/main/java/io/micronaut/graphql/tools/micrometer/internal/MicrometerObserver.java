@@ -19,6 +19,7 @@ import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
 import io.micronaut.context.annotation.Requires;
@@ -26,27 +27,40 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics;
-import io.micronaut.graphql.tools.internal.observer.RequestObserver;
+import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
+import io.micronaut.graphql.tools.internal.observer.FailureLog;
+import io.micronaut.graphql.tools.micrometer.GraphQLMeterTags;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Map;
 
 /**
- * Records the request timer and the DataLoader batch counters in the application's {@link MeterRegistry}.
+ * Records the request timer and the DataLoader batch counters in the application's {@link MeterRegistry}. A tag contributor
+ * that throws loses its own tags, and a registry that rejects the timer loses the timer of that request; neither stops the
+ * DataLoader counters. The stack trace of a failure that repeats on every request is logged once for each contributor class or
+ * exception class; the later failures log one line.
  */
 @Internal
 @Singleton
 @RequiresMetrics
 @Requires(classes = MeterRegistry.class)
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
-final class MicrometerObserver implements RequestObserver {
+final class MicrometerObserver implements GraphQLRequestObserver {
+
+    private static final Logger LOG = LoggerFactory.getLogger(MicrometerObserver.class);
 
     private final MeterRegistry registry;
     private final OperationNames operations;
+    private final GraphQLMeterTags[] contributors;
+    private final FailureLog failures = new FailureLog(LOG);
 
-    MicrometerObserver(MeterRegistry registry, GraphQLMetricsConfiguration configuration) {
+    MicrometerObserver(MeterRegistry registry, GraphQLMetricsConfiguration configuration, List<GraphQLMeterTags> contributors) {
         this.registry = registry;
+        this.contributors = contributors.toArray(new GraphQLMeterTags[0]);
         this.operations = new OperationNames(configuration.getMaxOperations());
     }
 
@@ -59,9 +73,17 @@ final class MicrometerObserver implements RequestObserver {
     public void end(Object token, @Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
                     @Nullable Throwable failure, GraphQLContext context) {
         boolean failed = failure != null || result == null || !result.getErrors().isEmpty();
-        ((Timer.Sample) token).stop(registry.timer(GraphQLMetrics.REQUEST_TIMER,
-                GraphQLMetrics.OPERATION_TAG, operations.tag(operationName),
-                GraphQLMetrics.OUTCOME_TAG, failed ? GraphQLMetrics.ERROR : GraphQLMetrics.SUCCESS));
+        String operation = operations.tag(operationName);
+        String outcome = failed ? GraphQLMetrics.ERROR : GraphQLMetrics.SUCCESS;
+        try {
+            Timer timer = contributors.length == 0
+                    ? registry.timer(GraphQLMetrics.REQUEST_TIMER, GraphQLMetrics.OPERATION_TAG, operation, GraphQLMetrics.OUTCOME_TAG, outcome)
+                    : registry.timer(GraphQLMetrics.REQUEST_TIMER, tags(operation, outcome, operationName, operationType, result, context));
+            ((Timer.Sample) token).stop(timer);
+        } catch (Throwable e) {
+            failures.warn("timer " + e.getClass().getName(),
+                    "The registry rejected the " + GraphQLMetrics.REQUEST_TIMER + " timer of a request; the request is not affected", e);
+        }
         DataLoaderBatchStatistics batches = DataLoaderBatchStatistics.of(context);
         if (batches != null) {
             for (Map.Entry<String, DataLoaderBatchStatistics.Counts> entry : batches.getCounts().entrySet()) {
@@ -69,6 +91,25 @@ final class MicrometerObserver implements RequestObserver {
                 count(GraphQLMetrics.DATA_LOADER_BATCH_KEYS, entry.getKey(), entry.getValue().keys());
             }
         }
+    }
+
+    /**
+     * The tags of the contributors, then the built-in ones: a later tag replaces an earlier one of the same key. A contributor
+     * that throws, or returns a null tag, adds none of its tags.
+     */
+    private Tags tags(String operation, String outcome, @Nullable String operationName, @Nullable String operationType,
+                      @Nullable ExecutionResult result, GraphQLContext context) {
+        Tags tags = Tags.empty();
+        for (GraphQLMeterTags contributor : contributors) {
+            try {
+                tags = tags.and(contributor.tags(operationName, operationType, result, context));
+            } catch (Throwable e) {
+                String name = contributor.getClass().getName();
+                failures.warn("tags " + name, "The meter tags of " + name + " threw; its tags are left out of the "
+                        + GraphQLMetrics.REQUEST_TIMER + " timer of this request", e);
+            }
+        }
+        return tags.and(GraphQLMetrics.OPERATION_TAG, operation, GraphQLMetrics.OUTCOME_TAG, outcome);
     }
 
     private void count(String meter, String loader, long amount) {

@@ -131,4 +131,59 @@ abstract class ObservabilityExampleSpec extends Specification {
     }
     // end::timed-resolver[]
 
+    // tag::observer-test[]
+    void 'an observer bean sees each step of a request'() {
+        given:
+        ApplicationContext context = ApplicationContext.run([:], ObservabilityFixtures.OBSERVED, ObservabilityExtensions.EXTENSIONS)
+
+        when:
+        execute(context, 'query Hello { observedHello }', 'Hello')
+
+        then:
+        context.getBean(ObservabilityExtensions.RecordedRequests).events ==
+                ['start', 'operationStarted token Hello query', 'dispatched token', 'end token Hello query errors=0']
+
+        cleanup:
+        context.close()
+    }
+    // end::observer-test[]
+
+    // tag::meter-tags-test[]
+    void 'a meter tags bean adds a tag to the request timer'() {
+        given:
+        ApplicationContext context = ApplicationContext.run([:], ObservabilityFixtures.OBSERVED, ObservabilityExtensions.EXTENSIONS)
+
+        when:
+        execute(context, 'query Hello { observedHello }', 'Hello')
+        def timer = context.getBean(MeterRegistry).find('graphql.request')
+                .tags('operation', 'Hello', 'outcome', 'success', 'type', 'query').timer()
+
+        then:
+        timer != null
+        timer.count() == 1
+
+        cleanup:
+        context.close()
+    }
+    // end::meter-tags-test[]
+
+    // tag::span-extension-test[]
+    void 'an extractor bean adds an attribute and another names the request span'() {
+        given:
+        ApplicationContext context = ApplicationContext.run([:], ObservabilityFixtures.OBSERVED, ObservabilityExtensions.EXTENSIONS)
+
+        when:
+        execute(context, 'query Hello { observedHello }', 'Hello')
+        def span = context.getBean(InMemorySpanExporter).finishedSpanItems[0]
+
+        then:
+        span.name == 'graphql query Hello'
+        span.attributes.get(AttributeKey.longKey('app.graphql.errors')) == 0L
+        span.attributes.get(AttributeKey.stringKey('graphql.operation.name')) == 'Hello'
+
+        cleanup:
+        context.close()
+    }
+    // end::span-extension-test[]
+
 }

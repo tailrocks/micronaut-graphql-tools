@@ -57,7 +57,7 @@ Each package has a `package-info.java`. The [API map](../CONTRIBUTING.md#api-map
 | `io.micronaut.graphql.tools.internal.wiring.interfaces` | Internal | The binding of interface and union types and of the fields an object type shares with its interfaces |
 | `io.micronaut.graphql.tools.internal.checks` | Internal | The startup checks and validators |
 | `io.micronaut.graphql.tools.internal.manifest` | Internal | Recording and writing the binding manifest |
-| `io.micronaut.graphql.tools.internal.observer` | Internal | The observer SPI of the request hooks (`RequestObserver`) and the one `Instrumentation` bean that calls the observers; the Micrometer and OpenTelemetry modules contribute the observers |
+| `io.micronaut.graphql.tools.internal.observer` | Internal | The observer SPI of the batches (`BatchObserver`) and the one `Instrumentation` bean that calls every `GraphQLRequestObserver` bean; the Micrometer and OpenTelemetry modules contribute the observers |
 | `io.micronaut.graphql.tools.internal.model` | Internal | The runtime registries and models of the beans and types |
 
 ## Who uses it

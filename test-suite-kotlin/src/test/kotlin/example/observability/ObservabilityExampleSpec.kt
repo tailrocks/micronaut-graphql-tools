@@ -109,6 +109,49 @@ abstract class ObservabilityExampleSpec {
     }
     // end::timed-resolver[]
 
+    // tag::observer-test[]
+    @Test
+    fun anObserverBeanSeesEachStepOfARequest() {
+        ApplicationContext.run(emptyMap<String, Any>(), OBSERVED, EXTENSIONS).use { context ->
+            execute(context, "query Hello { observedHello }", "Hello")
+
+            assertEquals(
+                listOf("start", "operationStarted token Hello query", "dispatched token", "end token Hello query errors=0"),
+                context.getBean(RecordedRequests::class.java).events,
+            )
+        }
+    }
+    // end::observer-test[]
+
+    // tag::meter-tags-test[]
+    @Test
+    fun aMeterTagsBeanAddsATagToTheRequestTimer() {
+        ApplicationContext.run(emptyMap<String, Any>(), OBSERVED, EXTENSIONS).use { context ->
+            execute(context, "query Hello { observedHello }", "Hello")
+
+            val timer = checkNotNull(
+                context.getBean(MeterRegistry::class.java).find("graphql.request")
+                    .tags("operation", "Hello", "outcome", "success", "type", "query").timer(),
+            ) { "no graphql.request timer tagged type=query" }
+            assertEquals(1, timer.count())
+        }
+    }
+    // end::meter-tags-test[]
+
+    // tag::span-extension-test[]
+    @Test
+    fun anExtractorBeanAddsAnAttributeAndAnotherNamesTheRequestSpan() {
+        ApplicationContext.run(emptyMap<String, Any>(), OBSERVED, EXTENSIONS).use { context ->
+            execute(context, "query Hello { observedHello }", "Hello")
+
+            val span = context.getBean(InMemorySpanExporter::class.java).finishedSpanItems.first()
+            assertEquals("graphql query Hello", span.name)
+            assertEquals(0L, span.attributes.get(AttributeKey.longKey("app.graphql.errors")))
+            assertEquals("Hello", span.attributes.get(AttributeKey.stringKey("graphql.operation.name")))
+        }
+    }
+    // end::span-extension-test[]
+
     private fun names(context: ApplicationContext): List<String> =
         context.getBean(InMemorySpanExporter::class.java).finishedSpanItems.map { it.name }
 
