@@ -18,6 +18,7 @@ The generated tables below list the type and the default of every key. This tabl
 |`resolver-directives` |empty |Directive names that mark a field as bound by a type resolver method. |<<precedence,Precedence>>
 |`strict` |`true` |The shorthand for the severity of every check without an entry in `checks`: `true` is `fail`, `false` is `warn`. |<<checkSeverity,Check severity>>
 |`checks.<code>` |none |The severity (`fail`, `warn` or `ignore`) of one check. An entry wins over `strict`. |<<checkSeverity,Check severity>>
+|`checks.graphql-java-floor` |`warn` |What the startup does when the graphql-java on the classpath is older than the floor that this line is tested with: `warn` logs one WARN line, `fail` stops the startup with the same message, `ignore` skips the check. |<<compatibility,Compatibility>>
 |`allow.unreachable`, `allow.inert-directives`, `allow.schema-customizer-directives`, `allow.findings` |empty |What the checks accept: unreachable types, directives without wiring, and manifest lines of findings. |<<checkSeverity,Check severity>>
 |`resolver-accessor-prefixes` |`false` |Lets a resolver method named `getX` or `isX` bind the field `x`. |<<renaming,Binding a field to a differently named member>>
 |`type-class-convention` |none |A class name pattern with `{Type}` that picks the class of an object type of a union or interface. |<<typeSystem,Type System>>

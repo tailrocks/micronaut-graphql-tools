@@ -1328,9 +1328,9 @@ The same code, as a failure of one execution rather than of the startup, is rais
 [source,text]
 ----
 [invalid-check-setting] The checks setting is invalid:
-  micronaut.graphql.tools.checks.field-not-bound: a failure code, not a check; the checks are [unbound-resolver-method, root-method-several-operations, unbound-enum-constant, unmapped-input-property, nullable-primitive, unreachable-type, unreachable-value-type, unused-dictionary-entry, interface-read-through-implementation, unwired-directive].
+  micronaut.graphql.tools.checks.field-not-bound: a failure code, not a check; the checks are [unbound-resolver-method, root-method-several-operations, unbound-enum-constant, unmapped-input-property, nullable-primitive, unreachable-type, unreachable-value-type, unused-dictionary-entry, interface-read-through-implementation, unwired-directive, graphql-java-floor].
   micronaut.graphql.tools.checks.unbound-enum-constant: "sometimes" is not a severity; use fail, warn, ignore.
-  micronaut.graphql.tools.checks.unbound-method: not a code of the registry; the checks are [unbound-resolver-method, root-method-several-operations, unbound-enum-constant, unmapped-input-property, nullable-primitive, unreachable-type, unreachable-value-type, unused-dictionary-entry, interface-read-through-implementation, unwired-directive].
+  micronaut.graphql.tools.checks.unbound-method: not a code of the registry; the checks are [unbound-resolver-method, root-method-several-operations, unbound-enum-constant, unmapped-input-property, nullable-primitive, unreachable-type, unreachable-value-type, unused-dictionary-entry, interface-read-through-implementation, unwired-directive, graphql-java-floor].
 ----
 
 *Fix.* Use one of the check codes that the message lists, and one of `fail`, `warn` or `ignore`.
