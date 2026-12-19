@@ -1,0 +1,403 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.ws
+
+import graphql.ExecutionResult
+import graphql.ExecutionResultImpl
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import io.micronaut.configuration.graphql.GraphQLInvocation
+import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
+import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsConfiguration
+import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsResponse
+import io.micronaut.context.BeanContext
+import io.micronaut.core.type.Argument
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsHandler
+import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor
+import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.MutableHttpResponse
+import io.micronaut.json.JsonMapper
+import io.micronaut.scheduling.executor.ExecutorSelector
+import io.micronaut.websocket.CloseReason
+import io.micronaut.websocket.WebSocketSession
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
+import reactor.core.publisher.Mono
+import spock.lang.Specification
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The messages of the deprecated Apollo {@code graphql-ws} sub-protocol, as {@code micronaut-graphql} 4 sent them. */
+class ApolloProtocolSpec extends Specification {
+
+    private static final String START = '{"id":"7","type":"start","payload":{"query":"{ hello }"}}'
+
+    List<Map> sent = []
+    Closure<Publisher<ExecutionResult>> execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
+    List<CloseReason> closed = []
+    List<GraphQLConnectionInterceptor> interceptors = []
+    boolean keepAlive = true
+    boolean sendFails = false
+
+    def "connection_init is answered with connection_ack and, with the keep-alive on, ka"() {
+        given:
+        keepAlive = keepAliveOn
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        sent*.type == (keepAliveOn ? ['connection_ack', 'ka'] : ['connection_ack'])
+
+        where:
+        keepAliveOn << [true, false]
+    }
+
+    def "a start of a query is answered with data and complete, with the id of the operation"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        sent*.id == ['7', '7']
+        sent[0].payload == [data: [hello: 'world']]
+    }
+
+    def "a result with errors is an error message, and a start without a query is an error with the id"() {
+        given:
+        execution = { Mono.just(ExecutionResultImpl.newExecutionResult().addError(graphql.GraphqlErrorBuilder.newError().message('boom').build()).build()) }
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage(START, session)
+        handler.onMessage('{"id":"8","type":"start","payload":{}}', session)
+
+        then:
+        sent*.type == ['error', 'complete', 'error']
+        sent*.id == ['7', '7', '8']
+    }
+
+    def "a subscription sends data for each event and complete at its end, and stop cancels it with a complete"() {
+        given:
+        def events = Flux.just(ExecutionResultImpl.newExecutionResult().data([tick: 1]).build(),
+                ExecutionResultImpl.newExecutionResult().data([tick: 2]).build())
+        execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data(events).build()) }
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['data', 'data', 'complete']
+        sent*.payload.take(2) == [[data: [tick: 1]], [data: [tick: 2]]]
+
+        when: 'a stop of an operation that is not running sends nothing'
+        sent.clear()
+        handler.onMessage('{"id":"7","type":"stop"}', session)
+
+        then:
+        sent.isEmpty()
+    }
+
+    def "without an interceptor a start before connection_init runs as it always did"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        closed.isEmpty()
+    }
+
+    def "with an interceptor a start before connection_init is refused with connection_error and the close code 4401"() {
+        given:
+        interceptors = [{ GraphQLConnectionResult.accept() } as GraphQLConnectionInterceptor]
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['connection_error']
+        closed*.code == [4401]
+    }
+
+    def "a second connection_init closes the connection with 4429 and asks the interceptors once"() {
+        given:
+        def calls = new AtomicInteger()
+        interceptors = [{ calls.incrementAndGet(); GraphQLConnectionResult.accept() } as GraphQLConnectionInterceptor]
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        calls.get() == 1
+        sent*.type == ['connection_ack', 'ka']
+        closed*.code == [4429]
+    }
+
+    def "without an interceptor a repeated connection_init is acknowledged again"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        sent*.type == ['connection_ack', 'ka', 'connection_ack', 'ka']
+        closed.isEmpty()
+    }
+
+    def "a rejection answers connection_error, closes with its code and drops the messages that were waiting for it"() {
+        given:
+        interceptors = [{ GraphQLConnectionResult.reject(4403, 'Forbidden') } as GraphQLConnectionInterceptor]
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init","payload":{"token":"wrong"}}', session)
+        handler.onMessage(START, session)
+        handler.onMessage('{"id":"7","type":"stop"}', session)
+
+        then:
+        sent*.type == ['connection_error']
+        sent[0].payload == [message: 'Forbidden']
+        closed*.code == [4403]
+        closed*.reason == ['Forbidden']
+    }
+
+    def "a client that closes while the interceptor decides gets nothing, and the waiting messages are dropped"() {
+        given:
+        def entered = new CountDownLatch(1)
+        def release = new CountDownLatch(1)
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when: 'the interceptor is still deciding when the next message and the close arrive'
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        handler.onMessage(START, session)
+        handler.onClose(session)
+        release.countDown()
+        init.join(10_000)
+
+        then:
+        !init.alive
+        sent.isEmpty()
+        closed.isEmpty()
+    }
+
+    def "a failure while the decision is answered closes the connection with 1011 and drops the waiting messages"() {
+        given:
+        sendFails = true
+        def (handler, session) = connect()
+
+        when:
+        handler.onMessage('{"type":"connection_init"}', session)
+        sendFails = false
+        handler.onMessage(START, session)
+
+        then:
+        !('data' in sent*.type)
+        closed*.code == [1011]
+    }
+
+    def "a mutation is refused with an error message that has the id of the operation, and is not executed"() {
+        given:
+        def queries = []
+        execution = { queries << 'ran'; Mono.just(ExecutionResultImpl.newExecutionResult().data([status: 'mutation m1']).build()) }
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage(start, session)
+
+        then:
+        queries.isEmpty()
+        sent*.type == ['error']
+        sent*.id == ['9']
+        sent[0].payload.errors*.message == [message]
+        sent[0].payload.errors*.extensions == [[code: 'METHOD_NOT_ALLOWED']]
+        closed.isEmpty()
+
+        where:
+        start                                                                                                      | message
+        '{"id":"9","type":"start","payload":{"query":"mutation { status(id: \\"m1\\") }"}}'                    | 'A mutation cannot be executed over the Apollo protocol. Send it with POST.'
+        '{"id":"9","type":"start","payload":{"query":"mutation Save { status(id: \\"m1\\") }"}}'               | "The mutation 'Save' cannot be executed over the Apollo protocol. Send it with POST."
+        '{"id":"9","type":"start","payload":{"query":"query Q { hello } mutation Save { status(id: \\"m1\\") }","operationName":"Save"}}' | "The mutation 'Save' cannot be executed over the Apollo protocol. Send it with POST."
+    }
+
+    def "a query of a document that also has a mutation is executed when the query is the selected operation"() {
+        given:
+        def queries = []
+        execution = { queries << 'ran'; Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage('{"id":"9","type":"start","payload":{"query":"query Q { hello } mutation Save { status(id: \\"m1\\") }","operationName":"Q"}}', session)
+
+        then:
+        queries == ['ran']
+        sent*.type == ['data', 'complete']
+    }
+
+    def "an exception thrown synchronously while a message is handled is answered with connection_error and the connection stays open"() {
+        given:
+        execution = { throw new IllegalStateException('boom') }
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+
+        when:
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['connection_error']
+        closed.isEmpty()
+
+        when: 'the operation id is free again and the next message of the connection is handled'
+        execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
+        sent.clear()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        closed.isEmpty()
+    }
+
+    def "an Error thrown while a message is handled closes the connection with 1011 and the messages after it are skipped"() {
+        given:
+        execution = { throw new AssertionError('boom') }
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+
+        when:
+        handler.onMessage(START, session)
+        execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
+        handler.onMessage('{"id":"8","type":"start","payload":{"query":"{ hello }"}}', session)
+
+        then:
+        closed*.code == [1011]
+        sent.isEmpty()
+    }
+
+    def "an Error thrown by an interceptor closes the connection with 1011 and drops the waiting messages"() {
+        given:
+        interceptors = [{ throw new AssertionError('boom') } as GraphQLConnectionInterceptor]
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage(START, session)
+
+        then:
+        sent.isEmpty()
+        closed*.code == [1011]
+    }
+
+    def "a VirtualMachineError of an interceptor closes the connection with 1011, drops the waiting messages and is not swallowed"() {
+        given:
+        interceptors = [{ throw new OutOfMemoryError('boom') } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when:
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        thrown(OutOfMemoryError)
+        closed*.code == [1011]
+        sent.isEmpty()
+
+        when: 'a message that was waiting for the decision arrives afterwards'
+        handler.onMessage(START, session)
+
+        then:
+        sent.isEmpty()
+    }
+
+    def "a message that is not a known type is answered with connection_error"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(message, session)
+
+        then:
+        sent*.type == ['connection_error']
+
+        where:
+        message << ['{"type":"nope"}', '{"id":"1"}', 'not json']
+    }
+
+    private List connect() {
+        JsonMapper json = Mock(JsonMapper)
+        json.readValue(_ as String, _ as Argument) >> { String text, Argument type -> new JsonSlurper().parseText(text) }
+        GraphQLJsonSerializer serializer = Mock(GraphQLJsonSerializer)
+        serializer.serialize(_) >> { args ->
+            GraphQLApolloWsResponse response = args[0]
+            Map message = [type: response.type]
+            if (response.id != null) {
+                message.id = response.id
+            }
+            if (response.payload != null) {
+                message.payload = response.payload.specification
+            }
+            sent << (new JsonSlurper().parseText(JsonOutput.toJson(message)) as Map)
+            JsonOutput.toJson(message)
+        }
+        GraphQLInvocation invocation = new GraphQLInvocation() {
+            @Override
+            Publisher<ExecutionResult> invoke(GraphQLInvocationData data, HttpRequest request, MutableHttpResponse<String> response) {
+                execution()
+            }
+        }
+        GraphQLApolloWsConfiguration configuration = new GraphQLApolloWsConfiguration()
+        configuration.keepAliveEnabled = keepAlive
+        GraphQLToolsConfiguration toolsConfiguration = new GraphQLToolsConfiguration()
+        toolsConfiguration.execution.executor = 'none'
+        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, serializer, configuration, interceptors, toolsConfiguration,
+                Mock(ExecutorSelector), Mock(BeanContext))
+        def attributes = [:]
+        WebSocketSession session = Mock(WebSocketSession)
+        session.isOpen() >> true
+        session.put(_, _) >> { CharSequence key, Object value -> attributes[key.toString()] = value; null }
+        session.get(_, _) >> { CharSequence key, Class type -> Optional.ofNullable(attributes[key.toString()]) }
+        session.remove(_) >> { CharSequence key -> attributes.remove(key.toString()); null }
+        session.send(_) >> { if (sendFails) { throw new IllegalStateException('the socket is gone') }; Mono.empty() }
+        session.close(_) >> { CloseReason reason -> closed << reason; null }
+        handler.onOpen(session, Mock(HttpRequest))
+        [handler, session]
+    }
+}

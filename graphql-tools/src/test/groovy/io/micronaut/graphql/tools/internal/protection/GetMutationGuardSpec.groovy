@@ -42,10 +42,15 @@ class GetMutationGuardSpec extends Specification {
         new PreparsedDocumentEntry(new Parser().parseDocument(input.query))
     }
 
-    private ExecutionInput input(String query, String operationName, HttpMethod method, GraphQLTransport transport = GraphQLTransport.HTTP) {
+    private ExecutionInput input(String query, String operationName, HttpMethod method, GraphQLTransport transport = GraphQLTransport.HTTP,
+                                 boolean refuseMutations = false) {
         def input = ExecutionInput.newExecutionInput(query).operationName(operationName).build()
-        new ExecutionState(PropagatedContext.empty(), transport, HttpRequest.create(method, '/graphql'), null,
-                ConvertibleValues.empty(), null, null).storeIn(input.graphQLContext)
+        def state = new ExecutionState(PropagatedContext.empty(), transport, HttpRequest.create(method, '/graphql'), null,
+                ConvertibleValues.empty(), null, null)
+        if (refuseMutations) {
+            state.refuseMutations()
+        }
+        state.storeIn(input.graphQLContext)
         input
     }
 
@@ -125,5 +130,32 @@ class GetMutationGuardSpec extends Specification {
 
         where:
         method << [HttpMethod.GET, HttpMethod.HEAD]
+    }
+
+    void "a mutation of a WebSocket operation that refuses mutations is refused in the words of the Apollo protocol (cache #cached)"() {
+        given:
+        def guard = new GetMutationGuard(cached ? new DocumentCache(10) : null)
+
+        when:
+        guard.getDocumentAsync(input(query, name, HttpMethod.GET, GraphQLTransport.WEBSOCKET, true), parse).join()
+
+        then:
+        def e = thrown(CompletionException)
+        e.cause instanceof MutationOverGetException
+        e.cause.message == message
+
+        where:
+        query            | name    | cached | message
+        'mutation { b }' | null    | false  | 'A mutation cannot be executed over the Apollo protocol. Send it with POST.'
+        'mutation { b }' | null    | true   | 'A mutation cannot be executed over the Apollo protocol. Send it with POST.'
+        DOCUMENT         | 'Write' | false  | "The mutation 'Write' cannot be executed over the Apollo protocol. Send it with POST."
+    }
+
+    void "a query of a WebSocket operation that refuses mutations runs"() {
+        given:
+        def guard = new GetMutationGuard(null)
+
+        expect:
+        guard.getDocumentAsync(input(DOCUMENT, 'Read', HttpMethod.GET, GraphQLTransport.WEBSOCKET, true), parse).join().document != null
     }
 }

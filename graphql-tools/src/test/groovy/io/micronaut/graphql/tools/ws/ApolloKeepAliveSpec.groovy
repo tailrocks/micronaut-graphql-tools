@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.ws
 
 import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsKeepAlive
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsKeepAlive
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.websocket.WebSocketBroadcaster
 
@@ -27,13 +28,22 @@ type Query {
 }
 """
 
+    void "by default neither the keep-alive sender of micronaut-graphql nor the library's is a bean"() {
+        when:
+        startContext(SCHEMA, null, ['graphql.graphql-ws.enabled': true])
+
+        then:
+        !applicationContext.containsBean(GraphQLApolloWsKeepAlive)
+        !applicationContext.containsBean(LibraryGraphQLApolloWsKeepAlive)
+    }
+
     void "the keep-alive sender of the Apollo protocol needs a broadcaster that only a server provides, so it must not exist while the Apollo support is off"() {
         when:
         startContext(SCHEMA, null, ['graphql.graphql-ws.enabled': true] + config)
 
         then:
         !applicationContext.containsBean(WebSocketBroadcaster)
-        !applicationContext.getBeanDefinitions(GraphQLApolloWsKeepAlive).empty == present
+        !applicationContext.getBeanDefinitions(LibraryGraphQLApolloWsKeepAlive).empty == present
 
         where:
         config                                                                           | present

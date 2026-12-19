@@ -16,6 +16,7 @@
 package example.tck
 
 import graphql.GraphQLError
+import graphql.GraphqlErrorBuilder
 import graphql.execution.DataFetcherResult
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
@@ -96,8 +97,11 @@ class TickFailureMapper : GraphQLExceptionMapper<TickFailure> {
 @Requires(property = "tck.scenario", value = "websocket")
 class StreamCustomizer : GraphQLErrorsCustomizer {
 
+    // keeps the type, the path and the locations of the error, as the Java and Groovy customizers do
     override fun customize(errors: List<GraphQLError>): List<GraphQLError> = errors.map { error ->
-        MappedError(error.message, error.path ?: emptyList(), error.locations?.firstOrNull(), (error.extensions ?: emptyMap()) + ("stream" to "customized"))
+        GraphqlErrorBuilder.newError()
+            .message(error.message).path(error.path).locations(error.locations)
+            .errorType(error.errorType).extensions((error.extensions ?: emptyMap()) + ("stream" to "customized")).build()
     }
 }
 

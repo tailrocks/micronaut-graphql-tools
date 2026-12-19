@@ -185,6 +185,27 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     public Publisher<ExecutionResult> execute(GraphQLInvocationData data, GraphQLTransport transport,
                                               @Nullable HttpRequest<?> request, @Nullable MutableHttpResponse<?> response,
                                               ConvertibleValues<Object> attributes) {
+        return execute(data, transport, request, response, attributes, false);
+    }
+
+    /**
+     * Runs one operation of the deprecated Apollo WebSocket protocol, which never runs a mutation: one that the final
+     * {@code ExecutionInput} selects, after the customizer of the application, fails with {@link GetMutationGuard}'s refusal before
+     * any resolver runs.
+     *
+     * @param data       the query, operation name and variables
+     * @param request    the upgrade request
+     * @param attributes the connection attributes
+     * @return a publisher of the one result
+     */
+    public Publisher<ExecutionResult> executeOverApollo(GraphQLInvocationData data, @Nullable HttpRequest<?> request,
+                                                        ConvertibleValues<Object> attributes) {
+        return execute(data, GraphQLTransport.WEBSOCKET, request, null, attributes, true);
+    }
+
+    private Publisher<ExecutionResult> execute(GraphQLInvocationData data, GraphQLTransport transport,
+                                               @Nullable HttpRequest<?> request, @Nullable MutableHttpResponse<?> response,
+                                               ConvertibleValues<Object> attributes, boolean refuseMutations) {
         if (!selected) {
             throw new IllegalStateException("The library's GraphQLInvocation is not the one that serves the transport: the application "
                     + "provides its own GraphQLInvocation, so this bean was not set up. Call the application's invocation instead.");
@@ -192,6 +213,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         PropagatedContext captured = ExecutionState.withRequest(PropagatedContext.getOrEmpty(), transport, request);
         Mono<ExecutionResult> result = Mono.deferContextual(context -> {
             ExecutionState state = new ExecutionState(captured, transport, request, response, attributes, executor, customizerName);
+            if (refuseMutations) {
+                state.refuseMutations();
+            }
             if (disconnectWatcher != null && request != null && transport == GraphQLTransport.HTTP) {
                 state.disconnectWatcher(disconnectWatcher);
             }

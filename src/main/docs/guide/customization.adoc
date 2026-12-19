@@ -54,7 +54,7 @@ The application's engine then has the limits and the handler that it sets itself
 
 Add an `Instrumentation` as a bean, not in a customizer (see <<observability,Observability>>). The builder holds one instrumentation, and the library has already installed the whole chain on it before the customizers run: the `Instrumentation` beans, the depth and complexity limits, the field timeouts and `ObserverInstrumentation`. A customizer that calls `instrumentation(...)` on the builder replaces that chain, and the limits, the timeouts and the metrics and tracing of the observers are lost.
 
-The operation timeout, `micronaut.graphql.tools.execution.timeout`, and the refusal of a mutation over `GET` (see <<get-mutation,A mutation over GET>>) are not part of the engine factory. The library's `GraphQLInvocation` applies both, so they hold with an application `GraphQL` bean as long as the library's invocation serves the request. An application `GraphQLInvocation` (see <<customizationReplace,Replacing the schema or the engine>>) runs the operations itself and applies neither.
+The operation timeout, `micronaut.graphql.tools.execution.timeout`, and the refusal of a mutation over `GET` (see <<get-mutation,A mutation over GET>>) are not part of the engine factory. The library's `GraphQLInvocation` applies both, so they hold with an application `GraphQL` bean as long as the library's invocation serves the request. An application `GraphQLInvocation` (see <<customizationReplace,Replacing the schema or the engine>>) runs the operations itself and applies neither; over the Apollo protocol the library still refuses a mutation whose document, as the client sent it, selects one.
 
 
 [[customizationReplace]]
