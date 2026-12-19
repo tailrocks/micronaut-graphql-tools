@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.serde.ObjectMapper;
 
@@ -25,8 +27,12 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Builds a client that shares the request and response implementation with injected clients.
@@ -40,6 +46,9 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     private Map<String, String> sessionHeaders = Map.of();
     private Clock sessionClock = Clock.systemUTC();
     private boolean failOnErrorStatus;
+    private final Map<String, String> headers = new LinkedHashMap<>();
+    private final List<Consumer<MutableHttpRequest<?>>> customizers = new ArrayList<>();
+    private final List<GraphQLClientObserver> observers = new ArrayList<>();
 
     /**
      * Creates the builder.
@@ -84,6 +93,49 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     }
 
     @Override
+    public GraphQLHttpClient.Builder header(String name, String value) {
+        if (name == null || !isToken(name)) {
+            throw new IllegalArgumentException("A header name must be a non-empty HTTP token");
+        }
+        if (name.equalsIgnoreCase("Content-Type")) {
+            throw new IllegalArgumentException("The header Content-Type cannot be set client-wide: the client sets the content type of each call");
+        }
+        if (name.equalsIgnoreCase("Cookie")) {
+            throw new IllegalArgumentException("The header Cookie cannot be set client-wide: the cookie jar of a session owns the cookies");
+        }
+        if (value == null) {
+            throw new IllegalArgumentException("The value of the header " + name + " must not be null");
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < ' ' && c != '\t' || c >= 0x7f && c <= 0x9f) {
+                throw new IllegalArgumentException("The value of the header " + name + " must not contain a control character (found U+"
+                        + String.format("%04X", (int) c) + " at index " + i + ")");
+            }
+            if (c > 0xff) {
+                int codePoint = value.codePointAt(i);
+                throw new IllegalArgumentException("The value of the header " + name + " must be ISO-8859-1 text, but it contains U+"
+                        + String.format("%04X", codePoint) + " at index " + i);
+            }
+        }
+        headers.keySet().removeIf(existing -> existing.equalsIgnoreCase(name));
+        headers.put(name, value);
+        return this;
+    }
+
+    @Override
+    public GraphQLHttpClient.Builder requestCustomizer(Consumer<MutableHttpRequest<?>> customizer) {
+        customizers.add(Objects.requireNonNull(customizer, "customizer must not be null"));
+        return this;
+    }
+
+    @Override
+    public GraphQLHttpClient.Builder observer(GraphQLClientObserver observer) {
+        observers.add(Objects.requireNonNull(observer, "observer must not be null"));
+        return this;
+    }
+
+    @Override
     public GraphQLHttpClient.Managed build() {
         URI endpoint = requireEndpoint(this.endpoint);
         ObjectMapper objectMapper = this.objectMapper;
@@ -99,7 +151,9 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
         }
         try {
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
-                    CookieJar.Limits.DEFAULT, sessionHeaders, sessionClock, failOnErrorStatus, ownsTransport ? transport : null);
+                    CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.snapshotObservers(observers),
+                    ClientWideRequest.of(headers, customizers), sessionHeaders, sessionClock, failOnErrorStatus,
+                    ownsTransport ? transport : null);
         } catch (RuntimeException | Error failure) {
             if (ownsTransport) {
                 try {
@@ -110,6 +164,20 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             }
             throw failure;
         }
+    }
+
+    private static boolean isToken(String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            boolean token = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
+            if (!token) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static URI requireEndpoint(URI endpoint) {
