@@ -82,6 +82,36 @@ Set one of them for every execution in an api:io.micronaut.graphql.tools.executi
 * The tests of the library do not enable either strategy, so this page makes no claim about which loads they cover. Read the graphql-java documentation of the release you use, and test the access pattern of your resolvers.
 * The library adds no timer that dispatches the registry when loads wait.
 
+[[loaderExecutor]]
+== A batch function on an executor
+
+A batch function that blocks, for example on JDBC or a blocking HTTP client, should not hold the thread that dispatches the batch. Put Micronaut's `@ExecuteOn("<executor>")` on the loader bean, and the library runs the batch function on that executor:
+
+snippet::example.tck.ExecuteOnScenario[project-base="test-suite", source="test", tags="execute-on-loader", indent="0"]
+
+The library reads the annotation from the bean metadata once at startup and looks the executor up by name through Micronaut's `ExecutorSelector`, as it does for a field (see <<executeOn,@ExecuteOn per field>>): there is no reflection and no annotation read per request, also in a native image. The annotation goes on the class of the loader; it applies to all four loader interfaces. An `@ExecuteOn` on the `load` method of a loader is not read and does nothing: the method of a loader bean carries no compile-time metadata for the library to read, and the library has no reflection to find it. The library does not report it, so put the annotation on the class (a compile-time finding is tracked in #1762). What it does:
+
+* The key `micronaut.graphql.tools.execution.data-loader-executor` names the executor of every loader bean that has no `@ExecuteOn` of its own; an annotation wins over the key. Unset (the default), or `none`, a loader without the annotation runs inline, on the thread that dispatches the batch, as it always did. There is no switch that keeps one loader inline while the key is set: leave the key unset and annotate the loaders that need an executor, or give the loader the executor that suits it.
++
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      execution:
+        data-loader-executor: io
+----
+* A name that matches no executor bean, and `scheduled`, fail the startup with `[unknown-executor]`. The message names the loader (or the key), and lists the executor beans that exist. It is the same code as for a field and for the `executor` key.
+* A loader that has neither the annotation nor the key costs no extra task and no extra future: its batch function is called inline, as before. A loader that has an executor costs one task and one future for each batch.
+* The batch hops every time, also when the executor is the one that runs the operations: graphql-java may dispatch a batch from any thread, so the library does not assume that the dispatching thread is the executor's.
+* The batch function runs with the propagated context of the execution installed, and a function that receives the `BatchLoaderEnvironment` gets the `GraphQLContext` of the execution, as it does inline.
+* The batch function's own stage is followed, not waited on: a batch function that starts asynchronous I/O and returns a pending stage frees the executor thread at once. The loads complete wherever the batch function completes its stage, and the synchronous children of the loading fields continue there; size the executor for them, or let the batch function complete its stage on a thread that suits them.
+* When the executor rejects the task, the stage of the batch fails with the `RejectedExecutionException`, and every field that waits for a key of that batch gets an error.
+* A task that is still queued when its execution is cancelled is skipped (see <<cancellation,Cancellation>>), except for a shared loader (next point). A batch function that is already running is never interrupted.
+* A shared loader (see <<sharedCache,Sharing a cache across executions>>) hops only for the keys that it must load: a hit in the shared cache is answered inline, on the thread that asks. The batch of a shared loader is never skipped when its execution is cancelled: other executions may have joined the load of its keys, and a skipped batch would fail them with an error that came from someone else's disconnect.
+* With `data-loader-timing` the observation starts when the batch function starts on the executor, so the duration and the span do not include the time that the task waits in the queue. `data-loader-statistics` counts a batch when it is dispatched, before the hop.
+* Only loader beans are affected. A loader that a context contributor registers (see <<applicationLoaders,Loaders that application code builds>>) runs as its builder made it.
+
 [[sharedCache]]
 == Sharing a cache across executions
 
@@ -116,6 +146,7 @@ micronaut:
 * The per-execution `DataLoader` stays: it still batches, dispatches and caches inside the execution. The shared cache sits behind its batch function. For each key of a batch call the cache answers with a hit (a value that is cached), a join (another execution is loading the key now, so this call waits for that load and the batch function is not called for it) or a miss (this call loads the key). Only the misses reach the batch function. A batch that is all hits does not call it, and does not count in the batch statistics, which count the keys that reach the batch function (see <<observability,Observability>>).
 * Only a value is cached. A failure, a missing key and a `null` value are not cached: the calls that joined the load get the failure or `null`, and the next call loads again. A call that joined a load that fails fails with the error of the load, and there is no retry.
 * A key that occurs twice in one batch is loaded once.
+* A shared batch always runs: when the loader has an executor (see <<loaderExecutor,A batch function on an executor>>) and the execution that owns the load is cancelled while its task is queued, the task is not skipped, because the executions that joined the load wait for it. The cancelled execution itself ends as usual; only the batch is not dropped.
 * A load is never cancelled by a joiner, and a joiner never runs in the context of the execution that loads: the result of a call that waited completes in its own propagated context. A batch function that never completes keeps its entry in flight for the life of the process, so every later execution that loads that key waits on it, not only the execution that started the load. Give the batch function a timeout (for example, `orTimeout` on the stage it returns), so that the entry fails and the next call loads again.
 * The key is the whole identity of the value. It needs a stable `equals` and `hashCode`, which run on every lookup, and must be immutable. Do not use a key that is an array or a mutable object, because it never hits. The value is shared by reference, so it must be immutable or thread-safe. `cacheKeyFunction` is not supported.
 * A loader that application code puts into the registry itself, for example in a `GraphQLContextContributor`, is never shared, because the library does not create it. Make its batch function a loader bean and get the library's loader by the name of the bean (see <<applicationLoaders,Loaders that application code builds>>).

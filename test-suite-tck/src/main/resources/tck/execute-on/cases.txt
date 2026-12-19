@@ -3,3 +3,4 @@ method
 async
 type-resolver-and-model
 counts
+loader

@@ -23,6 +23,8 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.scheduling.annotation.ExecuteOn
 import jakarta.inject.Named
 import jakarta.inject.Singleton
+import org.dataloader.BatchLoader
+import org.dataloader.DataLoader
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.SynchronousQueue
@@ -105,6 +107,8 @@ class ExecuteOnQueries(private val request: ExecuteOnRequestExecutor, private va
     @ExecuteOn(EXECUTE_ON_REQUEST)
     fun onThreadSame(): String = Thread.currentThread().name
 
+    fun onThreadLoader(loader: DataLoader<String, String>): CompletionStage<String> = loader.load("thread")
+
     fun executeOnBox(): ExecuteOnBox = ExecuteOnBox()
 
     fun executeOnCrate(): ExecuteOnCrate = ExecuteOnCrate()
@@ -113,6 +117,19 @@ class ExecuteOnQueries(private val request: ExecuteOnRequestExecutor, private va
 
     fun otherTasks(): Int = other.tasks()
 }
+
+@Requires(property = "tck.scenario", value = "execute-on")
+// tag::execute-on-loader[]
+@Singleton
+@ExecuteOn(EXECUTE_ON_OTHER)
+class ExecuteOnThreadLoader : BatchLoader<String, String> {
+
+    override fun load(keys: List<String>): CompletionStage<List<String>> {
+        val thread = Thread.currentThread().name
+        return CompletableFuture.completedFuture(keys.map { thread })
+    }
+}
+// end::execute-on-loader[]
 
 // tag::execute-on-class[]
 @Singleton

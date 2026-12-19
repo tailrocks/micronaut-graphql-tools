@@ -131,6 +131,8 @@ The library reads the annotation from the bean metadata once at startup and look
 * A name that matches no executor bean, and `scheduled`, fail the startup with `[unknown-executor]`, which lists the executor beans that exist. It is the same code as for the `executor` key.
 * `@Blocking` and `@NonBlocking` have no effect: the library does not read them. Use `@ExecuteOn`.
 
+`@ExecuteOn` on a batch loader bean runs the batch function of the loader on that executor; it is a separate hop, described in <<loaderExecutor,A batch function on an executor>>.
+
 The cost of a hop is one task and one future for the annotated field only. The `InvocationBenchmark` of the `test-suite-benchmarks` module reports the hop; see CONTRIBUTING.md.
 
 [[cancellation]]
@@ -139,6 +141,7 @@ The cost of a hop is one task and one future for the annotated field only. The `
 An execution is cancelled when its client goes away: an HTTP client that closes its connection, a WebSocket `complete` and the close of a WebSocket connection (see <<subscriptions,Subscriptions>>). Cancellation is cooperative, and it does not depend on the graphql-java version. The library stops starting new work for the execution, and never interrupts code that is running, because interrupting a thread inside a JDBC driver can break the connection:
 
 * A hop task that is still queued, the one of the operation or the one of an `@ExecuteOn` field, is skipped. The operation then ends with an error whose `extensions.code` is `EXECUTION_CANCELLED`, which goes through the default error handling and the api:io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer[] beans like any other error of the execution (see <<errors,Errors>>). Nobody reads that response over HTTP, because the client is gone.
+* A queued batch of a batch loader that runs on a loader executor is skipped the same way, except the batch of a shared loader, which always runs because other executions may wait for it (see <<loaderExecutor,A batch function on an executor>>).
 * An async field that is still pending when the execution is cancelled has its source stage cancelled right away: a `CompletableFuture` that the resolver returned is cancelled, and the coroutine of a Kotlin `suspend` resolver is cancelled with it, so it ends with a `CancellationException` at its next suspension point and the code after that point does not run. Only the stages of that execution are cancelled, never those of another execution, and a stage that already completed keeps its result. A resolver that returns a stage that cannot be cancelled (a `CompletableFuture.minimalCompletionStage`, for example) is not interrupted: its field completes with an abort.
 * The continuation of an async field that completes afterwards is aborted with graphql-java's `AbortExecutionException`: the children of the field, and every later async field, do not run.
 * The stream of a subscription is cancelled upstream.
