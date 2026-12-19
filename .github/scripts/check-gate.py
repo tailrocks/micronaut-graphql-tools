@@ -5,7 +5,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
   2. a job of gradle.yml has an `if:` (only `required` has one, exactly `${{ always() && (github.event_name != 'push' || !cancelled()) }}`, and a job that needs `dependency-cache` has exactly
      `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on master;
-  3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
+  3. gradle.yml does not run on pull_request, push and merge_group, either event has a paths, paths-ignore or branches-ignore filter, or the `branches:` of `push` or `pull_request`
+     is not exactly the protected line branches 1.0.x and 2.0.x (`LINE_BRANCHES`): a glob, a missing branch and an extra, unprotected one all fail. A new maintenance branch is added to
+     that list, to both triggers and to a protection ruleset in the same change;
   4. another workflow runs on a push to a branch (tags are fine): a check that only master pushes run is red on master and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
      before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
@@ -53,6 +55,9 @@ from pathlib import Path
 workflows = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "workflows"
 SKIP_ON_EDIT = "(github.event.action != 'edited' || github.event.changes.base != null)"
 EDIT_EXEMPT = ("consumer-name-guard", "required")
+# The protected line branches of this repository: the `branches:` of `push` and `pull_request` in gradle.yml are exactly this list (see the rule near the end of this file).
+# A new maintenance branch is added here, to both triggers and to a protection ruleset (and to the creation ruleset pattern if its name does not match `*.*.x`) in ONE change.
+LINE_BRANCHES = ["1.0.x", "2.0.x"]
 REQUIRED_IF = "if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}"
 SEED_NEED = "needs: [dependency-cache]"
 SEED_IF = "if: ${{ !cancelled() }}"
@@ -438,7 +443,7 @@ for event in ("push", "pull_request", "merge_group"):
                 if re.match(r"^  \S", m):
                     break
                 if re.match(r"^    (paths|paths-ignore|branches-ignore):", m) or (event == "merge_group" and re.match(r"^    branches:", m)):
-                    problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches`, and `merge_group` not at all, so that every event runs for the same changes")
+                    problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches` (the protected line branches), and `merge_group` not at all, so that every event runs for the same changes")
 if not any(re.match(r"^  workflow_dispatch:", l) for l in block):
     problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on master can still get its one green full run")
 
@@ -466,9 +471,26 @@ if "github.event_name == 'push'" in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml covers `push` (`github.event_name == 'push'`): the next merge would cancel the running master push run, so no commit gets a verdict; GitHub keeps one pending run per group, which bounds the queue")
 if "github.event_name == 'pull_request'" not in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml does not cover `pull_request` (`github.event_name == 'pull_request'`): a newer push to a pull request must cancel the run of the commit it supersedes")
-push, pr = branches(block, "push"), branches(block, "pull_request")
-if push != pr:
-    problems.append(f"gradle.yml: `push` branches {push} differ from `pull_request` branches {pr}")
+# The branches of `push` and `pull_request` are the protected line branches, spelled out. A glob such as `[1-9]+.[0-9]+.x` would run the workflow for a branch that nobody
+# protects. This list and the ruleset that keeps writers from creating a line-named branch only keep the workflow off stray branches; they establish no trust,
+# because a pull_request run executes the workflow of its merge ref (MAINTAINING.md, "Known limitation"). A new maintenance branch goes into LINE_BRANCHES, into
+# BOTH triggers of gradle.yml and into the protection rulesets in the same change.
+for event in ("push", "pull_request"):
+    listed = branches(block, event)
+    if listed is None:
+        problems.append(f"gradle.yml: `{event}` has no `branches:` list, so it runs for every branch: list exactly {LINE_BRANCHES}")
+        continue
+    globs = [b for b in listed if re.search(r"[^A-Za-z0-9._/-]", b)]
+    if globs:
+        problems.append(f"gradle.yml: `{event}` branches {globs} are patterns: spell out the protected line branches {LINE_BRANCHES} (a pattern also matches a branch nobody protects)")
+    missing = [b for b in LINE_BRANCHES if b not in listed]
+    extra = [b for b in listed if b not in LINE_BRANCHES and b not in globs]
+    if missing:
+        problems.append(f"gradle.yml: `{event}` branches miss {missing}: a protected line branch would run no check")
+    if extra:
+        problems.append(f"gradle.yml: `{event}` branches name {extra}, which is no protected line branch ({LINE_BRANCHES}): a new maintenance branch is added to LINE_BRANCHES in `check-gate.py`, to both triggers and to a protection ruleset in one change")
+    if len(set(listed)) != len(listed):
+        problems.append(f"gradle.yml: `{event}` branches list a branch twice: {listed}")
 
 for path in sorted(workflows.glob("*.yml")):
     if path.name == "gradle.yml":

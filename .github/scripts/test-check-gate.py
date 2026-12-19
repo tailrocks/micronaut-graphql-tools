@@ -137,6 +137,44 @@ expect("github.event.before inline in the script fails", edit_job("docs", 'if [ 
 expect("the token inline in the script fails", edit_job("docs", "          docs=true\n", "          docs=true\n          echo ${{ github.token }}\n"), False, "outside `env:`")
 expect("a comment may name github.event.before", edit_job("docs", "          docs=true\n", "          # github.event.before is read through env\n          docs=true\n"), True)
 expect("a comment between the wiring lines is accepted", edit_job("docs", "          flags=()\n", "          flags=()\n          # the parent must be green\n"), True)
+# The branches of `push` and `pull_request` are exactly the protected line branches (LINE_BRANCHES of check-gate.py), never a pattern: a pull request into a branch that nobody
+# protects runs the workflow of its merge ref. Each mutation changes ONE of the two lists (the first `- '1.0.x'` is the push one, the second the pull_request one).
+LIST = "      - '1.0.x'\n      - '2.0.x'\n"
+
+
+def edit_branches(event, new):
+    def mutate(text):
+        at = text.index(LIST)
+        if event == "pull_request":
+            at = text.index(LIST, at + 1)
+        return text[:at] + new + text[at + len(LIST):]
+    return mutate
+
+
+def drop_branches_key(event):
+    """The same text with the `branches:` key of the event removed together with its list."""
+    def mutate(text):
+        keyed = "    branches:\n" + LIST
+        at = text.index(keyed)
+        if event == "pull_request":
+            at = text.index(keyed, at + 1)
+        return text[:at] + text[at + len(keyed):]
+    return mutate
+
+
+for event in ("push", "pull_request"):
+    expect(f"{event}: the reverse order of the line branches passes", edit_branches(event, "      - '2.0.x'\n      - '1.0.x'\n"), True)
+    expect(f"{event}: a pattern for the line branches fails", edit_branches(event, "      - '[1-9]+.[0-9]+.x'\n"), False, "are patterns")
+    expect(f"{event}: a star pattern fails", edit_branches(event, LIST + "      - '*.*.x'\n"), False, "are patterns")
+    expect(f"{event}: a double star fails", edit_branches(event, "      - '**'\n"), False, "are patterns")
+    expect(f"{event}: a missing 2.0.x fails", edit_branches(event, "      - '1.0.x'\n"), False, "miss ['2.0.x']")
+    expect(f"{event}: a missing 1.0.x fails", edit_branches(event, "      - '2.0.x'\n"), False, "miss ['1.0.x']")
+    expect(f"{event}: an extra, unprotected branch fails", edit_branches(event, LIST + "      - '3.0.x'\n"), False, "no protected line branch")
+    expect(f"{event}: a feature branch fails", edit_branches(event, LIST + "      - 'feat/x'\n"), False, "no protected line branch")
+    expect(f"{event}: a branch listed twice fails", edit_branches(event, LIST + "      - '1.0.x'\n"), False, "twice")
+    expect(f"{event}: an inline list of the same branches passes", edit_branches(event, "      - '1.0.x'\n      - \"2.0.x\"\n"), True)
+    expect(f"{event}: an empty list fails", edit_branches(event, ""), False, "miss ['1.0.x', '2.0.x']")
+    expect(f"{event}: no branches key (every branch) fails", drop_branches_key(event), False, "no `branches:` list")
 expect("a workflow without actions: read fails", lambda t: t.replace("  contents: read\n  actions: read\n", "  contents: read\n", 1), False, "`actions: read`")
 
 # The tested-tree skip (rule 11): the marker of the job and leg, the one push-only call of tested-tree.sh and the record step that ends the job. As above, each mutation

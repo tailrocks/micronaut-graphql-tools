@@ -1,15 +1,22 @@
 name: Java CI
 on:
+  # The protected line branches, spelled out, the same list on `push` and `pull_request` (`check-gate.py` fails a glob, a missing branch and an extra one). A new maintenance
+  # branch is added to BOTH lists in the same change that protects it with a ruleset (MAINTAINING.md, "One gate"). The pin and the ruleset
+  # `restrict-line-branch-creation` (`*.*.x`: only an admin creates a branch named like a line) only keep this workflow from running for a stray line-named branch.
+  # They establish no trust: a `pull_request` run executes the workflow of its merge ref, which a writer controls through the pull request's own files or its base,
+  # so the merge-queue run, which runs every job, is the gate (MAINTAINING.md, "Known limitation").
   push:
     branches:
-      - '[1-9]+.[0-9]+.x'
+      - '1.0.x'
+      - '2.0.x'
   pull_request:
     # `edited` re-runs only the consumer-name guard when the title or body changes: every step of every other job is skipped
     # on that action (`github.event.action != 'edited' || github.event.changes.base != null`), and `required checks` then mirrors
     # the verdict of the real run. Changing the base branch also fires `edited`, but that is a real run: the merge result is new.
     types: [opened, synchronize, reopened, edited]
     branches:
-      - '[1-9]+.[0-9]+.x'
+      - '1.0.x'
+      - '2.0.x'
   # Ready for a merge queue: the queue tests the pull request on top of the current line branch and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
