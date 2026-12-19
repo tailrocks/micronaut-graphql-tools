@@ -15,15 +15,18 @@
  */
 package io.micronaut.graphql.tools.client;
 
+import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A GraphQL response.
@@ -102,5 +105,86 @@ public record GraphQLResponse<D>(
             throw new GraphQLClientException(GraphQLClientException.NO_DATA, "The response has neither data nor errors");
         }
         return data;
+    }
+
+    /**
+     * Tells whether the response has errors.
+     *
+     * @return {@code true} when {@link #errors()} is not empty
+     * @since 1.0.0
+     */
+    public boolean hasErrors() {
+        return !errors.isEmpty();
+    }
+
+    /**
+     * Tells whether the response is a partial result: it has {@code data} and errors, because a field that failed is {@code null} and the
+     * others were returned.
+     *
+     * @return {@code true} when {@link #data()} is not {@code null} and {@link #errors()} is not empty
+     * @since 1.0.0
+     */
+    public boolean isPartial() {
+        return data != null && !errors.isEmpty();
+    }
+
+    /**
+     * Returns the {@code data}, which is never {@code null}. Unlike {@link #dataOrThrow()}, which returns {@code null} for
+     * {@code "data": null} without errors, this method throws then too, so the caller does not need a {@code null} check.
+     *
+     * @return the {@code data}
+     * @throws GraphQLErrorsException when the response has errors, even when it has partial data
+     * @throws GraphQLClientException with the code {@link GraphQLClientException#NO_DATA} when the response has no errors and its
+     *                                {@code data} is absent or {@code null}
+     * @since 1.0.0
+     */
+    @NonNull
+    public D requireData() {
+        D value = dataOrThrow();
+        if (value == null) {
+            throw new GraphQLClientException(GraphQLClientException.NO_DATA, "The response carried no data: the data is null");
+        }
+        return value;
+    }
+
+    /**
+     * Tells whether the HTTP response, when there is one, has a 2xx status.
+     *
+     * @return {@code true} when there is no HTTP response attached or its status is 2xx
+     * @since 1.0.0
+     */
+    public boolean isSuccessStatus() {
+        if (httpResponse == null) {
+            return true;
+        }
+        int status = httpResponse.code();
+        return status >= 200 && status < 300;
+    }
+
+    /**
+     * Returns this response when its status is a success, and throws otherwise. It is the check that
+     * {@code failOnErrorStatus} makes on every call, for a client that keeps error statuses as values.
+     *
+     * @return this response, when {@link #isSuccessStatus()}
+     * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException when the status is not 2xx; its {@code getResponse()} is this response
+     * @since 1.0.0
+     */
+    public GraphQLResponse<D> requireSuccessStatus() {
+        if (isSuccessStatus()) {
+            return this;
+        }
+        throw GraphQLTransportException.errorStatus("requireSuccessStatus", httpResponse, httpResponse.getBody(byte[].class).orElse(null), this);
+    }
+
+    /**
+     * Returns the errors that carry a code.
+     *
+     * @param code the code, as {@link GraphQLError#code()} reads it
+     * @return the errors with that code, in order, empty when there is none
+     * @since 1.0.0
+     */
+    public List<GraphQLError> errorsWithCode(String code) {
+        Objects.requireNonNull(code, "code");
+        return errors.stream().filter(error -> code.equals(error.code())).toList();
     }
 }

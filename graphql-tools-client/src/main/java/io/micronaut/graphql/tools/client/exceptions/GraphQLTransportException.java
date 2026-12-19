@@ -15,10 +15,15 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
+import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.ConversionService;
+import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.simple.SimpleHttpHeaders;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * The call failed below GraphQL: a connection error, a timeout, or an HTTP response that is not a GraphQL response.
@@ -39,12 +44,15 @@ public class GraphQLTransportException extends GraphQLClientException {
     /** The most characters of the response body that {@link #getBody()} holds. */
     public static final int MAX_BODY_LENGTH = 1024;
 
+    private static final int MAX_MESSAGE_LENGTH = 256;
+
     private static final long serialVersionUID = 1L;
 
     private final int status;
     private final String body;
     private final transient HttpHeaders headers;
     private final boolean timeout;
+    private final transient GraphQLResponse<?> response;
 
     /**
      * Creates an exception.
@@ -71,11 +79,29 @@ public class GraphQLTransportException extends GraphQLClientException {
      */
     public GraphQLTransportException(String message, int status, @Nullable HttpHeaders headers, @Nullable String body, boolean timeout,
                                      @Nullable Throwable cause) {
+        this(message, status, headers, body, null, timeout, cause);
+    }
+
+    /**
+     * Creates an exception that carries the body of the HTTP response and, when the body is a GraphQL response, the decoded response.
+     *
+     * @param message  the message, without the code
+     * @param status   the HTTP status, or {@link #NO_STATUS}
+     * @param headers  the headers of the HTTP response, or {@code null} when there is none
+     * @param body     the body of the HTTP response, or {@code null} when there is none; only its first {@link #MAX_BODY_LENGTH} characters are kept
+     * @param response the decoded response, or {@code null} when the body is not a GraphQL response
+     * @param timeout  whether the call timed out
+     * @param cause    the cause, or {@code null}
+     * @since 1.0.0
+     */
+    public GraphQLTransportException(String message, int status, @Nullable HttpHeaders headers, @Nullable String body,
+                                     @Nullable GraphQLResponse<?> response, boolean timeout, @Nullable Throwable cause) {
         super(timeout ? TIMEOUT_CODE : CODE, message, cause);
         this.body = body == null ? "" : body.length() > MAX_BODY_LENGTH ? body.substring(0, MAX_BODY_LENGTH) : body;
         this.status = status;
         this.headers = headers == null ? new SimpleHttpHeaders(ConversionService.SHARED) : headers;
         this.timeout = timeout;
+        this.response = response;
     }
 
     /**
@@ -112,5 +138,79 @@ public class GraphQLTransportException extends GraphQLClientException {
      */
     public boolean isTimeout() {
         return timeout;
+    }
+
+    /**
+     * Returns the decoded response, when the body of the HTTP response is a GraphQL response: an error status that
+     * {@code failOnErrorStatus} or {@link GraphQLResponse#requireSuccessStatus()} turned into this exception. Its errors and partial data
+     * are there, so a caller does not parse {@link #getBody()}.
+     *
+     * @return the response, or {@code null} for a failure whose body is not a GraphQL response, and for a connection error or a timeout
+     * @since 1.0.0
+     */
+    @Nullable
+    public GraphQLResponse<?> getResponse() {
+        return response;
+    }
+
+
+    /**
+     * The failure of a response whose status is an error and whose body is a GraphQL response, for {@code failOnErrorStatus} and for
+     * {@link GraphQLResponse#requireSuccessStatus()}. Library code only.
+     *
+     * @param setting  the name of the check that failed, as the message shows it
+     * @param http     the HTTP response
+     * @param body     the raw body, or {@code null} when there is none
+     * @param response the decoded response, which the exception carries
+     * @return the exception to throw
+     */
+    @Internal
+    public static GraphQLTransportException errorStatus(String setting, HttpResponse<?> http, @Nullable byte[] body, GraphQLResponse<?> response) {
+        String detail = response.errors().isEmpty()
+                ? "the body holds GraphQL data"
+                : "the body holds GraphQL errors: " + abbreviate(response.errors().get(0).message());
+        return new GraphQLTransportException("The server answered " + http.code() + ": the status is an error (" + setting + ") and " + detail,
+                http.code(), http.getHeaders(), bodyPrefix(body), response, false, null);
+    }
+
+    /**
+     * The start of a raw body as text, long enough for {@link #MAX_BODY_LENGTH} characters. Library code only.
+     *
+     * @param body the raw body, or {@code null}
+     * @return the text, or {@code null} when there is no body
+     */
+    @Internal
+    public static @Nullable String bodyPrefix(@Nullable byte[] body) {
+        if (body == null) {
+            return null;
+        }
+        int length = Math.min(body.length, MAX_BODY_LENGTH * 4);
+        return new String(body, 0, length, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Makes server text safe for a log line: every run of whitespace and control characters becomes one space, and the result is cut
+     * to {@link #MAX_MESSAGE_LENGTH} characters.
+     */
+    private static String abbreviate(String message) {
+        StringBuilder text = new StringBuilder(Math.min(message.length(), MAX_MESSAGE_LENGTH + 1));
+        boolean space = true;
+        for (int i = 0; i < message.length() && text.length() <= MAX_MESSAGE_LENGTH; i++) {
+            char c = message.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) {
+                if (!space) {
+                    text.append(' ');
+                    space = true;
+                }
+            } else {
+                text.append(c);
+                space = false;
+            }
+        }
+        int end = text.length();
+        if (end > 0 && text.charAt(end - 1) == ' ') {
+            text.setLength(--end);
+        }
+        return end <= MAX_MESSAGE_LENGTH ? text.toString() : text.substring(0, MAX_MESSAGE_LENGTH) + "...";
     }
 }

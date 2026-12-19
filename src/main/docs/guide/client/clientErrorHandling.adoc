@@ -75,7 +75,7 @@ By default a 4xx or 5xx response with a GraphQL body is a value, so that a calle
 
 With the setting, exactly the cells that the matrix marks as `GraphQLResponse` on a 4xx or 5xx status change: the call ends with a `GraphQLTransportException` (code `transport-error`, never a timeout) whose `getStatus()`, `getHeaders()` (a `Retry-After` is there) and `getBody()` (the start of the body, at most 1024 characters) describe the response, and whose message names the status and the first GraphQL error: `The server answered 503: the status is an error (failOnErrorStatus) and the body holds GraphQL errors: <message>`. The message of that error is shown on one line (each run of whitespace or control characters becomes one space) and cut to 256 characters. When the body holds data and no errors, the message ends with `the body holds GraphQL data` instead. Every other answer is unchanged: a 2xx status stays a response even when it carries errors, 404, a 3xx status and a body that is not a GraphQL body are the transport failures they were, and the `GraphQLResponse` of a 2xx status keeps `httpResponse()`. A declarative method of every return shape (payload, `GraphQLResponse`, `void`, future, publisher) and every session of the client follow the same rule. A session still stores the cookies of the failed response, as it does for any response, and a client observer records the call as a failure.
 
-The exception carries the raw body, not the decoded response. A server that answers a request error with a 4xx status and a GraphQL body, as this library's own server does under `application/graphql-response+json` (a parse or validation error is a 400, see <<media-types,Media types and status>>), therefore throws too: read the errors from `getBody()`, or leave the setting off to get them as a structured `GraphQLResponse`.
+The exception carries the raw body and, because the body is a GraphQL response, the decoded response: `getResponse()` returns it with its errors, its partial data and its `httpResponse()`. It is `null` for every failure whose body is not a GraphQL response, and for a connection error or a timeout. Unlike `getBody()`, which keeps only the start of the body, the decoded response holds the whole body, so an application that keeps such exceptions for long (in an error buffer, for example) keeps those bodies too. A server that answers a request error with a 4xx status and a GraphQL body, as this library's own server does under `application/graphql-response+json` (a parse or validation error is a 400, see <<media-types,Media types and status>>), therefore throws too: read the errors from `getResponse()`, or leave the setting off to get them as a structured `GraphQLResponse`.
 
 [source,java]
 ----
@@ -92,9 +92,9 @@ public interface BookClient {
 
 * api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[] is the base class, with a `getCode()` (the `code` property in Groovy and Kotlin). It is thrown for a failure of the client itself: `decode-error`, `no-data`, `blocking-on-event-loop`, `missing-operation` and `unsupported-signature`.
 * api:io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException[] (`graphql-errors`) is thrown when the server answered with GraphQL errors and you asked for the data. `getErrors()` lists them and `getResponse()` is the whole response.
-* api:io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException[] (`transport-error` and `transport-timeout`) is thrown when the call failed below GraphQL. `getStatus()` is the HTTP status or `-1`, `getHeaders()` the response headers, `getBody()` the start of the response body, `isTimeout()` tells a timeout and `getCause()` is the underlying failure.
+* api:io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException[] (`transport-error` and `transport-timeout`) is thrown when the call failed below GraphQL. `getStatus()` is the HTTP status or `-1`, `getHeaders()` the response headers, `getBody()` the start of the response body, `isTimeout()` tells a timeout, `getCause()` is the underlying failure and `getResponse()` is the decoded response when the body of an error status was a GraphQL response.
 
-A `GraphQLError` is a record with the message, the locations, the path and the extensions of one error of the response. The `code` that a server puts in `extensions` is data of the application, and the client does not interpret it.
+A `GraphQLError` is a record with the message, the locations, the path and the extensions of one error of the response. The `code` that a server puts in `extensions` is data of the application, and the client does not interpret it: `code()` only reads it when it is a string.
 
 == GraphQL errors and partial data
 
@@ -105,6 +105,56 @@ snippet::example.client.ExampleClient[project-base="test-suite", source="serdeTe
 snippet::example.client.DeclarativeClientTest[project-base="test-suite", source="serdeTest", tags="partial-data", indent="0"]
 
 A declarative method that returns the payload behaves like `dataOrThrow()`. A method that returns `GraphQLResponse` never throws the errors exception: read `errors()` yourself.
+
+[[clientResponseHelpers]]
+== Helpers on the response and the errors
+
+A few methods spare a caller the null checks, the partial-data checks and its own status check. They only read what the response and its errors already hold.
+
+[cols="2,5", options="header"]
+|===
+| Member | Result
+
+| `GraphQLResponse.hasErrors()`
+| `true` when `errors()` is not empty.
+
+| `GraphQLResponse.isPartial()`
+| `true` when the response has data and errors.
+
+| `GraphQLResponse.requireData()`
+| The data, never `null`. It throws `GraphQLErrorsException` when there are errors (also for partial data), like `dataOrThrow()`, and `GraphQLClientException` with the code `no-data` when there are no errors and the data is `null` or absent. `dataOrThrow()` returns `null` for `"data": null` without errors; `requireData()` does not.
+
+| `GraphQLResponse.isSuccessStatus()`
+| `true` when no HTTP response is attached or its status is 2xx.
+
+| `GraphQLResponse.requireSuccessStatus()`
+| The response itself on a success status. Otherwise it throws the `GraphQLTransportException` that <<clientFailOnErrorStatus,`failOnErrorStatus`>> throws (the message names `requireSuccessStatus`), with the status, the headers, the start of the body and `getResponse()`.
+
+| `GraphQLResponse.errorsWithCode(code)`
+| The errors whose `code()` is the given code, in order.
+
+| `GraphQLError.code()`
+| `extensions.code` when it is a string, `null` otherwise.
+
+| `GraphQLError.extension(key, type)`
+| The extension as an `Optional` when it is an instance of the type.
+|===
+
+A client that keeps error statuses as values (the default) and a caller that wants one answer to end the call as an exception can combine them:
+
+[source,java]
+----
+GraphQLResponse<Book> response = client.executeBlocking(request);
+
+Book book = response.requireSuccessStatus().requireData();
+
+if (response.isPartial()) {
+    // some fields failed: the others are in response.data()
+}
+if (!response.errorsWithCode("RATE_LIMITED").isEmpty()) {
+    // a retry or a back-off
+}
+----
 
 == Errors that are data
 
