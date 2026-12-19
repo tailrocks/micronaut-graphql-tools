@@ -20,7 +20,11 @@ in the sibling module
   tagged by operation name (capped, with `other` and `anonymous`) and outcome. The client timer is also tagged by operation type. The DataLoader counters
   (`graphql.dataloader.batches`, `.batch.keys`) and the batch timer `graphql.dataloader.batch.duration` (tags `loader` and `outcome`; one `BatchObserver` bean, `@Internal`, off unless `micronaut.graphql.tools.execution.data-loader-timing` is true) are guarded by `@RequiresMetrics` and
   `micronaut.metrics.binders.graphql.enabled`.
-- The configuration: `micronaut.metrics.binders.graphql.enabled` and `.max-operations`.
+- One `GraphQLSharedLoaderListener` bean (`@Internal`) that counts the lookups (`graphql.dataloader.cache.lookups`, tags `loader` and
+  `result`: `hit`, `join`, `miss`) and the evictions (`graphql.dataloader.cache.evictions`, tags `loader` and `cause`: `size`,
+  `expired`) of the caches that executions share for a batch loader. It registers the counters of a loader on its first report; later reports
+  read a map and increment. `micronaut.metrics.binders.graphql.shared-cache.enabled` turns it off.
+- The configuration: `micronaut.metrics.binders.graphql.enabled`, `.max-operations` and `.shared-cache.enabled`.
 - A timer for one resolver is `@Timed` on the method, which the module documents and tests but does not reimplement.
 
 Not in this module: the `Instrumentation` bean and the server observer interface, and the DataLoader statistics switch
