@@ -3,7 +3,8 @@
 # every step of every gated job, so it may be green only when the newest real run of THIS pull request on this commit has every gated job
 # green. A failed `dependency cache` job (the seed, an optimisation the other jobs run without) does not count. The consumer-name guard is the one job the edit run still runs fresh (its verdict comes from the `needs` of the edit run), so a
 # real run that failed only because of that guard is recovered by correcting the text. Everything else fails: no matching run, a run
-# that is still going when the wait ends, and any gated job that is absent, skipped, cancelled, timed out or red.
+# that is still going when the wait ends, and any gated job that is absent, cancelled, timed out or red, or skipped when this run does not report it as skipped (a pull request run skips the
+# heavy jobs and `dependency cache` by their job-level `if:`: those are the jobs this run reports as skipped).
 #
 # Environment (all required; GH_TOKEN is read by `gh`):
 #   GITHUB_REPOSITORY, GITHUB_RUN_ID  the repository and the edit run itself
@@ -100,12 +101,19 @@ for _ in $(seq 1 "$attempts"); do
       fail "The jobs of a run do not fit one page: cannot check them."
     fi
   done
+  # A pull request run skips some jobs by their job-level `if:` (the heavy jobs and `dependency cache`; check-gate.py rule 13). Those are the jobs that THIS run (an edit run, which is also a
+  # pull request run) reports as skipped, and only for those is `skipped` in the real run a success. Every other job must be `success` there (a skipped `docs` or `actionlint` fails), and the
+  # seed job keeps its exemption for `failure` and `cancelled`.
   verdict=$(jq -n --argjson real "$real_jobs" --argjson edit "$edit_jobs" --argjson exempt "$exempt" '
     ($edit.jobs | map(.name) | map(select(. as $n | any($exempt[]; . == $n) | not))) as $expected
+    | ($edit.jobs | map(select(.status == "completed" and .conclusion == "skipped") | .name)) as $skipped_here
     | ($real.jobs | map(select(.name as $n | any($exempt[]; . == $n) | not))) as $gated
     | {expected: ($expected | length),
        missing: ($expected - ($gated | map(.name))),
-       not_success: ($gated | map(select((.status != "completed" or .conclusion != "success") and (.name != "dependency cache" or (.conclusion != "failure" and .conclusion != "cancelled"))) | "\(.name)=\(.status):\(.conclusion)"))}')
+       not_success: ($gated | map(select(
+           (.status == "completed" and (.conclusion == "success"
+              or (.conclusion == "skipped" and (.name as $n | $skipped_here | index($n) != null))
+              or (.name == "dependency cache" and (.conclusion == "failure" or .conclusion == "cancelled")))) | not) | "\(.name)=\(.status):\(.conclusion)"))}')
   echo "gated jobs of the real run: $verdict"
   if [ "$(printf '%s' "$verdict" | jq '.expected')" -eq 0 ]; then
     fail "No gated job found in this run: cannot mirror the real run."
