@@ -21,6 +21,7 @@ Run the checks that cover what you changed, and before you push run the full bui
 | Check | Command | When |
 | --- | --- | --- |
 | Full build, default leg | `./gradlew build` | Before every push (JDK 21 or 25) |
+| Pull request run (CI job `fast check`) | `./gradlew classes testClasses serdeTestClasses functionalTestClasses allocationTestClasses jmhSmokeTestClasses jmhClasses clientSmokeClasses unresolvedDirsFixtureClasses apiCheck checkstyleMain checkstyleTest spotlessCheck :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check -x checkPom` | What a pull request run shows on its own: every source set compiles, the static checks and the four fastest library modules pass (JDK 25). It leaves out the drift fixtures, `buildSrc/src/test`, the sample builds, the corpora, the kapt variant of the Kotlin generator suite, the Groovy native smoke script (`NativeSmoke.groovy`, interpreted by `nativeSmokeTest`) and the tests of the other modules. Everything else in this table runs in the merge queue (see Pull requests) |
 | graphql-java floor leg | `./gradlew build -PgraphqlJavaLeg=floor` | Any change that touches graphql-java use (JDK 25) |
 | graphql-java ceiling leg | `./gradlew build -PgraphqlJavaLeg=ceiling` | Same (JDK 25) |
 | graphql-java compat leg | `./gradlew build -PgraphqlJavaLeg=ceiling -PgraphqlJavaCompileLeg=default` | Changes to main code (JDK 25) |
@@ -110,11 +111,11 @@ Run the checks that cover what you changed, and before you push run the full bui
 - Merge: squash only. Merge commits and rebase merges are disabled. Resolve every review conversation first.
 - Required status check: `required checks` only. It is green when every job in its `needs:` list in `gradle.yml`
   succeeded, except that a failed or timed-out (cancelled) `dependency-cache` job alone does not fail it (the jobs that need it run without the seed). A new job is added to that list, never to the ruleset. Every job of `gradle.yml` is gated (the native jobs
-  included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`) and runs on `push`, `pull_request` and `merge_group` alike; `.github/scripts/check-gate.py` (the
-  `actionlint` job) fails otherwise. No other workflow may run on a push to a branch: the canary and the start-up benchmark
+  included), has no `if:` (except `${{ !cancelled() }}` on a job that needs `dependency-cache`, plus `&& github.event_name != 'pull_request'` on the heavy jobs and the seed job) and is listed on every event; heavy jobs do their work on `merge_group`, `push` and `workflow_dispatch`, and a `pull_request` skips them by a job-level `if:` that takes no runner, with `required checks` accepting exactly those skips there (the pull request run is light: `actionlint`, the consumer-name guard, `fast check` and, for a guide change, `docs` work, and `MAINTAINING.md` has the list and the trade-off); `.github/scripts/check-gate.py` (the
+  `actionlint` job) fails otherwise, and a new job is put on its list of the light run in the same change. No other workflow may run on a push to a branch: the canary and the start-up benchmark
   are scheduled or manual and never gate. The rulesets do not require the branch to be up to date with `1.0.x`: a PR is tested
   on the merge with the `1.0.x` of the start of its run, and updating the branch is optional. Merges go through the merge queue (`gh pr merge <n> --squash`),
-  which runs every job and every leg (floor and ceiling included) before the squash; the PR body is the squash commit message. If `1.0.x` goes red after a merge, fix it or revert the offending merge promptly.
+  which runs every job and every leg (floor and ceiling included) before the squash, so a failure that only a heavy job shows (native, floor, ceiling, JDK 17 or 21, a corpus, the sample builds) first shows in the queue run and removes the PR from the queue: run the table's command for what you changed before you queue it, or start a manual run on your branch (`gh workflow run gradle.yml --ref <branch>`); the PR body is the squash commit message. If `1.0.x` goes red after a merge, fix it or revert the offending merge promptly.
 - No admin bypass: a red, cancelled or pending check blocks the merge.
 
 ## Model routing
