@@ -34,6 +34,7 @@ import graphql.language.NodeVisitorStub;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.ObjectTypeExtensionDefinition;
 import graphql.language.SDLDefinition;
+import graphql.language.ScalarTypeDefinition;
 import graphql.language.SchemaDefinition;
 import graphql.language.SchemaExtensionDefinition;
 import graphql.language.TypeDefinition;
@@ -41,7 +42,6 @@ import graphql.language.UnionTypeDefinition;
 import graphql.language.UnionTypeExtensionDefinition;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.RuntimeWiring;
-import graphql.schema.idl.ScalarInfo;
 import graphql.schema.idl.SchemaGenerator;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.util.TraversalControl;
@@ -93,6 +93,10 @@ final class SchemaDescriptions {
         AstTransformer transformer = new AstTransformer();
         TypeDefinitionRegistry result = new TypeDefinitionRegistry();
         for (SDLDefinition<?> definition : definitions(registry)) {
+            // a new registry holds the standard scalars; the source's own definition of one (it may carry directives) wins
+            if (definition instanceof ScalarTypeDefinition scalar && result.scalars().containsKey(scalar.getName())) {
+                result.remove(result.scalars().get(scalar.getName()));
+            }
             result.add((SDLDefinition<?>) transformer.transform(definition, TRIM)).ifPresent(error -> {
                 throw new IllegalStateException("Cannot copy the schema definitions: " + error.getMessage());
             });
@@ -105,7 +109,7 @@ final class SchemaDescriptions {
         registry.schemaDefinition().ifPresent(all::add);
         all.addAll(registry.getSchemaExtensionDefinitions());
         all.addAll(registry.getDirectiveDefinitions().values());
-        registry.scalars().values().stream().filter(it -> !ScalarInfo.isGraphqlSpecifiedScalar(it.getName())).forEach(all::add);
+        all.addAll(registry.scalars().values());
         for (TypeDefinition<?> type : registry.types().values()) {
             all.add(type);
         }

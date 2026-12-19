@@ -231,6 +231,32 @@ type Cases {
         SchemaDescriptions.trim([new graphql.language.Comment('\u00A0', null)]) == null
     }
 
+    def "every mode keeps the schema's own definition of a standard scalar, as raw does"() {
+        given:
+        def sdl = '''
+directive @marked on SCALAR
+# the scalar of text
+scalar String @marked
+type Query { name: String }
+'''
+
+        expect: 'the directive wiring sees the same scalars, and the printed schema keeps the definition, in every mode'
+        def seen = CommentDescriptions.values().collectEntries { mode ->
+            List<String> scalars = []
+            def wiring = RuntimeWiring.newRuntimeWiring().directive('marked', new graphql.schema.idl.SchemaDirectiveWiring() {
+                @Override
+                graphql.schema.GraphQLScalarType onScalar(graphql.schema.idl.SchemaDirectiveWiringEnvironment<graphql.schema.GraphQLScalarType> env) {
+                    scalars << env.element.name
+                    env.element
+                }
+            }).build()
+            GraphQLSchema schema = SchemaDescriptions.generate(new SchemaParser().parse(sdl), wiring, mode)
+            [(mode): [scalars, schema.getType('String').getAppliedDirective('marked') != null]]
+        }
+        seen[CommentDescriptions.TRIMMED] == seen[CommentDescriptions.RAW]
+        seen[CommentDescriptions.NONE] == seen[CommentDescriptions.RAW]
+    }
+
     def "a custom scalar takes its description from the scalar the wiring provides, so no mode reads its comment"() {
         expect:
         [raw, trimmed, none].collect { introspect(it)['Stamp'] }.unique() == [''] // the mocked scalar of the wiring has the empty description
