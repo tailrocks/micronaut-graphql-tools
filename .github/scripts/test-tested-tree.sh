@@ -99,9 +99,9 @@ setup() {
 }
 REPO=1000
 
-run 500 "$GRADLE" pull_request
+run 500 "$GRADLE" merge_group
 setup "$(list "$(artifact 500 false $REPO $REPO)")"
-check "a record of this workflow, unexpired, from this repository is a match" tested "run 500 (event pull_request)" 2
+check "a record of this workflow, unexpired, from this repository is a match" tested "run 500 (event merge_group)" 2
 if ! grep -qF "repos/acme/lib/actions/artifacts?name=$MARKER&per_page=100" "$work/gh.log" || ! grep -qF "repos/acme/lib/actions/runs/500" "$work/gh.log"; then
   echo "FAIL the API calls name the marker and the run: $(cat "$work/gh.log")"
   failures=$((failures + 1))
@@ -133,7 +133,7 @@ check "the current run and an expired record do not hide a good one" tested "run
 setup "$(list "$(artifact 500 false $REPO $REPO other-name)")"
 check "an artifact of another name runs the job" "" "none is unexpired" 1
 
-# The event of the run of the record: only pull_request, merge_group and push count.
+# The event of the run of the record: only merge_group and push count (a pull_request run never does: its writer controls the workflow it runs).
 run 510 "$GRADLE" workflow_dispatch
 setup "$(list "$(artifact 510 false $REPO $REPO)")"
 check "a record of a workflow_dispatch run runs the job" "" "event 'workflow_dispatch'" 2
@@ -146,16 +146,21 @@ check "a record of a run of another event runs the job" "" "event 'release'" 2
 printf '{"id":513,"path":"%s","status":"completed","conclusion":"success"}' "$GRADLE" > "$work/runs/513.json"
 setup "$(list "$(artifact 513 false $REPO $REPO)")"
 check "a record of a run with no event runs the job" "" "event 'null'" 2
+run 515 "$GRADLE" pull_request
+setup "$(list "$(artifact 515 false $REPO $REPO)")"
+check "a record of a pull_request run runs the job" "" "event 'pull_request'" 2
 run 514 "$GRADLE" merge_group
 setup "$(list "$(artifact 514 false $REPO $REPO)")"
 check "a record of a merge_group run is a match" tested "run 514 (event merge_group)" 2
+setup "$(list "$(artifact 515 false $REPO $REPO)" "$(artifact 514 false $REPO $REPO)")"
+check "a pull_request run ahead of a merge_group run does not hide it" tested "run 514 (event merge_group)" 3
 setup "$(list "$(artifact 510 false $REPO $REPO)" "$(artifact 500 false $REPO $REPO)")"
-check "a workflow_dispatch run ahead of a good one does not hide it" tested "run 500 (event pull_request)" 3
+check "a workflow_dispatch run ahead of a good one does not hide it" tested "run 500 (event merge_group)" 3
 setup "$(list "$(artifact 510 false $REPO $REPO)" "$(artifact 511 false $REPO $REPO)")"
 check "only runs of other events run the job" "" "no acceptable run" 3
 
 # What the push changes: records are consulted only for one commit that changes no input of a cache key. No API call is made otherwise.
-run 500 "$GRADLE" pull_request
+run 500 "$GRADLE" merge_group
 setup "$(list "$(artifact 500 false $REPO $REPO)")"
 push_of README.md docs/design/a.md src/main/docs/guide/a.adoc graphql-tools/src/main/java/A.java graphql-tools/src/test/java/ATest.java test-suite-build/samples/s/src/main/java/A.java
 check "a push of documents and sources is a match" tested "run 500" 2
