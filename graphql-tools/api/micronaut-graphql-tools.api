@@ -223,6 +223,10 @@ public interface io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer 
   public abstract void customize(graphql.GraphQL$Builder);
 }
 
+public interface io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator {
+  public abstract java.util.concurrent.CompletableFuture<graphql.execution.preparsed.PreparsedDocumentEntry> getDocument(graphql.ExecutionInput, java.util.function.Function<graphql.ExecutionInput, java.util.concurrent.CompletableFuture<graphql.execution.preparsed.PreparsedDocumentEntry>>);
+}
+
 public interface io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer {
   public abstract java.util.List<graphql.GraphQLError> customize(java.util.List<graphql.GraphQLError>);
 }
