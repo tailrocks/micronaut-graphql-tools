@@ -107,6 +107,7 @@ final class Lowering {
             "ID", BuiltinScalar.ID, "String", BuiltinScalar.STRING, "Int", BuiltinScalar.INT, "Float", BuiltinScalar.FLOAT,
             "Boolean", BuiltinScalar.BOOLEAN);
 
+    private static final List<String> LEGACY_SETTER_SUFFIXES = List.of("Input", "IfNotNull");
     private static final Map<Operation, String> MARKERS = Map.of(
             Operation.QUERY, "io.micronaut.graphql.tools.resolver.QueryResolver",
             Operation.MUTATION, "io.micronaut.graphql.tools.resolver.MutationResolver",
@@ -1905,13 +1906,12 @@ final class Lowering {
         if (options.clientStyle() != ClientStyle.APOLLO_LEGACY) {
             return;
         }
-        positions.forEach((name, presence) -> {
-            if (presence != Presence.REQUIRED && positions.containsKey(name + "Input")) {
-                error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + "Input' of '" + owner + "' (" + origin
-                        + ") both generate a builder setter named " + name + "Input in the legacy client style: the setter of '" + name
-                        + "' that takes an InputValue clashes with the setter of '" + name + "Input'. Rename one of them in the schema or the document.", origin);
-            }
-        });
+        positions.forEach((name, presence) -> LEGACY_SETTER_SUFFIXES.stream()
+                .filter(suffix -> presence != Presence.REQUIRED && positions.containsKey(name + suffix))
+                .forEach(suffix -> error(Diagnostic.CLIENT_NAME_COLLISION, "The " + what + " '" + name + "' and '" + name + suffix + "' of '" + owner
+                        + "' (" + origin + ") both generate a builder setter named " + name + suffix + " in the legacy client style: a position that may be"
+                        + " left out also gets the setters " + name + "Input and " + name + "IfNotNull, and one clashes with the setter of '" + name + suffix
+                        + "'. Rename one of them in the schema or the document.", origin)));
     }
 
     void checkClientNames(String what, String owner, List<String> names, Origin origin) {

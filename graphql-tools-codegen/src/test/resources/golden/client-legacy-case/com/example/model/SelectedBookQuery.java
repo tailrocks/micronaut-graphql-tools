@@ -169,6 +169,16 @@ public final class SelectedBookQuery implements OperationDescriptor<SelectedBook
         }
 
         /**
+         * Sends the value of {@code filter} when it is not null, and changes nothing when it is null.
+         */
+        public Builder filterIfNotNull(@Nullable BookFilter filter) {
+            if (filter != null) {
+                this.filter = InputValue.of(filter);
+            }
+            return this;
+        }
+
+        /**
          * Sends the value of {@code genre}; null sends an explicit null.
          */
         public Builder genre(@Nullable Genre genre) {
@@ -181,6 +191,16 @@ public final class SelectedBookQuery implements OperationDescriptor<SelectedBook
          */
         public Builder genreInput(InputValue<Genre> genre) {
             this.genre = Objects.requireNonNull(genre, "genre");
+            return this;
+        }
+
+        /**
+         * Sends the value of {@code genre} when it is not null, and changes nothing when it is null.
+         */
+        public Builder genreIfNotNull(@Nullable Genre genre) {
+            if (genre != null) {
+                this.genre = InputValue.of(genre);
+            }
             return this;
         }
 

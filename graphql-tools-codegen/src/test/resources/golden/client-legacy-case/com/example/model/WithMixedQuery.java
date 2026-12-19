@@ -168,6 +168,16 @@ public final class WithMixedQuery implements OperationDescriptor<WithMixedQuery.
         }
 
         /**
+         * Sends the value of {@code input} when it is not null, and changes nothing when it is null.
+         */
+        public Builder inputIfNotNull(@Nullable MIxedInput input) {
+            if (input != null) {
+                this.input = InputValue.of(input);
+            }
+            return this;
+        }
+
+        /**
          * Sends the value of {@code kind}; null sends an explicit null.
          */
         public Builder kind(@Nullable MIxedEnum kind) {
@@ -180,6 +190,16 @@ public final class WithMixedQuery implements OperationDescriptor<WithMixedQuery.
          */
         public Builder kindInput(InputValue<MIxedEnum> kind) {
             this.kind = Objects.requireNonNull(kind, "kind");
+            return this;
+        }
+
+        /**
+         * Sends the value of {@code kind} when it is not null, and changes nothing when it is null.
+         */
+        public Builder kindIfNotNull(@Nullable MIxedEnum kind) {
+            if (kind != null) {
+                this.kind = InputValue.of(kind);
+            }
             return this;
         }
 

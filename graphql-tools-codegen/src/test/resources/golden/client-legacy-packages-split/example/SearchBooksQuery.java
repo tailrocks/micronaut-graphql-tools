@@ -159,6 +159,16 @@ public final class SearchBooksQuery implements OperationDescriptor<SearchBooksQu
         }
 
         /**
+         * Sends the value of {@code filter} when it is not null, and changes nothing when it is null.
+         */
+        public Builder filterIfNotNull(@Nullable BookFilter filter) {
+            if (filter != null) {
+                this.filter = InputValue.of(filter);
+            }
+            return this;
+        }
+
+        /**
          * Builds the value.
          *
          * @return the value
