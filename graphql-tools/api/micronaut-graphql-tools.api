@@ -343,6 +343,10 @@ public interface io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCu
   public abstract org.dataloader.DataLoaderOptions customize(org.dataloader.DataLoaderOptions);
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor {
+  public abstract graphql.ExecutionInput contribute(graphql.ExecutionInput, io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLExecutionRequest {
   public abstract graphql.ExecutionInput getExecutionInput();
   public abstract io.micronaut.core.convert.value.ConvertibleValues<java.lang.Object> getConnectionAttributes();

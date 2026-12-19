@@ -76,11 +76,12 @@ The library runs, in this order (the hop to the executor comes after the customi
 . call the application's `GraphQLExecutionInputCustomizer` (skipped when it is the transport's default one);
 . put the state back in the `GraphQLContext` when the customizer returned a fresh `ExecutionInput`;
 . call every api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[], in order;
+. call every api:io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor[] (experimental, see <<experimentalTypes>>), in order, each on the input that the one before returned, and, when a returned input is a fresh one, put back the library's registry and copy the entries of the library's context into it (a snapshot, see <<context,Context>>);
 . run graphql-java.
 
 The customizer therefore runs on the subscribing thread, which is the event loop for an HTTP request, and must not block. When its publisher emits, the operation hops to the executor once, whichever thread emits (with `executor: none` it does not, see <<executorNone,Executor none>>). The state is one object per execution (one per WebSocket operation): it holds the captured context, the transport, the request, the response and the connection attributes.
 
-The state is also the read-only api:io.micronaut.graphql.tools.execution.GraphQLExecutionRequest[] that the context contributors receive. The registry is the library's own: an application with a `DataLoaderRegistry` bean fails the startup (BC-36). See the Data Loaders page for the loaders and the contributors.
+The state is also the read-only api:io.micronaut.graphql.tools.execution.GraphQLExecutionRequest[] that the context contributors and the input contributors receive. The registry is the library's own: an application with a `DataLoaderRegistry` bean fails the startup (BC-36). See the Data Loaders page for the loaders and the contributors.
 
 == Your own invocation
 
