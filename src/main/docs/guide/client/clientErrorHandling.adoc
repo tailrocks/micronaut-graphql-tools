@@ -68,6 +68,13 @@ snippet::example.client.UndecodableBodyTest[project-base="test-suite", source="s
 
 `getBody()` of the exception is the start of the body as text, at most 1024 characters, and empty when the response has no body. A 2xx status with a body that is not JSON at all (a plain text `OK`) is a transport failure with the status and the body. A 2xx status with a body that starts like a GraphQL response and then breaks is the `decode-error` of the table.
 
+[[clientUnknownStatus]]
+=== A status outside the HttpStatus enum
+
+A proxy or an edge network can answer with a status that is not in the `HttpStatus` enum of Micronaut, such as 520, 521, 523 to 527, 419, 499 or 599 (522 is in the enum). For the client it is an error status like any other: both the Netty and the JDK HTTP client of Micronaut 5 hand such a response over with its status, its headers and its body, whatever their `exception-on-error-status` setting, so the rules of the table above apply to it. A 520 with a GraphQL body is a `GraphQLResponse`, and a 520 with another body, or with <<clientFailOnErrorStatus,`failOnErrorStatus`>>, is a `GraphQLTransportException` that carries the status.
+
+Read the status of such a response with `httpResponse().code()`: `httpResponse().getStatus()` throws an `IllegalArgumentException` for a status outside the enum.
+
 [[clientFailOnErrorStatus]]
 === Failing on an error status
 

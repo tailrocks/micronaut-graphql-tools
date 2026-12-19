@@ -25,6 +25,7 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.http.bind.DefaultRequestBinderRegistry
 import io.micronaut.http.body.MessageBodyHandlerRegistry
 import io.micronaut.http.client.DefaultHttpClientConfiguration
+import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.LoadBalancer
 import io.micronaut.http.client.jdk.DefaultJdkHttpClient
 import io.micronaut.http.client.jdk.JdkClientSslBuilder
@@ -48,8 +49,11 @@ class FailOnErrorStatusSpec extends Specification {
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run()
     @Shared @AutoCleanup ObjectMapper mapper = ObjectMapper.create([:], 'io.micronaut.graphql.tools.client')
     @Shared @AutoCleanup DefaultJdkHttpClient jdkTransport
+    @Shared @AutoCleanup DefaultJdkHttpClient valueJdkTransport
+    @Shared @AutoCleanup HttpClient valueNettyTransport
     @Shared Map<String, GraphQLHttpClient.Managed> strict = [:]
     @Shared Map<String, GraphQLHttpClient.Managed> lenient = [:]
+    @Shared Map<String, GraphQLHttpClient.Managed> asValue = [:]
 
     def setupSpec() {
         server.createContext('/graphql') { exchange ->
@@ -76,6 +80,15 @@ class FailOnErrorStatusSpec extends Specification {
                 null, context.getBean(MediaTypeCodecRegistry), context.getBean(MessageBodyHandlerRegistry),
                 new DefaultRequestBinderRegistry(conversion), null, conversion, new JdkClientSslBuilder(new ResourceResolver()),
                 new DefaultCookieDecoder())
+        def valueConfiguration = new DefaultHttpClientConfiguration()
+        valueConfiguration.exceptionOnErrorStatus = false
+        valueJdkTransport = new DefaultJdkHttpClient(LoadBalancer.fixed(URI.create(base)), null, valueConfiguration, null, null,
+                null, context.getBean(MediaTypeCodecRegistry), context.getBean(MessageBodyHandlerRegistry),
+                new DefaultRequestBinderRegistry(conversion), null, conversion, new JdkClientSslBuilder(new ResourceResolver()),
+                new DefaultCookieDecoder())
+        valueNettyTransport = HttpClient.create(URI.create(base).toURL(), valueConfiguration)
+        asValue.jdk = builder(base).httpClient(valueJdkTransport).build()
+        asValue.netty = builder(base).httpClient(valueNettyTransport).build()
         strict.jdk = builder(base).httpClient(jdkTransport).failOnErrorStatus(true).build()
         strict.netty = builder(base).failOnErrorStatus(true).build()
         lenient.jdk = builder(base).httpClient(jdkTransport).build()
@@ -84,7 +97,7 @@ class FailOnErrorStatusSpec extends Specification {
 
     def cleanupSpec() {
         server.stop(0)
-        (strict.values() + lenient.values())*.close()
+        (strict.values() + lenient.values() + asValue.values())*.close()
     }
 
     private GraphQLHttpClient.Builder builder(String base) {
@@ -126,6 +139,61 @@ class FailOnErrorStatusSpec extends Specification {
 
         where:
         [transport, status] << [['netty', 'jdk'], [400, 503]].combinations()
+    }
+
+    void "a #status response is a value with its status on the #transport transport when exception-on-error-status is off"() {
+        when:
+        def response = asValue[transport].executeBlocking(query(), answering(status, 'errors'))
+
+        then:
+        response.httpResponse().code() == status
+        response.httpResponse().headers.get('Retry-After') == '7'
+        response.errors()*.message() == ['overloaded']
+
+        where:
+        [transport, status] << [['netty', 'jdk'], [520, 599]].combinations()
+    }
+
+    void "a #status response reaches the caller with its status on the Netty transport with the default settings of Micronaut"() {
+        when:
+        def response = lenient.netty.executeBlocking(query(), answering(status, 'errors'))
+
+        then:
+        response.httpResponse().code() == status
+        response.errors()*.message() == ['overloaded']
+
+        where:
+        status << [520, 599]
+    }
+
+    void "a #status response that is not a GraphQL body reaches the caller with its status on the Netty transport with the default settings of Micronaut"() {
+        when:
+        lenient.netty.executeBlocking(query(), answering(status, 'plain'))
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.status == status
+        e.body == 'Bad Gateway'
+
+        where:
+        status << [520, 599]
+    }
+
+    void "the status of a value outside the HttpStatus enum is read with code(), not getStatus(), on the #transport transport"() {
+        when:
+        def response = asValue[transport].executeBlocking(query(), answering(520, 'errors')).httpResponse()
+
+        then:
+        response.code() == 520
+
+        when:
+        response.getStatus()
+
+        then:
+        thrown(IllegalArgumentException)
+
+        where:
+        transport << ['netty', 'jdk']
     }
 
     void "the message of a strict failure holds the first error on one line, cut to a bound"() {
@@ -204,7 +272,7 @@ class FailOnErrorStatusSpec extends Specification {
         def foreign = new GraphQLHttpClient.Builder() {
             GraphQLHttpClient.Builder endpoint(URI endpoint) { this }
             GraphQLHttpClient.Builder objectMapper(ObjectMapper objectMapper) { this }
-            GraphQLHttpClient.Builder httpClient(io.micronaut.http.client.HttpClient httpClient) { this }
+            GraphQLHttpClient.Builder httpClient(HttpClient httpClient) { this }
             GraphQLHttpClient.Builder sessionHeaders(Map<String, String> headers) { this }
             GraphQLHttpClient.Builder sessionClock(java.time.Clock clock) { this }
             GraphQLHttpClient.Managed build() { null }
