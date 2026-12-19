@@ -44,6 +44,7 @@ type Query {
   brokenLoaded: String
   failedLoaded: String
   timed: String
+  shared(keys: [String!]!, loader: String = "sharedLengths"): [Int]
 }
 
 type Book {

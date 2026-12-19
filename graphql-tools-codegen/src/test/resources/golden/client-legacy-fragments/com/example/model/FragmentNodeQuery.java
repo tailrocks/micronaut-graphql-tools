@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Decoder;
@@ -281,7 +282,7 @@ public final class FragmentNodeQuery implements OperationDescriptor<FragmentNode
             String __typename,
             String id,
             @JsonIgnore AsNode.Fragments fragments
-    ) implements Node {
+    ) implements Node, OtherType {
         @Generated("io.micronaut.graphql.tools.codegen")
         @Serdeable.Deserializable
         record Wire(

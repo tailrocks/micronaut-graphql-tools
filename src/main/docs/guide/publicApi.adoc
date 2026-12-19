@@ -44,11 +44,11 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
 |`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
-|`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
+|`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLDocumentProviderDecorator`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionInputContributor` (experimental), `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
 |`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
@@ -121,7 +121,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.client` |`GraphQLClientAttributes`, `GraphQLError`, `GraphQLHttpClient`, `GraphQLMediaTypes`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLWebSocketClient`, `InputValue`, `OperationDescriptor`, `OperationType`, `ScalarCodec`, `Upload`
+|`io.micronaut.graphql.tools.client` |`GraphQLClientAttributes`, `GraphQLError`, `GraphQLHttpClient`, `GraphQLMediaTypes`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLWebSocketClient`, `InputValue`, `OperationDescriptor`, `OperationType`, `OtherType`, `ScalarCodec`, `Upload`
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
 |===
@@ -133,7 +133,7 @@ The review of the client module keeps every type in the table above as stable: n
 
 * The operation descriptor contract: `OperationDescriptor#getDocument`, `OperationDescriptor#getVariables`, `OperationDescriptor#getResultType`, `OperationDescriptor#getKind`, `OperationDescriptor#encodeRequest`, `OperationDescriptor#decodeResponse`.
 * The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
-* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`.
+* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#ofNullable`, `InputValue#presentIfNotNull`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`, `InputValue#orElse`, `InputValue#asOptional`, `InputValue#ifPresent`, `InputValue#map`.
 * The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
 * The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
 

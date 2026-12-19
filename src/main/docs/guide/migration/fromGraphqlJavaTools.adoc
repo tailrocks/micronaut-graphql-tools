@@ -139,24 +139,25 @@ Both libraries use the `#` comment lines before a definition as its description,
 
 [cols="2,3,3", options="header"]
 |===
-| |graphql-java-tools |This library (graphql-java)
+| |graphql-java-tools |This library with `raw` (graphql-java)
 |The `#` of a line |removed |removed
 |A line that starts with `##` |dropped |kept, as a line that starts with `#`
 |Spaces at the end of a line |removed |kept
 |Indentation |the indentation that all lines share is removed |kept, with the space after the `#`
 |A blank comment line (`#` alone, or `#` and spaces) |kept as an empty line |discards every line above it, so only the lines below it are the description
+|A blank first line and a blank last line |removed |a blank first line discards nothing, and a blank last line discards the whole comment, so the definition has no description
+|A comment with no text left (every line blank or starting with `##`) |the empty description `""` |with `trimmed`, no description (with `raw`, the `##` lines stay as text and a blank last line discards the comment)
 |===
 
-graphql-java keeps the text of each comment as it is: the comment `# A book.` becomes the description ` A book.`, with the leading space. graphql-java-tools reads the comments only when its `SchemaParserOptions.useCommentsForDescriptions` is on, which is the default. This library has no such switch: it always reads them, and it offers no setting that changes how (see <<schema,Schema>>).
+graphql-java keeps the text of each comment as it is: the comment `# A book.` becomes the description ` A book.`, with the leading space. graphql-java-tools reads the comments only when its `SchemaParserOptions.useCommentsForDescriptions` is on, which is the default.
 
-To get the description that graphql-java-tools served in the cases of the table, declare one api:io.micronaut.graphql.tools.customizer.GraphQLSchemaCustomizer[] bean. It runs after the schema is generated and returns a schema whose descriptions are rewritten:
+Set `micronaut.graphql.tools.schema.comment-descriptions` to the behavior of the old setup:
 
-. Run `graphql.schema.SchemaTransformer.transformSchema(schema, visitor)` with a `GraphQLTypeVisitorStub` subclass.
-. Override one `visit` method for each element that carries a description: `visitGraphQLObjectType`, `visitGraphQLInterfaceType`, `visitGraphQLUnionType`, `visitGraphQLEnumType`, `visitGraphQLEnumValueDefinition`, `visitGraphQLInputObjectType`, `visitGraphQLInputObjectField`, `visitGraphQLFieldDefinition`, `visitGraphQLArgument`, `visitGraphQLScalarType` and `visitGraphQLDirective`.
-. In each method, compute the trimmed text of `getDescription()`. When it differs, return `changeNode(context, element.transform(builder -> builder.description(trimmed)))`, and otherwise `TraversalControl.CONTINUE`.
-. To trim a text, drop each line that starts with `#`, remove the spaces at the end of each line, and remove the indentation that the non-blank lines share. Remove a blank first line and a blank last line, as Kotlin's `trimIndent` does. An empty result is a description of `null`.
+* `trimmed` serves the text that graphql-java-tools served, the right column of the table, for the definitions that have no `"""` description. It is the setting for a schema that moves over with its comments.
+* `none` is `useCommentsForDescriptions` set to `false`: the comments are not descriptions.
+* `raw` is the default and keeps the descriptions that graphql-java builds.
 
-The customizer works on the text that graphql-java produced, so it cannot restore what graphql-java discarded: the lines above a blank `#` line are gone before it runs. Write such a comment without the blank `#` line, or give the definition a `"""` description. The customizer also cannot tell where a description came from, so it trims a description that the schema gives as a `"""` string the same way: it drops a line of it that starts with `#`, and removes its trailing spaces and shared indentation. Keep such text out of the string descriptions of the schema, or do not use the customizer. The customizer is a recipe: the library does not ship it, and does not check what it changes. See <<customization,Customization>>.
+A `"""` description is not changed in any mode. The key is decided once at startup and costs nothing on the path of a request. See <<commentDescriptions,Comment descriptions>> for the rules of each value.
 
 == Optional and nullability
 

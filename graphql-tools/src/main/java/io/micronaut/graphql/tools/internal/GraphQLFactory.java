@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal;
 
 import graphql.GraphQL;
+import graphql.execution.preparsed.NoOpPreparsedDocumentProvider;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
 import graphql.execution.instrumentation.ChainedInstrumentation;
 import graphql.analysis.MaxQueryComplexityInstrumentation;
@@ -29,9 +30,11 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.manifest.BindingManifest;
 import io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer;
+import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
+import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
@@ -64,7 +67,9 @@ import java.util.List;
  * the tracing modules do), however many observers there are.</p>
  *
  * <p>The bean also applies the {@code protection} settings: the parsed-document cache, the depth and complexity limits (two
- * more instrumentations), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.</p>
+ * more instrumentations), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.
+ * The {@code GraphQLDocumentProviderDecorator} beans run in front of the document cache (or, with the cache off, a lookup that
+ * parses every time), the lowest order first, before the customizers run; with no cache and no decorator the builder keeps its own provider.</p>
  *
  * @author Alexey Zhokhov
  */
@@ -90,6 +95,7 @@ public final class GraphQLFactory {
      *
      * @param graphQLSchema the schema to execute
      * @param graphQLBuilderCustomizers the customizers to apply to the builder
+     * @param documentProviderDecorators the decorators of the document provider, in bean order
      * @param exceptionHandler the data fetcher exception handler
      * @param instrumentations the application instrumentations to run during GraphQL execution
      * @param configuration the configuration, including execution protections
@@ -100,6 +106,7 @@ public final class GraphQLFactory {
     @Primary
     @Requires(condition = LibraryBeanSelection.NoCompetingGraphQL.class)
     public GraphQL graphQL(GraphQLSchema graphQLSchema, List<GraphQLBuilderCustomizer> graphQLBuilderCustomizers,
+                           List<GraphQLDocumentProviderDecorator> documentProviderDecorators,
                            LibraryDataFetcherExceptionHandler exceptionHandler, List<Instrumentation> instrumentations,
                            GraphQLToolsConfiguration configuration, TimeoutScheduler timeoutScheduler) {
         GraphQLToolsConfiguration.ProtectionConfiguration protection = configuration.getProtection();
@@ -110,8 +117,12 @@ public final class GraphQLFactory {
         }
         GraphQL.Builder builder = GraphQL.newGraphQL(graphQLSchema)
                 .defaultDataFetcherExceptionHandler(exceptionHandler);
-        if (protection.getDocumentCacheSize() > 0) {
-            builder.preparsedDocumentProvider(new DocumentCache(protection.getDocumentCacheSize()));
+        boolean cached = protection.getDocumentCacheSize() > 0;
+        boolean decorated = !documentProviderDecorators.isEmpty();
+        if (cached || decorated) {
+            PreparsedDocumentProvider documents = cached ? new DocumentCache(protection.getDocumentCacheSize())
+                    : NoOpPreparsedDocumentProvider.INSTANCE;
+            builder.preparsedDocumentProvider(decorated ? new DecoratedDocumentProvider(documentProviderDecorators, documents) : documents);
         }
         List<Instrumentation> chain = new ArrayList<>(instrumentations);
         if (protection.getMaxDepth() > 0) {

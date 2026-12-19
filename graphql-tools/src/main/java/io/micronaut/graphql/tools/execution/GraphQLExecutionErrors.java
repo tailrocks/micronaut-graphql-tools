@@ -44,7 +44,7 @@ public final class GraphQLExecutionErrors {
     public static final String EXECUTION_CANCELLED = "EXECUTION_CANCELLED";
 
     /**
-     * The generic error of an exception that no mapper handled, or of a failure of a context contributor: {@value}.
+     * The generic error of an exception that no mapper handled, or of a failure of a context contributor or an execution input contributor: {@value}.
      */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

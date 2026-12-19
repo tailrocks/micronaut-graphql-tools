@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.execution;
 
 import graphql.ExecutionInput;
+import graphql.execution.AbortExecutionException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
@@ -39,12 +40,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 
 /**
  * Creates the {@code DataLoader} of a batch loader bean, with the batch function wrapped once so that it runs inside the
  * propagated context of the execution and, for a batch function that receives the {@code BatchLoaderEnvironment}, with the
  * {@code GraphQLContext} of the execution as its context. The wrapper installs the context only when the calling thread does not hold it
- * already (an identity check), so a call on the right thread allocates nothing.
+ * already (an identity check), so a call on the right thread allocates nothing. A loader with an executor runs that call as a
+ * task of the executor, and a loader without one calls inline and allocates nothing for it.
  */
 @Internal
 final class ContextualBatchLoaders {
@@ -55,16 +60,16 @@ final class ContextualBatchLoaders {
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
                                    @Nullable BatchCounters.Counter counter, @Nullable BatchObserver.Handle timing,
-                                   @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
+                                   @Nullable Executor executor, @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
         return switch (kind) {
             case BATCH -> DataLoaderFactory.newDataLoader(
-                    list(new Batch((BatchLoader) bean, state, counter, timing), state, shared, partition), options);
+                    list(new Batch((BatchLoader) bean, state, counter, timing, executor, shared == null), state, shared, partition), options);
             case BATCH_WITH_CONTEXT -> DataLoaderFactory.newDataLoader(
-                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
+                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter, timing, executor, shared == null), state, shared, partition), options);
             case MAPPED -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new Mapped((MappedBatchLoader) bean, state, counter, timing), state, shared, partition), options);
+                    mapped(new Mapped((MappedBatchLoader) bean, state, counter, timing, executor, shared == null), state, shared, partition), options);
             case MAPPED_WITH_CONTEXT -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
+                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter, timing, executor, shared == null), state, shared, partition), options);
         };
     }
 
@@ -171,8 +176,47 @@ final class ContextualBatchLoaders {
         return withContext(environment, new ArrayList<>(keyContexts.keySet()), new ArrayList<>(keyContexts.values()), state);
     }
 
+    /**
+     * Runs the batch function on the executor of its loader. The returned stage follows the stage of the batch function, so a
+     * batch function that answers with a pending stage holds no thread of the executor. A rejected task and a failed call fail
+     * the stage, and a task that finds its execution cancelled is skipped unless the loader is shared: the batch of a shared loader
+     * also answers the executions that joined it, so it always runs.
+     */
+    private static <T> CompletionStage<T> hop(Executor executor, ExecutionState state, boolean skipCancelled, Supplier<CompletionStage<T>> call) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        try {
+            executor.execute(() -> run(state, skipCancelled, call, result));
+        } catch (RejectedExecutionException e) {
+            result.completeExceptionally(e);
+        }
+        return result;
+    }
+
+    private static <T> void run(ExecutionState state, boolean skipCancelled, Supplier<CompletionStage<T>> call, CompletableFuture<T> result) {
+        if (result.isDone()) {
+            return;
+        }
+        if (skipCancelled && state.isCancelled()) {
+            result.completeExceptionally(new AbortExecutionException("The execution was cancelled"));
+            return;
+        }
+        try {
+            CompletionStage<T> stage = call.get();
+            stage.whenComplete((value, failure) -> {
+                if (failure != null) {
+                    result.completeExceptionally(AsyncBoundaryDataFetcher.unwrap(failure));
+                } else {
+                    result.complete(value);
+                }
+            });
+        } catch (Throwable e) {
+            result.completeExceptionally(e);
+        }
+    }
+
     private record Batch(BatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing)
+                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+                         boolean skipCancelled)
             implements BatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -180,6 +224,10 @@ final class ContextualBatchLoaders {
             if (counter != null) {
                 counter.record(keys.size());
             }
+            return executor == null ? call(keys) : hop(executor, state, skipCancelled, () -> call(keys));
+        }
+
+        private CompletionStage<List<Object>> call(List<Object> keys) {
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
                 return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
@@ -191,7 +239,8 @@ final class ContextualBatchLoaders {
     }
 
     private record BatchWithContext(BatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing)
+                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+                         boolean skipCancelled)
             implements BatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -200,6 +249,10 @@ final class ContextualBatchLoaders {
                 counter.record(keys.size());
             }
             BatchLoaderEnvironment seen = withContext(environment, keys, environment.getKeyContextsList(), state);
+            return executor == null ? call(keys, seen) : hop(executor, state, skipCancelled, () -> call(keys, seen));
+        }
+
+        private CompletionStage<List<Object>> call(List<Object> keys, BatchLoaderEnvironment seen) {
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
                 return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));
@@ -211,7 +264,8 @@ final class ContextualBatchLoaders {
     }
 
     private record Mapped(MappedBatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing)
+                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+                         boolean skipCancelled)
             implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -219,6 +273,10 @@ final class ContextualBatchLoaders {
             if (counter != null) {
                 counter.record(keys.size());
             }
+            return executor == null ? call(keys) : hop(executor, state, skipCancelled, () -> call(keys));
+        }
+
+        private CompletionStage<Map<Object, Object>> call(Set<Object> keys) {
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
                 return timing == null ? delegate.load(keys) : timing.observe(() -> delegate.load(keys));
@@ -230,7 +288,8 @@ final class ContextualBatchLoaders {
     }
 
     private record MappedWithContext(MappedBatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing)
+                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+                         boolean skipCancelled)
             implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
@@ -239,6 +298,10 @@ final class ContextualBatchLoaders {
                 counter.record(keys.size());
             }
             BatchLoaderEnvironment seen = withContext(environment, state);
+            return executor == null ? call(keys, seen) : hop(executor, state, skipCancelled, () -> call(keys, seen));
+        }
+
+        private CompletionStage<Map<Object, Object>> call(Set<Object> keys, BatchLoaderEnvironment seen) {
             PropagatedContext context = state.propagatedContext();
             if (installed(context)) {
                 return timing == null ? delegate.load(keys, seen) : timing.observe(() -> delegate.load(keys, seen));

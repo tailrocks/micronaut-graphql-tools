@@ -15,14 +15,18 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import graphql.ExecutionInput
 import graphql.ExecutionResult
 import graphql.GraphQLError
+import graphql.GraphQLContext
 import graphql.GraphqlErrorBuilder
+import graphql.GraphqlErrorException
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
+import io.micronaut.context.annotation.Value
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
@@ -259,6 +263,30 @@ type Query {
     }
 
     @Unroll
+    void "a failure of a #kind contributor is not an operation-level failure: it keeps 200 and data of null whatever is configured"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, timeout([(TIMEOUT_KEY): 504, (REJECTED_KEY): 503, ("spec.${kind}-contributor".toString()): mode]))
+        def response = response()
+
+        when:
+        def result = run('{ hello }', response)
+
+        then:
+        response.status() == HttpStatus.OK
+        result.toSpecification().containsKey('data')
+        result.toSpecification().data == null
+        result.errors*.extensions*.code == [code]
+
+        where:
+        kind      | mode    | code
+        'context' | 'error' | 'REJECTED_BY_CONTRIBUTOR'
+        'context' | 'throw' | 'INTERNAL_ERROR'
+        'input'   | 'error' | 'REJECTED_BY_CONTRIBUTOR'
+        'input'   | 'throw' | 'INTERNAL_ERROR'
+        'input'   | 'null'  | 'INTERNAL_ERROR'
+    }
+
+    @Unroll
     void "#value is not a status of an operation failure, and the startup fails naming the key"() {
         when:
         startContext(SCHEMA, SPEC_NAME, [(TIMEOUT_KEY): value])
@@ -358,6 +386,44 @@ type Query {
                 boolean awaitTermination(long timeout, TimeUnit unit) { false }
             }
         }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.context-contributor')
+    static class FailingContextContributor implements GraphQLContextContributor {
+        @Value('${spec.context-contributor}')
+        String mode
+
+        @Override
+        void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            fail(mode)
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.input-contributor')
+    static class FailingInputContributor implements GraphQLExecutionInputContributor {
+        @Value('${spec.input-contributor}')
+        String mode
+
+        @Override
+        ExecutionInput contribute(ExecutionInput input, GraphQLExecutionRequest request) {
+            if (mode == 'null') {
+                return null
+            }
+            fail(mode)
+            input
+        }
+    }
+
+    static void fail(String mode) {
+        if (mode == 'error') {
+            throw GraphqlErrorException.newErrorException().message('no')
+                    .extensions([code: 'REJECTED_BY_CONTRIBUTOR']).build()
+        }
+        throw new IllegalStateException('boom')
     }
 
     @Singleton

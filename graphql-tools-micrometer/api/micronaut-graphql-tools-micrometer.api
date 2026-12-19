@@ -1,9 +1,14 @@
 public final class io.micronaut.graphql.tools.micrometer.GraphQLMetrics {
   public static final java.lang.String ANONYMOUS_OPERATION = "anonymous";
+  public static final java.lang.String CAUSE_EXPIRED = "expired";
+  public static final java.lang.String CAUSE_SIZE = "size";
+  public static final java.lang.String CAUSE_TAG = "cause";
   public static final java.lang.String CLIENT_REQUEST_TIMER = "graphql.client.requests";
   public static final java.lang.String DATA_LOADER_BATCHES = "graphql.dataloader.batches";
   public static final java.lang.String DATA_LOADER_BATCH_DURATION = "graphql.dataloader.batch.duration";
   public static final java.lang.String DATA_LOADER_BATCH_KEYS = "graphql.dataloader.batch.keys";
+  public static final java.lang.String DATA_LOADER_CACHE_EVICTIONS = "graphql.dataloader.cache.evictions";
+  public static final java.lang.String DATA_LOADER_CACHE_LOOKUPS = "graphql.dataloader.cache.lookups";
   public static final java.lang.String ERROR = "error";
   public static final java.lang.String LOADER_TAG = "loader";
   public static final java.lang.String OPERATION_TAG = "operation";
@@ -11,5 +16,9 @@ public final class io.micronaut.graphql.tools.micrometer.GraphQLMetrics {
   public static final java.lang.String OTHER_OPERATION = "other";
   public static final java.lang.String OUTCOME_TAG = "outcome";
   public static final java.lang.String REQUEST_TIMER = "graphql.request";
+  public static final java.lang.String RESULT_HIT = "hit";
+  public static final java.lang.String RESULT_JOIN = "join";
+  public static final java.lang.String RESULT_MISS = "miss";
+  public static final java.lang.String RESULT_TAG = "result";
   public static final java.lang.String SUCCESS = "success";
 }

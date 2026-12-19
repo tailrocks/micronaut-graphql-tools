@@ -4,6 +4,7 @@ extend type Query {
   onThreadSame: String!
   onThreadOther: String!
   onThreadAsync: String!
+  onThreadLoader: String!
   executeOnBox: ExecuteOnBox!
   executeOnCrate: ExecuteOnCrate!
   requestTasks: Int!

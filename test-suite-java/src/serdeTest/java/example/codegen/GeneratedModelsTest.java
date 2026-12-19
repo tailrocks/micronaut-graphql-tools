@@ -32,12 +32,14 @@ import example.codegen.current.model.SignUpInput;
 import example.codegen.current.model.SignUpSignUp;
 import example.codegen.current.model.SignUpVariables;
 import example.codegen.older.model.SignInSignInErrorOther;
+import example.codegen.older.model.SignInSignInErrorValidationError;
 import example.codegen.older.model.SignUpSignUpErrorValidationError;
 import example.codegen.older.model.ValidationErrorCode;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.InputValue;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -48,6 +50,7 @@ import java.io.IOException;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -124,6 +127,7 @@ class GeneratedModelsTest {
         SignInSignInErrorSecurityError error = assertInstanceOf(SignInSignInErrorSecurityError.class, payload.error());
         assertEquals(SecurityErrorCode.INCORRECT_CREDENTIALS, error.securityCode());
         assertEquals("SecurityError", error.__typename());
+        assertFalse(payload.error() instanceof OtherType);
         GraphQLResponse<SignInSignIn> viaDescriptor = http.executeBlocking(new SignIn(new SignInVariables("test", "test")));
         assertNull(viaDescriptor.dataOrThrow().error());
         assertEquals("test", viaDescriptor.dataOrThrow().data().username());
@@ -147,6 +151,22 @@ class GeneratedModelsTest {
 
         SignInSignInErrorOther error = assertInstanceOf(SignInSignInErrorOther.class, response.dataOrThrow().error());
         assertEquals("SecurityError", error.__typename());
+    }
+
+    @Test
+    void aTypeTheSelectionDoesNotNameMatchesTheOtherTypeMarker() {
+        GraphQLResponse<example.codegen.older.model.SignInSignIn> response = http.executeBlocking(
+                new example.codegen.older.model.SignIn(new example.codegen.older.model.SignInVariables("test", "wrong")));
+
+        // tag::other-type[]
+        String described = switch (response.dataOrThrow().error()) {
+            case SignInSignInErrorValidationError invalid -> "invalid: " + invalid.message();
+            case OtherType other -> "other type: " + other.__typename();
+            case null -> "no error";
+        };
+        // end::other-type[]
+
+        assertEquals("other type: SecurityError", described);
     }
 
 }
