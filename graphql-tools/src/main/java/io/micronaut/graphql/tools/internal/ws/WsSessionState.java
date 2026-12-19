@@ -22,9 +22,11 @@ import reactor.core.Disposable;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -57,6 +59,8 @@ final class WsSessionState {
     @Nullable
     private volatile Future<?> keepAliveTimer;
     private final AtomicLong unansweredSince = new AtomicLong(NONE);
+    /** The Apollo protocol only: completes with whether the messages so far were accepted; the next message waits for it. */
+    private volatile CompletableFuture<Boolean> inbound = CompletableFuture.completedFuture(true);
 
     WsSessionState(HttpRequest<?> upgradeRequest) {
         this.upgradeRequest = upgradeRequest;
@@ -136,6 +140,42 @@ final class WsSessionState {
                 return true;
             }
         }
+    }
+
+    /**
+     * Holds back every message that arrives after this point until the decision is made, and drops them when it is a rejection.
+     * The Apollo client sends {@code start} right after {@code connection_init}, without waiting for the acknowledgement, and the
+     * decision may take a blocking call, so the order of the messages of the connection is kept by a chain. Only the thread that
+     * reads the messages of the connection calls it.
+     *
+     * @param decision completes with whether the connection is accepted
+     */
+    void awaitDecision(CompletableFuture<Boolean> decision) {
+        inbound = inbound.thenCompose(accepted -> accepted ? decision : CompletableFuture.completedFuture(false));
+    }
+
+    /**
+     * Runs the action once the decision of every earlier {@code connection_init} is made, at once when none is pending; an action
+     * after a rejection never runs. Whatever the action throws, an {@link Error} included, is handed to {@code failure} and drops the
+     * messages after it, so the chain of the connection never ends exceptionally with no one told. Nothing is rethrown: the action runs
+     * in a stage of a {@link CompletableFuture}, which would keep a {@link Throwable} that escapes it and show it to no one.
+     *
+     * @param action  handles one message
+     * @param failure receives the {@link Throwable} of the action
+     */
+    void afterDecision(Runnable action, Consumer<Throwable> failure) {
+        inbound = inbound.thenApply(accepted -> {
+            if (!accepted) {
+                return false;
+            }
+            try {
+                action.run();
+                return true;
+            } catch (Throwable t) {
+                failure.accept(t);
+                return false;
+            }
+        });
     }
 
     void acknowledge(Map<String, Object> connectionAttributes) {
