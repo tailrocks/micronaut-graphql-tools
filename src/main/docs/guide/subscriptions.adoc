@@ -17,6 +17,25 @@ graphql:
 * `graphql.graphql-ws.path` (default `/graphql-ws`) is the path of the WebSocket. The sub-protocol is `graphql-transport-ws`.
 * `graphql.graphql-ws.connection-init-wait-timeout` (default `15s`) is how long a client may take to send `connection_init` before the server closes the connection with `4408`.
 
+=== Keeping a quiet connection open
+
+A subscription that rarely emits leaves the connection silent, and a proxy or a load balancer with a read timeout closes a silent connection, as does the idle timeout of the server. A browser cannot send a WebSocket ping frame, so the server sends the protocol's own `ping` message (the `graphql-transport-ws` protocol lets either side send one). The library does this when `ping-interval` is set, under its own prefix:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      graphql-ws:
+        ping-interval: 30s
+        pong-timeout: 10s
+----
+
+* `micronaut.graphql.tools.graphql-ws.ping-interval` (default none, which is off) is how often the server sends `{"type":"ping"}` to a connection it has acknowledged: one ping on every tick of a fixed-rate timer, the first one interval after `connection_ack`. Every tick sends a ping, whether or not the client answered, so a proxy sees traffic every interval. Choose an interval below the read timeout of the proxy. Zero (write `0s`: a bare `0` has no unit, does not convert and leaves the key unset) or unset sends no ping, and then a connection has no timer after its acknowledgement and a message costs nothing extra. A non-zero value is at least `1ms` and at most `1d`.
+* `micronaut.graphql.tools.graphql-ws.pong-timeout` (default `10s`, used only when `ping-interval` is set) is how long the client may stay silent after a ping. The client should answer with `pong`, and any other message counts as a sign of life too. The server keeps the time of the oldest ping that no message of the client followed. A tick that finds that ping at least `pong-timeout` old closes the connection with `4408` and the reason `Pong timeout.` instead of pinging, so a silent client is closed at the first tick at or after the timeout. With a timeout shorter than the interval, that is the next ping time, one interval after the first unanswered ping. The close code is the one of the initialisation timeout (`4408` is the protocol's timeout code), and the reason tells the two apart. A client library that reconnects on `4408` reconnects here too. The value must be positive and at most `1d`. Choose a timeout well above the longest pause of the server (a garbage collection, for example): a tick after a long pause can close a client whose pong is still unread.
+
+The timer of a connection runs on the scheduler of the application, not on the event loop, writes one small frame per interval and is cancelled when the connection closes.
+
 The library replaces the handler of `micronaut-graphql` for this endpoint, with `@Replaces`, whenever the endpoint is enabled. That handler cannot open a connection on Micronaut Core 4.10 (it asks the codec for an abstract message type, so a client that connects is closed with `1011`), and it keeps the running operations in one map for all connections, so a client that reconnects and reuses an operation id is closed with `4409`. The library's handler reads the message as text and keeps its state per connection.
 
 The deprecated Apollo `graphql-ws` sub-protocol (`graphql.graphql-apollo-ws.enabled`) stays with the transport. Its operations reach the library's invocation too, so they run on the executor like every other operation.
@@ -84,7 +103,7 @@ Each connection keeps its own state, in the attributes of its `WebSocketSession`
 | `4400` | The message is not valid JSON, has no known `type`, or lacks the `id` or the `query` that its type needs.
 | `4401` | A `subscribe` arrived before the connection was acknowledged.
 | `4403` | An interceptor rejected the connection (default code).
-| `4408` | No `connection_init` within `connection-init-wait-timeout`.
+| `4408` | No `connection_init` within `connection-init-wait-timeout`, or (with `ping-interval` set) no message of the client within `pong-timeout` after a ping of the server. The reason is `Connection initialisation timeout.` or `Pong timeout.`.
 | `4409` | An operation with that id is already running on the connection.
 | `4429` | More than one `connection_init`.
 |===

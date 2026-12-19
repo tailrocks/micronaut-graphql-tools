@@ -58,6 +58,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,9 +81,18 @@ import java.util.function.Supplier;
  * no response and the connection attributes, so the context, the per-execution state and the DataLoader registry are
  * those of that operation. {@code complete} and the close of the connection cancel the operation.</p>
  *
+ * <p>With {@code micronaut.graphql.tools.graphql-ws.ping-interval} set, the handler sends {@code ping} itself once the
+ * connection is acknowledged: one task of the connection runs at a fixed rate of the interval and sends a ping on every
+ * tick, so a proxy sees traffic every interval whatever the client does. A message of the client clears the ping that is
+ * unanswered; the time of the oldest unanswered ping is kept. A tick that finds that ping older than {@code pong-timeout}
+ * closes the connection instead of pinging, so a silent client is closed at the first tick at or after the timeout (at
+ * the next ping time when the timeout is shorter than the interval). The task runs on the scheduler, not on the event
+ * loop, and only writes a small frame. Without the interval a connection has no timer after its acknowledgement and a
+ * message costs nothing extra.</p>
+ *
  * <p>Close codes follow the protocol: 4400 invalid message, 4401 {@code subscribe} before the acknowledgement, 4403 a
- * rejection by an interceptor, 4408 no {@code connection_init} in time, 4409 an id that is already in use on the
- * connection and 4429 a second {@code connection_init}.</p>
+ * rejection by an interceptor, 4408 no {@code connection_init} in time or no message after a ping in time (the reason
+ * tells the two apart), 4409 an id that is already in use on the connection and 4429 a second {@code connection_init}.</p>
  */
 @Internal
 @ServerWebSocket(
@@ -96,6 +106,7 @@ public class LibraryGraphQLWsHandler {
     private static final Logger LOG = LoggerFactory.getLogger(LibraryGraphQLWsHandler.class);
     private static final Argument<Map<String, Object>> OBJECT = Argument.mapOf(String.class, Object.class);
     private static final String GENERIC_FAILURE = "Internal server error.";
+    private static final Map<String, Object> PING = Map.of("type", "ping");
 
     private final GraphQLInvocation invocation;
     private final GraphQLWsConfiguration configuration;
@@ -104,14 +115,17 @@ public class LibraryGraphQLWsHandler {
     private final List<GraphQLConnectionInterceptor> interceptors;
     @Nullable
     private final Executor interceptorExecutor;
+    @Nullable
+    private final Duration pingInterval;
+    private final long pongTimeoutNanos;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
      * @param configuration the configuration of the graphql-ws support
-     * @param scheduler    schedules the connection initialisation timeout
+     * @param scheduler    schedules the connection initialisation timeout and the pings of the server
      * @param json         reads and writes the messages
      * @param interceptors the connection interceptors, in order
-     * @param toolsConfiguration the library's configuration, which names the execution executor
+     * @param toolsConfiguration the library's configuration, which names the execution executor and the ping of the server
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
@@ -124,6 +138,9 @@ public class LibraryGraphQLWsHandler {
         this.scheduler = scheduler;
         this.json = json;
         this.interceptors = interceptors;
+        GraphQLToolsConfiguration.WsConfiguration ws = toolsConfiguration.getGraphqlWs();
+        this.pingInterval = ws.getPingInterval() == null || ws.getPingInterval().isZero() ? null : ws.getPingInterval();
+        this.pongTimeoutNanos = ws.getPongTimeout().toNanos();
         // the interceptors may block, so they run on the execution executor whichever invocation the application uses
         this.interceptorExecutor = invocation instanceof LibraryGraphQLInvocation library ? library.executor()
                 : LibraryGraphQLInvocation.resolveExecutor(toolsConfiguration.getExecution().getExecutor(), executorSelector, beanContext);
@@ -154,6 +171,9 @@ public class LibraryGraphQLWsHandler {
         if (state == null) {
             session.close(CloseReason.INTERNAL_ERROR);
             return;
+        }
+        if (pingInterval != null) {
+            state.heard();
         }
         Map<String, Object> parsed;
         String type;
@@ -248,6 +268,38 @@ public class LibraryGraphQLWsHandler {
         }
         state.acknowledge(result.getAttributes());
         send(session, Map.of("type", "connection_ack")).subscribe();
+        if (pingInterval != null) {
+            try {
+                state.keepAliveTimer(scheduler.scheduleAtFixedRate(pingInterval, pingInterval, () -> tick(session, state)));
+            } catch (RuntimeException e) {
+                keepAliveStopped(session, state, "ping", e);
+            }
+        }
+    }
+
+    private static void keepAliveStopped(WebSocketSession session, WsSessionState state, String what, RuntimeException e) {
+        if (state.closed() || !session.isOpen()) {
+            LOG.debug("The {} of a closed WebSocket connection stopped: {}", what, e.toString());
+        } else {
+            LOG.warn("The {} of a WebSocket connection stopped, so the server sends it no more pings: {}", what, e.toString());
+        }
+    }
+
+    private void tick(WebSocketSession session, WsSessionState state) {
+        if (state.closed()) {
+            return;
+        }
+        try {
+            if (state.pingOrExpired(System.nanoTime(), pongTimeoutNanos)) {
+                state.cancelKeepAlive();
+                session.close(new CloseReason(4408, "Pong timeout."));
+                return;
+            }
+            send(session, PING).subscribe(null, e -> LOG.debug("The ping of a WebSocket connection was not sent: {}", e.toString()));
+        } catch (RuntimeException e) {
+            state.cancelKeepAlive();
+            keepAliveStopped(session, state, "ping", e);
+        }
     }
 
     @SuppressWarnings("unchecked")

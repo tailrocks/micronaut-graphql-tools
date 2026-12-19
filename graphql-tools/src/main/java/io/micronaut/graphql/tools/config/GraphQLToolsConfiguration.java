@@ -64,6 +64,7 @@ public class GraphQLToolsConfiguration {
     private ExecutionConfiguration execution = new ExecutionConfiguration();
     private ErrorsConfiguration errors = new ErrorsConfiguration();
     private ProtectionConfiguration protection = new ProtectionConfiguration();
+    private WsConfiguration graphqlWs = new WsConfiguration();
 
     /**
      * @return how a field is bound when both a member of its Java type (a property or a {@code @GraphQLField} method)
@@ -319,6 +320,24 @@ public class GraphQLToolsConfiguration {
     public void setProtection(@NonNull ProtectionConfiguration protection) {
         ArgumentUtils.requireNonNull("protection", protection);
         this.protection = protection;
+    }
+
+    /**
+     * @return the options of the {@code graphql-transport-ws} handler of the library, under {@value #PREFIX}.graphql-ws
+     * @since 1.0.0
+     */
+    @NonNull
+    public WsConfiguration getGraphqlWs() {
+        return graphqlWs;
+    }
+
+    /**
+     * @param graphqlWs the options of the {@code graphql-transport-ws} handler of the library
+     * @since 1.0.0
+     */
+    public void setGraphqlWs(@NonNull WsConfiguration graphqlWs) {
+        ArgumentUtils.requireNonNull("graphqlWs", graphqlWs);
+        this.graphqlWs = graphqlWs;
     }
 
     /**
@@ -743,6 +762,83 @@ public class GraphQLToolsConfiguration {
         public void setExecutor(@NonNull String executor) {
             ArgumentUtils.requireNonNull("executor", executor);
             this.executor = executor.strip();
+        }
+
+    }
+
+    /**
+     * Options of the library's {@code graphql-transport-ws} handler that the transport of {@code micronaut-graphql} does
+     * not have, under {@value GraphQLToolsConfiguration#PREFIX}{@code .graphql-ws}. The switch, the path and the
+     * initialisation timeout stay under {@code graphql.graphql-ws}.
+     *
+     * @since 1.0.0
+     */
+    @ConfigurationProperties("graphql-ws")
+    public static class WsConfiguration {
+
+        /** The default of {@link #getPongTimeout()}: {@code 10s}. */
+        public static final Duration DEFAULT_PONG_TIMEOUT = Duration.ofSeconds(10);
+
+        /** The longest {@link #getPingInterval()} and {@link #getPongTimeout()}: one day, far above any proxy timeout. */
+        private static final Duration LONGEST = Duration.ofDays(1);
+
+        @Nullable
+        private Duration pingInterval;
+        private Duration pongTimeout = DEFAULT_PONG_TIMEOUT;
+
+        /**
+         * @return how often the server sends a {@code ping} to an acknowledged connection, or {@code null} for never
+         */
+        @Nullable
+        public Duration getPingInterval() {
+            return pingInterval;
+        }
+
+        /**
+         * Sets how often the server sends a {@code ping} message to a connection that it has acknowledged. A browser cannot send
+         * a WebSocket ping frame, and a proxy or a load balancer with a read timeout closes a connection that stays quiet, so
+         * a server that streams rarely keeps the connection open with this. The first ping follows the
+         * {@code connection_ack} after one interval. Unset or zero sends none, and then no timer runs for a connection after
+         * its acknowledgement. A duration with a unit, such as {@code 30s}; zero is written {@code 0s}, because a bare
+         * {@code 0} does not convert and leaves the key unset. Default: none.
+         *
+         * @param pingInterval the duration: {@code null} or zero for no ping, otherwise at least one millisecond (the
+         *                     scheduler counts milliseconds) and at most one day
+         * @since 1.0.0
+         */
+        public void setPingInterval(@Nullable Duration pingInterval) {
+            if (pingInterval != null && !pingInterval.isZero()
+                    && (pingInterval.compareTo(Duration.ofMillis(1)) < 0 || pingInterval.compareTo(LONGEST) > 0)) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.ping-interval must be zero or between 1ms and 1d: " + pingInterval);
+            }
+            this.pingInterval = pingInterval;
+        }
+
+        /**
+         * @return how long a connection may stay silent after a ping of the server before the server closes it
+         */
+        @NonNull
+        public Duration getPongTimeout() {
+            return pongTimeout;
+        }
+
+        /**
+         * Sets how long the server waits, after it sent a {@code ping}, for any message of the client (a {@code pong} is the
+         * expected one, and every other message counts as a sign of life too). When none arrives, the server closes the
+         * connection with the code {@code 4408} and the reason {@code Pong timeout.}. It has an effect only with
+         * {@link #getPingInterval() ping-interval}. The server checks at its ticks, so choose a timeout well above the longest
+         * pause of the server (a garbage collection, for example): a tick after a long pause can close a client whose pong is
+         * still unread. A duration such as {@code 10s}. Default: {@code 10s}.
+         *
+         * @param pongTimeout the duration, which must be positive and at most one day
+         * @since 1.0.0
+         */
+        public void setPongTimeout(@NonNull Duration pongTimeout) {
+            ArgumentUtils.requireNonNull("pongTimeout", pongTimeout);
+            if (pongTimeout.isNegative() || pongTimeout.isZero() || pongTimeout.compareTo(LONGEST) > 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.pong-timeout must be positive and at most 1d: " + pongTimeout);
+            }
+            this.pongTimeout = pongTimeout;
         }
 
     }

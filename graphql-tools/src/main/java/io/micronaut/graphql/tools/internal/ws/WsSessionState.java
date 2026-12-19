@@ -25,18 +25,25 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Everything the handler keeps for one WebSocket connection, in the attributes of its {@code WebSocketSession}: whether
  * {@code connection_init} arrived and was accepted, the attributes the interceptors returned, and the running operations by
  * id. One object per connection and no field of it is read by a resolver, so a field costs nothing. {@link #close()}
- * disposes every operation and releases the rest, so nothing outlives the connection, and an operation is found only
+ * disposes every operation, cancels the timers and releases the rest, so nothing outlives the connection, and an operation is found only
  * through the session of the client that started it.
  */
 @Internal
 final class WsSessionState {
 
     static final String KEY = "graphql-tools.ws-session-state";
+
+    /** The value of {@link #unansweredSince} when every ping was answered. */
+    private static final long NONE = Long.MIN_VALUE;
+
+    /** The value of {@link #unansweredSince} once the connection was judged dead: a late message cannot revive it. */
+    private static final long EXPIRED = Long.MIN_VALUE + 1;
 
     private final HttpRequest<?> upgradeRequest;
     private final AtomicBoolean initReceived = new AtomicBoolean();
@@ -46,6 +53,9 @@ final class WsSessionState {
     private volatile Map<String, Object> attributes = Collections.emptyMap();
     @Nullable
     private volatile Future<?> initTimeout;
+    @Nullable
+    private volatile Future<?> keepAliveTimer;
+    private final AtomicLong unansweredSince = new AtomicLong(NONE);
 
     WsSessionState(HttpRequest<?> upgradeRequest) {
         this.upgradeRequest = upgradeRequest;
@@ -71,6 +81,59 @@ final class WsSessionState {
         Future<?> timeout = initTimeout;
         if (timeout != null) {
             timeout.cancel(false);
+        }
+    }
+
+    /**
+     * Keeps the one repeating timer of the keep-alive. A timer that arrives after the connection closed is cancelled at
+     * once, so that none outlives the connection.
+     *
+     * @param timer the repeating task that sends the pings
+     */
+    void keepAliveTimer(Future<?> timer) {
+        keepAliveTimer = timer;
+        if (closed) {
+            timer.cancel(false);
+        }
+    }
+
+    void cancelKeepAlive() {
+        Future<?> timer = keepAliveTimer;
+        if (timer != null) {
+            timer.cancel(false);
+        }
+    }
+
+    /** Records that the client sent a message: it is alive, so no ping is unanswered. A connection judged dead stays so. */
+    void heard() {
+        unansweredSince.updateAndGet(since -> since == EXPIRED ? EXPIRED : NONE);
+    }
+
+    /**
+     * The step of a keep-alive tick that decides, before the ping is written, whether the client is dead. When no ping is
+     * unanswered, the ping that the tick is about to send is recorded, so that a message that answers it cannot be
+     * overwritten by the record. When one is, the connection is dead if the oldest is at least {@code timeoutNanos} old,
+     * and only if no message of the client cleared it meanwhile. Only the keep-alive task calls it, one run at a time.
+     *
+     * @param now          {@code System.nanoTime()} of the tick
+     * @param timeoutNanos how old an unanswered ping may get
+     * @return true when the connection is dead and the tick must close it instead of pinging
+     */
+    boolean pingOrExpired(long now, long timeoutNanos) {
+        while (true) {
+            long since = unansweredSince.get();
+            if (since == EXPIRED) {
+                return true;
+            }
+            if (since == NONE) {
+                if (unansweredSince.compareAndSet(NONE, now)) {
+                    return false;
+                }
+            } else if (now - since < timeoutNanos) {
+                return false;
+            } else if (unansweredSince.compareAndSet(since, EXPIRED)) {
+                return true;
+            }
         }
     }
 
@@ -133,6 +196,7 @@ final class WsSessionState {
     void close() {
         closed = true;
         cancelInitTimeout();
+        cancelKeepAlive();
         for (String id : operations.keySet()) {
             cancel(id);
         }
