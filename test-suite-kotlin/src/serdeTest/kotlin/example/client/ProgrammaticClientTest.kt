@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.OperationDescriptor
 import io.micronaut.graphql.tools.client.OperationType
 import io.micronaut.http.HttpRequest
+import io.micronaut.http.client.DefaultHttpClientConfiguration
 import io.micronaut.http.client.HttpClient
 import io.micronaut.serde.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -31,12 +32,14 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.HexFormat
@@ -168,6 +171,49 @@ class ProgrammaticClientTest {
                 "The endpoint setting must be an absolute HTTP(S) URI with a host and no query or fragment",
                 relativeEndpoint.message
             )
+        }
+    }
+
+    @Test
+    fun clientOwnsTheTransportThatItBuildsFromAConfiguration() {
+        LoopbackServer("configured", "/graphql").use { server ->
+            ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
+                val endpoint = server.endpoint()
+
+                // tag::programmatic-configuration[]
+                val configuration = DefaultHttpClientConfiguration()
+                configuration.setReadTimeout(Duration.ofSeconds(5))
+                configuration.setFollowRedirects(false)
+
+                val client = GraphQLHttpClient.builder()
+                    .endpoint(endpoint)
+                    .objectMapper(mapper)
+                    .httpClientConfiguration(configuration)
+                    .build()
+                // end::programmatic-configuration[]
+
+                try {
+                    assertEquals("configured", client.executeBlocking(dynamicQuery("query Read { endpoint }"))
+                        .dataOrThrow()["endpoint"])
+                    val partial = client.executeBlocking(operation("Partial", OperationType.QUERY, "query Partial { available }"))
+                    assertEquals(502, partial.httpResponse().code())
+                } finally {
+                    client.close()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun builderRejectsATransportTogetherWithAConfiguration() {
+        ObjectMapper.create(emptyMap<String, Any>(), "io.micronaut.graphql.tools.client").use { mapper ->
+            HttpClient.create(URI.create("http://localhost/").toURL()).use { transport ->
+                val both = assertThrows(IllegalStateException::class.java) {
+                    GraphQLHttpClient.builder().endpoint(URI.create("http://localhost/graphql")).objectMapper(mapper)
+                        .httpClient(transport).httpClientConfiguration(DefaultHttpClientConfiguration()).build()
+                }
+                assertTrue(both.message!!.startsWith("Set either httpClient or httpClientConfiguration"))
+            }
         }
     }
 
