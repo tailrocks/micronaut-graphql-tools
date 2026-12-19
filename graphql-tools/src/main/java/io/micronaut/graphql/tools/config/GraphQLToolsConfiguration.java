@@ -186,7 +186,9 @@ public class GraphQLToolsConfiguration {
      * Sets the severity of single checks, by their codes: {@code unbound-resolver-method},
      * {@code root-method-several-operations}, {@code unbound-enum-constant}, {@code unmapped-input-property},
      * {@code nullable-primitive}, {@code unreachable-type}, {@code unreachable-value-type},
-     * {@code unused-dictionary-entry}, {@code interface-read-through-implementation} and {@code unwired-directive}.
+     * {@code unused-dictionary-entry}, {@code interface-read-through-implementation} and {@code unwired-directive}, and
+     * the check of the runtime {@code graphql-java-floor}, which warns at startup (its default) when the graphql-java on the classpath
+     * is older than the floor that this line of the library is tested with.
      * {@code fail} fails the startup, {@code warn} logs the finding and goes on, {@code ignore} skips the check. An
      * unknown code or severity fails the startup. The entries win over {@link #isStrict()}. Default: empty.
      *
