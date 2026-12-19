@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.SchemaDirectiveWiring;
-import graphql.schema.idl.SchemaGenerator;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.BeanRegistration;
@@ -134,7 +133,7 @@ final class SchemaBinder {
                 components.manifestRecorder());
         components.checkPolicy().verifyAllowedFindings();
 
-        GraphQLSchema graphQLSchema = new SchemaGenerator().makeExecutableSchema(registry, runtimeWiring);
+        GraphQLSchema graphQLSchema = SchemaDescriptions.generate(registry, runtimeWiring, configuration.getSchema().getCommentDescriptions());
 
         for (GraphQLSchemaCustomizer customizer : graphQLSchemaCustomizers) {
             graphQLSchema = Objects.requireNonNull(customizer.customize(graphQLSchema),
