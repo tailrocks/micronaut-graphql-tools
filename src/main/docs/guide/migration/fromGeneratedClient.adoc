@@ -58,7 +58,7 @@ A caller always receives generated records, sealed interfaces and enums, never a
 | <<clientLowLevel,Low-level client>>
 
 | The response with `data` and `errors`
-| `GraphQLResponse`: the data, the errors, the extensions and the HTTP response, with `dataOrThrow()` for a caller that wants an exception.
+| `GraphQLResponse`: the data, the errors, the extensions and the HTTP response, with `dataOrThrow()` for a caller that wants an exception on any error and `requireData()` for the data that is never `null`.
 | <<clientErrorHandling,Errors>>
 
 | Subscriptions
@@ -287,6 +287,14 @@ The server of the test sets the cookie with a filter in front of the endpoint:
 snippet::example.client.TenantCookieFilter[project-base="test-suite", source="serdeTest", tags="cookie-filter", indent="0"]
 
 The wrapper is the place for a retry policy, a request id and a token that expires too. The behaviour of the status codes and of the failures below GraphQL is on the <<clientErrorHandling,Errors>> page.
+
+[[migrationResponseHelpers]]
+== Helpers that replace hand-written checks
+
+* `.data!!` becomes `requireData()`. The data of a partial result is returned, and a response without data throws a typed exception, `GraphQLErrorsException` or `GraphQLClientException` with the code `no-data`, instead of a `NullPointerException`. A nullable root field that the client unwraps also throws `no-data` when the server returns `null` for it, so keep `data()` there. Keep `dataOrThrow()` where any error must fail the call.
+* A hand-written status check becomes `requireSuccessStatus()`. It throws the `GraphQLTransportException` that `failOnErrorStatus` throws, with the status, the headers and the body, plus the decoded response in `getResponse()`. The message text differs, so assert on the status and the response, not on the message.
+
+See <<clientResponseHelpers,Helpers on the response and the errors>>.
 
 [[migrationSubscriptions]]
 == Subscriptions
