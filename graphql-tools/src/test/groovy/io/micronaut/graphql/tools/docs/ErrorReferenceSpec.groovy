@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.docs
 
 import io.micronaut.graphql.tools.binding.BindingCode
-import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation
+import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -64,7 +64,7 @@ class ErrorReferenceSpec extends Specification {
         String section = text.substring(text.indexOf('[[runtimeErrors]]'), text.indexOf('== Checks'))
 
         expect:
-        FieldTimeoutInstrumentation.CODE == 'FIELD_TIMEOUT'
+        GraphQLExecutionErrors.FIELD_TIMEOUT == 'FIELD_TIMEOUT'
         section.contains('* `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice.')
         section.contains('* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`.')
         !BindingCode.values()*.getCode().any { it in ['FIELD_TIMEOUT', 'EXECUTION_TIMEOUT'] }

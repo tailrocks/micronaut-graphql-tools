@@ -91,7 +91,7 @@ With `introspection: false`, a query for `+__schema+` or `+__type+` fails valida
 
 `micronaut.graphql.tools.execution.timeout` takes a duration such as `500ms` or `10s`. The clock starts when the operation arrives, before it waits for its executor, and stops when graphql-java has the result. When it runs out:
 
-* the client gets an error at once, with `extensions.code` `EXECUTION_TIMEOUT`;
+* the client gets an error at once, with `extensions.code` `EXECUTION_TIMEOUT`, and the HTTP status `200` unless `micronaut.graphql.tools.http.execution-timeout-status` sets one (see <<operation-failure-status,Status of an operation-level failure>>);
 * the execution is marked cancelled, as it is when a client disconnects (see <<execution,Execution>>), so the continuation of an async field that completes later is aborted with graphql-java's `AbortExecutionException`, and no later async field starts;
 * a resolver that is already running is not interrupted.
 
