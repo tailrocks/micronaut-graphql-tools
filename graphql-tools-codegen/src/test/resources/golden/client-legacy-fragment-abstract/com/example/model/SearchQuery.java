@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.graphql.tools.client.internal.FragmentReads;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
@@ -279,7 +280,7 @@ public final class SearchQuery implements OperationDescriptor<SearchQuery.Variab
     public record AsSearchResult(
             String __typename,
             @JsonIgnore AsSearchResult.Fragments fragments
-    ) implements Search {
+    ) implements Search, OtherType {
         @Generated("io.micronaut.graphql.tools.codegen")
         @Serdeable.Deserializable
         record Wire(
