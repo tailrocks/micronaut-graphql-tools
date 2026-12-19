@@ -24,7 +24,8 @@
  * {@link io.micronaut.graphql.tools.client.GraphQLMediaTypes} and {@link io.micronaut.graphql.tools.client.GraphQLClientAttributes}
  * name the kinds, the media types and the request attributes. {@link io.micronaut.graphql.tools.client.InputValue} is the value of a
  * nullable variable or input field that tells a left-out value from an explicit {@code null}.
- * {@link io.micronaut.graphql.tools.client.ScalarCodec} is the base of the codecs that the code generator writes for custom scalars.</p>
+ * {@link io.micronaut.graphql.tools.client.ScalarCodec} is the base of the codecs that the code generator writes for custom scalars.
+ * {@link io.micronaut.graphql.tools.client.OtherType} marks the fallback member of an abstract selection that the code generator writes.</p>
  *
  * <p><b>Audience.</b> Mixed. An application imports the public types from here; {@code DescriptorJson} is {@code @Internal}.</p>
  */

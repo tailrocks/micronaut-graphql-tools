@@ -536,6 +536,7 @@ the `sdlName` of a field is the name in the schema. The `sdlName` of a result mo
   `members` of the sealed interface; a record is in `implemented` of the interface, or in `memberOf` when the type is a union. The
   `sdlName` of a member is the object type, which the emitter matches with `__typename`, and the `Other` record has the `sdlName` of the
   abstract type.
+  The emitter makes the `Other` record implement `OtherType` of the client module, in both client styles.
 - A named fragment is an `AbstractType` of the kind `INTERFACE` with the same names as its `FragmentDefinition`, and every record that
   spreads it implements it, so a function can take any record of the fragment. A fragment that selects a nested object gets its own types
   for it, named by the path from the fragment, and a record that selects exactly that shares them. Java generics are invariant, so a record implements the

@@ -34,7 +34,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.client` | Public API | The low-level client, the request, response, error, operation descriptor, operation type, media types and request attributes, `InputValue`, the omitted, `null` or present state of a nullable variable or input field, and `ScalarCodec`, the base of the generated codecs of custom scalars |
+| `io.micronaut.graphql.tools.client` | Public API | The low-level client, the request, response, error, operation descriptor, operation type, media types and request attributes, `InputValue`, the omitted, `null` or present state of a nullable variable or input field, `ScalarCodec`, the base of the generated codecs of custom scalars, and `OtherType`, the marker of the fallback member of an abstract selection that the generator writes |
 | `...client.annotation` | Public API | `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `...client.exceptions` | Public API | The exceptions of a client call |
 | `...client.internal` | Internal | The call path (the implementation of `GraphQLHttpClient`, the response classifier and the factory of the injection points), the introduction advice of the declarative client with its per-method `OperationPlan`, the startup check for Micronaut Serialization and `GraphQLOperationMetadata`, the annotation that the compile-time visitor writes on an operation method |
