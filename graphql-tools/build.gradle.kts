@@ -4,6 +4,11 @@ plugins {
 }
 
 dependencies {
+    // The request body bean of the HTTP controller is @Serdeable, which makes it introspected at compile time (no reflection). Compile
+    // time only: the library brings no JSON codec (BC-26), so neither dependency reaches the POM, and the application's mapper reads
+    // the bean with its introspection (Serde) or its accessors (Jackson databind).
+    compileOnly(mnSerde.micronaut.serde.api)
+    annotationProcessor(mnSerde.micronaut.serde.processor)
     api(projects.micronautGraphqlToolsBinding)
     api(mnGraphql.micronaut.graphql)
     api(mnGraphql.graphql.java.extended.scalars)
@@ -42,6 +47,8 @@ dependencies {
     // SerdeInputMutationSpec: an input class with Micronaut Serialization, and no Jackson databind on the test classpath (#36).
     testImplementation(mnSerde.micronaut.serde.api)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
+    // RequestExtensionsSpec calls the HTTP controller, which parses a JSON body with the JSON mapper of the application. Serde on jackson-core, no databind.
+    testRuntimeOnly(mnSerde.micronaut.serde.jackson)
 }
 
 // The inherited-resolver specs need the contracts that the visitor of the processor writes into the annotation metadata of a bean

@@ -43,7 +43,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
  * The bytecode of every published module that runs in an application (all but the build-tool modules: the processor, the code generator and the Gradle and Maven plugins) obeys five rules:
  * no reflection outside a short allowlist, no Jackson, no internal type in the signature of the public API, no dependency of a public package on an internal one, and one name for an extension point (the
  * `GraphQL` prefix). The accessor rule (one accessor style in the public types of every public package) covers every published module, build tools included. The rules
- * keep the native image free of reflection metadata and the public API free of types that can change in any release. A module that adds a rule of its own keeps it in a spec of that module.
+ * keep the library free of reflective reads, so its native image needs one reflection entry (the HTTP request body, see NativeReflectConfigSpec), and the public API free of types that can change in any release. A module that adds a rule of its own keeps it in a spec of that module.
  */
 class ArchitectureRulesSpec extends Specification {
 
@@ -156,6 +156,20 @@ class ArchitectureRulesSpec extends Specification {
         expect:
         result.hasViolation()
         result.failureReport.details.any { it.contains('ReflectingFixture') && it.contains('getDeclaredAnnotation') }
+    }
+
+    void "the generated introspection exemption covers the Method return type of getTargetMethodByIndex and nothing else"() {
+        given:
+        def result = noClasses().should(reflects(false)).evaluate(new ClassFileImporter().importClasses(clazz))
+
+        expect:
+        result.hasViolation() == violates
+
+        where:
+        clazz                                                    | violates
+        IntrospectionFixtures.GeneratedBean.Introspection        | false
+        IntrospectionFixtures.ReflectingGenerated.Introspection  | true
+        IntrospectionFixtures.Unmarked.Introspection             | true
     }
 
     void "every allowlisted access still happens, with a reason and an issue"() {
@@ -296,11 +310,22 @@ class ArchitectureRulesSpec extends Specification {
                 Collection<String> approved = applyAllowlist ? (REFLECTION_ALLOWLIST[item.name]?.accesses ?: []) : []
                 reflectiveAccesses(item).each { key, messages ->
                     if (!(key in approved)) {
-                        messages.each { events.add(SimpleConditionEvent.satisfied(item, it)) }
+                        messages.findAll { !generatedMethodLookup(item, key, it) }.each { events.add(SimpleConditionEvent.satisfied(item, it)) }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * The one dependency that the rule lets a generated introspection have: every class that Micronaut generates for an introspected bean
+     * (annotated {@code io.micronaut.core.annotation.Generated}, named {@code $...$Introspection}) declares {@code getTargetMethodByIndex} with a
+     * {@code java.lang.reflect.Method} return type. The method reaches {@code ReflectionUtils.getRequiredMethod} lazily, and no mapper calls it on
+     * the normal path. Any other use of reflection in such a class (a Field, setAccessible, Class.forName, another use of Method) is still flagged.
+     */
+    private static boolean generatedMethodLookup(JavaClass item, String key, String message) {
+        item.name.endsWith('\$Introspection') && item.isAnnotatedWith('io.micronaut.core.annotation.Generated') &&
+                key == 'java.lang.reflect.Method' && message.contains('getTargetMethodByIndex') && message.contains('has return type')
     }
 
     /** A public annotation names its internal condition class in @Requires(condition), as the Micronaut annotations do. */

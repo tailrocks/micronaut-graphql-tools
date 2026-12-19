@@ -49,6 +49,7 @@ import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSet
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
@@ -180,7 +181,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      * Runs one operation: the entry point of the transports. {@link #invoke} delegates to it for HTTP; the WebSocket
      * handler calls it with its own transport, the upgrade request, no response and the connection attributes.
      *
-     * @param data       the query, operation name and variables
+     * @param data       the query, operation name and variables, and the extensions when it is an {@link ExtensionsInvocationData}
      * @param transport  how the operation arrived
      * @param request    the HTTP request or the upgrade request, or null
      * @param response   the HTTP response, or null when the transport has none
@@ -502,6 +503,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     .query(data.getQuery())
                     .operationName(data.getOperationName())
                     .variables(data.getVariables());
+            if (data instanceof ExtensionsInvocationData withExtensions) {
+                builder.extensions(withExtensions.getExtensions());
+            }
             BatchCounters counters = null;
             if (loaders != null) {
                 counters = loaders.statistics() ? new BatchCounters() : null;

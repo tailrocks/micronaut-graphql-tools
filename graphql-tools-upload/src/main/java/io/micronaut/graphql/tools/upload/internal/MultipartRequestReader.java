@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.upload.internal;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.http.multipart.CompletedPart;
 import io.micronaut.json.JsonMapper;
 
@@ -29,7 +30,7 @@ import java.util.Map;
 
 /**
  * Reads the parts of a request of the GraphQL multipart request specification into the operation to run: the {@code operations}
- * part holds the query, the operation name and the variables, with {@code null} where a file goes; the {@code map} part names,
+ * part holds the query, the operation name, the variables and the extensions, with {@code null} where a file goes; the {@code map} part names,
  * for each file part, the paths in the operations that the file replaces.
  */
 @Internal
@@ -38,6 +39,7 @@ final class MultipartRequestReader {
     static final String OPERATIONS = "operations";
     static final String MAP = "map";
     private static final String VARIABLES = "variables";
+    private static final String EXTENSIONS = "extensions";
 
     private static final Object MISSING = new Object();
 
@@ -85,7 +87,9 @@ final class MultipartRequestReader {
                 place(variables, path, upload);
             }
         }
-        return new GraphQLInvocationData(query, text(operation.get("operationName")), variables);
+        Map<String, Object> extensions = extensions(operation.get(EXTENSIONS));
+        return extensions.isEmpty() ? new GraphQLInvocationData(query, text(operation.get("operationName")), variables)
+                : new ExtensionsInvocationData(query, text(operation.get("operationName")), variables, extensions);
     }
 
     private static CompletedPart part(Map<String, CompletedPart> parts, String name) {
@@ -124,6 +128,17 @@ final class MultipartRequestReader {
             return (Map<String, Object>) copy(map);
         }
         throw new InvalidMultipartRequestException("'variables' of the 'operations' part must be a JSON object.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extensions(@Nullable Object value) {
+        if (value == null) {
+            return Map.of();
+        }
+        if (value instanceof Map<?, ?> map) {
+            return (Map<String, Object>) map;
+        }
+        throw new InvalidMultipartRequestException("'extensions' of the 'operations' part must be a JSON object.");
     }
 
     /** The containers of the parsed JSON are copied, so that placing a file never depends on what the mapper returned. */

@@ -8,7 +8,7 @@ For example, a native image of an application that uses the library needs:
 * The annotation processor (`micronaut-graphql-tools-processor`) on the compiler path for resolvers that inherit their annotations, use a marker contract or have a supertype besides `Object`, because the processor records the contract metadata for those forms and the startup fails with `[type-resolver-contracts-not-found]` without it (see <<compileTimeSetup,Set up the build>>). For example, a directly annotated resolver bean with no other supertype binds without it; add it as well when you want the compile-time checks.
 * A schema index, when the schema location is a wildcard `classpath:` or `classpath*:` location (see <<schema,Schema>>): a native image does not list a classpath directory. A wildcard `file:` location reads the file system and needs no index. The index only names the schema paths. The `.graphqls` files are native image resources only when registered, so a schema-providing dependency that ships its own index also needs the `resource-config.json` entries for those files.
 
-The library registers its own resources (`resource-config.json` of the `micronaut-graphql-tools` jar: `META-INF/MANIFEST.MF` and `META-INF/micronaut-graphql-tools/*`). The binding manifest is not an input of the binding: it is an optional report of the completed binding.
+The library registers its own resources (`resource-config.json` of the `micronaut-graphql-tools` jar: `META-INF/MANIFEST.MF` and `META-INF/micronaut-graphql-tools/*`) and one type for reflection (`reflect-config.json` of the same jar: the request body of its HTTP controller, see the first row of <<nativeReflection,the table below>>). The binding manifest is not an input of the binding: it is an optional report of the completed binding.
 
 The `micronaut-graphql-tools-security` jar ships a `native-image.properties` with `--initialize-at-build-time=io.micronaut.security.authentication.AuthenticationMode`, because Micronaut Security keeps `AuthenticationMode` constants in the annotation metadata of its conditions.
 
@@ -24,11 +24,12 @@ The library adds no graphql-java entry of its own (see <<noReflection,No Runtime
 [[nativeReflection]]
 == Needs that belong to other code
 
-The library and the binding module read no classes through `java.lang.reflect` (`ArchitectureRulesSpec` checks the bytecode). The native-image needs that remain belong to other code. Only the first three rows are reflection; the others are a resource and a class-initialization need:
+The library and the binding module read no classes through `java.lang.reflect` (`ArchitectureRulesSpec` checks the bytecode). The first row is the one type of the library that the JSON mapper of an application reads reflectively, which the library registers; the other native-image needs belong to other code. The rows of kind Reflection are the first four; the others are a resource and a class-initialization need:
 
 [cols="2,1,3,3", options="header"]
 |===
 |Need |Kind |Effect |Workaround
+|The request body of the library's HTTP controller (`LibraryGraphQLRequestBody`) |Reflection |Jackson 3 databind, the JSON mapper of an application that does not use Micronaut Serialization, reads the bean by reflection. Without the entry a JSON `POST` is answered with `400` in a native image. |None: the `reflect-config.json` of the `micronaut-graphql-tools` jar registers it, as `micronaut-graphql` registers its own request body.
 |graphql-java internal types |Reflection |Covered by the metadata entry above while the build applies it. |Register the types in your own `reflect-config.json` when the build does not.
 |The Groovy runtime and the closures of a Groovy example |Reflection |Groovy 4.0.x ships no GraalVM metadata. |The Groovy example carries its own (see <<groovyNative,Groovy>> below).
 |A Groovy enum used by the schema, with annotated constants |Reflection |The native image needs reflective access to the enum's constructors. Without the entry, the build fails as reported in #1291; the library's native run has not reproduced this. |Register the enum's constructors in your own `reflect-config.json` (see <<groovy,the Groovy page>>).
