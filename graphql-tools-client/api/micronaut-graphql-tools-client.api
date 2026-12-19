@@ -60,6 +60,7 @@ public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Buil
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder sessionHeaders(java.util.Map<java.lang.String, java.lang.String>);
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed build();
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder failOnErrorStatus(boolean);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder httpClientConfiguration(io.micronaut.http.client.HttpClientConfiguration);
 }
 
 public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed extends io.micronaut.graphql.tools.client.GraphQLHttpClient,java.lang.AutoCloseable {
