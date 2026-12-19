@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.serde.ObjectMapper;
 import org.reactivestreams.Publisher;
@@ -301,10 +302,39 @@ public interface GraphQLHttpClient {
         }
 
         /**
-         * Builds the client. When no HTTP client was supplied, the result owns the client it creates.
+         * Sets the configuration of the HTTP client that the builder creates for the endpoint. The built client owns that transport and
+         * closes it on {@link Managed#close()}, so a caller that needs a read timeout, an HTTP version, TLS settings or a redirect
+         * policy sets them here and has nothing else to close. The builder uses the configuration as given: it does not change it, and
+         * the caller decides every value.
+         *
+         * <p>With {@code exceptionOnErrorStatus} on, the JDK transport of Micronaut fails with an {@link IllegalArgumentException} for a
+         * status that is not in the {@code HttpStatus} enum, such as 520 to 527 or 599, and the call then ends with a
+         * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} that has no status instead of the response.
+         * With it off, the client reads every status as a response and classifies it itself. A followed redirect replays the request,
+         * with its headers, to the host that the answer names. A caller that sends GraphQL requests should therefore switch
+         * {@code exceptionOnErrorStatus} and {@code followRedirects} off in its configuration. They are the Micronaut keys
+         * {@code exception-on-error-status} and {@code follow-redirects}.</p>
+         *
+         * <p>It cannot be combined with {@link #httpClient(HttpClient)}: {@link #build()} then throws an
+         * {@link IllegalStateException}. The default implementation throws, because a builder that predates this method cannot honour it
+         * silently; the builder of {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param configuration the configuration of the transport that the client owns
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 1.0.0
+         */
+        default Builder httpClientConfiguration(HttpClientConfiguration configuration) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support httpClientConfiguration");
+        }
+
+        /**
+         * Builds the client. When no HTTP client was supplied, the result owns the client it creates, from the configuration of
+         * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set.
          *
          * @return a managed client
-         * @throws IllegalStateException when the endpoint or mapper is missing
+         * @throws IllegalStateException when the endpoint or mapper is missing, or when both an HTTP client and an HTTP client
+         *                               configuration were supplied
          * @throws IllegalArgumentException when the endpoint is not a valid absolute HTTP(S) URI
          */
         Managed build();

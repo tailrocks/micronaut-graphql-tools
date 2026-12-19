@@ -40,19 +40,36 @@ After the last request, close both managed clients:
 
 snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-close", indent="0"]
 
+[[clientOwnedTransport]]
+=== A transport that the client creates from a configuration
+
+`httpClientConfiguration(HttpClientConfiguration)` makes the builder create the transport from the configuration you give it, and the managed client owns that transport: `close()` closes it, and a build that fails after the transport was created closes it before the exception reaches you. A build that fails earlier, for a missing endpoint or for both `httpClient(...)` and `httpClientConfiguration(...)`, has created none. A read timeout, an HTTP version, TLS settings or a proxy need nothing else, and there is no second object to close in the right order.
+
+snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-configuration", indent="0"]
+
+The builder uses the configuration as given and never changes it, so every value is yours to decide. `httpClient(...)` and `httpClientConfiguration(...)` together are a mistake, because a transport that you supply is configured by you and a configuration is for a transport that the client creates: `build()` throws an `IllegalStateException` that says so. The `default` method of the `Builder` interface throws `UnsupportedOperationException`, like `failOnErrorStatus`; the builder of `GraphQLHttpClient.builder()` supports it.
+
+Without `httpClient(...)` and without `httpClientConfiguration(...)`, the builder creates the transport with `HttpClient.create(url)`, which has the defaults of Micronaut.
+
+Two settings of the configuration matter for a client that sends GraphQL requests, and the example switches both off:
+
+* `exceptionOnErrorStatus`: with it on, the JDK transport fails with an `IllegalArgumentException` for a status that is not in the `HttpStatus` enum of Micronaut, such as the 520 to 527 that an edge proxy sends or a 599, and the call ends with a `GraphQLTransportException` that has no status instead of the response. With it off, the client reads every status as a response, on the Netty and on the JDK transport, and classifies it itself (see <<clientResponses,Errors>>).
+* `followRedirects`: with it on, a redirect makes the transport send the request again (for a 307 or 308, the same POST), with its headers and its cookies, to the host that the answer names. With it off, a 3xx status ends the call with a `GraphQLTransportException` that carries the status and the headers of the redirect answer, so the `Location` header is available to the caller.
+
 [[clientRuntimeEndpoint]]
 === A client for an endpoint that is known at run time
 
 `@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, create the client with the builder:
 
 . Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI and `objectMapper(...)`. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
-. To set timeouts, redirects or other transport settings, create the transport yourself with `HttpClient.create(url, configuration)` and an `HttpClientConfiguration` of your own, and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
-. Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. Also close a transport that you supplied: you own it, and closing the managed client does not close it.
+. To set timeouts, redirects or other transport settings, pass an `HttpClientConfiguration` of your own to `httpClientConfiguration(...)`: the builder creates the transport from it and the managed client owns and closes it, see <<clientOwnedTransport,A transport that the client creates from a configuration>>.
+. Alternatively, create the transport yourself with `HttpClient.create(url, configuration)` and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
+. Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. A transport that you supplied with `httpClient(...)` is yours: closing the managed client does not close it, so close it too.
 
 A client from the builder differs from an injected one in what it does not carry:
 
 * It has no client observers. An injected client reports each request to the observers that the application's modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder passes no observers, so it records no `graphql.client.requests` timer, whatever transport it uses.
-* It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates or that you supply.
+* It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates, from the configuration that you give it or without one, or that you supply.
 * The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
 
 == A typed request
