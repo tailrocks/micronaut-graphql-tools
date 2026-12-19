@@ -99,6 +99,17 @@ class LegacyStyleTest {
     }
 
     @Test
+    void anIfNotNullSetterChangesNothingForNullWhileThePlainSetterSendsNull() throws IOException {
+        assertEquals("{}", mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(null).build().getVariables()));
+        assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).build().getVariables()));
+        assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(2).build().getVariables()));
+        assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(2).limitIfNotNull(null).build().getVariables()));
+        assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).limitIfNotNull(null).build().getVariables()));
+        assertEquals(3, http.executeBlocking(RecentBooksQuery.builder().limitIfNotNull(null).build()).dataOrThrow().recentBooks().size());
+        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).dataOrThrow().recentBooks().size());
+    }
+
+    @Test
     void aRequiredPositionThatWasNeverSetFailsWhenTheRequestIsBuilt() {
         IllegalStateException failure = assertThrows(IllegalStateException.class, () -> SignUpInput.builder().username("test").build());
 

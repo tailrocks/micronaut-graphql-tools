@@ -22,6 +22,7 @@ import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.OperationType
 import io.micronaut.http.HttpRequest
+import io.micronaut.http.client.DefaultHttpClientConfiguration
 import io.micronaut.http.client.HttpClient
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Specification
@@ -29,6 +30,7 @@ import spock.lang.Specification
 import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ProgrammaticClientTest extends Specification {
@@ -142,6 +144,56 @@ class ProgrammaticClientTest extends Specification {
             firstServer?.close()
             secondServer?.close()
         }
+    }
+
+    def 'a client owns the transport that it builds from a configuration'() {
+        given:
+        LoopbackServer server = new LoopbackServer('configured', '/graphql')
+        ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), 'io.micronaut.graphql.tools.client')
+        URI endpoint = server.endpoint
+
+        // tag::programmatic-configuration[]
+        DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration()
+        configuration.setReadTimeout(Duration.ofSeconds(5))
+        configuration.setFollowRedirects(false)
+
+        GraphQLHttpClient.Managed client = GraphQLHttpClient.builder()
+                .endpoint(endpoint)
+                .objectMapper(mapper)
+                .httpClientConfiguration(configuration)
+                .build()
+        // end::programmatic-configuration[]
+
+        when:
+        Map<String, Object> read = client.executeBlocking(GraphQLRequest.builder().document('query Read { endpoint }').build()).dataOrThrow()
+        def partial = client.executeBlocking(GraphQLRequest.builder().document('query Partial { available }').build())
+
+        then:
+        read.endpoint == 'configured'
+        partial.httpResponse().code() == 502
+
+        cleanup:
+        client?.close()
+        mapper?.close()
+        server?.close()
+    }
+
+    def 'a builder rejects a transport together with a configuration'() {
+        given:
+        ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), 'io.micronaut.graphql.tools.client')
+        HttpClient transport = HttpClient.create(URI.create('http://localhost/').toURL())
+
+        when:
+        GraphQLHttpClient.builder().endpoint(URI.create('http://localhost/graphql')).objectMapper(mapper)
+                .httpClient(transport).httpClientConfiguration(new DefaultHttpClientConfiguration()).build()
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message.startsWith('Set either httpClient or httpClientConfiguration')
+
+        cleanup:
+        transport?.close()
+        mapper?.close()
     }
 
     def 'a builder without an endpoint fails naming the endpoint setting'() {

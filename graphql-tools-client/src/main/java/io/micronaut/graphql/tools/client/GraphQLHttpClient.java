@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.serde.ObjectMapper;
 import org.reactivestreams.Publisher;
@@ -291,6 +292,10 @@ public interface GraphQLHttpClient {
          * Sets an HTTP client whose lifecycle remains with the caller. It must not have a client context-path prefix, so requests
          * reach the exact endpoint URI.
          *
+         * <p>The builder does not change a client that it is given. A client that follows redirects sends the request again, with its
+         * headers, to the host that a redirect names, so create it with {@code followRedirects} off. The client that the builder creates
+         * itself follows no redirect (see {@link #build()}).</p>
+         *
          * @param httpClient the borrowed HTTP client
          * @return this builder
          */
@@ -331,15 +336,50 @@ public interface GraphQLHttpClient {
         }
 
         /**
-         * Builds the client. When no HTTP client was supplied, the result owns the client it creates; when no mapper was supplied, it owns
-         * the mapper it creates. Both are closed by {@link Managed#close()}.
+         * Sets the configuration of the HTTP client that the builder creates for the endpoint. The built client owns that transport and
+         * closes it on {@link Managed#close()}, so a caller that needs a read timeout, an HTTP version, TLS settings or a redirect
+         * policy sets them here and has nothing else to close. The builder uses the configuration as given: it does not change it, and
+         * the caller decides every value. The defaults that {@link #build()} describes apply only when no configuration is set. The
+         * transport keeps the configuration object by reference, so do not change it after {@link #build()}; two builds from one object
+         * share it.
+         *
+         * <p>Two settings matter to a client that sends GraphQL requests. With {@code followRedirects} on, a redirect makes the
+         * transport send the request again, with its headers, to the host that the answer names; with it off, a 3xx status ends the call
+         * with a {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} that carries the status and the headers
+         * of the answer. A caller that sends GraphQL requests should switch it off. {@code exceptionOnErrorStatus} does not change what
+         * a call returns: the client reads the status, the headers and the body of an error status whether or not the transport throws
+         * for it, also for a status that is not in the {@code HttpStatus} enum, such as 520 to 527 or 599, on the Netty and on the JDK
+         * transport. The Micronaut keys are {@code follow-redirects} and {@code exception-on-error-status}.</p>
+         *
+         * <p>It cannot be combined with {@link #httpClient(HttpClient)}: {@link #build()} then throws an
+         * {@link IllegalStateException}. The default implementation throws, because a builder that predates this method cannot honour it
+         * silently; the builder of {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param configuration the configuration of the transport that the client owns
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder httpClientConfiguration(HttpClientConfiguration configuration) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support httpClientConfiguration");
+        }
+
+        /**
+         * Builds the client. When no HTTP client was supplied, the result owns the client it creates, from the configuration of
+         * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set; when no mapper was supplied, it owns the mapper it
+         * creates. {@link Managed#close()} closes both. Without a configuration, the client that the builder creates does not follow
+         * redirects ({@code followRedirects} is off): a 3xx status ends a call with a
+         * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} that carries it instead of replaying the
+         * request. Its other settings are those of Micronaut.
          *
          * <p>Without {@link #objectMapper(ObjectMapper)}, this method creates a context for the mapper and blocks until it has started,
          * so do not call it on an event-loop thread.</p>
          *
          * @return a managed client
          * @throws IllegalStateException when the endpoint is missing, when neither a mapper nor a package of generated code is known
-         *                               (the message names {@code objectMapper(...)} and {@code modelPackages(...)}), or when both are set
+         *                               (the message names {@code objectMapper(...)} and {@code modelPackages(...)}), when both a mapper
+         *                               and a list of model packages were set, or when both an HTTP client and an HTTP client
+         *                               configuration were supplied
          * @throws IllegalArgumentException when the endpoint is not a valid absolute HTTP(S) URI
          */
         Managed build();

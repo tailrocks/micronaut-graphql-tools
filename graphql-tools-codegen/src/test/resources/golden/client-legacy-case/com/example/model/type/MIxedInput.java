@@ -51,6 +51,16 @@ public record MIxedInput(
         }
 
         /**
+         * Sends the value of {@code title} when it is not null, and changes nothing when it is null.
+         */
+        public Builder titleIfNotNull(@Nullable String title) {
+            if (title != null) {
+                this.title = InputValue.of(title);
+            }
+            return this;
+        }
+
+        /**
          * Builds the value.
          *
          * @return the value

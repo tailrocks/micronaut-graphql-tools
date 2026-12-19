@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.client.GraphQLSession;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.serde.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -47,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProgrammaticClientTest {
 
@@ -147,6 +150,46 @@ class ProgrammaticClientTest {
                     () -> GraphQLHttpClient.builder().endpoint(URI.create("/graphql")).objectMapper(mapper).build());
             assertEquals("The endpoint setting must be an absolute HTTP(S) URI with a host and no query or fragment",
                     relativeEndpoint.getMessage());
+        }
+    }
+
+    @Test
+    void clientOwnsTheTransportThatItBuildsFromAConfiguration() throws Exception {
+        try (LoopbackServer server = new LoopbackServer("configured", "/graphql");
+             ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client")) {
+            URI endpoint = server.endpoint();
+
+            // tag::programmatic-configuration[]
+            DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
+            configuration.setReadTimeout(Duration.ofSeconds(5));
+            configuration.setFollowRedirects(false);
+
+            GraphQLHttpClient.Managed client = GraphQLHttpClient.builder()
+                    .endpoint(endpoint)
+                    .objectMapper(mapper)
+                    .httpClientConfiguration(configuration)
+                    .build();
+            // end::programmatic-configuration[]
+
+            try {
+                assertEquals("configured", client.executeBlocking(dynamicQuery("query Read { endpoint }"))
+                        .dataOrThrow().get("endpoint"));
+                var partial = client.executeBlocking(operation("Partial", OperationType.QUERY, "query Partial { available }"));
+                assertEquals(502, partial.httpResponse().code());
+            } finally {
+                client.close();
+            }
+        }
+    }
+
+    @Test
+    void builderRejectsATransportTogetherWithAConfiguration() throws Exception {
+        try (ObjectMapper.CloseableObjectMapper mapper = ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client");
+             HttpClient transport = HttpClient.create(URI.create("http://localhost/").toURL())) {
+            IllegalStateException both = assertThrows(IllegalStateException.class,
+                    () -> GraphQLHttpClient.builder().endpoint(URI.create("http://localhost/graphql")).objectMapper(mapper)
+                            .httpClient(transport).httpClientConfiguration(new DefaultHttpClientConfiguration()).build());
+            assertTrue(both.getMessage().startsWith("Set either httpClient or httpClientConfiguration"));
         }
     }
 

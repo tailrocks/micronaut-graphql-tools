@@ -81,6 +81,7 @@ public final class WebSocketTck {
             "subscribe-with-variables-and-operation-name",
             "configured-path",
             "init-timeout-configured",
+            "server-ping",
             "concurrent-subscriptions-are-isolated",
             "protocol-errors",
             "publisher-error-unmapped",
@@ -99,6 +100,8 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-ws.path", CONFIGURED_PATH);
         } else if ("init-timeout-configured".equals(check)) {
             properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
+        } else if ("server-ping".equals(check)) {
+            properties.put("micronaut.graphql.tools.graphql-ws.ping-interval", "100ms");
         }
         return properties;
     }
@@ -145,6 +148,7 @@ public final class WebSocketTck {
                 case "subscribe-with-variables-and-operation-name" -> subscribeWithVariablesAndOperationName(env);
                 case "configured-path" -> configuredPath(env);
                 case "init-timeout-configured" -> initTimeoutConfigured(env);
+                case "server-ping" -> serverPing(env);
                 case "concurrent-subscriptions-are-isolated" -> concurrentSubscriptionsAreIsolated(env);
                 case "subscription-loader-caching-off" -> subscriptionLoaderCachingOff(env);
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
@@ -535,6 +539,19 @@ public final class WebSocketTck {
     private static void initTimeoutConfigured(Env env) throws Exception {
         try (Socket socket = env.connect(Map.of())) {
             expect(4408, socket.awaitClose(), "a connection that never sent connection_init, with a timeout of 1s");
+        }
+    }
+
+    // With ping-interval set, the acknowledged connection receives a ping from the server, and a client that answers with a pong
+    // receives them every interval (100 ms here, the default pong timeout is 10s): the connection stays open across intervals.
+    private static void serverPing(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            for (int i = 0; i < 3; i++) {
+                Map<String, Object> ping = socket.next();
+                expect("ping", ping.get("type"), ping);
+                socket.send(Map.of("type", "pong"));
+            }
         }
     }
 

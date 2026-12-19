@@ -105,7 +105,7 @@ graphql:
 
 The deprecated Apollo `graphql-ws` sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library serves it itself, because `micronaut-graphql` 5 removed it, and removes it in a later major release (see <<subscriptions,Subscriptions>>).
 
-A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
+A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`. With `micronaut.graphql.tools.graphql-ws.ping-interval` set (default none, off) the server sends a `ping` message to an acknowledged connection on every tick of a fixed-rate timer. A tick that finds the oldest unanswered ping at least `micronaut.graphql.tools.graphql-ws.pong-timeout` old (default `10s`) closes the connection instead, with `4408` and the reason `Pong timeout.`; any message of the client counts as an answer. The ping applies to `graphql-transport-ws` only; the Apollo protocol keeps its own `ka` keep-alive. See <<subscriptions,Subscriptions>>. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
 
 == Protection and cancellation
 
@@ -116,7 +116,7 @@ A connection that sends no `connection_init` within `connection-init-wait-timeou
 Each example suite starts an embedded server and talks to it with a real client:
 
 * `HttpTck` (GET and POST, variables and operation name, the refusal of a mutation over GET, a moved `graphql.path`, the media type and status of each response with and without the upload module, the context of each request, and 400 concurrent requests with distinct contexts and DataLoader registries that never see each other's data);
-* `WebSocketTck` (subscriptions with variables and an operation name, a moved `graphql.graphql-ws.path` and the configured initialisation timeout, the connection interceptor, the cleanup of a session on complete, close, a dropped connection and a finished operation, the thread of the events, and concurrent subscriptions that keep their own context);
+* `WebSocketTck` (subscriptions with variables and an operation name, a moved `graphql.graphql-ws.path` and the configured initialisation timeout, the connection interceptor, the cleanup of a session on complete, close, a dropped connection and a finished operation, the thread of the events, the server's own `ping`, and concurrent subscriptions that keep their own context);
 * `HttpConformanceTck` (the scenario `http-conformance`: the status and media type of an executed request and of each kind of failed request under every `Accept`, the `400` of a request that cannot be parsed, the `406` of an unacceptable `Accept`, the `405` of a method the endpoint does not serve, the refusal of a mutation over `GET` with `Allow: POST`, and the same with the upload module on and off);
 * `DisconnectTck` (the cancellation on an HTTP disconnect);
 * the scenarios `http`, `websocket` and `protection` of the TCK, whose responses are compared as JSON.

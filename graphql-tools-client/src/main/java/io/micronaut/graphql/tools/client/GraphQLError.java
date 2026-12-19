@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * An entry of the {@code errors} list of a GraphQL response.
@@ -79,6 +80,32 @@ public record GraphQLError(String message, List<Location> locations, List<Object
      */
     public Map<String, Object> getExtensions() {
         return extensions();
+    }
+
+    /**
+     * Returns the {@code code} of the {@linkplain #extensions() extensions}. It is a convention of servers, not of the GraphQL
+     * specification, and it is not a record component, so it is never written as a property.
+     *
+     * @return the {@code code} extension when it is a {@link String}, {@code null} when it is absent or has another type
+     * @since 2.0.0
+     */
+    @Nullable
+    public String code() {
+        return extensions.get("code") instanceof String code ? code : null;
+    }
+
+    /**
+     * Returns an entry of the {@linkplain #extensions() extensions} when it has the given type.
+     *
+     * @param key  the name of the extension
+     * @param type the class of the value; a primitive class never matches, use its wrapper
+     * @param <T>  the type of the value
+     * @return the value, empty when the extension is absent or is not an instance of {@code type}
+     * @since 2.0.0
+     */
+    public <T> Optional<T> extension(String key, Class<T> type) {
+        Object value = extensions.get(key);
+        return type.isInstance(value) ? Optional.of(type.cast(value)) : Optional.empty();
     }
 
     /**

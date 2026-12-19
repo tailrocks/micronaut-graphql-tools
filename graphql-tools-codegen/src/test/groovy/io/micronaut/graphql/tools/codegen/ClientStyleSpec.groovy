@@ -207,6 +207,61 @@ class ClientStyleSpec extends Specification {
         'PairF' | 'name: String!, nameInput: String'               | 0
     }
 
+    def "setter clashes between a field and the same field plus IfNotNull are judged by presence"() {
+        given:
+        def work = Files.createTempDirectory(dir, 'client-style')
+        Files.writeString(work.resolve('schema.graphqls'), "type Query { find(filter: ${input}): Int }\ninput ${input} { ${fields} }")
+        Files.writeString(work.resolve('a.graphql'), "query Find(\$filter: ${input}) { find(filter: \$filter) }")
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+        def plain = run(work, null).diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }
+
+        then:
+        found.size() == count
+        found.every { it.message().contains('nameIfNotNull') }
+        plain.isEmpty()
+
+        where:
+        input   | fields                                                   | count
+        'PairA' | 'name: String, nameIfNotNull: String!'                   | 1
+        'PairB' | 'name: String!, nameIfNotNull: String!'                  | 0
+        'PairC' | 'name: String, nameIfNotNull: String'                    | 1
+        'PairD' | 'name: String! = "x", nameIfNotNull: String'             | 1
+        'PairE' | 'name: String, nameIfNotNull: String, builder: Int'      | 0
+        'PairF' | 'name: String!, nameIfNotNull: String'                   | 0
+    }
+
+    def "a field whose name plus Input and plus IfNotNull are both siblings fails once for each setter"() {
+        given:
+        def work = Files.createTempDirectory(dir, 'client-style')
+        Files.writeString(work.resolve('schema.graphqls'), '''type Query { find(filter: Pair): Int }
+            input Pair { name: String, nameInput: String, nameIfNotNull: String }''')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($filter: Pair) { find(filter: $filter) }')
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+
+        then:
+        found.size() == 2
+        found.count { it.message().contains("'name' and 'nameInput'") } == 1
+        found.count { it.message().contains("'name' and 'nameIfNotNull'") } == 1
+    }
+
+    def "an operation whose variables name and nameIfNotNull may be left out fails with client-name-collision"() {
+        given:
+        def work = Files.createTempDirectory(dir, 'client-style')
+        Files.writeString(work.resolve('schema.graphqls'), 'type Query { find(name: String, nameIfNotNull: String): Int }')
+        Files.writeString(work.resolve('a.graphql'), 'query Find($name: String, $nameIfNotNull: String) { find(name: $name, nameIfNotNull: $nameIfNotNull) }')
+
+        when:
+        def found = run(work, ClientStyle.APOLLO_LEGACY).diagnostics().findAll { it.code() == 'client-name-collision' }
+
+        then:
+        found.size() == 1
+        found[0].message().contains("The variables 'name' and 'nameIfNotNull'")
+    }
+
     def "setter clash diagnostics name the field once and are in a stable order"() {
         given:
         def keys = ['zeta', 'mu', 'alpha', 'omega', 'delta', 'kappa', 'beta', 'sigma', 'gamma', 'theta', 'lambda', 'epsilon']

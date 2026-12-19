@@ -21,7 +21,9 @@ import example.stamped.StampedBook
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
+import io.micronaut.http.client.DefaultHttpClientConfiguration
 import io.micronaut.http.client.HttpClient
+import io.micronaut.http.client.HttpClientConfiguration
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Shared
 import spock.lang.Specification
@@ -30,6 +32,7 @@ import spock.lang.TempDir
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.function.BiFunction
 import java.util.function.Function
 
 /**
@@ -231,7 +234,7 @@ class OwnedMapperSpec extends Specification {
         def mapper = Mock(ObjectMapper.CloseableObjectMapper)
         def failure = new IllegalStateException('no transport')
         def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
-                { URL url -> throw failure } as Function<URL, HttpClient>)
+                { URL url, HttpClientConfiguration configuration -> throw failure } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
 
         when:
         builder.endpoint(endpoint).build()
@@ -242,12 +245,97 @@ class OwnedMapperSpec extends Specification {
         caught.is(failure)
     }
 
+    def "an owned mapper and a transport made from the configuration are both created, with the configuration as given, and closed in order"() {
+        given:
+        def mapper = Mock(ObjectMapper.CloseableObjectMapper)
+        def transport = Mock(HttpClient)
+        def configuration = new DefaultHttpClientConfiguration()
+        configuration.setFollowRedirects(true)
+        List<HttpClientConfiguration> seen = []
+        def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
+                { URL url, HttpClientConfiguration given ->
+                    seen << given
+                    transport
+                } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
+
+        when:
+        def client = builder.endpoint(endpoint).httpClientConfiguration(configuration).build()
+        client.close()
+
+        then:
+        seen.size() == 1
+        seen[0].is(configuration)
+        1 * transport.close()
+        1 * mapper.close()
+    }
+
+    def "an owned mapper with a transport made by default gets a configuration that does not follow redirects"() {
+        given:
+        def mapper = Mock(ObjectMapper.CloseableObjectMapper)
+        def transport = Mock(HttpClient)
+        List<HttpClientConfiguration> seen = []
+        def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
+                { URL url, HttpClientConfiguration given ->
+                    seen << given
+                    transport
+                } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
+
+        when:
+        builder.endpoint(endpoint).build().close()
+
+        then:
+        seen*.followRedirects == [false]
+        1 * transport.close()
+        1 * mapper.close()
+    }
+
+    def "both a borrowed transport and a transport configuration fail before the mapper or the transport is created"() {
+        given:
+        def created = []
+        def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages ->
+            created << 'mapper'
+            Mock(ObjectMapper.CloseableObjectMapper)
+        }, { URL url, HttpClientConfiguration given ->
+            created << 'transport'
+            Mock(HttpClient)
+        } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
+
+        when:
+        builder.endpoint(endpoint).httpClient(Mock(HttpClient)).httpClientConfiguration(new DefaultHttpClientConfiguration()).build()
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message.contains('httpClientConfiguration')
+        created.isEmpty()
+    }
+
+    def "a transport made from the configuration that fails to close keeps its exception and the mapper's is suppressed"() {
+        given:
+        def mapper = Mock(ObjectMapper.CloseableObjectMapper)
+        def transport = Mock(HttpClient)
+        def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
+                { URL url, HttpClientConfiguration given -> transport } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
+        def client = builder.endpoint(endpoint).httpClientConfiguration(new DefaultHttpClientConfiguration()).build()
+        def transportFailure = new IllegalStateException('the transport')
+        def mapperFailure = new IllegalStateException('the mapper')
+
+        when:
+        client.close()
+
+        then:
+        1 * transport.close() >> { throw transportFailure }
+        1 * mapper.close() >> { throw mapperFailure }
+        def failure = thrown(IllegalStateException)
+        failure.is(transportFailure)
+        failure.suppressed.toList() == [mapperFailure]
+    }
+
     def "a build() that fails after the mapper and the transport exist closes both and keeps the failure"() {
         given:
         def mapper = Mock(ObjectMapper.CloseableObjectMapper)
         def transport = Mock(HttpClient)
         def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
-                { URL url -> transport } as Function<URL, HttpClient>)
+                { URL url, HttpClientConfiguration configuration -> transport } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
         builder.endpoint(endpoint)
         builder.@sessionClock = null
 
@@ -266,7 +354,7 @@ class OwnedMapperSpec extends Specification {
         def mapper = Mock(ObjectMapper.CloseableObjectMapper)
         def transport = Mock(HttpClient)
         def builder = new DefaultGraphQLHttpClientBuilder(loader(['packages=example.stamped\n']), { packages -> mapper },
-                { URL url -> transport } as Function<URL, HttpClient>)
+                { URL url, HttpClientConfiguration configuration -> transport } as BiFunction<URL, HttpClientConfiguration, HttpClient>)
         builder.endpoint(endpoint)
         builder.@sessionClock = null
         def transportFailure = new IllegalStateException('the transport')

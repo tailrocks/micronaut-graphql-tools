@@ -19,7 +19,9 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.serde.ObjectMapper;
 
 import java.net.MalformedURLException;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -46,11 +49,12 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     @Nullable
     private final ClassLoader stampLoader;
     private final Function<List<String>, ObjectMapper.CloseableObjectMapper> mappers;
-    private final Function<URL, HttpClient> transports;
+    private final BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory;
     private URI endpoint;
     private ObjectMapper objectMapper;
     private List<String> modelPackages;
     private HttpClient httpClient;
+    private HttpClientConfiguration httpClientConfiguration;
     private Map<String, String> sessionHeaders = Map.of();
     private Clock sessionClock = Clock.systemUTC();
     private boolean failOnErrorStatus;
@@ -60,7 +64,16 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
      * {@link #build()}.
      */
     public DefaultGraphQLHttpClientBuilder() {
-        this(null);
+        this(null, DefaultGraphQLHttpClientBuilder::createMapper, HttpClient::create);
+    }
+
+    /**
+     * Creates a builder whose owned transport comes from the factory, so that a test can choose the transport implementation.
+     *
+     * @param transportFactory creates the transport for the endpoint URL from a configuration
+     */
+    DefaultGraphQLHttpClientBuilder(BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory) {
+        this(null, DefaultGraphQLHttpClientBuilder::createMapper, transportFactory);
     }
 
     DefaultGraphQLHttpClientBuilder(@Nullable ClassLoader stampLoader) {
@@ -72,10 +85,10 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     }
 
     DefaultGraphQLHttpClientBuilder(@Nullable ClassLoader stampLoader, Function<List<String>, ObjectMapper.CloseableObjectMapper> mappers,
-                                    Function<URL, HttpClient> transports) {
+                                    BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory) {
         this.stampLoader = stampLoader;
         this.mappers = mappers;
-        this.transports = transports;
+        this.transportFactory = transportFactory;
     }
 
     @Override
@@ -111,6 +124,12 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     }
 
     @Override
+    public GraphQLHttpClient.Builder httpClientConfiguration(HttpClientConfiguration configuration) {
+        this.httpClientConfiguration = Objects.requireNonNull(configuration, "httpClientConfiguration must not be null");
+        return this;
+    }
+
+    @Override
     public GraphQLHttpClient.Builder sessionHeaders(Map<String, String> headers) {
         this.sessionHeaders = DefaultGraphQLHttpClient.immutableHeaders(headers);
         return this;
@@ -135,12 +154,18 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             throw new IllegalStateException("modelPackages(...) limits the mapper that the client creates, and objectMapper(...) gives it one:"
                     + " set one of them");
         }
+        if (httpClient != null && httpClientConfiguration != null) {
+            throw new IllegalStateException("Set either httpClient or httpClientConfiguration to build a GraphQLHttpClient, not both: "
+                    + "a borrowed transport is configured by its owner, and the configuration is for a transport that the client creates");
+        }
         ObjectMapper.CloseableObjectMapper owned = objectMapper == null ? createOwnedMapper() : null;
         HttpClient transport = null;
         try {
             GraphQLCodec codec = GraphQLCodec.create(owned != null ? owned : objectMapper);
             boolean ownsTransport = httpClient == null;
-            transport = ownsTransport ? transports.apply(endpointUrl(endpoint)) : httpClient;
+            transport = ownsTransport
+                    ? transportFactory.apply(endpointUrl(endpoint), httpClientConfiguration == null ? ownedTransportDefaults() : httpClientConfiguration)
+                    : httpClient;
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
                     CookieJar.Limits.DEFAULT, sessionHeaders, sessionClock, failOnErrorStatus, ownsTransport ? transport : null, owned);
         } catch (RuntimeException | Error failure) {
@@ -187,6 +212,18 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
         } catch (Exception | Error closeFailure) {
             failure.addSuppressed(closeFailure);
         }
+    }
+
+    /**
+     * The configuration of a transport that the builder creates when the caller gives none. A redirect is an answer of the server, not a
+     * second request: following it would send the request again, with its headers and cookies, to the host that the answer names.
+     *
+     * @return the configuration of the owned transport
+     */
+    private static HttpClientConfiguration ownedTransportDefaults() {
+        DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
+        configuration.setFollowRedirects(false);
+        return configuration;
     }
 
     private static URI requireEndpoint(URI endpoint) {

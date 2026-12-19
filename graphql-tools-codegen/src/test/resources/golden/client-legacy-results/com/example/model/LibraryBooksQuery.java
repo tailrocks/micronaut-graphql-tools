@@ -157,6 +157,16 @@ public final class LibraryBooksQuery implements OperationDescriptor<LibraryBooks
         }
 
         /**
+         * Sends the value of {@code genre} when it is not null, and changes nothing when it is null.
+         */
+        public Builder genreIfNotNull(@Nullable Genre genre) {
+            if (genre != null) {
+                this.genre = InputValue.of(genre);
+            }
+            return this;
+        }
+
+        /**
          * Builds the value.
          *
          * @return the value
