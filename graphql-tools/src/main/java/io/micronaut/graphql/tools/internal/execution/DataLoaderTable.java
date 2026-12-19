@@ -25,6 +25,7 @@ import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ExecutionConfiguration;
 import io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
@@ -35,6 +36,10 @@ import io.micronaut.graphql.tools.internal.observer.BatchObserver;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaders;
 import io.micronaut.inject.AdvisedBeanType;
 import io.micronaut.inject.BeanDefinition;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.scheduling.executor.ExecutorConfiguration;
+import io.micronaut.scheduling.executor.ExecutorSelector;
 import jakarta.inject.Singleton;
 import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderWithContext;
@@ -52,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.Executor;
 
 /**
  * The batch loader beans of the application, found once at startup from the bean definitions (compile-time metadata, no
@@ -97,6 +103,10 @@ public final class DataLoaderTable {
         Map<String, SharedDataLoaderConfiguration> shared = SharedLoaders.byName(sharedConfigurations);
         SharedLoaders.DefaultEntry defaultEntry = SharedLoaders.takeDefault(shared);
         SharedLoaders.rejectAmbiguous(kinds.keySet().stream().map(DataLoaderTable::nameOf).toList(), shared);
+        String defaultExecutor = configuration.getExecution().getDataLoaderExecutor();
+        if (defaultExecutor == null || defaultExecutor.isBlank() || defaultExecutor.equals(ExecutionConfiguration.NO_EXECUTOR)) {
+            defaultExecutor = null;
+        }
         List<Entry> list = new ArrayList<>(kinds.size());
         Map<String, Entry> names = new HashMap<>();
         Map<Class<?>, Entry> types = new HashMap<>();
@@ -120,7 +130,7 @@ public final class DataLoaderTable {
             Entry entry = new Entry(list.size(), name, kind, definition, key, value, customizerArray, store,
                     sharedConfiguration != null && sharedConfiguration.isInSubscriptions(),
                     sharedConfiguration != null && SharedLoaders.partitioned(sharedConfiguration),
-                    timing ? BatchHandles.of(name, batchObservers) : null);
+                    timing ? BatchHandles.of(name, batchObservers) : null, executorOf(definition, name, defaultExecutor, beanContext));
             Entry other = names.putIfAbsent(entry.name(), entry);
             if (other != null) {
                 throw new ExecutionSetupException(BindingCode.DUPLICATE_DATA_LOADER, "Two batch loader beans are named '" + entry.name()
@@ -386,6 +396,36 @@ public final class DataLoaderTable {
         return argument.getTypeString(false);
     }
 
+    /**
+     * Reads {@code @ExecuteOn} of the loader bean from its metadata and looks the executor up by name through the
+     * {@link ExecutorSelector}, as {@link FieldExecutors} does for a field; a loader without the annotation gets the executor of
+     * {@code data-loader-executor}. The selector is looked up only for a loader that needs an executor.
+     *
+     * @return the executor that runs the batch function, or null when it runs inline
+     * @throws ExecutionSetupException with code {@code unknown-executor} when the name matches no executor bean
+     */
+    @Nullable
+    private static Executor executorOf(BeanDefinition<?> definition, String loader, @Nullable String defaultName, BeanContext context) {
+        String annotated = definition.getAnnotationMetadata().stringValue(ExecuteOn.class).orElse(null);
+        if (annotated != null) {
+            return select(annotated, "@ExecuteOn(\"" + annotated + "\") on the batch loader '" + loader + "' ("
+                    + declaredType(definition).getName() + ")", "", context);
+        }
+        return defaultName == null ? null : select(defaultName, GraphQLToolsConfiguration.EXECUTION_DATA_LOADER_EXECUTOR
+                + " is '" + defaultName + "'", " It applies to every batch loader without @ExecuteOn, here '" + loader + "'.", context);
+    }
+
+    private static Executor select(String name, String subject, String about, BeanContext context) {
+        if (name.equals(TaskExecutors.SCHEDULED)) {
+            throw new ExecutionSetupException(BindingCode.UNKNOWN_EXECUTOR, subject + ", which names the executor of scheduled tasks, "
+                    + "and that does not run work. Use 'blocking', 'io', 'virtual' (JDK 21 and later) or an executor configured under "
+                    + ExecutorConfiguration.PREFIX + "." + about);
+        }
+        return context.getBean(ExecutorSelector.class).select(name).orElseThrow(() -> new ExecutionSetupException(BindingCode.UNKNOWN_EXECUTOR,
+                LibraryGraphQLInvocation.unknownExecutor(subject, name, context,
+                        "Use one of them, or configure '" + name + "' under " + ExecutorConfiguration.PREFIX + "." + about)));
+    }
+
     private static String nameOf(BeanDefinition<?> definition) {
         String named = definition.getAnnotationMetadata().stringValue(AnnotationUtil.NAMED).orElse(null);
         if (named != null && !named.isEmpty()) {
@@ -441,10 +481,12 @@ public final class DataLoaderTable {
      * @param sharedInSubscriptions whether a subscription operation uses the shared cache
      * @param partitioned whether the shared cache is split by the partition of the execution
      * @param timing      what observes the batches of this loader, or null when the timing is off
+     * @param executor    the executor that runs the batch function, or null when it runs inline
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
                  GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
-                 boolean sharedInSubscriptions, boolean partitioned, @Nullable BatchObserver.Handle timing) {
+                 boolean sharedInSubscriptions, boolean partitioned, @Nullable BatchObserver.Handle timing,
+                 @Nullable Executor executor) {
 
         /** @return the loader as a description for a message: its name and types */
         String describe() {

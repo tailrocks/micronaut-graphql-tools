@@ -24,6 +24,8 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.scheduling.annotation.ExecuteOn
 import jakarta.inject.Named
 import jakarta.inject.Singleton
+import org.dataloader.BatchLoader
+import org.dataloader.DataLoader
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -152,6 +154,10 @@ class ExecuteOnQueries {
         return Thread.currentThread().name
     }
 
+    CompletionStage<String> onThreadLoader(DataLoader<String, String> loader) {
+        return loader.load('thread')
+    }
+
     ExecuteOnBox executeOnBox() {
         return new ExecuteOnBox()
     }
@@ -168,6 +174,21 @@ class ExecuteOnQueries {
         return other.tasks()
     }
 }
+
+@Requires(property = 'tck.scenario', value = 'execute-on')
+// tag::execute-on-loader[]
+@Singleton
+@CompileStatic
+@ExecuteOn('tck-execute-on-other')
+class ExecuteOnThreadLoader implements BatchLoader<String, String> {
+
+    @Override
+    CompletionStage<List<String>> load(List<String> keys) {
+        String thread = Thread.currentThread().name
+        return CompletableFuture.completedFuture(keys.collect { String key -> thread })
+    }
+}
+// end::execute-on-loader[]
 
 // tag::execute-on-class[]
 @Singleton
