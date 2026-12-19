@@ -18,7 +18,7 @@ package example.decorator
 import graphql.GraphqlErrorBuilder
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import graphql.language.Field
-import graphql.language.OperationDefinition
+import graphql.language.Node
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
@@ -44,8 +44,12 @@ class DocumentDecoratorFactory {
     }
 
     private static boolean selectsAllBooks(PreparsedDocumentEntry entry) {
-        entry.document != null && entry.document.getDefinitionsOfType(OperationDefinition)
-                .any { OperationDefinition operation -> operation.selectionSet.getSelectionsOfType(Field).any { it.name == 'allBooks' } }
+        entry.document != null && selects(entry.document, 'allBooks')
+    }
+
+    // walks the whole document, so a field selected through a fragment is found too
+    private static boolean selects(Node node, String name) {
+        (node instanceof Field && ((Field) node).name == name) || node.children.any { Node child -> selects(child, name) }
     }
     // end::decorator[]
 

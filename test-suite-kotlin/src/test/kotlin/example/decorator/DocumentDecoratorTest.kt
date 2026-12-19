@@ -38,6 +38,9 @@ class DocumentDecoratorTest {
                     assertTrue(body.contains("the shelf is closed"), body)
                     assertFalse(body.contains("\"data\""), body)
                 }
+                // a field selected through a fragment is found too
+                assertTrue(post(client, "{ ...shelf } fragment shelf on Query { allBooks { id } }").contains("the shelf is closed"))
+                assertTrue(post(client, "{ ... on Query { allBooks { id } } }").contains("the shelf is closed"))
                 assertTrue(post(client, "{ recentBooks { id } }").contains("\"recentBooks\""))
             }
         }

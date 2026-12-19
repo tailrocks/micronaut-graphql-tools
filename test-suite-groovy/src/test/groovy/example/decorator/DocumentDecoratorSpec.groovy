@@ -35,6 +35,9 @@ class DocumentDecoratorSpec extends Specification {
             String body = post(client, '{ allBooks { id } }')
             body.contains('the shelf is closed') && !body.contains('"data"')
         }
+        // a field selected through a fragment is found too
+        post(client, '{ ...shelf } fragment shelf on Query { allBooks { id } }').contains('the shelf is closed')
+        post(client, '{ ... on Query { allBooks { id } } }').contains('the shelf is closed')
         post(client, '{ recentBooks { id } }').contains('"recentBooks"')
 
         cleanup:

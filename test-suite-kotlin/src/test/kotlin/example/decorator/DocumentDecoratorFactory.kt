@@ -20,7 +20,7 @@ import graphql.ErrorType
 import graphql.GraphQLError
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import graphql.language.Field
-import graphql.language.OperationDefinition
+import graphql.language.Node
 import graphql.language.SourceLocation
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -48,9 +48,11 @@ class DocumentDecoratorFactory {
         }
 
     private fun selectsAllBooks(entry: PreparsedDocumentEntry): Boolean =
-        entry.document?.definitions.orEmpty().filterIsInstance<OperationDefinition>()
-            .flatMap { it.selectionSet.selections.filterIsInstance<Field>() }
-            .any { it.name == "allBooks" }
+        entry.document?.let { selects(it, "allBooks") } ?: false
+
+    // walks the whole document, so a field selected through a fragment is found too
+    private fun selects(node: Node<*>, name: String): Boolean =
+        (node is Field && node.name == name) || node.children.any { selects(it, name) }
     // end::decorator[]
 
 }
