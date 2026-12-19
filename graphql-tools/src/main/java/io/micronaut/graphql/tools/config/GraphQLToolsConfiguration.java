@@ -50,6 +50,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
 
+    /** The key of {@link ExecutionConfiguration#getDataLoaderExecutor()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_EXECUTOR = PREFIX + ".execution.data-loader-executor";
+
     private Precedence precedence = Precedence.FAIL;
     private List<String> resolverDirectives = List.of();
     private boolean strict = true;
@@ -587,6 +590,8 @@ public class GraphQLToolsConfiguration {
         private boolean dataLoaderStatistics;
         private boolean dataLoaderTiming;
         @Nullable
+        private String dataLoaderExecutor;
+        @Nullable
         private Duration timeout;
         @Nullable
         private Duration fieldTimeout;
@@ -718,6 +723,29 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderTiming(boolean dataLoaderTiming) {
             this.dataLoaderTiming = dataLoaderTiming;
+        }
+
+        /**
+         * @return the executor that runs the batch function of a batch loader bean without {@code @ExecuteOn}, or {@code null}
+         *         when such a loader runs inline
+         */
+        @Nullable
+        public String getDataLoaderExecutor() {
+            return dataLoaderExecutor;
+        }
+
+        /**
+         * Sets the executor that runs the batch function of every batch loader bean that has no {@code @ExecuteOn} of its
+         * own: an executor name that {@code @ExecuteOn} accepts ({@code io}, {@code virtual}, or an executor
+         * configured under {@code micronaut.executors}), or {@code none} for no executor. The name is resolved once at startup; a
+         * name that matches no executor bean, and {@code scheduled}, fail the startup with {@code unknown-executor}. A loader
+         * with {@code @ExecuteOn} uses its own executor. Unset, or {@code none}, a loader without the annotation runs its
+         * batch function inline, on the thread that dispatches the batch. Default: unset.
+         *
+         * @param dataLoaderExecutor the executor name, or {@code null} for none
+         */
+        public void setDataLoaderExecutor(@Nullable String dataLoaderExecutor) {
+            this.dataLoaderExecutor = dataLoaderExecutor;
         }
 
         /**

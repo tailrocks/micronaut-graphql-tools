@@ -64,6 +64,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public java.util.List<java.lang.String> getResolverDirectives();
   public java.util.Map<java.lang.String, io.micronaut.graphql.tools.config.CheckSeverity> getChecks();
   public static final java.lang.String EAGER_INIT = "micronaut.graphql.tools.eager-init";
+  public static final java.lang.String EXECUTION_DATA_LOADER_EXECUTOR = "micronaut.graphql.tools.execution.data-loader-executor";
   public static final java.lang.String EXECUTION_EXECUTOR = "micronaut.graphql.tools.execution.executor";
   public static final java.lang.String HTTP_ENABLED = "micronaut.graphql.tools.http.enabled";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
@@ -109,12 +110,14 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public boolean isDataLoaderStatistics();
   public boolean isDataLoaderTiming();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
+  public java.lang.String getDataLoaderExecutor();
   public java.lang.String getExecutor();
   public java.time.Duration getFieldTimeout();
   public java.time.Duration getTimeout();
   public java.util.Map<java.lang.String, java.time.Duration> getFieldTimeouts();
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
+  public void setDataLoaderExecutor(java.lang.String);
   public void setDataLoaderStatistics(boolean);
   public void setDataLoaderTiming(boolean);
   public void setExecutor(java.lang.String);

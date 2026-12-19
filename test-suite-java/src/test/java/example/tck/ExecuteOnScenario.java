@@ -23,7 +23,10 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
+import org.dataloader.BatchLoader;
+import org.dataloader.DataLoader;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.SynchronousQueue;
@@ -117,6 +120,20 @@ public final class ExecuteOnScenario {
     }
     // end::execute-on-model[]
 
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    // tag::execute-on-loader[]
+    @Singleton
+    @ExecuteOn(OTHER)
+    public static class ExecuteOnThreadLoader implements BatchLoader<String, String> {
+
+        @Override
+        public CompletionStage<List<String>> load(List<String> keys) {
+            String thread = Thread.currentThread().getName();
+            return CompletableFuture.completedFuture(keys.stream().map(key -> thread).toList());
+        }
+    }
+    // end::execute-on-loader[]
+
     @Singleton
     @GraphQLRootResolver
     @Requires(property = "tck.scenario", value = SCENARIO)
@@ -149,6 +166,10 @@ public final class ExecuteOnScenario {
         @ExecuteOn(REQUEST)
         public String onThreadSame() {
             return Thread.currentThread().getName();
+        }
+
+        public CompletionStage<String> onThreadLoader(DataLoader<String, String> loader) {
+            return loader.load("thread");
         }
 
         public ExecuteOnBox executeOnBox() {
