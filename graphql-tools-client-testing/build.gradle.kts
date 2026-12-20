@@ -2,17 +2,19 @@ plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
 }
 
-// The client test kit (#1804): a stub GraphQL server on the JDK HttpServer, for tests of code that calls a GraphQL server. It needs the
-// JDK and the JSON tree API of Micronaut (JsonNode and JsonMapper appear in its signatures) and nothing else: no Micronaut server, no
-// Netty, no graphql-java, no client. JUnit is compile-only, because only the extension in the `junit` package uses it. Applications add the
-// module with testImplementation.
+// The client test kit (#1804, #1821): a stub GraphQL server on the JDK HttpServer, for tests of code that calls a GraphQL server. The
+// server, the replies, the matchers and the recorded requests need the JDK and the JSON tree API of Micronaut (JsonNode and JsonMapper
+// appear in their signatures) and nothing else. The fixtures and the wire assertions take an OperationDescriptor and return a
+// GraphQLResponse, so the client is an api dependency; KitArchitectureSpec lets only GraphQLFixtures and WireAssertions use it. No
+// Micronaut server, no Netty, no graphql-java. JUnit is compile-only, because only the extension in the `junit` package uses it.
+// Applications add the module with testImplementation.
 dependencies {
     api(mn.micronaut.json.core)
+    api(projects.micronautGraphqlToolsClient)
     compileOnly(mnTest.junit.jupiter.api)
 
     testImplementation(mnTest.micronaut.test.spock)
-    // the end-to-end spec drives the real client against the stub, on the JDK transport and Micronaut Serialization
-    testImplementation(projects.micronautGraphqlToolsClient)
+    // the end-to-end specs drive the real client against the stub, on the JDK transport and Micronaut Serialization
     testImplementation(mn.micronaut.http.client.jdk)
     testImplementation(mnSerde.micronaut.serde.jackson)
     testImplementation(libs.archunit)

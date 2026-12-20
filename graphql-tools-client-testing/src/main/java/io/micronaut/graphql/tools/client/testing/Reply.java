@@ -34,8 +34,13 @@ import java.util.Objects;
  * line, which a builder would hide. Bodies are UTF-8 text.</p>
  *
  * <p>A reply is checked where it is built, so that a mistake of the test fails at the line that made it and not as a dropped
- * connection: a {@code null}, a header name or value with a CR or LF, a negative delay, a {@code 204} or {@code 304} response with a
- * body (such a response has none) and a truncated reply without two bytes of body throw. The other raw text is written as given.</p>
+ * connection: a {@code null}, a header name that is not an HTTP token (RFC 9110: one or more of the letters, digits and
+ * {@code !#$%&'*+-.^_`|~}, so no colon, space, control character or non-ASCII character, and not empty), a header name or value with a
+ * CR or LF, a negative delay, a {@code 204} or {@code 304} response with a body (such a response has none) and a truncated reply
+ * without two bytes of body throw. The other raw text is written as given, a header value included, so a value that the JDK refuses to
+ * write, such as a non-ASCII one, is answered with a {@code 500} that starts with {@code the reply could not be written}.</p>
+ *
+ * <p>A reply to a {@code HEAD} request drops its body: the status and the headers are sent and no body follows, as HTTP says.</p>
  */
 public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Truncated, Reply.Delayed {
 
@@ -46,7 +51,21 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
      * @return the response
      */
     static Response json(String body) {
-        return new Response(200, Map.of("Content-Type", List.of("application/json")), body);
+        return json(200, body);
+    }
+
+    /**
+     * A response with this status, {@code Content-Type: application/json} and {@code body} as it is: any text, also invalid JSON. It is
+     * the reply for an error status with a GraphQL body, such as a {@code 400} with an {@code errors} member.
+     *
+     * @param status the HTTP status, from 200 to 599; a {@code 204} or {@code 304} needs an empty body
+     * @param body   the raw body
+     * @return the response
+     * @throws IllegalArgumentException when the status is out of range, or is {@code 204} or {@code 304} and the body is not empty
+     * @throws NullPointerException     when the body is {@code null}
+     */
+    static Response json(int status, String body) {
+        return new Response(status, Map.of("Content-Type", List.of("application/json")), body);
     }
 
     /**
@@ -106,7 +125,8 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
 
     /**
      * Sends the status and headers of {@code response} with the full {@code Content-Length}, then half of the body, and closes the
-     * connection, so the client sees a body that ends early.
+     * connection, so the client sees a body that ends early. A truncated reply to a {@code HEAD} request is sent as a complete reply
+     * without a body, as every reply to {@code HEAD} is.
      *
      * @param response the response to cut short, with a body of at least two bytes
      * @return the reply
@@ -146,14 +166,16 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
      * An HTTP response. A {@code 204} or {@code 304} response has no body, so its body must be empty.
      *
      * @param status  the HTTP status, from 200 to 599
-     * @param headers the headers in the order they are written; a name with several values is written as several lines; no name or
-     *                value has a CR or LF
+     * @param headers the headers in the order they are written; a name with several values is written as several lines; a name is an
+     *                HTTP token and no name or value has a CR or LF
      * @param body    the body text, sent as UTF-8; empty for a {@code 204} or {@code 304}
-     * @throws IllegalArgumentException when the status is out of range, a header name or value has a CR or LF, or the status is
-     *                                  {@code 204} or {@code 304} and the body is not empty
+     * @throws IllegalArgumentException when the status is out of range, a header name is not an HTTP token, a header name or value has
+     *                                  a CR or LF, or the status is {@code 204} or {@code 304} and the body is not empty
      * @throws NullPointerException     when the headers, a name, a value or the body is {@code null}
      */
     record Response(int status, Map<String, List<String>> headers, String body) implements Reply {
+
+        private static final String TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
 
         // checks the status, the body and the header text, and takes an immutable copy of the headers
         public Response {
@@ -171,6 +193,7 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
                 Objects.requireNonNull(name, "a header name");
                 Objects.requireNonNull(values, "the values of header " + name);
                 checkLine("header name", name);
+                checkToken(name);
                 List<String> lines = List.copyOf(values);
                 lines.forEach(value -> checkLine("value of header " + name, value));
                 copy.put(name, lines);
@@ -184,6 +207,20 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
                 throw new IllegalArgumentException("the " + what + " must not contain CR or LF, got \""
                         + text.replace("\r", "\\r").replace("\n", "\\n") + "\"");
             }
+        }
+
+        // the JDK would write any other name as it is, or refuse it only when the reply is sent: a name with a colon or a space is no
+        // header
+        private static void checkToken(String name) {
+            if (name.isEmpty() || !name.chars().allMatch(Response::isTokenCharacter)) {
+                throw new IllegalArgumentException("a header name must be an HTTP token (RFC 9110: letters, digits and "
+                        + TOKEN_SYMBOLS + ", not empty), got \"" + name + "\"");
+            }
+        }
+
+        // tchar of RFC 9110: an ASCII letter or digit, or one of the symbols
+        private static boolean isTokenCharacter(int c) {
+            return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || TOKEN_SYMBOLS.indexOf(c) >= 0;
         }
 
         /**
@@ -202,7 +239,7 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
          * @param name  the header name
          * @param value the header value
          * @return the copy
-         * @throws IllegalArgumentException when the name or the value has a CR or LF
+         * @throws IllegalArgumentException when the name is not an HTTP token, or the name or the value has a CR or LF
          * @throws NullPointerException     when the name or the value is {@code null}
          */
         public Response withHeader(String name, String value) {

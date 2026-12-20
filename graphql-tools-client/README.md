@@ -50,6 +50,14 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 startup, as `micronaut.graphql.tools.client.version-check` (`OFF`, `WARN` by default, `FAIL`) says. `resource-config.json` includes both
 files in a native image. Code without a stamp is not checked.
 
+The same stamp has a `packages` line: the packages of the generated models, inputs, enums, scalar codecs and operation variables. A
+client from `GraphQLHttpClient.builder()` that gets no `objectMapper(...)` reads the stamps that the context class loader of the
+calling thread sees (`GeneratedPackages`, internal) and creates one mapper, limited to this module's package and the stamped packages,
+that it owns and closes after its transport; `modelPackages(...)` lists the packages instead. The list matters for the Serde beans of the
+generated code (the scalar codecs and custom serdes), not for a plain `@Serdeable` model. A module whose stamp is not on the class path
+or lacks the line (a spec or execution with `publishTypeMappings = false`, a jar that kept only one stamp, an older generator) needs
+`modelPackages(...)` or its own mapper.
+
 ## Who uses it
 
 Applications that call a GraphQL server from Micronaut, and do not serve GraphQL themselves.

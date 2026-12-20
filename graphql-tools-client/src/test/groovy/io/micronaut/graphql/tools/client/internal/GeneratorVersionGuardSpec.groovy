@@ -97,6 +97,25 @@ class GeneratorVersionGuardSpec extends Specification {
         guard.findings*.compatibility() == [Compatibility.PATCH_DIFFERENT, Compatibility.LINE_DIFFERENT]
     }
 
+    def "a stamp that is not a valid properties file fails and names the stamp"() {
+        given:
+        def runtimeRoot = dir.resolve(UUID.randomUUID().toString())
+        write(runtimeRoot.resolve(GeneratorVersionGuard.RUNTIME), '1.2.9')
+        def stampRoot = dir.resolve(UUID.randomUUID().toString())
+        Files.createDirectories(stampRoot.resolve(GeneratorVersionGuard.STAMP).parent)
+        Files.writeString(stampRoot.resolve(GeneratorVersionGuard.STAMP), 'version=1.2.9\nbroken=\\uZZZZ\n')
+        def loader = new URLClassLoader([runtimeRoot.toUri().toURL(), stampRoot.toUri().toURL()] as URL[], (ClassLoader) null)
+
+        when:
+        new GeneratorVersionGuard(VersionCheck.WARN, loader)
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message.contains(stampRoot.toString())
+        failure.message.contains(GeneratorVersionGuard.STAMP)
+        failure.cause instanceof IllegalArgumentException
+    }
+
     def "the default is WARN and the key sets the mode"() {
         expect:
         new GraphQLClientConfiguration().versionCheck == VersionCheck.WARN

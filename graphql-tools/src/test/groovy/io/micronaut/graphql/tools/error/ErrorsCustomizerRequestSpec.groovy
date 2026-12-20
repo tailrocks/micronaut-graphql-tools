@@ -36,6 +36,7 @@ import io.micronaut.graphql.tools.internal.http.LibraryGraphQLController
 import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsHandler
 import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLWsHandler
 import io.micronaut.http.HttpRequest
+import io.micronaut.http.context.ServerRequestContext
 import io.micronaut.http.MediaType
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.websocket.WebSocketSession
@@ -77,6 +78,7 @@ type Query {
 type Subscription {
   items: Item!
   broken: Item!
+  idle: Item!
 }
 
 type Item {
@@ -270,6 +272,56 @@ type Item {
         CALLS[0].httpRequest.is(upgrade)
     }
 
+    void "graphql-transport-ws gives the customizer the upgrade request for a subscribe that the operation limit rejects"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['graphql.graphql-ws.enabled': true, 'micronaut.graphql.tools.graphql-ws.max-operations': 1])
+        HttpRequest<?> upgrade = HttpRequest.GET('/graphql-ws').header('Accept-Language', LANGUAGE)
+        List<Map> sent = []
+        def session = session(sent)
+        def handler = applicationContext.getBean(LibraryGraphQLWsHandler)
+        handler.onOpen(session, upgrade)
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage('{"id":"1","type":"subscribe","payload":{"query":"subscription I { idle { boom } }","operationName":"I"}}', session)
+
+        when:
+        handler.onMessage('{"id":"2","type":"subscribe","payload":{"query":"subscription S { items { boom } }","operationName":"S"}}', session)
+
+        then:
+        new PollingConditions(timeout: 10).eventually { assert sent.any { it.id == '2' && it.type == 'error' } }
+        sent.find { it.id == '2' && it.type == 'error' }.payload[0].extensions.code == 'TOO_MANY_OPERATIONS'
+        sent.find { it.id == '2' && it.type == 'error' }.payload[0].extensions.trace == CHAIN
+        CALLS.size() == 1
+        CALLS[0].operationName == 'S'
+        CALLS[0].query == 'subscription S { items { boom } }'
+        CALLS[0].transport == GraphQLTransport.WEBSOCKET
+        CALLS[0].httpRequest.is(upgrade)
+    }
+
+    void "the customizer of a rejection past the operation limit runs in the context of the operation on a plain executor"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['graphql.graphql-ws.enabled'                  : true, 'micronaut.graphql.tools.graphql-ws.max-operations': 1,
+                                    'micronaut.graphql.tools.execution.executor': 'plain'])
+        HttpRequest<?> upgrade = HttpRequest.GET('/graphql-ws')
+        List<Map> sent = []
+        def session = session(sent)
+        def handler = applicationContext.getBean(LibraryGraphQLWsHandler)
+        handler.onOpen(session, upgrade)
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage('{"id":"1","type":"subscribe","payload":{"query":"subscription I { idle { boom } }","operationName":"I"}}', session)
+
+        when:
+        handler.onMessage('{"id":"2","type":"subscribe","payload":{"query":"subscription S { items { boom } }","operationName":"S"}}', session)
+
+        then:
+        new PollingConditions(timeout: 10).eventually { assert sent.any { it.id == '2' && it.type == 'error' } }
+        sent.find { it.id == '2' && it.type == 'error' }.payload[0].extensions.code == 'TOO_MANY_OPERATIONS'
+        CALLS.size() == 1
+        CALLS[0].operationName == 'S'
+        CALLS[0].current.is(upgrade)
+    }
+
     void "the Apollo protocol gives the customizer the upgrade request for a query and for the events of a subscription"() {
         given:
         HttpRequest<?> upgrade = HttpRequest.GET('/graphql-apollo-ws').header('Accept-Language', LANGUAGE)
@@ -369,8 +421,9 @@ type Item {
         @Override
         List<GraphQLError> customize(List<GraphQLError> errors, GraphQLExecutionRequest request) {
             ExecutionInput input = request.executionInput
-            CALLS << [operationName: input.operationName, locale: input.locale, httpRequest: request.httpRequest,
-                      transport    : request.transport, contextEmpty: input.graphQLContext.stream().count() == 0]
+            CALLS << [operationName: input.operationName, query: input.query, locale: input.locale, httpRequest: request.httpRequest,
+                      transport    : request.transport, contextEmpty: input.graphQLContext.stream().count() == 0,
+                      current      : ServerRequestContext.currentRequest().orElse(null)]
             errors.collect { tag(it, 'aware') }
         }
     }
@@ -423,6 +476,18 @@ type Item {
         }
     }
 
+    /** A plain executor that propagates nothing itself: the library must install the context of the operation. */
+    @Factory
+    @Requires(property = 'spec.name', value = SPEC)
+    static class PlainExecutor {
+        @Bean(preDestroy = 'shutdownNow')
+        @Singleton
+        @Named('plain')
+        ExecutorService plain() {
+            Executors.newSingleThreadExecutor()
+        }
+    }
+
     /** An executor that has been shut down: it rejects every operation. */
     @Factory
     @Requires(property = 'spec.name', value = SPEC)
@@ -451,6 +516,10 @@ type Item {
 
         Publisher<Item> broken() {
             Flux.error(new IllegalStateException('secret detail'))
+        }
+
+        Publisher<Item> idle() {
+            Flux.never()
         }
     }
 

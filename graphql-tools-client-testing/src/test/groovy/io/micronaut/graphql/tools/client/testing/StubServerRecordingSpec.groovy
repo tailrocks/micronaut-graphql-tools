@@ -188,6 +188,52 @@ class StubServerRecordingSpec extends Specification {
         '"just a string"'                                                | 'application/json'
     }
 
+    void "bodyJson is the whole body as a tree, and the four members are views of it"() {
+        when:
+        Wire.post(server.endpoint, '{"query":"{ x }","operationName":"Op","variables":{"id":"1"},"extensions":{"a":1},"other":[true,null]}')
+        def request = server.onlyRequest
+
+        then:
+        request.bodyJson.isObject()
+        request.bodyJson.size() == 5
+        request.bodyJson.get('other').size() == 2
+        request.bodyJson.get('variables') == request.variables
+        request.bodyJson.get('extensions') == request.extensions
+        request.bodyJson.get('operationName').stringValue == request.operationName
+    }
+
+    void "bodyJson also holds a body that is not an object, such as a batch, and is null for a body that is not JSON, text after the value included"() {
+        when:
+        Wire.post(server.endpoint, body, ['Content-Type': type])
+        def request = server.onlyRequest
+
+        then:
+        (request.bodyJson == null) == !json
+        json == null || request.bodyJson.isArray() == (json == 'array')
+        request.operationName == null
+
+        where:
+        body                                                                          | type                                   | json
+        '[{"query":"{ a }"},{"query":"{ b }"}]'                                       | 'application/json'                     | 'array'
+        '"just a string"'                                                             | 'application/json'                     | 'string'
+        '{"query": '                                                                  | 'application/json'                     | null
+        'not json at all'                                                             | 'text/plain'                           | null
+        '{"query":"{ a }"}{"query":"{ a }"}'                                          | 'application/json'                     | null
+        '{"query":"{ a }"} xyz'                                                       | 'application/json'                     | null
+        '[1,2] ]'                                                                     | 'application/json'                     | null
+        ''                                                                            | 'application/json'                     | null
+        '--b\r\nContent-Disposition: form-data; name="operations"\r\n\r\n{}\r\n--b--' | 'multipart/form-data; boundary=b'      | null
+    }
+
+    void "bodyJson keeps the exact value of a number"() {
+        when:
+        Wire.post(server.endpoint, '{"variables":{"id":9007199254740993}}')
+        def request = server.onlyRequest
+
+        then:
+        request.bodyJson.get('variables').get('id').bigIntegerValue == 9007199254740993G
+    }
+
     void "a member of another type than the specification gives is read as absent"() {
         when:
         Wire.post(server.endpoint, '{"query":5,"operationName":{"a":1}}')
@@ -220,6 +266,25 @@ class StubServerRecordingSpec extends Specification {
         request.body.contains('\ufffd')
         request.body != new String(sent, 'ISO-8859-1')
         request.operationName == null
+    }
+
+    void "a body that starts with a byte order mark is recorded as sent, and is not JSON for the parsed members"() {
+        given:
+        byte[] sent = ('\ufeff' + json).getBytes('UTF-8')
+
+        when:
+        Wire.postBytes(server.endpoint, sent)
+        def request = server.onlyRequest
+
+        then:
+        request.bodyBytes() == sent
+        request.bodyJson() == null
+        request.operationName == null
+        request.query == null
+        request.variables == null
+
+        where:
+        json << ['{"query":"{ x }","operationName":"X","variables":{"a":1}}', '1', '"text"', 'true', 'null', '[1]']
     }
 
     void "the bytes of a recorded body cannot be changed through the record"() {
@@ -316,17 +381,18 @@ class StubServerRecordingSpec extends Specification {
 
         expect:
         base != request('abd'.getBytes('UTF-8'))
-        base != new RecordedRequest(1, 'POST', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null)
-        base != new RecordedRequest(0, 'GET', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null)
-        base != new RecordedRequest(0, 'POST', '/graphql', 'a=1', [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null)
-        base != new RecordedRequest(0, 'POST', '/graphql', null, ['x': ['1']], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null)
-        base != new RecordedRequest(0, 'POST', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), 'Op', null, null, null)
+        base != new RecordedRequest(1, 'POST', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null, null)
+        base != new RecordedRequest(0, 'GET', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null, null)
+        base != new RecordedRequest(0, 'POST', '/graphql', 'a=1', [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null, null)
+        base != new RecordedRequest(0, 'POST', '/graphql', null, ['x': ['1']], [], 'abc', 'abc'.getBytes('UTF-8'), null, null, null, null, null)
+        base != new RecordedRequest(0, 'POST', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), null, 'Op', null, null, null)
+        base != new RecordedRequest(0, 'POST', '/graphql', null, [:], [], 'abc', 'abc'.getBytes('UTF-8'), JsonNode.nullNode(), null, null, null, null)
     }
 
     void "toString shows the length of the body bytes, not an array identity"() {
         given:
         def request = new RecordedRequest(3, 'POST', '/graphql', 'a=1', ['x-a': ['1']], [], '{"query":"{ x }"}',
-                '{"query":"{ x }"}'.getBytes('UTF-8'), 'Op', '{ x }', null, null)
+                '{"query":"{ x }"}'.getBytes('UTF-8'), null, 'Op', '{ x }', null, null)
 
         expect:
         request.toString().contains('bodyBytes=[17 bytes]')
@@ -337,7 +403,7 @@ class StubServerRecordingSpec extends Specification {
     }
 
     private static RecordedRequest request(byte[] bytes) {
-        new RecordedRequest(0, 'POST', '/graphql', null, [:], [], new String(bytes, 'UTF-8'), bytes, null, null, null, null)
+        new RecordedRequest(0, 'POST', '/graphql', null, [:], [], new String(bytes, 'UTF-8'), bytes, null, null, null, null, null)
     }
 
     void "getOnlyRequest fails with a list when there are none or several"() {

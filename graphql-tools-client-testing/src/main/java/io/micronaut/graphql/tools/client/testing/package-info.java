@@ -20,6 +20,10 @@
  * {@link io.micronaut.graphql.tools.client.testing.RequestMatcher} picks the rule that answers, and a
  * {@link io.micronaut.graphql.tools.client.testing.ReplyFunction} computes a reply that may block.
  *
+ * <p>{@link io.micronaut.graphql.tools.client.testing.GraphQLFixtures} decodes a recorded response through an operation descriptor or
+ * sends it as a reply, and {@link io.micronaut.graphql.tools.client.testing.WireAssertions} compares what a client sent with expected
+ * JSON. Only these two classes use the client; the rest needs the JDK and the JSON tree API of Micronaut.</p>
+ *
  * <p>The server is built on the JDK {@code HttpServer}: no Micronaut server and no Netty are involved, and the module needs no
  * application context. It speaks HTTP/1.1 without TLS.</p>
  *

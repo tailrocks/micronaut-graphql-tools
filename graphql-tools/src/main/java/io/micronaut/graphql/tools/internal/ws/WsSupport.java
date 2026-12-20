@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * What the WebSocket handlers of the library share: running an operation through the invocation of the application, applying
@@ -88,6 +89,21 @@ final class WsSupport {
     }
 
     /**
+     * The operation of a {@code subscribe} that is answered without running, for the customizers of the error that rejects it.
+     *
+     * @param data  the operation
+     * @param state the state of the connection
+     * @return a holder with the view of the operation, or an empty one when the invocation is not the library's and so customizes nothing
+     */
+    AtomicReference<GraphQLExecutionRequest> rejected(GraphQLInvocationData data, WsSessionState state) {
+        AtomicReference<GraphQLExecutionRequest> operation = new AtomicReference<>();
+        if (invocation instanceof LibraryGraphQLInvocation library) {
+            operation.set(library.rejected(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), ConvertibleValues.of(state.attributes())));
+        }
+        return operation;
+    }
+
+    /**
      * Applies the errors customizers of the library's invocation to an outer result; each event is a response of its own.
      *
      * @param result    the outer result
@@ -102,14 +118,41 @@ final class WsSupport {
         return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build(), operation).getErrors();
     }
 
+    /**
+     * The events of a subscription as results. An error of the source does not travel through the operators after this one, which
+     * end at once on an error and would discard the events that are queued in front of a slow write and cancel the write in
+     * progress: it ends the events as a completion and is kept in {@code endedBy}, for {@link #endOf} to raise once every event
+     * is written. Cancelling the operation is not affected. The cost is one holder and one operator for each subscription,
+     * and nothing for each event.
+     *
+     * @param events  the events of the subscription
+     * @param endedBy receives the error that ends the events, if one does
+     * @return the events as results
+     */
     @SuppressWarnings("unchecked")
-    static Flux<ExecutionResult> asResults(Publisher<?> events) {
-        return Flux.from((Publisher<Object>) events).map(event -> {
+    static Flux<ExecutionResult> asResults(Publisher<?> events, AtomicReference<Throwable> endedBy) {
+        return Flux.from((Publisher<Object>) events).onErrorResume(failure -> {
+            endedBy.compareAndSet(null, failure);
+            return Flux.empty();
+        }).map(event -> {
             if (event instanceof ExecutionResult result) {
                 return result;
             }
             throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
         });
+    }
+
+    /**
+     * What ends an operation after its events: the error that ended them, or else {@code complete}. Call it when the operation
+     * subscribes to it, after the events, as {@code Mono.defer} does.
+     *
+     * @param endedBy  what {@link #asResults} kept
+     * @param complete ends an operation whose events completed
+     * @return the end of the operation
+     */
+    static Mono<Void> endOf(AtomicReference<Throwable> endedBy, Supplier<Mono<Void>> complete) {
+        Throwable failure = endedBy.get();
+        return failure != null ? Mono.error(failure) : complete.get();
     }
 
     Mono<Void> send(WebSocketSession session, Map<String, Object> message) {

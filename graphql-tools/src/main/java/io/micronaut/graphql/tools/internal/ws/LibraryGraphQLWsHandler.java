@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.ws;
 
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
+import graphql.GraphqlErrorBuilder;
 import io.micronaut.configuration.graphql.GraphQLConfiguration;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
@@ -27,10 +28,12 @@ import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
+import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
@@ -51,12 +54,15 @@ import reactor.core.Disposable;
 import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -86,6 +92,11 @@ import java.util.function.Supplier;
  * <p>Close codes follow the protocol: 4400 invalid message, 4401 {@code subscribe} before the acknowledgement, 4403 a
  * rejection by an interceptor, 4408 no {@code connection_init} in time or no message after a ping in time (the reason
  * tells the two apart), 4409 an id that is already in use on the connection and 4429 a second {@code connection_init}.</p>
+ *
+ * <p>With {@code micronaut.graphql.tools.graphql-ws.max-operations} set, a {@code subscribe} that would be the operation
+ * past the limit is answered with an {@code error} message (code {@code TOO_MANY_OPERATIONS}) and the connection stays
+ * open: the protocol has no close code for it, and an {@code error} message is its answer to an operation that cannot run.
+ * A duplicate id still closes with 4409.</p>
  */
 @Internal
 @ServerWebSocket(
@@ -110,6 +121,7 @@ public class LibraryGraphQLWsHandler {
     @Nullable
     private final Duration pingInterval;
     private final long pongTimeoutNanos;
+    private final int maxOperations;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
@@ -134,6 +146,7 @@ public class LibraryGraphQLWsHandler {
         GraphQLToolsConfiguration.WsConfiguration ws = toolsConfiguration.getGraphqlWs();
         this.pingInterval = ws.getPingInterval() == null || ws.getPingInterval().isZero() ? null : ws.getPingInterval();
         this.pongTimeoutNanos = ws.getPongTimeout().toNanos();
+        this.maxOperations = ws.getMaxOperations();
     }
 
     /**
@@ -269,23 +282,26 @@ public class LibraryGraphQLWsHandler {
         GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
-        if (!state.register(id, handle)) {
+        WsSessionState.Registration registration = state.register(id, handle, maxOperations);
+        if (registration == WsSessionState.Registration.DUPLICATE) {
             session.close(new CloseReason(4409, "Subscriber for this operation id already exists."));
+            return;
+        }
+        if (registration == WsSessionState.Registration.LIMIT) {
+            rejectOperation(session, id, support.rejected(data, state));
             return;
         }
         AtomicBoolean failed = new AtomicBoolean();
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
-        Mono<Void> operation = Flux.from(support.execute(data, state, request))
+        AtomicReference<Throwable> endedBy = new AtomicReference<>();
+        // deferred: an invocation that throws at once fails the operation, which frees its place, instead of leaking it
+        Mono<Void> operation = Flux.defer(() -> support.execute(data, state, request))
                 .flatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? WsSupport.asResults(events).map(event -> support.customizeErrors(event, request)) : Flux.just(result))
+                        ? WsSupport.asResults(events, endedBy).map(event -> support.customizeErrors(event, request)) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
-                .then(Mono.defer(() -> failed.get() ? Mono.empty() : finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete")))));
+                .then(Mono.defer(() -> failed.get() ? Mono.empty() : WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete"))))));
         handle.update(operation
-                .onErrorResume(SubscriptionFailure.class, failure -> {
-                    List<Map<String, Object>> errors = support.customizeErrors(failure.errors(), request).stream().map(GraphQLError::toSpecification).toList();
-                    // an error message carries at least one error: a customizer that drops them all ends the operation as completed
-                    return finish(state, id, handle, () -> errors.isEmpty() ? support.send(session, Map.of("id", id, "type", "complete")) : support.send(session, error(id, errors)));
-                })
+                .onErrorResume(SubscriptionFailure.class, failure -> finish(state, id, handle, () -> inOperationContext(request, () -> errorOrComplete(session, id, failure.errors(), request))))
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
                     return finish(state, id, handle, () -> support.send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
@@ -315,6 +331,73 @@ public class LibraryGraphQLWsHandler {
         next.put("type", "next");
         next.put("payload", result.toSpecification());
         return support.send(session, next);
+    }
+
+    /**
+     * An operation that cannot run is answered with an {@code error} message and ends, as the protocol says; the connection
+     * stays open. The errors customizers may block, so they run on the executor of the operations, as they do for every other
+     * error of an operation, never on the event loop that received the message: a client that keeps hitting the limit must not
+     * stall the other connections of that loop. With {@code executor: none} the operations run on the receiving thread, and so
+     * does this. The customizers get the view of the operation that did not run, built on the receiving thread.
+     */
+    private void rejectOperation(WebSocketSession session, String id, AtomicReference<GraphQLExecutionRequest> request) {
+        GraphQLError error = tooManyOperations();
+        // the customizers run in the context of the operation (its request, its propagated elements), as they do for an execution
+        Runnable reject = () -> {
+            if (request.get() instanceof ExecutionState operation) {
+                try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                    errorOrComplete(session, id, List.of(error), request).subscribe();
+                }
+            } else {
+                errorOrComplete(session, id, List.of(error), request).subscribe();
+            }
+        };
+        Executor executor = interceptors.executor();
+        if (executor == null) {
+            reject.run();
+            return;
+        }
+        try {
+            executor.execute(reject);
+        } catch (RejectedExecutionException e) {
+            LOG.warn("The executor rejected the answer to an operation past the limit of a connection: {}", e.toString());
+            session.close(new CloseReason(1013, "Try again later."));
+        }
+    }
+
+    /**
+     * Runs {@code terminal} where the customizers of the errors of an operation run for every other error of it: on the executor of the
+     * operations, in the context of the operation (its request, its propagated elements). The error that ends the events of a
+     * subscription is raised on the thread that completes the last write, which may be the event loop, so it is not customized there.
+     * With {@code executor: none} the operations run on the calling thread, and so does this.
+     */
+    private Mono<Void> inOperationContext(AtomicReference<GraphQLExecutionRequest> request, Supplier<Mono<Void>> terminal) {
+        Mono<Void> inContext = Mono.defer(() -> {
+            if (request.get() instanceof ExecutionState operation) {
+                try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                    return terminal.get();
+                }
+            }
+            return terminal.get();
+        });
+        Executor executor = interceptors.executor();
+        return executor == null ? inContext : inContext.subscribeOn(Schedulers.fromExecutor(executor));
+    }
+
+    /**
+     * Ends the operation with an {@code error} message of the errors after the customizers of the invocation. An error message
+     * carries at least one error: a customizer that drops them all ends the operation as completed.
+     */
+    private Mono<Void> errorOrComplete(WebSocketSession session, String id, List<GraphQLError> errors, AtomicReference<GraphQLExecutionRequest> request) {
+        List<Map<String, Object>> customized = support.customizeErrors(errors, request).stream().map(GraphQLError::toSpecification).toList();
+        return customized.isEmpty() ? support.send(session, Map.of("id", id, "type", "complete")) : support.send(session, error(id, customized));
+    }
+
+    private GraphQLError tooManyOperations() {
+        return GraphqlErrorBuilder.newError()
+                .message("This connection already runs " + maxOperations + " operations, the most it may.")
+                .extensions(Map.of("code", "TOO_MANY_OPERATIONS"))
+                .build();
     }
 
     private static Map<String, Object> error(String id, List<?> errors) {

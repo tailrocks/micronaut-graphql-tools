@@ -237,21 +237,42 @@ final class WsSessionState {
         return attributes;
     }
 
+    /** How {@link #register} answered. */
+    enum Registration {
+
+        /** The operation is registered. */
+        REGISTERED,
+
+        /** An operation with this id already runs on the connection. */
+        DUPLICATE,
+
+        /** The connection runs as many operations as it may, and this id is not one of them. */
+        LIMIT
+
+    }
+
     /**
-     * @param id     the operation id
-     * @param handle cancels the operation
-     * @return false when an operation with this id already runs on this connection; when the connection is closed, the
-     * handle is disposed
+     * Messages of one connection arrive one after the other and an operation only ever leaves the map meanwhile, so the
+     * count that the limit is checked against can only be too high, never too low.
+     *
+     * @param id            the operation id
+     * @param handle        cancels the operation
+     * @param maxOperations the most operations the connection may run at once, {@code 0} for no limit
+     * @return {@link Registration#DUPLICATE} when an operation with this id already runs on this connection, which wins
+     * over {@link Registration#LIMIT}; when the connection is closed, the handle is disposed
      */
-    boolean register(String id, Disposable handle) {
+    Registration register(String id, Disposable handle, int maxOperations) {
+        if (maxOperations > 0 && operations.size() >= maxOperations && !operations.containsKey(id)) {
+            return Registration.LIMIT;
+        }
         if (operations.putIfAbsent(id, handle) != null) {
-            return false;
+            return Registration.DUPLICATE;
         }
         if (closed) {
             operations.remove(id, handle);
             handle.dispose();
         }
-        return true;
+        return Registration.REGISTERED;
     }
 
     /**

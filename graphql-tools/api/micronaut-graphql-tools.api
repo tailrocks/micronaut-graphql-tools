@@ -206,12 +206,25 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration {
+  public int getMaxOperations();
+  public int getMaxPendingEvents();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy getOverflowPolicy();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration();
   public java.time.Duration getPingInterval();
   public java.time.Duration getPongTimeout();
   public static final java.time.Duration DEFAULT_PONG_TIMEOUT;
+  public void setMaxOperations(int);
+  public void setMaxPendingEvents(int);
+  public void setOverflowPolicy(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy);
   public void setPingInterval(java.time.Duration);
   public void setPongTimeout(java.time.Duration);
+}
+
+public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy extends java.lang.Enum<io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy> {
+  public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy ERROR;
+  public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy DROP_LATEST;
+  public static io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy[] values();
 }
 
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
@@ -391,6 +404,13 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
 public interface io.micronaut.graphql.tools.execution.GraphQLProtectionListener {
   public default void measured(graphql.ExecutionInput, java.lang.String, int, long);
   public default void rejected(graphql.ExecutionInput, java.lang.String, java.lang.String, int);
+}
+
+public interface io.micronaut.graphql.tools.execution.GraphQLRequestObserver {
+  public abstract java.lang.Object start(graphql.GraphQLContext);
+  public abstract void end(java.lang.Object, java.lang.String, java.lang.String, graphql.ExecutionResult, java.lang.Throwable, graphql.GraphQLContext);
+  public default void dispatched(java.lang.Object);
+  public default void operationStarted(java.lang.Object, graphql.GraphQLContext, java.lang.String, java.lang.String);
 }
 
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {

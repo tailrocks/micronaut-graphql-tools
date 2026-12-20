@@ -77,7 +77,8 @@ class StubServerFailureModesSpec extends Specification {
         1 * exchange.close()
     }
 
-    // A valid reply cannot fail to be written (its constructors refuse what the JDK refuses), so the exchange is the one that fails here.
+    // The constructors of a reply refuse a header name that is not a token and a CR or LF, but not every value the JDK cannot write (see the
+    // real-socket case below), so this case makes the exchange fail to cover the 500 path itself.
     void "a reply that fails before the headers went out is answered 500 with the cause on the same exchange"() {
         given:
         def exchange = Mock(HttpExchange)
@@ -98,6 +99,21 @@ class StubServerFailureModesSpec extends Specification {
         written.toString('UTF-8').startsWith('the reply could not be written: java.lang.IllegalStateException: the headers broke')
         headers.getFirst('Content-Type') == 'text/plain; charset=utf-8'
         headers.size() == 1
+    }
+
+    void "a header value that the JDK cannot write is answered 500 with the cause, over a real socket, and is recorded"() {
+        given:
+        server.replyWith(Reply.status(200).withHeader('X-V', 'caf\u00e9 \u4e2d'))
+
+        when:
+        def answer = Wire.post(server.endpoint)
+
+        then:
+        answer.status == 500
+        answer.header('content-type') == 'text/plain; charset=utf-8'
+        answer.body.startsWith('the reply could not be written')
+        answer.header('x-v') == null
+        server.requests.size() == 1
     }
 
     void "truncated refuses a body that cannot be cut"() {
