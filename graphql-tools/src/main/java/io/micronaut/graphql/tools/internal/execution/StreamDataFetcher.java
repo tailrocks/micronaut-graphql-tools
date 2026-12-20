@@ -142,7 +142,9 @@ public final class StreamDataFetcher implements DataFetcher<Object> {
      *
      * <p>The bound is {@code onBackpressureBuffer} with the policy's strategy, placed right after the source: it asks the source
      * for all it has and holds the events that the rest of the pipeline did not take, so a source that ignores its demand cannot
-     * grow a queue of its own without limit.</p>
+     * grow a queue of its own without limit. A source that honours its demand by producing less therefore loses that brake: with
+ * {@code error} the bound cancels it, with {@code drop-latest} it goes on producing and the new events are dropped, which the
+ * guide documents (keep {@code drop-latest} for hot sources).</p>
      *
      * @param max    the most events held, positive
      * @param policy what happens to the event that finds {@code max} events held
