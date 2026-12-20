@@ -29,13 +29,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Replaces the secrets of a request in the text that a server sent back, before the text goes into a message. A server can echo the
  * headers of a request, or its URL, in an error body, and the message of a failed build reaches logs. The secrets are every header
  * value, the parts of a value (the token of {@code Bearer <token>}, the user and the password of a {@code Basic} credential), and the
  * query and the fragment of the endpoint with their parameter values. Each is replaced in its plain, JSON-escaped and
- * URL-encoded form.
+ * URL-encoded form. A percent escape has two spellings ({@code %2F} and {@code %2f}) and a space two encodings ({@code +} and
+ * {@code %20}), so the secrets and the text are compared with every escape in upper case, and the encoded form is also matched with
+ * {@code %20}.
  */
 final class Redaction {
 
@@ -49,6 +52,8 @@ final class Redaction {
     private static final int MIN_PART_LENGTH = 4;
 
     private static final Set<String> SCHEMES = Set.of("bearer", "basic", "token", "digest", "negotiate");
+
+    private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
 
     private final List<String> secrets;
 
@@ -82,10 +87,14 @@ final class Redaction {
         for (String secret : plain) {
             all.add(secret);
             all.add(Json.quote(secret).substring(1, Json.quote(secret).length() - 1));
-            all.add(URLEncoder.encode(secret, StandardCharsets.UTF_8));
+            String encoded = URLEncoder.encode(secret, StandardCharsets.UTF_8);
+            all.add(encoded);
+            all.add(encoded.replace("+", "%20"));
         }
         all.removeIf(String::isEmpty);
-        List<String> ordered = new ArrayList<>(all);
+        Set<String> canonical = new LinkedHashSet<>();
+        all.forEach(secret -> canonical.add(canonicalEscapes(secret)));
+        List<String> ordered = new ArrayList<>(canonical);
         ordered.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
         return new Redaction(List.copyOf(ordered));
     }
@@ -100,7 +109,7 @@ final class Redaction {
         if (text == null) {
             return null;
         }
-        String result = text;
+        String result = canonicalEscapes(text);
         for (String secret : secrets) {
             result = result.replace(secret, MASK);
         }
@@ -117,6 +126,16 @@ final class Redaction {
      */
     String applyToBody(String body) {
         return apply(Json.unescape(apply(body)));
+    }
+
+    /**
+     * Writes every percent escape of the text in upper case, the spelling that {@link URLEncoder} writes.
+     *
+     * @param text the text
+     * @return the text with its percent escapes in upper case
+     */
+    private static String canonicalEscapes(String text) {
+        return ESCAPE.matcher(text).replaceAll(escape -> escape.group().toUpperCase(Locale.ROOT));
     }
 
     private static void addValue(Set<String> secrets, String value) {

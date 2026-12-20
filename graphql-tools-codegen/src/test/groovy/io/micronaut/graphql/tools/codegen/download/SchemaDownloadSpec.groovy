@@ -634,6 +634,41 @@ class SchemaDownloadSpec extends Specification {
         !e.message.contains('apikey=')
     }
 
+    def "a secret that the server echoes with lower-case percent escapes or %20 is hidden"() {
+        given:
+        server.canned(500, body, 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': 'k/s3cr\u00e9t-91'], '/graphql?apikey=qk%2Fp4ss-55&other=pa%2fpw-66&x=y'))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains(Redaction.MASK)
+        !e.message.contains('s3cr')
+        !e.message.contains('p4ss')
+        !e.message.contains('pw-66')
+
+        where:
+        body << ['bad key k%2fs3cr%c3%a9t-91', 'bad key k%2Fs3cr%C3%A9t-91', 'bad apikey qk%2fp4ss-55', 'bad apikey qk%2Fp4ss-55',
+                 'bad other pa%2Fpw-66', 'bad other pa%2fpw-66']
+    }
+
+    def "a value with a space is hidden in both of its URL encodings"() {
+        given:
+        server.canned(500, body, 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request([:], '/graphql?apikey=qk+s3cret-55'))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains(Redaction.MASK)
+        !e.message.contains('s3cret')
+
+        where:
+        body << ['bad apikey qk+s3cret-55', 'bad apikey qk%20s3cret-55', 'bad apikey qk s3cret-55']
+    }
+
     def "a number that no parser can read is an answer that is no JSON object, not an unchecked exception"() {
         given:
         server.canned(200, '{"data":1e99999999999}')
