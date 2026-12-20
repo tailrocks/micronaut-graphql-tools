@@ -98,17 +98,19 @@ public final class GraphQLStubServer implements AutoCloseable {
             throw new UncheckedIOException("cannot start the stub server on " + host, e);
         }
         int port = http.getAddress().getPort();
-        try {
-            this.baseUri = baseUri(host, port);
-        } catch (RuntimeException e) {
-            // the port is bound: do not leave it to a server that nobody can close
-            http.stop(0);
-            throw e;
-        }
         this.executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("graphql-stub-" + port + "-", 0).factory());
         http.setExecutor(executor);
         http.createContext("/", this::handle);
         http.start();
+        // The URI is built after the start: stop(0) of a server that was never started leaves its selector open, and nothing can close a
+        // server whose constructor threw. From here a failure stops the started server and its executor.
+        try {
+            this.baseUri = baseUri(host, port);
+        } catch (RuntimeException e) {
+            http.stop(0);
+            executor.shutdownNow();
+            throw e;
+        }
     }
 
     // The URI that a client uses: a wildcard address is bound but cannot be called, so it is the loopback address; an IPv6 literal gets its
@@ -179,6 +181,18 @@ public final class GraphQLStubServer implements AutoCloseable {
      */
     public GraphQLStubServer replyWith(Reply reply) {
         return on(RequestMatcher.any()).thenReply(reply);
+    }
+
+    /**
+     * Answers every request with the result of {@code function}: a rule on {@link RequestMatcher#any()}. The function runs on a virtual
+     * thread and may block or throw, as it does for {@link Stubbing#thenAnswer(ReplyFunction)}.
+     *
+     * @param function the function
+     * @return this server
+     * @throws NullPointerException when the function is {@code null}
+     */
+    public GraphQLStubServer replyWith(ReplyFunction function) {
+        return on(RequestMatcher.any()).thenAnswer(function);
     }
 
     /**

@@ -121,7 +121,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.client.testing` |`GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`
+|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures`, `GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`, `WireAssertions`
 |`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension`
 |===
 

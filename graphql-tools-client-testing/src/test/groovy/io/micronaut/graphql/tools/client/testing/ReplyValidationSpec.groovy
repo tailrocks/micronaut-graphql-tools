@@ -56,6 +56,40 @@ class ReplyValidationSpec extends Specification {
         ]
     }
 
+    void "a header name that is not an HTTP token is rejected where it is built, whatever way it comes in"() {
+        when:
+        build.call()
+
+        then:
+        def error = thrown(IllegalArgumentException)
+        error.message.contains('HTTP token')
+
+        where:
+        build << [
+                { Reply.data('{}').withHeader('X:Bad', 'a') },
+                { Reply.data('{}').withHeader('', 'a') },
+                { Reply.data('{}').withHeader('X Bad', 'a') },
+                { Reply.data('{}').withHeader('X-Caf\u00e9', 'a') },
+                { Reply.data('{}').withHeader('X-\u4e2d', 'a') },
+                { Reply.data('{}').withHeader('X(Bad)', 'a') },
+                { Reply.data('{}').withHeader('X/Bad', 'a') },
+                { Reply.data('{}').withHeader('X"Bad', 'a') },
+                { Reply.data('{}').withHeader('X\tBad', 'a') },
+                { Reply.data('{}').withHeader('X\u007fBad', 'a') },
+                { new Reply.Response(200, ['X:Bad': ['a']], '') },
+                { new Reply.Response(200, ['': ['a']], '') },
+                { Reply.redirect(302, '/a').withHeader('Bad Name', 'b') },
+        ]
+    }
+
+    void "every character that RFC 9110 allows in a header name is accepted"() {
+        given:
+        def name = "!#\$%&'*+-.^_`|~0123456789abcxyzABCXYZ"
+
+        expect:
+        Reply.data('{}').withHeader(name, 'a').headers()[name] == ['a']
+    }
+
     void "a null header name, value or map is a null pointer failure"() {
         when:
         build.call()

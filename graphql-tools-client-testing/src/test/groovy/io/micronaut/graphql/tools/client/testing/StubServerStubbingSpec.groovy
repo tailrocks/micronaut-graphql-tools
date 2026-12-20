@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing
 
+import io.micronaut.json.tree.JsonNode
 import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
@@ -151,12 +152,101 @@ class StubServerStubbingSpec extends Specification {
         Wire.post(server.endpoint, '{"query":"{ x }"}').status == 500
     }
 
-    void "a variables matcher rejects text that is not JSON"() {
+    void "a variables matcher compares numbers by numeric value, as the wire assertions do, so 1 matches 1.0 at any depth"() {
+        given:
+        server.on(RequestMatcher.variables(expected)).thenData('{"matched":true}')
+
+        expect:
+        Wire.post(server.endpoint, '{"variables":' + sent + '}').body == '{"data":{"matched":true}}'
+
+        where:
+        expected                      | sent
+        '{"n":1}'                     | '{"n":1.0}'
+        '{"n":1.0}'                   | '{"n":1}'
+        '{"a":[1,{"b":2.50}]}'        | '{"a":[1.0,{"b":2.5}]}'
+        '{"n":123456789012345678901}' | '{"n":123456789012345678901}'
+    }
+
+    void "a variables matcher still tells numbers that differ, an integer beyond a double included"() {
+        given:
+        server.on(RequestMatcher.variables(expected)).thenData('{"matched":true}')
+
+        expect:
+        Wire.post(server.endpoint, '{"variables":' + sent + '}').status == 500
+
+        where:
+        expected                 | sent
+        '{"n":1}'                | '{"n":1.5}'
+        '{"n":9007199254740992}' | '{"n":9007199254740993}'
+        '{"n":1}'                | '{"n":"1"}'
+    }
+
+    void "a variables matcher takes an int node and a long node of the same value as equal"() {
+        given:
+        def matcher = RequestMatcher.variables('{"n":1}')
+
+        expect:
+        matcher.matches(requestWith(JsonNode.createObjectNode([n: JsonNode.createNumberNode(1L)])))
+        matcher.matches(requestWith(JsonNode.createObjectNode([n: JsonNode.createNumberNode(1)])))
+        !matcher.matches(requestWith(JsonNode.createObjectNode([n: JsonNode.createNumberNode(2L)])))
+    }
+
+    private static RecordedRequest requestWith(JsonNode variables) {
+        new RecordedRequest(0, 'POST', '/graphql', null, [:], [], '', new byte[0], null, null, null, variables, null)
+    }
+
+    void "a variables matcher rejects text that is not JSON, text after the value included"() {
         when:
-        RequestMatcher.variables('{"a":')
+        RequestMatcher.variables(text)
 
         then:
         thrown(IllegalArgumentException)
+
+        where:
+        text << ['{"a":', '{"a":1} xyz', '{"a":1}{"b":2}', '[1,2] ]']
+    }
+
+    void "a variables matcher rejects text that starts with a byte order mark, and the message says so"() {
+        when:
+        RequestMatcher.variables('\ufeff{"a":1}')
+
+        then:
+        def failure = thrown(IllegalArgumentException)
+        failure.message.contains('a byte order mark is not allowed in JSON text')
+    }
+
+    void "a variables matcher compares a number that is infinity with a double, and never throws"() {
+        given:
+        def matcher = RequestMatcher.variables(expected)
+
+        expect:
+        matcher.matches(requestWith(JsonNode.createObjectNode([n: JsonNode.createNumberNode(sent)]))) == matches
+
+        where:
+        expected     | sent                         | matches
+        '{"n":1e999}'  | Double.POSITIVE_INFINITY   | true
+        '{"n":1e999}'  | Double.NEGATIVE_INFINITY   | false
+        '{"n":1e999}'  | 1                          | false
+        '{"n":-1e999}' | Double.NEGATIVE_INFINITY   | true
+        '{"n":1}'      | Double.POSITIVE_INFINITY   | false
+    }
+
+    void "a variables matcher answers a request that sent infinity, and does not fail the request"() {
+        given:
+        server.on(RequestMatcher.variables(expected)).thenData('{"matched":true}')
+
+        when:
+        def answer = Wire.post(server.endpoint, '{"variables":{"n":' + sent + '}}')
+
+        then:
+        answer.status == status
+        !answer.body.startsWith('the matcher failed')
+
+        where:
+        expected     | sent    | status
+        '{"n":1e999}' | '1e999' | 200
+        '{"n":1}'     | '1e999' | 500
+        '{"n":1e999}' | '1'     | 500
     }
 
     void "a reply function sees the recorded request and computes the reply"() {
@@ -167,6 +257,43 @@ class StubServerStubbingSpec extends Specification {
 
         expect:
         Wire.post(server.endpoint, '{"operationName":"Echo","variables":{"id":"21"}}').body == '{"data":{"id":42}}'
+    }
+
+    void "replyWith a function answers every request with what it computes, and a later rule still wins"() {
+        given:
+        def result = server.replyWith { request -> Reply.data('{"seen":"' + request.operationName + '"}') }
+        server.on(operation('Special')).thenData('{"special":true}')
+
+        expect:
+        result.is(server)
+        Wire.post(server.endpoint, '{"operationName":"Echo"}').body == '{"data":{"seen":"Echo"}}'
+        Wire.post(server.endpoint, '{"operationName":"Special"}').body == '{"data":{"special":true}}'
+    }
+
+    void "a function of replyWith that throws gets the 500 of any reply function, and reset removes it"() {
+        given:
+        server.replyWith { request -> throw new IllegalStateException('kaboom') }
+
+        when:
+        def failed = Wire.post(server.endpoint)
+
+        then:
+        failed.status == 500
+        failed.body.contains('kaboom')
+
+        when:
+        server.reset()
+
+        then:
+        Wire.post(server.endpoint).body.startsWith('no stub matched')
+    }
+
+    void "replyWith needs a reply or a function"() {
+        when:
+        server.replyWith((ReplyFunction) null)
+
+        then:
+        thrown(NullPointerException)
     }
 
     void "a reply function that throws gets a 500 with its message, and so does a failed assertion"() {
