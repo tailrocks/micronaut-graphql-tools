@@ -186,6 +186,8 @@ configurations {
 dependencies {
     "serdeTestImplementation"(sharedFixtures.output)
     "serdeTestImplementation"(projects.micronautGraphqlToolsClient)
+    // the stub server of the client examples (StubServerClientTest)
+    "serdeTestImplementation"(projects.micronautGraphqlToolsClientTesting)
     "serdeTestImplementation"(projects.micronautGraphqlToolsMicrometer)
     "serdeTestImplementation"(projects.micronautGraphqlToolsOpentelemetry)
     "serdeTestImplementation"(mnMicrometer.micronaut.micrometer.core)
