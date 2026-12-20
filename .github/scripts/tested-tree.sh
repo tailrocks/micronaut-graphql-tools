@@ -24,6 +24,8 @@
 #   - its run (`gh api repos/$GITHUB_REPOSITORY/actions/runs/<id>`) has `path` .github/workflows/gradle.yml (no other workflow can name an artifact like this one);
 #   - that run's `event` is merge_group or push. A pull_request run never counts: it executes the workflow of its merge ref, which its writer controls (MAINTAINING.md, "Known
 #     limitation"), and no job writes a record on a pull request run. A workflow_dispatch run, on any branch, never counts either: it can be started on a branch that nobody reviewed;
+#   - that run's `conclusion` is exactly success. A run that was cancelled (for example by hand: a merge queue run that GitHub never started because a newer group superseded it has no job and no record), failed, timed out or
+#     is still running never counts, even when the job of this record passed before it ended: the run is the verdict on its tree, and a cancelled group was never judged;
 #   - its run is not the current run (GITHUB_RUN_ID): a rerun of a job must not skip itself on the record of its first attempt.
 #
 # Environment: BEFORE (github.event.before, from the gate step's env), GITHUB_REPOSITORY and GITHUB_RUN_ID (set by the runner), GH_TOKEN (needs `actions: read`). Run it from the
@@ -114,16 +116,23 @@ while IFS= read -r id; do
     echo "tested-tree: the API call for run ${id} failed (${reason:-no message})" >&2
     continue
   fi
-  if ! found=$(printf '%s' "$answer" | jq -r --arg path "$WORKFLOW_PATH" 'select(.path == $path) | "\(.id) \(.event)"' 2>/dev/null) || [ -z "$found" ]; then
+  if ! found=$(printf '%s' "$answer" | jq -r --arg path "$WORKFLOW_PATH" 'select(.path == $path) | "\(.id) \(.event) \(.conclusion)"' 2>/dev/null) || [ -z "$found" ]; then
     echo "tested-tree: run ${id} is not a run of ${WORKFLOW_PATH}" >&2
     continue
   fi
+  run_id=${found%% *}
   event=${found#* }
+  conclusion=${event#* }
+  event=${event%% *}
   if [[ $event =~ ^[a-z_]+$ ]] && [[ $ACCEPTED_EVENTS == *" $event "* ]]; then :; else
     echo "tested-tree: run ${id} has the event '${event}', not merge_group or push" >&2
     continue
   fi
-  echo "tested-tree: run ${found% *} (event ${event}) already ran this job on this tree and passed: the work is skipped" >&2
+  if [ "$conclusion" != success ]; then
+    echo "tested-tree: run ${run_id} has the conclusion '${conclusion}', not success (a cancelled, failed or running run never counts)" >&2
+    continue
+  fi
+  echo "tested-tree: run ${run_id} (event ${event}) already ran this job on this tree and passed: the work is skipped" >&2
   echo tested
   exit 0
 done <<<"$ids"

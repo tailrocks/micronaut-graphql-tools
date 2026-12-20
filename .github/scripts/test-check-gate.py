@@ -519,26 +519,44 @@ with tempfile.TemporaryDirectory() as tmp:
                     failures.append(f"the gate of {job} on {event} for a documents-only change wrote {out}={got!r}, expected true: the queue and a manual run run every job")
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
-expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
-expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")
-expect("a push-only cancel fails both rules", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
-expect("a pull request that does not cancel fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: false"), False, "does not cover `pull_request`")
-expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.workflow }}", "  # group by github.sha is wrong\n  group: ${{ github.workflow }}", 1), True)
+CANCEL = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+QUEUE_GROUP = "format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref)"
+expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.sha,"), False, "names the commit")
+expect("a push that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a push-only cancel fails both rules", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
+expect("a pull request that does not cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: false"), False, "does not cover `pull_request`")
+expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.event_name", "  # group by github.sha is wrong\n  group: ${{ github.event_name", 1), True)
 expect("a workflow without a concurrency group fails", lambda t: t.replace("  group: ${{", "  grp: ${{", 1), False, "no `concurrency: group:`")
+# Rule 14: the batching form of the concurrency. Each mutation of the pinned form fails, and each says what is wrong.
+expect("a merge queue that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'merge_group' }}")), False, "covers `merge_group`")
+expect("cancel-in-progress true for every event fails", lambda t: t.replace(CANCEL, "cancel-in-progress: true"), False, "pinned form")
+expect("a merge-queue-only cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'merge_group' }}"), False, "covers `merge_group`")
+expect("a queue group without the base ref fails", lambda t: t.replace(QUEUE_GROUP, "format('{0}-merge-queue', github.workflow)"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the ref of the merge group fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.ref"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the head ref (a group per commit of the queue) fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.event.merge_group.head_ref"), False, "github.event.merge_group.base_ref")
+expect("the queue group applied to every event fails", lambda t: t.replace("github.event_name == 'merge_group' && " + QUEUE_GROUP + " || ", "").replace("group: ${{ format('{0}-{1}-{2}'", "group: ${{ " + QUEUE_GROUP + " || format('{0}-{1}-{2}'"), False, "not selected by")
+expect("the queue group as the only group of every event fails", lambda t: re.sub(r"(?m)^  group: .*$", "  group: ${{ " + QUEUE_GROUP + " }}", t), False, "not selected by")
+expect("cancel-in-progress for push beside the queue fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a dispatch run that cancels fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'workflow_dispatch' }}")), False, "pinned form")
+expect("a pull request group changed to the group of its base fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.base_ref,"), False, "pinned form")
+expect("a prefix on the queue group changed fails", lambda t: t.replace("'{0}-merge-queue-{1}'", "'{0}-queue-{1}'"), False, "pinned form")
+# A job-level concurrency adds a group that nothing pins: it is banned on every job, the heavy ones, the seed job, the light ones and the gate.
+for job in ("actionlint", "build", "dependency-cache", "native", "required"):
+    expect(f"a job-level concurrency on {job} fails", edit_job(job, "    runs-on:", "    concurrency:\n      group: own-${{ github.run_id }}\n      cancel-in-progress: true\n    runs-on:"), False, "has a `concurrency:` of its own")
 
 
-def concurrency(event, ref, action=None, base=None, run_id=1):
-    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, == and string contexts)."""
+def concurrency(event, ref, action=None, base=None, run_id=1, base_ref=None):
+    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, ==, format() and string contexts)."""
     text = (workflows / "gradle.yml").read_text()
     contexts = [("github.workflow", "Java CI"), ("github.event_name", event), ("github.run_id", run_id), ("github.ref", ref),
-                ("github.event.action", action), ("github.event.changes.base", base)]
+                ("github.event.action", action), ("github.event.changes.base", base), ("github.event.merge_group.base_ref", base_ref)]
 
     def evaluate(expression):
         def one(match):
             e = match.group(1)
             for name, value in contexts:
                 e = e.replace(name, repr(value))
-            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None")))
+            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None"), {"format": lambda f, *a: f.format(*a)}))
         return re.sub(r"\$\{\{(.+?)\}\}", one, expression)
 
     return (evaluate(re.search(r"^  group: (.+)$", text, re.M).group(1)),
@@ -557,7 +575,22 @@ expect_concurrency("a title edit has its own group", concurrency("pull_request",
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a master push shares one group and is not cancelled", concurrency("push", "refs/heads/master"), "Java CI-refs/heads/master-code", False)
 expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/master", run_id=4242), "Java CI-4242-code", False)
-expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/master/pr-1"), "Java CI-refs/heads/gh-readonly-queue/master/pr-1-code", False)
+QUEUE = "refs/heads/gh-readonly-queue/1.0.x/pr-1-abc"
+expect_concurrency("a merge group run has a group per base branch and is never cancelled", concurrency("merge_group", QUEUE, base_ref="refs/heads/1.0.x"), "Java CI-merge-queue-refs/heads/1.0.x", False)
+expect_concurrency("a merge group run of another base has another group", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-2-def", base_ref="refs/heads/2.0.x"), "Java CI-merge-queue-refs/heads/2.0.x", False)
+expect_concurrency("every group of one queue has the same group, whatever its temporary branch", concurrency("merge_group", "refs/heads/gh-readonly-queue/1.0.x/pr-7-fed", base_ref="refs/heads/1.0.x"), "Java CI-merge-queue-refs/heads/1.0.x", False)
+queue_group = concurrency("merge_group", QUEUE, base_ref="refs/heads/1.0.x")[0]
+# No other event can land in the queue group of a base, so a pull request, push or manual run neither waits behind a queue run nor is replaced by one; only a pull request cancels.
+for other, args in (("pull_request", ("refs/pull/9/merge", "synchronize")), ("pull_request", ("refs/pull/9/merge", "edited")), ("push", ("refs/heads/1.0.x",)), ("workflow_dispatch", ("refs/heads/1.0.x",))):
+    cases += 1
+    group, cancel = concurrency(other, *args, base_ref="refs/heads/1.0.x")
+    if group == queue_group:
+        failures.append(f"a {other} run shares the group of the merge queue: {group}")
+    if cancel != (other == "pull_request"):
+        failures.append(f"a {other} run has cancel-in-progress {cancel}")
+cases += 1
+if concurrency("push", "refs/heads/1.0.x")[0] == concurrency("pull_request", "refs/pull/9/merge", "synchronize")[0]:
+    failures.append("a push and a pull request share a group")
 
 if failures:
     for f in failures:
