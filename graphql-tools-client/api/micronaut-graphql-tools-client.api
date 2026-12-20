@@ -325,3 +325,8 @@ public class io.micronaut.graphql.tools.client.exceptions.GraphQLTransportExcept
   public static final java.lang.String CODE = "transport-error";
   public static final java.lang.String TIMEOUT_CODE = "transport-timeout";
 }
+
+public interface io.micronaut.graphql.tools.client.registry.GraphQLHttpClients {
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String);
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String, java.lang.String);
+}

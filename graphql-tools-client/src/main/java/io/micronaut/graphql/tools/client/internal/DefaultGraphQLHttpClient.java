@@ -47,6 +47,7 @@ import org.reactivestreams.Publisher;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,7 +121,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         this.failOnErrorStatus = failOnErrorStatus;
     }
 
-    static ClientRequestObserver[] snapshotObservers(List<ClientRequestObserver> observers) {
+    static ClientRequestObserver[] snapshotObservers(Collection<ClientRequestObserver> observers) {
         return observers.toArray(EMPTY_OBSERVERS);
     }
 
@@ -380,9 +381,10 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
     /**
      * Refuses a call that must not be sent. Every call of this client and of its sessions passes through {@link #send} on its way to the
-     * transport, and {@code send} runs this as a backstop, and each caller runs it before it encodes the request, so a closed client neither reads an upload stream nor rejects a subscription first; the callers of {@code send} turn a throw into a failed future, so an asynchronous or
-     * reactive call fails with it and a blocking call throws it. A client that nobody closes, such as the client of the registry,
-     * accepts every call.
+     * transport, and {@code send} runs this as a backstop, and each caller runs it before it encodes the request, so a closed client neither
+     * reads an upload stream nor rejects a subscription first; the callers of {@code send} turn a throw into a failed future, so an
+     * asynchronous or reactive call fails with it and a blocking call throws it. This client accepts every call; a client of the registry
+     * overrides it to refuse the calls that come after its application context is closed.
      *
      * @throws IllegalStateException when this client is closed
      */
