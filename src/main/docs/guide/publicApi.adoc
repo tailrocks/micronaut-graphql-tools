@@ -131,7 +131,7 @@ The configuration of the module is in the keys of the <<observability,Observabil
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.client.testing` |`GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`
+|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures`, `GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`, `WireAssertions`
 |`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension`
 |===
 

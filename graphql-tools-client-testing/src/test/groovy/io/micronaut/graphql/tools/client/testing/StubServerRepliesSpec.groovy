@@ -19,6 +19,8 @@ import spock.lang.AutoCleanup
 import spock.lang.Shared
 import spock.lang.Specification
 
+import java.util.concurrent.CopyOnWriteArrayList
+
 /** What each kind of reply puts on the wire. */
 class StubServerRepliesSpec extends Specification {
 
@@ -42,6 +44,85 @@ class StubServerRepliesSpec extends Specification {
 
         where:
         body << ['{"data":{"a":1}}', '{"data": ', 'plain text', '']
+    }
+
+    void "json with a status is a response of that status with the raw body and the JSON content type"() {
+        given:
+        server.replyWith(Reply.json(status, body))
+
+        when:
+        def answer = Wire.post(server.endpoint)
+
+        then:
+        answer.status == status
+        answer.header('content-type') == 'application/json'
+        answer.body == body
+
+        where:
+        status | body
+        200    | '{"data":{"a":1}}'
+        400    | '{"errors":[{"message":"bad"}]}'
+        500    | '{"errors": '
+        422    | ''
+    }
+
+    void "json with a status is checked like any response"() {
+        expect:
+        Reply.json(200, '{}') == Reply.json('{}')
+
+        when:
+        build.call()
+
+        then:
+        thrown(expected)
+
+        where:
+        build << [
+                { Reply.json(199, '{}') },
+                { Reply.json(600, '{}') },
+                { Reply.json(204, '{}') },
+                { Reply.json(304, '{}') },
+                { Reply.json(200, null) },
+        ]
+        expected << [IllegalArgumentException] * 4 + [NullPointerException]
+    }
+
+    void "a reply to a HEAD request drops its body and keeps the status and the headers, without a warning of the JDK"() {
+        given:
+        server.replyWith(Reply.json(200, '{"data":{"a":1}}').withHeader('X-A', 'b'))
+        def logger = java.util.logging.Logger.getLogger('com.sun.net.httpserver')
+        def warnings = new CopyOnWriteArrayList<String>()
+        def handler = new java.util.logging.Handler() {
+            void publish(java.util.logging.LogRecord record) { warnings << record.message }
+            void flush() { }
+            void close() { }
+        }
+        logger.addHandler(handler)
+
+        when:
+        def answer = Wire.send('HEAD', server.endpoint)
+
+        then:
+        answer.status == 200
+        answer.header('x-a') == 'b'
+        answer.body == ''
+        server.onlyRequest.method == 'HEAD'
+        warnings == []
+
+        cleanup:
+        logger.removeHandler(handler)
+    }
+
+    void "a truncated reply to a HEAD request is a response without a body too"() {
+        given:
+        server.replyWith(Reply.truncated(Reply.json('{"data":{"a":1}}')))
+
+        when:
+        def answer = Wire.send('HEAD', server.endpoint)
+
+        then:
+        answer.status == 200
+        answer.body == ''
     }
 
     void "data wraps the text in a data member and error escapes the message"() {

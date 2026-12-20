@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.client.testing;
 
 import io.micronaut.json.tree.JsonNode;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -128,12 +127,13 @@ public interface RequestMatcher {
     }
 
     /**
-     * A matcher on the {@code variables} of the request body, by structural JSON equality: the order of the members of an object
-     * does not matter, and a number keeps its exact value. The request side is the {@link RecordedRequest#variables()} that the server
-     * parsed with its own mapper. The expected text is parsed once, here, with the default mapper that Micronaut finds on the class path,
-     * not with a mapper that the builder was given, because a matcher has no server yet. A {@code JsonNode} compares by value, so the
-     * two mappers do not matter for the result, but the default mapper must exist: without a JSON implementation on the class path
-     * this method throws {@link IllegalStateException}.
+     * A matcher on the {@code variables} of the request body. It uses the same comparison as the wire assertions of
+     * {@link WireAssertions}: the order of the members of an object does not matter, and numbers are compared by numeric value, so
+     * {@code 1} and {@code 1.0} are equal, an int and a long of the same value are equal, and an integer of any size is exact. The
+     * request side is the {@link RecordedRequest#variables()} that the server parsed with its own mapper. The expected text is parsed
+     * once, here, with the default mapper that Micronaut finds on the class path, not with a mapper that the builder was given, because
+     * a matcher has no server yet. The comparison is by value, so the two mappers do not matter for the result, but the default mapper
+     * must exist: without a JSON implementation on the class path this method throws {@link IllegalStateException}.
      *
      * @param expectedJson the expected variables, as JSON text
      * @return the matcher
@@ -141,10 +141,7 @@ public interface RequestMatcher {
      * @throws IllegalStateException when no JSON implementation is on the class path
      */
     static RequestMatcher variables(String expectedJson) {
-        JsonNode expected = JsonText.parseOrNull(JsonText.defaultMapper(), expectedJson.getBytes(StandardCharsets.UTF_8));
-        if (expected == null) {
-            throw new IllegalArgumentException("not valid JSON: " + expectedJson);
-        }
-        return request -> expected.equals(request.variables());
+        JsonNode expected = JsonText.parseOrThrow(JsonText.defaultMapper(), expectedJson, "the expected text");
+        return request -> JsonDiff.differences("$.variables", expected, request.variables()).isEmpty();
     }
 }

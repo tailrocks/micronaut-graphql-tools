@@ -41,9 +41,11 @@ final class ReplyWriter {
 
     private static void send(HttpExchange exchange, Reply.Response response, boolean truncate) throws IOException {
         response.headers().forEach((name, values) -> values.forEach(value -> exchange.getResponseHeaders().add(name, value)));
-        byte[] body = response.body().getBytes(StandardCharsets.UTF_8);
+        // a reply to HEAD has no body: the JDK warns in its log when it is given a length for one
+        boolean head = "HEAD".equals(exchange.getRequestMethod());
+        byte[] body = head ? new byte[0] : response.body().getBytes(StandardCharsets.UTF_8);
         int status = response.status();
-        if (truncate) {
+        if (truncate && !head) {
             exchange.sendResponseHeaders(status, body.length);
             OutputStream out = exchange.getResponseBody();
             out.write(body, 0, body.length / 2);

@@ -32,9 +32,13 @@ import java.util.Objects;
  * <p>The body is kept twice: {@code bodyBytes} are the bytes as they arrived, and {@code body} is their text view, decoded as UTF-8
  * with U+FFFD for each byte sequence that is not valid UTF-8. Read {@code bodyBytes} for a body that is not text.</p>
  *
+ * <p>{@code bodyJson} is the whole body as a tree: an object, a batch array or any other JSON value. It is {@code null} when the body is
+ * not JSON (a multipart upload, an empty body, malformed text, or text after the first JSON value such as a second value), and the body
+ * is always kept. Use it to compare the whole body, so that a member that the client sent in addition to the four below is seen.</p>
+ *
  * <p>The four parsed members are {@code null} when the body is not a JSON object (a multipart upload, a batch array or malformed
- * text); the body is always kept. {@code variables} tells an absent member ({@code null}) from an explicit JSON
- * {@code null} (a {@link JsonNode} for which {@code isNull()} is true) and from an object.</p>
+ * text). {@code variables} tells an absent member ({@code null}) from an explicit JSON {@code null} (a {@link JsonNode} for which
+ * {@code isNull()} is true) and from an object.</p>
  *
  * @param sequence      the arrival order since the last reset, from 0
  * @param method        the HTTP method
@@ -44,6 +48,7 @@ import java.util.Objects;
  * @param cookies       the cookies of the {@code Cookie} header lines, values as sent
  * @param body          the body decoded as UTF-8
  * @param bodyBytes     the body bytes as received; the accessor returns a copy
+ * @param bodyJson      the whole body parsed as JSON, or {@code null} when the body is not JSON
  * @param operationName the {@code operationName} of the body, or {@code null}
  * @param query         the {@code query} of the body, or {@code null}
  * @param variables     the {@code variables} of the body, or {@code null}
@@ -58,6 +63,7 @@ public record RecordedRequest(
         List<Cookie> cookies,
         String body,
         byte[] bodyBytes,
+        @Nullable JsonNode bodyJson,
         @Nullable String operationName,
         @Nullable String query,
         @Nullable JsonNode variables,
@@ -135,6 +141,7 @@ public record RecordedRequest(
                 && cookies.equals(that.cookies)
                 && body.equals(that.body)
                 && Arrays.equals(bodyBytes, that.bodyBytes)
+                && Objects.equals(bodyJson, that.bodyJson)
                 && Objects.equals(operationName, that.operationName)
                 && Objects.equals(query, that.query)
                 && Objects.equals(variables, that.variables)
@@ -148,12 +155,13 @@ public record RecordedRequest(
      */
     @Override
     public int hashCode() {
-        return Objects.hash(sequence, method, path, rawQuery, headers, cookies, body, Arrays.hashCode(bodyBytes), operationName, query,
-                variables, extensions);
+        return Objects.hash(sequence, method, path, rawQuery, headers, cookies, body, Arrays.hashCode(bodyBytes), bodyJson, operationName,
+                query, variables, extensions);
     }
 
     /**
-     * Lists the components as a record does, with the body bytes as a length, such as {@code bodyBytes=[12 bytes]}.
+     * Lists the components as a record does, with the body bytes as a length, such as {@code bodyBytes=[12 bytes]}. The parsed tree is left
+     * out: it is the text of {@code body}.
      *
      * @return the text
      */

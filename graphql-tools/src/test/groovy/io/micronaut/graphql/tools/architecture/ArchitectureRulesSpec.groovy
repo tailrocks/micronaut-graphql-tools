@@ -73,7 +73,8 @@ class ArchitectureRulesSpec extends Specification {
                               'io.micronaut.graphql.tools.opentelemetry.internal.ClientSpanAttributesExtractor'],
             'scalars'      : ['io.micronaut.graphql.tools.scalars.StandardScalar', 'io.micronaut.graphql.tools.scalars.internal.StandardScalarsFactory'],
             'testing'      : ['io.micronaut.graphql.tools.testing.GraphQLTester', 'io.micronaut.graphql.tools.testing.internal.TestContextContributor'],
-            'client-testing': ['io.micronaut.graphql.tools.client.testing.GraphQLStubServer', 'io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension'],
+            'client-testing': ['io.micronaut.graphql.tools.client.testing.GraphQLStubServer', 'io.micronaut.graphql.tools.client.testing.GraphQLFixtures',
+                               'io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension'],
     ]
 
     /**

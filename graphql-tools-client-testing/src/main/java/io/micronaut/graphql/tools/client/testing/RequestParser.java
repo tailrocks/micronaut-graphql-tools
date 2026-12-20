@@ -41,8 +41,8 @@ final class RequestParser {
         String path = exchange.getRequestURI().getRawPath();
         return new RecordedRequest(sequence, exchange.getRequestMethod(), path != null ? path : "",
                 exchange.getRequestURI().getRawQuery(), headers, cookies(headers.getOrDefault("cookie", List.of())),
-                new String(body, StandardCharsets.UTF_8), body, operation.operationName(), operation.query(), operation.variables(),
-                operation.extensions());
+                new String(body, StandardCharsets.UTF_8), body, operation.bodyJson(), operation.operationName(), operation.query(),
+                operation.variables(), operation.extensions());
     }
 
     // splits the lines of the Cookie header into cookies; the value is everything after the first '=', as sent
@@ -61,27 +61,33 @@ final class RequestParser {
     }
 
     /**
-     * The members of a GraphQL request body, each {@code null} when absent or of another type than the specification gives.
+     * The JSON of a request body and the GraphQL members of it. Every member is {@code null} when absent or of another type than the
+     * specification gives, and so is the tree when the body is not JSON.
      *
+     * @param bodyJson      the whole body as a tree
      * @param operationName the operation name
      * @param query         the document
      * @param variables     the variables
      * @param extensions    the extensions
      */
-    record Operation(@Nullable String operationName, @Nullable String query, @Nullable JsonNode variables, @Nullable JsonNode extensions) {
+    record Operation(@Nullable JsonNode bodyJson, @Nullable String operationName, @Nullable String query, @Nullable JsonNode variables,
+                     @Nullable JsonNode extensions) {
 
-        private static final Operation NONE = new Operation(null, null, null, null);
+        private static final Operation NONE = new Operation(null, null, null, null, null);
 
-        // reads the members of a JSON object body; any other body gives an operation without members
+        // reads a body: any JSON gives a tree, and an object also gives its members; a body that is not JSON gives an operation without any
         static Operation parse(JsonMapper mapper, byte[] body) {
             if (body.length == 0) {
                 return NONE;
             }
             JsonNode root = JsonText.parseOrNull(mapper, body);
-            if (root == null || !root.isObject()) {
+            if (root == null) {
                 return NONE;
             }
-            return new Operation(text(root, "operationName"), text(root, "query"), root.get("variables"), root.get("extensions"));
+            if (!root.isObject()) {
+                return new Operation(root, null, null, null, null);
+            }
+            return new Operation(root, text(root, "operationName"), text(root, "query"), root.get("variables"), root.get("extensions"));
         }
 
         private static @Nullable String text(JsonNode object, String member) {
