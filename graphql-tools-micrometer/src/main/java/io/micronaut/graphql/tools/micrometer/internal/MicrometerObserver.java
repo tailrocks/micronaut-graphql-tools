@@ -19,6 +19,7 @@ import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
@@ -35,6 +36,7 @@ import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -102,14 +104,26 @@ final class MicrometerObserver implements GraphQLRequestObserver {
         Tags tags = Tags.empty();
         for (GraphQLMeterTags contributor : contributors) {
             try {
-                tags = tags.and(contributor.tags(operationName, operationType, result, context));
+                tags = tags.and(checked(contributor.tags(operationName, operationType, result, context)));
             } catch (Throwable e) {
                 String name = contributor.getClass().getName();
-                failures.warn("tags " + name, "The meter tags of " + name + " threw; its tags are left out of the "
+                failures.warn("tags " + name, "The meter tags of " + name + " threw or returned an invalid tag; its tags are left out of the "
                         + GraphQLMetrics.REQUEST_TIMER + " timer of this request", e);
             }
         }
         return tags.and(GraphQLMetrics.OPERATION_TAG, operation, GraphQLMetrics.OUTCOME_TAG, outcome);
+    }
+
+    /** Every tag of one contributor, or an exception: {@link Tags#and} accepts a null element without reading it. */
+    private static List<Tag> checked(Iterable<Tag> contributed) {
+        List<Tag> checked = new ArrayList<>();
+        for (Tag tag : contributed) {
+            if (tag == null || tag.getKey() == null || tag.getValue() == null) {
+                throw new IllegalArgumentException("A tag, its key or its value is null");
+            }
+            checked.add(tag);
+        }
+        return checked;
     }
 
     private void count(String meter, String loader, long amount) {

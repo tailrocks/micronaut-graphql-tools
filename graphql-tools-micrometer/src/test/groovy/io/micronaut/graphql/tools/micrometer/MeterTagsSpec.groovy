@@ -27,6 +27,7 @@ import io.micrometer.core.instrument.config.MeterFilter
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.execution.GraphQLContextContributor
+import io.micronaut.core.annotation.Order
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
 
@@ -114,6 +115,41 @@ class MeterTagsSpec extends AbstractMicrometerSpec {
         meters.find(GraphQLMetrics.REQUEST_TIMER).timers().size() == 1
         meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Hello', 'outcome', 'success', 'ok', 'yes').timer().count() == 1
         tagKeys() == ['operation', 'outcome', 'ok'] as Set
+    }
+
+    void "a contributor that returns a null element or a tag with a null key or value loses its own tags and the next one still lands"() {
+        given:
+        start(spec)
+
+        when:
+        def result = run('query Hello { hello }', 'Hello')
+
+        then:
+        result.<Map<String, Object>> getData() == [hello: 'world']
+        meters.find(GraphQLMetrics.REQUEST_TIMER).timers().size() == 1
+        meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Hello', 'outcome', 'success', 'ok', 'yes').timer().count() == 1
+        tagKeys() == ['operation', 'outcome', 'ok'] as Set
+
+        where:
+        spec << ['MicrometerMeterTagsNullElement', 'MicrometerMeterTagsNullKey', 'MicrometerMeterTagsNullTagValue']
+    }
+
+    void "a contributor that drops its tags for an invalid element is logged"() {
+        given:
+        start('MicrometerMeterTagsNullElement')
+        def appender = new ListAppender<ILoggingEvent>()
+        appender.start()
+        def logger = LoggerFactory.getLogger('io.micronaut.graphql.tools.micrometer.internal.MicrometerObserver') as Logger
+        logger.addAppender(appender)
+
+        when:
+        run('query Hello { hello }', 'Hello')
+
+        then:
+        appender.list.count { it.level == Level.WARN && it.formattedMessage.contains('NullElement') } == 1
+
+        cleanup:
+        logger?.detachAppender(appender)
     }
 
     void "a registry that rejects the timer of a request still gets the DataLoader counters, and the next request is timed"() {
@@ -275,6 +311,60 @@ class MeterTagsSpec extends AbstractMicrometerSpec {
         Iterable<Tag> tags(@Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
                            GraphQLContext context) {
             [Tag.of('region', context.<String> get('region'))]
+        }
+    }
+
+    @Requires(property = 'spec.name', value = 'MicrometerMeterTagsNullElement')
+    @Singleton
+    @Order(1)
+    static class NullElement implements GraphQLMeterTags {
+        @Override
+        Iterable<Tag> tags(@Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
+                           GraphQLContext context) {
+            [null]
+        }
+    }
+
+    @Requires(property = 'spec.name', value = 'MicrometerMeterTagsNullKey')
+    @Singleton
+    @Order(1)
+    static class NullKey implements GraphQLMeterTags {
+        @Override
+        Iterable<Tag> tags(@Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
+                           GraphQLContext context) {
+            [Tag.of('kept', 'no'), tag(null, 'v')]
+        }
+    }
+
+    @Requires(property = 'spec.name', value = 'MicrometerMeterTagsNullTagValue')
+    @Singleton
+    @Order(1)
+    static class NullTagValue implements GraphQLMeterTags {
+        @Override
+        Iterable<Tag> tags(@Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
+                           GraphQLContext context) {
+            [Tag.of('kept', 'no'), tag('k', null)]
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = 'MicrometerMeterTagsNull.*')
+    @Singleton
+    @Order(2)
+    static class Valid implements GraphQLMeterTags {
+        @Override
+        Iterable<Tag> tags(@Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
+                           GraphQLContext context) {
+            [Tag.of('ok', 'yes')]
+        }
+    }
+
+    private static Tag tag(String key, String value) {
+        new Tag() {
+            @Override
+            String getKey() { key }
+
+            @Override
+            String getValue() { value }
         }
     }
 
