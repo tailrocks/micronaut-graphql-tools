@@ -305,7 +305,7 @@ class OptionsSpec extends Specification {
 
     def "valid options of every language and a full set validate cleanly"() {
         expect:
-        everything().toBuilder().generateInterface(false).clientStyle(ClientStyle.DEFAULT).build().validate().empty
+        everything().toBuilder().generateInterface(false).generateClientClass(false).clientClass('').clientStyle(ClientStyle.DEFAULT).build().validate().empty
         base().language(Language.KOTLIN).kotlinSuspend(true).build().validate().empty
         base().language(Language.KOTLIN).subscriptionReturnType('kotlinx.coroutines.flow.Flow').build().validate().empty
         base().typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'a.b.Now']).contractNameTemplate('{Operation}{Field}').build().validate().empty
@@ -362,7 +362,7 @@ class OptionsSpec extends Specification {
                 .identifierMappings(['Book.case': 'caseValue'])
                 .nameConstants(NameConstants.TYPES).includes(['schema/**/*.graphqls']).excludes(['**/draft/**', '**/old.graphqls'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
-                .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientInterface('BookClient').clientId('books').clientSchema('books-schema').build()
+                .generateInterface(true).generateClientClass(true).clientClass('BookApi').clientStyle(ClientStyle.APOLLO_LEGACY).clientInterface('BookClient').clientId('books').clientSchema('books-schema').build()
     }
 
     @TempDir Path schemaDirectory
@@ -454,20 +454,20 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 7 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 9 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 7 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
-        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 6 &&
                 it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 7).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 9).collect { options."${it.name}"() } as Object[]) == options
         withoutOpen != null
-        withoutOpen.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 7).collect { options."${it.name}"() } as Object[]) == options
         withoutReference != null
-        withoutReference.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 6).collect { options."${it.name}"() } as Object[]) == options
         options.referenceDirectory() == null
         !options.refresh()
     }
@@ -476,12 +476,12 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').openInterfaceTypes(['Node']).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
                 it.parameterTypes.last() == Boolean.TYPE && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
         options.dataLoaderParameters().isEmpty()
     }
 
@@ -489,13 +489,27 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
                 it.parameterTypes.last() == Map && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
         options.scalarCompatibility() == ScalarCompatibility.NONE
+    }
+
+    def "the canonical constructor before generateClientClass is deprecated and gives false and the empty name"() {
+        given:
+        def options = Options.builder().packageName('com.example').scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).build()
+        def count = Options.getRecordComponents().length
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+                it.parameterTypes.last() == ScalarCompatibility && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
+        !options.generateClientClass()
+        options.clientClass() == ''
     }
 
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {

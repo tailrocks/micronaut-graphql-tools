@@ -206,6 +206,7 @@ under the same rules):
 | Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |
+| Client | `generateClientClass`, `clientClass` | boolean; string | `false`; `<clientInterface>Operations` |
 | Client | `clientStyle` | enum `DEFAULT`, `APOLLO_LEGACY` | `DEFAULT` |
 | Client | `clientPackageLayout`, `operationPackages` | enums `FLAT`, `SPLIT` and `MODEL`, `SOURCE`; `APOLLO_LEGACY` only | `FLAT`, `MODEL` |
 | Client | `typePackage`, `fragmentPackage` | package names; `SPLIT` only | `<modelPackage>.type`, `<modelPackage>.fragment` |
@@ -501,6 +502,9 @@ record Variable(String name, TypeRef type, String defaultValue, Presence presenc
 - With `generateInterface` the generated `@GraphQLClient` interface has one method for each query and mutation. A subscription is left out
   with the warning `subscription-not-in-interface`, because the declarative client runs operations over the HTTP path, which rejects
   subscriptions; its request class and result types are still generated (#938).
+- With `generateClientClass` the generator also writes a plain final class that takes a `GraphQLHttpClient`, with the interface's methods and a
+  `CompletableFuture` method of each with the suffix `Async`; each sends the generated request class with that client, so the client is
+  chosen at run time. It implements nothing and carries no annotation, so it needs no interface and is no bean (#1836).
 - Client models are emitted as Java only in 1.0. Kotlin callers read the JSpecify nullability and Groovy compiles jointly.
   The emitter interface leaves room for Kotlin and Groovy client emitters later without an IR change.
 
