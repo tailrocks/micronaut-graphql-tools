@@ -63,6 +63,12 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link ExecutionConfiguration#getDataLoaderExecutor()}: {@value}. */
     public static final String EXECUTION_DATA_LOADER_EXECUTOR = PREFIX + ".execution.data-loader-executor";
 
+    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallback()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK = PREFIX + ".execution.data-loader-dispatch-fallback";
+
+    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallbackPeriod()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD = EXECUTION_DATA_LOADER_DISPATCH_FALLBACK + "-period";
+
     private Precedence precedence = Precedence.FAIL;
     private List<String> resolverDirectives = List.of();
     private boolean strict = true;
@@ -648,6 +654,10 @@ public class GraphQLToolsConfiguration {
         @Nullable
         private String dataLoaderExecutor;
         @Nullable
+        private Duration dataLoaderDispatchFallback;
+        @Nullable
+        private Duration dataLoaderDispatchFallbackPeriod;
+        @Nullable
         private Duration timeout;
         @Nullable
         private Duration fieldTimeout;
@@ -802,6 +812,62 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderExecutor(@Nullable String dataLoaderExecutor) {
             this.dataLoaderExecutor = dataLoaderExecutor;
+        }
+
+        /**
+         * @return the delay before the first fallback dispatch of the loaders of an execution, or {@code null} when the
+         *         fallback is off
+         */
+        @Nullable
+        public Duration getDataLoaderDispatchFallback() {
+            return dataLoaderDispatchFallback;
+        }
+
+        /**
+         * Turns on the dispatch fallback and sets the delay before its first dispatch. It is a stopgap for graphql-java
+         * before 25, which dispatches the loaders of a level once and never dispatches a load that is queued afterwards,
+         * for example from the continuation of an asynchronous resolver: that load waits until the operation timeout. When
+         * this is set and an execution has loaders (a batch loader bean, or a loader that a contributor registered), the
+         * library dispatches the registry of the execution after this delay and then every
+         * {@link #getDataLoaderDispatchFallbackPeriod() period} until the result of the execution is complete, failed, timed
+         * out or cancelled. Each dispatch runs on the executor of the operations, with the propagated context of the request
+         * (on the scheduler's bounded pool when the executor is {@code none}), and only when some loader has a queued key. The
+         * timer is the one of {@code execution.timeout}. It stops when the result is returned, so a subscription is covered
+         * until its publisher is returned, not for the loads inside its events.
+         * A dispatch also sends the loads that graphql-java would batch with later ones, so a delay shorter than the usual
+         * resolver latency makes smaller batches. The graphql-java 25 strategies make this unnecessary and are the better
+         * choice where they exist. A duration such as {@code 50ms}. Unset (the default) schedules nothing.
+         *
+         * @param dataLoaderDispatchFallback the delay, which must be positive, or {@code null} for no fallback
+         */
+        public void setDataLoaderDispatchFallback(@Nullable Duration dataLoaderDispatchFallback) {
+            this.dataLoaderDispatchFallback = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK, dataLoaderDispatchFallback);
+        }
+
+        /**
+         * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
+         */
+        @Nullable
+        public Duration getDataLoaderDispatchFallbackPeriod() {
+            return dataLoaderDispatchFallbackPeriod;
+        }
+
+        /**
+         * Sets the interval between two fallback dispatches. It applies only when
+         * {@link #getDataLoaderDispatchFallback() data-loader-dispatch-fallback} is set. Default: the delay of that key.
+         *
+         * @param dataLoaderDispatchFallbackPeriod the interval, which must be positive, or {@code null} for the delay
+         */
+        public void setDataLoaderDispatchFallbackPeriod(@Nullable Duration dataLoaderDispatchFallbackPeriod) {
+            this.dataLoaderDispatchFallbackPeriod = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD, dataLoaderDispatchFallbackPeriod);
+        }
+
+        @Nullable
+        private static Duration positive(String key, @Nullable Duration duration) {
+            if (duration != null && (duration.isNegative() || duration.isZero())) {
+                throw new IllegalArgumentException(key + " must be positive: " + duration);
+            }
+            return duration;
         }
 
         /**

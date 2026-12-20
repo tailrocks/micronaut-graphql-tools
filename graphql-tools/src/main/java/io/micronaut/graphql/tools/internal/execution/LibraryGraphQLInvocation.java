@@ -76,6 +76,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 /**
@@ -137,6 +138,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final Duration timeout;
     @Nullable
     private final TimeoutScheduler scheduler;
+    /** The delay of the DataLoader dispatch fallback in nanoseconds, or 0 when it is off. */
+    private final long fallbackDelayNanos;
+    private final long fallbackPeriodNanos;
     @Nullable
     private final HttpStatus timeoutStatus;
     @Nullable
@@ -167,7 +171,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.executorName = configuration.getExecution().getExecutor();
         this.executor = selected ? resolveExecutor(executorName, executorSelector, beanContext) : null;
         this.timeout = selected ? configuration.getExecution().getTimeout() : null;
-        this.scheduler = timeout == null ? null : beanContext.getBean(TimeoutScheduler.class);
+        Duration fallback = selected ? configuration.getExecution().getDataLoaderDispatchFallback() : null;
+        Duration fallbackPeriod = configuration.getExecution().getDataLoaderDispatchFallbackPeriod();
+        this.fallbackDelayNanos = fallback == null ? 0 : fallback.toNanos();
+        this.fallbackPeriodNanos = fallback == null ? 0 : (fallbackPeriod == null ? fallback : fallbackPeriod).toNanos();
+        this.scheduler = timeout == null && fallback == null ? null : beanContext.getBean(TimeoutScheduler.class);
         this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
         this.rejectedStatus = httpStatus(configuration.getHttp().getExecutionRejectedStatus());
     }
@@ -214,8 +222,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (disconnectWatcher != null && request != null && transport == GraphQLTransport.HTTP) {
                 state.disconnectWatcher(disconnectWatcher);
             }
-            Execution execution = new Execution(data, state, scheduler == null ? null : new TimeoutClaim());
-            if (scheduler != null) {
+            Execution execution = new Execution(data, state, timeout == null ? null : new TimeoutClaim());
+            if (timeout != null) {
                 ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
                 execution.whenComplete((r, failure) -> timer.cancel(false));
             }
@@ -602,8 +610,22 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     complete(cancelled());
                     return;
                 }
+                if (fallbackDelayNanos != 0 && hasLoaders(contributed)) {
+                    scheduleDispatchFallback(contributed.getDataLoaderRegistry());
+                }
                 graphQL.executeAsync(contributed).whenComplete(this);
             }
+        }
+
+        /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */
+        private boolean hasLoaders(ExecutionInput input) {
+            return loaders != null || !input.getDataLoaderRegistry().getKeys().isEmpty();
+        }
+
+        /** Starts the timer that dispatches the registry until this execution is done, however it ends. */
+        private void scheduleDispatchFallback(DataLoaderRegistry registry) {
+            ScheduledFuture<?> timer = scheduler.scheduleRepeating(new DispatchFallback(registry), fallbackDelayNanos, fallbackPeriodNanos);
+            whenComplete((result, failure) -> timer.cancel(false));
         }
 
         /** Runs the context contributors, then the input contributors, in order; null when one failed and the result is already answered. */
@@ -677,6 +699,54 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             boolean owns = claim == null || claim.completes();
             complete(operationFailure(GraphQLExecutionErrors.EXECUTION_REJECTED, "The server could not accept the request: its executor rejected it.",
                     owns ? rejectedStatus : null, state.response()));
+        }
+
+        /**
+         * One tick of the dispatch fallback. The timer thread only submits the dispatch, to the executor of the operations or
+         * to the bounded pool of the scheduler when there is none, and a tick that finds the previous dispatch still queued or
+         * running, or the executor full, does nothing: the next tick tries again, so ticks never pile up behind a slow batch.
+         * A tick also does nothing when no loader of the registry has a queued key, so an idle execution adds no task to the
+         * executor, and after the timeout fired, when the client has its answer. A subscription is covered only until its
+         * publisher is returned: the result completes then and the timer stops, so a chained load inside an event is not dispatched.
+         */
+        private final class DispatchFallback implements Runnable {
+
+            private final DataLoaderRegistry registry;
+            /**
+             * True from the submit of a dispatch until it ends. An executor that accepts a task and silently drops it, without
+             * throwing, leaves this set, and no further tick of this execution submits anything.
+             */
+            private final AtomicBoolean submitted = new AtomicBoolean();
+
+            DispatchFallback(DataLoaderRegistry registry) {
+                this.registry = registry;
+            }
+
+            @Override
+            public void run() {
+                // dispatchDepth reads the queue of each loader under its own short lock or atomically: safe from the timer thread
+                if (isDone() || state.isCancelled() || registry.dispatchDepth() == 0 || !submitted.compareAndSet(false, true)) {
+                    return;
+                }
+                try {
+                    (executor != null ? executor : scheduler.blocking()).execute(this::dispatchAll);
+                } catch (RuntimeException e) {
+                    submitted.set(false);
+                    LOG.debug("The executor did not take the DataLoader dispatch fallback: {}", e.toString());
+                }
+            }
+
+            private void dispatchAll() {
+                try {
+                    if (!isDone() && !state.isCancelled()) {
+                        inContext(registry::dispatchAll);
+                    }
+                } catch (RuntimeException e) {
+                    LOG.warn("The DataLoader dispatch fallback failed; the next tick tries again", e);
+                } finally {
+                    submitted.set(false);
+                }
+            }
         }
     }
 

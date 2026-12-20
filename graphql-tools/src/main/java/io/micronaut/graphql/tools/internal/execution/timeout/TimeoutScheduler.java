@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
  * deadline. The timer thread only submits the work of a timed-out operation. That work goes to the executor of the
  * operations, and to the bounded pool of this class ({@link #blocking}: 2 to 64 daemon threads) when there is none or
  * the executor does not take it. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
- * the first timer is scheduled, which happens only when an execution timeout or a field timeout is configured; its threads are daemon
+ * the first timer is scheduled, which happens only when an execution timeout, a field timeout or the DataLoader dispatch fallback is configured; its threads are daemon
  * threads that end after a minute without work.
  */
 @Internal
@@ -77,6 +77,16 @@ public class TimeoutScheduler {
      */
     public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
         return timer.schedule(command, delay, unit);
+    }
+
+    /**
+     * @param action     the dispatch of one operation, which runs on the timer thread and must only submit work
+     * @param delayNanos the delay of the first run
+     * @param periodNanos the time from the end of a run to the next one
+     * @return the timer, which removes itself from the queue when cancelled
+     */
+    public ScheduledFuture<?> scheduleRepeating(Runnable action, long delayNanos, long periodNanos) {
+        return timer.scheduleWithFixedDelay(action, delayNanos, periodNanos, TimeUnit.NANOSECONDS);
     }
 
     /**
