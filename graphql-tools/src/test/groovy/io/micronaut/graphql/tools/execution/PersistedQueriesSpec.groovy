@@ -173,6 +173,30 @@ type Mutation {
         applicationContext.getBean(PersistedQueryStore).find(sha256(HELLO)) == HELLO
     }
 
+    void "apq: a text with an unpaired surrogate does not take the hash of its question-mark form, and the learned entry stays"() {
+        given:
+        start([(MODE): 'apq'])
+        def learned = '{ hello } # ?'
+        def malformed = '{ hello } # \uD800'
+        def hash = sha256(learned)
+        assert malformed.getBytes('UTF-8') == learned.getBytes('UTF-8'): 'getBytes writes ? for the lone surrogate, which is the trap'
+        assert ran(run(learned, persisted(hash)))
+
+        when:
+        def result = run(malformed, persisted(hash))
+
+        then:
+        code(result) == GraphQLExecutionErrors.PERSISTED_QUERY_HASH_MISMATCH
+        !ran(result)
+        applicationContext.getBean(PersistedQueryStore).find(hash) == learned
+
+        when: 'a text of that kind is not stored when nothing was learned either'
+        def fresh = run('{ hello } # \uDC00', persisted(sha256('{ hello } # ?')))
+
+        then:
+        code(fresh) == GraphQLExecutionErrors.PERSISTED_QUERY_HASH_MISMATCH
+    }
+
     void "apq: a text that is not the text of the hash is PERSISTED_QUERY_HASH_MISMATCH and is never stored"() {
         given:
         start([(MODE): 'apq'])

@@ -27,6 +27,10 @@ import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.execution.PersistedQueryStore;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -127,7 +131,8 @@ public final class PersistedQueries {
         if (text.equals(stored)) {
             return new Resolution.Query(text);
         }
-        if (!sha256(text).equals(hash)) {
+        // a text that is not well-formed UTF-16 has no hash, so it is a mismatch and is never stored
+        if (!hash.equals(sha256(text))) {
             return Resolution.HASH_MISMATCH;
         }
         if (text.length() <= maxQueryLength) {
@@ -160,11 +165,24 @@ public final class PersistedQueries {
 
     /**
      * @param text the query text
-     * @return the SHA-256 of its UTF-8 bytes, as 64 lower-case hexadecimal digits
+     * @return the SHA-256 of its UTF-8 bytes as 64 lower-case hexadecimal digits, or null when the text is not well-formed UTF-16
+     * (an unpaired surrogate): {@code String.getBytes} would write {@code ?} for it, so the text would get the hash of another one
      */
+    @Nullable
     static String sha256(String text) {
+        ByteBuffer bytes;
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+            bytes = StandardCharsets.UTF_8.newEncoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .encode(CharBuffer.wrap(text));
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(bytes);
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Every Java platform has SHA-256", e);
         }

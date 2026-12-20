@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.ws
 
 import graphql.ExecutionResult
 import graphql.ExecutionResultImpl
+import graphql.GraphqlErrorBuilder
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
@@ -26,6 +27,7 @@ import io.micronaut.context.BeanContext
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.graphql.tools.config.PersistedQueryMode
+import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
 import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLWsHandler
 import io.micronaut.http.HttpRequest
@@ -47,9 +49,10 @@ class PersistedQueryPayloadSpec extends Specification {
 
     private static final String HASH = '{"persistedQuery":{"version":1,"sha256Hash":"' + '0' * 64 + '"}}'
 
-    List<Map> sent = []
+    List<String> sent = []
     List<Integer> closed = []
     List<GraphQLInvocationData> received = []
+    Closure<Publisher<ExecutionResult>> execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
 
     def "with a mode on a subscribe with the extension and an empty or no query reaches the invocation"() {
         when:
@@ -100,10 +103,32 @@ class PersistedQueryPayloadSpec extends Specification {
         received.isEmpty()
     }
 
+    def "a persisted-query failure of the invocation is an error message with its code, and no operation is left running"() {
+        given:
+        execution = {
+            Mono.just(ExecutionResultImpl.newExecutionResult()
+                    .addError(GraphqlErrorBuilder.newError().message('refused')
+                            .extensions([code: GraphQLExecutionErrors.PERSISTED_QUERY_NOT_ALLOWED]).build()).build())
+        }
+
+        when:
+        def (handler, session) = connect(PersistedQueryMode.ALLOW_LIST)
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage('{"id":"1","type":"subscribe","payload":{"query":"{ hello }"}}', session)
+
+        then:
+        closed == []
+        def messages = sent.collect { new JsonSlurper().parseText(it) }.findAll { it.type != 'connection_ack' }
+        messages.size() == 1
+        messages[0].type == 'error'
+        messages[0].id == '1'
+        messages[0].payload[0].extensions.code == GraphQLExecutionErrors.PERSISTED_QUERY_NOT_ALLOWED
+    }
+
     private List connect(PersistedQueryMode mode) {
         JsonMapper json = Mock(JsonMapper)
         json.readValue(_ as String, _ as Argument) >> { String text, Argument type -> new JsonSlurper().parseText(text) }
-        json.writeValueAsString(_) >> { Object value -> def text = JsonOutput.toJson(value); sent << (new JsonSlurper().parseText(text) as Map); text }
+        json.writeValueAsString(_) >> { args -> JsonOutput.toJson(args[0]) }
         GraphQLToolsConfiguration configuration = new GraphQLToolsConfiguration()
         configuration.execution.executor = 'none'
         configuration.persistedQueries.mode = mode
@@ -111,7 +136,7 @@ class PersistedQueryPayloadSpec extends Specification {
             @Override
             Publisher<ExecutionResult> invoke(GraphQLInvocationData data, HttpRequest request, MutableHttpResponse<String> response) {
                 received << data
-                Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build())
+                execution()
             }
         }
         def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler),
@@ -123,7 +148,7 @@ class PersistedQueryPayloadSpec extends Specification {
         session.get(_, _) >> { CharSequence key, Class type -> Optional.ofNullable(attributes[key.toString()]) }
         session.remove(_) >> { CharSequence key -> attributes.remove(key.toString()); null }
         session.close(_) >> { CloseReason reason -> closed << reason.code; null }
-        session.send(_) >> Mono.empty()
+        session.send(_) >> { args -> sent.add(args[0].toString()); Mono.empty() }
         handler.onOpen(session, Mock(HttpRequest))
         [handler, session]
     }
