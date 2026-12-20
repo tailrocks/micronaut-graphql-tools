@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.gradle
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import graphql.GraphQL
+import groovy.json.JsonSlurper
 import graphql.schema.GraphQLCodeRegistry
 import graphql.schema.idl.MockedWiringFactory
 import graphql.schema.idl.RuntimeWiring
@@ -63,6 +64,8 @@ class FakeSchemaServer implements Closeable {
             requests << exchange.requestHeaders.collectEntries { name, values -> [(name.toLowerCase()): values.first()] }
             try {
                 handler.call(exchange, body)
+            } catch (Throwable failure) {
+                fail(exchange, failure)
             } finally {
                 exchange.close()
             }
@@ -85,8 +88,10 @@ class FakeSchemaServer implements Closeable {
             schema = schema.transform { it.codeRegistry(registry) }
         }
         handler = { HttpExchange exchange, String body ->
-            def query = (body =~ /(?s)"query":"((?:[^"\\]|\\.)*)"/)[0][1]
-            def result = GraphQL.newGraphQL(schema).build().execute(unescape(query))
+            // a JSON parser, not a regular expression over the text: java.util.regex recurses once per character of a long string, and
+            // overflows the 1 MiB stack that a cold dispatcher thread has on Linux
+            def query = new JsonSlurper().parseText(body).query as String
+            def result = GraphQL.newGraphQL(schema).build().execute(query)
             respond(exchange, 200, toJson(result.toSpecification()))
         }
         this
@@ -106,21 +111,24 @@ class FakeSchemaServer implements Closeable {
         this
     }
 
-    private static String unescape(String text) {
-        text.replaceAll(/\\(u[0-9a-fA-F]{4}|.)/) { all, escape ->
-            switch (escape) {
-                case 'n': return '\n'
-                case 'r': return '\r'
-                case 't': return '\t'
-                case { it.startsWith('u') }: return String.valueOf((char) Integer.parseInt(escape.substring(1), 16))
-                default: return escape
-            }
+    /**
+     * Answers 500 with the class, the message and the stack trace of what the handler threw, so that the client shows the cause of a
+     * failure of the server instead of an exchange that closed without an answer.
+     */
+    private static void fail(HttpExchange exchange, Throwable failure) {
+        def trace = new StringWriter()
+        failure.printStackTrace(new PrintWriter(trace))
+        System.err.println("FakeSchemaServer handler failed: ${trace}")
+        try {
+            respond(exchange, 500, trace.toString(), 'text/plain; charset=utf-8')
+        } catch (IOException ignored) {
+            // the answer was already started, or the client has gone: the trace above is all that is left to show
         }
     }
 
-    private static void respond(HttpExchange exchange, int status, String body) {
+    private static void respond(HttpExchange exchange, int status, String body, String contentType = 'application/json') {
         def bytes = body.getBytes(StandardCharsets.UTF_8)
-        exchange.responseHeaders.add('Content-Type', 'application/json')
+        exchange.responseHeaders.add('Content-Type', contentType)
         exchange.sendResponseHeaders(status, bytes.length)
         exchange.responseBody.write(bytes)
     }
