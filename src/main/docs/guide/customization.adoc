@@ -41,7 +41,7 @@ An application `GraphQL` bean makes the library step aside: it does not create i
 [cols="3,4", options="header"]
 |===
 |Not applied to an application `GraphQL` bean |Where it is set
-|The depth and complexity limits, and their observe-only variants |`micronaut.graphql.tools.protection.max-depth`, `max-complexity`, `max-depth-observe-only`, `max-complexity-observe-only` (see <<protection,Protection>>)
+|The depth and complexity limits, their observe-only variants, the `FieldComplexityCalculator` bean that weights the complexity limit and the `GraphQLProtectionListener` beans |`micronaut.graphql.tools.protection.max-depth`, `max-complexity`, `max-depth-observe-only`, `max-complexity-observe-only` (see <<protection,Protection>>)
 |The parsed-document cache |`micronaut.graphql.tools.protection.document-cache-size`
 |The introspection switch |`micronaut.graphql.tools.protection.introspection`
 |The field timeouts |`micronaut.graphql.tools.execution.field-timeout` and `field-timeouts`
@@ -99,4 +99,4 @@ The chains and what the order means for each:
 [[experimentalTypes]]
 == Types that are marked `@Experimental`
 
-`io.micronaut.core.annotation.Experimental` marks an API that can still change within the 1.0 line. The <<publicApi,Public API>> page marks it. Three types of the library carry it: `DataLoaderBatchStatistics`, `GraphQLExecutionInputContributor` and `GraphQLGeneratedBindings`. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.
+`io.micronaut.core.annotation.Experimental` marks an API that can still change within the 1.0 line. The <<publicApi,Public API>> page marks it. Four types of the library carry it: `DataLoaderBatchStatistics`, `GraphQLExecutionInputContributor`, `GraphQLGeneratedBindings` and `GraphQLProtectionListener`. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.
