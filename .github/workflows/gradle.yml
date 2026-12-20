@@ -331,6 +331,7 @@ jobs:
             -x :micronaut-graphql-tools-security:test
             -x :micronaut-graphql-tools-testing:test
             -x :micronaut-graphql-tools-client:test
+            -x :micronaut-graphql-tools-client-testing:test
             -x :micronaut-graphql-tools-codegen:test
             -x :micronaut-graphql-tools-maven-plugin:test
             -x :micronaut-graphql-tools-gradle-plugin:test
@@ -550,7 +551,7 @@ jobs:
         java: ['25']
         # the default graphql-java leg only
         graphql-java: [default]
-    # The library modules (graphql-tools, graphql-tools-binding, graphql-tools-processor, graphql-tools-scalars, graphql-tools-micrometer, graphql-tools-opentelemetry, graphql-tools-upload, graphql-tools-security, graphql-tools-testing, graphql-tools-client, graphql-tools-codegen, graphql-tools-maven-plugin, graphql-tools-gradle-plugin) are checked here on Java 25, the one JDK of this line, without the test-suite-* modules
+    # The library modules (graphql-tools, graphql-tools-binding, graphql-tools-processor, graphql-tools-scalars, graphql-tools-micrometer, graphql-tools-opentelemetry, graphql-tools-upload, graphql-tools-security, graphql-tools-testing, graphql-tools-client, graphql-tools-client-testing, graphql-tools-codegen, graphql-tools-maven-plugin, graphql-tools-gradle-plugin) are checked here on Java 25, the one JDK of this line, without the test-suite-* modules
     # (`build` runs those); a change that touches only a readme or the guide still reaches the docs specs of the modules.
     name: check library (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})
     timeout-minutes: 45
@@ -607,7 +608,7 @@ jobs:
           tools: java
       - name: Build with Gradle
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-processor:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check :micronaut-graphql-tools-opentelemetry:check :micronaut-graphql-tools-upload:check :micronaut-graphql-tools-security:check :micronaut-graphql-tools-testing:check :micronaut-graphql-tools-client:check :micronaut-graphql-tools-client-testing:check :micronaut-graphql-tools-codegen:check :micronaut-graphql-tools-maven-plugin:check :micronaut-graphql-tools-gradle-plugin:check --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} -x :micronaut-graphql-tools-processor:postCompileCorpusTest -x checkPom
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports

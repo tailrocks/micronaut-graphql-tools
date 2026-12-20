@@ -148,6 +148,8 @@ configurations {
 }
 dependencies {
     "serdeTestImplementation"(projects.micronautGraphqlToolsClient)
+    // the stub server of the client examples (StubServerClientTest)
+    "serdeTestImplementation"(projects.micronautGraphqlToolsClientTesting)
     "serdeTestImplementation"(projects.micronautGraphqlToolsMicrometer)
     "serdeTestImplementation"(mnMicrometer.micronaut.micrometer.core)
     "serdeTestImplementation"(mnSerde.micronaut.serde.jackson)
