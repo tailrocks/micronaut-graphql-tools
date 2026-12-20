@@ -70,11 +70,9 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: dependency cache
     timeout-minutes: 45
-    # `actions: write` is for the last step only (it deletes the cache entries that a newer one of its own branch supersedes, on a push). This job runs the Gradle logic of a push to a line
-    # branch, never that of a pull request (it is skipped there), and no other job has the permission (`check-gate.py`, rule 18).
-    permissions:
-      contents: read
-      actions: write
+    # The seed key goes to `prune-caches` (the job that deletes the entries that a newer one supersedes).
+    outputs:
+      seed-key: ${{ steps.setup.outputs.seed-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -159,10 +157,28 @@ jobs:
         with:
           path: ~/checkpom-poms
           key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
-      # A key of the seed is a hash of the files that declare dependencies, and a new hash saves a new entry of 570 MB that the old one's readers never see again: with the build files that
-      # change on most weeks the repository filled its 10 GB with seeds and Gradle home manifests (one per job and commit) and GitHub evicted what mattered. After the save, this step deletes
-      # the seeds of this branch but the current one and all but the newest three manifests of each job (`.github/scripts/prune-caches.py`, which deletes nothing when the current seed is
-      # not in the list). Only the push to the line branch (`refs/heads/2.0.x`, `refs/heads/1.0.x`) gets here; the entries of other refs are not listed (`--ref`).
+
+  # Deletes the cache entries that a newer one of the same branch supersedes, so that the repository stays far below its 10 GB limit. A key of the seed is a hash of the files that declare
+  # dependencies, and a new hash saves a new entry of 570 MB that the old one's readers never see again: with the build files that change on most weeks the repository filled its 10 GB with
+  # seeds and Gradle home manifests (one per job and commit) and GitHub evicted what mattered. After the save of the seed, this job deletes the seeds of the branch but the current one and all
+  # but the newest three manifests of each job (`.github/scripts/prune-caches.py`, which deletes nothing when the current seed is not in the list). It is a job of its own because it is the one
+  # job with `actions: write`: the job that builds the seed runs the Gradle logic of every push, merge queue and manual run, and none of that may hold a token that deletes caches. On every event but
+  # a push the job succeeds without running a step (no step runs with the token), so `required checks` needs no exception for it; the entries of other refs are not listed (`--ref`).
+  prune-caches:
+    runs-on: ubuntu-latest
+    needs: [dependency-cache]
+    # The seed is an optimisation: when it fails or is skipped the job still runs (it prunes what is there); a cancelled run stops it.
+    if: ${{ !cancelled() }}
+    name: prune caches
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push'
+        with:
+          persist-credentials: false
       - name: Prune the superseded cache entries of this branch
         if: (github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push'
         continue-on-error: true
@@ -170,14 +186,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           REF: ${{ github.ref }}
-          CURRENT_SEED_KEY: ${{ steps.setup.outputs.seed-key }}
+          CURRENT_SEED_KEY: ${{ needs.dependency-cache.outputs.seed-key }}
         run: |
           set -o pipefail
           gh cache list -R "$REPO" --ref "$REF" --limit 1000 --json id,key,createdAt > "$RUNNER_TEMP/caches.json"
-          python3 .github/scripts/prune-caches.py "$RUNNER_TEMP/caches.json" "$CURRENT_SEED_KEY" | while IFS=$'\t' read -r id key; do
+          python3 .github/scripts/prune-caches.py "$RUNNER_TEMP/caches.json" "$CURRENT_SEED_KEY" > "$RUNNER_TEMP/doomed.tsv"
+          # one entry that is already gone (a run of another branch, an expiry) must not stop the rest
+          while IFS=$'\t' read -r id key; do
             echo "Deleting cache $id: $key"
-            gh cache delete "$id" -R "$REPO"
-          done
+            gh cache delete "$id" -R "$REPO" || echo "::warning::could not delete cache $id ($key)"
+          done < "$RUNNER_TEMP/doomed.tsv"
 
   # The job of a light pull request run that builds (MAINTAINING.md, "A pull request run is light"). It compiles every source set that a module or a suite builds for its tests or its published
   # artifact on JDK 25 and the default graphql-java leg: the main and test sources of every module, the `serdeTest`, `functionalTest`, `clientSmoke`, `unresolvedDirsFixture`, `allocationTest`,
@@ -543,30 +561,77 @@ jobs:
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=floor
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
+      # The three legs write the same result directory, and the next one replaces what the one before wrote: each leg's reports and results are moved to a directory of their own before the next runs.
+      - name: Keep the allocation results of the floor leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
+        env:
+          LEG: floor
+        run: |
+          for d in test-results reports/tests; do
+            if [ -d "test-suite-benchmarks/build/$d/allocationTest" ]; then
+              mkdir -p "allocation-results/$LEG/build/$d"
+              mv "test-suite-benchmarks/build/$d/allocationTest" "allocation-results/$LEG/build/$d/"
+            fi
+          done
+      # The correctness proof of a change to the jobs (MAINTAINING.md, "Proving that the same tests run"): the sorted list of the tests that each leg ran, for a diff of two full runs.
+      - name: List the executed tests of the floor leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
+        uses: ./.github/actions/list-executed-tests
+        with:
+          name: executed-tests-allocation-floor
+          root: allocation-results/floor
       - name: Run the allocation tests (graphql-java default)
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
+      # The three legs write the same result directory, and the next one replaces what the one before wrote: each leg's reports and results are moved to a directory of their own before the next runs.
+      - name: Keep the allocation results of the default leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
+        env:
+          LEG: default
+        run: |
+          for d in test-results reports/tests; do
+            if [ -d "test-suite-benchmarks/build/$d/allocationTest" ]; then
+              mkdir -p "allocation-results/$LEG/build/$d"
+              mv "test-suite-benchmarks/build/$d/allocationTest" "allocation-results/$LEG/build/$d/"
+            fi
+          done
+      - name: List the executed tests of the default leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
+        uses: ./.github/actions/list-executed-tests
+        with:
+          name: executed-tests-allocation-default
+          root: allocation-results/default
       - name: Run the allocation tests (graphql-java ceiling)
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
         run: .github/scripts/retry-on-download-failure.sh ./gradlew :test-suite-benchmarks:allocationTest --no-daemon -PgraphqlJavaLeg=ceiling
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
-      # The correctness proof of a change to the jobs (MAINTAINING.md, "Proving that the same tests run"): the sorted list of the tests that this job ran (one small text file), for a diff of two full runs.
-      - name: List the executed tests
+      # The three legs write the same result directory, and the next one replaces what the one before wrote: each leg's reports and results are moved to a directory of their own before the next runs.
+      - name: Keep the allocation results of the ceiling leg
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
+        env:
+          LEG: ceiling
+        run: |
+          for d in test-results reports/tests; do
+            if [ -d "test-suite-benchmarks/build/$d/allocationTest" ]; then
+              mkdir -p "allocation-results/$LEG/build/$d"
+              mv "test-suite-benchmarks/build/$d/allocationTest" "allocation-results/$LEG/build/$d/"
+            fi
+          done
+      - name: List the executed tests of the ceiling leg
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && !cancelled()
         uses: ./.github/actions/list-executed-tests
         with:
-          name: executed-tests-allocation
+          name: executed-tests-allocation-ceiling
+          root: allocation-results/ceiling
       - name: Upload test reports
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (failure())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: allocation-reports
-          path: |
-            test-suite-benchmarks/build/test-results/allocationTest/TEST-*.xml
-            test-suite-benchmarks/build/reports/tests/allocationTest/
+          path: allocation-results/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload the Gradle daemon logs
@@ -1754,7 +1819,7 @@ jobs:
     # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
     # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
     if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
-    needs: [actionlint, dependency-cache, fast-check, build, allocation, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, dependency-cache, prune-caches, fast-check, build, allocation, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:

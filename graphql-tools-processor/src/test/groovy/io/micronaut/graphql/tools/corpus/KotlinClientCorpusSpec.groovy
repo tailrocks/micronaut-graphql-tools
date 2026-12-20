@@ -44,10 +44,13 @@ class KotlinClientCorpusSpec extends Specification {
     ClientCorpusRunner runner = new ClientCorpusRunner(corpus, [kotlin], Boolean.getBoolean('client.corpus.update'))
     // the cases of this leg of the CI job `kotlin corpus` (all of them without -Pcorpus.kotlin.shard): the batch builds the same ones
     @Shared
-    List<List<Object>> kotlinUnits = CorpusSlice.kotlin().select(new ClientCorpus(ROOT).units().findAll {
-        it[1] == Language.KOTLIN && KotlinClientBatch.covers(processor, (ClientCorpusCase) it[0]) &&
-                (CorpusFixtures.only() == null || ((ClientCorpusCase) it[0]).name ==~ CorpusFixtures.only())
-    }) { ((ClientCorpusCase) it[0]).name }
+    List<List<Object>> kotlinUnits = unitsOf(corpus, KotlinClientBatch.selectedCases(corpus, processor, CorpusFixtures.only(), CorpusSlice.kotlin()))
+
+    /** the Kotlin units of the cases that the batch of this leg holds (the same call as the batch's, so that every case judged was built) */
+    private static List<List<Object>> unitsOf(ClientCorpus corpus, List<ClientCorpusCase> cases) {
+        Set<String> names = cases*.name as Set<String>
+        return corpus.units().findAll { it[1] == Language.KOTLIN && names.contains(((ClientCorpusCase) it[0]).name) }
+    }
 
     // the one Gradle build of all the cases is a fixture of the spec, not of the first case: the time limit of a test (5 minutes, from
     // the test timeout of the build) is for a hung test, and the build grows with the corpus, so it is bounded by the budget below

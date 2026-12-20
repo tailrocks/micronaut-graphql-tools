@@ -57,7 +57,7 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      No `run:` of any job of gradle.yml may use `toJSON(matrix)` or `github.token` inline (a value in a script is code). `tested-tree.sh` must exist and be executable.
 
  16. a pull request run is not light in exactly the documented way (MAINTAINING.md, "A pull request run is light"). Every job but `required` is on exactly one of the lists `PR_SKIPPED` (the seed job
-     `dependency-cache` and the ten heavy jobs: a pull request run skips the whole job) and `PR_RUNS` (does its work on a pull request: `actionlint`, `consumer-name-guard`, `fast-check`, `docs`), and
+     `dependency-cache` and the ten heavy jobs: a pull request run skips the whole job) and `PR_RUNS` (does its work on a pull request: `actionlint`, `consumer-name-guard`, `fast-check`, `docs`, `prune-caches`), and
      each list names only jobs that exist, so a new job cannot join the pull request run unnoticed. A job of `PR_SKIPPED` has exactly the job-level
          if: ${{ !cancelled() && github.event_name != 'pull_request' }}
      (rule 2) and no other job has it, so a skip is possible for those jobs on a pull request and for no job on `merge_group`, `push` or `workflow_dispatch`. The `required` job reads the verdict
@@ -84,8 +84,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      manual run only restore: an entry that the queue ref saves is read by no later run and used up the quota), no step uses the combined `actions/cache@` (it saves in its post step on any event),
      the `cache_save` and `cache-read-only` of the setup action name `github.event_name` and both line branches, and the Gradle home is saved by one job only: `gradle-cache-write:` is passed by the
      default leg of `build` and by no other job or workflow (every job that saved wrote its own near-identical entries of `gradle-transforms-v2`, `gradle-home-v2` and the rest).
- 18b. the one job that deletes cache entries, `dependency-cache` (`prune-caches.py`: the superseded seeds and Gradle home manifests of its own branch, on a push), is the one job with `actions: write`;
-     its step may fail without failing the job (`CONTINUE_ON_ERROR_STEPS`).
+ 18b. the one job that deletes cache entries, `prune-caches` (`prune-caches.py`: the superseded seeds and Gradle home manifests of its own branch), is the one job with `actions: write` and has exactly
+     `contents: read` and `actions: write`, `needs: [dependency-cache]` and no step that runs on another event than a push; it is a job of `PR_RUNS` (on any other event it succeeds without
+     doing anything, so `required checks` accepts it like any job, with no skip exception); its step may fail without failing the job (`CONTINUE_ON_ERROR_STEPS`).
  19. a job that runs one task as several legs of a `shard` matrix (`SHARDED_JOBS`: `kotlin-corpus` and `post-compile-corpus`) has `shard: [1, 2, ..., N]`, `shard ${{ matrix.shard }}/N` in its name,
      `-P<property>=${{ matrix.shard }}/N` in its Gradle command, the property forwarded to the Test task by `graphql-tools-processor/build.gradle.kts`, and the same N as the constant of the union check
      (`CorpusSliceSpec`): a leg count that the check does not know would deal the cases to legs that do not exist, or run one leg's cases nowhere.
@@ -111,6 +112,7 @@ SEED_NEED = "needs: [dependency-cache]"
 SEED_IF = "if: ${{ !cancelled() }}"
 PR_SKIP_IF = "if: ${{ !cancelled() && github.event_name != 'pull_request' }}"
 SEED_JOB = "dependency-cache"
+PRUNE_JOB = "prune-caches"  # the one job with `actions: write`: it deletes the cache entries that a newer one of its branch supersedes
 # The jobs that a pull request run skips by their job-level `if:` (rule 16): the seed job and the heavy jobs. `required checks` accepts `skipped` for exactly these, on a pull request.
 PR_SKIPPED_HEAVY = ["build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "compile-time-budget", "native", "native-groovy-smoke"]
 PR_SKIPPED = [SEED_JOB] + PR_SKIPPED_HEAVY
@@ -603,7 +605,7 @@ if "  actions: read" not in perm_block:
     problems.append("gradle.yml must grant `actions: read` in its top-level `permissions:`: the push gate reads the run of the parent commit")
 
 # Rule 16: the light pull request run. Every job is on exactly one list, a job of `PR_SKIPPED` is skipped by its job-level `if:` (rule 2 holds the exact text), and `required` accepts the skip for those jobs only.
-PR_RUNS = ["actionlint", "consumer-name-guard", "fast-check", "docs"]
+PR_RUNS = ["actionlint", "consumer-name-guard", "fast-check", "docs", "prune-caches"]
 PR_LIGHT_IF = 'if [ "$PR_LIGHT" = true ]; then'
 SKIPPED_ENV = "          SKIPPED_ON_PR: ${{ github.event_name == 'pull_request' && '[" + ",".join(f'"{n}"' for n in PR_SKIPPED) + "]' || '[]' }}"
 SKIPPED_JQ = ("not_success=$(echo \"$NEEDS\" | jq -r --argjson skipped \"$SKIPPED_ON_PR\" 'to_entries[] | select(.value.result != \"success\" and (.key != \"dependency-cache\" or "
@@ -665,7 +667,7 @@ CONTINUE_ON_ERROR_STEPS = {
     "Look up the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
     "Download the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
     "Save the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
-    "Prune the superseded cache entries of this branch": ("dependency-cache", "a failure only leaves old entries to expire after 7 days"),
+    "Prune the superseded cache entries of this branch": ("prune-caches", "a failure only leaves old entries to expire after 7 days"),
 }
 STEP_KEY = re.compile(r"^(?:      - |        )([A-Za-z][\w-]*):")
 for name, body in jobs.items():
@@ -809,8 +811,19 @@ for path in sorted(workflows.glob("*.yml")):
     if runs_on_branch_push(path.read_text().splitlines()):
         problems.append(f"{path.name} runs on a push to a branch: only gradle.yml may, so that the pull request runs the same checks")
 
+def steps_of_action(lines):
+    """The steps of a composite action (`runs: steps:` at two spaces, each step a list of its lines)."""
+    steps = []
+    for l in lines:
+        if re.match(r"^    - ", l):
+            steps.append([l])
+        elif steps and l.startswith("      "):
+            steps[-1].append(l)
+    return steps
+
+
 # Rule 18: caches are saved by a push only, and the Gradle home by one job.
-ACTIONS = Path(__file__).resolve().parent.parent / "actions"  # the real composite actions, also when the tests point `workflows` at a fixture
+ACTIONS = workflows.parent / "actions" if (workflows.parent / "actions").is_dir() else Path(__file__).resolve().parent.parent / "actions"  # the tests point `workflows` at a copy and copy the actions beside it
 SETUP_BUILD = ACTIONS / "setup-build/action.yml"
 for name, body in jobs.items():
     for n, step in enumerate(steps_of(body) or [], 1):
@@ -835,11 +848,28 @@ for path in sorted(workflows.glob("*.yml")):
         problems.append(f"{path.name} passes `gradle-cache-write`: only the default leg of `build` in gradle.yml saves the Gradle home")
 
 prune_steps = [(name, n, step) for name, body in jobs.items() for n, step in enumerate(steps_of(body) or [], 1) if any(re.search(r"python3 \.github/scripts/prune-caches\.py\b", l) and not l.lstrip().startswith("#") for l in step)]
-if len(prune_steps) != 1 or prune_steps[0][0] != SEED_JOB or "github.event_name == 'push'" not in (cond_of(prune_steps[0][2]) or ""):
-    problems.append(f"`prune-caches.py` must be run by one step, in job `{SEED_JOB}`, on a push only (found {[(a, b) for a, b, _ in prune_steps]}): it deletes cache entries")
+if len(prune_steps) != 1 or prune_steps[0][0] != PRUNE_JOB:
+    problems.append(f"`prune-caches.py` must be run by one step, in job `{PRUNE_JOB}` (found {[(a, b) for a, b, _ in prune_steps]}): it deletes cache entries")
 write_jobs = [name for name, body in jobs.items() if any(re.match(r"^      actions: write\s*$", l) for l in body)]
-if write_jobs != [SEED_JOB]:
-    problems.append(f"only job `{SEED_JOB}` may have `actions: write` (found {write_jobs}): it prunes the superseded cache entries of its own branch, and no job that builds pull-request code may delete caches")
+if write_jobs != [PRUNE_JOB]:
+    problems.append(f"only job `{PRUNE_JOB}` may have `actions: write` (found {write_jobs}): it prunes the superseded cache entries of its own branch, and no job that builds or tests may delete caches")
+prune_body = jobs.get(PRUNE_JOB)
+if prune_body is not None:
+    block = next((i for i, l in enumerate(prune_body) if re.match(r"^    permissions:\s*$", l)), None)
+    held = []
+    for l in prune_body[block + 1:] if block is not None else []:
+        if not re.match(r"^      \S", l):
+            if l.strip() and not l.lstrip().startswith("#"):
+                break
+            continue
+        held.append(l.strip())
+    if held != ["contents: read", "actions: write"]:
+        problems.append(f"job `{PRUNE_JOB}` must have exactly `permissions:` `contents: read` and `actions: write` (found {held}): nothing else may be granted to the job that can delete caches")
+    if not any(l.strip() == "needs: [dependency-cache]" for l in prune_body):
+        problems.append(f"job `{PRUNE_JOB}` must have `needs: [dependency-cache]`: it prunes after the seed of this run is saved")
+    for n, step in enumerate(steps_of(prune_body) or [], 1):
+        if "github.event_name == 'push'" not in (cond_of(step) or ""):
+            problems.append(f"step `{label_of(step, n)}` of job `{PRUNE_JOB}` must have `github.event_name == 'push'` in its `if:`: on any other event the job does nothing (it has no job-level `if:` that skips it, so `required checks` needs no exception), and no code runs with its token")
 
 # Rule 19: the legs of a sharded job.
 SHARDED_JOBS = {  # job: (Gradle property, the constant of CorpusSliceSpec that holds the count)
@@ -875,6 +905,7 @@ for name, (prop, constant) in SHARDED_JOBS.items():
 
 # Rule 20: every job that runs Gradle tests lists what it ran.
 EXECUTED_TEST_JOBS = ["build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"]
+LISTS_PER_JOB = {"allocation": 3}  # one list per run of the task: the three legs write the same result directory, so each is moved aside and listed on its own; every other job lists once
 LIST_ACTION = "./.github/actions/list-executed-tests"
 MANY_LEGS = {"build", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"}  # the jobs of EXECUTED_TEST_JOBS with more than one matrix leg
 list_names = {}
@@ -883,25 +914,39 @@ for name in EXECUTED_TEST_JOBS:
     steps = steps_of(body) if body is not None else None
     if steps is None:
         continue
+    want = LISTS_PER_JOB.get(name, 1)
     lists = [st for st in steps if any(re.match(rf"^(?:      - |        )uses: {re.escape(LIST_ACTION)}\s*$", l) for l in st)]
-    if len(lists) != 1:
-        problems.append(f"job `{name}` runs Gradle tests and must have exactly one `uses: {LIST_ACTION}` step (it has {len(lists)}): the diff of two full runs is the proof that the same tests run")
+    if len(lists) != want:
+        problems.append(f"job `{name}` runs Gradle tests and must have exactly {want} `uses: {LIST_ACTION}` step{'s' if want > 1 else ''} (it has {len(lists)}): the diff of two full runs is the proof that the same tests run")
         continue
     record = next((n for n, st in enumerate(steps) if any("steps.gate.outputs.marker" in l for l in st)), None)
-    if record is None or steps.index(lists[0]) > record:
-        problems.append(f"the list step of job `{name}` must come before the record step, which ends the job")
-    if "&& !cancelled()" not in (cond_of(lists[0]) or ""):
-        problems.append(f"the list step of job `{name}` must have `!cancelled()` in its `if:`: a failed job lists what it ran too")
-    artifact = next((m.group(1) for l in lists[0] if (m := re.match(r"^          name: (.+?)\s*$", l))), "")
-    if not artifact.startswith("executed-tests-"):
-        problems.append(f"the list step of job `{name}` must name its artifact `executed-tests-<job and leg>`, not `{artifact}`")
-    if name in MANY_LEGS and "matrix." not in artifact:
-        problems.append(f"the list artifact of job `{name}` (`{artifact}`) must carry a matrix value: the legs of the job would upload one name twice")
-    if artifact in list_names:
-        problems.append(f"the list artifacts of jobs `{list_names[artifact]}` and `{name}` have the same name `{artifact}`")
-    list_names[artifact] = name
-if not (ACTIONS / "list-executed-tests/action.yml").is_file():
+    for listing in lists:
+        if record is None or steps.index(listing) > record:
+            problems.append(f"the list step of job `{name}` must come before the record step, which ends the job")
+        if "&& !cancelled()" not in (cond_of(listing) or ""):
+            problems.append(f"the list step of job `{name}` must have `!cancelled()` in its `if:`: a failed job lists what it ran too")
+        artifact = next((m.group(1) for l in listing if (m := re.match(r"^          name: (.+?)\s*$", l))), "")
+        if not artifact.startswith("executed-tests-"):
+            problems.append(f"the list step of job `{name}` must name its artifact `executed-tests-<job and leg>`, not `{artifact}`")
+        if name in MANY_LEGS and "matrix." not in artifact:
+            problems.append(f"the list artifact of job `{name}` (`{artifact}`) must carry a matrix value: the legs of the job would upload one name twice")
+        if artifact in list_names:
+            problems.append(f"the list artifacts of jobs `{list_names[artifact]}` and `{name}` have the same name `{artifact}`")
+        list_names[artifact] = name
+        if want > 1 and not any(re.match(r"^          root: \S+", l) for l in listing):
+            problems.append(f"each list step of job `{name}` must have a `root:` of its own (`{artifact}`): without it every list would read the results of every run")
+list_action = ACTIONS / "list-executed-tests/action.yml"
+if not list_action.is_file():
     problems.append("`.github/actions/list-executed-tests/action.yml` is missing: the jobs use it to list the tests they ran")
+else:
+    upload = next((st for st in steps_of_action(list_action.read_text().splitlines()) if any(f"uses: {UPLOAD_ARTIFACT}" in l for l in st)), None)
+    if upload is None:
+        problems.append(f"the list action must upload with `{UPLOAD_ARTIFACT}` (the pinned action of this file)")
+    else:
+        lines = [l.rstrip() for l in upload]
+        for required_line in ("        overwrite: true", "      continue-on-error: true"):
+            if required_line not in lines:
+                problems.append(f"the upload step of the list action must have `{required_line.strip()}`: without `overwrite` a re-run of a job gets a 409 for the artifact of its first attempt, and without `continue-on-error` a failed upload turns a job that passed red")
 
 if problems:
     for p in problems:

@@ -41,12 +41,14 @@ class CorpusSliceSpec extends Specification {
     @Shared
     ClientCorpus clientCorpus = new ClientCorpus(Path.of(System.getProperty('client.corpus.dir', 'src/test/resources/client-corpus')).toAbsolutePath())
 
+    // the slices come from KotlinBatchCompiler.selectedCases and KotlinClientBatch.selectedCases, which are also the calls of the batches and of the specs that judge
+    // them (KotlinCorpusSpec, KotlinClientCorpusSpec): a leg judges exactly the cases that it built
     def 'the slices of the binding corpus cover every Kotlin case once (#processor, #count slices)'() {
         given:
         List<CorpusCase> covered = corpus.cases.findAll { KotlinBatchCompiler.covers(processor, it) }
 
         when:
-        List<List<CorpusCase>> slices = (0..<count).collect { new CorpusSlice(it, count).select(covered) { CorpusCase c -> c.name } }
+        List<List<CorpusCase>> slices = (0..<count).collect { KotlinBatchCompiler.selectedCases(corpus, processor, null, new CorpusSlice(it, count)) }
 
         then:
         !covered.empty
@@ -64,7 +66,7 @@ class CorpusSliceSpec extends Specification {
 
         when:
         List<List<ClientCorpusCase>> slices = (0..<count).collect {
-            new CorpusSlice(it, count).select(covered) { ClientCorpusCase c -> c.name }
+            KotlinClientBatch.selectedCases(clientCorpus, processor, null, new CorpusSlice(it, count))
         }
 
         then:

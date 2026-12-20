@@ -68,6 +68,11 @@ final class KotlinClientBatch implements ClientCaseCompiler {
         return corpusCase.languages().contains(Language.KOTLIN) && (processor == KotlinBatchCompiler.Processor.KSP || corpusCase.hasTag('lang:all') || corpusCase.hasTag('kapt:yes'))
     }
 
+    /** The cases that a build of this backend holds: the covered ones that {@code only} names, cut to the slice of the CI leg (the spec that judges the build reads them from here too). */
+    static List<ClientCorpusCase> selectedCases(ClientCorpus corpus, KotlinBatchCompiler.Processor processor, String only, CorpusSlice slice) {
+        return slice.select(corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }) { ClientCorpusCase c -> c.name }
+    }
+
     static String projectName(ClientCorpusCase corpusCase) {
         return corpusCase.name.replace('/', '-')
     }
@@ -104,7 +109,7 @@ final class KotlinClientBatch implements ClientCaseCompiler {
     private void build() {
         buildDir.toFile().deleteDir()
         Files.createDirectories(buildDir)
-        List<ClientCorpusCase> cases = shard.select(corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }) { it.name }
+        List<ClientCorpusCase> cases = selectedCases(corpus, processor, only, shard)
         Set<String> seen = new HashSet<>()
         cases.collect { projectName(it) }.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin client cases map to the Gradle project '${it}': rename one of them".toString())

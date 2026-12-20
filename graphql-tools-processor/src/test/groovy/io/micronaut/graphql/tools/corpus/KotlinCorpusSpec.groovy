@@ -43,10 +43,7 @@ class KotlinCorpusSpec extends Specification {
     @Shared
     KotlinBatchCompiler.Processor processor = KotlinBatchCompiler.Processor.fromProperty()
     @Shared
-    List<List<Object>> kotlinUnits = CorpusSlice.kotlin().select(corpus.units().findAll {
-        it[1] == Language.KOTLIN && KotlinBatchCompiler.covers(processor, (CorpusCase) it[0]) &&
-                (CorpusFixtures.only() == null || ((CorpusCase) it[0]).name ==~ CorpusFixtures.only())
-    }) { ((CorpusCase) it[0]).name }
+    List<List<Object>> kotlinUnits = unitsOf(corpus, KotlinBatchCompiler.selectedCases(corpus, processor, CorpusFixtures.only(), CorpusSlice.kotlin()))
     @Shared
     KotlinBatchCompiler kotlin = new KotlinBatchCompiler(corpus, Path.of(System.getProperty('corpus.kotlin.dir', 'build/corpus-kotlin')).toAbsolutePath(), processor)
     // the [kotlin] pass and the [post-compile kotlin] pass of a case start it with the same inputs: whichever runs first starts it, and
@@ -57,6 +54,12 @@ class KotlinCorpusSpec extends Specification {
     CorpusRunner runner = new CorpusRunner(corpus, [kotlin], new RuntimeBinder(startups), new VisitorCompileTimeBinder(), CorpusFixtures.update())
     @Shared
     CorpusRunner postCompileRunner = new CorpusRunner(corpus, [kotlin], new PostCompileParityBinder(startups), NoCompileTimeBinder.INSTANCE)
+
+    /** the Kotlin units of the cases that the batch of this leg holds (the same call as the batch's, so that every case judged was built) */
+    private static List<List<Object>> unitsOf(Corpus corpus, List<CorpusCase> cases) {
+        Set<String> names = cases*.name as Set<String>
+        return corpus.units().findAll { it[1] == Language.KOTLIN && names.contains(((CorpusCase) it[0]).name) }
+    }
 
     // the one Gradle build of all the cases is a fixture of the spec, not of the first case: the time limit of a test (5 minutes, from the
     // test timeout of the build) is for a hung test, and the build is bounded by the budget below

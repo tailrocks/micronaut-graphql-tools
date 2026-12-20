@@ -16,10 +16,18 @@ failures = []
 cases = 0
 
 
-def run(mutate):
+def run(mutate, action=None):
+    """Runs check-gate.py on a copy of the workflows (and of the composite actions beside them) after `mutate`; `action` is (path below .github/actions, old, new) for a mutation of an action."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "workflows"
         shutil.copytree(workflows, copy)
+        shutil.copytree(scripts.parent / "actions", Path(tmp) / "actions")
+        if action:
+            target = Path(tmp) / "actions" / action[0]
+            text = target.read_text()
+            if action[1] not in text:
+                raise SystemExit(f"fixture: `{action[1]}` is not in {action[0]}")
+            target.write_text(text.replace(action[1], action[2], 1))
         gradle = copy / "gradle.yml"
         gradle.write_text(mutate(gradle.read_text()))
         result = subprocess.run([sys.executable, str(scripts / "check-gate.py"), str(copy)], capture_output=True, text=True)
@@ -34,10 +42,10 @@ def insert_step(job, step):
     return mutate
 
 
-def expect(name, mutate, passes, needle=""):
+def expect(name, mutate, passes, needle="", action=None):
     global cases
     cases += 1
-    code, out = run(mutate)
+    code, out = run(mutate, action)
     if (code == 0) != passes or (needle and needle not in out):
         failures.append(f"{name}: exit {code}, expected {'pass' if passes else 'failure'}{' with ' + needle if needle else ''}\n{out}")
 
@@ -310,7 +318,7 @@ expect("a comment that names tested-tree.sh is accepted", edit_job("docs", "    
 PR_SKIPPED_JOBS = {job: out for job, (out, _) in TREE_JOBS.items() if job != "docs"}   # heavy job -> the variable of its gate step
 PR_ENV = "          PR_LIGHT: ${{ github.event_name == 'pull_request' }}\n"
 SKIPPED_LIST = ["dependency-cache"] + list(PR_SKIPPED_JOBS)
-RUNS_ON_PR = ["docs", "actionlint", "consumer-name-guard", "fast-check"]
+RUNS_ON_PR = ["docs", "actionlint", "consumer-name-guard", "fast-check", "prune-caches"]
 ALL_JOBS = SKIPPED_LIST + RUNS_ON_PR
 EXACT = "must have exactly"
 
@@ -345,8 +353,8 @@ for job in PR_SKIPPED_JOBS:
 
 # A job that works on a pull request has no job-level `if:`, and a new job is on a list.
 for job in RUNS_ON_PR:
-    expect(f"{job}: the pull request skip on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + PR_SKIP_IF), False, EXACT if job == "docs" else "has an `if:`")   # `docs` needs the seed, so rule 2 asks for its guard
-    expect(f"{job}: a job-level if on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: ${{ always() }}\n"), False, EXACT if job == "docs" else "has an `if:`")
+    expect(f"{job}: the pull request skip on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + PR_SKIP_IF), False, EXACT if job in ("docs", "prune-caches") else "has an `if:`")   # `docs` needs the seed, so rule 2 asks for its guard
+    expect(f"{job}: a job-level if on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: ${{ always() }}\n"), False, EXACT if job in ("docs", "prune-caches") else "has an `if:`")
     expect(f"{job}: a job that is not in the needs of required fails", lambda text, job=job: drop_need(job)(text), False, f"job `{job}` is not in the `needs:` of `required`")
 expect("required: the pull request skip on `required` fails", edit_job("required", REQUIRED_IF, PR_SKIP_IF), False, "must have exactly")
 NEW_JOB = "\n  extra:\n    runs-on: ubuntu-latest\n%s    steps:\n      - run: echo extra\n        if: " + SKIP + "\n\n  required:\n"
@@ -691,11 +699,18 @@ expect("a build that writes the Gradle home on every leg fails", edit_job("build
 expect("a second job that writes the Gradle home fails", edit_job("check-library", "          tools: java\n", "          tools: java\n          gradle-cache-write: true\n"), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
 
 PRUNE = "      - name: Prune the superseded cache entries of this branch\n"
-expect("a prune step that also runs on the merge queue fails", edit_job("dependency-cache", PRUNE + "        if: " + SKIP + " && github.event_name == 'push'\n", PRUNE + "        if: " + SKIP + "\n"), False, "on a push only")
-expect("a prune step that is dropped fails", edit_job("dependency-cache", "python3 .github/scripts/prune-caches.py", "echo"), False, "must be run by one step")
+PUSH_ONLY = "(github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push'"
+expect("a prune step that also runs on the merge queue fails", edit_job("prune-caches", PRUNE + "        if: " + PUSH_ONLY + "\n", PRUNE + "        if: " + SKIP + "\n"), False, "must have `github.event_name == 'push'`")
+expect("a checkout of the prune job that also runs on the merge queue fails", edit_job("prune-caches", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: " + PUSH_ONLY + "\n", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: " + SKIP + "\n"), False, "must have `github.event_name == 'push'`")
+expect("a prune step that is dropped fails", edit_job("prune-caches", "python3 .github/scripts/prune-caches.py", "echo"), False, "must be run by one step")
+expect("a prune step in the seed job fails", edit_job("dependency-cache", "      - name: Resolve every dependency of every leg\n", "      - run: python3 .github/scripts/prune-caches.py x y\n        if: " + SKIP + " && github.event_name == 'push'\n      - name: Resolve every dependency of every leg\n"), False, "must be run by one step")
+expect("a prune job that does not wait for the seed fails", edit_job("prune-caches", "    needs: [dependency-cache]\n", "    needs: []\n"), False, "must have `needs: [dependency-cache]`")
 expect("continue-on-error on a step that is not listed fails", edit_job("dependency-cache", "      - name: Resolve every dependency of every leg\n", "      - name: Resolve every dependency of every leg\n        continue-on-error: true\n"), False, "continue-on-error")
-expect("a second job with actions: write fails", edit_job("build", PR_SKIP_IF, PR_SKIP_IF + "    permissions:\n      contents: read\n      actions: write\n"), False, "only job `dependency-cache` may have `actions: write`")
-expect("the seed job without actions: write fails", edit_job("dependency-cache", "      actions: write\n", "      actions: read\n"), False, "only job `dependency-cache` may have `actions: write`")
+expect("a second job with actions: write fails", edit_job("build", PR_SKIP_IF, PR_SKIP_IF + "    permissions:\n      contents: read\n      actions: write\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the seed job with actions: write fails", edit_job("dependency-cache", "    steps:\n", "    permissions:\n      contents: read\n      actions: write\n    steps:\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the prune job without actions: write fails", edit_job("prune-caches", "      actions: write\n", "      actions: read\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the prune job with one more permission fails", edit_job("prune-caches", "      actions: write\n", "      actions: write\n      contents: write\n"), False, "exactly `permissions:`")
+expect("the prune job with the permission to write packages fails", edit_job("prune-caches", "      actions: write\n", "      actions: write\n      packages: write\n"), False, "exactly `permissions:`")
 
 # The legs of a sharded job (rule 19) and the list of the executed tests (rule 20).
 expect("a kotlin corpus matrix that skips a shard fails", edit_job("kotlin-corpus", "shard: [1, 2, 3]", "shard: [1, 2, 4]"), False, "one leg per slice counted from 1")
@@ -707,11 +722,22 @@ expect("a post-compile corpus whose command names no shard fails", edit_job("pos
 expect("a sharded job without a matrix fails", edit_job("post-compile-corpus", "        shard: [1, 2]\n", ""), False, "one leg per slice counted from 1")
 LIST_STEP = "        uses: ./.github/actions/list-executed-tests\n"
 for job in ("build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"):
-    expect(f"{job}: a job that does not list its executed tests fails", edit_job(job, LIST_STEP, "        run: echo no list\n"), False, "exactly one `uses: ./.github/actions/list-executed-tests`")
+    lists = 3 if job == "allocation" else 1
+    expect(f"{job}: a job that does not list its executed tests fails", edit_job(job, LIST_STEP, "        run: echo no list\n"), False, f"exactly {lists} `uses: ./.github/actions/list-executed-tests`")
 expect("a list step that does not run after a failure fails", edit_job("check-library", "librarydocs == 'true' && !cancelled()", "librarydocs == 'true'"), False, "must have `!cancelled()`")
-expect("two jobs that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation", "name: executed-tests-check-library"), False, "have the same name")
+expect("two jobs that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation-floor", "name: executed-tests-check-library"), False, "have the same name")
+expect("two legs of the allocation job that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation-floor", "name: executed-tests-allocation-default"), False, "have the same name")
+expect("an allocation list without its own root fails", edit_job("allocation", "          root: allocation-results/floor\n", ""), False, "must have a `root:` of its own")
+expect("an allocation job with a fourth list step fails", insert_before("allocation", "      - name: Upload test reports", "      - uses: ./.github/actions/list-executed-tests\n        if: " + SKIP + " && steps.gate.outputs.library == 'true' && !cancelled()\n        with:\n          name: executed-tests-allocation-extra\n          root: allocation-results/extra\n"), False, "exactly 3 `uses: ./.github/actions/list-executed-tests`")
 expect("a list name that no matrix value tells apart fails", edit_job("kotlin-corpus", "name: executed-tests-kotlin-corpus-${{ matrix.shard }}", "name: executed-tests-kotlin-corpus"), False, "must carry a matrix value")
-expect("a list name outside the scheme fails", edit_job("allocation", "name: executed-tests-allocation", "name: allocation-tests"), False, "executed-tests-<job and leg>")
+expect("a list name outside the scheme fails", edit_job("allocation", "name: executed-tests-allocation-floor", "name: allocation-tests"), False, "executed-tests-<job and leg>")
+# the composite action itself: a re-run replaces the list of its first attempt (a 409 would turn a green job red), and a failed upload loses the list only
+LIST_ACTION_FILE = "list-executed-tests/action.yml"
+expect("a list action that is not overwritten fails", lambda t: t, False, "must have `overwrite: true`", action=(LIST_ACTION_FILE, "        overwrite: true\n", "        overwrite: false\n"))
+expect("a list action without overwrite fails", lambda t: t, False, "must have `overwrite: true`", action=(LIST_ACTION_FILE, "        overwrite: true\n", ""))
+expect("a list action whose upload can fail the job fails", lambda t: t, False, "must have `continue-on-error: true`", action=(LIST_ACTION_FILE, "      continue-on-error: true\n", ""))
+expect("a list action that uploads with another action fails", lambda t: t, False, "must upload with", action=(LIST_ACTION_FILE, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2", "actions/upload-artifact@v4"))
+expect("the unchanged list action is accepted", lambda t: t, True, action=(LIST_ACTION_FILE, "retention-days: 5", "retention-days: 5"))
 
 # The cache is written by a push to the default line (2.0.x) or to 1.0.x, never from a pull request, a merge queue run or a manual run (rule 18 reads the save steps of gradle.yml).
 cache_conditions = [
