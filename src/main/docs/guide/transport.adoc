@@ -105,7 +105,7 @@ graphql:
 
 The deprecated Apollo sub-protocol has its own keys: `graphql.graphql-apollo-ws.enabled` (default `false`), `.path`, `.keep-alive-enabled` and `.keep-alive-interval`. The library sets the `enabled` default itself, so the keep-alive sender of `micronaut-graphql` is not a bean, and an application with no WebSocket server starts without an error, until the application sets `graphql.graphql-apollo-ws.enabled=true` (see <<subscriptions,Subscriptions>>). With the Apollo support on, `graphql.graphql-apollo-ws.keep-alive-enabled=false` switches the sender off.
 
-A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
+A connection that sends no `connection_init` within `connection-init-wait-timeout` is closed with code `4408`; the Apollo sub-protocol has no key for it and uses this one. A session owns its operations: an operation that completes by itself leaves the session, its id can be used again on the same connection, and a close or a dropped connection cancels the operations that still run.
 
 == Protection and cancellation
 

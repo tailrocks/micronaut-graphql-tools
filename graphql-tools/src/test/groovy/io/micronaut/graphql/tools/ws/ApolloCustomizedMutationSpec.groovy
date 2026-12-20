@@ -21,11 +21,13 @@ import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLJsonSerializer
+import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsConfiguration
 import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsResponse
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.json.JsonMapper
+import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.scheduling.executor.ExecutorSelector
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
@@ -89,7 +91,7 @@ type Mutation {
             JsonOutput.toJson(message)
         }
         def handler = new LibraryGraphQLApolloWsHandler(applicationContext.getBean(GraphQLInvocation), json, serializer,
-                new GraphQLApolloWsConfiguration(), [], applicationContext.getBean(GraphQLToolsConfiguration),
+                new GraphQLApolloWsConfiguration(), new GraphQLWsConfiguration(), Mock(TaskScheduler), [], applicationContext.getBean(GraphQLToolsConfiguration),
                 applicationContext.getBean(ExecutorSelector), applicationContext)
         def attributes = [:]
         WebSocketSession session = Mock(WebSocketSession)
