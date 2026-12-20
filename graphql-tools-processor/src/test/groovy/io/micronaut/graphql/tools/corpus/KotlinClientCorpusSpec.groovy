@@ -42,11 +42,20 @@ class KotlinClientCorpusSpec extends Specification {
     KotlinClientBatch kotlin = new KotlinClientBatch(corpus, Path.of(System.getProperty('corpus.kotlin.client.dir', 'build/corpus-kotlin-client')).toAbsolutePath(), processor)
     @Shared
     ClientCorpusRunner runner = new ClientCorpusRunner(corpus, [kotlin], Boolean.getBoolean('client.corpus.update'))
+    // the cases of this leg of the CI job `kotlin corpus` (all of them without -Pcorpus.kotlin.shard): the batch builds the same ones
+    @Shared
+    List<List<Object>> kotlinUnits = unitsOf(corpus, KotlinClientBatch.selectedCases(corpus, processor, CorpusFixtures.only(), CorpusSlice.kotlin()))
+
+    /** the Kotlin units of the cases that the batch of this leg holds (the same call as the batch's, so that every case judged was built) */
+    private static List<List<Object>> unitsOf(ClientCorpus corpus, List<ClientCorpusCase> cases) {
+        Set<String> names = cases*.name as Set<String>
+        return corpus.units().findAll { it[1] == Language.KOTLIN && names.contains(((ClientCorpusCase) it[0]).name) }
+    }
 
     // the one Gradle build of all the cases is a fixture of the spec, not of the first case: the time limit of a test (5 minutes, from
     // the test timeout of the build) is for a hung test, and the build grows with the corpus, so it is bounded by the budget below
     void setupSpec() {
-        if (!runner.units().empty) {
+        if (!kotlinUnits.empty) {
             kotlin.prepare()
         }
     }
@@ -56,15 +65,12 @@ class KotlinClientCorpusSpec extends Specification {
         runner.run(corpusCase, Language.KOTLIN)
 
         where:
-        [corpusCase, language] << new ClientCorpus(ROOT).units().findAll {
-            it[1] == Language.KOTLIN && KotlinClientBatch.covers(KotlinBatchCompiler.Processor.fromProperty(), (ClientCorpusCase) it[0]) &&
-                    (CorpusFixtures.only() == null || ((ClientCorpusCase) it[0]).name ==~ CorpusFixtures.only())
-        }
+        [corpusCase, language] << kotlinUnits
     }
 
     void "the batch ran and stays within the budget"() {
         expect:
-        !runner.units().empty
+        !kotlinUnits.empty
         kotlin.buildMillis >= 0
         // one Gradle project per case: about 3.3 s of a loaded CI runner each (294 s for 90 cases), so the budget grows with the corpus
         assert kotlin.buildMillis <= 420_000: "the Kotlin client batch took ${kotlin.buildMillis} ms, over the 7 minute budget"
@@ -73,7 +79,7 @@ class KotlinClientCorpusSpec extends Specification {
     void cleanupSpec() {
         Path report = CorpusFixtures.reportFile().resolveSibling('kotlin-client-timings.txt')
         Files.createDirectories(report.parent)
-        Files.writeString(report, "gradle build of ${runner.units().size()} kotlin client cases: ${kotlin.buildMillis} ms\n")
+        Files.writeString(report, "gradle build of ${kotlinUnits.size()} kotlin client cases: ${kotlin.buildMillis} ms\n")
     }
 
 }

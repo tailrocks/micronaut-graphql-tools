@@ -28,12 +28,12 @@ import re
 import sys
 
 # A build or settings file of the root or of a project, a Gradle property file, the version catalog, buildSrc and the mise tool files configure
-# every task: never skipped. The workflows, the setup action and the init scripts configure every job. The classifier, the push gate script, the tested-tree script and the download wrapper
-# run in the jobs themselves. The codegen test resources are compiled into test-suite-java (golden snapshots) and read by the codegen tests.
+# every task: never skipped. The workflows, the setup action and the init scripts configure every job. The classifier, the push gate script, the tested-tree script, the download wrapper and the
+# list of the executed tests run in the jobs themselves. The codegen test resources are compiled into test-suite-java (golden snapshots) and read by the codegen tests.
 RUN_ALWAYS = re.compile(
     r"^([^/]+/)?(build|settings)\.gradle\.kts$|^([^/]+/)?gradle\.properties$|^gradle/|^buildSrc/|^mise[^/]*\.toml$"
     r"|^\.github/(workflows|actions|gradle)/"
-    r"|^\.github/scripts/(classify-changes\.py|push-gate\.sh|tested-tree\.sh|retry-on-download-failure\.sh)$"
+    r"|^\.github/scripts/(classify-changes\.py|push-gate\.sh|tested-tree\.sh|retry-on-download-failure\.sh|list-executed-tests\.py)$"
     r"|^graphql-tools-codegen/src/test/resources/"
 )
 
@@ -62,7 +62,7 @@ MARKDOWN = [r"^[^/]+\.md$", r"^[^/]+/README\.md$"]
 MARKDOWN_LIBRARY = [r"^(?!CONTRIBUTING\.md$)[^/]+\.md$", r"^[^/]+/README\.md$"]                         # root documents and module readmes
 GUIDE = [r"^src/main/docs/"]                                               # the guide: read by the docs build and the docs specs, not by an image
 DESIGN_NOTES = [r"^docs/"]
-CI_ONLY = [                                                               # templates, and every script except the four of RUN_ALWAYS
+CI_ONLY = [                                                               # templates, and every script except the five of RUN_ALWAYS
     r"^\.github/(ISSUE_TEMPLATE/|instructions/|PULL_REQUEST_TEMPLATE\.md$|renovate\.json$|release\.yml$)",
     r"^\.github/scripts/",
 ]
