@@ -33,11 +33,14 @@ import static io.micronaut.graphql.tools.tck.Wire.path;
  * request headers and reads response headers and cookies over HTTP, and sends headers on a WebSocket upgrade request; and the
  * request member {@code extensions}, which a real client sends in the body of a POST, in the query string of a GET and a POST and in the
  * payload of a WebSocket {@code subscribe} message, and which the fixture reads from the {@code ExecutionInput} (a value that is not a JSON
- * object is a {@code 400} over HTTP). A failed
- * expectation is an {@link AssertionError} that names it.
+ * object is a {@code 400} over HTTP). Two further checks run the scenario {@code errors-customizer-request}: a real client names the
+ * operation of a document of two and sends an {@code Accept-Language} header, over an HTTP POST and on the upgrade request of a
+ * WebSocket connection, and the fixture's {@code GraphQLErrorsCustomizer} writes what it received (operation name, locale, transport)
+ * into the error. A failed expectation is an {@link AssertionError} that names it.
  */
 public final class HttpAccessTck {
 
+    private static final String ERRORS_DOCUMENT = "query Stock { erBoom } query Other { erOther }";
     private static final String EXTENSIONS_QUERY = "{ haRequestExtensions }";
     private static final String EXTENSIONS = "{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"abc\"}}";
     // what the fixture writes for EXTENSIONS: the map of the ExecutionInput as text, keys of the top level sorted
@@ -59,7 +62,9 @@ public final class HttpAccessTck {
             "request-extensions-in-post-parameter",
             "request-extensions-absent-or-empty",
             "request-extensions-not-an-object",
-            "request-extensions-over-websocket");
+            "request-extensions-over-websocket",
+            "errors-customizer-gets-the-request-over-http",
+            "errors-customizer-gets-the-request-over-websocket");
 
     private HttpAccessTck() {
     }
@@ -80,7 +85,7 @@ public final class HttpAccessTck {
         if (!CHECKS.contains(check)) {
             throw new IllegalArgumentException("No such check: " + check);
         }
-        try (ApplicationContext context = ApplicationContext.builder().properties(Tck.applicationProperties("http-access")).start();
+        try (ApplicationContext context = ApplicationContext.builder().properties(Tck.applicationProperties(check.startsWith("errors-customizer") ? "errors-customizer-request" : "http-access")).start();
              HttpClient client = HttpClient.newHttpClient()) {
             EmbeddedServer server = context.getBean(EmbeddedServer.class).start();
             JsonMapper json = context.getBean(JsonMapper.class);
@@ -187,6 +192,12 @@ public final class HttpAccessTck {
                             Map.of("extensions", List.of(1))).get(0);
                     expect("{}", path(notAnObject, "data", "haRequestExtensions"), notAnObject);
                 }
+                case "errors-customizer-gets-the-request-over-http" -> customizerSaw(
+                        Wire.post(client, json, authority, Map.of("Accept-Language", "fr-CA"),
+                                Map.of("query", ERRORS_DOCUMENT, "operationName", "Stock")).body(), "HTTP");
+                case "errors-customizer-gets-the-request-over-websocket" -> customizerSaw(
+                        Wire.websocket(client, json, authority, Map.of("Accept-Language", "fr-CA"), List.of(ERRORS_DOCUMENT),
+                                Map.of("operationName", "Stock")).get(0), "WEBSOCKET");
                 default -> {
                     Map<String, Object> payload = Wire.websocket(client, json, authority, tck, "{ haResponse haOptionalResponse }");
                     expect(1, ((List<?>) payload.get("errors")).size(), payload);
@@ -206,6 +217,12 @@ public final class HttpAccessTck {
         } catch (Exception e) {
             throw new AssertionError(check + ": " + e, e);
         }
+    }
+
+    private static void customizerSaw(Map<String, Object> body, String transport) {
+        expect("The operation Stock failed.", path(body, "errors", 0, "message"), body);
+        expect(transport, path(body, "errors", 0, "extensions", "transport"), body);
+        expect("fr-CA", path(body, "errors", 0, "extensions", "locale"), body);
     }
 
     private static void refused(Wire.Reply reply, String what) {

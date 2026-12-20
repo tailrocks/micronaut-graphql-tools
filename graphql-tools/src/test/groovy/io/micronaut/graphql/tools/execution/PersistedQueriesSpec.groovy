@@ -17,6 +17,8 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
 import graphql.ExecutionResult
+import graphql.GraphQLError
+import graphql.GraphqlErrorBuilder
 import io.micronaut.configuration.graphql.DefaultGraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
 import io.micronaut.configuration.graphql.GraphQLInvocation
@@ -26,6 +28,8 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
 import io.micronaut.graphql.tools.internal.http.LibraryGraphQLController
 import io.micronaut.graphql.tools.internal.protection.MutationOverGetException
@@ -117,6 +121,7 @@ type Mutation {
     void setup() {
         RecordingStore.reset()
         RecordingCustomizer.SEEN.clear()
+        ErrorsRecorder.REQUESTS.clear()
     }
 
     void "mode off reads no extension, runs the text, and never creates a store"() {
@@ -419,6 +424,21 @@ type Mutation {
         causeOf(failure, MutationOverGetException) != null
     }
 
+    void "a persisted-query failure goes through the errors customizers, with the request of the operation"() {
+        given:
+        start([(MODE): 'allow-list', (LOCATION): ALLOWED, 'spec.errors': true])
+
+        when:
+        def result = run(HELLO, [persistedQuery: [version: 1, sha256Hash: '0' * 64]])
+
+        then:
+        code(result) == GraphQLExecutionErrors.PERSISTED_QUERY_NOT_ALLOWED
+        result.errors[0].message == 'customized'
+        ErrorsRecorder.REQUESTS.size() == 1
+        ErrorsRecorder.REQUESTS[0].executionInput.query == HELLO
+        ErrorsRecorder.REQUESTS[0].executionInput.extensions.persistedQuery.sha256Hash == '0' * 64
+    }
+
     void "apq: the customizer sees the stored text, and the store is not called on the subscribing thread"() {
         given:
         start([(MODE): 'apq', 'spec.store': true, 'spec.customizer': true])
@@ -688,6 +708,24 @@ type Mutation {
         @Override
         Publisher<ExecutionResult> invoke(GraphQLInvocationData invocationData, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
             Mono.empty()
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Requires(property = 'spec.errors', value = 'true')
+    @Singleton
+    static class ErrorsRecorder implements GraphQLErrorsCustomizer {
+        static final List<GraphQLExecutionRequest> REQUESTS = new CopyOnWriteArrayList<>()
+
+        @Override
+        List<GraphQLError> customize(List<GraphQLError> errors) {
+            throw new IllegalStateException('the library calls the form with the request')
+        }
+
+        @Override
+        List<GraphQLError> customize(List<GraphQLError> errors, GraphQLExecutionRequest request) {
+            REQUESTS << request
+            errors.collect { GraphqlErrorBuilder.newError().message('customized').extensions(it.extensions).build() }
         }
     }
 

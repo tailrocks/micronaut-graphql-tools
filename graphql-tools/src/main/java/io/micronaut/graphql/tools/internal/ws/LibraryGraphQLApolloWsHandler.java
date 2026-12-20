@@ -22,6 +22,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.PersistedQueryMode;
@@ -42,6 +43,7 @@ import reactor.core.publisher.Mono;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -172,9 +174,10 @@ public class LibraryGraphQLApolloWsHandler {
             LOG.info("Already subscribed to operation {}", id);
             return;
         }
-        Mono<Void> operation = Flux.from(support.execute(data, state))
+        AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
+        Mono<Void> operation = Flux.from(support.execute(data, state, request))
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? WsSupport.asResults(events).map(support::customizeErrors).concatMap(event -> result(session, id, event))
+                        ? WsSupport.asResults(events).map(event -> support.customizeErrors(event, request)).concatMap(event -> result(session, id, event))
                         : result(session, id, result))
                 .then(Mono.defer(() -> finish(state, id, handle, () -> complete(session, id))));
         handle.update(operation

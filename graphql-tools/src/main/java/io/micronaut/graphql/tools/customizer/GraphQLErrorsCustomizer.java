@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.customizer;
 
 import graphql.GraphQLError;
 import io.micronaut.core.annotation.NonNull;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 
 import java.util.List;
 
@@ -31,6 +32,10 @@ import java.util.List;
  * previous one returned. A response without an error never calls it. A customizer that throws is logged at ERROR and
  * skipped: the list stays as it was.</p>
  *
+ * <p>The library calls {@link #customize(List, GraphQLExecutionRequest)}, which also gets the request that the errors belong to:
+ * the transport request, the operation name and the locale. Its default calls {@link #customize(List)}, so a customizer that
+ * implements only the latter keeps working; implement the former to map or redact errors per request.</p>
+ *
  * <p>Implement {@link io.micronaut.core.order.Ordered} or use {@code @Order}; lower runs first.</p>
  */
 @FunctionalInterface
@@ -42,5 +47,22 @@ public interface GraphQLErrorsCustomizer {
      */
     @NonNull
     List<GraphQLError> customize(@NonNull List<GraphQLError> errors);
+
+    /**
+     * The form that the library calls. Override it to read the request of the errors; the default ignores the request and calls
+     * {@link #customize(List)}.
+     *
+     * @param errors  the errors of the response, never empty; do not modify the list
+     * @param request the request that the errors belong to: {@link GraphQLExecutionRequest#getHttpRequest()} is the HTTP request,
+     *                the upgrade request of a WebSocket connection, or {@code null} for a direct call; the operation name and the
+     *                locale are those of {@link GraphQLExecutionRequest#getExecutionInput()}, as the
+     *                {@link io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor contributors} left it, or as the
+     *                library built it when the operation ended before that (a rejected, cancelled or timed-out operation)
+     * @return the errors to send; an empty list sends a response without {@code errors} and ends the chain: no later customizer is called
+     */
+    @NonNull
+    default List<GraphQLError> customize(@NonNull List<GraphQLError> errors, @NonNull GraphQLExecutionRequest request) {
+        return customize(errors);
+    }
 
 }
