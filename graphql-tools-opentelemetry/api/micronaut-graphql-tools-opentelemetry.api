@@ -1,0 +1,5 @@
+public interface io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest {
+  public abstract graphql.GraphQLContext getContext();
+  public abstract java.lang.String getOperationName();
+  public abstract java.lang.String getOperationType();
+}
