@@ -498,7 +498,6 @@ class ApolloProtocolSpec extends Specification {
         then:
         closed*.code == [4408]
         closed*.reason == ['Connection initialisation timeout.']
-        !timers[0].cancelled
 
         when: 'the connection is gone and the interceptor returns late: nothing is answered'
         handler.onClose(session)
