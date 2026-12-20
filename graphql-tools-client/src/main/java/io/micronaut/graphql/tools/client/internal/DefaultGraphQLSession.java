@@ -35,8 +35,8 @@ import java.util.function.Consumer;
 
 /**
  * A {@link GraphQLSession} over a client of the registry: it adds its headers and the matching cookies to each request, and stores the
- * cookies of each response before the call completes. The headers are one immutable value that a change replaces, so a call reads them
- * once, with no lock, and keeps what it read.
+ * cookies of each response before the call completes. The headers are one immutable value that a change replaces, so a request reads them
+ * once, with no lock, and keeps what it read. A request reads the headers and then the cookies when it is built, in one method.
  */
 @Internal
 public final class DefaultGraphQLSession implements GraphQLSession {
@@ -94,7 +94,7 @@ public final class DefaultGraphQLSession implements GraphQLSession {
         if (webSockets == null) {
             throw noWebSocketTransport();
         }
-        return webSockets.bind(this::handshake);
+        return webSockets.bind(this::applyTo);
     }
 
     static IllegalStateException noWebSocketTransport() {
@@ -212,22 +212,24 @@ public final class DefaultGraphQLSession implements GraphQLSession {
     }
 
     private Consumer<MutableHttpRequest<?>> session(@Nullable Consumer<MutableHttpRequest<?>> customizer) {
-        SessionHeaders snapshot = headers;
         return http -> {
-            snapshot.applyTo(http.getHeaders());
-            String cookie = jar.header(path);
-            if (cookie != null) {
-                http.getHeaders().set(HttpHeaders.COOKIE, cookie);
-            }
+            applyTo(http, path);
             if (customizer != null) {
                 customizer.accept(http);
             }
         };
     }
 
-    private void handshake(MutableHttpRequest<?> http, String serverPath) {
+    /**
+     * Adds the headers and the matching cookies of the session to a request that is being built. This is the one place where a request reads
+     * the session, so the headers and the cookies come from the same moment: for an HTTP call, after the client-wide customizer and
+     * before the customizer of the call; for a WebSocket handshake, before the customizer of the subscription. The two are separate
+     * structures read one after the other without a lock, so a change by another thread at that moment can reach one of them and not the
+     * other.
+     */
+    private void applyTo(MutableHttpRequest<?> http, String requestPath) {
         headers.applyTo(http.getHeaders());
-        String cookie = jar.header(serverPath);
+        String cookie = jar.header(requestPath);
         if (cookie != null) {
             http.getHeaders().set(HttpHeaders.COOKIE, cookie);
         }

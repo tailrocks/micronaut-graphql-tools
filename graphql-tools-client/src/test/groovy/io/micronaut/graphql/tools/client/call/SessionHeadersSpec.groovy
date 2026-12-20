@@ -200,6 +200,35 @@ class SessionHeadersSpec extends Specification {
         server.last().get('x-tenant') == ['globex']
     }
 
+    void "a #kind call reads the headers and the cookies of the session after the client-wide customizer, at one point of the request"() {
+        given: "a client-wide customizer that moves the session to its next state: first the header, then the cookie"
+        def holder = new java.util.concurrent.atomic.AtomicReference<GraphQLSession>()
+        GraphQLHttpClient.Managed client = builder().requestCustomizer({ MutableHttpRequest<?> http ->
+            holder.get().setHeader('X-Token', 'b')
+            holder.get().addCookie(GraphQLSession.Cookie.of('sid', 'b'))
+        } as Consumer<MutableHttpRequest<?>>).build()
+        built << client
+        def session = client.newSession(['X-Token': 'a'], [GraphQLSession.Cookie.of('sid', 'a')])
+        holder.set(session)
+
+        when:
+        send.call(session)
+
+        then: "the request carries the state that the customizer left, not the header of one state with the cookie of another"
+        server.last().get('x-token') == ['b']
+        server.last().get('cookie') == ['sid=b']
+
+        and: "the next call starts from that state"
+        session.getHeaders() == ['X-Token': 'b']
+        session.cookieHeader() == 'sid=b'
+
+        where:
+        kind       | send
+        'blocking' | { GraphQLSession s -> s.executeBlocking(query()) }
+        'async'    | { GraphQLSession s -> s.executeAsync(query()).get(10, TimeUnit.SECONDS) }
+        'reactive' | { GraphQLSession s -> Mono.from(s.execute(query())).block() }
+    }
+
     void "a header of the call wins over a header of the session, which wins over a client-wide header"() {
         given:
         GraphQLHttpClient.Managed client = builder().header('X-Level', 'client').build()

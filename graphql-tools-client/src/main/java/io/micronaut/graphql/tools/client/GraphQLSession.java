@@ -41,11 +41,13 @@ import java.util.Map;
  * client-wide headers and customizers of the client, then the headers and the cookies of the session, then the customizer of the call, so
  * a header of the call replaces the same header of the session, and a header of the session replaces the same client-wide header.</p>
  *
- * <p>A session is thread safe. A call reads the headers and the cookies of the session once, when it is sent (a reactive call when it is
- * subscribed to), and keeps what it read: a change that comes later reaches the next call and never one that was already sent, and calls
- * that run at the same time each send the headers and the cookies that the session had when they started, never a mix of two states.
- * {@link #newSession()} on a session starts a new, independent session of the same client, which has neither the headers nor the
- * cookies that this session gained.</p>
+ * <p>A session is thread safe. A call reads the headers and then the cookies of the session once, when its request is built (a reactive
+ * call when it is subscribed to), after the client-wide headers and customizers of an HTTP call and before the customizer of the call,
+ * and keeps what it read. A change that comes later reaches the next call and never one that was already sent, and the headers of a call are always one set
+ * that the session had. The headers and the cookies are separate structures that are read without a lock, so a header and a cookie that
+ * another thread changes at that moment are not changed as one unit: the request can carry the header from before the change and the
+ * cookie from after it. {@link #newSession()} on a session starts a new, independent session of the same client, which has neither the
+ * headers nor the cookies that this session gained.</p>
  *
  * @since 1.0.0
  */
