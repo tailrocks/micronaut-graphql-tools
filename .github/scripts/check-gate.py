@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Keeps the 2.0.x check equal to the pull request check (see MAINTAINING.md, "One gate").
+"""Keeps the 2.0.x check and the pull request check in step (see MAINTAINING.md, "One gate" and "A pull request run is light").
 
 Reads .github/workflows/*.yml as text (no YAML library: the files keep the layout this script relies on) and fails when:
   1. a job of gradle.yml other than `required` is missing from the `needs:` of `required`, or `needs:` names a job that does not exist;
-  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `${{ always() && (github.event_name != 'push' || !cancelled()) }}`, and a job that needs `dependency-cache` has exactly
-     `${{ !cancelled() }}`, so a failed seed does not skip it): a conditional job can be skipped on a pull request and run on 2.0.x;
-  3. gradle.yml does not run on pull_request, push and merge_group, the pull_request branches differ from the push branches, or either event has a paths, paths-ignore or branches-ignore filter;
+  2. a job of gradle.yml has an `if:` (only `required` has one, exactly `${{ always() && (github.event_name != 'push' || !cancelled()) }}`; a job of `PR_SKIPPED` has exactly
+     `${{ !cancelled() && github.event_name != 'pull_request' }}` (rule 16); any other job that needs `dependency-cache` has exactly `${{ !cancelled() }}`, so a failed seed does not skip it): a job that
+     is conditional in any other way can be skipped on a pull request and run on master;
+  3. gradle.yml does not run on pull_request, push and merge_group, either event has a paths, paths-ignore or branches-ignore filter, or the `branches:` of `push` or `pull_request`
+     is not exactly the protected line branches 1.0.x and 2.0.x (`LINE_BRANCHES`): a glob, a missing branch and an extra, unprotected one all fail. A new maintenance branch is added to
+     that list, to both triggers and to a protection ruleset in the same change;
   4. another workflow runs on a push to a branch (tags are fine): a check that only 2.0.x pushes run is red on 2.0.x and invisible on the pull request;
   5. a step of a job other than `consumer-name-guard` and `required` lacks the skip condition for a title or body edit (`SKIP_ON_EDIT`, alone or
      before `&& ...`): without it a new step would run the full matrix on every edit of a pull request title or body;
@@ -37,7 +40,7 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
          fi
          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
      with no other assignment to `flags`, pass `"${flags[@]}"` to its `classify-changes.py <class>` and have a checkout of `fetch-depth: 2` (the parent must be there);
-     a job with an `id: gate` step that is in neither HEAVY_CLASSES nor GATE_CLASSES fails (a new gated job is not left unchecked);
+     a job with an `id: gate` step that is in neither HEAVY_CLASSES nor GATE_CLASSES fails, `fast-check` (`LIGHT_ONLY_GATES`, rule 16) apart (a new gated job is not left unchecked);
      the script `push-gate.sh` must exist and be executable, and the workflow must grant `actions: read` (the script reads the run of the parent). A presence check
      is not enough: an unconditional `flags=(--push)`, `-ge 0`, a dropped `[ "$EVENT" = push ]` or a dropped call of the script each skip work that a push must run.
  15. a gate step or the last step of a gated job does not wire the tested-tree skip (a push skips a job that already passed on the same git tree, MAINTAINING.md "A push uses the same gates"):
@@ -49,8 +52,32 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      call `.github/scripts/tested-tree.sh "$marker"` once, only as the condition of `if [ "$EVENT" = push ] && [ "$<class>" = true ] && [ "$(...)" = tested ]; then <class>=false; fi`, after the
      classification and before the class is written to `$GITHUB_OUTPUT`, and write `marker` to the output. The job must end with the one step that records the marker: the pinned
      `actions/upload-artifact`, named `${{ steps.gate.outputs.marker }}`, with `retention-days: 7`, `overwrite: true` (a rerun replaces the record of its first attempt), `if-no-files-found: error`
-     (an empty record would be a lie), `continue-on-error: true` (a failed upload must not turn a green job red) and the gated `if:` plus `&& success()`, so only a job that ran its work and passed leaves a record.
+     (an empty record would be a lie), `continue-on-error: true` (a failed upload must not turn a green job red) and the gated `if:` plus `&& success() && github.event_name != 'pull_request'`, so only a job that ran its work and passed leaves a record.
      No `run:` of any job of gradle.yml may use `toJSON(matrix)` or `github.token` inline (a value in a script is code). `tested-tree.sh` must exist and be executable.
+
+ 16. a pull request run is not light in exactly the documented way (MAINTAINING.md, "A pull request run is light"). Every job but `required` is on exactly one of the lists `PR_SKIPPED` (the seed job
+     `dependency-cache` and the ten heavy jobs: a pull request run skips the whole job) and `PR_RUNS` (does its work on a pull request: `actionlint`, `consumer-name-guard`, `fast-check`, `docs`), and
+     each list names only jobs that exist, so a new job cannot join the pull request run unnoticed. A job of `PR_SKIPPED` has exactly the job-level
+         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+     (rule 2) and no other job has it, so a skip is possible for those jobs on a pull request and for no job on `merge_group`, `push` or `workflow_dispatch`. The `required` job reads the verdict
+     of that skip in one place: its step has `SKIPPED_ON_PR: ${{ github.event_name == 'pull_request' && '<the JSON list of PR_SKIPPED>' || '[]' }}` in its `env:` (the list is empty on every other
+     event) and the one `jq` line that accepts `skipped` only for a key of that list; any other line of `required` that names `skipped` fails. The jobs of `PR_SKIPPED` never name `PR_LIGHT`, and
+     their gate steps never name `pull_request` (there is no pull request classification left in them: the skipped job never runs one). A job of `PR_RUNS` other than `fast-check` never names
+     `PR_LIGHT`: it must work on a pull request. The gate of `fast-check` has `PR_LIGHT: ${{ github.event_name == 'pull_request' }}` in its `env:`, starts from `librarydocs=false` and sets it
+     `true` only inside `if [ "$PR_LIGHT" = true ]; then`, so it works on a pull request and nowhere else.
+     The verdict cannot be blunted. The `required` job has the exact line `NEEDS: ${{ toJSON(needs) }}` in the env of its verdict step ("Fail unless every gated job succeeded"). That step has only the keys `name`, `env` and
+     `run` (so no `if:`, no `continue-on-error:`, no `shell:`), its env is `NEEDS` and `SKIPPED_ON_PR` alone, no line of it names an event outside the `SKIPPED_ON_PR` line, and its script is exactly the pinned
+     lines of `VERDICT_SCRIPT` (one `exit 1`, no `exit 0`, nothing that edits `NEEDS` or `not_success`): the script is the whole gate, so a change to it is a change to this file too. No step of any job carries
+     `continue-on-error:`, except the steps named in `CONTINUE_ON_ERROR_STEPS` with their reason. No line of any job names `merge_group`: the merge queue runs the whole matrix, so no gate and no condition may
+     skip on it.
+
+ 17. the `concurrency:` of gradle.yml is not exactly the batching form (MAINTAINING.md, "Batching the merge queue"), or a job has a `concurrency:` of its own: a `merge_group` run has the group
+     `<workflow>-merge-queue-<base ref>` (`github.event.merge_group.base_ref`, so one group per base branch, shared by every group of the queue and by nothing else) and every other event keeps
+     its group (`<workflow>-<ref or run id>-<code|edited>`); `cancel-in-progress` is true for `pull_request` and for no other event, `merge_group` included (the running run of a queue group finishes
+     and gives its entry a verdict, and a newer pending run replaces the older pending one). The two lines are compared as a whole (`CONCURRENCY_GROUP`, `CONCURRENCY_CANCEL`), and a problem names the
+     part that is wrong: a queue group without the base ref (one group for every base, or a group per commit), a group that is not selected by `github.event_name == 'merge_group'` (every event
+     would share it: a queue run would queue behind a pull request or push run and the reverse), a `cancel-in-progress` that covers `merge_group` (a newer group would cancel the running run, and a
+     steady stream of arrivals could starve the front of the queue) or `push`. A job-level `concurrency:` is banned: it would add a group that these lines do not pin.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -62,9 +89,24 @@ from pathlib import Path
 workflows = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "workflows"
 SKIP_ON_EDIT = "(github.event.action != 'edited' || github.event.changes.base != null)"
 EDIT_EXEMPT = ("consumer-name-guard", "required")
+# The protected line branches of this repository: the `branches:` of `push` and `pull_request` in gradle.yml are exactly this list (see the rule near the end of this file).
+# A new maintenance branch is added here, to both triggers and to a protection ruleset (and to the creation ruleset pattern if its name does not match `*.*.x`) in ONE change.
+LINE_BRANCHES = ["1.0.x", "2.0.x"]
 REQUIRED_IF = "if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}"
 SEED_NEED = "needs: [dependency-cache]"
 SEED_IF = "if: ${{ !cancelled() }}"
+PR_SKIP_IF = "if: ${{ !cancelled() && github.event_name != 'pull_request' }}"
+SEED_JOB = "dependency-cache"
+# The jobs that a pull request run skips by their job-level `if:` (rule 16): the seed job and the heavy jobs. `required checks` accepts `skipped` for exactly these, on a pull request.
+PR_SKIPPED_HEAVY = ["build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "compile-time-budget", "native", "native-groovy-smoke"]
+PR_SKIPPED = [SEED_JOB] + PR_SKIPPED_HEAVY
+# Rule 17: the concurrency of gradle.yml. A merge_group run is one group per base branch and never cancels (GitHub keeps the running run and the newest pending one, so a burst of queue groups costs at
+# most two runs and the tail run gates the batch); every other event keeps its group and its cancel-in-progress of before.
+CONCURRENCY_QUEUE_GROUP = "format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref)"
+CONCURRENCY_OTHER_GROUP = ("format('{0}-{1}-{2}', github.workflow, github.event_name == 'workflow_dispatch' && github.run_id || github.ref, "
+                           "github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code')")
+CONCURRENCY_GROUP = "group: ${{ github.event_name == 'merge_group' && " + CONCURRENCY_QUEUE_GROUP + " || " + CONCURRENCY_OTHER_GROUP + " }}"
+CONCURRENCY_CANCEL = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
 problems = []
 
 
@@ -152,11 +194,14 @@ for name, body in jobs.items():
             problems.append(f"the `required` job must have exactly `{REQUIRED_IF}`: a skipped gate reads as a pass, and a cancelled push run must skip it so it does not hold the next run (#1584)")
         if not any(re.match(r"^\s+run:\s*\.github/scripts/mirror-real-run\.sh\s*$", l) for l in body):
             problems.append("the `required` job has no step that runs `.github/scripts/mirror-real-run.sh`: an edit run would pass with every other step skipped")
+    elif name in PR_SKIPPED:
+        if conditions != [PR_SKIP_IF]:
+            problems.append(f"job `{name}` is skipped on a pull request and must have exactly `{PR_SKIP_IF}` (no other `if:`): the skip is what takes no runner, and `required checks` accepts it for this job only")
     elif SEED_NEED in [l.strip() for l in body]:
         if conditions != [SEED_IF]:
             problems.append(f"job `{name}` needs `dependency-cache` and must have exactly `{SEED_IF}` (no other `if:`): otherwise a failed seed skips it")
     elif conditions:
-        problems.append(f"job `{name}` has an `if:`: a gated job must run on every event, so remove the condition")
+        problems.append(f"job `{name}` has an `if:`: only `required` and the jobs of `PR_SKIPPED` have one (a job that is skipped on a push could be skipped in the queue), so remove the condition")
     if any(re.match(r"^    continue-on-error:", l) for l in body):
         problems.append(f"job `{name}` has `continue-on-error:`: a failure would still report success to `required`")
 
@@ -204,12 +249,27 @@ def top_level_or(expression):
     return False
 
 
+def top_level_conjuncts(expression):
+    """The parts of the expression that are joined by `&&` outside every parenthesis, stripped."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(expression):
+        depth += ch == "("
+        depth -= ch == ")"
+        if depth == 0 and expression.startswith("&&", i):
+            parts.append(expression[start:i].strip())
+            start = i + 2
+    parts.append(expression[start:].strip())
+    return parts
+
+
 # The heavy jobs: each computes its path class first (after the checkout) and every later step is gated on that class.
 HEAVY_CLASSES = {
     "build": "library", "allocation": "library", "check-library": "librarydocs", "graphql-java-compat": "library", "kotlin-corpus": "library",
     "post-compile-corpus": "library", "build-tools": "buildtools", "docs": "docs", "native": "native", "native-groovy-smoke": "native",
 }
-for name, cls in HEAVY_CLASSES.items():
+LIGHT_ONLY_GATES = ("fast-check",)  # a gate step that works on a pull request only: it has no push form (rule 16 checks it)
+CLASS_GATED = {**HEAVY_CLASSES, "fast-check": "librarydocs"}  # the jobs whose steps all wait for the class of their gate step
+for name, cls in CLASS_GATED.items():
     body = jobs.get(name)
     steps = steps_of(body) if body is not None else None
     if steps is None:
@@ -378,17 +438,19 @@ for name, body in jobs.items():
 
 # Rule 14: the push form of every gate step. The lines are compared exactly (after stripping), so a mutation of one of them is a failure.
 GATE_CLASSES = {**HEAVY_CLASSES, "compile-time-budget": "compiletime"}
-PUSH_WIRING = [
+PUSH_WIRING_HEAD = [
     "flags=()",
     'if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then',
     "flags=(--push)",
     "fi",
-    'if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then',
 ]
+# `docs` is part of the light pull request run and still classifies the paths of a pull request; every other gate is skipped on a pull request, so only a push (flags) classifies.
+PUSH_WIRING = {name: PUSH_WIRING_HEAD + ['if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then' if name == "docs" else 'if [ "${#flags[@]}" -gt 0 ]; then'] for name in GATE_CLASSES}
 for name, body in jobs.items():
-    if name not in GATE_CLASSES and any(re.match(r"^        id: gate\s*$", l) for l in body):
+    if name not in GATE_CLASSES and name not in LIGHT_ONLY_GATES and any(re.match(r"^        id: gate\s*$", l) for l in body):
         problems.append(f"job `{name}` has a gate step (`id: gate`) but is in neither HEAVY_CLASSES nor GATE_CLASSES of check-gate.py: add it, so that its push wiring is checked")
 DIFF_LINE = 'if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then'
+PR_LIGHT_ENV = "          PR_LIGHT: ${{ github.event_name == 'pull_request' }}"
 ENV_LINES = {"EVENT": "          EVENT: ${{ github.event_name }}", "BEFORE": "          BEFORE: ${{ github.event.before }}", "GH_TOKEN": "          GH_TOKEN: ${{ github.token }}",
              "JOB": "          JOB: ${{ github.job }}", "MATRIX": "          MATRIX: ${{ toJSON(matrix) }}"}
 for name, cls in GATE_CLASSES.items():
@@ -405,8 +467,9 @@ for name, cls in GATE_CLASSES.items():
     inline = [l for l in text if any(x in l for x in ("github.event.before", "github.token", "github.job", "toJSON(matrix)")) and l.rstrip() not in ENV_LINES.values()]
     if inline:
         problems.append(f"the gate step of job `{name}` uses `github.event.before`, `github.token`, `github.job` or `toJSON(matrix)` outside `env:`: pass them through `env:` (BEFORE, GH_TOKEN, JOB, MATRIX) and read the variable, never inline in a script")
-    if not any(stripped[i:i + len(PUSH_WIRING)] == PUSH_WIRING for i in range(len(stripped))):
-        problems.append(f"the gate step of job `{name}` does not have these lines in a row, so a push could skip work it must run: " + " / ".join(PUSH_WIRING))
+    wiring = PUSH_WIRING[name]
+    if not any(stripped[i:i + len(wiring)] == wiring for i in range(len(stripped))):
+        problems.append(f"the gate step of job `{name}` does not have these lines in a row, so a push could skip work it must run: " + " / ".join(wiring))
     assignments = [l for l in stripped if re.match(r"^flags(\+)?=", l)]
     if sorted(assignments) != sorted(["flags=()", "flags=(--push)"]):
         problems.append(f"the gate step of job `{name}` assigns `flags` as {assignments}: only `flags=()` and, under the push-gate.sh condition, `flags=(--push)`")
@@ -491,7 +554,7 @@ for name, out in GATE_OUTPUT.items():
         problems.append(f"job `{name}` must end with exactly one step that records the marker (`name: ${{{{ steps.gate.outputs.marker }}}}`), and no step may follow it: a step after it could fail a job that already left its record")
         continue
     record = records[0]
-    want = f"{SKIP_ON_EDIT} && steps.gate.outputs.{out} == 'true' && success()"
+    want = f"{SKIP_ON_EDIT} && steps.gate.outputs.{out} == 'true' && success() && github.event_name != 'pull_request'"
     if cond_of(record) != want:
         problems.append(f"the record step of job `{name}` must have `if: {want}`: only a job that ran its work and passed may record a tree")
     record_lines = [l.rstrip() for l in record]
@@ -518,6 +581,130 @@ for l in top[perm + 1:] if perm is not None else []:
 if "  actions: read" not in perm_block:
     problems.append("gradle.yml must grant `actions: read` in its top-level `permissions:`: the push gate reads the run of the parent commit")
 
+# Rule 16: the light pull request run. Every job is on exactly one list, a job of `PR_SKIPPED` is skipped by its job-level `if:` (rule 2 holds the exact text), and `required` accepts the skip for those jobs only.
+PR_RUNS = ["actionlint", "consumer-name-guard", "fast-check", "docs"]
+PR_LIGHT_IF = 'if [ "$PR_LIGHT" = true ]; then'
+SKIPPED_ENV = "          SKIPPED_ON_PR: ${{ github.event_name == 'pull_request' && '[" + ",".join(f'"{n}"' for n in PR_SKIPPED) + "]' || '[]' }}"
+SKIPPED_JQ = ("not_success=$(echo \"$NEEDS\" | jq -r --argjson skipped \"$SKIPPED_ON_PR\" 'to_entries[] | select(.value.result != \"success\" and (.key != \"dependency-cache\" or "
+              "(.value.result != \"failure\" and .value.result != \"cancelled\")) and (.value.result != \"skipped\" or (.key | IN($skipped[]) | not))) | \"\\(.key)=\\(.value.result)\"')")
+listed_jobs = PR_SKIPPED + PR_RUNS
+if len(set(listed_jobs)) != len(listed_jobs):
+    problems.append(f"check-gate.py lists a job twice for the light pull request run: {sorted(j for j in listed_jobs if listed_jobs.count(j) > 1)}")
+for name in jobs:
+    if name != "required" and name not in listed_jobs:
+        problems.append(f"job `{name}` is on no list of the light pull request run (`PR_SKIPPED` or `PR_RUNS` in check-gate.py): decide whether it works on a pull request or is skipped there, put it on that list and name it in MAINTAINING.md, rule 1")
+for name in listed_jobs:
+    if name not in jobs:
+        problems.append(f"check-gate.py lists job `{name}` for the light pull request run, but gradle.yml has no such job")
+
+
+def code_lines(body):
+    return [l for l in body if not l.lstrip().startswith("#")]
+
+
+def gate_step(name):
+    gates = [step for step in steps_of(jobs.get(name, [])) or [] if any(re.match(r"^        id: gate\s*$", l) for l in step)]
+    return gates[0] if len(gates) == 1 else None  # rules 9 and 14 report any other count
+
+
+for name in PR_SKIPPED_HEAVY:
+    if name not in jobs:
+        continue
+    if [l for l in code_lines(jobs[name]) if "PR_LIGHT" in l]:
+        problems.append(f"job `{name}` names `PR_LIGHT`: a pull request run skips the whole job by its job-level `if:`, so no step of it knows about a pull request run")
+    gate = gate_step(name)
+    extra = [l.strip() for l in code_lines(gate or []) if "pull_request" in l]
+    if extra:
+        problems.append(f"the gate step of job `{name}` names `pull_request` ({extra[0]}): the job never runs on a pull request, so its gate has no pull request classification")
+
+if required is not None:
+    required_code = code_lines(required)
+    if SKIPPED_ENV not in [l.rstrip() for l in required_code]:
+        problems.append(f"the verdict step of `required` must have `{SKIPPED_ENV.strip()}` in its `env:` (exactly the jobs of `PR_SKIPPED`, and only on a pull request): `skipped` is a success for those jobs there and for no job on any other event")
+    if SKIPPED_JQ not in [l.strip() for l in required_code]:
+        problems.append(f"the verdict step of `required` must contain this line: {SKIPPED_JQ}")
+    stray = [l.strip() for l in required_code if re.search(r"skipped|SKIPPED_ON_PR", l, re.I) and l.rstrip() != SKIPPED_ENV and l.strip() != SKIPPED_JQ]
+    if stray:
+        problems.append(f"`required` names `skipped` outside the two lines of rule 13 ({stray[0][:100]}): a skipped job must read as a failure unless it is one of `PR_SKIPPED` on a pull request")
+
+# The verdict of `required` and the steps that could blunt any verdict (the second part of the rule above).
+VERDICT_STEP = "Fail unless every gated job succeeded"
+NEEDS_ENV = "          NEEDS: ${{ toJSON(needs) }}"
+VERDICT_SCRIPT = [
+    "echo \"$NEEDS\" | jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"'",
+    SKIPPED_JQ,
+    "if [ -n \"$not_success\" ]; then",
+    "echo \"Gated jobs not successful: $not_success\" >&2",
+    "exit 1",
+    "fi",
+]
+# The steps that may carry `continue-on-error:`: name -> (the one job that has it, or None for every job but `required`, and why).
+CONTINUE_ON_ERROR_STEPS = {
+    "Record that this tree passed": (None, "a failed upload of the record must not turn a job that passed red (rule 11 pins the step)"),
+    "Look up the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
+    "Download the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
+    "Save the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
+}
+STEP_KEY = re.compile(r"^(?:      - |        )([A-Za-z][\w-]*):")
+for name, body in jobs.items():
+    for n, step in enumerate(steps_of(body) or [], 1):
+        label = label_of(step, n)
+        if any(re.match(r"^(?:      - |        )continue-on-error:", l) for l in code_lines(step)):
+            only, _ = CONTINUE_ON_ERROR_STEPS.get(label, (False, ""))
+            if only is False or name == "required" or (only is not None and only != name):
+                problems.append(f"step `{label}` of job `{name}` has `continue-on-error:`: its failure would not fail the job, so a verdict could not see it (the allowed steps are `CONTINUE_ON_ERROR_STEPS` in check-gate.py, each with its reason)")
+    for l in code_lines(body):
+        if "merge_group" in l:
+            problems.append(f"job `{name}` names `merge_group` ({l.strip()[:100]}): the merge queue runs the whole matrix, so no gate and no condition may skip on it")
+
+if required is not None:
+    verdicts = [s for s in steps_of(required) or [] if label_of(s, 0) == VERDICT_STEP]
+    if len(verdicts) != 1:
+        problems.append(f"the `required` job must have exactly one step named `{VERDICT_STEP}`, found {len(verdicts)}")
+    else:
+        verdict = code_lines(verdicts[0])
+        keys = [m.group(1) for l in verdict if (m := STEP_KEY.match(l))]
+        for key in keys:
+            if key in ("if", "continue-on-error"):
+                problems.append(f"the verdict step of `required` has `{key}:`: it must run on every event and its failure must fail the job")
+            elif key not in ("name", "env", "run"):
+                problems.append(f"the verdict step of `required` has `{key}:`: the step has only `name`, `env` and `run`")
+        if NEEDS_ENV not in [l.rstrip() for l in verdict]:
+            problems.append(f"the verdict step of `required` must have `{NEEDS_ENV.strip()}` in its `env:`: it reads the result of every gated job from it")
+        env_keys = [m.group(1) for l in verdict if (m := re.match(r"^          ([A-Za-z_][A-Za-z0-9_]*):", l))]
+        run_start = next((i for i, l in enumerate(verdict) if re.match(r"^        run:", l)), len(verdict))
+        env_keys = [m.group(1) for l in verdict[:run_start] if (m := re.match(r"^          ([A-Za-z_][A-Za-z0-9_]*):", l))]
+        if env_keys != ["NEEDS", "SKIPPED_ON_PR"]:
+            problems.append(f"the verdict step of `required` has the env {env_keys}, expected `NEEDS` and `SKIPPED_ON_PR` alone")
+        events = [l.strip() for l in verdict if re.search(r"event|merge_group|pull_request|workflow_dispatch", l, re.I) and l.rstrip() != SKIPPED_ENV]
+        if events:
+            problems.append(f"the verdict step of `required` names an event outside its `SKIPPED_ON_PR` line ({events[0][:100]}): the verdict is the same on every event, only the list of skipped jobs differs")
+        if [l.strip() for l in run_lines(verdicts[0])] != VERDICT_SCRIPT:
+            problems.append("the script of the verdict step of `required` must be exactly the lines of `VERDICT_SCRIPT` in check-gate.py (one `exit 1`, no other `exit`, nothing that edits `NEEDS` or `not_success`): it is the whole gate")
+
+for name in PR_RUNS:
+    if name not in jobs:
+        continue
+    mentions = [l for l in code_lines(jobs[name]) if "PR_LIGHT" in l]
+    if name != "fast-check":
+        if mentions:
+            problems.append(f"job `{name}` names `PR_LIGHT`: it is a job of the light pull request run and must work on a pull request")
+        continue
+    gate = gate_step(name)
+    if gate is None:
+        continue
+    if PR_LIGHT_ENV not in [l.rstrip() for l in code_lines(gate)]:
+        problems.append(f"the gate step of job `{name}` must have `{PR_LIGHT_ENV.strip()}` in its `env:`: it works on a pull request run and on no other")
+    script = [l.strip() for l in run_lines(gate)]
+    shape = ["librarydocs=false", PR_LIGHT_IF, "librarydocs=true"]
+    if script[:3] != shape:
+        problems.append(f"the gate step of job `{name}` must start its script with these lines: " + " / ".join(shape) + ": the class is false on every event but a pull request")
+    other = [l for l in script[3:] if re.match(r"^librarydocs=", l) and not re.match(r"^librarydocs=\$\(printf '%s\\n' \"\$changed\" \| python3 \.github/scripts/classify-changes\.py librarydocs\)$", l)]
+    if other:
+        problems.append(f"the gate step of job `{name}` assigns `librarydocs` as `{other[0]}`: after the first three lines only the classifier may")
+    if len(mentions) != 2:
+        problems.append(f"job `{name}` names `PR_LIGHT` on {len(mentions)} lines outside comments, expected two (its `env:` line and the `{PR_LIGHT_IF}` line of its gate step)")
+
 block = on_block(gradle)
 for event in ("push", "pull_request", "merge_group"):
     if not any(re.match(rf"^  {event}:", l) for l in block):
@@ -531,7 +718,7 @@ for event in ("push", "pull_request", "merge_group"):
                 if re.match(r"^  \S", m):
                     break
                 if re.match(r"^    (paths|paths-ignore|branches-ignore):", m) or (event == "merge_group" and re.match(r"^    branches:", m)):
-                    problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches`, and `merge_group` not at all, so that every event runs for the same changes")
+                    problems.append(f"gradle.yml: `{event}` has `{m.strip()}`: `push` and `pull_request` may filter only by the same `branches` (the protected line branches), and `merge_group` not at all, so that every event runs for the same changes")
 if not any(re.match(r"^  workflow_dispatch:", l) for l in block):
     problems.append("gradle.yml does not run on `workflow_dispatch`: add it, so that a commit which keeps being superseded on 2.0.x can still get its one green full run")
 
@@ -559,9 +746,40 @@ if "github.event_name == 'push'" in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml covers `push` (`github.event_name == 'push'`): the next merge would cancel the running 2.0.x push run, so no commit gets a verdict; GitHub keeps one pending run per group, which bounds the queue")
 if "github.event_name == 'pull_request'" not in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml does not cover `pull_request` (`github.event_name == 'pull_request'`): a newer push to a pull request must cancel the run of the commit it supersedes")
-push, pr = branches(block, "push"), branches(block, "pull_request")
-if push != pr:
-    problems.append(f"gradle.yml: `push` branches {push} differ from `pull_request` branches {pr}")
+# Rule 17: the batching form. The specific problems come first so that a failure says what is wrong; the exact comparison after them catches every other change.
+if "github.event_name == 'merge_group' &&" not in group_line:
+    problems.append("the `concurrency:` group of gradle.yml is not selected by `github.event_name == 'merge_group' && ...`: a group that every event shares makes a queue run wait behind a pull request or push run (and the reverse, and a pull request run would cancel a queue run); only the merge queue has the group of rule 17")
+if "github.event.merge_group.base_ref" not in group_line:
+    problems.append("the `concurrency:` group of gradle.yml has no `github.event.merge_group.base_ref` for a `merge_group` run: without the base branch the queues of 1.0.x and 2.0.x cancel each other, and a group of its own per queue run batches nothing")
+if "github.event_name == 'merge_group'" in cancel_line:
+    problems.append("`cancel-in-progress:` of gradle.yml covers `merge_group` (`github.event_name == 'merge_group'`): a newer queue group's run would cancel the running one, so a steady stream of arrivals could keep the entry at the front of the queue from ever getting a verdict; without it the running run finishes and GitHub keeps one pending run, which the newest group replaces")
+if group_line.strip() != CONCURRENCY_GROUP:
+    problems.append(f"the `concurrency:` group of gradle.yml is not exactly the pinned form of rule 17 (a `merge_group` run: `<workflow>-merge-queue-<base ref>`, any other event: its group of before); expected the line `{CONCURRENCY_GROUP}`")
+if cancel_line.strip() != CONCURRENCY_CANCEL:
+    problems.append(f"`cancel-in-progress:` of gradle.yml is not exactly the pinned form of rule 17 (true for `pull_request` only); expected the line `{CONCURRENCY_CANCEL}`")
+for job_name, job_body in jobs.items():
+    if any(re.match(r"^    concurrency:", l) for l in job_body if not l.lstrip().startswith("#")):
+        problems.append(f"job `{job_name}` of gradle.yml has a `concurrency:` of its own: the one workflow-level `concurrency:` (rule 17) is the only group, so a job cannot add a group that nothing pins or cancels")
+# The branches of `push` and `pull_request` are the protected line branches, spelled out. A glob such as `[1-9]+.[0-9]+.x` would run the workflow for a branch that nobody
+# protects. This list and the ruleset that keeps writers from creating a line-named branch only keep the workflow off stray branches; they establish no trust,
+# because a pull_request run executes the workflow of its merge ref (MAINTAINING.md, "Known limitation"). A new maintenance branch goes into LINE_BRANCHES, into
+# BOTH triggers of gradle.yml and into the protection rulesets in the same change.
+for event in ("push", "pull_request"):
+    listed = branches(block, event)
+    if listed is None:
+        problems.append(f"gradle.yml: `{event}` has no `branches:` list, so it runs for every branch: list exactly {LINE_BRANCHES}")
+        continue
+    globs = [b for b in listed if re.search(r"[^A-Za-z0-9._/-]", b)]
+    if globs:
+        problems.append(f"gradle.yml: `{event}` branches {globs} are patterns: spell out the protected line branches {LINE_BRANCHES} (a pattern also matches a branch nobody protects)")
+    missing = [b for b in LINE_BRANCHES if b not in listed]
+    extra = [b for b in listed if b not in LINE_BRANCHES and b not in globs]
+    if missing:
+        problems.append(f"gradle.yml: `{event}` branches miss {missing}: a protected line branch would run no check")
+    if extra:
+        problems.append(f"gradle.yml: `{event}` branches name {extra}, which is no protected line branch ({LINE_BRANCHES}): a new maintenance branch is added to LINE_BRANCHES in `check-gate.py`, to both triggers and to a protection ruleset in one change")
+    if len(set(listed)) != len(listed):
+        problems.append(f"gradle.yml: `{event}` branches list a branch twice: {listed}")
 
 for path in sorted(workflows.glob("*.yml")):
     if path.name == "gradle.yml":

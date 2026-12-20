@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Tests check-gate.py against copies of the real workflows with one mutation each. Run by the actionlint job; needs no network and no Gradle."""
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -11,6 +13,7 @@ scripts = Path(__file__).resolve().parent
 workflows = scripts.parent / "workflows"
 SKIP = "(github.event.action != 'edited' || github.event.changes.base != null)"
 failures = []
+cases = 0
 
 
 def run(mutate):
@@ -32,6 +35,8 @@ def insert_step(job, step):
 
 
 def expect(name, mutate, passes, needle=""):
+    global cases
+    cases += 1
     code, out = run(mutate)
     if (code == 0) != passes or (needle and needle not in out):
         failures.append(f"{name}: exit {code}, expected {'pass' if passes else 'failure'}{' with ' + needle if needle else ''}\n{out}")
@@ -61,14 +66,16 @@ def edit_job(job, old, new):
 
 
 SEED_IF = "    if: ${{ !cancelled() }}\n"
+PR_SKIP_IF = "    if: ${{ !cancelled() && github.event_name != 'pull_request' }}\n"
 REQUIRED_IF = "    if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}\n"
 expect("the gate with plain always() fails", edit_job("required", REQUIRED_IF, "    if: always()\n"), False, "must have exactly")
 expect("the gate with !cancelled() alone fails", edit_job("required", REQUIRED_IF, "    if: ${{ !cancelled() }}\n"), False, "must have exactly")
 expect("the gate without an if fails", edit_job("required", REQUIRED_IF, ""), False, "must have exactly")
 expect("the gate with the condition and a second if fails", edit_job("required", REQUIRED_IF, REQUIRED_IF + "    if: always()\n"), False, "must have exactly")
-expect("a job that needs the seed without the cancelled guard fails", edit_job("build", SEED_IF, ""), False, "must have exactly")
-expect("the cancelled guard with another condition fails", edit_job("build", SEED_IF, "    if: ${{ !cancelled() && always() }}\n"), False, "`if:`")
-expect("the cancelled guard on the seed job itself fails", edit_job("dependency-cache", "    name: dependency cache\n", "    name: dependency cache\n" + SEED_IF), False, "`if:`")
+expect("a job that needs the seed without any guard fails", edit_job("build", PR_SKIP_IF, ""), False, "must have exactly")
+expect("a job that needs the seed with the cancelled guard only fails (it must also skip a pull request)", edit_job("build", PR_SKIP_IF, SEED_IF), False, "must have exactly")
+expect("the cancelled guard with another condition fails", edit_job("build", PR_SKIP_IF, "    if: ${{ !cancelled() && always() }}\n"), False, "must have exactly")
+expect("the seed job with the cancelled guard only fails", edit_job("dependency-cache", PR_SKIP_IF, SEED_IF), False, "must have exactly")
 expect("the cancelled guard on a job without the seed need fails", edit_job("consumer-name-guard", "    timeout-minutes: 5\n", SEED_IF + "    timeout-minutes: 5\n"), False, "`if:`")
 expect("a new step without the skip condition fails", insert_step("build", "      - run: echo new\n"), False, "must have `if:")
 expect("a new named step without the skip condition fails", insert_step("docs", "      - name: New step\n        run: echo new\n"), False, "New step")
@@ -109,7 +116,7 @@ expect("a native job that does not pass its tasks fails", edit_job("native", "  
 expect("a native job name without its shard fails", edit_job("native", ", ${{ matrix.shard }})", ")"), False, "names its shard")
 expect("a native matrix without include fails", edit_job("native", "        include:\n", "        other:\n"), False, "no `include:` list")
 expect("a step before the class is computed fails", insert_step("check-library", "      - run: echo first\n"), False, "comes before the step that computes")
-expect("a job whose class step is renamed away fails", edit_job("check-library", "classify-changes.py librarydocs ", "classify-changes.py docs "), False, "has no step that runs `classify-changes.py librarydocs`")
+expect("a job whose class step is renamed away fails", edit_job("check-library", "python3 .github/scripts/classify-changes.py librarydocs ", "python3 .github/scripts/classify-changes.py docs "), False, "has no step that runs `classify-changes.py librarydocs`")
 expect("the class step without id gate fails", edit_job("docs", "        id: gate\n", ""), False, "must have `id: gate`")
 expect("a heavy job without a class step fails", edit_job("kotlin-corpus", "python3 .github/scripts/classify-changes.py library", "echo library"), False, "has no step that runs")
 expect("a step of a job that is not heavy needs no class", insert_step("consumer-name-guard", "      - run: echo new\n        if: " + SKIP + "\n"), True)
@@ -144,7 +151,7 @@ expect("an allocation job that excludes its task fails", edit_job("allocation", 
 expect("an allocation job on the default leg only fails", edit_job("allocation", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}", "-PgraphqlJavaLeg=default"), False, "must pass `-PgraphqlJavaLeg=")
 expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
 expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {LIB}\n"), True)
-expect("an allocation job with a plain if fails", edit_job("allocation", SEED_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
+expect("an allocation job with a plain if fails", edit_job("allocation", PR_SKIP_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
 expect("an allocation job that runs a second task fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", f"./gradlew {ALLOC} :test-suite-benchmarks:test --no-daemon"), False, "as its only task")
 expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", "--no-daemon -Pallocation.update -PgraphqlJavaLeg"), False, "-Pallocation.update")
 expect("a checkout that keeps the git token fails", edit_job("allocation", "          persist-credentials: false\n", ""), False, "persist-credentials: false")
@@ -170,7 +177,8 @@ for gate_job in GATE_JOBS:
     expect(f"{gate_job}: a gate that drops the script call fails", edit_job(gate_job, '[ "$(.github/scripts/push-gate.sh)" = --push ]', '[ -n "$BEFORE" ]'), False, IN_A_ROW)
     expect(f"{gate_job}: a gate that no longer compares the script answer fails", edit_job(gate_job, '[ "$(.github/scripts/push-gate.sh)" = --push ]', '[ -n "$(.github/scripts/push-gate.sh)" ]'), False, IN_A_ROW)
     expect(f"{gate_job}: a gate that never passes --push fails", edit_job(gate_job, "            flags=(--push)\n", "            flags=()\n"), False, IN_A_ROW)
-    expect(f"{gate_job}: a gate that sets flags a second time fails", edit_job(gate_job, "          fi\n          if [ \"$EVENT\" = pull_request ]", "          fi\n          flags+=(--push)\n          if [ \"$EVENT\" = pull_request ]"), False, "assigns `flags`")
+    classify_if = 'if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then' if gate_job == "docs" else 'if [ "${#flags[@]}" -gt 0 ]; then'
+    expect(f"{gate_job}: a gate that sets flags a second time fails", edit_job(gate_job, "          fi\n          " + classify_if, "          fi\n          flags+=(--push)\n          " + classify_if), False, "assigns `flags`")
     expect(f"{gate_job}: a gate whose classifier gets no flags fails", edit_job(gate_job, ' "${flags[@]}")', ")"), False, "does not pass")
     expect(f"{gate_job}: a gate whose diff drops --no-renames fails", edit_job(gate_job, "git diff --name-only --no-renames HEAD^1 HEAD", "git diff --name-only HEAD^1 HEAD"), False, "--no-renames")
     expect(f"{gate_job}: a checkout of one commit fails", edit_job(gate_job, "fetch-depth: 2", "fetch-depth: 1"), False, "fetch-depth: 2")
@@ -179,16 +187,55 @@ expect("github.event.before inline in the script fails", edit_job("docs", 'if [ 
 expect("the token inline in the script fails", edit_job("docs", "          docs=true\n", "          docs=true\n          echo ${{ github.token }}\n"), False, "outside `env:`")
 expect("a comment may name github.event.before", edit_job("docs", "          docs=true\n", "          # github.event.before is read through env\n          docs=true\n"), True)
 expect("a comment between the wiring lines is accepted", edit_job("docs", "          flags=()\n", "          flags=()\n          # the parent must be green\n"), True)
+# The branches of `push` and `pull_request` are exactly the protected line branches (LINE_BRANCHES of check-gate.py), never a pattern: a pull request into a branch that nobody
+# protects runs the workflow of its merge ref. Each mutation changes ONE of the two lists (the first `- '1.0.x'` is the push one, the second the pull_request one).
+LIST = "      - '1.0.x'\n      - '2.0.x'\n"
+
+
+def edit_branches(event, new):
+    def mutate(text):
+        at = text.index(LIST)
+        if event == "pull_request":
+            at = text.index(LIST, at + 1)
+        return text[:at] + new + text[at + len(LIST):]
+    return mutate
+
+
+def drop_branches_key(event):
+    """The same text with the `branches:` key of the event removed together with its list."""
+    def mutate(text):
+        keyed = "    branches:\n" + LIST
+        at = text.index(keyed)
+        if event == "pull_request":
+            at = text.index(keyed, at + 1)
+        return text[:at] + text[at + len(keyed):]
+    return mutate
+
+
+for event in ("push", "pull_request"):
+    expect(f"{event}: the reverse order of the line branches passes", edit_branches(event, "      - '2.0.x'\n      - '1.0.x'\n"), True)
+    expect(f"{event}: a pattern for the line branches fails", edit_branches(event, "      - '[1-9]+.[0-9]+.x'\n"), False, "are patterns")
+    expect(f"{event}: a star pattern fails", edit_branches(event, LIST + "      - '*.*.x'\n"), False, "are patterns")
+    expect(f"{event}: a double star fails", edit_branches(event, "      - '**'\n"), False, "are patterns")
+    expect(f"{event}: a missing 2.0.x fails", edit_branches(event, "      - '1.0.x'\n"), False, "miss ['2.0.x']")
+    expect(f"{event}: a missing 1.0.x fails", edit_branches(event, "      - '2.0.x'\n"), False, "miss ['1.0.x']")
+    expect(f"{event}: an extra, unprotected branch fails", edit_branches(event, LIST + "      - '3.0.x'\n"), False, "no protected line branch")
+    expect(f"{event}: a feature branch fails", edit_branches(event, LIST + "      - 'feat/x'\n"), False, "no protected line branch")
+    expect(f"{event}: a branch listed twice fails", edit_branches(event, LIST + "      - '1.0.x'\n"), False, "twice")
+    expect(f"{event}: an inline list of the same branches passes", edit_branches(event, "      - '1.0.x'\n      - \"2.0.x\"\n"), True)
+    expect(f"{event}: an empty list fails", edit_branches(event, ""), False, "miss ['1.0.x', '2.0.x']")
+    expect(f"{event}: no branches key (every branch) fails", drop_branches_key(event), False, "no `branches:` list")
 expect("a workflow without actions: read fails", lambda t: t.replace("  contents: read\n  actions: read\n", "  contents: read\n", 1), False, "`actions: read`")
 
 # The tested-tree skip (rule 15): the marker of the job and leg, the one push-only call of tested-tree.sh and the record step that ends the job. As above, each mutation
 # is run on every gate, and each one is a change that a looser rule (line presence) would have let through.
-TREE_JOBS = {"build": ("library", "library"), "check-library": ("library", "librarydocs"), "graphql-java-compat": ("library", "library"), "build-tools": ("buildtools", "buildtools"),
+TREE_JOBS = {"build": ("library", "library"), "allocation": ("library", "library"), "check-library": ("library", "librarydocs"), "graphql-java-compat": ("library", "library"), "build-tools": ("buildtools", "buildtools"),
              "kotlin-corpus": ("library", "library"), "post-compile-corpus": ("library", "library"), "compile-time-budget": ("run", "run"), "native": ("native", "native"),
              "native-groovy-smoke": ("native", "native"), "docs": ("docs", "docs")}
 LOOKUP = 'if [ "$EVENT" = push ] && [ "$@VAR@" = true ] && [ "$(.github/scripts/tested-tree.sh "$marker")" = tested ]; then\n'
 MARKER_LINE = 'marker="tested-${tree}-${JOB}-$(printf \'%s\' "$MATRIX" | sha256sum | cut -c1-12)"\n'
 RECORD_NAME = "          name: ${{ steps.gate.outputs.marker }}\n"
+RECORD_TAIL = " && success() && github.event_name != 'pull_request'\n"   # the record step is never written by a pull request run
 ECHO_MARKER = '          echo "marker=$marker" >> "$GITHUB_OUTPUT"\n'
 
 
@@ -224,14 +271,18 @@ for job, (var, out) in TREE_JOBS.items():
     expect(f"{job}: a lookup that also runs on a pull request fails", edit_job(job, '[ "$EVENT" = push ] && [ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree', '[ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree'), False, "does not call tested-tree.sh")
     expect(f"{job}: a lookup that skips a class that is already false fails", edit_job(job, '&& [ "$' + var + '" = true ] && [ "$(.github/scripts/tested-tree', '&& [ "$(.github/scripts/tested-tree'), False, "does not call tested-tree.sh")
     expect(f"{job}: a lookup that does not compare its answer fails", edit_job(job, '"$(.github/scripts/tested-tree.sh "$marker")" = tested', '-n "$(.github/scripts/tested-tree.sh "$marker")"'), False, "does not call tested-tree.sh")
-    expect(f"{job}: a lookup that sets the class to true fails", edit_job(job, f"            {var}=false\n          fi\n          echo", f"            {var}=true\n          fi\n          echo"), False, "does not call tested-tree.sh")
+    after_lookup = "          echo"  # the class output follows the lookup
+    expect(f"{job}: a lookup that sets the class to true fails", edit_job(job, f"            {var}=false\n          fi\n{after_lookup}", f"            {var}=true\n          fi\n{after_lookup}"), False, "does not call tested-tree.sh")
     expect(f"{job}: a lookup that does not pass the marker fails", edit_job(job, 'tested-tree.sh "$marker")', 'tested-tree.sh)'), False, "does not call tested-tree.sh")
     expect(f"{job}: a second call outside the push condition fails", edit_job(job, f'          echo "{out}=', '          .github/scripts/tested-tree.sh "$marker"\n' + f'          echo "{out}='), False, "outside the push condition")
     moved = compose(edit_job(job, "          " + lookup + f"            {var}=false\n          fi\n", ""), edit_job(job, ECHO_MARKER, ECHO_MARKER + "          " + lookup + f"            {var}=false\n          fi\n"))
     expect(f"{job}: a lookup after the class is written fails", moved, False, "after the classification")
-    expect(f"{job}: a record step that is not gated on success fails", edit_job(job, " && success()\n", "\n"), False, "must have `if:")
-    expect(f"{job}: a record step gated on failure fails", edit_job(job, " && success()\n", " && failure()\n"), False, "must have `if:")
-    expect(f"{job}: a record step without the class fails", edit_job(job, f" && steps.gate.outputs.{out} == 'true' && success()\n", " && success()\n"), False, "must have `if:")
+    expect(f"{job}: a record step that is not gated on success fails", edit_job(job, RECORD_TAIL, " && github.event_name != 'pull_request'\n"), False, "must have `if:")
+    expect(f"{job}: a record step gated on failure fails", edit_job(job, RECORD_TAIL, " && failure() && github.event_name != 'pull_request'\n"), False, "must have `if:")
+    expect(f"{job}: a record step without the class fails", edit_job(job, f" && steps.gate.outputs.{out} == 'true'{RECORD_TAIL}", RECORD_TAIL), False, "must have `if:")
+    expect(f"{job}: a record step that a pull request run writes fails", edit_job(job, RECORD_TAIL, " && success()\n"), False, "must have `if:")
+    expect(f"{job}: a record step for a push only fails", edit_job(job, RECORD_TAIL, " && success() && github.event_name == 'push'\n"), False, "must have `if:")
+    expect(f"{job}: a record step that a top-level || lets through fails", edit_job(job, RECORD_TAIL, " && success() && github.event_name != 'pull_request' || always()\n"), False, "must have `if:")
     expect(f"{job}: a record step named by something else fails", edit_job(job, RECORD_NAME, "          name: tested\n"), False, "must end with exactly one step that records the marker")
     expect(f"{job}: a record step with the wrong path fails", edit_job(job, "          path: ${{ runner.temp }}/tested-tree\n", "          path: build/\n"), False, "must have `path: ${{ runner.temp }}/tested-tree`")
     expect(f"{job}: a record step that keeps the file for 90 days fails", edit_job(job, "          retention-days: 7\n          overwrite: true", "          retention-days: 90\n          overwrite: true"), False, "must have `retention-days: 7`")
@@ -251,27 +302,303 @@ expect("toJSON(matrix) in an env of another job is accepted", insert_step("actio
 expect("a call of tested-tree.sh outside a gate fails", insert_step("actionlint", f"      - run: .github/scripts/tested-tree.sh x\n        if: {SKIP}\n"), False, "nowhere else")
 expect("a comment that names tested-tree.sh is accepted", edit_job("docs", "          docs=true\n", "          # .github/scripts/tested-tree.sh is asked below\n          docs=true\n"), True)
 
+# The light pull request run (rule 13). A job of PR_SKIPPED (the seed job and the heavy jobs) is skipped on a pull request by its job-level `if:`, and `required` accepts that skip
+# for those jobs on a pull request only. `fast-check` works on a pull request and nowhere else. The mutations are run on every job of the list they concern.
+PR_SKIPPED_JOBS = {job: out for job, (out, _) in TREE_JOBS.items() if job != "docs"}   # heavy job -> the variable of its gate step
+PR_ENV = "          PR_LIGHT: ${{ github.event_name == 'pull_request' }}\n"
+SKIPPED_LIST = ["dependency-cache"] + list(PR_SKIPPED_JOBS)
+RUNS_ON_PR = ["docs", "actionlint", "consumer-name-guard", "fast-check"]
+ALL_JOBS = SKIPPED_LIST + RUNS_ON_PR
+EXACT = "must have exactly"
+
+
+def drop_need(job):
+    def mutate(text):
+        at = text.index("    needs: [", text.index("\n  required:\n")) + len("    needs: [")
+        end = text.index("]\n", at)
+        names = [n.strip() for n in text[at:end].split(",")]
+        names.remove(job)
+        return text[:at] + ", ".join(names) + text[end:]
+    return mutate
+
+
+gradle_source = (workflows / "gradle.yml").read_text()
+for job in SKIPPED_LIST:
+    expect(f"{job}: a job without the pull request skip fails", edit_job(job, PR_SKIP_IF, ""), False, EXACT)
+    for variant in ("${{ !cancelled() }}", "${{ !cancelled() && github.event_name == 'pull_request' }}", "${{ !cancelled() && github.event_name != 'push' }}",
+                    "${{ !cancelled() && github.event_name != 'merge_group' }}", "${{ !cancelled() && github.event_name != 'workflow_dispatch' }}",
+                    "${{ github.event_name != 'pull_request' }}", "${{ !cancelled() && github.event_name != 'pull_request' || always() }}",
+                    "${{ !cancelled() && github.event_name != 'pull_request' && true }}", "${{ always() && github.event_name != 'pull_request' }}", "${{ github.event_name == 'push' }}",
+                    "${{ !cancelled() && github.event_name == 'push' }}", "${{ !cancelled() && (github.event_name != 'pull_request' || github.event_name == 'pull_request') }}", "false"):
+        expect(f"{job}: a job-level if of `{variant}` fails", edit_job(job, PR_SKIP_IF, f"    if: {variant}\n"), False, EXACT)
+    expect(f"{job}: a second job-level if fails", edit_job(job, PR_SKIP_IF, PR_SKIP_IF + "    if: always()\n"), False, EXACT)
+    expect(f"{job}: a job-level if that is skipped on a pull request and on a push too fails", edit_job(job, PR_SKIP_IF, "    if: ${{ !cancelled() && github.event_name == 'merge_group' }}\n"), False, EXACT)
+    expect(f"{job}: a job that is not in the needs of required fails", lambda text, job=job: drop_need(job)(text), False, f"job `{job}` is not in the `needs:` of `required`")
+for job in PR_SKIPPED_JOBS:
+    expect(f"{job}: PR_LIGHT in the job fails", edit_job(job, "          EVENT: ${{ github.event_name }}\n", "          EVENT: ${{ github.event_name }}\n" + PR_ENV), False, "names `PR_LIGHT`")
+    expect(f"{job}: PR_LIGHT read in a later step fails", insert_before(job, "      - name: Upload test reports" if job not in ("build-tools", "native-groovy-smoke", "compile-time-budget", "native") else "      # Last step", f"      - run: echo $PR_LIGHT\n        if: {SKIP}\n        env:\n          PR_LIGHT: ${{{{ github.event_name == 'pull_request' }}}}\n"), False, "names `PR_LIGHT`")
+    expect(f"{job}: a gate that classifies a pull request fails", edit_job(job, 'if [ "${#flags[@]}" -gt 0 ]; then\n            if changed', 'if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then\n            if changed'), False, "pull_request")
+    expect(f"{job}: a gate that names pull_request elsewhere fails", edit_job(job, "          flags=()\n", "          flags=()\n          [ \"$EVENT\" = pull_request ] && true\n"), False, "names `pull_request`")
+
+# A job that works on a pull request has no job-level `if:`, and a new job is on a list.
+for job in RUNS_ON_PR:
+    expect(f"{job}: the pull request skip on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + PR_SKIP_IF), False, EXACT if job == "docs" else "has an `if:`")   # `docs` needs the seed, so rule 2 asks for its guard
+    expect(f"{job}: a job-level if on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: ${{ always() }}\n"), False, EXACT if job == "docs" else "has an `if:`")
+    expect(f"{job}: a job that is not in the needs of required fails", lambda text, job=job: drop_need(job)(text), False, f"job `{job}` is not in the `needs:` of `required`")
+expect("required: the pull request skip on `required` fails", edit_job("required", REQUIRED_IF, PR_SKIP_IF), False, "must have exactly")
+NEW_JOB = "\n  extra:\n    runs-on: ubuntu-latest\n%s    steps:\n      - run: echo extra\n        if: " + SKIP + "\n\n  required:\n"
+for label, extra_if in (("with no if", ""), ("with the pull request skip", PR_SKIP_IF), ("with the cancelled guard", SEED_IF)):
+    expect(f"a new job on no list {label} fails", lambda text, extra_if=extra_if: text.replace("\n  required:\n", NEW_JOB % extra_if, 1).replace("consumer-name-guard]", "consumer-name-guard, extra]", 1), False, "is on no list")
+expect("a new job that skips a pull request on its own steps and is on no list fails", lambda text: text.replace("\n  required:\n", NEW_JOB % "", 1).replace("consumer-name-guard]", "consumer-name-guard, extra]", 1), False, "is on no list")
+expect("a listed job that is renamed fails", lambda text: text.replace("\n  fast-check:\n", "\n  fast-checks:\n", 1).replace("dependency-cache, fast-check,", "dependency-cache, fast-checks,"), False, "is on no list")
+expect("a listed job that is missing fails", lambda text: text.replace("\n  fast-check:\n", "\n  fast-checks:\n", 1).replace("dependency-cache, fast-check,", "dependency-cache, fast-checks,"), False, "has no such job")
+
+# The verdict of `required` (rule 13): `skipped` is a success for the jobs of PR_SKIPPED on a pull request, and a failure for every job on every other event.
+env_line = re.search(r"^ +SKIPPED_ON_PR: .*$", gradle_source, re.M).group(0)
+jq_line = next(l for l in gradle_source.splitlines() if l.lstrip().startswith("not_success=$(echo"))
+expect("required: no SKIPPED_ON_PR env fails", edit_job("required", env_line + "\n", ""), False, "SKIPPED_ON_PR")
+expect("required: the list without a heavy job fails", edit_job("required", '"build",', ""), False, "SKIPPED_ON_PR")
+expect("required: the list without the seed job fails", edit_job("required", '"dependency-cache",', ""), False, "SKIPPED_ON_PR")
+for extra_job in ("docs", "actionlint", "consumer-name-guard", "fast-check", "required"):
+    expect(f"required: the list with {extra_job} fails", edit_job("required", '"dependency-cache",', f'"dependency-cache","{extra_job}",'), False, "SKIPPED_ON_PR")
+expect("required: the list on every event fails", edit_job("required", "github.event_name == 'pull_request' && '[", "github.event_name != '' && '["), False, "SKIPPED_ON_PR")
+expect("required: the list on every event but a pull request fails", edit_job("required", "github.event_name == 'pull_request' && '[", "github.event_name != 'pull_request' && '["), False, "SKIPPED_ON_PR")
+expect("required: the list in the merge queue fails", edit_job("required", "github.event_name == 'pull_request' && '[", "github.event_name == 'merge_group' && '["), False, "SKIPPED_ON_PR")
+expect("required: a list that is also read on a push fails", edit_job("required", "&& '[", "|| github.event_name == 'push' && '["), False, "SKIPPED_ON_PR")
+expect("required: a fixed list with no event fails", edit_job("required", env_line, re.sub(r"\$\{\{ .*?&& ('\[.*?\]') \|\| '\[\]' \}\}", r"\1", env_line)), False, "SKIPPED_ON_PR")
+expect("required: an empty list on a pull request fails", edit_job("required", "|| '[]' }}", "|| '[\"build\"]' }}"), False, "SKIPPED_ON_PR")
+expect("required: a jq that accepts every skipped job fails", edit_job("required", ' and (.value.result != "skipped" or (.key | IN($skipped[]) | not))', ""), False, "must contain this line")
+expect("required: a jq that accepts skipped for every key but the list fails", edit_job("required", "IN($skipped[]) | not", "IN($skipped[])"), False, "must contain this line")
+expect("required: a jq that ignores the list fails", edit_job("required", '(.key | IN($skipped[]) | not)', "false"), False, "must contain this line")
+expect("required: a jq that accepts every skipped job on a pull request fails", edit_job("required", '.value.result != "skipped" or (.key | IN($skipped[]) | not)', '.value.result != "skipped" or ($ENV.GITHUB_EVENT_NAME == "pull_request" | not)'), False, "must contain this line")
+expect("required: a second line that accepts skipped fails", edit_job("required", "          if [ -n \"$not_success\" ]; then\n", "          not_success=$(echo \"$not_success\" | grep -v '=skipped')\n          if [ -n \"$not_success\" ]; then\n"), False, "names `skipped`")
+expect("required: a step that renames skipped to success fails", edit_job("required", "          if [ -n \"$not_success\" ]; then\n", "          NEEDS=$(echo \"$NEEDS\" | sed 's/skipped/success/')\n          if [ -n \"$not_success\" ]; then\n"), False, "names `skipped`")
+expect("required: a job that is cancelled on a pull request still fails the needs list (a missing seed need)", drop_need("dependency-cache"), False, "not in the `needs:`")
+
+
+# The verdict cannot be blunted. The first group is the mutants of the review of the light pull request run (a step flag, a rewritten or an early exit of the script, a gate or a condition that
+# skips on the merge queue, an emptied `NEEDS`, a condition on the verdict step), then the variants that the same rule has to refuse.
+VERDICT = "      - name: Fail unless every gated job succeeded\n"
+VERDICT_IF = "          if [ -n \"$not_success\" ]; then\n"
+FAST_STEP = "      - name: Compile everything and run the fast checks\n"
+expect("verdict: the real needs line passes", lambda t: t, True)
+expect("verdict: NEEDS emptied fails", edit_job("required", "NEEDS: ${{ toJSON(needs) }}", "NEEDS: '{}'"), False, "must have `NEEDS: ${{ toJSON(needs) }}`")
+expect("verdict: NEEDS of another job fails", edit_job("required", "NEEDS: ${{ toJSON(needs) }}", "NEEDS: ${{ toJSON(needs.docs) }}"), False, "must have `NEEDS: ${{ toJSON(needs) }}`")
+expect("verdict: no NEEDS line fails", edit_job("required", "          NEEDS: ${{ toJSON(needs) }}\n", ""), False, "must have `NEEDS: ${{ toJSON(needs) }}`")
+expect("verdict: continue-on-error on the step fails", edit_job("required", VERDICT, VERDICT + "        continue-on-error: true\n"), False, "has `continue-on-error:`")
+expect("verdict: continue-on-error false on the step fails", edit_job("required", VERDICT, VERDICT + "        continue-on-error: false\n"), False, "has `continue-on-error:`")
+expect("verdict: an if on the step fails", edit_job("required", VERDICT, VERDICT + "        if: github.event_name == 'pull_request'\n"), False, "has `if:`")
+expect("verdict: an if that is always true fails", edit_job("required", VERDICT, VERDICT + "        if: ${{ always() }}\n"), False, "has `if:`")
+expect("verdict: an if on the first line of the step fails", edit_job("required", VERDICT, "      - if: ${{ true }}\n        name: Fail unless every gated job succeeded\n"), False, "has `if:`")
+expect("verdict: a shell of the step fails", edit_job("required", VERDICT, VERDICT + "        shell: bash {0}\n"), False, "has `shell:`")
+expect("verdict: a working directory fails", edit_job("required", VERDICT, VERDICT + "        working-directory: /tmp\n"), False, "has `working-directory:`")
+expect("verdict: a timeout on the step fails", edit_job("required", VERDICT, VERDICT + "        timeout-minutes: 1\n"), False, "has `timeout-minutes:`")
+expect("verdict: a second step of that name fails", edit_job("required", VERDICT, VERDICT + "        run: 'true'\n" + VERDICT), False, "exactly one step named")
+expect("verdict: the step renamed fails", edit_job("required", VERDICT, "      - name: Check the gated jobs\n"), False, "exactly one step named")
+expect("verdict: an extra env variable fails", edit_job("required", "          NEEDS: ${{ toJSON(needs) }}\n", "          NEEDS: ${{ toJSON(needs) }}\n          EXTRA: x\n"), False, "has the env")
+expect("verdict: an event variable in the env fails", edit_job("required", "          NEEDS: ${{ toJSON(needs) }}\n", "          NEEDS: ${{ toJSON(needs) }}\n          EVENT: ${{ github.event_name }}\n"), False, "names an event")
+expect("verdict: the script emptied of the check (not_success=) fails", edit_job("required", VERDICT_IF, "          not_success=\n" + VERDICT_IF), False, "must be exactly the lines of `VERDICT_SCRIPT`")
+expect("verdict: an early exit 0 on the merge queue fails", edit_job("required", VERDICT_IF, "          [ \"$GITHUB_EVENT_NAME\" = merge_group ] && exit 0\n" + VERDICT_IF), False, "names an event")
+expect("verdict: an early exit 0 on the merge queue fails the script pin too", edit_job("required", VERDICT_IF, "          [ \"$GITHUB_EVENT_NAME\" = merge_group ] && exit 0\n" + VERDICT_IF), False, "`VERDICT_SCRIPT`")
+expect("verdict: an exit 0 on no event fails", edit_job("required", VERDICT_IF, "          exit 0\n" + VERDICT_IF), False, "`VERDICT_SCRIPT`")
+expect("verdict: an exit 0 at the end fails", edit_job("required", "            exit 1\n          fi\n", "            exit 1\n          fi\n          exit 0\n"), False, "`VERDICT_SCRIPT`")
+expect("verdict: a failure that is swallowed fails", edit_job("required", "            exit 1\n", "            exit 0\n"), False, "`VERDICT_SCRIPT`")
+expect("verdict: a rewrite of not_success before the check fails", edit_job("required", VERDICT_IF, "          not_success=${not_success:-}\n" + VERDICT_IF), False, "`VERDICT_SCRIPT`")
+expect("verdict: a set +e before the check fails", edit_job("required", VERDICT_IF, "          set +e\n" + VERDICT_IF), False, "`VERDICT_SCRIPT`")
+expect("verdict: an event name in a comment of the script passes", edit_job("required", VERDICT_IF, "          # on merge_group the same verdict holds\n" + VERDICT_IF), True)
+expect("a gate that skips on the merge queue fails", edit_job("build", "          library=true\n", "          library=true\n          [ \"$EVENT\" = merge_group ] && library=false\n"), False, "names `merge_group`")
+expect("a step condition that skips on the merge queue fails", edit_job("build", "steps.gate.outputs.library == 'true'\n", "steps.gate.outputs.library == 'true' && github.event_name != 'merge_group'\n"), False, "names `merge_group`")
+expect("a comment that names merge_group passes", insert_before("build", "      - uses: ./.github/actions/setup-build\n", "      # the merge_group run is the full matrix\n"), True)
+expect("continue-on-error on the fast check step fails", edit_job("fast-check", FAST_STEP, FAST_STEP + "        continue-on-error: true\n"), False, "of job `fast-check` has `continue-on-error:`")
+expect("continue-on-error on a work step of a heavy job fails", edit_job("build", "      - name: Build with Gradle\n", "      - name: Build with Gradle\n        continue-on-error: true\n"), False, "of job `build` has `continue-on-error:`")
+expect("continue-on-error on a step of actionlint fails", insert_step("actionlint", "      - name: Lint again\n        continue-on-error: true\n        if: " + SKIP + "\n        run: 'true'\n"), False, "of job `actionlint` has `continue-on-error:`")
+expect("continue-on-error on a step of docs fails", insert_step("docs", "      - name: Check again\n        continue-on-error: true\n        if: " + SKIP + "\n        run: 'true'\n"), False, "of job `docs` has `continue-on-error:`")
+expect("continue-on-error on the mirror step of required fails", edit_job("required", "      - name: Mirror the real run on a title or body edit\n", "      - name: Mirror the real run on a title or body edit\n        continue-on-error: true\n"), False, "of job `required` has `continue-on-error:`")
+expect("continue-on-error on a seed step in another job fails", insert_step("docs", "      - name: Save the POMs of checkPom\n        continue-on-error: true\n        if: " + SKIP + "\n        run: 'true'\n"), False, "of job `docs` has `continue-on-error:`")
+expect("continue-on-error on a step named like a record step in required fails", insert_step("required", "      - name: Record that this tree passed\n        continue-on-error: true\n        run: 'true'\n"), False, "of job `required` has `continue-on-error:`")
+
+
+def skipped_on_pr(text, event):
+    """The value of `SKIPPED_ON_PR` for an event, as the runner evaluates `${{ github.event_name == 'pull_request' && '[...]' || '[]' }}`."""
+    m = re.search(r"^ +SKIPPED_ON_PR: \$\{\{ github\.event_name == 'pull_request' && '(\[.*?\])' \|\| '\[\]' \}\}$", text, re.M)
+    return None if m is None else (m.group(1) if event == "pull_request" else "[]")
+
+
+def verdict_script(text):
+    start = text.index("      - name: Fail unless every gated job succeeded")
+    run_at = text.index("        run: |\n", start)
+    script = []
+    for l in text[run_at:].split("\n")[1:]:
+        if l.strip() and not l.startswith("          "):
+            break
+        script.append(l[10:])
+    return "\n".join(script) + "\n"
+
+
+def verdict(text, event, results):
+    needs = {job: {"result": results.get(job, "success"), "outputs": {}} for job in re.search(r"    needs: \[(.*?)\]\n", text[text.index("\n  required:\n"):]).group(1).replace(" ", "").split(",")}
+    env = {**os.environ, "NEEDS": json.dumps(needs), "SKIPPED_ON_PR": skipped_on_pr(text, event) or ""}
+    return subprocess.run(["bash", "-e", "-c", verdict_script(text)], env=env, capture_output=True, text=True).returncode
+
+
+def verdict_failures(text):
+    """What the `required` verdict step does wrong for `text`: one line per scenario whose exit status is not the documented one (the empty list for the real file)."""
+    wrong = []
+    listed = json.loads(skipped_on_pr(text, "pull_request") or "[]")
+    for event in ("pull_request", "merge_group", "push", "workflow_dispatch"):
+        if json.loads(skipped_on_pr(text, event) or "[]") != (listed if event == "pull_request" else []):
+            wrong.append(f"the list of skips is not empty on {event}")
+        if verdict(text, event, {}) != 0:
+            wrong.append(f"required on {event}: every job green must pass")
+        for job in ALL_JOBS:
+            for result in ("failure", "cancelled", "skipped"):
+                code = verdict(text, event, {job: result})
+                accepted = (result == "skipped" and event == "pull_request" and job in SKIPPED_LIST) or (job == "dependency-cache" and result in ("failure", "cancelled"))
+                if (code == 0) != accepted:
+                    wrong.append(f"required on {event} with {job}={result}: exit {code}, expected {'pass' if accepted else 'failure'}")
+        every_skip = {job: "skipped" for job in SKIPPED_LIST}
+        want = 0 if event == "pull_request" else 1
+        if verdict(text, event, every_skip) != want:
+            wrong.append(f"required on {event} with every job of PR_SKIPPED skipped: expected exit {want}")
+        for job in RUNS_ON_PR:
+            if verdict(text, event, {**every_skip, job: "skipped"}) == 0:
+                wrong.append(f"required on {event} passes with {job} skipped")
+        if verdict(text, event, {**every_skip, "build": "failure"}) == 0:
+            wrong.append(f"required on {event} passes with build failed")
+    return wrong
+
+
+if shutil.which("jq") is None:
+    failures.append("jq is not installed: the verdict of `required` cannot be run")
+else:
+    if sorted(json.loads(skipped_on_pr(gradle_source, "pull_request") or "[]")) != sorted(SKIPPED_LIST):
+        failures.append(f"`required` does not accept a skip on a pull request for exactly {sorted(SKIPPED_LIST)}")
+    failures.extend(verdict_failures(gradle_source))
+    # the scenarios must tell the real script from a mutant that check-gate.py also rejects, otherwise they prove nothing
+    mutants = {
+        "a jq that accepts every skipped job": edit_job("required", ' and (.value.result != "skipped" or (.key | IN($skipped[]) | not))', ""),
+        "a list on every event": edit_job("required", "github.event_name == 'pull_request' && '[", "github.event_name != '' && '["),
+        "a list without the seed job": edit_job("required", '"dependency-cache",', ""),
+        "a list with docs": edit_job("required", '"dependency-cache",', '"dependency-cache","docs",'),
+        "a jq that accepts skipped for no job": edit_job("required", "IN($skipped[]) | not", "IN($skipped[])"),
+    }
+    for label, mutate in mutants.items():
+        if not verdict_failures(mutate(gradle_source)):
+            failures.append(f"the verdict scenarios do not tell the mutant `{label}` from the real script")
+
+# The behaviour of the real gate steps, run as the runner runs them (bash, the env of the step) in a scratch repository of two commits. A heavy job never runs on a pull request (its job-level
+# `if:`), so its gate is run on `push`, `merge_group` and `workflow_dispatch`, where the queue and a manual run run everything; `docs` classifies a pull request; `fast check` works on a pull request only.
+def gate_script(text, job):
+    start = text.index(f"\n  {job}:\n")
+    found = re.search(r"\n  \S", text[start + 1:])
+    body = text[start:start + 1 + found.start() if found else len(text)].split("\n")
+    at = next(i for i, l in enumerate(body) if l == "        id: gate")
+    run_at = next(i for i in range(at, len(body)) if body[i] == "        run: |")
+    script = []
+    for l in body[run_at + 1:]:
+        if l.strip() and not l.startswith("          "):
+            break
+        script.append(l[10:])
+    return "\n".join(script) + "\n"
+
+
+def scratch_repo(root, changed):
+    root.mkdir(parents=True, exist_ok=True)
+    repo = root / "repo"
+    shutil.copytree(scripts, repo / ".github" / "scripts", ignore=shutil.ignore_patterns("__pycache__", "testdata"))
+    shims = root / "bin"
+    shims.mkdir(parents=True)
+    if shutil.which("sha256sum") is None:   # macOS has shasum only; the runners have sha256sum
+        (shims / "sha256sum").write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
+        (shims / "sha256sum").chmod(0o755)
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "PATH": f"{shims}:{os.environ['PATH']}"}
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
+        subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+    for path in changed:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("changed\n")
+    for args in (["add", "-A"], ["commit", "-q", "-m", "change"]):
+        subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+    return repo, env
+
+
+def gate_output(text, job, repo, env, event, out):
+    script = gate_script(text, job)
+    with tempfile.TemporaryDirectory() as tmp:
+        github_output = Path(tmp) / "output"
+        github_output.write_text("")
+        run_env = {**env, "EVENT": event, "PR_LIGHT": "true" if event == "pull_request" else "false", "BEFORE": "", "GH_TOKEN": "x", "JOB": job, "MATRIX": "{}", "RUNNER_TEMP": tmp,
+                   "GITHUB_OUTPUT": str(github_output), "GITHUB_REPOSITORY": "x/y"}
+        result = subprocess.run(["bash", "-e", "-c", script], cwd=repo, env=run_env, capture_output=True, text=True)
+        if result.returncode != 0:
+            return f"exit {result.returncode}: {result.stderr[-300:]}"
+        return dict(l.split("=", 1) for l in github_output.read_text().splitlines() if "=" in l).get(out)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    gradle_text = (workflows / "gradle.yml").read_text()
+    source_repo, source_env = scratch_repo(Path(tmp) / "source", ["graphql-tools/src/main/java/Example.java"])
+    docs_repo, docs_env = scratch_repo(Path(tmp) / "docs", ["docs/note.md"])
+    outputs = {**{job: out for job, (_, out) in TREE_JOBS.items()}, "fast-check": "librarydocs"}
+    for job, out in outputs.items():
+        for event in ("pull_request", "merge_group", "push", "workflow_dispatch"):
+            if event == "pull_request" and job in PR_SKIPPED_JOBS:
+                continue   # skipped by its job-level `if:`: the gate never runs
+            got = gate_output(gradle_text, job, source_repo, source_env, event, out)
+            works = {"fast-check": event == "pull_request"}.get(job, True)
+            if got != ("true" if works else "false"):
+                failures.append(f"the gate of {job} on {event} for a source change wrote {out}={got!r}, expected {'true' if works else 'false'}")
+        if job in ("docs", "fast-check"):
+            got = gate_output(gradle_text, job, docs_repo, docs_env, "pull_request", out)
+            if got != "false":   # a documents-only change: `docs` and `fast check` classify it as nothing they read
+                failures.append(f"the gate of {job} on a pull request that changes only a design note wrote {out}={got!r}, expected false")
+        if job in PR_SKIPPED_JOBS:
+            # a heavy job on a manual run or in the queue runs even for a documents-only change: only a push classifies
+            for event in ("merge_group", "workflow_dispatch"):
+                got = gate_output(gradle_text, job, docs_repo, docs_env, event, out)
+                if got != "true":
+                    failures.append(f"the gate of {job} on {event} for a documents-only change wrote {out}={got!r}, expected true: the queue and a manual run run every job")
+
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
-expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
-expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")
-expect("a push-only cancel fails both rules", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
-expect("a pull request that does not cancel fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: false"), False, "does not cover `pull_request`")
-expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.workflow }}", "  # group by github.sha is wrong\n  group: ${{ github.workflow }}", 1), True)
+CANCEL = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+QUEUE_GROUP = "format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref)"
+expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.sha,"), False, "names the commit")
+expect("a push that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a push-only cancel fails both rules", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
+expect("a pull request that does not cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: false"), False, "does not cover `pull_request`")
+expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.event_name", "  # group by github.sha is wrong\n  group: ${{ github.event_name", 1), True)
 expect("a workflow without a concurrency group fails", lambda t: t.replace("  group: ${{", "  grp: ${{", 1), False, "no `concurrency: group:`")
+# Rule 17: the batching form of the concurrency. Each mutation of the pinned form fails, and each says what is wrong.
+expect("a merge queue that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'merge_group' }}")), False, "covers `merge_group`")
+expect("cancel-in-progress true for every event fails", lambda t: t.replace(CANCEL, "cancel-in-progress: true"), False, "pinned form")
+expect("a merge-queue-only cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'merge_group' }}"), False, "covers `merge_group`")
+expect("a queue group without the base ref fails", lambda t: t.replace(QUEUE_GROUP, "format('{0}-merge-queue', github.workflow)"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the ref of the merge group fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.ref"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the head ref (a group per commit of the queue) fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.event.merge_group.head_ref"), False, "github.event.merge_group.base_ref")
+expect("the queue group applied to every event fails", lambda t: t.replace("github.event_name == 'merge_group' && " + QUEUE_GROUP + " || ", "").replace("group: ${{ format('{0}-{1}-{2}'", "group: ${{ " + QUEUE_GROUP + " || format('{0}-{1}-{2}'"), False, "not selected by")
+expect("the queue group as the only group of every event fails", lambda t: re.sub(r"(?m)^  group: .*$", "  group: ${{ " + QUEUE_GROUP + " }}", t), False, "not selected by")
+expect("cancel-in-progress for push beside the queue fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a dispatch run that cancels fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'workflow_dispatch' }}")), False, "pinned form")
+expect("a pull request group changed to the group of its base fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.base_ref,"), False, "pinned form")
+expect("a prefix on the queue group changed fails", lambda t: t.replace("'{0}-merge-queue-{1}'", "'{0}-queue-{1}'"), False, "pinned form")
+# A job-level concurrency adds a group that nothing pins: it is banned on every job, the heavy ones, the seed job, the light ones and the gate.
+for job in ("actionlint", "build", "dependency-cache", "native", "required"):
+    expect(f"a job-level concurrency on {job} fails", edit_job(job, "    runs-on:", "    concurrency:\n      group: own-${{ github.run_id }}\n      cancel-in-progress: true\n    runs-on:"), False, "has a `concurrency:` of its own")
 
 
-def concurrency(event, ref, action=None, base=None, run_id=1):
-    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, == and string contexts)."""
+def concurrency(event, ref, action=None, base=None, run_id=1, base_ref=None):
+    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, ==, format() and string contexts)."""
     text = (workflows / "gradle.yml").read_text()
     contexts = [("github.workflow", "Java CI"), ("github.event_name", event), ("github.run_id", run_id), ("github.ref", ref),
-                ("github.event.action", action), ("github.event.changes.base", base)]
+                ("github.event.action", action), ("github.event.changes.base", base), ("github.event.merge_group.base_ref", base_ref)]
 
     def evaluate(expression):
         def one(match):
             e = match.group(1)
             for name, value in contexts:
                 e = e.replace(name, repr(value))
-            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None")))
+            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None"), {"format": lambda f, *a: f.format(*a)}))
         return re.sub(r"\$\{\{(.+?)\}\}", one, expression)
 
     return (evaluate(re.search(r"^  group: (.+)$", text, re.M).group(1)),
@@ -279,6 +606,8 @@ def concurrency(event, ref, action=None, base=None, run_id=1):
 
 
 def expect_concurrency(name, got, group, cancel):
+    global cases
+    cases += 1
     if got != (group, cancel):
         failures.append(f"{name}: got {got}, expected {(group, cancel)}")
 
@@ -288,9 +617,23 @@ expect_concurrency("a title edit has its own group", concurrency("pull_request",
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a 2.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", False)
 expect_concurrency("a 1.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/1.0.x"), "Java CI-refs/heads/1.0.x-code", False)
-expect_concurrency("a 2.0.x merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
 expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/2.0.x", run_id=4242), "Java CI-4242-code", False)
-expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
+QUEUE = "refs/heads/gh-readonly-queue/2.0.x/pr-1-abc"
+expect_concurrency("a merge group run has a group per base branch and is never cancelled", concurrency("merge_group", QUEUE, base_ref="refs/heads/2.0.x"), "Java CI-merge-queue-refs/heads/2.0.x", False)
+expect_concurrency("a merge group run of another base has another group", concurrency("merge_group", "refs/heads/gh-readonly-queue/1.0.x/pr-2-def", base_ref="refs/heads/1.0.x"), "Java CI-merge-queue-refs/heads/1.0.x", False)
+expect_concurrency("every group of one queue has the same group, whatever its temporary branch", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-7-fed", base_ref="refs/heads/2.0.x"), "Java CI-merge-queue-refs/heads/2.0.x", False)
+queue_group = concurrency("merge_group", QUEUE, base_ref="refs/heads/2.0.x")[0]
+# No other event can land in the queue group of a base, so a pull request, push or manual run neither waits behind a queue run nor is replaced by one; only a pull request cancels.
+for other, args in (("pull_request", ("refs/pull/9/merge", "synchronize")), ("pull_request", ("refs/pull/9/merge", "edited")), ("push", ("refs/heads/2.0.x",)), ("workflow_dispatch", ("refs/heads/2.0.x",))):
+    cases += 1
+    group, cancel = concurrency(other, *args, base_ref="refs/heads/2.0.x")
+    if group == queue_group:
+        failures.append(f"a {other} run shares the group of the merge queue: {group}")
+    if cancel != (other == "pull_request"):
+        failures.append(f"a {other} run has cancel-in-progress {cancel}")
+cases += 1
+if concurrency("push", "refs/heads/2.0.x")[0] == concurrency("pull_request", "refs/pull/9/merge", "synchronize")[0]:
+    failures.append("a push and a pull request share a group")
 
 
 
@@ -351,4 +694,4 @@ if failures:
     for f in failures:
         print(f"FAIL {f}", file=sys.stderr)
     sys.exit(1)
-print("test-check-gate: all cases pass")
+print(f"test-check-gate: all {cases} mutation and concurrency cases pass, and the gate steps behave as documented on every event")

@@ -74,6 +74,18 @@ The cached entry is shared across requests. While the entry stays in the cache, 
 
 Clients that send the same text with different literals fill the cache with distinct documents. Send values as variables, so that the text is stable.
 
+=== Guarding the parsed document without losing the cache
+
+An application that wants its own rule over the parsed document, such as a size limit, or that resolves the text of a query before the lookup, such as a persisted-query hash, declares a api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[] bean. It is a link in a chain that ends at the library's cache (or, when `document-cache-size` is `0`, at a lookup that parses and validates every time): it receives the `ExecutionInput` and a function `next` that calls the following link, and returns the future of the entry. Do not set a `PreparsedDocumentProvider` in a `GraphQLBuilderCustomizer` for this: that provider replaces the cache and the decorators, and every request is then parsed and validated again.
+
+snippet::example.decorator.DocumentDecoratorFactory[project-base="test-suite", source="test", tags="decorator", indent="0"]
+
+Several decorators are ordered by `@Order` (or `Ordered`): the lowest order is the outermost link and runs first, like the lowest order of a `GraphQLFieldFetcherDecorator`, and the highest order is the innermost, next to the cache. A decorator runs on every execution, cached or not, so the rule judges a cached document again. To reject an operation, return a completed future of an entry that carries an error, as the example does. Continue on the future that `next` returns (`thenApply`), not on another executor, so that the propagated context stays in place. The document of a cached entry is shared, so never mutate it.
+
+A decorator can call `next` with another `ExecutionInput`, and the cache is then keyed by the text of that input. The execution receives the changed input only when the document is parsed, which is a cache miss; on a cache hit it continues with the original input. So change only the query text that is looked up, such as the text behind a persisted-query hash. A change to the variables or the operation name does not reach the execution reliably.
+
+The decorators are not called when the application provides its own `GraphQL` bean.
+
 == Depth and complexity
 
 An operation over `max-depth` or `max-complexity` is rejected before any resolver runs. The response has no `data` and one error, with `extensions.classification` `ExecutionAborted`, and its message says the limit and the measured value. Nesting counts one per selected field level, so `{ a { b { c } } }` has depth 3 and complexity 3. Fragments and inline fragments are expanded. An introspection query nests about a dozen levels, so a low `max-depth` rejects the introspection query of a client tool.
@@ -91,7 +103,7 @@ With `introspection: false`, a query for `+__schema+` or `+__type+` fails valida
 
 `micronaut.graphql.tools.execution.timeout` takes a duration such as `500ms` or `10s`. The clock starts when the operation arrives, before it waits for its executor, and stops when graphql-java has the result. When it runs out:
 
-* the client gets an error at once, with `extensions.code` `EXECUTION_TIMEOUT`;
+* the client gets an error at once, with `extensions.code` `EXECUTION_TIMEOUT`, and the HTTP status `200` unless `micronaut.graphql.tools.http.execution-timeout-status` sets one (see <<operation-failure-status,Status of an operation-level failure>>);
 * the execution is marked cancelled, as it is when a client disconnects (see <<execution,Execution>>), so the continuation of an async field that completes later is aborted with graphql-java's `AbortExecutionException`, and no later async field starts;
 * a resolver that is already running is not interrupted.
 

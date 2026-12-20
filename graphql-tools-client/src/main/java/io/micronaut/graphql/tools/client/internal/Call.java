@@ -21,7 +21,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
@@ -45,12 +45,12 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
     private final boolean unwrap;
     private final boolean failOnErrorStatus;
     private final Outcome outcome;
-    private final Consumer<HttpHeaders> observer;
+    private final Consumer<HttpHeaders> responseHeadersObserver;
     private volatile Subscription subscription;
 
     Call(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
-         @Nullable Consumer<HttpHeaders> observer) {
-        this.observer = observer;
+         @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+        this.responseHeadersObserver = responseHeadersObserver;
         this.codec = codec;
         this.responseType = responseType;
         this.unwrap = unwrap;
@@ -103,9 +103,9 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
         }
     }
 
-    private void observe(HttpResponse<?> response) {
-        if (observer != null) {
-            observer.accept(response.getHeaders());
+    void observe(HttpResponse<?> response) {
+        if (responseHeadersObserver != null) {
+            responseHeadersObserver.accept(response.getHeaders());
         }
     }
 
@@ -135,7 +135,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
                 yield null;
             }
         };
-        completeResponse((R) result, response.errors().isEmpty() ? ClientRequestOutcome.SUCCESS : ClientRequestOutcome.ERROR);
+        completeResponse((R) result, response.errors().isEmpty() ? GraphQLClientOutcome.SUCCESS : GraphQLClientOutcome.ERROR);
     }
 
     @Override
@@ -154,7 +154,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
         return completeExceptionally(failure);
     }
 
-    boolean completeResponse(R result, ClientRequestOutcome requestOutcome) {
+    boolean completeResponse(R result, GraphQLClientOutcome requestOutcome) {
         return super.complete(result);
     }
 

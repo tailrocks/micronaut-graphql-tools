@@ -75,6 +75,35 @@ The builder uses the configuration as given and never changes it, so every value
 
 A transport that you create and pass to `httpClient(...)` is yours, and the builder does not change it: create it with `HttpClient.create(url, configuration)` and a configuration that has `followRedirects` off, unless you want the redirects of Micronaut. The `HttpClient.create(url)` of the example above follows redirects.
 
+[[clientWideSettings]]
+=== Settings for every call
+
+The `@ClientFilter` filters of a service id and the observer beans of an application do not apply to a client from the builder. Three builder settings give it client-wide headers, request customizers and observers of its own; they do not make it an injected client, which also has the `@ClientFilter` filters of its service id and the propagation of the trace context, and a client from the builder has neither (the list under Observers below says what else differs). Each setting can be set more than once, and each applies to every call of the client and of its sessions, whichever variant the call uses.
+
+* `header(name, value)` sets a header on every call, with or without a session. Setting the same name again, regardless of case, replaces the earlier value. The name must be an HTTP token and the value must not contain a control character (a carriage return, a line feed or NUL, for example; a horizontal tab is allowed) or a character above U+00FF (the value is ISO-8859-1, or Latin-1, text), so `é` is accepted and the euro sign is not, or the setting throws an `IllegalArgumentException` that names the code point and its index. `Content-Type` and `Cookie`, in any case, are rejected the same way: the client sets `Content-Type` for the body of each call, and the cookie jar of the session owns `Cookie`. Framing headers such as `Host`, `Content-Length` and `Transfer-Encoding` are not checked: the transport and the body of each call own them, so setting one client-wide is your responsibility and is better left out.
+* `requestCustomizer(customizer)` adds a `Consumer<MutableHttpRequest<?>>` that runs on every call, for example to add a token that it reads when the call starts. It sees the `graphql.operation.name` and `graphql.operation.type` request attributes, runs on the thread that makes the call, and must not block. It must not set `Content-Type` or `Cookie`, for the same reason, but the customizer is not checked, unlike `header`. A customizer that throws fails the call before any observer sees it. Customizers run in the order in which they were added.
+* `observer(observer)` adds a `GraphQLClientObserver`: it sees the start of each HTTP query or mutation call, the HTTP response, and the end of the call with its outcome. Every observer sees every call, in the order in which they were added.
+
+snippet::example.client.ClientWideSettingsTest[project-base="test-suite", source="serdeTest", tags="client-wide-settings", indent="0"]
+
+The order of one request is: the client-wide headers, the client-wide customizers, the headers and cookies of the session, and then the customizer of the call. The client sets each header with replace semantics, so a header of a later step wins over the same name from an earlier one: a header of the call wins over the session, the session wins over the client-wide header, and a client-wide customizer can replace a client-wide header. A customizer that adds a value with `MutableHttpRequest#header` instead of replacing it sends both values; use `getHeaders().set(...)` to replace. The `Accept` header that the client sets is replaced the same way.
+
+==== Observers
+
+An observer sees the HTTP query and mutation calls of a client that reach the HTTP exchange. Subscriptions and the calls of the WebSocket client are not observed. A call on a closed client, and a call whose request customizer throws, fail without a `start` and without an `end`.
+
+`GraphQLClientObserver.start(operationName, operationType)` is called immediately before the HTTP exchange and returns a token, which the other two methods receive for the same call: the observer is shared by every call, so it keeps no per-call state of its own: a start time, for example, goes in the token. `end(token, operationName, operationType, outcome)` is called once when the call ends with `GraphQLClientOutcome.SUCCESS`, or with `ERROR` for a response with GraphQL errors, a failure of any kind (a connection error, a timeout, a decode failure, an error status turned into an exception) and a cancellation. It carries neither the HTTP status nor the cause of a failure, so an observer that needs the status keeps it in its token, where `responseReceived` can put it.
+
+`responseReceived(token, status, headers)` is optional. It is called at most once, between `start` and `end`, when the server answered with an HTTP response, for a 2xx and for a 4xx or 5xx status alike, before the call classifies the response. It is called after the response body was read in full, not when the first byte arrives. It sees the headers of a response that the call turns into an exception or that carries GraphQL errors, for example `Retry-After` or a CSRF token. It is not called when no response arrived, such as a connection error or a timeout. A response of a call that was cancelled before it arrived is not reported.
+
+`start` runs on the thread that makes the call, before the exchange. `responseReceived` and `end` run on the thread that completes the call, usually an event loop thread of the HTTP client, so they must not block. The `end` of a call that is cancelled runs on the thread that cancels it. When a call is cancelled, or completed from outside, while `responseReceived` is running on another thread, the future of the call is already done, the other thread does not wait, and `end` runs on the reporting thread right after `responseReceived` returns, so `end` never comes before `responseReceived`.
+
+The three methods of one call never overlap, and each happens before the next even when they run on different threads, so the token of a call needs no synchronization of its own. Different calls do overlap, so the observer itself must be thread-safe.
+
+A `RuntimeException` that a method throws is logged and does not fail the call or hide it from the other observers. An `Error` is not caught. An `Error` from `start` propagates to the caller of the client, the call is not sent, and the observers that had already started get no `end`. An `Error` from `responseReceived` fails the call, which still ends with `ERROR`; the observers after it do not see the response.
+
+A bean of type `GraphQLClientObserver` feeds every injected client and every declarative client in the same way. The metrics module is such a bean: it records `graphql.client.requests` for them (see <<observability,Observability>>). The two sets are separate: the observers of the builder apply to the client that it builds only, and the beans apply to injected clients only.
+
 [[clientRuntimeEndpoint]]
 === A client for an endpoint that is known at run time
 
@@ -88,7 +117,8 @@ A transport that you create and pass to `httpClient(...)` is yours, and the buil
 
 A client from the builder differs from an injected one in what it does not carry:
 
-* It has no client observers. An injected client reports each request to the observers that the application's modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder passes no observers, so it records no `graphql.client.requests` timer, whatever transport it uses.
+* It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client reports each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
+* It adds no trace or baggage headers, and the `@ClientFilter` filters of a service id do not apply to it, so a call to any host carries the trace context of the caller only when the application sets those headers, for example in `requestCustomizer`. The builder has no setting that propagates the trace context.
 * It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates, from the configuration that you give it or with the default above, or that you supply.
 * The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
 

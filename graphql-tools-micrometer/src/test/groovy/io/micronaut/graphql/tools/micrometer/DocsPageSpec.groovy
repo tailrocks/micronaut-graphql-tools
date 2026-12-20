@@ -37,7 +37,10 @@ class DocsPageSpec extends Specification {
                  GraphQLMetrics.OPERATION_TAG, GraphQLMetrics.OUTCOME_TAG,
                  GraphQLMetrics.OPERATION_TYPE_TAG,
                  GraphQLMetrics.LOADER_TAG, GraphQLMetrics.ANONYMOUS_OPERATION,
-                 GraphQLMetrics.OTHER_OPERATION]
+                 GraphQLMetrics.OTHER_OPERATION,
+                 GraphQLMetrics.DATA_LOADER_CACHE_LOOKUPS, GraphQLMetrics.DATA_LOADER_CACHE_EVICTIONS, GraphQLMetrics.RESULT_TAG,
+                 GraphQLMetrics.RESULT_HIT, GraphQLMetrics.RESULT_JOIN, GraphQLMetrics.RESULT_MISS, GraphQLMetrics.CAUSE_TAG,
+                 GraphQLMetrics.CAUSE_SIZE, GraphQLMetrics.CAUSE_EXPIRED]
     }
 
     void "the page documents the key #key"() {
@@ -45,7 +48,8 @@ class DocsPageSpec extends Specification {
         page.contains("`${key}`")
 
         where:
-        key << ['micronaut.metrics.binders.graphql.enabled', 'micronaut.metrics.binders.graphql.max-operations']
+        key << ['micronaut.metrics.binders.graphql.enabled', 'micronaut.metrics.binders.graphql.max-operations',
+                'micronaut.metrics.binders.graphql.shared-cache.enabled']
     }
 
     void "the page documents the DataLoader statistics key"() {

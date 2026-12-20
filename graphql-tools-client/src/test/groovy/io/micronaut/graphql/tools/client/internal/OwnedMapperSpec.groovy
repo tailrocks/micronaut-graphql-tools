@@ -500,7 +500,7 @@ class OwnedMapperSpec extends Specification {
     /** What the builder hands out for a client that owns the transport and the mapper that the test chooses. */
     private GraphQLHttpClient.Managed managed(HttpClient transport, ObjectMapper.CloseableObjectMapper mapper) {
         GraphQLHttpClientFactory.createManaged(transport, GraphQLCodec.create(mapper), endpoint.toString(), '/graphql',
-                CookieJar.Limits.DEFAULT, [:], java.time.Clock.systemUTC(), false, transport, mapper)
+                CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.EMPTY_OBSERVERS, null, [:], java.time.Clock.systemUTC(), false, transport, mapper)
     }
 
     private ObjectMapper.CloseableObjectMapper closeable() {

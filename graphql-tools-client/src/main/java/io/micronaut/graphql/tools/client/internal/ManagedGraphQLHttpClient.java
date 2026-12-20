@@ -19,12 +19,15 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.serde.ObjectMapper;
 
 import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * A programmatic client that closes only the transport and the mapper it created, and sends nothing once it is closed.
@@ -39,9 +42,10 @@ final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements
     private final AtomicBoolean closed = new AtomicBoolean();
 
     ManagedGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
+                             GraphQLClientObserver[] observers, @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                              Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
                              @Nullable HttpClient ownedTransport, @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
-        super(transport, codec, endpoint, path, cookieLimits, EMPTY_OBSERVERS, sessionHeaders, sessionClock, failOnErrorStatus);
+        super(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders, sessionClock, failOnErrorStatus);
         this.ownedTransport = ownedTransport;
         this.ownedMapper = ownedMapper;
     }

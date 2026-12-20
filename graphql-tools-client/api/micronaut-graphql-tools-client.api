@@ -60,8 +60,11 @@ public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Buil
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder sessionHeaders(java.util.Map<java.lang.String, java.lang.String>);
   public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed build();
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder failOnErrorStatus(boolean);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder header(java.lang.String, java.lang.String);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder httpClientConfiguration(io.micronaut.http.client.HttpClientConfiguration);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder modelPackages(java.lang.String...);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder observer(io.micronaut.graphql.tools.client.observer.GraphQLClientObserver);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder requestCustomizer(java.util.function.Consumer<io.micronaut.http.MutableHttpRequest<?>>);
 }
 
 public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Managed extends io.micronaut.graphql.tools.client.GraphQLHttpClient,java.lang.AutoCloseable {
@@ -197,6 +200,10 @@ public final class io.micronaut.graphql.tools.client.OperationType extends java.
   public static io.micronaut.graphql.tools.client.OperationType[] values();
 }
 
+public interface io.micronaut.graphql.tools.client.OtherType {
+  public abstract java.lang.String __typename();
+}
+
 public abstract class io.micronaut.graphql.tools.client.ScalarCodec<T> implements io.micronaut.serde.Serializer<java.lang.Object>, io.micronaut.serde.Deserializer<java.lang.Object> {
   protected abstract T read(io.micronaut.serde.Decoder) throws java.io.IOException;
   protected abstract void write(io.micronaut.serde.Encoder, T) throws java.io.IOException;
@@ -321,4 +328,17 @@ public class io.micronaut.graphql.tools.client.exceptions.GraphQLTransportExcept
   public static final int NO_STATUS = -1;
   public static final java.lang.String CODE = "transport-error";
   public static final java.lang.String TIMEOUT_CODE = "transport-timeout";
+}
+
+public interface io.micronaut.graphql.tools.client.observer.GraphQLClientObserver {
+  public abstract java.lang.Object start(java.lang.String, io.micronaut.graphql.tools.client.OperationType);
+  public abstract void end(java.lang.Object, java.lang.String, io.micronaut.graphql.tools.client.OperationType, io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome);
+  public default void responseReceived(java.lang.Object, int, io.micronaut.http.HttpHeaders);
+}
+
+public final class io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome extends java.lang.Enum<io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome> {
+  public static final io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome SUCCESS;
+  public static final io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome ERROR;
+  public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome[] values();
 }

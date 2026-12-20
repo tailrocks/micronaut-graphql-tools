@@ -18,40 +18,41 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationType;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.http.HttpHeaders;
 
 import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
- * The per-call tokens of the optional observers and the response-header callback of a session.
+ * The per-call tokens of the observers, and the order of their calls: start, then responseReceived at most once, then end once. The
+ * state, guarded by the monitor that is never held while an observer runs, tells the phases apart: open, reporting the response,
+ * reported, ended. An {@code end} that arrives from another thread while the response is being reported is recorded and delivered by
+ * the reporting thread as soon as the observers return, so it never overtakes {@code responseReceived} and never waits for it. The
+ * monitor orders the three methods of one call: they never overlap, and each happens before the next, whichever thread calls it.
  */
 @Internal
-final class ClientCallObservation implements Consumer<HttpHeaders> {
+final class ClientCallObservation {
 
     private static final Object FAILED_START = new Object();
 
-    private final ClientRequestObserver[] observers;
+    private final GraphQLClientObserver[] observers;
     private final Object[] tokens;
     private final @Nullable String operationName;
     private final OperationType operationType;
-    private final @Nullable Consumer<HttpHeaders> responseHeadersObserver;
-    private boolean ended;
+    private State state = State.OPEN;
+    private @Nullable GraphQLClientOutcome pendingEnd;
 
-    private ClientCallObservation(ClientRequestObserver[] observers, Object[] tokens, @Nullable String operationName,
-                                 OperationType operationType, @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+    private ClientCallObservation(GraphQLClientObserver[] observers, Object[] tokens, @Nullable String operationName,
+                                 OperationType operationType) {
         this.observers = observers;
         this.tokens = tokens;
         this.operationName = operationName;
         this.operationType = operationType;
-        this.responseHeadersObserver = responseHeadersObserver;
     }
 
-    static ClientCallObservation start(ClientRequestObserver[] observers, @Nullable String operationName,
-                                       @Nullable OperationType operationType,
-                                       @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+    static ClientCallObservation start(GraphQLClientObserver[] observers, @Nullable String operationName,
+                                       @Nullable OperationType operationType) {
         if (observers.length == 0) {
             throw new IllegalArgumentException("At least one observer is required");
         }
@@ -65,28 +66,57 @@ final class ClientCallObservation implements Consumer<HttpHeaders> {
                 log("A GraphQL client request observer failed to start", failure);
             }
         }
-        return new ClientCallObservation(observers, tokens, operationName, requiredType, responseHeadersObserver);
+        return new ClientCallObservation(observers, tokens, operationName, requiredType);
     }
 
-    void end(ClientRequestOutcome outcome) {
-        boolean notify;
+    void responseReceived(int status, HttpHeaders headers) {
         synchronized (this) {
-            notify = claimEnd();
+            if (state != State.OPEN) {
+                return;
+            }
+            state = State.REPORTING;
         }
-        if (notify) {
-            notifyObservers(outcome);
+        try {
+            for (int i = 0; i < observers.length; i++) {
+                if (tokens[i] == FAILED_START) {
+                    continue;
+                }
+                try {
+                    observers[i].responseReceived(tokens[i], status, headers);
+                } catch (RuntimeException failure) {
+                    log("A GraphQL client request observer failed to read a response", failure);
+                }
+            }
+        } finally {
+            GraphQLClientOutcome deferred;
+            synchronized (this) {
+                deferred = pendingEnd;
+                pendingEnd = null;
+                state = deferred == null ? State.REPORTED : State.ENDED;
+            }
+            if (deferred != null) {
+                notifyObservers(deferred);
+            }
         }
     }
 
-    private boolean claimEnd() {
-        if (ended) {
-            return false;
+    void end(GraphQLClientOutcome outcome) {
+        synchronized (this) {
+            if (state == State.ENDED) {
+                return;
+            }
+            if (state == State.REPORTING) {
+                if (pendingEnd == null) {
+                    pendingEnd = outcome;
+                }
+                return;
+            }
+            state = State.ENDED;
         }
-        ended = true;
-        return true;
+        notifyObservers(outcome);
     }
 
-    private void notifyObservers(ClientRequestOutcome outcome) {
+    private void notifyObservers(GraphQLClientOutcome outcome) {
         for (int i = 0; i < observers.length; i++) {
             if (tokens[i] == FAILED_START) {
                 continue;
@@ -99,15 +129,19 @@ final class ClientCallObservation implements Consumer<HttpHeaders> {
         }
     }
 
-    private static void log(String message, RuntimeException failure) {
-        ObserverLogger.LOG.log(System.Logger.Level.WARNING, message, failure);
+    private enum State {
+        /** No response was reported and the call has not ended. */
+        OPEN,
+        /** The observers are reading the response; an end is deferred until they return. */
+        REPORTING,
+        /** The response was reported once and the call has not ended; a second response is not reported. */
+        REPORTED,
+        /** The end was claimed; nothing else is reported. */
+        ENDED
     }
 
-    @Override
-    public void accept(HttpHeaders headers) {
-        if (responseHeadersObserver != null) {
-            responseHeadersObserver.accept(headers);
-        }
+    private static void log(String message, RuntimeException failure) {
+        ObserverLogger.LOG.log(System.Logger.Level.WARNING, message, failure);
     }
 
     private static final class ObserverLogger {

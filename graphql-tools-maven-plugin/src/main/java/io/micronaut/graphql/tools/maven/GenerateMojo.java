@@ -348,8 +348,9 @@ public class GenerateMojo extends AbstractMojo {
     private List<String> excludes;
 
     /**
-     * Whether {@code #} comment lines before a definition are its description. The runtime always serves them as its
-     * description (the graphql-java default); set true so that generated docs match introspection.
+     * Whether {@code #} comment lines before a definition are its description. The runtime serves them as its
+     * description unless {@code micronaut.graphql.tools.schema.comment-descriptions} is {@code none}; set true so that
+     * generated docs carry the text that the default {@code raw} serves.
      */
     @Parameter(property = PROPERTY + "comments.as.descriptions", defaultValue = "false")
     private boolean commentsAsDescriptions;

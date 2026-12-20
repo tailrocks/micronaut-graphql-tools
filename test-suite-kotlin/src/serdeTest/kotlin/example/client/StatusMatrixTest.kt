@@ -21,6 +21,7 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
+import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
@@ -28,6 +29,7 @@ import jakarta.inject.Inject
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
@@ -94,6 +96,21 @@ class StatusMatrixTest : TestPropertyProvider {
                 assertTransportFailure(s, GRAPHQL)
             }
         }
+    }
+
+    @Test
+    fun aFailureWithErrorsAndNoDataIsAResponseOnEveryErrorStatusExceptNotFound() {
+        // the body of an operation that timed out or was rejected when the server answers it with a 4xx or 5xx status
+        val failure = "{\"errors\":[{\"message\":\"The operation did not finish.\",\"locations\":[]," +
+            "\"extensions\":{\"code\":\"EXECUTION_TIMEOUT\",\"classification\":\"DataFetchingException\"}}]}"
+        for (s in listOf(400, 408, 429, 500, 502, 503, 504)) {
+            val response = call(s, failure)
+            assertEquals(s, response.httpResponse().code(), "status $s")
+            assertFalse(response.hasData(), "status $s")
+            assertEquals("EXECUTION_TIMEOUT", response.errors()[0].extensions()["code"], "status $s")
+            assertThrows(GraphQLErrorsException::class.java, { response.dataOrThrow() }, "status $s")
+        }
+        assertTransportFailure(404, failure)
     }
 
     @Test

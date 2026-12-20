@@ -60,6 +60,32 @@ class ObservabilityTest : ObservabilityExampleSpec() {
     }
 
     @Test
+    fun aSharedDataLoaderCacheCountsAMissThenAHit() {
+        val properties = mapOf(
+            "micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.scope" to "global",
+            "micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.max-size" to 10,
+        )
+        ApplicationContext.run(properties, OBSERVED).use { context ->
+            assertTrue(invoke(context, "query L { observedLoaded }").errors.isEmpty())
+            assertTrue(invoke(context, "query L { observedLoaded }").errors.isEmpty())
+
+            val meters = context.getBean(MeterRegistry::class.java)
+            assertEquals(
+                1.0,
+                checkNotNull(
+                    meters.find("graphql.dataloader.cache.lookups").tags("loader", "observedTitles", "result", "miss").counter(),
+                ) { "no miss counter for loader=observedTitles" }.count(),
+            )
+            assertEquals(
+                1.0,
+                checkNotNull(
+                    meters.find("graphql.dataloader.cache.lookups").tags("loader", "observedTitles", "result", "hit").counter(),
+                ) { "no hit counter for loader=observedTitles" }.count(),
+            )
+        }
+    }
+
+    @Test
     fun aDataLoaderBatchHasASpanThatIsAChildOfTheRequestSpanWhenTheTimingIsOn() {
         val properties = mapOf("micronaut.graphql.tools.execution.data-loader-timing" to true)
         ApplicationContext.run(properties, OBSERVED).use { context ->

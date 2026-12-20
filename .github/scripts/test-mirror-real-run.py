@@ -11,6 +11,7 @@ from pathlib import Path
 script = Path(__file__).resolve().parent / "mirror-real-run.sh"
 REPO = "tailrocks/micronaut-graphql-tools"
 SHA = "a" * 40
+FAST = "fast check (Java 25, graphql-java default)"
 GATED = [
     "actionlint", "build (Java 25, graphql-java floor)", "build (Java 25, graphql-java default)", "build (Java 25, graphql-java ceiling)",
     "allocation (Java 25, graphql-java floor)", "allocation (Java 25, graphql-java default)", "allocation (Java 25, graphql-java ceiling)",
@@ -18,9 +19,12 @@ GATED = [
     "build tools (Java 25, graphql-java default)", "kotlin corpus (Java 25, graphql-java default)", "post-compile corpus (Java 25, graphql-java default)",
     "compile-time budget (Java 25, graphql-java default)", "native (GraalVM 25, graphql-java default, java)", "native (GraalVM 25, graphql-java default, kotlin-serde)",
     "native (GraalVM 25, graphql-java default, codegen)", "native (GraalVM 25, graphql-java ceiling, java)",
-    "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)",
+    "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)", FAST,
 ]
 EXEMPT = ["consumer-name guard", "required checks"]
+# A pull request run skips these jobs by their job-level `if:` (check-gate.py rule 13): every one of them reads `skipped` in the real run and in the edit run.
+KEPT = ["actionlint", "docs (Java 25)", FAST]
+SKIPPED = [n for n in GATED if n not in KEPT] + ["dependency cache"]
 FAKE_GH = '''#!/usr/bin/env python3
 import json, os, sys
 d = os.environ["FAKE_GH_DIR"]
@@ -51,9 +55,11 @@ def job(name, conclusion="success", status="completed"):
     return {"name": name, "status": status, "conclusion": conclusion}
 
 
-def jobs_doc(overrides=None, drop=(), extra=()):
+def jobs_doc(overrides=None, drop=(), extra=(), ran=()):
+    """The jobs of a pull request run: the jobs of SKIPPED read `skipped` (as the job-level `if:` leaves them) unless named in `ran`."""
     overrides = overrides or {}
-    jobs = [job(n, *overrides.get(n, ("success",))) if n in overrides else job(n) for n in GATED + EXEMPT if n not in drop]
+    jobs = [job(n, *overrides[n]) if n in overrides else job(n, "skipped" if n in SKIPPED and n not in ran else "success")
+            for n in GATED + EXEMPT + ["dependency cache"] if n not in drop]
     jobs += list(extra)
     return {"total_count": len(jobs), "jobs": jobs}
 
@@ -163,16 +169,29 @@ expect("a missing matrix leg fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs
 expect("a missing job fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=["actionlint"])}), False, "actionlint")
 expect("an extra red job of the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job", "failure")])}), False, "new job")
 expect("an extra green job of the real run passes", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=[job("new job")])}), True)
-seed_failed = [job("dependency cache", "failure")]
+seed_failed = {"dependency cache": ("failure",)}
 expect("a failed dependency cache job alone does not fail the mirror",
-       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=seed_failed)}), True)
-seed_timed_out = [job("dependency cache", "cancelled")]
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(seed_failed)}), True)
+seed_timed_out = {"dependency cache": ("cancelled",)}
 expect("a timed-out (cancelled) dependency cache job alone does not fail the mirror",
-       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(extra=seed_timed_out)}), True)
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(seed_timed_out)}), True)
 expect("a timed-out dependency cache job does not hide another failed job",
-       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",)}, extra=seed_timed_out)}), False, "docs (Java 25)")
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",), **seed_timed_out})}), False, "docs (Java 25)")
 expect("a failed dependency cache job does not hide another failed job",
-       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",)}, extra=seed_failed)}), False, "docs (Java 25)")
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("failure",), **seed_failed})}), False, "docs (Java 25)")
+
+# The skips of a pull request run (rule 13 of check-gate.py): `skipped` is a success only for a job that the edit run reports as skipped too.
+heavy = "build (Java 25, graphql-java default)"
+expect("a skipped heavy job of the real run passes when the edit run skips it too", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc()}), True)
+expect("a heavy job that ran and passed in the real run passes (a run of an older workflow)", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(ran=[heavy])}), True)
+expect("a failed heavy job fails the mirror", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({heavy: ("failure",)})}), False, heavy)
+expect("a heavy job skipped in the real run but not in the edit run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc()}, edit_jobs=jobs_doc(ran=[heavy])), False, f"{heavy}=completed:skipped")
+expect("a heavy job cancelled in the real run fails even when the edit run skips it", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({heavy: ("cancelled",)})}), False, heavy)
+expect("a skipped docs job in the real run fails (it works on a pull request)", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"docs (Java 25)": ("skipped",)})}), False, "docs (Java 25)=completed:skipped")
+expect("a skipped actionlint job in the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({"actionlint": ("skipped",)})}), False, "actionlint=completed:skipped")
+expect("a job that the edit run skips and the real run lacks fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=[heavy])}), False, "missing")
+expect("a skipped dependency cache job of the real run passes", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc()}), True)
+expect("a skipped job still running fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({heavy: (None, "in_progress")})}), False, heavy)
 expect("a real run without jobs fails",mirror(runs_doc(run(1, 10, mine)), {1: {"total_count": 0, "jobs": []}}), False, "missing")
 expect("an edit run without gated jobs fails", mirror(runs_doc(run(1, 10, mine)), {1: green}, edit_jobs={"total_count": 0, "jobs": []}), False, "No gated job")
 expect("a cancelled real run fails", mirror(runs_doc(run(1, 10, mine, conclusion="cancelled")), {1: green}), False, "cancelled")
@@ -184,6 +203,33 @@ expect("a real run that appears while waiting passes", mirror([runs_doc(), runs_
 expect("no run at all fails", mirror(runs_doc(), {}), False, "No real run")
 expect("a failing API call fails", mirror(runs_doc(run(1, 10, mine)), {}), False)
 expect("a page that is not complete fails", mirror({"total_count": 101, "workflow_runs": [run(1, 10, mine)]}, {1: green}), False, "one page")
+
+# The fast check is the one gated job that does its work on a pull request: `skipped` is never a success for it, in the real run or in the edit run.
+expect("a skipped fast check in the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({FAST: ("skipped",)})}), False, f"{FAST}=completed:skipped")
+expect("a failed fast check in the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({FAST: ("failure",)})}), False, FAST)
+expect("a cancelled fast check in the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc({FAST: ("cancelled",)})}), False, FAST)
+expect("a missing fast check in the real run fails", mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc(drop=[FAST])}), False, "missing")
+
+# A matrix job that its job-level `if:` skips is ONE skipped entry named by the unexpanded template (not one entry per leg).
+TEMPLATE = "build (Java ${{ matrix.java }}, graphql-java ${{ matrix.graphql-java }})"
+LEGS = [n for n in GATED if n.startswith("build (Java")]
+
+
+def templated(doc, state="skipped"):
+    jobs = [j for j in doc["jobs"] if j["name"] not in LEGS] + [job(TEMPLATE, state)]
+    return {"total_count": len(jobs), "jobs": jobs}
+
+
+expect("a matrix job skipped as one template entry passes when the edit run reports the same entry",
+       mirror(runs_doc(run(1, 10, mine)), {1: templated(jobs_doc())}, edit_jobs=templated(jobs_doc())), True)
+expect("a matrix job skipped as one template entry fails when the edit run names its legs",
+       mirror(runs_doc(run(1, 10, mine)), {1: templated(jobs_doc())}), False, "missing")
+expect("a matrix job skipped as one template entry fails when the real run names its legs and the edit run does not report them skipped",
+       mirror(runs_doc(run(1, 10, mine)), {1: jobs_doc()}, edit_jobs=templated(jobs_doc())), False, "missing")
+expect("a matrix job cancelled as one template entry fails", mirror(runs_doc(run(1, 10, mine)), {1: templated(jobs_doc(), "cancelled")}, edit_jobs=templated(jobs_doc())), False, TEMPLATE)
+expect("a matrix job that failed as one template entry fails", mirror(runs_doc(run(1, 10, mine)), {1: templated(jobs_doc(), "failure")}, edit_jobs=templated(jobs_doc())), False, TEMPLATE)
+expect("a matrix job skipped as one template entry in the real run but run in the edit run fails",
+       mirror(runs_doc(run(1, 10, mine)), {1: templated(jobs_doc())}, edit_jobs=templated(jobs_doc(), "success")), False, f"{TEMPLATE}=completed:skipped")
 
 if failures:
     for f in failures:

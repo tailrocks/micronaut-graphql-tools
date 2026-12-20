@@ -25,7 +25,7 @@ import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
@@ -56,13 +56,13 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
     private final ServiceEndpoints endpoints;
     private final GraphQLCodec codec;
     private final ConversionService conversionService;
-    private final ClientRequestObserver[] observers;
+    private final GraphQLClientObserver[] observers;
     @Nullable
     private final SubscriptionTransports transports;
     private final ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan> plans = new ConcurrentHashMap<>();
 
     GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, ServiceEndpoints endpoints, GraphQLCodec codec,
-                                    ConversionService conversionService, List<ClientRequestObserver> observers,
+                                    ConversionService conversionService, List<GraphQLClientObserver> observers,
                                     @Nullable SubscriptionTransports transports) {
         this.transports = transports;
         this.registry = registry;

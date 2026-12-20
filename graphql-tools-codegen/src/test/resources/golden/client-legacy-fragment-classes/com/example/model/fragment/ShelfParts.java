@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Decoder;
@@ -273,6 +274,6 @@ public record ShelfParts(
     )
     public record AsFound(
             String __typename
-    ) implements Featured {
+    ) implements Featured, OtherType {
     }
 }
