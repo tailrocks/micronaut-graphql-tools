@@ -66,7 +66,8 @@ import java.util.function.Supplier;
  * {@code graphql-transport-ws}: an acceptance gives {@code connection_ack} and the attributes of the connection, a rejection gives
  * {@code connection_error} and a close with the code and the reason of the rejection. The Apollo client sends {@code start} without
  * waiting for the acknowledgement, so the messages that follow a {@code connection_init} wait for its decision, in order, and are
- * dropped when it rejects. With an interceptor, a {@code start} on a connection that sent no {@code connection_init} is refused
+ * dropped when it rejects, or when the connection closes first; a client that sends more than {@value WsSessionState#MAX_WAITING} of them
+ * before the decision is closed with {@code 4429}. With an interceptor, a {@code start} on a connection that sent no {@code connection_init} is refused
  * with {@code connection_error} and the close code {@code 4401}.</p>
  *
  * <p>The wait for {@code connection_init} is bounded as it is for {@code graphql-transport-ws}: by the same setting,
@@ -156,10 +157,18 @@ public class LibraryGraphQLApolloWsHandler {
         if ("connection_init".equals(type)) {
             connectionInit(parsed, session, state);
         } else {
-            state.afterDecision(() -> handle(type, parsed, session, state), failure -> {
+            boolean taken = state.afterDecision(() -> handle(type, parsed, session, state), failure -> {
                 LOG.warn("The Apollo message '{}' failed, so the connection is closed: {}", type, failure.toString());
                 session.close(CloseReason.INTERNAL_ERROR);
             });
+            if (!taken) {
+                LOG.warn("More than {} Apollo messages wait for the decision of the interceptors, so the connection is closed", WsSessionState.MAX_WAITING);
+                try {
+                    session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
+                } finally {
+                    state.close();
+                }
+            }
         }
     }
 
@@ -261,15 +270,11 @@ public class LibraryGraphQLApolloWsHandler {
             support.send(session, typed(id, "error")).subscribe();
             return;
         }
-        Object operationName = payload.get("operationName");
         if (!interceptors.present()) {
             // without an interceptor a valid start needs no connection_init, so it ends the wait as connection_init does; a junk one does not
             state.cancelInitTimeout();
         }
-        Object variables = payload.get("variables");
-        @SuppressWarnings("unchecked")
-        GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,
-                variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
+        GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
         if (!state.register(id, handle)) {

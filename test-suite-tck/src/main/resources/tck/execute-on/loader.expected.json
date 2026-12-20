@@ -1,0 +1,5 @@
+{
+  "data": {
+    "onThreadLoader": "tck-execute-on-other-pool"
+  }
+}

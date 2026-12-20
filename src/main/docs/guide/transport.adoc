@@ -13,7 +13,7 @@ graphql:
 
 * `graphql.enabled` (default `true`) switches the whole GraphQL transport, and the library's invocation with it.
 * `micronaut.graphql.tools.http.enabled` (default `true`) switches only the library's route at `graphql.path`; see <<own-route,Serving the route yourself>>.
-* `graphql.path` (default `/graphql`) is the endpoint. It takes `POST` with a JSON body of `query`, `operationName` and `variables`, and `GET` with the same three as query parameters, where `variables` is a JSON object.
+* `graphql.path` (default `/graphql`) is the endpoint. It takes `POST` with a JSON body of `query`, `operationName`, `variables` and `extensions`, and `GET` with the same four as query parameters, where `variables` and `extensions` are JSON objects. See <<request-extensions,Request extensions>>.
 * `graphql.graphiql.enabled` (default `false`) serves the GraphiQL page, at `graphql.graphiql.path`.
 
 [[media-types]]
@@ -38,12 +38,27 @@ graphql:
 |`400`
 |===
 
-A request that cannot be parsed is a client error and gets `400`, under both media types: a `POST` with `Content-Type: application/json` and an empty body or a body that is not valid JSON (or whose `variables` is not a JSON object), and a `GET` or `POST` whose `variables` query parameter is not a valid JSON object. The body is a GraphQL response with one error that has a `message` and no `data`; the message does not name the cause. A `POST` that carries no GraphQL request at all gets `422`, and an `Accept` that lists neither type gets `406`. A request body is read only as `application/json` or `application/graphql`: a `POST` with `Content-Type: application/yaml` or `application/x-yaml` is not decoded, whatever the body holds, and gets `422` unless the `query` parameter of the query string carries the request, in which case the body is ignored.
+A request that cannot be parsed is a client error and gets `400`, under both media types: a `POST` with `Content-Type: application/json` and an empty body or a body that is not valid JSON (or whose `variables` or `extensions` is not a JSON object), and a `GET` or `POST` whose `variables` or `extensions` query parameter is not a valid JSON object. The body is a GraphQL response with one error that has a `message` and no `data`; the message does not name the cause. A `POST` that carries no GraphQL request at all gets `422`, and an `Accept` that lists neither type gets `406`. A request body is read only as `application/json` or `application/graphql`: a `POST` with `Content-Type: application/yaml` or `application/x-yaml` is not decoded, whatever the body holds, and gets `422` unless the `query` parameter of the query string carries the request, in which case the body is ignored.
 
 [[array-body]]
 A `POST` whose JSON body is an array of operations, such as `[{"query":"{ ping }"},{"query":"{ pong }"}]`, is a body that is not a GraphQL request: it gets `400` with a GraphQL response that has one error and no `data`, under both media types. The library executes no batches and has no batch size limit, so an application that sent an array to another endpoint sends one request per operation.
 
 Under `application/graphql-response+json` the library changes only a `200` to `400`: a status that a `GraphQLExecutionInputCustomizer` sets on the response is kept.
+
+[[request-extensions]]
+=== Request extensions
+
+The `extensions` member of a request reaches the execution: it is the map that `ExecutionInput#getExtensions()` returns, so an instrumentation, a `GraphQLExecutionInputCustomizer` or an api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] reads it, for example to see the persisted-query hash that a client sends:
+
+snippet::example.tck.HttpAccessScenario[project-base="test-suite", source="test", tags="request-extensions", indent="0"]
+
+The library reads it from:
+
+* the JSON body of a `POST`, as `"extensions": { ... }`;
+* the `extensions` query parameter of a `GET`, and of a `POST` that has no JSON body, as the text of a JSON object, the way `variables` is read;
+* the payload of a `subscribe` message of a `graphql-transport-ws` connection, and of a `start` message of the deprecated Apollo `graphql-ws` sub-protocol.
+
+The library does not interpret the values: `persistedQuery` and any other key are for the application. A request without `extensions`, with `null` or with `{}` has the empty map that graphql-java gives an input, and allocates nothing extra: it takes the same invocation data as before. Over HTTP a value that is neither a JSON object nor `null` is a request that cannot be parsed and gets `400` like unparseable `variables`; over WebSocket, in both protocols and as with `variables`, a payload member that is not an object is ignored. The multipart route of the upload module reads it from the `operations` part, and answers `400` with `INVALID_MULTIPART_REQUEST` for a value that is not an object. An application whose own `GraphQLInvocation` replaces the library's receives the data of a request as a plain `GraphQLInvocationData`, which has no `extensions`; it reads them from the request instead.
 
 [[get-mutation]]
 === A mutation over GET
@@ -117,6 +132,7 @@ Each example suite starts an embedded server and talks to it with a real client:
 
 * `HttpTck` (GET and POST, variables and operation name, the refusal of a mutation over GET, a moved `graphql.path`, the media type and status of each response with and without the upload module, the context of each request, and 400 concurrent requests with distinct contexts and DataLoader registries that never see each other's data);
 * `WebSocketTck` (subscriptions with variables and an operation name, a moved `graphql.graphql-ws.path` and the configured initialisation timeout, the connection interceptor, the cleanup of a session on complete, close, a dropped connection and a finished operation, the thread of the events, the server's own `ping`, and concurrent subscriptions that keep their own context);
+* the request `extensions` checks of `HttpAccessTck` (the scenario `http-access`: the `extensions` member in the body of a `POST`, in the query string of a `GET` and a `POST`, and in the payload of a WebSocket `subscribe` message, its absence, and the `400` of a value that is not a JSON object);
 * `HttpConformanceTck` (the scenario `http-conformance`: the status and media type of an executed request and of each kind of failed request under every `Accept`, the `400` of a request that cannot be parsed, the `406` of an unacceptable `Accept`, the `405` of a method the endpoint does not serve, the refusal of a mutation over `GET` with `Allow: POST`, and the same with the upload module on and off);
 * `DisconnectTck` (the cancellation on an HTTP disconnect);
 * the scenarios `http`, `websocket` and `protection` of the TCK, whose responses are compared as JSON.

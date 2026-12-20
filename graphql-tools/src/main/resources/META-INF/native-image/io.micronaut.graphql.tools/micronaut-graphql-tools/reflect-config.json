@@ -1,0 +1,8 @@
+[
+  {
+    "name": "io.micronaut.graphql.tools.internal.http.LibraryGraphQLRequestBody",
+    "allDeclaredFields": true,
+    "allPublicMethods": true,
+    "allDeclaredConstructors": true
+  }
+]

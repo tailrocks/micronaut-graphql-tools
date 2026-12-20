@@ -196,6 +196,10 @@ public final class io.micronaut.graphql.tools.client.OperationType extends java.
   public static io.micronaut.graphql.tools.client.OperationType[] values();
 }
 
+public interface io.micronaut.graphql.tools.client.OtherType {
+  public abstract java.lang.String __typename();
+}
+
 public abstract class io.micronaut.graphql.tools.client.ScalarCodec<T> implements io.micronaut.serde.Serializer<java.lang.Object>, io.micronaut.serde.Deserializer<java.lang.Object> {
   protected abstract T read(io.micronaut.serde.Decoder) throws java.io.IOException;
   protected abstract void write(io.micronaut.serde.Encoder, T) throws java.io.IOException;

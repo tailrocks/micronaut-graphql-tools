@@ -19,7 +19,9 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.runtime.server.EmbeddedServer;
 
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -28,10 +30,18 @@ import static io.micronaut.graphql.tools.tck.Wire.path;
 
 /**
  * The end-to-end checks of the HTTP request and response in a resolver (the scenario {@code http-access}): a real client sets
- * request headers and reads response headers and cookies over HTTP, and sends headers on a WebSocket upgrade request. A failed
+ * request headers and reads response headers and cookies over HTTP, and sends headers on a WebSocket upgrade request; and the
+ * request member {@code extensions}, which a real client sends in the body of a POST, in the query string of a GET and a POST and in the
+ * payload of a WebSocket {@code subscribe} message, and which the fixture reads from the {@code ExecutionInput} (a value that is not a JSON
+ * object is a {@code 400} over HTTP). A failed
  * expectation is an {@link AssertionError} that names it.
  */
 public final class HttpAccessTck {
+
+    private static final String EXTENSIONS_QUERY = "{ haRequestExtensions }";
+    private static final String EXTENSIONS = "{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"abc\"}}";
+    // what the fixture writes for EXTENSIONS: the map of the ExecutionInput as text, keys of the top level sorted
+    private static final String EXTENSIONS_TEXT = "{persistedQuery={version=1, sha256Hash=abc}}";
 
     private static final List<String> CHECKS = List.of(
             "response-cookie-and-header",
@@ -43,7 +53,13 @@ public final class HttpAccessTck {
             "request-is-shared-by-the-operations-of-a-connection",
             "anonymous-principal-over-websocket",
             "mutation-parameters-over-websocket",
-            "subscription-parameters-over-websocket");
+            "subscription-parameters-over-websocket",
+            "request-extensions-in-post-body",
+            "request-extensions-in-get-parameter",
+            "request-extensions-in-post-parameter",
+            "request-extensions-absent-or-empty",
+            "request-extensions-not-an-object",
+            "request-extensions-over-websocket");
 
     private HttpAccessTck() {
     }
@@ -126,6 +142,51 @@ public final class HttpAccessTck {
                     Map<String, Object> plain = Wire.websocket(client, json, authority, tck, "subscription { haSubscriptionResponse }");
                     expect("HTTP_RESPONSE_UNAVAILABLE", path(plain, "errors", 0, "extensions", "code"), plain);
                 }
+                case "request-extensions-in-post-body" -> {
+                    Wire.Reply reply = Wire.postText(client, authority, Map.of(), "{\"query\":\"" + EXTENSIONS_QUERY + "\",\"extensions\":" + EXTENSIONS + "}", json);
+                    expect(200, reply.status(), reply.body());
+                    expect(EXTENSIONS_TEXT, path(reply.body(), "data", "haRequestExtensions"), reply.body());
+                }
+                case "request-extensions-in-get-parameter" -> {
+                    Wire.Reply reply = Wire.get(client, json, authority, "query=" + encode(EXTENSIONS_QUERY) + "&extensions=" + encode(EXTENSIONS));
+                    expect(200, reply.status(), reply.body());
+                    expect(EXTENSIONS_TEXT, path(reply.body(), "data", "haRequestExtensions"), reply.body());
+                }
+                case "request-extensions-in-post-parameter" -> {
+                    Wire.Reply reply = Wire.postTo(client, json, authority, "?query=" + encode(EXTENSIONS_QUERY) + "&extensions=" + encode(EXTENSIONS));
+                    expect(200, reply.status(), reply.body());
+                    expect(EXTENSIONS_TEXT, path(reply.body(), "data", "haRequestExtensions"), reply.body());
+                }
+                case "request-extensions-absent-or-empty" -> {
+                    String start = "{\"query\":\"" + EXTENSIONS_QUERY + "\"";
+                    for (String body : new String[] {start + "}", start + ",\"extensions\":null}", start + ",\"extensions\":{}}"}) {
+                        Wire.Reply reply = Wire.postText(client, authority, Map.of(), body, json);
+                        expect(200, reply.status(), reply.body());
+                        expect("{}", path(reply.body(), "data", "haRequestExtensions"), body + " -> " + reply.body());
+                    }
+                    Wire.Reply get = Wire.get(client, json, authority, "query=" + encode(EXTENSIONS_QUERY));
+                    expect("{}", path(get.body(), "data", "haRequestExtensions"), get.body());
+                }
+                case "request-extensions-not-an-object" -> {
+                    for (String value : new String[] {"\"text\"", "[1]", "5", "true"}) {
+                        refused(Wire.postText(client, authority, Map.of(), "{\"query\":\"" + EXTENSIONS_QUERY + "\",\"extensions\":" + value + "}", json),
+                                "body extensions " + value);
+                        refused(Wire.get(client, json, authority, "query=" + encode(EXTENSIONS_QUERY) + "&extensions=" + encode(value)),
+                                "parameter extensions " + value);
+                    }
+                    refused(Wire.get(client, json, authority, "query=" + encode(EXTENSIONS_QUERY) + "&extensions=" + encode("{x")), "parameter extensions {x");
+                }
+                case "request-extensions-over-websocket" -> {
+                    Map<String, Object> payload = Wire.websocket(client, json, authority, Map.of(), List.of(EXTENSIONS_QUERY),
+                            Map.of("extensions", json.readValue(EXTENSIONS, Wire.OBJECT))).get(0);
+                    expect(EXTENSIONS_TEXT, path(payload, "data", "haRequestExtensions"), payload);
+                    Map<String, Object> plain = Wire.websocket(client, json, authority, Map.of(), EXTENSIONS_QUERY);
+                    expect("{}", path(plain, "data", "haRequestExtensions"), plain);
+                    // a payload member that is not an object is ignored, as variables are: the operation runs with empty extensions
+                    Map<String, Object> notAnObject = Wire.websocket(client, json, authority, Map.of(), List.of(EXTENSIONS_QUERY),
+                            Map.of("extensions", List.of(1))).get(0);
+                    expect("{}", path(notAnObject, "data", "haRequestExtensions"), notAnObject);
+                }
                 default -> {
                     Map<String, Object> payload = Wire.websocket(client, json, authority, tck, "{ haResponse haOptionalResponse }");
                     expect(1, ((List<?>) payload.get("errors")).size(), payload);
@@ -147,4 +208,13 @@ public final class HttpAccessTck {
         }
     }
 
+    private static void refused(Wire.Reply reply, String what) {
+        expect(400, reply.status(), what + ": " + reply.body());
+        expect(false, reply.body().containsKey("data"), what + ": " + reply.body());
+        expect(true, reply.body().get("errors") instanceof List<?> errors && errors.size() == 1, what + ": " + reply.body());
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
 }

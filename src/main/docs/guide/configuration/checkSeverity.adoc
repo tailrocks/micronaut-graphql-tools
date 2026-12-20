@@ -20,4 +20,6 @@ Each strict check has a code, from the code registry (`BindingCode` in `graphql-
 * `interface-read-through-implementation`
 * `unwired-directive`
 
+`graphql-java-floor` is a check of the runtime, not of the binding: it has no manifest line and no compile-time check, `strict` does not change it, and its default is `warn`. It compares the graphql-java on the classpath with the floor of the line, <<graphqlJavaFloor,the oldest version that the line is tested with>>.
+
 A precedence ambiguity under `precedence: fail` is a binding failure with the code `precedence-ambiguity`, not a check. Its message names the field coordinate, both members and the ways out. Match on `SchemaBindingException#getCode()`; <<exceptions,the error reference>> lists every code of the registry.

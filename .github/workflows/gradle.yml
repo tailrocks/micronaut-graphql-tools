@@ -1,15 +1,22 @@
 name: Java CI
 on:
+  # The protected line branches, spelled out, the same list on `push` and `pull_request` (`check-gate.py` fails a glob, a missing branch and an extra one). A new maintenance
+  # branch is added to BOTH lists in the same change that protects it with a ruleset (MAINTAINING.md, "One gate"). The pin and the ruleset
+  # `restrict-line-branch-creation` (`*.*.x`: only an admin creates a branch named like a line) only keep this workflow from running for a stray line-named branch.
+  # They establish no trust: a `pull_request` run executes the workflow of its merge ref, which a writer controls through the pull request's own files or its base,
+  # so the merge-queue run, which runs every job, is the gate (MAINTAINING.md, "Known limitation").
   push:
     branches:
-      - '[1-9]+.[0-9]+.x'
+      - '1.0.x'
+      - '2.0.x'
   pull_request:
     # `edited` re-runs only the consumer-name guard when the title or body changes: every step of every other job is skipped
     # on that action (`github.event.action != 'edited' || github.event.changes.base != null`), and `required checks` then mirrors
     # the verdict of the real run. Changing the base branch also fires `edited`, but that is a real run: the merge result is new.
     types: [opened, synchronize, reopened, edited]
     branches:
-      - '[1-9]+.[0-9]+.x'
+      - '1.0.x'
+      - '2.0.x'
   # Ready for a merge queue: the queue tests the pull request on top of the current 2.0.x and needs the same `required checks`.
   merge_group:
     types: [checks_requested]
@@ -38,14 +45,23 @@ concurrency:
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
   # Every job runs on JDK 25 (Micronaut 5 is Java 25 bytecode, so there is no older JDK leg). Job names are role-based, so a version
-  # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and runs on every event: `check-gate.py` (the actionlint job) fails otherwise. The only job-level `if:` is `${{ !cancelled() }}` on a job that needs `dependency-cache`, so a failed seed does not skip the jobs (see `dependency-cache` below).
+  # bump never renames a job. Every job of this file is listed in the `needs:` of `required checks` below and is listed on every event: `check-gate.py` (the actionlint job) fails otherwise.
+  # A pull request run is LIGHT (MAINTAINING.md, "A pull request run is light"): `actionlint`, `consumer-name guard`, `fast check` and, when a guide path changed, `docs` run their steps. The
+  # heavy jobs and `dependency-cache` (the list `PR_SKIPPED` of `check-gate.py`) are skipped on a `pull_request` by their job-level `if:` (no runner is taken), and `required checks` accepts
+  # exactly those skips on a pull request. The merge queue (`merge_group`), a push and a manual run (`workflow_dispatch`) run every job. `check-gate.py` holds the lists, so a new job has to be put on one.
+  # The job-level `if:` of a job that needs `dependency-cache` is `${{ !cancelled() }}`, so a failed seed does not skip the jobs (see `dependency-cache` below); the jobs of the list above add the
+  # pull request condition to it, and no other job has an `if:`.
   # Seeds the dependency cache that every other job reads (GRADLE_RO_DEP_CACHE, see .github/actions/setup-build): one job resolves every
   # configuration of every project on each graphql-java leg, so that Maven Central and the plugin portal see one runner's requests (one at a
   # time, behind the retry wrapper) instead of those of ten jobs, and the jobs that follow download almost nothing. The entry is keyed by the
-  # files that declare dependencies: a run on unchanged declarations finds 2.0.x's entry and ends after the lookup, and a pull request that
-  # changes them builds its own entry (scoped to the pull request) before the jobs start. It needs no secret, so a fork pull request runs it too.
+  # files that declare dependencies: a run on unchanged declarations finds 2.0.x's entry and ends after the lookup. A pull request run skips this job (its job-level `if:`, so no runner is
+  # taken): its one job that downloads, `fast check`, would gain nothing from a seed (a seed
+  # saves the requests that ten jobs would make), the entry of a pull request is scoped to the pull request and no merge queue run reads it (the queue builds its own), and
+  # `fast check` restores the newest entry of the line branch by key prefix and downloads only what differs, behind the retry wrapper.
   dependency-cache:
     runs-on: ubuntu-latest
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: dependency cache
     timeout-minutes: 45
     steps:
@@ -60,10 +76,10 @@ jobs:
           jdk: '25'
           tools: java
           dependency-seed: lookup
-      # A pull request from a fork neither builds nor saves a seed: its Gradle logic is not trusted, and entries it could save under
-      # ever new keys would use up the repository's cache quota and evict the seed of 2.0.x. Its jobs read 2.0.x's seed or download.
+      # No pull request run reaches the steps below (the job is skipped there): a fork's Gradle logic is not trusted, and entries that pull requests could save under
+      # ever new keys would use up the repository's cache quota and evict the seed of 2.0.x. A pull request job reads 2.0.x's seed or downloads.
       - name: Resolve every dependency of every leg
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
         # One build per leg: each leg pins other graphql-java versions. --no-parallel and two workers keep the request rate low; a 429 that
         # outlasts Gradle's own retries is retried by the wrapper for up to 40 minutes of the 45 of this job.
         env:
@@ -83,14 +99,14 @@ jobs:
             .github/scripts/retry-on-download-failure.sh ./gradlew -I "$PWD/.github/gradle/resolve-all-dependencies.init.gradle.kts" resolveAllDependencies --project-dir "$nested" --no-daemon --no-parallel --max-workers=2
           done
       - name: Copy the dependency cache
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
         # Gradle's own copy minus the lock files: the read-only cache is read without locking (Gradle documents seeding it from a build like this).
         run: |
           mkdir -p "$HOME/gradle-ro-dep-cache"
           rsync -a --exclude='*.lock' --exclude='gc.properties' "$HOME/.gradle/caches/modules-2" "$HOME/gradle-ro-dep-cache/"
           du -sh "$HOME/gradle-ro-dep-cache/modules-2"
       - name: Save the dependency cache
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.setup.outputs.seed-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/gradle-ro-dep-cache
@@ -130,14 +146,82 @@ jobs:
           path: ~/checkpom-poms
           key: ${{ steps.checkpom-poms.outputs.cache-primary-key }}
 
-  # A pull request runs the Java 25 default leg only: the other legs skip every step and end green, so their names and the required checks stay.
-  # A push, a merge queue run and a manual run run every leg, so a break on the floor or the ceiling shows on 2.0.x (revert on red). Every leg also skips its steps when no changed path is a library input
-  # (a push: when it is one commit on top of a parent whose push run was green and it changes only documents or CI files).
+  # The job of a light pull request run that builds (MAINTAINING.md, "A pull request run is light"). It compiles every source set that a module or a suite builds for its tests or its published
+  # artifact on JDK 25 and the default graphql-java leg: the main and test sources of every module, the `serdeTest`, `functionalTest`, `clientSmoke`, `unresolvedDirsFixture`, `allocationTest`,
+  # `jmhSmokeTest` and `jmh` source sets, and the fixtures that the test classes of the suites need. It runs the static checks of every module (the API snapshot, checkstyle, spotless) and `check` of the
+  # four library modules with the shortest test runs (the core module, the binding, the scalars and the Micrometer module: unit tests and the docs specs), which gives a pull request its review signal
+  # in minutes. What it leaves out is listed in MAINTAINING.md and AGENTS.md: the drift fixtures (they fail to compile on purpose and run in `driftFixtureTest`), `buildSrc/src/test` (`buildSrcTest`),
+  # the sample builds, the corpora and the kapt variant of the Kotlin code generator suite. It works on a pull request only: on `merge_group`, `push` and `workflow_dispatch` its gate sets
+  # the class to `false`, so its steps are skipped (the job still takes a runner for the gate step), and `build`, `check library` and the others cover the same sources and more. It needs no
+  # `dependency-cache`: a pull request run does not seed (see that job), so this job restores the newest seed of the line branch by key prefix. It has no record step: nothing skips a push
+  # on the strength of a pull request run.
+  fast-check:
+    runs-on: ubuntu-latest
+    name: fast check (Java 25, graphql-java default)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        with:
+          # two commits: the gate below diffs the pull request merge commit against its first parent
+          fetch-depth: 2
+          persist-credentials: false
+      # Works on a pull request run only (`PR_LIGHT` is `github.event_name == 'pull_request'`; it is `false` on every other event, so the class stays `false`). A pull request whose every changed path is a
+      # document or a CI script that no job runs skips the steps below (`classify-changes.py librarydocs`, the class of `check library`).
+      - name: Decide whether the fast check applies
+        id: gate
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          PR_LIGHT: ${{ github.event_name == 'pull_request' }}
+        run: |
+          librarydocs=false
+          if [ "$PR_LIGHT" = true ]; then
+            librarydocs=true
+            if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+              librarydocs=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs)
+            else
+              echo "Could not diff against the base: running the fast check."
+            fi
+          fi
+          echo "librarydocs=$librarydocs" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-build
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
+        with:
+          jdk: '25'
+          tools: java
+      - name: Compile everything and run the fast checks
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true'
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew classes testClasses serdeTestClasses functionalTestClasses allocationTestClasses jmhSmokeTestClasses jmhClasses clientSmokeClasses unresolvedDirsFixtureClasses apiCheck checkstyleMain checkstyleTest spotlessCheck :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check :micronaut-graphql-tools-scalars:check :micronaut-graphql-tools-micrometer:check --no-daemon --continue -PgraphqlJavaLeg=default -x checkPom
+        env:
+          PREDICTIVE_TEST_SELECTION: 'false'
+      - name: Upload test reports
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-fast-check
+          path: |
+            **/build/test-results/test/TEST-*.xml
+            **/build/test-results/serdeTest/TEST-*.xml
+            **/build/reports/tests/test/
+            **/build/reports/tests/serdeTest/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the Gradle daemon logs
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && (failure())
+        uses: ./.github/actions/upload-daemon-logs
+        with:
+          name: gradle-daemon-logs-fast-check
+
+  # The whole build on every graphql-java leg (floor, default, ceiling), all on JDK 25. A pull request run skips every leg (the job-level `if:` below), so the names stay in `required checks` and no
+  # runner is taken; the merge queue run, a push and a manual run run every leg. A break that only the floor or the ceiling shows is therefore caught by the queue, which removes the pull request from
+  # the queue (MAINTAINING.md, "A pull request run is light"). Every leg also skips its steps on a push of one commit on top of a parent with a green push run when it changes only documents or CI files,
+  # and on a push whose tree this leg already built (see the gate step).
   build:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,22 +236,22 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py library --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
@@ -184,7 +268,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
@@ -224,7 +308,7 @@ jobs:
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && matrix.java == '25' && matrix.graphql-java == 'default'
         run: .github/scripts/retry-on-download-failure.sh ./gradlew checkPom --no-daemon --continue -PgraphqlJavaLeg=${{ matrix.graphql-java }} "-PcheckPom.pomsDirectory=$HOME/checkpom-poms"
       # On the default leg the Test tasks of the library modules are left out (`-x` of $LIBRARY_TESTS_OF_CHECK_LIBRARY): `check library` runs them on the same JDK
-      # and the same leg, in parallel, on a pull request exactly when this step runs (its class `librarydocs` contains the class `library` of this job). Everything
+      # and the same leg, in parallel, whenever this step runs (its class `librarydocs` contains the class `library` of this job). Everything
       # else of those modules stays here: compile, test compile, javadoc, checkstyle, spotless, apiCheck. The floor and ceiling legs run
       # the tests, because the graphql-java version under test is not the one `check library` runs. `check-gate.py` (rule 10) fails a list that is not the module
       # list of the `check` command of `check-library` (plus the `testOnCoreFloor` task of the client).
@@ -335,7 +419,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -350,12 +434,13 @@ jobs:
   # build, `mustRunAfter`, and ran alone for 3 to 9 minutes), so it has a runner of its own here: that runner builds only what the task needs (the library jars,
   # the benchmark classes and the client benchmarks, no `build`), and the figures stay those of a task that is alone on the machine. `build` leaves it out
   # (`-x`); `check-gate.py` (rule 12) fails an `allocation` job that is not on the same legs as `build` or that does not run the task. Gated like `build`
-  # (class `library`: a pull request runs the Java 25 default leg only, and a pull request that changes none of the library inputs skips every step).
+  # (class `library`; a pull request run skips every leg by its job-level `if:`).
   allocation:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -370,19 +455,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py library --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name != 'pull_request' || (matrix.java == '25' && matrix.graphql-java == 'default'))
+        if: (github.event.action != 'edited' || github.event.changes.base != null)
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
@@ -399,7 +487,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
@@ -440,7 +528,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -454,7 +542,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -469,18 +558,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the library checks have work: `classify-changes.py librarydocs` (the library class, but a
-      # change to a readme or the guide runs it too: the docs specs of the modules read them), the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py librarydocs --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -500,7 +588,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py librarydocs "${flags[@]}")
             else
@@ -544,7 +632,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.librarydocs == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -563,7 +651,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -575,17 +664,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py library --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -605,7 +694,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
@@ -649,7 +738,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -668,24 +757,25 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: build tools (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the build tools jobs have work: `classify-changes.py buildtools`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py buildtools --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the build tools jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -705,7 +795,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               buildtools=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py buildtools "${flags[@]}")
             else
@@ -781,7 +871,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.buildtools == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -800,24 +890,25 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: kotlin corpus (Java 25, graphql-java default)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py library --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -837,7 +928,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
@@ -879,7 +970,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -896,24 +987,25 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: post-compile corpus (Java 25, graphql-java default)
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the library jobs have work: `classify-changes.py library`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py library --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the library jobs apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -933,7 +1025,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               library=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py library "${flags[@]}")
             else
@@ -974,7 +1066,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -988,25 +1080,25 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     name: compile-time budget (Java 25, graphql-java default)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # The job always runs (a skipped job would fail `required checks`); this step decides whether the profile does. A pull request that
-      # changes nothing the compile time of the checks can depend on skips the steps below and the job ends green. So does a push of one commit (a
-      # squash merge) on top of a parent with a green push run, that changes only documents or CI files (`push-gate.sh`, then `classify-changes.py compiletime --push`). Every other push and the merge queue profile,
-      # and the nightly run profiles every scenario.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py compiletime --push`), after a grep of the paths that can move the compile time. A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the compile-time budget applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -1026,16 +1118,13 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               if grep -Eq '^(graphql-tools[^/]*/|test-suite-build/|buildSrc/|gradle/|\.github/workflows/gradle\.yml$|\.github/actions/)|(^|/)(build|settings)\.gradle\.kts$|(^|/)gradle\.properties$' <<<"$changed"; then
                 echo "A path that can move the compile time changed: profiling."
-              elif [ "${#flags[@]}" -gt 0 ]; then
+              else
                 # a push also needs every path to be a document or a CI file (the same push rule as the other gates)
                 run=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py compiletime "${flags[@]}")
-              else
-                run=false
-                echo "No path that can move the compile time changed: the profile is skipped (the nightly run covers it)."
               fi
             else
               echo "Could not diff against the base: profiling."
@@ -1057,7 +1146,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/gradle-profiler.zip" https://github.com/gradle/gradle-profiler/releases/download/v0.26.0/gradle-profiler-0.26.0.zip
           echo "c573cdaffac8ecfa60cdd0624274511f46cbdde77fbba39ce35eae0fae7c9877  $RUNNER_TEMP/gradle-profiler.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/gradle-profiler.zip" -d "$RUNNER_TEMP"
-      # The trimmed profile (pull requests, and the merge_group and 2.0.x push runs of this job too): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
+      # The trimmed profile (the merge_group, push and manual runs of this job; a pull request run does not profile): four samples (the Java, Kotlin KSP, multi-module and Java client builds), the clean build and the schema or
       # document edit, one warm-up and three measured builds, against the same budgets and the same checks-on versus checks-off ratio, with a slack of 900 ms (CompileTimeBudget).
       # The nightly run (perf-nightly.yml) measures all eight samples, the body edit and five builds, and fails on a budget miss.
       - name: Profile and check the budget
@@ -1082,7 +1171,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.run == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1102,7 +1191,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1133,18 +1223,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
-      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
-      # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
-      # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py native --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -1164,7 +1253,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native "${flags[@]}")
             else
@@ -1205,7 +1294,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1221,7 +1310,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [dependency-cache]
     # The seed is an optimisation: when it fails or is skipped the job runs without it (it downloads what it needs); a cancelled run stops it.
-    if: ${{ !cancelled() }}
+    # A pull request run skips the whole job (no runner is taken): `required checks` accepts that skip for the jobs of this list and for no other job or event.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -1233,18 +1323,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: on a pull request the checkout is the merge commit, whose first parent is the base, which the gate below diffs against
+          # two commits: the gate below diffs a push (one commit on top of the previous tip) against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # A pull request whose every changed path is documentation, a test of a library module, the build tools samples or a CI script that gates
-      # this file skips the native images: none of those is an input of an image (`.github/scripts/classify-changes.py` holds the list, and
-      # `test-classify-changes.py` checks it against the build files). A push of one commit (a squash merge) on top of a parent with a green push run skips them only for documents
-      # and CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run, a manual run and every doubt build them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # The gate of this job. A pull request run does not run this job at all: its job-level `if:` is false on a `pull_request` (no runner is taken), and `required checks` accepts
+      # that skip for the jobs of this list on a pull request and for no other job or event (MAINTAINING.md, "A pull request run is light"). The merge queue (`merge_group`) and a
+      # manual run (`workflow_dispatch`) start with the class `true` and run everything. A push of one commit (a squash merge) on top of a parent with a green push run of this
+      # workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`, then `classify-changes.py native --push`). A push also skips when this exact job
+      # (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the merge queue run of the change that was
+      # squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked at only for a push of one commit
+      # that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written from a push to
+      # 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the native images apply
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -1264,7 +1353,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$(.github/scripts/push-gate.sh)" = --push ]; then
             flags=(--push)
           fi
-          if [ "$EVENT" = pull_request ] || [ "${#flags[@]}" -gt 0 ]; then
+          if [ "${#flags[@]}" -gt 0 ]; then
             if changed=$(git diff --name-only --no-renames HEAD^1 HEAD); then
               native=$(printf '%s\n' "$changed" | python3 .github/scripts/classify-changes.py native "${flags[@]}")
             else
@@ -1290,7 +1379,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.native == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1380,17 +1469,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: (github.event.action != 'edited' || github.event.changes.base != null)
         with:
-          # two commits: the classify step below diffs the pull request merge commit against its first parent
+          # two commits: the gate below diffs the pull request merge commit, or a push of one commit, against its first parent
           fetch-depth: 2
           persist-credentials: false
-      # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`, the classifier of the native
-      # jobs. A pull request that changes none of their inputs skips every step below and the job ends green. So does a push of one commit (a squash merge) on top of
-      # a parent with a green push run of this workflow, that changes only documents or CI files (`--push`, decided by `push-gate.sh`). Every other push, a merge queue run and a manual run run them.
-      # A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this
-      # workflow, normally the pull request run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the
-      # record step that ends the job). A leg that a pull request does not run (the floor and ceiling legs of `build`) has no record and runs on the push. Records are looked
-      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the
-      # caches are written from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
+      # Decides from the changed paths whether the docs job has work: `classify-changes.py docs`. Unlike the heavy jobs this job is part of the light pull request run (MAINTAINING.md,
+      # "A pull request run is light"): a pull request that changes none of the inputs of the guide build skips every step after this one (the job still takes a runner for the gate). A push of one commit (a squash merge)
+      # on top of a parent with a green push run of this workflow skips when it changes only documents or CI files (`--push`, decided by `push-gate.sh`); a merge queue run and a manual run
+      # run it. A push also skips when this exact job (the job id and the matrix leg) already ran its work and passed on this exact git TREE in an earlier run of this workflow, normally the
+      # merge queue run of the change that was squash-merged (`tested-tree.sh`, the marker `tested-<tree>-<job id>-<hash of the matrix>`, the record step that ends the job). Records are looked
+      # at only for a push of one commit that changes no input of a cache key (the catalog, a build file, a sample `pom.xml` or Gradle file, the mise files, the workflows: the caches are written
+      # from a push to 2.0.x or 1.0.x only, so a skipped push would never save the new key); any other push runs the job.
       - name: Decide whether the docs job applies
         id: gate
         if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -1451,7 +1539,7 @@ jobs:
       # a tiny file (the tree) named by the marker; `overwrite` lets a rerun of the job replace the record of its first attempt. A failed upload only loses the
       # record (the push then runs the job), so it never fails a job that passed: `continue-on-error`.
       - name: Record that this tree passed
-        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true' && success()
+        if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.docs == 'true' && success() && github.event_name != 'pull_request'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1546,7 +1634,7 @@ jobs:
     # On a push, a cancelled run skips this gate: a superseded run's queued gate would hold the newest run of the group pending (#1584).
     # Every other event still runs it when cancelled, so a cancelled pull request never reads as a skipped (passing) gate.
     if: ${{ always() && (github.event_name != 'push' || !cancelled()) }}
-    needs: [actionlint, dependency-cache, build, allocation, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
+    needs: [actionlint, dependency-cache, fast-check, build, allocation, check-library, graphql-java-compat, build-tools, kotlin-corpus, post-compile-corpus, compile-time-budget, native, native-groovy-smoke, docs, consumer-name-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -1575,11 +1663,13 @@ jobs:
       - name: Fail unless every gated job succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # The jobs that a pull request run skips by their job-level `if:` (the list PR_SKIPPED of check-gate.py): `skipped` is a success for them on a pull request and for no job on any other event.
+          SKIPPED_ON_PR: ${{ github.event_name == 'pull_request' && '["dependency-cache","build","allocation","check-library","graphql-java-compat","build-tools","kotlin-corpus","post-compile-corpus","compile-time-budget","native","native-groovy-smoke"]' || '[]' }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # The seed job is an optimisation: its failure or its timeout (which GitHub reports as cancelled) alone does not fail the gate,
           # because every job that needs it runs without it. A cancelled run cancels the other jobs too, and those still fail it.
-          not_success=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and (.key != "dependency-cache" or (.value.result != "failure" and .value.result != "cancelled"))) | "\(.key)=\(.value.result)"')
+          not_success=$(echo "$NEEDS" | jq -r --argjson skipped "$SKIPPED_ON_PR" 'to_entries[] | select(.value.result != "success" and (.key != "dependency-cache" or (.value.result != "failure" and .value.result != "cancelled")) and (.value.result != "skipped" or (.key | IN($skipped[]) | not))) | "\(.key)=\(.value.result)"')
           if [ -n "$not_success" ]; then
             echo "Gated jobs not successful: $not_success" >&2
             exit 1

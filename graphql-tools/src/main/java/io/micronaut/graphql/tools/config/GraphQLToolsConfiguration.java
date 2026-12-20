@@ -41,6 +41,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
+    /** The key of {@link SchemaConfiguration#getCommentDescriptions()}: {@value}. */
+    public static final String SCHEMA_COMMENT_DESCRIPTIONS = PREFIX + ".schema.comment-descriptions";
+
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
 
@@ -49,6 +52,9 @@ public class GraphQLToolsConfiguration {
 
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
+
+    /** The key of {@link ExecutionConfiguration#getDataLoaderExecutor()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_EXECUTOR = PREFIX + ".execution.data-loader-executor";
 
     private Precedence precedence = Precedence.FAIL;
     private List<String> resolverDirectives = List.of();
@@ -180,7 +186,9 @@ public class GraphQLToolsConfiguration {
      * Sets the severity of single checks, by their codes: {@code unbound-resolver-method},
      * {@code root-method-several-operations}, {@code unbound-enum-constant}, {@code unmapped-input-property},
      * {@code nullable-primitive}, {@code unreachable-type}, {@code unreachable-value-type},
-     * {@code unused-dictionary-entry}, {@code interface-read-through-implementation} and {@code unwired-directive}.
+     * {@code unused-dictionary-entry}, {@code interface-read-through-implementation} and {@code unwired-directive}, and
+     * the check of the runtime {@code graphql-java-floor}, which warns at startup (its default) when the graphql-java on the classpath
+     * is older than the floor that this line of the library is tested with.
      * {@code fail} fails the startup, {@code warn} logs the finding and goes on, {@code ignore} skips the check. An
      * unknown code or severity fails the startup. The entries win over {@link #isStrict()}. Default: empty.
      *
@@ -539,6 +547,7 @@ public class GraphQLToolsConfiguration {
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
         private Integer maxTokens;
+        private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
@@ -588,6 +597,30 @@ public class GraphQLToolsConfiguration {
             this.maxTokens = maxTokens;
         }
 
+        /**
+         * @return what the schema does with the {@code #} comment lines before a definition that has no {@code """}
+         * description
+         */
+        @NonNull
+        public CommentDescriptions getCommentDescriptions() {
+            return commentDescriptions;
+        }
+
+        /**
+         * Sets what the schema does with the {@code #} comment lines before a definition that has no {@code """}
+         * description: {@code raw} serves them as graphql-java reads them, {@code trimmed} as graphql-java-tools reads
+         * them (see {@link CommentDescriptions#TRIMMED}), {@code none} serves no description from a comment. A {@code """}
+         * description is never changed. It is decided once at startup and costs nothing per request. The code generator
+         * option {@code commentsAsDescriptions} decides whether generated docs carry the comments. Default:
+         * {@link CommentDescriptions#RAW}.
+         *
+         * @param commentDescriptions the policy
+         */
+        public void setCommentDescriptions(@NonNull CommentDescriptions commentDescriptions) {
+            ArgumentUtils.requireNonNull("commentDescriptions", commentDescriptions);
+            this.commentDescriptions = commentDescriptions;
+        }
+
     }
 
     /**
@@ -605,6 +638,8 @@ public class GraphQLToolsConfiguration {
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
         private boolean dataLoaderTiming;
+        @Nullable
+        private String dataLoaderExecutor;
         @Nullable
         private Duration timeout;
         @Nullable
@@ -737,6 +772,29 @@ public class GraphQLToolsConfiguration {
          */
         public void setDataLoaderTiming(boolean dataLoaderTiming) {
             this.dataLoaderTiming = dataLoaderTiming;
+        }
+
+        /**
+         * @return the executor that runs the batch function of a batch loader bean without {@code @ExecuteOn}, or {@code null}
+         *         when such a loader runs inline
+         */
+        @Nullable
+        public String getDataLoaderExecutor() {
+            return dataLoaderExecutor;
+        }
+
+        /**
+         * Sets the executor that runs the batch function of every batch loader bean that has no {@code @ExecuteOn} of its
+         * own: an executor name that {@code @ExecuteOn} accepts ({@code io}, {@code virtual}, or an executor
+         * configured under {@code micronaut.executors}), or {@code none} for no executor. The name is resolved once at startup; a
+         * name that matches no executor bean, and {@code scheduled}, fail the startup with {@code unknown-executor}. A loader
+         * with {@code @ExecuteOn} uses its own executor. Unset, or {@code none}, a loader without the annotation runs its
+         * batch function inline, on the thread that dispatches the batch. Default: unset.
+         *
+         * @param dataLoaderExecutor the executor name, or {@code null} for none
+         */
+        public void setDataLoaderExecutor(@Nullable String dataLoaderExecutor) {
+            this.dataLoaderExecutor = dataLoaderExecutor;
         }
 
         /**
