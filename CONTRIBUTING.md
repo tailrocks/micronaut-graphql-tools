@@ -292,6 +292,7 @@ This section tells you which package holds what, which packages you may import f
 | Read what the schema is bound to | `io.micronaut.graphql.tools.manifest` (`BindingManifest`) |
 | Consume the generated server binding index | `io.micronaut.graphql.tools.generated` (`GraphQLGeneratedBindings`, experimental; normally used by generated code) |
 | Add values to the GraphQL context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLContextContributor`, `GraphQLExecutionRequest`, `GraphQLTransport`, `DataLoaderBatchStatistics`, `GraphQLDataLoaderOptionsCustomizer`) |
+| Observe each request (experimental) | `io.micronaut.graphql.tools.execution` (`GraphQLRequestObserver`); tags of the request timer: `io.micronaut.graphql.tools.micrometer` (`GraphQLMeterTags`); attributes and name of the request span: `io.micronaut.graphql.tools.opentelemetry` (`GraphQLServerRequest`) |
 | Set the locale, execution id, root or local context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLExecutionInputContributor`, experimental) |
 | Wrap the data fetchers of selected fields | `io.micronaut.graphql.tools.execution` (`GraphQLFieldFetcherDecorator`, `FieldDescriptor`, `FieldExecutionKind`) |
 
@@ -320,7 +321,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.input` | graphql-tools | Public API | `ArgumentValue` |
 | `io.micronaut.graphql.tools.manifest` | graphql-tools | Public API | `BindingManifest` |
 | `io.micronaut.graphql.tools.generated` | graphql-tools | Public API | Experimental SPI implemented by generated server code; consumed by startup binding |
-| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
+| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, the `GraphQLRequestObserver` of a request, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
 | `io.micronaut.graphql.tools.annotation` | graphql-tools | Public API | The annotations of resolver classes, methods, parameters and input classes |
 | `io.micronaut.graphql.tools.resolver` | graphql-tools | Public API | The marker interfaces of resolver contracts: `QueryResolver`, `MutationResolver`, `SubscriptionResolver` and `TypeResolver<T>` |
 | `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` endpoint: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
@@ -348,7 +349,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.internal.execution.shared` | graphql-tools | Internal | The cache that executions share for a batch loader: the store with its in-flight entries and the validation of its configuration |
 | `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation and field timeout timers, which drops a cancelled timer at once, and the per-field timeout instrumentation; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
 | `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` handler and the state of its connections |
-| `io.micronaut.graphql.tools.internal.observer` | graphql-tools | Internal | The observer SPI of the request hooks (`RequestObserver`), which the Micrometer and OpenTelemetry modules implement, and the one `Instrumentation` bean that calls the observers |
+| `io.micronaut.graphql.tools.internal.observer` | graphql-tools | Internal | The observer SPI of the batches (`BatchObserver`) and the one `Instrumentation` bean that calls the request observers (`GraphQLRequestObserver`, public in the execution package), which the Micrometer and OpenTelemetry modules implement |
 | `io.micronaut.graphql.tools.internal.protection` | graphql-tools | Internal | The cache of parsed documents of the protection settings |
 | `io.micronaut.graphql.tools.internal.kotlin` | graphql-tools | Internal | Kotlin `suspend` resolvers and `Flow` subscriptions: the beans that start the coroutine and adapt the flow, active only when the Kotlin coroutine classes (and kotlinx-coroutines-reactive for a `Flow`) are on the classpath |
 | `io.micronaut.graphql.tools.internal.input` | graphql-tools | Internal | The conversion of argument and input values, and the input type binder |
@@ -369,8 +370,9 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.scalars.internal` | graphql-tools-scalars | Internal | The factory that registers a mapping for each scalar, the reader of the configuration and the shared coercion |
 | `io.micronaut.graphql.tools.scalars.internal.json` | graphql-tools-scalars | Internal | The JSON scalar |
 | `io.micronaut.graphql.tools.scalars.internal.time` | graphql-tools-scalars | Internal | The `java.time` scalars and the builder that picks one from its format |
-| `io.micronaut.graphql.tools.micrometer` | graphql-tools-micrometer | Public API | `GraphQLMetrics`, the names of the meters and tags |
+| `io.micronaut.graphql.tools.micrometer` | graphql-tools-micrometer | Public API | `GraphQLMetrics`, the names of the meters and tags, and `GraphQLMeterTags`, the tags that an application adds to the request timer |
 | `io.micronaut.graphql.tools.micrometer.internal` | graphql-tools-micrometer | Internal | The Micrometer observer, the cap on operation names and the configuration of the metrics |
+| `io.micronaut.graphql.tools.opentelemetry` | graphql-tools-opentelemetry | Public API | `GraphQLServerRequest`, the request that the extractors of the request span receive |
 | `io.micronaut.graphql.tools.opentelemetry.internal` | graphql-tools-opentelemetry | Internal | The request span observer, the field span decorator and the wrapper that traces a field, the propagated context element and the configuration of the tracing |
 | `io.micronaut.graphql.tools.upload` | graphql-tools-upload | Public API | `GraphQLUpload`, the name of the `Upload` scalar, the configuration key and the error code of an invalid multipart request |
 | `io.micronaut.graphql.tools.upload.internal` | graphql-tools-upload | Internal | The multipart route, the reader of the `operations` and `map` parts and the `Upload` scalar |

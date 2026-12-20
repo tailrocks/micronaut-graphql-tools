@@ -28,7 +28,25 @@ Both follow the conventions of the Micronaut module that provides their library:
 
 The library collects every `Instrumentation` bean and installs them before the api:io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer[] beans run. One bean is installed as it is. Several are chained in a `ChainedInstrumentation`, lowest order first (`@Order` or `Ordered`), so the `beginExecution` of the lowest order runs first. With no `Instrumentation` bean the library sets no instrumentation, and graphql-java keeps its default. A customizer that calls `instrumentation(...)` on the builder replaces what the beans installed.
 
-The library adds exactly one `Instrumentation` bean for observers, whichever modules are on the classpath. It lives in `graphql-tools` and exists only when an observer bean does: each module contributes one observer (the Micrometer module a `RequestObserver` that records the timer, the OpenTelemetry module one that starts the request span) when its technology is on the classpath and its bean (`MeterRegistry` or `OpenTelemetry`) exists. Two instrumentations in the chain would cost every field about 550 bytes on graphql-java 21, which is why the modules share one. It implements the request hooks only and nothing at field level, so an execution that it observes pays nothing for each field. The library itself uses no `Instrumentation`: an operation's fields run through the data fetchers that the binding created, and the spans of the OpenTelemetry module wrap only the fields that you select. `RequestObserver` is `@Internal`: it is not an extension point for applications, whose own `Instrumentation` beans are chained as above.
+The library adds exactly one `Instrumentation` bean for observers, whichever modules are on the classpath. It lives in `graphql-tools` and exists only when an observer bean does: each module contributes one observer (the Micrometer module a `GraphQLRequestObserver` that records the timer, the OpenTelemetry module one that starts the request span) when its technology is on the classpath and its bean (`MeterRegistry` or `OpenTelemetry`) exists. Two instrumentations in the chain would cost every field about 550 bytes on graphql-java 21, which is why the modules share one. It implements the request hooks only and nothing at field level, so an execution that it observes pays nothing for each field. The library itself uses no `Instrumentation`: an operation's fields run through the data fetchers that the binding created, and the spans of the OpenTelemetry module wrap only the fields that you select. An application adds an observer of its own as a `GraphQLRequestObserver` bean, and the same instrumentation calls it: see <<requestObserver,Observing requests>>. Its own `Instrumentation` beans are chained as above.
+
+[[requestObserver]]
+== Observing requests
+
+An application that records requests in its own system, or that needs to see each step of a request, declares a bean of api:io.micronaut.graphql.tools.execution.GraphQLRequestObserver[]. The type is experimental: it can still change in the 2.0 line (see <<experimentalTypes,Types that are marked `@Experimental`>>). It has the lifecycle that the metrics and the tracing modules use:
+
+* `start(context)` runs when the execution begins and returns the token of the request, which goes back to every later call on the same observer, so that the observer keeps no state of its own. The token is opaque to the library: it can be any object, or `null`.
+* `operationStarted(token, context, name, type)` runs on the thread that runs the operation, after parsing and validation and before the first field. `name` is `null` for an anonymous operation, and `type` is `query`, `mutation` or `subscription`. A request that fails validation never gets here.
+* `dispatched(token)` runs on the same thread when the operation returned its future. The fields that wait for a value continue later, on whichever thread completes them.
+* `end(token, name, type, result, failure, context)` runs once, with the result or the failure, also when the operation was never reached (`type` is `null` then). A request that a `GraphQLContextContributor` or a `GraphQLExecutionInputContributor` rejects is answered before graphql-java starts, so no observer is called for it.
+
+Every observer bean is called next to the ones of the modules. `start`, `operationStarted` and `end` run in bean order (`@Order`, lowest first), and `dispatched` in the opposite order. An observer must not block: it runs on the request path. An observer that throws cannot hurt the request: the library logs the exception at warn level, with the class of the observer, and ignores it. It logs the stack trace once for each observer class and step, and one line for each later failure, so an observer that fails on every request does not flood the log. The request answers as it would without the observer, every other observer still gets all of its calls, and `dispatched` and `end` are still called on an observer whose `operationStarted` threw, so that it can remove what it installed. When `start` throws, the library makes no later call to that observer for the request, because there is no token to pass. It costs nothing for each field, because the library adds one `Instrumentation` for all observers and it implements no field hook.
+
+snippet::example.observability.ObservabilityExtensions[project-base="test-suite", source="test", tags="observer", indent="0"]
+
+An observer is tested like any other bean: start the application, run a request, and read what the bean recorded. No internal type is involved.
+
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="observer-test", indent="0"]
 
 == Metrics
 
@@ -49,6 +67,21 @@ When `graphql-tools-client` is on the classpath, each dispatched HTTP query or m
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 
 snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="metrics", indent="0"]
+
+[[meterTags]]
+=== Extra tags for the request timer
+
+A bean of api:io.micronaut.graphql.tools.micrometer.GraphQLMeterTags[] adds tags to `graphql.request`. The interface is experimental (see <<experimentalTypes,Types that are marked `@Experimental`>>). Every bean is asked once for each request, when the request ends, and receives the operation name, the operation type (`null` when the operation was never reached), the result (`null` when the execution failed) and the `GraphQLContext`, where a `GraphQLContextContributor` can put a client name or a tenant that it read from the request. It returns the `Tag`s to add.
+
+The built-in `operation` and `outcome` tags, and the cap on the operation names, stay as they are: a tag of a bean with one of those keys is ignored, and the cap applies to the built-in tag only. The bean receives the operation name as the client sent it, so it keeps the cardinality of its own tags bounded: each distinct combination of tag values is a meter. The module adds no `type` tag of its own, because a new tag on an existing meter changes it for every dashboard that reads it. A bean adds it when the application wants it, as the example does. With no bean, the timer has exactly the two built-in tags.
+
+A bean that throws, or that returns a `Tag` that Micrometer rejects (`Tag.of` throws on a `null` value), loses its own tags for that request: the module logs the exception at warn level and records the timer with the tags of the other beans and the built-in ones. The stack trace is logged once for each bean class, and one line for each later failure. If the registry rejects the timer itself, the module logs that too (the stack trace once, then one line for each request), still records the DataLoader counters, and the request answers as usual.
+
+WARNING: A meter name has one set of tag keys. A registry that enforces it (Prometheus is one) rejects a timer whose keys differ from the ones that the first `graphql.request` timer registered, and an application then loses that timer. A bean returns the same tag keys for every request, with a fixed placeholder value (`none`, say) where it has nothing to say, and never adds or leaves out a key depending on the request.
+
+snippet::example.observability.ObservabilityExtensions[project-base="test-suite", source="test", tags="meter-tags", indent="0"]
+
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="meter-tags-test", indent="0"]
 
 A field has no timer of its own: see <<resolverTimers>> for how to time one. The meter names and tags are constants in api:io.micronaut.graphql.tools.micrometer.GraphQLMetrics[].
 
@@ -148,6 +181,24 @@ snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite
 The span name of the request, and the choice to name the operation, are tested like this:
 
 snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="span-name", indent="0"]
+
+[[requestSpanExtensions]]
+=== Attributes and the name of the request span
+
+The request instrumenter takes the beans of an application. api:io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest[] is the type it is declared for, and it is experimental (see <<experimentalTypes,Types that are marked `@Experimental`>>). It gives the `GraphQLContext` of the execution, the operation name and the operation type. The name and the type are `null` until the request reaches its operation, so the `onStart` of an extractor reads `null` for them, and so does any extractor of a request that fails before its operation.
+
+* An `AttributesExtractor<GraphQLServerRequest, ExecutionResult>` bean adds attributes to the request span. Every bean is collected, and they run after the extractor of the module, which sets `graphql.operation.name` and `graphql.operation.type`. A bean that throws in `onStart` or `onEnd` cannot hurt the span: the module logs the exception at warn level (the stack trace once for each bean class, then one line for each failure) and skips that bean for that call, so the span still starts, ends and is exported with the other attributes.
+* A `SpanNameExtractor<GraphQLServerRequest>` bean replaces the name of the span. It is called once, when the operation is known, and it replaces both the operation type and the choice of `add-operation-name-to-span-name`. A request that fails before its operation keeps the name `GraphQL Operation`. A bean that throws, or returns `null` or a blank name, leaves the name that the module gives without the bean (the operation type, plus the operation name when `add-operation-name-to-span-name` is true); the request, the span and the spans of its fields are the same as without the bean. An exception is logged like that of an attributes extractor; a `null` or blank name is logged at warn level once, then at debug level. Declare at most one: with several beans of this type, mark one `@Primary`.
+
+With no bean, the span name and the attributes are the ones in the table above.
+
+snippet::example.observability.ObservabilityExtensions[project-base="test-suite", source="test", tags="span-attributes", indent="0"]
+
+snippet::example.observability.ObservabilityExtensions[project-base="test-suite", source="test", tags="span-name-extractor", indent="0"]
+
+The test reads the finished span from the in-memory exporter of the fixtures above:
+
+snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="span-extension-test", indent="0"]
 
 [[resolverSpans]]
 === Spans for your own resolvers

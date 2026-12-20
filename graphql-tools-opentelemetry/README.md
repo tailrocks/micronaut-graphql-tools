@@ -14,10 +14,11 @@ OpenTelemetry is not a dependency of the module: it compiles against `micronaut-
 
 ## Responsibility
 
-- One `RequestObserver` bean (`@Internal`, from `graphql-tools`) that starts the request span. The library has exactly one
+- One `GraphQLRequestObserver` bean (internal implementation, the public type is from `graphql-tools`) that starts the request span. The library has exactly one
   `Instrumentation` bean for all observers, so the module adds nothing to the chain by itself and nothing per field.
 - One span for each request, made with the OpenTelemetry `Instrumenter` API: named after the operation type, with the
   OpenTelemetry GraphQL attributes, and current in the propagated context so that the spans of resolvers are its children.
+- `AttributesExtractor` and `SpanNameExtractor` beans of an application, declared for `GraphQLServerRequest`, add attributes to the request span and replace its name.
 - A qualified `AttributesExtractor` adds GraphQL operation attributes when Micronaut Tracing's HTTP client instrumenter starts an
   outbound client span.
 - One `BatchObserver` bean (`@Internal`, from `graphql-tools`) that starts a span named after the loader for each DataLoader batch, a
@@ -36,6 +37,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
+| `io.micronaut.graphql.tools.opentelemetry` | Public API | `GraphQLServerRequest` (experimental): the request that the extractors of the request span receive |
 | `io.micronaut.graphql.tools.opentelemetry.internal` | Internal | The request span observer, the field span decorator and the wrapper that traces one, the propagated context element and the configuration class |
 
 ## Who uses it
@@ -44,8 +46,8 @@ Applications that use `micronaut-graphql-tools` and want request and field spans
 
 ## Public and internal
 
-- The module has no public type: every class under `io.micronaut.graphql.tools.opentelemetry.internal` is `@Internal`. Do not
-  use it from application code.
+- `GraphQLServerRequest` (experimental) is the one public type: the type that an application declares its extractor beans for.
+  Every class under `io.micronaut.graphql.tools.opentelemetry.internal` is `@Internal`. Do not use it from application code.
 - The configuration keys and the span layout are documented in the guide page on observability
   (`src/main/docs/guide/observability.adoc`).
 
