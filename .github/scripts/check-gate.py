@@ -29,8 +29,9 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      dropped in a split is a native image no job builds); or the job does not pass `matrix.tasks` to Gradle and `matrix.shard` to its name and
      its failure artifact.
  12. `allocationTest` is left to the `allocation` job: the `./gradlew build` command of `build` excludes it on every leg (`-x :test-suite-benchmarks:allocationTest` before the
-     graphql-java condition), and the `allocation` job exists, runs the same matrix legs as `build`, and runs that task alone (not `build`, not excluded, with the leg of its matrix):
-     a leg would otherwise run the allocation gate twice, or never; neither matrix may be empty, and the command may not update the baselines (`-Pallocation.update`).
+     graphql-java condition), and the `allocation` job exists, has no matrix, and runs that task alone (not `build`, not excluded) once per graphql-java leg of the matrix of `build`, one Gradle
+     run with a literal `-PgraphqlJavaLeg=<leg>` for each: a leg would otherwise run the allocation gate twice, or never; the matrix of `build` may not be empty, and no run may update the baselines
+     (`-Pallocation.update`).
  13. a checkout of gradle.yml does not set `persist-credentials: false`: every job runs pull-request code, which would find the git token in `.git/config`.
  14. a gate step (`id: gate`: every heavy job and `compile-time-budget`) does not wire a push the one safe way. It must read `github.event.before` and `github.token`
      only through `env: BEFORE:` and `env: GH_TOKEN:` (never inline in a script, where a crafted value would be code), carry exactly these lines in a row
@@ -78,6 +79,19 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      part that is wrong: a queue group without the base ref (one group for every base, or a group per commit), a group that is not selected by `github.event_name == 'merge_group'` (every event
      would share it: a queue run would queue behind a pull request or push run and the reverse), a `cancel-in-progress` that covers `merge_group` (a newer group would cancel the running run, and a
      steady stream of arrivals could starve the front of the queue) or `push`. A job-level `concurrency:` is banned: it would add a group that these lines do not pin.
+
+ 18. a cache is saved by a push only (MAINTAINING.md, "Caches"). Every `actions/cache/save` step of gradle.yml has `github.event_name == 'push'` in its `if:` (a pull request, a merge queue run and a
+     manual run only restore: an entry that the queue ref saves is read by no later run and used up the quota), no step uses the combined `actions/cache@` (it saves in its post step on any event),
+     the `cache_save` and `cache-read-only` of the setup action name `github.event_name` and both line branches, and the Gradle home is saved by one job only: `gradle-cache-write:` is passed by the
+     default leg of `build` and by no other job or workflow (every job that saved wrote its own near-identical entries of `gradle-transforms-v2`, `gradle-home-v2` and the rest).
+ 18b. the one job that deletes cache entries, `dependency-cache` (`prune-caches.py`: the superseded seeds and Gradle home manifests of its own branch, on a push), is the one job with `actions: write`;
+     its step may fail without failing the job (`CONTINUE_ON_ERROR_STEPS`).
+ 19. a job that runs one task as several legs of a `shard` matrix (`SHARDED_JOBS`: `kotlin-corpus` and `post-compile-corpus`) has `shard: [1, 2, ..., N]`, `shard ${{ matrix.shard }}/N` in its name,
+     `-P<property>=${{ matrix.shard }}/N` in its Gradle command, the property forwarded to the Test task by `graphql-tools-processor/build.gradle.kts`, and the same N as the constant of the union check
+     (`CorpusSliceSpec`): a leg count that the check does not know would deal the cases to legs that do not exist, or run one leg's cases nowhere.
+ 20. the jobs that run Gradle tests (`EXECUTED_TEST_JOBS`) each have one step `./.github/actions/list-executed-tests` before the record step, gated like the other steps and with `!cancelled()`, whose
+     artifact name is not the name of another job's list and, in a job with several matrix legs (`MANY_LEGS`), carries a matrix value (an artifact name must be unique in a run): the correctness proof of a change to the jobs
+     is the diff of these lists between two full runs.
 
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
@@ -357,10 +371,10 @@ NATIVE_DEFAULT_TASKS = {
 
 native_body = jobs.get("native", [])
 for needle, why in (("NATIVE_TASKS: ${{ matrix.tasks }}", "passes the tasks of its shard to Gradle"),
-                    ("${{ matrix.shard }}", "names its shard (job name and failure artifact)")):
+                    ("${{ matrix.shard }}", "names its shard (job name, failure artifact and list of the executed tests)")):
     count = sum(needle in l for l in native_body)
-    if count < (2 if "shard" in needle else 1):
-        problems.append(f"job `native` must contain `{needle}` ({'twice' if 'shard' in needle else 'once'}): the job {why}")
+    if count < (3 if "shard" in needle else 1):
+        problems.append(f"job `native` must contain `{needle}` ({'three times' if 'shard' in needle else 'once'}): the job {why}")
 shards = native_shards(native_body)
 if shards is None:
     problems.append("the matrix of job `native` has no `include:` list of runners (`graalvm`, `graphql-java`, `shard`, `tasks` per entry)")
@@ -418,18 +432,25 @@ if build_body is not None:
 if allocation_body is None:
     problems.append(f"gradle.yml has no `allocation` job: `build` leaves `{ALLOCATION_TASK}` out, so no job would run the allocation gate")
 else:
-    if build_body is not None and not matrix_legs(build_body):
+    build_legs = sorted(g for _, g in matrix_legs(build_body)) if build_body is not None else []
+    alloc_runs = [l for l in allocation_body if re.match(r"^        run: .*\./gradlew ", l)]
+    alloc_legs = []
+    for alloc_run in alloc_runs:
+        alloc_args = alloc_run.partition("./gradlew ")[2].split()
+        if [a for a in alloc_args if not a.startswith("-")] != [ALLOCATION_TASK] or {"-x", "--exclude-task"} & set(alloc_args):
+            problems.append(f"each Gradle run of job `allocation` must run `./gradlew {ALLOCATION_TASK}` as its only task and not exclude it: running `build` there would build and test the whole project")
+        if any(a.startswith("-Pallocation.update") for a in alloc_args):
+            problems.append("job `allocation` must not pass `-Pallocation.update`: it rewrites the baselines and passes on every result")
+        legs = re.findall(r"-PgraphqlJavaLeg=(\w+)(?:\s|$)", alloc_run)
+        if len(legs) != 1:
+            problems.append("each Gradle run of job `allocation` must pass exactly one literal `-PgraphqlJavaLeg=<leg>` (floor, default or ceiling): without it the run would measure the default leg, and a leg that is a matrix value hides which legs run")
+        alloc_legs += legs
+    if any(re.match(r"^    strategy:", l) for l in allocation_body):
+        problems.append("job `allocation` runs its legs one after the other, one Gradle run each: it has no `strategy:` (a matrix would repeat every run on every leg)")
+    if build_body is not None and not build_legs:
         problems.append("rule 12 reads no matrix legs of job `build` (`- java:` and `graphql-java:` lines of its `include:` list): fix the layout or the parser")
-    if build_body is not None and sorted(matrix_legs(allocation_body)) != sorted(matrix_legs(build_body)):
-        problems.append(f"the matrix legs of job `allocation` {matrix_legs(allocation_body)} differ from those of `build` {matrix_legs(build_body)}: the baselines differ per graphql-java leg, so every leg that `build` runs needs its allocation run")
-    alloc_run = next((l for l in allocation_body if re.match(r"^        run: .*\./gradlew ", l)), "")
-    alloc_args = re.sub(r"\$\{\{.*?\}\}", "EXPR", alloc_run.partition("./gradlew ")[2]).split()
-    if [a for a in alloc_args if not a.startswith("-")] != [ALLOCATION_TASK] or {"-x", "--exclude-task"} & set(alloc_args):
-        problems.append(f"job `allocation` must run `./gradlew {ALLOCATION_TASK}` as its only task and not exclude it: running `build` there would build and test the whole project")
-    if any(a.startswith("-Pallocation.update") for a in alloc_args):
-        problems.append("job `allocation` must not pass `-Pallocation.update`: it rewrites the baselines and passes on every result")
-    if "-PgraphqlJavaLeg=${{ matrix.graphql-java }}" not in alloc_run:
-        problems.append("the Gradle command of job `allocation` must pass `-PgraphqlJavaLeg=${{ matrix.graphql-java }}`: without it every leg would measure the default one")
+    if build_body is not None and sorted(alloc_legs) != build_legs:
+        problems.append(f"the graphql-java legs that job `allocation` runs {sorted(alloc_legs)} differ from those of `build` {build_legs}: the baselines differ per graphql-java leg, so every leg that `build` runs needs exactly one allocation run")
 
 for name, body in jobs.items():
     for step in steps_of(body) or []:
@@ -644,6 +665,7 @@ CONTINUE_ON_ERROR_STEPS = {
     "Look up the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
     "Download the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
     "Save the POMs of checkPom": ("dependency-cache", "a failure only leaves the cache cold"),
+    "Prune the superseded cache entries of this branch": ("dependency-cache", "a failure only leaves old entries to expire after 7 days"),
 }
 STEP_KEY = re.compile(r"^(?:      - |        )([A-Za-z][\w-]*):")
 for name, body in jobs.items():
@@ -786,6 +808,100 @@ for path in sorted(workflows.glob("*.yml")):
         continue
     if runs_on_branch_push(path.read_text().splitlines()):
         problems.append(f"{path.name} runs on a push to a branch: only gradle.yml may, so that the pull request runs the same checks")
+
+# Rule 18: caches are saved by a push only, and the Gradle home by one job.
+ACTIONS = Path(__file__).resolve().parent.parent / "actions"  # the real composite actions, also when the tests point `workflows` at a fixture
+SETUP_BUILD = ACTIONS / "setup-build/action.yml"
+for name, body in jobs.items():
+    for n, step in enumerate(steps_of(body) or [], 1):
+        text = [l for l in step if not l.lstrip().startswith("#")]
+        if any(re.match(r"^(?:      - |        )uses: actions/cache@", l) for l in text):
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` uses the combined `actions/cache`: it saves in its post step on every event; use `actions/cache/restore` and a `actions/cache/save` step that runs on a push only")
+        if any(re.match(r"^(?:      - |        )uses: actions/cache/save@", l) for l in text) and "github.event_name == 'push'" not in (cond_of(step) or ""):
+            problems.append(f"step `{label_of(step, n)}` of job `{name}` saves a cache without `github.event_name == 'push'` in its `if:`: a pull request, merge queue or manual run would save an entry that no later run reads")
+if SETUP_BUILD.is_file():
+    setup_text = SETUP_BUILD.read_text().splitlines()
+    for key in ("cache_save", "cache-read-only"):
+        found = [l for l in setup_text if re.match(rf"^\s+{key}: ", l)]
+        if len(found) != 1 or "github.event_name" not in found[0] or not all(f"refs/heads/{b}" in found[0] for b in LINE_BRANCHES):
+            problems.append(f"the setup action must have exactly one `{key}:` line that names `github.event_name` and the line branches {LINE_BRANCHES}: the caches are written by a push to a line branch only")
+    if sum(1 for l in setup_text if re.match(r"^\s+cache-read-only: ", l) and "inputs.gradle-cache-write" in l) != 1:
+        problems.append("the `cache-read-only:` of setup-gradle in the setup action must depend on `inputs.gradle-cache-write`: the Gradle home is saved by the one job that passes it")
+writers = [(name, l.strip()) for name, body in jobs.items() for l in body if re.match(r"^\s+gradle-cache-write:", l)]
+if [w[0] for w in writers] != ["build"] or "matrix.graphql-java == 'default'" not in writers[0][1]:
+    problems.append(f"`gradle-cache-write:` must be passed by the default leg of `build` and by no other job (found {writers}): every job that writes saves its own near-identical entries of the Gradle home")
+for path in sorted(workflows.glob("*.yml")):
+    if path.name != "gradle.yml" and "gradle-cache-write" in path.read_text():
+        problems.append(f"{path.name} passes `gradle-cache-write`: only the default leg of `build` in gradle.yml saves the Gradle home")
+
+prune_steps = [(name, n, step) for name, body in jobs.items() for n, step in enumerate(steps_of(body) or [], 1) if any(re.search(r"python3 \.github/scripts/prune-caches\.py\b", l) and not l.lstrip().startswith("#") for l in step)]
+if len(prune_steps) != 1 or prune_steps[0][0] != SEED_JOB or "github.event_name == 'push'" not in (cond_of(prune_steps[0][2]) or ""):
+    problems.append(f"`prune-caches.py` must be run by one step, in job `{SEED_JOB}`, on a push only (found {[(a, b) for a, b, _ in prune_steps]}): it deletes cache entries")
+write_jobs = [name for name, body in jobs.items() if any(re.match(r"^      actions: write\s*$", l) for l in body)]
+if write_jobs != [SEED_JOB]:
+    problems.append(f"only job `{SEED_JOB}` may have `actions: write` (found {write_jobs}): it prunes the superseded cache entries of its own branch, and no job that builds pull-request code may delete caches")
+
+# Rule 19: the legs of a sharded job.
+SHARDED_JOBS = {  # job: (Gradle property, the constant of CorpusSliceSpec that holds the count)
+    "kotlin-corpus": ("corpus.kotlin.shard", "CI_COUNT"),
+    "post-compile-corpus": ("corpus.post-compile.shard", "POST_COMPILE_CI_COUNT"),
+}
+processor_build = Path(__file__).resolve().parent.parent.parent / "graphql-tools-processor/build.gradle.kts"
+slice_spec = Path(__file__).resolve().parent.parent.parent / "graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/CorpusSliceSpec.groovy"
+for name, (prop, constant) in SHARDED_JOBS.items():
+    body = jobs.get(name)
+    if body is None:
+        problems.append(f"sharded job `{name}` is not a job of gradle.yml")
+        continue
+    listed = next((m.group(1) for l in body if (m := re.match(r"^        shard: \[([\d, ]+)\]\s*$", l))), None)
+    legs = [int(x) for x in listed.split(",")] if listed else []
+    count = len(legs)
+    if count < 2 or legs != list(range(1, count + 1)):
+        problems.append(f"job `{name}` must have `shard: [1, 2, ..., N]` (N of at least 2) in its matrix, one leg per slice counted from 1, not {legs}")
+        continue
+    if not any(re.match(r"^    name: .*shard \$\{\{ matrix\.shard \}\}/" + str(count) + r"\b", l) for l in body):
+        problems.append(f"the name of job `{name}` must end in `shard ${{{{ matrix.shard }}}}/{count}`: the legs are told apart by it, and it must name the count of the matrix")
+    run_lines = [l for l in body if re.match(r"^        run: .*\./gradlew ", l)]
+    if not run_lines or not all(f"-P{prop}=${{{{ matrix.shard }}}}/{count}" in l for l in run_lines):
+        problems.append(f"the Gradle command of job `{name}` must pass `-P{prop}=${{{{ matrix.shard }}}}/{count}`: without it every leg runs every case, or a leg runs a slice of a count that the matrix does not have")
+    if processor_build.is_file() and f'gradleProperty("{prop}")' not in processor_build.read_text():
+        problems.append(f"graphql-tools-processor/build.gradle.kts does not forward `-P{prop}` to a Test task (`providers.gradleProperty(\"{prop}\")`): the legs of job `{name}` would all run the whole corpus")
+    if slice_spec.is_file():
+        declared = re.findall(rf"^\s+static final int {constant} = (\d+)\s*$", slice_spec.read_text(), re.M)
+        if declared != [str(count)]:
+            problems.append(f"CorpusSliceSpec.{constant} is {declared}, and the matrix of job `{name}` has {count} legs: the union check must deal the cases to the same number of legs as the job runs")
+    else:
+        problems.append("graphql-tools-processor/.../CorpusSliceSpec.groovy is missing: it is the union check of the sharded corpus jobs")
+
+# Rule 20: every job that runs Gradle tests lists what it ran.
+EXECUTED_TEST_JOBS = ["build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"]
+LIST_ACTION = "./.github/actions/list-executed-tests"
+MANY_LEGS = {"build", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"}  # the jobs of EXECUTED_TEST_JOBS with more than one matrix leg
+list_names = {}
+for name in EXECUTED_TEST_JOBS:
+    body = jobs.get(name)
+    steps = steps_of(body) if body is not None else None
+    if steps is None:
+        continue
+    lists = [st for st in steps if any(re.match(rf"^(?:      - |        )uses: {re.escape(LIST_ACTION)}\s*$", l) for l in st)]
+    if len(lists) != 1:
+        problems.append(f"job `{name}` runs Gradle tests and must have exactly one `uses: {LIST_ACTION}` step (it has {len(lists)}): the diff of two full runs is the proof that the same tests run")
+        continue
+    record = next((n for n, st in enumerate(steps) if any("steps.gate.outputs.marker" in l for l in st)), None)
+    if record is None or steps.index(lists[0]) > record:
+        problems.append(f"the list step of job `{name}` must come before the record step, which ends the job")
+    if "&& !cancelled()" not in (cond_of(lists[0]) or ""):
+        problems.append(f"the list step of job `{name}` must have `!cancelled()` in its `if:`: a failed job lists what it ran too")
+    artifact = next((m.group(1) for l in lists[0] if (m := re.match(r"^          name: (.+?)\s*$", l))), "")
+    if not artifact.startswith("executed-tests-"):
+        problems.append(f"the list step of job `{name}` must name its artifact `executed-tests-<job and leg>`, not `{artifact}`")
+    if name in MANY_LEGS and "matrix." not in artifact:
+        problems.append(f"the list artifact of job `{name}` (`{artifact}`) must carry a matrix value: the legs of the job would upload one name twice")
+    if artifact in list_names:
+        problems.append(f"the list artifacts of jobs `{list_names[artifact]}` and `{name}` have the same name `{artifact}`")
+    list_names[artifact] = name
+if not (ACTIONS / "list-executed-tests/action.yml").is_file():
+    problems.append("`.github/actions/list-executed-tests/action.yml` is missing: the jobs use it to list the tests they ran")
 
 if problems:
     for p in problems:

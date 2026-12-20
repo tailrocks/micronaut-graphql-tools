@@ -40,13 +40,15 @@ final class KotlinClientBatch implements ClientCaseCompiler {
     private final Path buildDir
     private final KotlinBatchCompiler.Processor processor
     private final String only
+    private final CorpusSlice shard
     private BuildResult result
     private Map<String, List<String>> output
     /** wall time of the Gradle build, in milliseconds, or -1 before it ran */
     long buildMillis = -1
 
     KotlinClientBatch(ClientCorpus corpus, Path buildDir, KotlinBatchCompiler.Processor processor = KotlinBatchCompiler.Processor.KSP,
-                      String only = CorpusFixtures.only()) {
+                      String only = CorpusFixtures.only(), CorpusSlice shard = CorpusSlice.kotlin()) {
+        this.shard = shard
         this.corpus = corpus
         this.buildDir = buildDir
         this.processor = processor
@@ -102,7 +104,7 @@ final class KotlinClientBatch implements ClientCaseCompiler {
     private void build() {
         buildDir.toFile().deleteDir()
         Files.createDirectories(buildDir)
-        List<ClientCorpusCase> cases = corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }
+        List<ClientCorpusCase> cases = shard.select(corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }) { it.name }
         Set<String> seen = new HashSet<>()
         cases.collect { projectName(it) }.findAll { !seen.add(it) }.each {
             throw new IllegalStateException("two Kotlin client cases map to the Gradle project '${it}': rename one of them".toString())

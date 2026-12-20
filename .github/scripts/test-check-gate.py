@@ -144,21 +144,24 @@ expect("build that runs allocationTest as its tail fails", edit_job("build", f" 
 expect("build that leaves allocationTest out on the default leg only fails", edit_job("build", f"-x {ALLOC} {DEFAULT_ONLY}", f"{DEFAULT_ONLY}-x {ALLOC} "), False, "on every leg")
 expect("a workflow without the allocation job fails", lambda t: t.replace("\n  allocation:\n", "\n  allocation-renamed:\n"), False, "no `allocation` job")
 expect("an allocation job that is not in required checks fails", edit_job("required", "build, allocation, ", "build, "), False, "job `allocation` is not in the `needs:`")
-expect("an allocation job without the ceiling leg fails", edit_job("allocation", "          - java: '25'\n            graphql-java: ceiling\n", ""), False, "matrix legs of job `allocation`")
-expect("an allocation job with a leg that build lacks fails", edit_job("allocation", "            graphql-java: ceiling\n", "            graphql-java: ceiling\n          - java: '25'\n            graphql-java: latest\n"), False, "matrix legs of job `allocation`")
+expect("an allocation job that runs the default leg twice and not the ceiling fails", edit_job("allocation", "-PgraphqlJavaLeg=ceiling", "-PgraphqlJavaLeg=default"), False, "differ from those of `build`")
+expect("an allocation job without the ceiling run fails", edit_job("allocation", "      - name: Run the allocation tests (graphql-java ceiling)\n        if: " + SKIP + " && steps.gate.outputs.library == 'true' && !cancelled()\n        run: .github/scripts/retry-on-download-failure.sh ./gradlew " + ALLOC + " --no-daemon -PgraphqlJavaLeg=ceiling\n        env:\n          PREDICTIVE_TEST_SELECTION: 'false'\n", ""), False, "differ from those of `build`")
+expect("an allocation job with a leg that build lacks fails", edit_job("allocation", "-PgraphqlJavaLeg=ceiling", "-PgraphqlJavaLeg=latest"), False, "differ from those of `build`")
+expect("an allocation job with a matrix fails", edit_job("allocation", PR_SKIP_IF, PR_SKIP_IF + "    strategy:\n      matrix:\n        java: ['25']\n"), False, "has no `strategy:`")
 expect("an allocation job that runs build fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", "./gradlew build --no-daemon"), False, "as its only task")
-expect("an allocation job that excludes its task fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon -x {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
-expect("an allocation job on the default leg only fails", edit_job("allocation", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}", "-PgraphqlJavaLeg=default"), False, "must pass `-PgraphqlJavaLeg=")
-expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
-expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {LIB}\n"), True)
+expect("an allocation job that excludes its task fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", f"--no-daemon -x {ALLOC} -PgraphqlJavaLeg=floor"), False, "as its only task")
+expect("an allocation run that takes its leg from a matrix fails", edit_job("allocation", "-PgraphqlJavaLeg=floor", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}"), False, "exactly one literal")
+expect("an allocation run without a leg fails", edit_job("allocation", " -PgraphqlJavaLeg=floor", ""), False, "exactly one literal")
+expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests (graphql-java floor)", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests (graphql-java floor)", f"      - run: echo new\n        if: {LIB}\n"), True)
 expect("an allocation job with a plain if fails", edit_job("allocation", PR_SKIP_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
 expect("an allocation job that runs a second task fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", f"./gradlew {ALLOC} :test-suite-benchmarks:test --no-daemon"), False, "as its only task")
-expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", "--no-daemon -Pallocation.update -PgraphqlJavaLeg"), False, "-Pallocation.update")
+expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", "--no-daemon -Pallocation.update -PgraphqlJavaLeg=floor"), False, "-Pallocation.update")
 expect("a checkout that keeps the git token fails", edit_job("allocation", "          persist-credentials: false\n", ""), False, "persist-credentials: false")
 expect("a checkout of build that keeps the git token fails", edit_job("build", "          persist-credentials: false\n", ""), False, "job `build` must set")
 NAMED_CHECKOUT = edit_job("allocation", "      - uses: actions/checkout@", "      - name: Check out\n        uses: actions/checkout@")
 expect("a named checkout that keeps the git token fails", lambda t: edit_job("allocation", "          persist-credentials: false\n", "")(NAMED_CHECKOUT(t)), False, "persist-credentials: false")
-expect("an allocation job that excludes its task with the long option fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon --exclude-task {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
+expect("an allocation job that excludes its task with the long option fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", f"--no-daemon --exclude-task {ALLOC} -PgraphqlJavaLeg=floor"), False, "as its only task")
 
 # The push form of every gate step (rule 14): the exact wiring of the push gate script, `github.event.before` and the token only through env, and a checkout of
 # two commits. Each mutation below was a passing change under the line-presence form of the rule, so each one is run on every gate.
@@ -675,10 +678,45 @@ for event in ("push", "pull_request"):
         if filter_accepts(patterns, branch):
             failures.append(f"gradle.yml `{event}` branch filter {patterns} must not accept {branch}")
 
-# The cache is written from the default line (2.0.x) and from 1.0.x, never from a pull request.
+# Caches are saved by a push only (rule 18), and the Gradle home by the default leg of `build` alone.
+SEED_SAVE = "&& github.event_name == 'push' && steps.setup.outputs.seed-hit != 'true'\n        uses: actions/cache/save"
+STORE_TAIL = "github.event_name == 'push' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x') && hashFiles"
+WRITER = "          gradle-cache-write: ${{ matrix.graphql-java == 'default' }}\n"
+expect("a seed save that also runs on the merge queue fails", edit_job("dependency-cache", SEED_SAVE, SEED_SAVE.replace("&& github.event_name == 'push' ", "")), False, "saves a cache without `github.event_name == 'push'`")
+expect("a store of the Maven repository without the push condition fails", edit_job("build-tools", STORE_TAIL, STORE_TAIL.replace("github.event_name == 'push' && ", "")), False, "saves a cache without `github.event_name == 'push'`")
+expect("the combined cache action fails", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - uses: actions/cache@0000000000000000000000000000000000000000\n        if: {LIB}\n        with:\n          path: x\n          key: y\n"), False, "combined `actions/cache`")
+expect("a restore without a save is accepted", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - uses: actions/cache/restore@0000000000000000000000000000000000000000\n        if: {LIB}\n        with:\n          path: x\n          key: y\n"), True)
+expect("a build that no longer writes the Gradle home fails", edit_job("build", WRITER, ""), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+expect("a build that writes the Gradle home on every leg fails", edit_job("build", WRITER, "          gradle-cache-write: true\n"), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+expect("a second job that writes the Gradle home fails", edit_job("check-library", "          tools: java\n", "          tools: java\n          gradle-cache-write: true\n"), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+
+PRUNE = "      - name: Prune the superseded cache entries of this branch\n"
+expect("a prune step that also runs on the merge queue fails", edit_job("dependency-cache", PRUNE + "        if: " + SKIP + " && github.event_name == 'push'\n", PRUNE + "        if: " + SKIP + "\n"), False, "on a push only")
+expect("a prune step that is dropped fails", edit_job("dependency-cache", "python3 .github/scripts/prune-caches.py", "echo"), False, "must be run by one step")
+expect("continue-on-error on a step that is not listed fails", edit_job("dependency-cache", "      - name: Resolve every dependency of every leg\n", "      - name: Resolve every dependency of every leg\n        continue-on-error: true\n"), False, "continue-on-error")
+expect("a second job with actions: write fails", edit_job("build", PR_SKIP_IF, PR_SKIP_IF + "    permissions:\n      contents: read\n      actions: write\n"), False, "only job `dependency-cache` may have `actions: write`")
+expect("the seed job without actions: write fails", edit_job("dependency-cache", "      actions: write\n", "      actions: read\n"), False, "only job `dependency-cache` may have `actions: write`")
+
+# The legs of a sharded job (rule 19) and the list of the executed tests (rule 20).
+expect("a kotlin corpus matrix that skips a shard fails", edit_job("kotlin-corpus", "shard: [1, 2, 3]", "shard: [1, 2, 4]"), False, "one leg per slice counted from 1")
+expect("a kotlin corpus matrix with a fourth shard fails", edit_job("kotlin-corpus", "shard: [1, 2, 3]", "shard: [1, 2, 3, 4]"), False, "must end in `shard ${{ matrix.shard }}/4`")
+expect("a kotlin corpus whose command names no shard fails", edit_job("kotlin-corpus", " -Pcorpus.kotlin.shard=${{ matrix.shard }}/3", ""), False, "must pass `-Pcorpus.kotlin.shard=${{ matrix.shard }}/3`")
+expect("a kotlin corpus whose command deals another count fails", edit_job("kotlin-corpus", "-Pcorpus.kotlin.shard=${{ matrix.shard }}/3", "-Pcorpus.kotlin.shard=${{ matrix.shard }}/2"), False, "must pass `-Pcorpus.kotlin.shard=${{ matrix.shard }}/3`")
+expect("a post-compile corpus with three legs and a union check of two fails", edit_job("post-compile-corpus", "shard: [1, 2]", "shard: [1, 2, 3]"), False, "must end in `shard ${{ matrix.shard }}/3`")
+expect("a post-compile corpus whose command names no shard fails", edit_job("post-compile-corpus", " -Pcorpus.post-compile.shard=${{ matrix.shard }}/2", ""), False, "must pass `-Pcorpus.post-compile.shard=")
+expect("a sharded job without a matrix fails", edit_job("post-compile-corpus", "        shard: [1, 2]\n", ""), False, "one leg per slice counted from 1")
+LIST_STEP = "        uses: ./.github/actions/list-executed-tests\n"
+for job in ("build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"):
+    expect(f"{job}: a job that does not list its executed tests fails", edit_job(job, LIST_STEP, "        run: echo no list\n"), False, "exactly one `uses: ./.github/actions/list-executed-tests`")
+expect("a list step that does not run after a failure fails", edit_job("check-library", "librarydocs == 'true' && !cancelled()", "librarydocs == 'true'"), False, "must have `!cancelled()`")
+expect("two jobs that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation", "name: executed-tests-check-library"), False, "have the same name")
+expect("a list name that no matrix value tells apart fails", edit_job("kotlin-corpus", "name: executed-tests-kotlin-corpus-${{ matrix.shard }}", "name: executed-tests-kotlin-corpus"), False, "must carry a matrix value")
+expect("a list name outside the scheme fails", edit_job("allocation", "name: executed-tests-allocation", "name: allocation-tests"), False, "executed-tests-<job and leg>")
+
+# The cache is written by a push to the default line (2.0.x) or to 1.0.x, never from a pull request, a merge queue run or a manual run (rule 18 reads the save steps of gradle.yml).
 cache_conditions = [
-    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
-    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("github.event_name == 'push'", "refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("github.event_name != 'push'", "inputs.gradle-cache-write", "refs/heads/2.0.x", "refs/heads/1.0.x")),
     # The POMs of checkPom are saved by the `dependency cache` job on a push only; the push filter above accepts only the line branches.
     (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-download\.outcome == 'success'.*$", ("github.event_name == 'push'",)),
 ]

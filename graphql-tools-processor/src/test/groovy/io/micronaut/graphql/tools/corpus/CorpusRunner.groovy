@@ -116,11 +116,21 @@ final class CorpusRunner {
      * every shard's, which a shard with no case would otherwise fail on (Spock rejects an empty data provider).
      */
     List<List<Object>> units(int shard, int shards) {
+        return units(shard, shards, CorpusSlice.ALL)
+    }
+
+    /**
+     * @param slice the part of the corpus that this CI job leg runs ({@link CorpusSlice}): the units are cut to it first, by case and
+     *              language, and the units of the slice are dealt to the shards
+     * @return the units of the slice that fall to the shard
+     */
+    List<List<Object>> units(int shard, int shards, CorpusSlice slice) {
         List<List<Object>> all = units()
         if (CorpusFixtures.only() != null) {
             return all
         }
-        return all.indices.findAll { int index -> index % shards == shard }.collect { all.get(it) }
+        List<List<Object>> mine = slice.select(all) { List<Object> unit -> "${((CorpusCase) unit[0]).name} [${((Language) unit[1]).dir}]".toString() }
+        return mine.indices.findAll { int index -> index % shards == shard }.collect { mine.get(it) }
     }
 
     /**

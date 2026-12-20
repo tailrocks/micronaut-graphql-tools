@@ -1,0 +1,23 @@
+name: List the executed tests
+description: >-
+  For the correctness proof of a change to the CI jobs: writes the sorted list of the tests that the job executed (the JUnit XML of Gradle:
+  class name and test name of every case that ran) and uploads it as an artifact with a short retention, so that the full run before a
+  change and the full run after it can be diffed (`gh run download`, then `diff` of the files of the same name). It is cheap (a read of the
+  result files) and never fails the job. Use it with `if: !cancelled()`, so that a failed job lists what it ran too.
+inputs:
+  name:
+    description: Name of the artifact (unique in the run), `executed-tests-<job and leg>`.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Write the list of the executed tests
+      shell: bash
+      run: python3 "$GITHUB_WORKSPACE/.github/scripts/list-executed-tests.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/executed-tests/executed-tests.txt" || true
+    - name: Upload the list of the executed tests
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/executed-tests/executed-tests.txt
+        if-no-files-found: ignore
+        retention-days: 5

@@ -1,9 +1,10 @@
 name: Set up build tools
 description: >-
   Installs the tools in mise.toml with mise (the JDK, and the CLI tools) and, optionally, sets up Gradle with its cache.
-  The cache is written from the default line (2.0.x) and from 1.0.x only: a pull
-  request restores the cache of its base and never writes one, so a pull request cannot put anything into the cache that a
-  line branch or a later run reads.
+  The caches are written by a `push` to the default line (2.0.x) or to 1.0.x only (the mise tool cache by every job that
+  misses it, the Gradle home by the one job that passes `gradle-cache-write: true`): a pull request, a merge queue run and a
+  manual run restore the cache of their base and never write one, so such a run cannot put anything into the cache that a
+  line branch or a later run reads, and an entry that no later run can read (a merge queue ref is read by nobody) is never saved.
   Gradle also reads a seeded, read-only dependency cache (GRADLE_RO_DEP_CACHE): one dependency of every leg that the
   `dependency-cache` job of gradle.yml downloaded once, keyed by the files that declare the dependencies.
 inputs:
@@ -23,6 +24,13 @@ inputs:
       `use` restores the seeded dependency cache and makes Gradle read it; `lookup` only checks whether the entry of this commit's
       dependency declarations exists (the job that seeds it; Gradle then downloads from the repositories into its own home); `skip` does neither.
     default: use
+  gradle-cache-write:
+    description: >-
+      `true` lets this job save the Gradle home (the `gradle-home-v2`, `gradle-transforms-v2`, `gradle-dependencies-v2` and the other
+      entries of setup-gradle) on a push to a line branch. Every other job restores it and never saves it: setup-gradle names its entries
+      per job and per commit, and about twenty jobs saved near-identical copies (23 transform entries of 180 MB, one per job) that evicted the entries
+      that matter. Pass it from one job whose build covers what the others need (the default leg of `build`), and from no other.
+    default: 'false'
 outputs:
   seed-key:
     description: The cache key of the seeded dependency cache for the current dependency declarations.
@@ -51,13 +59,13 @@ runs:
         install: true
         install_args: ${{ inputs.tools }}
         cache: true
-        cache_save: ${{ github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x' }}
+        cache_save: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x') }}
         cache_key_prefix: mise-${{ inputs.jdk != '' && format('jdk{0}', inputs.jdk) || 'default' }}-${{ inputs.tools }}
     - name: Set up Gradle
       if: inputs.gradle == 'true'
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
-        cache-read-only: ${{ github.ref != 'refs/heads/2.0.x' && github.ref != 'refs/heads/1.0.x' }}
+        cache-read-only: ${{ github.event_name != 'push' || inputs.gradle-cache-write != 'true' || (github.ref != 'refs/heads/2.0.x' && github.ref != 'refs/heads/1.0.x') }}
         # The local build cache was two entries of 3.4 GB of the 10.5 GB the repository holds (the limit is 10 GB): GitHub evicted the
         # dependency entries of the jobs, and the next pull request downloaded everything from Maven Central again. The dependencies
         # are the cached part that matters; the build outputs are rebuilt (or come from the remote build cache where its secrets exist).

@@ -43,10 +43,10 @@ class KotlinCorpusSpec extends Specification {
     @Shared
     KotlinBatchCompiler.Processor processor = KotlinBatchCompiler.Processor.fromProperty()
     @Shared
-    List<List<Object>> kotlinUnits = corpus.units().findAll {
+    List<List<Object>> kotlinUnits = CorpusSlice.kotlin().select(corpus.units().findAll {
         it[1] == Language.KOTLIN && KotlinBatchCompiler.covers(processor, (CorpusCase) it[0]) &&
                 (CorpusFixtures.only() == null || ((CorpusCase) it[0]).name ==~ CorpusFixtures.only())
-    }
+    }) { ((CorpusCase) it[0]).name }
     @Shared
     KotlinBatchCompiler kotlin = new KotlinBatchCompiler(corpus, Path.of(System.getProperty('corpus.kotlin.dir', 'build/corpus-kotlin')).toAbsolutePath(), processor)
     // the [kotlin] pass and the [post-compile kotlin] pass of a case start it with the same inputs: whichever runs first starts it, and
@@ -107,7 +107,7 @@ class KotlinCorpusSpec extends Specification {
 
     void "the batch ran and stays within the budget"() {
         expect:
-        !runner.units().empty
+        !kotlinUnits.empty
         kotlin.buildMillis >= 0
         assert kotlin.buildMillis <= BUDGET_SECONDS * 1000 :
                 "the Kotlin batch took ${kotlin.buildMillis} ms, over the ${BUDGET_SECONDS} s budget (corpus.kotlin.budget-seconds)"

@@ -168,8 +168,13 @@ subprojects {
     /** the regular expression for the names of the cases to build, or {@code null} for every Kotlin case */
     private final String only
 
-    KotlinBatchCompiler(Corpus corpus, Path buildDir, Processor processor = Processor.KSP, String only = CorpusFixtures.only()) {
+    /** the slice of the covered cases that this build holds (the CI job {@code kotlin corpus} runs one slice per leg) */
+    private final CorpusSlice shard
+
+    KotlinBatchCompiler(Corpus corpus, Path buildDir, Processor processor = Processor.KSP, String only = CorpusFixtures.only(),
+                        CorpusSlice shard = CorpusSlice.kotlin()) {
         this.only = only
+        this.shard = shard
         this.corpus = corpus
         this.buildDir = buildDir
         this.processor = processor
@@ -297,7 +302,7 @@ subprojects {
     private void build() {
         buildDir.toFile().deleteDir()
         Files.createDirectories(buildDir)
-        List<CorpusCase> cases = corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }
+        List<CorpusCase> cases = shard.select(corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }) { it.name }
         List<String> projects = cases.collectMany { it.processorAbsent() ? [projectName(it)] : [projectName(it), checkedName(it)] }
         // `a-b/c` and `a/b-c` would share the project `a-b-c`: refuse instead of mixing two cases
         Set<String> seen = new HashSet<>()

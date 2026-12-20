@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.corpus
 
+import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -27,8 +28,10 @@ import java.util.regex.Pattern
 /**
  * Checks the Kotlin error reference against the startup messages ({@code // corpus-kotlin: <case>}) and compiler
  * diagnostics ({@code // compile-kotlin: <case>}) of the marked corpus cases. Runs with {@link KotlinCorpusSpec}
- * in the Gradle task {@code corpusKotlin}.
+ * in the Gradle task {@code corpusKotlin}. It checks fixed examples, not a slice of the corpus, so a sharded run
+ * ({@code -Pcorpus.kotlin.shard}) runs it on the first slice only.
  */
+@IgnoreIf({ !CorpusSlice.kotlin().first })
 @Timeout(value = 10, unit = TimeUnit.MINUTES)
 class KotlinErrorReferenceSpec extends Specification {
 
@@ -128,7 +131,7 @@ class KotlinErrorReferenceSpec extends Specification {
 
     private KotlinBatchCompiler compiler(Path dir, KotlinBatchCompiler.Processor backend, Set<String> caseNames) {
         String only = '^(' + caseNames.collect { Pattern.quote(it) }.join('|') + ')$'
-        return new KotlinBatchCompiler(corpus, dir, backend, only)
+        return new KotlinBatchCompiler(corpus, dir, backend, only, CorpusSlice.ALL)
     }
 
 }
