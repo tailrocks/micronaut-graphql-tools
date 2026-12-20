@@ -509,6 +509,68 @@ class ApolloProtocolSpec extends Specification {
         closed.size() == 1
     }
 
+    def "the timeout while messages wait for the decision closes with 4408 once, and the close releases the waiting messages"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        parsedRefs.clear()
+        (1..10).each { handler.onMessage(startOf(it), session) }
+
+        when: 'the wait passes with the messages below the limit still waiting'
+        fire(timers[0])
+
+        then:
+        closed*.code == [4408]
+
+        when: 'the server reports the close, as it does for every close of a session'
+        handler.onClose(session)
+
+        then: 'the waiting messages are released with the interceptor still hung'
+        liveParsed() == 0
+
+        when: 'the interceptor answers late'
+        release.countDown()
+        init.join(10_000)
+        fire(timers[0])
+
+        then: 'nothing runs and the connection is not closed a second time'
+        !init.alive
+        sent.isEmpty()
+        closed*.code == [4408]
+    }
+
+    def "the overflow close with 4429 cancels the timer, so the wait does not close the connection a second time"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+
+        when:
+        (1..65).each { handler.onMessage(startOf(it), session) }
+        fire(timers[0])
+
+        then:
+        timers[0].cancelled
+        closed*.code == [4429]
+
+        cleanup:
+        release.countDown()
+        init.join(10_000)
+    }
+
     def "the decision cancels the timer, so a connection that was accepted or rejected is not closed with 4408"() {
         given:
         interceptors = [{ result } as GraphQLConnectionInterceptor]
