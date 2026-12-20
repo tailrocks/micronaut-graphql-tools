@@ -20,6 +20,7 @@ import graphql.ExecutionResultImpl
 import graphql.GraphqlErrorBuilder
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
 import org.reactivestreams.Publisher
@@ -57,6 +58,66 @@ class GraphQLTesterSpec extends Specification {
         seenData.query == 'query Q($id: ID) { a }'
         seenData.operationName == 'Q'
         seenData.variables == [id: 'x', n: 2]
+    }
+
+    void "the extensions reach the invocation as the transport sends them"() {
+        given:
+        result = ok([a: 1])
+
+        when:
+        tester.request('{ a }')
+                .extension('persistedQuery', [version: 1, sha256Hash: 'abc'])
+                .extensions([trace: true, nothing: null])
+                .execute()
+
+        then:
+        seenData instanceof ExtensionsInvocationData
+        seenData.extensions == [persistedQuery: [version: 1, sha256Hash: 'abc'], trace: true, nothing: null]
+        seenData.query == '{ a }'
+    }
+
+    void "the invocation sees the extensions as they were when the call ran, whatever the caller does to the map later"() {
+        given:
+        result = ok([a: 1])
+        Map<String, Object> passed = [k: 'v']
+        Map<String, Object> seenMap
+
+        when:
+        def request = tester.request('{ a }').extensions(passed)
+        request.execute()
+        seenMap = seenData.extensions
+        passed.put('late', 'x')
+        passed.put('k', 'changed')
+        request.extension('later', 'y')
+
+        then:
+        seenMap == [k: 'v']
+        seenData.extensions == [k: 'v']
+    }
+
+    void "a request without extensions takes the plain invocation data"() {
+        given:
+        result = ok([a: 1])
+
+        when:
+        tester.request('{ a }').extensions([:]).execute()
+
+        then:
+        !(seenData instanceof ExtensionsInvocationData)
+        seenData.class == GraphQLInvocationData
+    }
+
+    void "the extensions keep the document, the operation name and the variables"() {
+        given:
+        result = ok([a: 1])
+
+        when:
+        tester.request('query Q($id: ID) { a }').operationName('Q').variable('id', 'x').extension('k', 'v').execute()
+
+        then:
+        seenData.operationName == 'Q'
+        seenData.variables == [id: 'x']
+        seenData.extensions == [k: 'v']
     }
 
     void "the headers and the context values travel on the synthetic request"() {
