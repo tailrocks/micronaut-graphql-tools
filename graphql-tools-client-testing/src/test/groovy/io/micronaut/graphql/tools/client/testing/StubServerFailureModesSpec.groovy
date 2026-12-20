@@ -193,6 +193,23 @@ class StubServerFailureModesSpec extends Specification {
         thrown(ConnectException)
     }
 
+    void "start with a null default reply fails before the server starts, so no dispatcher thread is left running"() {
+        given: 'a started server adds one dispatcher thread, so the count below sees a leaked one'
+        int before = dispatchers()
+        GraphQLStubServer probe = GraphQLStubServer.start('/graphql')
+        assert dispatchers() == before + 1
+        probe.close()
+        assert dispatchers() == before
+
+        when:
+        GraphQLStubServer.start('/graphql', null)
+
+        then:
+        NullPointerException e = thrown()
+        e.message == 'reply'
+        dispatchers() == before
+    }
+
     void "close interrupts a reply function that is blocked"() {
         given:
         def interrupted = new AtomicBoolean()
@@ -307,6 +324,10 @@ class StubServerFailureModesSpec extends Specification {
         then:
         thrown(IOException)
         (System.nanoTime() - started) / 1_000_000 < 4000
+    }
+
+    private static int dispatchers() {
+        Thread.getAllStackTraces().keySet().count { Thread t -> t.alive && t.name == 'HTTP-Dispatcher' } as int
     }
 
     private static boolean waitFor(Closure<Boolean> condition) {

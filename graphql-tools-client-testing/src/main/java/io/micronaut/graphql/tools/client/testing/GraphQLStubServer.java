@@ -143,8 +143,10 @@ public final class GraphQLStubServer implements AutoCloseable {
      * @param endpointPath the exact path, starting with {@code /}
      * @param reply        the default reply
      * @return the started server
+     * @throws NullPointerException when {@code reply} is {@code null}, before a server is started
      */
     public static GraphQLStubServer start(String endpointPath, Reply reply) {
+        Objects.requireNonNull(reply, "reply");
         return start(endpointPath).replyWith(reply);
     }
 
