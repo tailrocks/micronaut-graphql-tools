@@ -81,7 +81,10 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public static final java.lang.String HTTP_EXECUTION_TIMEOUT_STATUS = "micronaut.graphql.tools.http.execution-timeout-status";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
   public static final java.lang.String PERSISTED_QUERIES_LOCATION = "micronaut.graphql.tools.persisted-queries.location";
+  public static final java.lang.String PERSISTED_QUERIES_MAX_QUERY_LENGTH = "micronaut.graphql.tools.persisted-queries.max-query-length";
   public static final java.lang.String PERSISTED_QUERIES_MODE = "micronaut.graphql.tools.persisted-queries.mode";
+  public static final java.lang.String PERSISTED_QUERIES_STORE_MAX_CHARACTERS = "micronaut.graphql.tools.persisted-queries.store-max-characters";
+  public static final java.lang.String PERSISTED_QUERIES_STORE_SIZE = "micronaut.graphql.tools.persisted-queries.store-size";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools";
   public static final java.lang.String SCHEMA_COMMENT_DESCRIPTIONS = "micronaut.graphql.tools.schema.comment-descriptions";
   public static final java.lang.String SCHEMA_MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens";
@@ -163,15 +166,18 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration {
   public int getMaxQueryLength();
+  public int getStoreMaxCharacters();
   public int getStoreSize();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration();
   public io.micronaut.graphql.tools.config.PersistedQueryMode getMode();
   public java.lang.String getLocation();
   public static final int DEFAULT_MAX_QUERY_LENGTH = 65536;
+  public static final int DEFAULT_STORE_MAX_CHARACTERS = 4194304;
   public static final int DEFAULT_STORE_SIZE = 1000;
   public void setLocation(java.lang.String);
   public void setMaxQueryLength(int);
   public void setMode(io.micronaut.graphql.tools.config.PersistedQueryMode);
+  public void setStoreMaxCharacters(int);
   public void setStoreSize(int);
 }
 

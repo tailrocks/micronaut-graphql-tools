@@ -154,7 +154,9 @@ public class LibraryGraphQLApolloWsHandler {
             support.send(session, Map.of("type", "error")).subscribe();
             return;
         }
-        if (!(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query) || query.isEmpty()) {
+        Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
+        String query = payload == null ? null : WsSupport.queryOf(payload);
+        if (query == null || query.isEmpty() && !WsSupport.carriesPersistedQuery(payload)) {
             LOG.info("Payload was null or query empty for operation {}", id);
             support.send(session, typed(id, "error")).subscribe();
             return;

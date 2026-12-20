@@ -300,8 +300,9 @@ public class LibraryGraphQLWsHandler {
     }
 
     private void subscribe(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
-        if (!(message.get("id") instanceof String id) || id.isEmpty()
-                || !(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query)) {
+        Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
+        String query = payload == null ? null : WsSupport.queryOf(payload);
+        if (!(message.get("id") instanceof String id) || id.isEmpty() || query == null) {
             invalid(session);
             return;
         }

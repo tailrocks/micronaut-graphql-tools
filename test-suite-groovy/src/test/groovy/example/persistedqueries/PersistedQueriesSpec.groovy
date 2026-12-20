@@ -42,8 +42,12 @@ class PersistedQueriesSpec extends Specification {
     static final String EXTENSIONS = '{"persistedQuery":{"version":1,"sha256Hash":"' + HASH + '"}}'
 
     private static EmbeddedServer start(String mode, String location, String... environments) {
+        start([:], mode, location, environments)
+    }
+
+    private static EmbeddedServer start(Map<String, Object> extra, String mode, String location, String... environments) {
         Map<String, Object> properties = ['micronaut.server.port': -1, 'graphql.graphql-ws.enabled': true,
-                                          'micronaut.graphql.tools.persisted-queries.mode': mode]
+                                          'micronaut.graphql.tools.persisted-queries.mode': mode] + extra
         if (location != null) {
             properties['micronaut.graphql.tools.persisted-queries.location'] = location
         }
@@ -153,8 +157,29 @@ class PersistedQueriesSpec extends Specification {
         server?.close()
     }
 
+    void "an allow-list also judges an Apollo start operation, and a hash travels without a query member"() {
+        given:
+        // both protocols serve one path, so the Apollo one runs alone
+        def server = start(['graphql.graphql-apollo-ws.enabled': true, 'graphql.graphql-ws.enabled': false], 'allow-list', 'classpath:persisted/allowed.json', PersistedQueryFixtures.ENVIRONMENT)
+        def json = server.applicationContext.getBean(JsonMapper)
+
+        when:
+        def hashOnly = subscribe(server, json, '{"extensions":' + EXTENSIONS + '}', 'graphql-ws', 'start')
+        def empty = subscribe(server, json, '{"query":"","extensions":' + EXTENSIONS + '}', 'graphql-ws', 'start')
+        def refused = subscribe(server, json, '{"query":"' + QUERY + '"}', 'graphql-ws', 'start')
+
+        then:
+        hashOnly.type == 'data'
+        hashOnly.payload.data == [persistedHello: 'world']
+        empty.type == 'data'
+        refused.type == 'error'
+
+        cleanup:
+        server?.close()
+    }
+
     /** Opens a connection, runs one operation, and returns the first {@code next} or {@code error} message of it. */
-    private static Map subscribe(EmbeddedServer server, JsonMapper json, String payload) {
+    private static Map subscribe(EmbeddedServer server, JsonMapper json, String payload, String subprotocol = 'graphql-transport-ws', String startType = 'subscribe') {
         BlockingQueue<String> received = new LinkedBlockingQueue<>()
         def listener = new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder()
@@ -176,12 +201,12 @@ class PersistedQueriesSpec extends Specification {
         }
         java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient()
         WebSocket socket = http.newWebSocketBuilder()
-                .subprotocols('graphql-transport-ws')
+                .subprotocols(subprotocol)
                 .buildAsync(URI.create("ws://${server.host}:${server.port}/graphql-ws"), listener).get(10, TimeUnit.SECONDS)
         try {
             socket.sendText(json.writeValueAsString([type: 'connection_init']), true).get(10, TimeUnit.SECONDS)
             // the text is written by hand: the JSON mapper of the application leaves out the empty query that the protocol requires
-            socket.sendText('{"id":"1","type":"subscribe","payload":' + payload + '}', true).get(10, TimeUnit.SECONDS)
+            socket.sendText('{"id":"1","type":"' + startType + '","payload":' + payload + '}', true).get(10, TimeUnit.SECONDS)
             List<String> seen = []
             while (true) {
                 String text = received.poll(10, TimeUnit.SECONDS)
@@ -189,7 +214,7 @@ class PersistedQueriesSpec extends Specification {
                 assert text != null: 'no next or error message within 10 seconds'
                 Map message = json.readValue(text, Map)
                 assert message.type != 'closed': 'the server closed the connection: ' + seen + ' after ' + payload
-                if (message.type in ['next', 'error'] && message.id == '1') {
+                if (message.type in ['next', 'data', 'error'] && message.id == '1') {
                     return message
                 }
             }

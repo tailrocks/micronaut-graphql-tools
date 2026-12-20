@@ -17,9 +17,11 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
 import graphql.ExecutionResult
+import io.micronaut.configuration.graphql.DefaultGraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.context.annotation.Replaces
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.AbstractSpec
@@ -54,6 +56,8 @@ class PersistedQueriesSpec extends AbstractSpec {
     static final String MODE = 'micronaut.graphql.tools.persisted-queries.mode'
     static final String LOCATION = 'micronaut.graphql.tools.persisted-queries.location'
     static final String STORE_SIZE = 'micronaut.graphql.tools.persisted-queries.store-size'
+    static final String MAX_CHARACTERS = 'micronaut.graphql.tools.persisted-queries.store-max-characters'
+    static final String MAX_LENGTH = 'micronaut.graphql.tools.persisted-queries.max-query-length'
     static final String ALLOWED = 'classpath:persisted-queries/allowed.json'
 
     static final String HELLO = '{ hello }'
@@ -206,6 +210,93 @@ type Mutation {
                 [version: 1, sha256Hash: 5],
                 'text',
                 [1]]
+    }
+
+    void "apq: a null extension is read as absent, so the text runs and the store is not touched"() {
+        given:
+        start([(MODE): 'apq', 'spec.store': true])
+        def store = applicationContext.getBean(RecordingStore)
+
+        when:
+        def result = run(HELLO, [persistedQuery: null])
+
+        then:
+        ran(result)
+        store.queries.isEmpty()
+
+        and: 'without a text it is not supported, which is not the allow-list code'
+        code(run('', [persistedQuery: null])) == GraphQLExecutionErrors.PERSISTED_QUERY_NOT_SUPPORTED
+    }
+
+    void "allow-list: a null extension is not allowed"() {
+        given:
+        start([(MODE): 'allow-list', (LOCATION): ALLOWED])
+
+        expect:
+        code(run(HELLO, [persistedQuery: null])) == GraphQLExecutionErrors.PERSISTED_QUERY_NOT_ALLOWED
+    }
+
+    void "the messages of not found and not supported are the strings that an Apollo client matches"() {
+        given:
+        start([(MODE): 'apq'])
+
+        expect:
+        run('', persisted(sha256(HELLO))).errors[0].message == 'PersistedQueryNotFound'
+        run('', [persistedQuery: 'text']).errors[0].message == 'PersistedQueryNotSupported'
+    }
+
+    void "the default store holds at most store-max-characters of learned text, and the least recently used query goes first"() {
+        given:
+        def first = '{ hello }' + ' ' * 30
+        def second = '{ hello }' + ' ' * 31
+        def third = '{ hello }' + ' ' * 32
+        start([(MODE): 'apq', (MAX_CHARACTERS): 100, (MAX_LENGTH): 60])
+        def store = applicationContext.getBean(PersistedQueryStore)
+
+        when: 'three texts of 39 to 41 characters do not fit into 100 together'
+        [first, second, third].each { ran(run(it, persisted(sha256(it)))) }
+
+        then:
+        store.find(sha256(first)) == null
+        store.find(sha256(second)) == second
+        store.find(sha256(third)) == third
+    }
+
+    void "the startup fails when a query of the longest length could never be kept"() {
+        when:
+        start([(MODE): 'apq', (MAX_CHARACTERS): 10, (MAX_LENGTH): 20])
+        applicationContext.getBean(GraphQLInvocation)
+
+        then:
+        def failure = thrown(Exception)
+        causeOf(failure, ConfigurationException).message.contains(MAX_CHARACTERS)
+    }
+
+    @Unroll
+    void "mode #mode fails the startup when the application's GraphQLInvocation replaces the library's"() {
+        when:
+        start([(MODE): mode, 'spec.replacing': true, 'micronaut.graphql.tools.eager-init': eager])
+
+        then:
+        def failure = thrown(Exception)
+        def message = causeOf(failure, ConfigurationException).message
+        message.contains(MODE)
+        message.contains('ReplacingInvocation')
+
+        where:
+        mode         | eager
+        'allow-list' | true
+        'allow-list' | false
+        'apq'        | true
+        'apq'        | false
+    }
+
+    void "mode off starts with the application's GraphQLInvocation"() {
+        when:
+        start(['spec.replacing': true])
+
+        then:
+        applicationContext.getBean(GraphQLInvocation) instanceof ReplacingInvocation
     }
 
     void "apq: a request without the extension runs as it does with mode off, and the store is not touched"() {
@@ -509,6 +600,17 @@ type Mutation {
         Publisher<ExecutionInput> customize(ExecutionInput executionInput, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
             SEEN << executionInput.query
             Mono.just(executionInput)
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Requires(property = 'spec.replacing', value = 'true')
+    @Singleton
+    @Replaces(DefaultGraphQLInvocation)
+    static class ReplacingInvocation implements GraphQLInvocation {
+        @Override
+        Publisher<ExecutionResult> invoke(GraphQLInvocationData invocationData, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
+            Mono.empty()
         }
     }
 

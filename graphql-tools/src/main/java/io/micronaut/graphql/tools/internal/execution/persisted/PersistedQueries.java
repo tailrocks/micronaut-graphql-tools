@@ -90,7 +90,7 @@ public final class PersistedQueries {
     /**
      * @param data the request
      * @return whether the request is judged here: in {@code allow-list} mode every request is, in {@code apq} mode a request with
-     * a {@code persistedQuery} extension
+     * a {@code persistedQuery} member in its extensions (also a {@code null} one, which is then read as absent)
      */
     public boolean applies(GraphQLInvocationData data) {
         return mode == PersistedQueryMode.ALLOW_LIST
@@ -105,16 +105,19 @@ public final class PersistedQueries {
     public Resolution resolve(GraphQLInvocationData data) {
         Object extension = data instanceof ExtensionsInvocationData extensions ? extensions.getExtensions().get(EXTENSION) : null;
         String text = data.getQuery();
+        boolean hasText = text != null && !text.isEmpty();
         if (extension == null) {
-            // only allow-list mode gets here
-            return Resolution.NOT_ALLOWED;
+            // no extension (allow-list mode only), or "persistedQuery": null, which apq mode reads as absent
+            if (mode == PersistedQueryMode.ALLOW_LIST) {
+                return Resolution.NOT_ALLOWED;
+            }
+            return hasText ? new Resolution.Query(text) : Resolution.NOT_SUPPORTED;
         }
         String hash = hashOf(extension);
         if (hash == null) {
             return Resolution.NOT_SUPPORTED;
         }
         String stored = store.find(hash);
-        boolean hasText = text != null && !text.isEmpty();
         if (mode == PersistedQueryMode.ALLOW_LIST) {
             return stored != null && (!hasText || text.equals(stored)) ? new Resolution.Query(stored) : Resolution.NOT_ALLOWED;
         }
@@ -172,7 +175,7 @@ public final class PersistedQueries {
 
         Failure NOT_FOUND = new Failure(GraphQLExecutionErrors.PERSISTED_QUERY_NOT_FOUND, "PersistedQueryNotFound");
         Failure NOT_SUPPORTED = new Failure(GraphQLExecutionErrors.PERSISTED_QUERY_NOT_SUPPORTED,
-                "PersistedQueryNotSupported: the persistedQuery extension must have version 1 and a sha256Hash of 64 hexadecimal digits.");
+                "PersistedQueryNotSupported");
         Failure HASH_MISMATCH = new Failure(GraphQLExecutionErrors.PERSISTED_QUERY_HASH_MISMATCH,
                 "The sha256Hash of the persistedQuery extension is not the hash of the query.");
         Failure NOT_ALLOWED = new Failure(GraphQLExecutionErrors.PERSISTED_QUERY_NOT_ALLOWED,

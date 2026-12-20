@@ -23,14 +23,22 @@ import io.micronaut.http.uri.UriBuilder;
 import io.micronaut.runtime.server.EmbeddedServer;
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
+import java.net.http.WebSocket;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Runs on the JVM and as a native binary (nativeTest): automatic persisted queries over POST and over GET with a hash and no
-// query, and an allow-list from a file and from a store bean of the application (#1839).
+// query, an allow-list from a file and from a store bean of the application, and the same allow-list on both WebSocket protocols,
+// where a hash travels without a query member (#1839).
 class PersistedQueriesTest {
 
     private static final String QUERY = "{ persistedHello }";
@@ -38,8 +46,12 @@ class PersistedQueriesTest {
     private static final String EXTENSIONS = "{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"" + HASH + "\"}}";
 
     private static EmbeddedServer start(String mode, String location, String... environments) {
-        Map<String, Object> properties = new HashMap<>();
+        return start(new HashMap<>(), mode, location, environments);
+    }
+
+    private static EmbeddedServer start(Map<String, Object> properties, String mode, String location, String... environments) {
         properties.put("micronaut.server.port", -1);
+        properties.putIfAbsent("graphql.graphql-ws.enabled", true);
         properties.put("micronaut.graphql.tools.persisted-queries.mode", mode);
         if (location != null) {
             properties.put("micronaut.graphql.tools.persisted-queries.location", location);
@@ -106,6 +118,86 @@ class PersistedQueriesTest {
 
             String unknown = post(client, "{\"query\":\"" + QUERY + "\"}");
             assertTrue(unknown.contains("PERSISTED_QUERY_NOT_ALLOWED"), unknown);
+        }
+    }
+
+    @Test
+    void anAllowListJudgesAGraphqlTransportWsOperation() throws Exception {
+        try (EmbeddedServer server = start("allow-list", "classpath:persisted/allowed.json", PersistedQueryFixtures.ENVIRONMENT)) {
+            String known = operation(server, "graphql-transport-ws", "subscribe", "{\"extensions\":" + EXTENSIONS + "}");
+            assertTrue(known.contains("\"persistedHello\":\"world\""), known);
+
+            String text = operation(server, "graphql-transport-ws", "subscribe", "{\"query\":\"" + QUERY + "\"}");
+            assertTrue(text.contains("PERSISTED_QUERY_NOT_ALLOWED"), text);
+        }
+    }
+
+    @Test
+    void anAllowListJudgesAnApolloStartOperationThatCarriesTheHashAlone() throws Exception {
+        Map<String, Object> properties = new HashMap<>();
+        // both protocols serve one path, so the Apollo one runs alone
+        properties.put("graphql.graphql-apollo-ws.enabled", true);
+        properties.put("graphql.graphql-ws.enabled", false);
+        try (EmbeddedServer server = start(properties, "allow-list", "classpath:persisted/allowed.json", PersistedQueryFixtures.ENVIRONMENT)) {
+            String hashOnly = operation(server, "graphql-ws", "start", "{\"extensions\":" + EXTENSIONS + "}");
+            assertTrue(hashOnly.contains("\"persistedHello\":\"world\""), hashOnly);
+
+            String empty = operation(server, "graphql-ws", "start", "{\"query\":\"\",\"extensions\":" + EXTENSIONS + "}");
+            assertTrue(empty.contains("\"persistedHello\":\"world\""), empty);
+
+            String text = operation(server, "graphql-ws", "start", "{\"query\":\"" + QUERY + "\"}");
+            assertTrue(text.contains("PERSISTED_QUERY_NOT_ALLOWED"), text);
+        }
+    }
+
+    private static final Pattern RESULT = Pattern.compile("\"type\"\\s*:\\s*\"(next|data|error)\"");
+
+    /** Opens a connection, sends one operation with the given payload, and returns the first result or error message of it. */
+    private static String operation(EmbeddedServer server, String subprotocol, String startType, String payload) throws Exception {
+        BlockingQueue<String> received = new LinkedBlockingQueue<>();
+        WebSocket.Listener listener = new WebSocket.Listener() {
+            private final StringBuilder buffer = new StringBuilder();
+
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                buffer.append(data);
+                if (last) {
+                    received.add(buffer.toString());
+                    buffer.setLength(0);
+                }
+                webSocket.request(1);
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+                received.add("closed " + statusCode + " " + reason);
+                return null;
+            }
+        };
+        java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient();
+        WebSocket socket = http.newWebSocketBuilder().subprotocols(subprotocol)
+                .buildAsync(URI.create("ws://" + server.getHost() + ":" + server.getPort() + "/graphql-ws"), listener)
+                .get(10, TimeUnit.SECONDS);
+        try {
+            socket.sendText("{\"type\":\"connection_init\"}", true).get(10, TimeUnit.SECONDS);
+            socket.sendText("{\"id\":\"1\",\"type\":\"" + startType + "\",\"payload\":" + payload + "}", true).get(10, TimeUnit.SECONDS);
+            while (true) {
+                String text = received.poll(10, TimeUnit.SECONDS);
+                assertTrue(text != null, "no result or error message within 10 seconds");
+                assertFalse(text.startsWith("closed"), text + " after " + payload);
+                if (RESULT.matcher(text).find() && text.contains("\"id\":\"1\"")) {
+                    return text;
+                }
+            }
+        } finally {
+            try {
+                socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(10, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException ignored) {
+                // the server may have closed the connection already
+            } finally {
+                http.close();
+            }
         }
     }
 }

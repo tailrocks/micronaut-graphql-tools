@@ -33,10 +33,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The library's {@link PersistedQueryStore}: the queries of the configured file, which stay for good, and a bounded
- * least-recently-used map of the queries that clients registered, the structure of the parsed-document cache. It is a
+ * least-recently-used map of the queries that clients registered, the structure of the parsed-document cache, bounded by the
+ * number of entries and by the characters of their texts added up. It is a
  * {@code @Secondary} bean, so a {@code PersistedQueryStore} bean of the application replaces it. It is created only when a
  * persisted-query mode asks for the store.
  */
@@ -49,11 +51,22 @@ final class DefaultPersistedQueryStore implements PersistedQueryStore {
 
     private final Map<String, String> fixed;
     private final ConcurrentLinkedHashMap<String, String> learned;
+    private final int storeSize;
 
     DefaultPersistedQueryStore(GraphQLToolsConfiguration configuration, ResourceResolver resources, GraphQLJsonSerializer json) {
         PersistedQueriesConfiguration options = configuration.getPersistedQueries();
         this.fixed = options.getLocation() == null ? Map.of() : load(options.getLocation(), resources, json);
-        this.learned = new ConcurrentLinkedHashMap.Builder<String, String>().maximumWeightedCapacity(options.getStoreSize()).build();
+        if (options.getMaxQueryLength() > options.getStoreMaxCharacters()) {
+            throw new ConfigurationException(GraphQLToolsConfiguration.PERSISTED_QUERIES_MAX_QUERY_LENGTH + " (" + options.getMaxQueryLength()
+                    + ") is more than " + GraphQLToolsConfiguration.PERSISTED_QUERIES_STORE_MAX_CHARACTERS + " (" + options.getStoreMaxCharacters()
+                    + "), so a query of the longest length could never be kept.");
+        }
+        this.storeSize = options.getStoreSize();
+        // the weight of an entry is the length of its text, so the capacity is the budget of characters; the count is trimmed in put
+        this.learned = new ConcurrentLinkedHashMap.Builder<String, String>()
+                .maximumWeightedCapacity(options.getStoreMaxCharacters())
+                .weigher((String query) -> Math.max(1, query.length()))
+                .build();
     }
 
     @Override
@@ -67,6 +80,14 @@ final class DefaultPersistedQueryStore implements PersistedQueryStore {
     public void put(String hash, String query) {
         if (!fixed.containsKey(hash)) {
             learned.put(hash, query);
+            // the map bounds the characters; the number of entries is bounded here, by dropping the least recently used
+            while (learned.size() > storeSize) {
+                Set<String> coldest = learned.ascendingKeySetWithLimit(1);
+                if (coldest.isEmpty()) {
+                    break;
+                }
+                learned.remove(coldest.iterator().next());
+            }
         }
     }
 

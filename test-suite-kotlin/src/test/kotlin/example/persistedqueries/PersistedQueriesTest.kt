@@ -24,20 +24,30 @@ import io.micronaut.runtime.server.EmbeddedServer
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient as JdkHttpClient
+import java.net.http.WebSocket
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 // Runs on the JVM and as a native binary (nativeTest): automatic persisted queries over POST and over GET with a hash and no
-// query, and an allow-list from a file and from a store bean of the application (#1839).
+// query, an allow-list from a file and from a store bean of the application, and the same allow-list on both WebSocket protocols,
+// where a hash travels without a query member (#1839).
 class PersistedQueriesTest {
 
     private val query = "{ persistedHello }"
     private val hash = "29be089d0cfd58a9272f0238f0291483cf579fb0271a535a173fdf64787e9f41"
     private val extensions = "{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"$hash\"}}"
 
-    private fun start(mode: String, location: String?, vararg environments: String): EmbeddedServer {
-        val properties = mutableMapOf<String, Any>(
-            "micronaut.server.port" to -1,
-            "micronaut.graphql.tools.persisted-queries.mode" to mode
-        )
+    private fun start(mode: String, location: String?, vararg environments: String): EmbeddedServer =
+        start(mutableMapOf(), mode, location, *environments)
+
+    private fun start(properties: MutableMap<String, Any>, mode: String, location: String?, vararg environments: String): EmbeddedServer {
+        properties["micronaut.server.port"] = -1
+        properties.putIfAbsent("graphql.graphql-ws.enabled", true)
+        properties["micronaut.graphql.tools.persisted-queries.mode"] = mode
         if (location != null) {
             properties["micronaut.graphql.tools.persisted-queries.location"] = location
         }
@@ -105,6 +115,82 @@ class PersistedQueriesTest {
 
                 val unknown = post(client, "{\"query\":\"$query\"}")
                 assertTrue(unknown.contains("PERSISTED_QUERY_NOT_ALLOWED"), unknown)
+            }
+        }
+    }
+
+    @Test
+    fun `an allow-list judges a graphql-transport-ws operation`() {
+        start("allow-list", "classpath:persisted/allowed.json", PERSISTED_QUERIES_ENVIRONMENT).use { server ->
+            val known = operation(server, "graphql-transport-ws", "subscribe", "{\"extensions\":$extensions}")
+            assertTrue(known.contains("\"persistedHello\":\"world\""), known)
+
+            val text = operation(server, "graphql-transport-ws", "subscribe", "{\"query\":\"$query\"}")
+            assertTrue(text.contains("PERSISTED_QUERY_NOT_ALLOWED"), text)
+        }
+    }
+
+    @Test
+    fun `an allow-list judges an Apollo start operation that carries the hash alone`() {
+        // both protocols serve one path, so the Apollo one runs alone
+        val properties = mutableMapOf<String, Any>("graphql.graphql-apollo-ws.enabled" to true, "graphql.graphql-ws.enabled" to false)
+        start(properties, "allow-list", "classpath:persisted/allowed.json", PERSISTED_QUERIES_ENVIRONMENT).use { server ->
+            val hashOnly = operation(server, "graphql-ws", "start", "{\"extensions\":$extensions}")
+            assertTrue(hashOnly.contains("\"persistedHello\":\"world\""), hashOnly)
+
+            val empty = operation(server, "graphql-ws", "start", "{\"query\":\"\",\"extensions\":$extensions}")
+            assertTrue(empty.contains("\"persistedHello\":\"world\""), empty)
+
+            val text = operation(server, "graphql-ws", "start", "{\"query\":\"$query\"}")
+            assertTrue(text.contains("PERSISTED_QUERY_NOT_ALLOWED"), text)
+        }
+    }
+
+    private val result = Regex("\"type\"\\s*:\\s*\"(next|data|error)\"")
+
+    /** Opens a connection, sends one operation with the given payload, and returns the first result or error message of it. */
+    private fun operation(server: EmbeddedServer, subprotocol: String, startType: String, payload: String): String {
+        val received = LinkedBlockingQueue<String>()
+        val listener = object : WebSocket.Listener {
+            private val buffer = StringBuilder()
+
+            override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+                buffer.append(data)
+                if (last) {
+                    received.add(buffer.toString())
+                    buffer.setLength(0)
+                }
+                webSocket.request(1)
+                return null
+            }
+
+            override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
+                received.add("closed $statusCode $reason")
+                return null
+            }
+        }
+        val http = JdkHttpClient.newHttpClient()
+        val socket = http.newWebSocketBuilder().subprotocols(subprotocol)
+            .buildAsync(URI.create("ws://${server.host}:${server.port}/graphql-ws"), listener)
+            .get(10, TimeUnit.SECONDS)
+        try {
+            socket.sendText("{\"type\":\"connection_init\"}", true).get(10, TimeUnit.SECONDS)
+            socket.sendText("{\"id\":\"1\",\"type\":\"$startType\",\"payload\":$payload}", true).get(10, TimeUnit.SECONDS)
+            while (true) {
+                val text = received.poll(10, TimeUnit.SECONDS)
+                assertTrue(text != null, "no result or error message within 10 seconds")
+                assertFalse(text!!.startsWith("closed"), "$text after $payload")
+                if (result.containsMatchIn(text) && text.contains("\"id\":\"1\"")) {
+                    return text
+                }
+            }
+        } finally {
+            try {
+                socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(10, TimeUnit.SECONDS)
+            } catch (ignored: ExecutionException) {
+                // the server may have closed the connection already
+            } finally {
+                http.close()
             }
         }
     }

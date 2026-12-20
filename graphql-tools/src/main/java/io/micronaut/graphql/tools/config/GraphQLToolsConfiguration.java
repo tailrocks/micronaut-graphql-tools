@@ -60,6 +60,15 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link PersistedQueriesConfiguration#getMode()}: {@value}. */
     public static final String PERSISTED_QUERIES_MODE = PREFIX + ".persisted-queries.mode";
 
+    /** The key of {@link PersistedQueriesConfiguration#getStoreSize()}: {@value}. */
+    public static final String PERSISTED_QUERIES_STORE_SIZE = PREFIX + ".persisted-queries.store-size";
+
+    /** The key of {@link PersistedQueriesConfiguration#getStoreMaxCharacters()}: {@value}. */
+    public static final String PERSISTED_QUERIES_STORE_MAX_CHARACTERS = PREFIX + ".persisted-queries.store-max-characters";
+
+    /** The key of {@link PersistedQueriesConfiguration#getMaxQueryLength()}: {@value}. */
+    public static final String PERSISTED_QUERIES_MAX_QUERY_LENGTH = PREFIX + ".persisted-queries.max-query-length";
+
     /** The key of {@link PersistedQueriesConfiguration#getLocation()}: {@value}. */
     public static final String PERSISTED_QUERIES_LOCATION = PREFIX + ".persisted-queries.location";
 
@@ -579,11 +588,15 @@ public class GraphQLToolsConfiguration {
         /** The default of {@link #getStoreSize()}. */
         public static final int DEFAULT_STORE_SIZE = 1000;
 
+        /** The default of {@link #getStoreMaxCharacters()}: 4 Mi characters. */
+        public static final int DEFAULT_STORE_MAX_CHARACTERS = 4_194_304;
+
         /** The default of {@link #getMaxQueryLength()}. */
         public static final int DEFAULT_MAX_QUERY_LENGTH = 65_536;
 
         private PersistedQueryMode mode = PersistedQueryMode.OFF;
         private int storeSize = DEFAULT_STORE_SIZE;
+        private int storeMaxCharacters = DEFAULT_STORE_MAX_CHARACTERS;
         private int maxQueryLength = DEFAULT_MAX_QUERY_LENGTH;
         @Nullable
         private String location;
@@ -618,17 +631,40 @@ public class GraphQLToolsConfiguration {
 
         /**
          * Sets how many queries the default store keeps that it learned from requests ({@code apq} mode); the least recently
-         * used one goes when it is full, so the memory is bounded by this many queries of at most
-         * {@link #getMaxQueryLength()} characters. The entries of {@link #getLocation()} are not counted and are never dropped.
-         * An application store has its own limits. Default: {@code 1000}.
+         * used one goes when it is full. The memory is bounded by this and by {@link #getStoreMaxCharacters()}, whichever is reached first,
+         * so a client that registers many queries evicts the ones that were learned before. The entries of {@link #getLocation()} are
+         * not counted and are never dropped: keep the queries that must stay in that file. An application store has its own limits.
+         * Default: {@code 1000}.
          *
          * @param storeSize the maximum number of queries, at least {@code 1}
          */
         public void setStoreSize(int storeSize) {
             if (storeSize < 1) {
-                throw new IllegalArgumentException(PREFIX + ".persisted-queries.store-size must be at least 1: " + storeSize);
+                throw new IllegalArgumentException(PERSISTED_QUERIES_STORE_SIZE + " must be at least 1: " + storeSize);
             }
             this.storeSize = storeSize;
+        }
+
+        /**
+         * @return the most characters of query text that the default store learns, in all
+         */
+        public int getStoreMaxCharacters() {
+            return storeMaxCharacters;
+        }
+
+        /**
+         * Sets the most characters of query text that the default store keeps of the queries that clients registered, added up over
+         * all of them, in {@code apq} mode. The least recently used queries go when a new one does not fit, so the heap that the store
+         * takes is bounded however long the texts are. It must not be less than {@link #getMaxQueryLength()}, which the startup checks.
+         * Default: {@code 4194304} (4 Mi characters, about 4 to 8 MB).
+         *
+         * @param storeMaxCharacters the budget, at least {@code 1}
+         */
+        public void setStoreMaxCharacters(int storeMaxCharacters) {
+            if (storeMaxCharacters < 1) {
+                throw new IllegalArgumentException(PERSISTED_QUERIES_STORE_MAX_CHARACTERS + " must be at least 1: " + storeMaxCharacters);
+            }
+            this.storeMaxCharacters = storeMaxCharacters;
         }
 
         /**
@@ -647,7 +683,7 @@ public class GraphQLToolsConfiguration {
          */
         public void setMaxQueryLength(int maxQueryLength) {
             if (maxQueryLength < 1) {
-                throw new IllegalArgumentException(PREFIX + ".persisted-queries.max-query-length must be at least 1: " + maxQueryLength);
+                throw new IllegalArgumentException(PERSISTED_QUERIES_MAX_QUERY_LENGTH + " must be at least 1: " + maxQueryLength);
             }
             this.maxQueryLength = maxQueryLength;
         }

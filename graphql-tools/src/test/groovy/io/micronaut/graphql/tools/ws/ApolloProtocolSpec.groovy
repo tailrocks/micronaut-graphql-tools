@@ -88,6 +88,33 @@ class ApolloProtocolSpec extends Specification {
         sent*.id == ['7', '7', '8']
     }
 
+    def "a start with a persistedQuery extension and an empty or no query reaches the invocation, and one without the extension is an error"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage('{"id":"7","type":"start","payload":{' + member + '"extensions":{"persistedQuery":{"version":1,"sha256Hash":"' + '0' * 64 + '"}}}}', session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        received.size() == 1
+        received[0].query == ''
+        received[0] instanceof ExtensionsInvocationData
+        received[0].extensions.persistedQuery.sha256Hash == '0' * 64
+
+        when: 'an empty query without the extension, or with a null one, is refused as before'
+        sent.clear()
+        handler.onMessage('{"id":"8","type":"start","payload":{"query":"","extensions":{"persistedQuery":null}}}', session)
+        handler.onMessage('{"id":"9","type":"start","payload":{"query":""}}', session)
+
+        then:
+        sent*.type == ['error', 'error']
+        received.size() == 1
+
+        where:
+        member << ['"query":"",', '']
+    }
+
     def "a subscription sends data for each event and complete at its end, and stop cancels it with a complete"() {
         given:
         def events = Flux.just(ExecutionResultImpl.newExecutionResult().data([tick: 1]).build(),

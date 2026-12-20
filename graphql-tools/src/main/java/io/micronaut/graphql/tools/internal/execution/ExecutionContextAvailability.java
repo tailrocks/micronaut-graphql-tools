@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.context.BeanContext;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -60,6 +61,24 @@ public final class ExecutionContextAvailability {
                     + LibraryBeanSelection.describe(selected) + " instead, so the library's invocation is not used. "
                     + "Fix: remove that need from the resolver, or remove the application's GraphQLInvocation "
                     + "(@Replaces(DefaultGraphQLInvocation.class) or @Primary).");
+        }
+    }
+
+    /**
+     * Fails the startup when a setting is read by the library's invocation only and the application provides another one, so that
+     * the setting would be silently ignored.
+     *
+     * @param context the bean context
+     * @param setting the key of the setting, with its value
+     * @param effect  what the library's invocation does with it, which the application's invocation does not
+     * @throws ConfigurationException when the invocation that serves the transport is not the library's
+     */
+    public static void requireLibraryInvocation(BeanContext context, String setting, String effect) {
+        BeanDefinition<?> selected = selected(context);
+        if (selected != null) {
+            throw new ConfigurationException(setting + ", but the GraphQLInvocation that serves the transport is the application's "
+                    + LibraryBeanSelection.describe(selected) + ", not the library's, and " + effect + ". Fix: remove the application's "
+                    + "GraphQLInvocation (@Replaces(DefaultGraphQLInvocation.class) or @Primary), or remove the setting.");
         }
     }
 

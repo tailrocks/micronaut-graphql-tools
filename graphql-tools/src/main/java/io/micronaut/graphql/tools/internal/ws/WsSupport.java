@@ -71,6 +71,30 @@ final class WsSupport {
                 : new GraphQLInvocationData(query, name, variables);
     }
 
+    /**
+     * The query of a {@code subscribe} or {@code start} payload. Both protocols require a {@code query} member, but a persisted-query
+     * client names the query by its hash, so a payload with {@code extensions.persistedQuery} and no {@code query} member has the
+     * empty query (see {@link #carriesPersistedQuery}).
+     *
+     * @param payload the payload of the message
+     * @return the text, or null for a payload with neither a {@code query} member nor a persisted-query extension
+     */
+    @Nullable
+    static String queryOf(Map<?, ?> payload) {
+        if (payload.get("query") instanceof String query) {
+            return query;
+        }
+        return carriesPersistedQuery(payload) ? "" : null;
+    }
+
+    /**
+     * @param payload the payload of the message
+     * @return whether it has a {@code persistedQuery} extension, which names the query by its hash
+     */
+    static boolean carriesPersistedQuery(Map<?, ?> payload) {
+        return payload.get("extensions") instanceof Map<?, ?> extensions && extensions.get("persistedQuery") != null;
+    }
+
     Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state) {
         ConvertibleValues<Object> attributes = ConvertibleValues.of(state.attributes());
         if (invocation instanceof LibraryGraphQLInvocation library) {
