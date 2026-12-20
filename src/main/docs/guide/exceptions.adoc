@@ -95,6 +95,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`hand-written-guard-not-declared` |failure |yes |A Kotlin class serves a field through a property that it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, and it does not declare a guard on the property itself.
 |`hand-written-repeated-declaration` |failure |yes |A Kotlin class inherits two or more interface declarations of one property, one of them guarded, and KSP builds it: the introspection of the class fails to load at runtime, so the build fails at build time instead.
 |`class-not-introspected` |failure |yes |A class that backs an input or enum type has no bean introspection.
+|`execute-on-load-method` |failure |yes |@ExecuteOn is on the load method of a batch loader bean, and the library reads it from the class only; the compiler reports it as a warning.
 |`field-not-bound` |failure |no |No property or method binds a schema field.
 |`multiple-methods-found` |failure |no |Several resolver methods can bind one field.
 |`root-resolver-not-found` |failure |no |The schema has a root operation type and no resolver bean serves it.
@@ -1251,6 +1252,23 @@ The same code, as a failure of one execution rather than of the startup, is rais
 *Fix.* Make the member a `@GraphQLField` method, or move the field to a type resolver and put `@ExecuteOn` there.
 
 *See.* <<executeOn,@ExecuteOn per field>>.
+
+[[example-execute-on-load-method]]
+=== `execute-on-load-method`
+
+*Cause.* `@ExecuteOn` is on the `load` method of a batch loader bean. The library reads the annotation from the class of the loader once at startup, and a method of a loader carries no metadata for it, so the annotation does nothing: the batch runs inline, or on `micronaut.graphql.tools.execution.data-loader-executor` when that key is set. The compile-time check finds it in a bean that implements `BatchLoader`, `BatchLoaderWithContext`, `MappedBatchLoader` or `MappedBatchLoaderWithContext`, also when the class carries its own `@ExecuteOn`. It is a compiler warning, not an error, because the build is not wrong, and the startup does not report it. A build that turns compiler warnings into errors fails on it.
+
+// compile-kotlin: warning/execute-on-load-method
+[source,text]
+----
+[execute-on-load-method] example.NameLoader#load(java.util.List): @ExecuteOn on the load method of a batch loader is ignored, because the library reads the annotation from the class of the loader.
+  at example.NameLoader#load(java.util.List)
+  fix: put @ExecuteOn on the class example.NameLoader and remove it from the method
+----
+
+*Fix.* Put `@ExecuteOn` on the class of the loader and remove it from the method, as the `fix:` line says.
+
+*See.* <<loaderExecutor,A batch function on an executor>>.
 
 [[example-execution-context-unavailable]]
 === `execution-context-unavailable`
