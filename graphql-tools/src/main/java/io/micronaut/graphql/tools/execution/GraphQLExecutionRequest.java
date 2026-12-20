@@ -25,7 +25,8 @@ import io.micronaut.http.MutableHttpResponse;
 import java.util.Optional;
 
 /**
- * A read-only view of one execution, which a {@link GraphQLContextContributor} and a {@link GraphQLExecutionInputContributor} receive. It is the library's own
+ * A read-only view of one execution, which a {@link GraphQLContextContributor}, a {@link GraphQLExecutionInputContributor} and a
+ * {@link io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer#customize(java.util.List, GraphQLExecutionRequest) GraphQLErrorsCustomizer} receive. It is the library's own
  * per-execution state: the library creates no extra object for it.
  */
 public interface GraphQLExecutionRequest {

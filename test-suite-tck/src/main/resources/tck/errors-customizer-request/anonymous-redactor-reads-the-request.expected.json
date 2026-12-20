@@ -1,0 +1,24 @@
+{
+  "data": {
+    "erBoom": null
+  },
+  "errors": [
+    {
+      "message": "The operation Stock failed.",
+      "locations": [
+        {
+          "line": 2,
+          "column": 3
+        }
+      ],
+      "path": [
+        "erBoom"
+      ],
+      "extensions": {
+        "transport": "HTTP",
+        "locale": "@any",
+        "classification": "DataFetchingException"
+      }
+    }
+  ]
+}

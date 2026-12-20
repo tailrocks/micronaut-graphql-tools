@@ -90,7 +90,7 @@ Several beans of one customizer type form a chain, and Micronaut's `OrderUtil` s
 The chains and what the order means for each:
 
 * `GraphQLSchemaCustomizer`: each one receives the schema that the one before returned. The order is part of the result.
-* `GraphQLErrorsCustomizer`: each one receives the list of errors that the one before returned.
+* `GraphQLErrorsCustomizer`: each one receives the list of errors that the one before returned. It can also override `customize(errors, request)` to see the request, the operation name and the locale (see <<errorsCustomizer,Errors>>).
 * `GraphQLFieldFetcherDecorator`: the lowest value is the outermost wrapper of a field.
 * `GraphQLDocumentProviderDecorator`: the lowest value is the outermost link and runs first, so the highest value is the closest to the document cache (see <<protection,Protection>>).
 * `GraphQLExceptionMapper`: the mappers whose type matches are tried lowest value first, and the first one that answers wins.

@@ -92,7 +92,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Declarative subscription methods (Publisher, Flux, Flow) | `example.client.DeclarativeSubscriptionTest` | | Java, Kotlin |
 | Inherited resolver contracts | `example.contracts.InheritedContractTest` | | Java, Kotlin |
 | Directives | `example.directives.DirectiveWiringTest` | | Java, Kotlin |
-| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details` | Java, Kotlin |
+| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details`, `errors-customizer-request` | Java, Kotlin |
 | Binding manifest and strict-mode `Object` method detection | `example.manifest.BindingManifestTest` | | Java, Kotlin |
 | Schema discovery by index | `example.discovery.SchemaDiscoveryTest` | | Java, Kotlin |
 | Execution thread (not an event-loop thread) | `example.tck.EventLoopMarkerTest` | `execution-thread`, `execution-thread-none` | Java, Kotlin |
