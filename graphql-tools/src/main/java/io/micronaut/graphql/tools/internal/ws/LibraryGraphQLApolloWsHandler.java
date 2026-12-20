@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.internal.ws;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
@@ -28,6 +29,7 @@ import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.json.JsonMapper;
+import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.scheduling.executor.ExecutorSelector;
 import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
@@ -67,6 +69,13 @@ import java.util.function.Supplier;
  * dropped when it rejects. With an interceptor, a {@code start} on a connection that sent no {@code connection_init} is refused
  * with {@code connection_error} and the close code {@code 4401}.</p>
  *
+ * <p>The wait for {@code connection_init} is bounded as it is for {@code graphql-transport-ws}: by the same setting,
+ * {@code graphql.graphql-ws.connection-init-wait-timeout}, and with the same close, {@code 4408} and the reason
+ * {@code Connection initialisation timeout.}, without a {@code connection_error} first, because no {@code connection_init} was
+ * there to answer. The timer is cancelled by the decision of the interceptors, an acceptance or a rejection, by the close of the
+ * connection and, when no interceptor exists, by the first valid {@code start}, which needs no {@code connection_init} then. So a decision
+ * that never completes is bounded too, and so is a connection that sent {@code connection_terminate} and nothing else.</p>
+ *
  * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: LibraryGraphQLApolloWsHandler.</p>
  *
  * @deprecated the protocol is deprecated by its authors; the library removes it in a later major release
@@ -83,23 +92,30 @@ public class LibraryGraphQLApolloWsHandler {
     private final WsSupport support;
     private final JsonMapper json;
     private final ApolloWsConfiguration configuration;
+    private final GraphQLWsConfiguration wsConfiguration;
+    private final TaskScheduler scheduler;
     private final ConnectionInterceptors interceptors;
 
     /**
      * @param invocation         the invocation of the application
      * @param json               reads the messages
      * @param configuration      the Apollo settings
+     * @param wsConfiguration    the {@code graphql-transport-ws} settings, whose initialisation timeout the Apollo protocol shares
+     * @param scheduler          schedules the connection initialisation timeout
      * @param interceptors       the connection interceptors, in order
      * @param toolsConfiguration the library's configuration, which names the execution executor
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
     public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
+                                         GraphQLWsConfiguration wsConfiguration, TaskScheduler scheduler,
                                          List<GraphQLConnectionInterceptor> interceptors, GraphQLToolsConfiguration toolsConfiguration,
                                          ExecutorSelector executorSelector, BeanContext beanContext) {
         this.support = new WsSupport(invocation, json);
         this.json = json;
         this.configuration = configuration;
+        this.wsConfiguration = wsConfiguration;
+        this.scheduler = scheduler;
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -109,7 +125,9 @@ public class LibraryGraphQLApolloWsHandler {
      */
     @OnOpen
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
-        session.put(WsSessionState.KEY, new WsSessionState(request));
+        WsSessionState state = new WsSessionState(request);
+        session.put(WsSessionState.KEY, state);
+        state.startInitTimeout(scheduler, wsConfiguration.getConnectionInitWaitTimeout(), session);
     }
 
     /**
@@ -178,12 +196,13 @@ public class LibraryGraphQLApolloWsHandler {
         CompletableFuture<Boolean> decided = new CompletableFuture<>();
         state.awaitDecision(decided);
         interceptors.decide(payload, state.upgradeRequest(), result -> decided.complete(acknowledge(session, state, result)),
-                () -> closeAndRelease(session, new CloseReason(1013, "Try again later."), decided),
-                failure -> closeAndRelease(session, CloseReason.INTERNAL_ERROR, decided));
+                () -> closeAndRelease(session, state, new CloseReason(1013, "Try again later."), decided),
+                failure -> closeAndRelease(session, state, CloseReason.INTERNAL_ERROR, decided));
     }
 
     /** The connection cannot go on when its decision could not be made or answered: it is closed, and the waiting messages are dropped. */
-    private static void closeAndRelease(WebSocketSession session, CloseReason reason, CompletableFuture<Boolean> decided) {
+    private static void closeAndRelease(WebSocketSession session, WsSessionState state, CloseReason reason, CompletableFuture<Boolean> decided) {
+        state.cancelInitTimeout();
         try {
             session.close(reason);
         } finally {
@@ -193,6 +212,7 @@ public class LibraryGraphQLApolloWsHandler {
 
     /** @return whether the connection is accepted */
     private boolean acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result) {
+        state.cancelInitTimeout();
         if (state.closed()) {
             return false;
         }
@@ -225,9 +245,11 @@ public class LibraryGraphQLApolloWsHandler {
     }
 
     private void start(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
-        if (interceptors.present() && !state.acknowledged()) {
-            reject(session, 4401, "Unauthorized.");
-            return;
+        if (interceptors.present()) {
+            if (!state.acknowledged()) {
+                reject(session, 4401, "Unauthorized.");
+                return;
+            }
         }
         if (!(message.get("id") instanceof String id) || id.isEmpty()) {
             LOG.warn("GraphQL operation id is required with type start");
@@ -240,6 +262,10 @@ public class LibraryGraphQLApolloWsHandler {
             return;
         }
         Object operationName = payload.get("operationName");
+        if (!interceptors.present()) {
+            // without an interceptor a valid start needs no connection_init, so it ends the wait as connection_init does; a junk one does not
+            state.cancelInitTimeout();
+        }
         Object variables = payload.get("variables");
         @SuppressWarnings("unchecked")
         GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,

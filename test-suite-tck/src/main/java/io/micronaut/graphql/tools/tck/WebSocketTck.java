@@ -94,7 +94,8 @@ public final class WebSocketTck {
             "apollo-rejecting-interceptor-closes",
             "apollo-start-before-acknowledgement",
             "apollo-start-without-init-refused",
-            "apollo-second-init-closes");
+            "apollo-second-init-closes",
+            "apollo-init-timeout-configured");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
 
@@ -113,6 +114,9 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+            if ("apollo-init-timeout-configured".equals(check)) {
+                properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
+            }
         }
         return properties;
     }
@@ -170,6 +174,7 @@ public final class WebSocketTck {
                 case "apollo-start-before-acknowledgement" -> apolloStartBeforeAcknowledgement(env);
                 case "apollo-start-without-init-refused" -> apolloStartWithoutInitRefused(env);
                 case "apollo-second-init-closes" -> apolloSecondInitCloses(env);
+                case "apollo-init-timeout-configured" -> apolloInitTimeoutConfigured(env);
                 default -> protocolErrors(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -394,6 +399,13 @@ public final class WebSocketTck {
             socket.init(TOKEN);
             socket.sendInit(TOKEN);
             expect(4429, socket.awaitClose(), "a second connection_init");
+        }
+    }
+
+    // The Apollo protocol bounds the wait for connection_init with the setting of graphql-transport-ws, and closes the same way: 4408.
+    private static void apolloInitTimeoutConfigured(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            expect(4408, socket.awaitClose(), "an Apollo connection that never sent connection_init, with a timeout of 1s");
         }
     }
 
