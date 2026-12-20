@@ -38,6 +38,10 @@ public class TesterQuery {
         return user;
     }
 
+    public String testerQueryHash(@GraphQLContextValue("tester.hash") String hash) {
+        return hash;
+    }
+
     public String testerFailing() {
         throw new IllegalStateException("boom");
     }

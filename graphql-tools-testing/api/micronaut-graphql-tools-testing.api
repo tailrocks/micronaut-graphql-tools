@@ -1,5 +1,7 @@
 public final class io.micronaut.graphql.tools.testing.GraphQLTestRequest {
   public io.micronaut.graphql.tools.testing.GraphQLTestRequest context(java.lang.String, java.lang.Object);
+  public io.micronaut.graphql.tools.testing.GraphQLTestRequest extension(java.lang.String, java.lang.Object);
+  public io.micronaut.graphql.tools.testing.GraphQLTestRequest extensions(java.util.Map<java.lang.String, ?>);
   public io.micronaut.graphql.tools.testing.GraphQLTestRequest header(java.lang.String, java.lang.String);
   public io.micronaut.graphql.tools.testing.GraphQLTestRequest operationName(java.lang.String);
   public io.micronaut.graphql.tools.testing.GraphQLTestRequest timeout(java.time.Duration);
