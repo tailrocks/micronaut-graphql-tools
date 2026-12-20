@@ -41,6 +41,7 @@ import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import spock.lang.Specification
 
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,6 +57,7 @@ class ApolloProtocolSpec extends Specification {
     List<GraphQLConnectionInterceptor> interceptors = []
     boolean keepAlive = true
     boolean sendFails = false
+    List<WeakReference<Map>> parsedRefs = []
 
     def "connection_init is answered with connection_ack and, with the keep-alive on, ka"() {
         given:
@@ -217,6 +219,140 @@ class ApolloProtocolSpec extends Specification {
         closed.isEmpty()
     }
 
+    def "a client that sends more messages than the limit while the interceptor decides is closed with 4429, and the messages are released"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        parsedRefs.clear()
+
+        when: 'the messages up to the limit wait'
+        (1..64).each { handler.onMessage(startOf(it), session) }
+
+        then:
+        closed.isEmpty()
+
+        when: 'one more does not'
+        handler.onMessage(startOf(65), session)
+
+        then:
+        closed*.code == [4429]
+        closed*.reason == ['Too many messages before the connection was accepted.']
+
+        and: 'the waiting messages are released while the interceptor is still deciding'
+        liveParsed() == 0
+
+        when: 'the interceptor answers late and the connection is closed by now'
+        release.countDown()
+        init.join(10_000)
+
+        then:
+        !init.alive
+        sent.isEmpty()
+        closed*.code == [4429]
+    }
+
+    def "a client that floods a hung interceptor keeps at most the limit of messages in memory"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        parsedRefs.clear()
+
+        when:
+        (1..1000).each { handler.onMessage(startOf(it), session) }
+
+        then:
+        parsedRefs.size() == 1000
+        liveParsed() <= 64
+
+        cleanup:
+        release.countDown()
+        init.join(10_000)
+    }
+
+    def "a close while the interceptor decides releases the waiting messages at once, with the interceptor still hung"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        parsedRefs.clear()
+        (1..10).each { handler.onMessage(startOf(it), session) }
+
+        when:
+        handler.onClose(session)
+
+        then:
+        liveParsed() == 0
+
+        when:
+        release.countDown()
+        init.join(10_000)
+
+        then:
+        !init.alive
+        sent.isEmpty()
+        closed.isEmpty()
+    }
+
+    def "every message up to the limit that waited for an accepting interceptor runs, in order"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        (1..64).each { handler.onMessage(startOf(it), session) }
+
+        when:
+        release.countDown()
+        init.join(10_000)
+
+        then:
+        sent*.type.take(2) == ['connection_ack', 'ka']
+        sent.findAll { it.type == 'data' }*.id == (1..64)*.toString()
+        closed.isEmpty()
+    }
+
+    private static String startOf(int id) {
+        '{"id":"' + id + '","type":"start","payload":{"query":"{ hello }"}}'
+    }
+
+    /** How many of the parsed messages are still reachable after a garbage collection, which is as long as something holds them. */
+    private int liveParsed() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (true) {
+            System.gc()
+            int live = parsedRefs.count { it.get() != null }
+            if (live == 0 || System.nanoTime() > deadline) {
+                return live
+            }
+            Thread.sleep(50)
+        }
+    }
+
     def "a failure while the decision is answered closes the connection with 1011 and drops the waiting messages"() {
         given:
         sendFails = true
@@ -363,7 +499,7 @@ class ApolloProtocolSpec extends Specification {
 
     private List connect() {
         JsonMapper json = Mock(JsonMapper)
-        json.readValue(_ as String, _ as Argument) >> { String text, Argument type -> new JsonSlurper().parseText(text) }
+        json.readValue(_ as String, _ as Argument) >> { String text, Argument type -> Map parsed = new JsonSlurper().parseText(text); parsedRefs << new WeakReference<Map>(parsed); parsed }
         GraphQLJsonSerializer serializer = Mock(GraphQLJsonSerializer)
         serializer.serialize(_) >> { args ->
             GraphQLApolloWsResponse response = args[0]
