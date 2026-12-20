@@ -81,6 +81,7 @@ migration:
   fromGraphqlJavaTools: Migrating from graphql-java-tools
   fromGraphqlJavaDatetime: Migrating from graphql-java-datetime
   fromGeneratedClient: Migrating from a generated-types client
+  fromApolloKotlin: Migrating from Apollo Kotlin
   fromOtherClients: Migrating from other GraphQL clients
 publicApi: Public API
 compatibility: Compatibility

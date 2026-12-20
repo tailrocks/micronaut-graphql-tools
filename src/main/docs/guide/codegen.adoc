@@ -673,12 +673,12 @@ The Groovy DSL has the same block, and the shorthand `Big { }` for `register('Bi
 
 [source,groovy,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/client-layouts/groovy-dsl/scalars/build.gradle.groovy[tags=imports;scalars]
+include::{samples}/client-layouts/groovy-dsl/scalars/build.gradle.groovy[tags=imports;scalars;!dates]
 ----
 
 [source,kotlin,subs="verbatim,attributes",role="multi-language-sample"]
 ----
-include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars]
+include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars;!dates]
 ----
 
 [[codegenClientBuild]]
