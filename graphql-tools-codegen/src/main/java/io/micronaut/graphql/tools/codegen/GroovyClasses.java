@@ -80,7 +80,7 @@ final class GroovyClasses {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
         JavaEmitter.addModelInterfaces(spec, options, JavaEmitter.schemaInterfaces(type));
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), true);
         for (Field field : type.fields()) {
             if (field.arguments().isEmpty()) {
                 List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
@@ -101,7 +101,7 @@ final class GroovyClasses {
         spec.addAnnotation(CANONICAL);
         JavaEmitter.documentation(spec, type.docs());
         JavaEmitter.addModelInterfaces(spec, options, List.of());
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), true);
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? JavaEmitter.omissionValue(types, field.type()) : types.component(field.type(), false);
             property(spec, field.name(), field.sdlName(), propertyType, true, field.docs(), field.directives(), List.of(), options, false, false);

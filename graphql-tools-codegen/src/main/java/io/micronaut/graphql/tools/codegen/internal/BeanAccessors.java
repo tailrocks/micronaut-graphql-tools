@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.codegen.internal;
 
+import io.micronaut.graphql.tools.codegen.Language;
+import io.micronaut.graphql.tools.codegen.ModelStyle;
+import io.micronaut.graphql.tools.codegen.Options;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Field;
 import io.micronaut.graphql.tools.codegen.ir.shared.AppliedDirective;
@@ -34,6 +37,27 @@ import java.util.Set;
 public final class BeanAccessors {
 
     private BeanAccessors() {
+    }
+
+    /**
+     * Whether a Java or Groovy interface declares {@code getX()} for its fields, and not {@code x()}. The generated models implement
+     * an SDL interface, so it follows {@code modelStyle} (Groovy always has getters, which its properties write); an object type that
+     * {@code interfaceTypes} generates as an interface is implemented by hand-written classes, so {@code interfaceAccessors} decides.
+     *
+     * @param type    the interface
+     * @param options the options of the generation
+     * @return true for {@code getX()}, false for {@code x()}
+     */
+    public static boolean getterInterface(AbstractType type, Options options) {
+        boolean followed = options.modelStyle() == ModelStyle.BEAN || options.language() == Language.GROOVY;
+        if (type.kind() != AbstractType.Kind.OBJECT) {
+            return followed;
+        }
+        return switch (options.interfaceAccessors()) {
+            case FOLLOW_MODEL_STYLE -> followed;
+            case FLUENT -> false;
+            case BEAN -> true;
+        };
     }
 
     /**

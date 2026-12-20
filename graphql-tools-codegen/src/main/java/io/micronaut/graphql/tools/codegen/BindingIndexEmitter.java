@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
@@ -90,7 +91,7 @@ final class BindingIndexEmitter {
                 .addModifiers(Modifier.PUBLIC).returns(void.class).addParameter(JAVA_REGISTRAR, "registrar");
         register.addAnnotation(AnnotationSpec.builder(ClassName.get(SuppressWarnings.class))
                 .addMember("value", "$S", "unchecked").build());
-        JavaTypes javaTypes = new JavaTypes(options.nullableAnnotation());
+        JavaTypes javaTypes = new JavaTypes(options.nullableAnnotation(), groovy);
         for (ResolverContract contract : ir.contracts()) {
             for (ContractMethod method : contract.methods()) {
                 if (method.wrapper().shape() == Wrapper.Shape.SUSPEND) {
@@ -106,7 +107,8 @@ final class BindingIndexEmitter {
         for (ModelType model : ir.models()) {
             for (Field field : model.fields()) {
                 if (field.arguments().isEmpty()) {
-                    addJavaProperty(register, model.names(), field, options, javaModelAccessor(field.name(), options, groovy));
+                    addJavaProperty(register, model.names(), field, options,
+                            javaAccessor(field.name(), groovy || options.modelStyle() == ModelStyle.BEAN));
                 }
             }
         }
@@ -114,7 +116,7 @@ final class BindingIndexEmitter {
             for (Field field : abstractType.fields()) {
                 if (field.arguments().isEmpty()) {
                     addJavaProperty(register, abstractType.names(), field, options,
-                            javaModelAccessor(field.name(), options, groovy));
+                            javaAccessor(field.name(), BeanAccessors.getterInterface(abstractType, options)));
                 }
             }
         }
@@ -151,8 +153,8 @@ final class BindingIndexEmitter {
                 owner.sdlName() + "." + field.sdlName(), ownerType, field.name(), field.origin().toString(), accessor);
     }
 
-    private static String javaModelAccessor(String name, Options options, boolean groovy) {
-        if (groovy || options.modelStyle() == ModelStyle.BEAN) {
+    private static String javaAccessor(String name, boolean getter) {
+        if (getter) {
             return "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1) + "()";
         }
         return name + "()";

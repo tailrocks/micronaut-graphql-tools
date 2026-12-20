@@ -2,8 +2,8 @@ package com.example.model;
 
 import com.example.Legacy;
 import io.micronaut.core.annotation.Introspected;
-import io.micronaut.core.annotation.Nullable;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @param oldValue Deprecated: Use value. *&#47; &amp;

@@ -48,7 +48,7 @@ class OptionsDocumentationSpec extends Specification {
                 Options.builder().compatibility(Compatibility.THIRD_PARTY_CODEGEN).build().toMap() +
                 Options.builder().mode(Mode.CLIENT).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                         .operationPackages(OperationPackages.SOURCE).typePackage('a.type').fragmentPackage('a.fragment').build().toMap() +
-                Options.builder().mode(Mode.CLIENT).duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
+                Options.builder().mode(Mode.CLIENT).generateClientClass(true).clientClass('ShopApi').duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                         .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).build().toMap() +
                 Options.builder().generateBindingIndex(true).warningsAsErrors(true).build().toMap() +
                 Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build().toMap() +
@@ -79,6 +79,7 @@ class OptionsDocumentationSpec extends Specification {
         def expected = [
                 beanConstructor: [BeanConstructor.values()*.name(), defaults.beanConstructor().name()],
                 inputStyle     : [InputStyle.values()*.name(), defaults.inputStyle().name()],
+                interfaceAccessors: [InterfaceAccessors.values()*.name(), defaults.interfaceAccessors().name()],
         ]
 
         expect:

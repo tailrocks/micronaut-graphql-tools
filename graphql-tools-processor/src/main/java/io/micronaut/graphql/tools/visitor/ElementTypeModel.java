@@ -412,6 +412,13 @@ final class ElementTypeModel implements TypeModel {
                 ? AnnotationView.none() : new MetadataView(metadata, declared);
     }
 
+    // the method as the startup prints it in a message, for example a.b.C#m(java.lang.String,int)
+    static String signature(MethodElement method) {
+        return method.getDeclaringType().getName() + "#" + method.getName()
+                + Arrays.stream(method.getParameters()).map(it -> typeName(it.getType()))
+                .collect(Collectors.joining(",", "(", ")"));
+    }
+
     // the name that Class#getName gives, which the startup prints in a method signature
     private static String typeName(ClassElement type) {
         if (!type.isArray()) {
@@ -745,9 +752,7 @@ final class ElementTypeModel implements TypeModel {
 
         ElementMethod(MethodElement method) {
             this.method = method;
-            this.signature = method.getDeclaringType().getName() + "#" + method.getName()
-                    + Arrays.stream(method.getParameters()).map(it -> typeName(it.getType()))
-                    .collect(Collectors.joining(",", "(", ")"));
+            this.signature = ElementTypeModel.signature(method);
         }
 
         @Override

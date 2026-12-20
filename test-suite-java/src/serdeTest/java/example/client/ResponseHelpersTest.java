@@ -20,6 +20,7 @@ import example.client.ExampleClient.Book;
 import example.client.ExampleClient.Partial;
 import io.micronaut.graphql.tools.client.GraphQLError;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
+import io.micronaut.graphql.tools.client.GraphQLResponse.Outcome;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -107,6 +108,44 @@ class ResponseHelpersTest extends AbstractTest {
         } finally {
             recorder.rejectNext(0);
         }
+    }
+
+    @Test
+    void theOutcomeOfAResponseIsASuccessAPartialResultOrAFailure() {
+        // tag::outcome[]
+        String summary = switch (client.partial().outcome()) {
+            case Outcome.Success<Partial>(var data) -> "complete: " + data.introduced();
+            case Outcome.Partial<Partial>(var data, var errors) -> data.introduced() + " with " + errors.size() + " error";
+            case Outcome.Failure<Partial>(var errors) -> "failed: " + errors.getFirst().message();
+        };
+
+        assertEquals("introduced introduced with 1 error", summary);
+        // end::outcome[]
+    }
+
+    @Test
+    void aResponseWithoutDataIsAFailureOutcome() {
+        recorder.rejectNext(1);
+        try {
+            // tag::outcome-failure[]
+            Outcome<List<Book>> outcome = client.allBooks().outcome();
+
+            if (outcome instanceof Outcome.Failure<List<Book>> failure) {
+                assertEquals("rejected by the test", failure.errors().getFirst().message());
+            } else {
+                throw new AssertionError("expected a failure, got " + outcome);
+            }
+            // end::outcome-failure[]
+        } finally {
+            recorder.rejectNext(0);
+        }
+    }
+
+    @Test
+    void aSuccessOutcomeHoldsTheDataOfAResponseWithoutErrors() {
+        Outcome<List<Book>> outcome = client.allBooks().outcome();
+
+        assertTrue(outcome instanceof Outcome.Success<List<Book>> success && success.data().size() == 5);
     }
 
 }

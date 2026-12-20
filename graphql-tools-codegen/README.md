@@ -77,12 +77,13 @@ reference; this is the summary.
 | `referenceDirectory` | a directory, relative to the project | none (off); the plugin checks the generated files against it, file by file, and fails with a unified diff when one differs; `refresh` writes it instead |
 | `refresh` | `true` or `false` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory` |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
+| `interfaceAccessors` | `FOLLOW_MODEL_STYLE`, `FLUENT` or `BEAN` | `FOLLOW_MODEL_STYLE`; the accessor names of an object type that `interfaceTypes` writes as an interface, independent of `modelStyle`: `FLUENT` writes `name()` (Java and Groovy add `@AccessorsStyle(readPrefixes = "")`), so a hand-written record implements it, and `BEAN` writes `getName()`, the names of the `BEAN` model style (a boolean too: `getActive()`). An SDL interface and a union keep following `modelStyle`, so a selected type that implements an SDL interface with fields must have the same style, or the generation fails with `invalid-option-combination`. Kotlin declares properties in every case and ignores the option; server mode only |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
 | `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing | empty |
 | `inputOmission` | `NONE` or `ARGUMENT_VALUE` | `NONE`; `ARGUMENT_VALUE` writes an `ArgumentValue` component for each selected nullable input field; server mode only |
 | `omissionFields` | list of `Type.field` selectors, `*` for either part | empty: every nullable field of every input type; needs `inputOmission` `ARGUMENT_VALUE` |
 | `typeNamePrefix`, `typeNameSuffix` | string | empty; around the name of every generated type (object, interface, input, enum and union types, and in client mode the operation types) and of its `<Type>Names` class; resolver contracts keep their template names |
-| `nullableAnnotation` | class name, empty for none | `io.micronaut.core.annotation.Nullable`; `org.jspecify.annotations.Nullable` in client mode |
+| `nullableAnnotation` | class name, empty for none | `org.jspecify.annotations.Nullable`, in server and client mode; `io.micronaut.core.annotation.Nullable` for `language` `GROOVY` |
 | `rootContracts` | `PER_FIELD`, `PER_TYPE` or `NONE` | `PER_FIELD` |
 | `contractNameTemplate` | string with `{Field}` and `{Operation}` | `{Field}{Operation}Resolver` |
 | `typeContractNameTemplate` | string with `{Type}`, and `{Field}` for `typeContracts` `PER_FIELD` | empty: `{Type}Resolver`, or `{Type}{Field}Resolver` for `PER_FIELD` |
@@ -117,6 +118,8 @@ reference; this is the summary.
 | `warningsAsErrors` | `true` or `false` | `false`; `true` makes every warning an error: the generation fails with the warning as an error and writes no file. It applies to every warning of the diagnostics table (the `unused-*` entries, `unenforced-input-guard`, `name-collision` when it is a warning, `unmapped-scalar-object`, and `deprecated-required-input` under `ALLOW`), in server and client mode |
 | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none. Client mode only: the operation documents of a directory |
 | `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
+| `generateClientClass` | `true` or `false` | `false`; client mode only: also writes a plain class, `<clientInterface>Operations` or `clientClass`, in `packageName`, whose constructor takes a `GraphQLHttpClient` and whose methods are the methods of the generated interface (a blocking method that returns the payload, and the same name with the suffix `Async` that returns a `CompletableFuture` of it), each sending the generated request class with that client, so the client is chosen at run time; it needs no interface, and a subscription has no method and gets the warning `subscription-not-in-interface`, as for the interface |
+| `clientClass` | simple Java name | empty: `<clientInterface>Operations`, which is `ClientOperations` unless the interface is named; needs `generateClientClass` |
 | `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
 | `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style) |
 | `operationPackages` | `MODEL` or `SOURCE` | `MODEL`; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory |
@@ -341,7 +344,7 @@ With `warningsAsErrors` `true` every warning in the table below is promoted to a
 | `client-schema-invalid` | error | Client mode: the schema cannot be built to validate the operations |
 | `reserved-typename-alias` | error | Client mode: a field is aliased to `__typename`, which the injection of the type name reserves |
 | `document-too-large` | error | Client mode: the assembled document is longer than a string constant of a class file (65,535 bytes) |
-| `subscription-not-in-interface` | warning | Client mode with `generateInterface`: a subscription operation has no method in the generated interface, because the declarative client cannot run it; its request class and result types are still generated |
+| `subscription-not-in-interface` | warning | Client mode with `generateInterface` or `generateClientClass`: a subscription operation has no method in the generated interface or class, because neither the declarative client nor a call of `GraphQLHttpClient` runs it; its request class and result types are still generated |
 | `fragment-interface-skipped` | warning | Client mode: a result model keeps the fields of a fragment it spreads but does not implement the fragment's interface (see below) |
 | `schema-syntax-error` | error | A file is not valid GraphQL |
 | `duplicate-definition` | error | A type, field, argument, enum value or root operation is defined twice; the message names both places |
@@ -406,7 +409,7 @@ The generator writes no type dictionary and no index of the generated contracts.
 | A mapped type or scalar | The class of `typeMappings` |
 | Interfaces and unions | `implements` lists the interfaces of `implemented`, then the unions of `memberOf` |
 | Docs | The description is the Javadoc of the record; a component with a description or a deprecation gets a `@param` line (a record component has no Javadoc of its own), and a deprecation reads `Deprecated: <reason>` |
-| JSpecify | When `nullableAnnotation` is in `org.jspecify.annotations`, the `package-info.java` of the model package is `@NullMarked` |
+| JSpecify | When `nullableAnnotation` is in `org.jspecify.annotations`, the `package-info.java` of the model package is `@NullMarked`, except a package that holds a class built through a no-arg constructor (bean models and inputs, Groovy inputs), whose fields start `null` |
 
 **Bean models.** With `modelStyle` `BEAN` each object type is a `public final` class with `@Generated` and `@Introspected` (and the `@GraphQLType` rename and the model annotations of the record), a private field, `getX()` and `setX(x)` for each field in schema order (`getX()` also for a `boolean`), and `equals`, `hashCode` and `toString` over the fields. A field with arguments is not a property. The nullability annotations, the Javadoc and `@Deprecated` are the ones of the record. An input follows `inputStyle`, not `modelStyle`.
 
@@ -461,8 +464,8 @@ and a class implements it directly.
 leading `@` (`@open`), which selects every object type that applies the directive; an entry that selects nothing is the warning
 `unused-interface-type`, and a type that two entries select is written once. A selected type is not a record: it is an interface with the
 annotations and the accessors above, and it extends the interfaces that it implements. It is `non-sealed` when a sealed interface permits
-it, so a hand-written class or a record implements it. The accessors follow the model style: the fluent accessors of the `RECORD` style
-(`name()`, with `@AccessorsStyle(readPrefixes = "")`) are what the generator writes today, and the `BEAN` style writes `getName()` and no `@AccessorsStyle`. A getter that only an implementation declares is not a property of the GraphQL type. The marker directive is
+it, so a hand-written class or a record implements it. The accessors follow the model style by default: the fluent accessors of the `RECORD` style
+(`name()`, with `@AccessorsStyle(readPrefixes = "")`), and the `BEAN` style writes `getName()` and no `@AccessorsStyle`. The option `interfaceAccessors` sets them apart from `modelStyle`: `FLUENT` gives a server with `BEAN` models interfaces that a hand-written record implements, and `BEAN` the reverse. A getter that only an implementation declares is not a property of the GraphQL type. The marker directive is
 declared in the schema, and the runtime lists it in `micronaut.graphql.tools.allow.inert-directives`, because nothing wires it.
 
 **Name constants.** With `nameConstants` other than `NONE`, the rules emit name classes in `namesPackage`. Each object, interface and input

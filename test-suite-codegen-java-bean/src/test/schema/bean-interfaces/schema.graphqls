@@ -1,0 +1,17 @@
+directive @asBeanInterface on OBJECT
+
+# an open interface: a hand-written record implements it, and its accessors are getters whatever the model style is
+type Country @asBeanInterface {
+  id: ID!
+  name: String!
+  alpha2: String!
+  active: Boolean!
+  nickname: String
+  tags: [String!]!
+  region: Region!
+}
+
+# a model: it stays a record
+type Region {
+  name: String!
+}

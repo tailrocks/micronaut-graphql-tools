@@ -7,7 +7,9 @@ public abstract class io.micronaut.graphql.tools.gradle.ClientSpec {
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.OperationPackages> getOperationPackages();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility> getScalarCompatibility();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars> getUnmappedScalars();
+  public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateClass();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateInterface();
+  public abstract org.gradle.api.provider.Property<java.lang.String> getClassName();
   public abstract org.gradle.api.provider.Property<java.lang.String> getFragmentPackage();
   public abstract org.gradle.api.provider.Property<java.lang.String> getId();
   public abstract org.gradle.api.provider.Property<java.lang.String> getInterfaceName();
@@ -43,6 +45,7 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.DuplicateTypes> getDuplicateTypes();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InputOmission> getInputOmission();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InputStyle> getInputStyle();
+  public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.InterfaceAccessors> getInterfaceAccessors();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Language> getLanguage();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.Mode> getMode();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.ModelFinality> getModelFinality();
@@ -258,6 +261,14 @@ public final class io.micronaut.graphql.tools.gradle.options.InputStyle extends 
   public static final io.micronaut.graphql.tools.gradle.options.InputStyle BEAN;
   public static io.micronaut.graphql.tools.gradle.options.InputStyle valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.gradle.options.InputStyle[] values();
+}
+
+public final class io.micronaut.graphql.tools.gradle.options.InterfaceAccessors extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.InterfaceAccessors> {
+  public static final io.micronaut.graphql.tools.gradle.options.InterfaceAccessors FOLLOW_MODEL_STYLE;
+  public static final io.micronaut.graphql.tools.gradle.options.InterfaceAccessors FLUENT;
+  public static final io.micronaut.graphql.tools.gradle.options.InterfaceAccessors BEAN;
+  public static io.micronaut.graphql.tools.gradle.options.InterfaceAccessors valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.gradle.options.InterfaceAccessors[] values();
 }
 
 public final class io.micronaut.graphql.tools.gradle.options.Language extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.Language> {

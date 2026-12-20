@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.codegen.DuplicateOperations
 import io.micronaut.graphql.tools.codegen.DuplicateTypes
 import io.micronaut.graphql.tools.codegen.InputOmission
 import io.micronaut.graphql.tools.codegen.InputStyle
+import io.micronaut.graphql.tools.codegen.InterfaceAccessors
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.ModelStyle
@@ -41,6 +42,7 @@ import io.micronaut.graphql.tools.gradle.options.Compatibility as PluginCompatib
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes as PluginDuplicateTypes
 import io.micronaut.graphql.tools.gradle.options.InputOmission as PluginInputOmission
 import io.micronaut.graphql.tools.gradle.options.InputStyle as PluginInputStyle
+import io.micronaut.graphql.tools.gradle.options.InterfaceAccessors as PluginInterfaceAccessors
 import io.micronaut.graphql.tools.gradle.options.Language as PluginLanguage
 import io.micronaut.graphql.tools.gradle.options.Mode as PluginMode
 import io.micronaut.graphql.tools.gradle.options.ModelStyle as PluginModelStyle
@@ -77,7 +79,8 @@ class CodegenSpecSpec extends Specification {
     private static final Map<String, String> CLIENT = [
             clientStyle: 'style', clientPackageLayout: 'packageLayout', operationPackages: 'operationPackages', typePackage: 'typePackage',
             fragmentPackage: 'fragmentPackage', clientInterface: 'interfaceName', clientId: 'id', clientSchema: 'schema',
-            generateInterface: 'generateInterface', duplicateOperations: 'duplicateOperations',
+            generateInterface: 'generateInterface', generateClientClass: 'generateClass', clientClass: 'className',
+            duplicateOperations: 'duplicateOperations',
             deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars', scalarCompatibility: 'scalarCompatibility',
             operationIncludes: 'operations.includes', operationExcludes: 'operations.excludes'].asImmutable()
 
@@ -229,6 +232,7 @@ class CodegenSpecSpec extends Specification {
         spec.generatedAnnotation.set('com.example.Gen')
         spec.modelStyle.set(PluginModelStyle.BEAN)
         spec.interfaceTypes.set(['Node', 'Entity'])
+        spec.interfaceAccessors.set(PluginInterfaceAccessors.FLUENT)
         spec.openInterfaceTypes.set(['Node'])
         spec.sealedAbstractTypes.set(PluginSealedAbstractTypes.NEVER)
         spec.inputOmission.set(PluginInputOmission.ARGUMENT_VALUE)
@@ -272,6 +276,8 @@ class CodegenSpecSpec extends Specification {
         spec.client.operations.includes.set(['ops/**/*.graphql'])
         spec.client.operations.excludes.set(['**/draft/**'])
         spec.client.generateInterface.set(true)
+        spec.client.generateClass.set(true)
+        spec.client.className.set('BookApi')
         spec.client.style.set(PluginClientStyle.APOLLO_LEGACY)
         spec.client.packageLayout.set(PluginClientPackageLayout.SPLIT)
         spec.client.operationPackages.set(PluginOperationPackages.SOURCE)
@@ -293,7 +299,7 @@ class CodegenSpecSpec extends Specification {
         result.options() == Options.builder()
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('com.example').modelPackage('com.example.m')
                 .resolverPackage('com.example.r').namesPackage('com.example.n').generatedAnnotation('com.example.Gen')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).interfaceAccessors(InterfaceAccessors.FLUENT).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['Pet.*', '*.note']).typeNamePrefix('Pre')
                 .typeNameSuffix('Suf').nullableAnnotation('com.example.Nullable').rootContracts(RootContracts.NONE)
                 .contractNameTemplate('{Field}Contract').typeContractNameTemplate('{Type}Contract').kotlinSuspend(true)
@@ -313,7 +319,7 @@ class CodegenSpecSpec extends Specification {
                 .operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .typeMappingsFromDependencies(false)
                 .generateBindingIndex(true).warningsAsErrors(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
-                .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
+                .generateInterface(true).generateClientClass(true).clientClass('BookApi').clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                 .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).schemaMaxTokens(250000).build()
@@ -395,6 +401,8 @@ class CodegenSpecSpec extends Specification {
             it.id.set('legacy')
             it.schema.set('server')
             it.generateInterface.set(true)
+            it.generateClass.set(true)
+            it.className.set('LegacyOperations')
             it.duplicateOperations.set(PluginDuplicateOperations.DEDUPLICATE)
             it.deprecatedRequiredInputs.set(PluginDeprecatedRequiredInputs.ALLOW)
             it.unmappedScalars.set(PluginUnmappedScalars.OBJECT)
@@ -410,13 +418,13 @@ class CodegenSpecSpec extends Specification {
         spec.toOptionMap() == [
                 packageName: 'example.legacy', mode: 'CLIENT', clientStyle: 'APOLLO_LEGACY', clientPackageLayout: 'SPLIT',
                 operationPackages: 'SOURCE', typePackage: 'example.t', fragmentPackage: 'example.f', clientInterface: 'LegacyClient',
-                clientId: 'legacy', clientSchema: 'server', generateInterface: 'true', duplicateOperations: 'DEDUPLICATE',
+                clientId: 'legacy', clientSchema: 'server', generateInterface: 'true', generateClientClass: 'true', clientClass: 'LegacyOperations', duplicateOperations: 'DEDUPLICATE',
                 deprecatedRequiredInputs: 'ALLOW', unmappedScalars: 'OBJECT', scalarCompatibility: 'GRAPHQL_JAVA_DATETIME', 'operationIncludes.size': '1', 'operationIncludes.0': '**/*.gql',
                 'operationExcludes.size': '1', 'operationExcludes.0': '**/draft/**']
         spec.toOptionMap().keySet() as List == spec.toOptionMap().keySet().sort() as List
         spec.client.setPaths() == ['client.style', 'client.packageLayout', 'client.operationPackages', 'client.typePackage',
                 'client.fragmentPackage', 'client.interfaceName', 'client.id', 'client.schema', 'client.generateInterface',
-                'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.scalarCompatibility', 'client.operations.includes',
+                'client.generateClass', 'client.className', 'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.scalarCompatibility', 'client.operations.includes',
                 'client.operations.excludes', 'client.operations.dirs']
         Options.fromMap(spec.toOptionMap()).diagnostics().empty
     }
@@ -476,6 +484,27 @@ class CodegenSpecSpec extends Specification {
                 conventionComponents().every { name -> effective(property(spec, name)) == effective(defaults."$name"()) }
             }
         }
+    }
+
+    def "the nullable annotation convention follows the language, the declaration annotation of Micronaut for Groovy"() {
+        expect:
+        [Language.JAVA, Language.KOTLIN, Language.GROOVY].every { language ->
+            def spec = newSpec()
+            spec.language.set(PluginLanguage.valueOf(language.name()))
+            def defaults = Options.builder().language(language).build()
+            spec.nullableAnnotation.get() == defaults.nullableAnnotation() && !spec.toOptionMap().containsKey('nullableAnnotation')
+        }
+        newSpec().tap { language.set(PluginLanguage.GROOVY) }.nullableAnnotation.get() == 'io.micronaut.core.annotation.Nullable'
+    }
+
+    def "an explicit JSpecify annotation on a Groovy spec is sent, as it is not the Groovy default"() {
+        given:
+        def spec = newSpec()
+        spec.language.set(PluginLanguage.GROOVY)
+        spec.nullableAnnotation.set('org.jspecify.annotations.Nullable')
+
+        expect:
+        spec.toOptionMap() == [language: 'GROOVY', nullableAnnotation: 'org.jspecify.annotations.Nullable']
     }
 
     def "an explicit value wins over the convention that the preset gives, and the option map sends it"() {

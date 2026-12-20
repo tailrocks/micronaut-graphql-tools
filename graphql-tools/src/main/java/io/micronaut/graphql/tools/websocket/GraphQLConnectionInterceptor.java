@@ -18,10 +18,12 @@ package io.micronaut.graphql.tools.websocket;
 import io.micronaut.core.annotation.NonNull;
 
 /**
- * Decides whether a {@code graphql-transport-ws} connection is accepted, when its {@code connection_init} message arrives.
- * Browser clients cannot set headers on a WebSocket, so they send the token in the payload of that message.
+ * Decides whether a connection is accepted, when its {@code connection_init} message arrives: a {@code graphql-transport-ws}
+ * connection, or a connection of the deprecated Apollo {@code graphql-ws} sub-protocol, which passes the payload of its
+ * {@code connection_init} message to the same beans. Browser clients cannot set headers on a WebSocket, so they send the token in
+ * the payload of that message.
  *
- * <p>Every bean of this type is called once for each connection, in the order of
+ * <p>Every bean of this type is called once for each connection of either protocol, in the order of
  * {@link io.micronaut.core.annotation.Order @Order} on the bean class or of {@link io.micronaut.core.order.Ordered#getOrder()},
  * lowest first, until one rejects. The attributes of the accepting interceptors are merged (a later one overrides an earlier
  * one) and are available to every operation of the connection: a {@code GraphQLContextContributor}

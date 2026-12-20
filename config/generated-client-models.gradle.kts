@@ -81,7 +81,8 @@ fun registerGeneration(name: String, schema: Directory, operations: Directory, o
 }
 
 registerGeneration("current", layout.projectDirectory.dir("src/main/resources"), clientModelsDir.dir("operations/current"),
-    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server"))
+    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server",
+        "generateClientClass=true", "clientClass=GeneratedOperations"))
 registerGeneration("older", clientModelsDir.dir("schema-older"), clientModelsDir.dir("operations/older"),
     listOf("packageName=example.codegen.older"))
 // The same two clients in the style APOLLO_LEGACY: the result types are nested in the request classes and read through accessors

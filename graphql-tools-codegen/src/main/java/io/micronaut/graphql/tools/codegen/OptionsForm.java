@@ -54,13 +54,14 @@ final class OptionsForm {
         put(map, "namesPackage", o.namesPackage(), defaults.namesPackage());
         put(map, "generatedAnnotation", o.generatedAnnotation(), defaults.generatedAnnotation());
         put(map, "modelStyle", o.modelStyle(), defaults.modelStyle());
+        put(map, "interfaceAccessors", o.interfaceAccessors(), defaults.interfaceAccessors());
         putList(map, "interfaceTypes", o.interfaceTypes(), defaults.interfaceTypes());
         put(map, "sealedAbstractTypes", o.sealedAbstractTypes(), defaults.sealedAbstractTypes());
         put(map, "inputOmission", o.inputOmission(), defaults.inputOmission());
         putList(map, "omissionFields", o.omissionFields(), defaults.omissionFields());
         put(map, "typeNamePrefix", o.typeNamePrefix(), defaults.typeNamePrefix());
         put(map, "typeNameSuffix", o.typeNameSuffix(), defaults.typeNameSuffix());
-        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.mode()));
+        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.language(), o.mode()));
         put(map, "rootContracts", o.rootContracts(), defaults.rootContracts());
         put(map, "contractNameTemplate", o.contractNameTemplate(), defaults.contractNameTemplate());
         put(map, "typeContractNameTemplate", o.typeContractNameTemplate(), defaults.typeContractNameTemplate());
@@ -95,6 +96,8 @@ final class OptionsForm {
         putList(map, "operationIncludes", o.operationIncludes(), defaults.operationIncludes());
         putList(map, "operationExcludes", o.operationExcludes(), defaults.operationExcludes());
         put(map, "generateInterface", o.generateInterface(), defaults.generateInterface());
+        put(map, "generateClientClass", o.generateClientClass(), defaults.generateClientClass());
+        put(map, "clientClass", o.clientClass(), defaults.clientClass());
         put(map, "clientStyle", o.clientStyle(), defaults.clientStyle());
         put(map, "clientPackageLayout", o.clientPackageLayout(), defaults.clientPackageLayout());
         put(map, "operationPackages", o.operationPackages(), defaults.operationPackages());
@@ -150,6 +153,7 @@ final class OptionsForm {
         reader.string("namesPackage", b::namesPackage);
         reader.string("generatedAnnotation", b::generatedAnnotation);
         reader.enumValue("modelStyle", ModelStyle.values(), b::modelStyle);
+        reader.enumValue("interfaceAccessors", InterfaceAccessors.values(), b::interfaceAccessors);
         reader.list("interfaceTypes", b::interfaceTypes);
         reader.enumValue("sealedAbstractTypes", SealedAbstractTypes.values(), b::sealedAbstractTypes);
         reader.enumValue("inputOmission", InputOmission.values(), b::inputOmission);
@@ -191,6 +195,8 @@ final class OptionsForm {
         reader.list("operationIncludes", b::operationIncludes);
         reader.list("operationExcludes", b::operationExcludes);
         reader.bool("generateInterface", b::generateInterface);
+        reader.bool("generateClientClass", b::generateClientClass);
+        reader.string("clientClass", b::clientClass);
         reader.enumValue("clientStyle", ClientStyle.values(), b::clientStyle);
         reader.enumValue("clientPackageLayout", ClientPackageLayout.values(), b::clientPackageLayout);
         reader.enumValue("operationPackages", OperationPackages.values(), b::operationPackages);

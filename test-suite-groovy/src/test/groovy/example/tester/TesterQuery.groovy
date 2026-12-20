@@ -55,6 +55,10 @@ class TesterQuery {
         user
     }
 
+    String testerQueryHash(@GraphQLContextValue('tester.hash') String hash) {
+        hash
+    }
+
     String testerFailing() {
         throw new IllegalStateException('boom')
     }

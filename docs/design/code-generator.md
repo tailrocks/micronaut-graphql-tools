@@ -170,12 +170,13 @@ under the same rules):
 | Models | `beanConstructor` | enum `NONE`, `ALL_ARGS` | `NONE`; `ALL_ARGS` gives a Java or Kotlin bean object model an explicit no-arg constructor and a public all-args constructor (the properties in schema field order, the exact field types, no defaults); an options error with `modelStyle` `RECORD`; no effect on Groovy, interfaces and inputs |
 | Models | `inputStyle` | enum `RECORD`, `BEAN` | `RECORD`; `BEAN` writes a Java input as a `final` class with private fields, getters and setters, `equals`, `hashCode`, `toString`, a no-arg constructor and an all-args constructor annotated `@Creator`, so the runtime keeps the constructor path of a record and never calls a setter; a Kotlin input is the same data class with `var`; Groovy inputs are mutable in both styles; independent of `modelStyle` |
 | Models | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` | empty |
+| Models | `interfaceAccessors` | enum `FOLLOW_MODEL_STYLE`, `FLUENT`, `BEAN` | `FOLLOW_MODEL_STYLE`; the accessors of an object type that `interfaceTypes` writes as an interface, independent of `modelStyle` (`FLUENT` is `x()` with `@AccessorsStyle`, `BEAN` is `getX()`); an SDL interface and a union follow `modelStyle`, Kotlin writes properties in every case; server mode only |
 | Models | `openInterfaceTypes` | list of SDL interface type names | empty; a named interface is a plain (non-sealed) interface, and every other interface and union keeps `sealedAbstractTypes` |
 | Models | `sealedAbstractTypes` | enum `AUTO`, `NEVER` | `AUTO` |
 | Models | `inputOmission` | enum `NONE`, `ARGUMENT_VALUE` | `NONE` |
 | Models | `omissionFields` | list of `Type.field` selectors, `*` for either part | empty (every nullable input field) |
 | Models | `typeNamePrefix`, `typeNameSuffix` | string | empty |
-| Models | `nullableAnnotation` | class name, empty for none | `io.micronaut.core.annotation.Nullable`; `org.jspecify.annotations.Nullable` in client mode |
+| Models | `nullableAnnotation` | class name, empty for none | `org.jspecify.annotations.Nullable`, in server and client mode; `io.micronaut.core.annotation.Nullable` for Groovy, whose joint-compilation stubs reject a type annotation |
 | Contracts | `rootContracts` | enum `PER_FIELD`, `PER_TYPE`, `NONE` | `PER_FIELD` |
 | Contracts | `typeContracts` | enum `PER_TYPE`, `PER_FIELD`, `NONE` | `PER_TYPE` |
 | Contracts | `resolverFields` | list of selectors: an SDL type name, `Type.field`, or `@directive` | empty |
@@ -206,6 +207,7 @@ under the same rules):
 | Schema | `schemaMaxTokens` | positive integer | none (the limit of graphql-java's SDL parser) |
 | Client | `operationIncludes`, `operationExcludes` | list of globs | `**/*.graphql`; none |
 | Client | `generateInterface` | boolean | `false` |
+| Client | `generateClientClass`, `clientClass` | boolean; string | `false`; `<clientInterface>Operations` |
 | Client | `clientStyle` | enum `DEFAULT`, `APOLLO_LEGACY` | `DEFAULT` |
 | Client | `clientPackageLayout`, `operationPackages` | enums `FLAT`, `SPLIT` and `MODEL`, `SOURCE`; `APOLLO_LEGACY` only | `FLAT`, `MODEL` |
 | Client | `typePackage`, `fragmentPackage` | package names; `SPLIT` only | `<modelPackage>.type`, `<modelPackage>.fragment` |
@@ -501,6 +503,9 @@ record Variable(String name, TypeRef type, String defaultValue, Presence presenc
 - With `generateInterface` the generated `@GraphQLClient` interface has one method for each query and mutation. A subscription is left out
   with the warning `subscription-not-in-interface`, because the declarative client runs operations over the HTTP path, which rejects
   subscriptions; its request class and result types are still generated (#938).
+- With `generateClientClass` the generator also writes a plain final class that takes a `GraphQLHttpClient`, with the interface's methods and a
+  `CompletableFuture` method of each with the suffix `Async`; each sends the generated request class with that client, so the client is
+  chosen at run time. It implements nothing and carries no annotation, so it needs no interface and is no bean (#1836).
 - Client models are emitted as Java only in 1.0. Kotlin callers read the JSpecify nullability and Groovy compiles jointly.
   The emitter interface leaves room for Kotlin and Groovy client emitters later without an IR change.
 

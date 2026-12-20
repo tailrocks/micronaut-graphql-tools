@@ -176,6 +176,17 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateInterface",
                     "The option generateInterface generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        if (options.generateClientClass() && options.mode() != Mode.CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateClientClass",
+                    "The option generateClientClass generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
+        }
+        if (!options.clientClass().isEmpty() && !JavaNames.isIdentifier(options.clientClass())) {
+            invalid("clientClass", "The option clientClass must be a Java identifier, not '" + options.clientClass() + "'.");
+        }
+        if (!options.clientClass().isEmpty() && !options.generateClientClass()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientClass",
+                    "The option clientClass names the generated client class, so it needs generateClientClass."));
+        }
         if (options.clientStyle() != ClientStyle.DEFAULT && options.mode() != Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientStyle",
                     "The option clientStyle " + options.clientStyle() + " shapes a client, so it needs mode CLIENT, not " + options.mode() + "."));
@@ -350,6 +361,10 @@ final class OptionsValidator {
         if (options.mode() == Mode.CLIENT && options.beanConstructor() != BeanConstructor.NONE) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "beanConstructor",
                     "The option beanConstructor " + options.beanConstructor() + " applies to the models of a server, not to mode CLIENT."));
+        }
+        if (options.mode() == Mode.CLIENT && options.interfaceAccessors() != InterfaceAccessors.FOLLOW_MODEL_STYLE) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "interfaceAccessors",
+                    "The option interfaceAccessors " + options.interfaceAccessors() + " applies to the interfaces of a server, not to mode CLIENT."));
         }
         if (options.mode() == Mode.CLIENT && options.inputStyle() != InputStyle.RECORD) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "inputStyle",

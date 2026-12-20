@@ -39,6 +39,8 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
                     id = "legacy"
                     schema = "server"
                     generateInterface = true
+                    generateClass = true
+                    className = "LegacyOperations"
                     duplicateOperations = DuplicateOperations.DEDUPLICATE
                     deprecatedRequiredInputs = DeprecatedRequiredInputs.ALLOW
                     unmappedScalars = UnmappedScalars.OBJECT
@@ -97,6 +99,7 @@ class ClientBlockFunctionalSpec extends ClientProjectsFunctionalSpec {
         exists(sourcesOf('legacy') + '/example/legacy/model/AddBookMutation.java')
         exists(sourcesOf('legacy') + '/example/legacy/types/BookInput.java')
         exists(sourcesOf('legacy') + '/example/legacy/LegacyClient.java')
+        exists(sourcesOf('legacy') + '/example/legacy/LegacyOperations.java')
         project.resolve(sourcesOf('legacy') + '/example/legacy/LegacyClient.java').text.contains('"legacy"')
 
         when:

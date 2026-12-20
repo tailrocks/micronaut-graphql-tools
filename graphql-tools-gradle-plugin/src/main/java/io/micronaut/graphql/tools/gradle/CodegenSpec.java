@@ -20,6 +20,7 @@ import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
 import io.micronaut.graphql.tools.gradle.options.InputStyle;
+import io.micronaut.graphql.tools.gradle.options.InterfaceAccessors;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import io.micronaut.graphql.tools.gradle.options.ModelFinality;
@@ -58,9 +59,9 @@ public abstract class CodegenSpec implements Named {
 
     static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
 
-    static final String DEFAULT_SERVER_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
+    static final String DEFAULT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
 
-    static final String DEFAULT_CLIENT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
+    static final String DEFAULT_GROOVY_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
 
     static final String DEFAULT_CONTRACT_NAME_TEMPLATE = "{Field}{Operation}Resolver";
 
@@ -98,7 +99,7 @@ public abstract class CodegenSpec implements Named {
         getInputOmission().convention(InputOmission.NONE);
         getTypeNamePrefix().convention("");
         getTypeNameSuffix().convention("");
-        getNullableAnnotation().convention(getMode().map(CodegenSpec::nullableAnnotationOf));
+        getNullableAnnotation().convention(getLanguage().map(CodegenSpec::nullableAnnotationOf));
         getRootContracts().convention(RootContracts.PER_FIELD);
         getContractNameTemplate().convention(DEFAULT_CONTRACT_NAME_TEMPLATE);
         getTypeContractNameTemplate().convention("");
@@ -117,6 +118,7 @@ public abstract class CodegenSpec implements Named {
         getWarningsAsErrors().convention(false);
         getBeanConstructor().convention(BeanConstructor.NONE);
         getInputStyle().convention(InputStyle.RECORD);
+        getInterfaceAccessors().convention(InterfaceAccessors.FOLLOW_MODEL_STYLE);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
@@ -136,8 +138,8 @@ public abstract class CodegenSpec implements Named {
         return presetOf(compatibility) ? RESOLVER_RETURN_COMPLETION_STAGE : RESOLVER_RETURN_PLAIN;
     }
 
-    private static String nullableAnnotationOf(Mode mode) {
-        return mode == Mode.CLIENT ? DEFAULT_CLIENT_NULLABLE_ANNOTATION : DEFAULT_SERVER_NULLABLE_ANNOTATION;
+    private static String nullableAnnotationOf(Language language) {
+        return language == Language.GROOVY ? DEFAULT_GROOVY_NULLABLE_ANNOTATION : DEFAULT_NULLABLE_ANNOTATION;
     }
 
     @Override
@@ -260,6 +262,17 @@ public abstract class CodegenSpec implements Named {
      * @return the property
      */
     public abstract ListProperty<String> getInterfaceTypes();
+
+    /**
+     * {@code FOLLOW_MODEL_STYLE} (the default), {@code FLUENT} or {@code BEAN}: the accessor names of an object type that
+     * {@code interfaceTypes} generates as an interface, independent of {@code modelStyle}. {@code FLUENT} writes {@code id()} (and, in
+     * Java and Groovy, {@code @AccessorsStyle(readPrefixes = "")}), so that a hand-written record implements the interface while the
+     * models stay beans; {@code BEAN} writes {@code getId()}. An SDL interface and a union keep following {@code modelStyle}, and Kotlin
+     * declares properties in every case. Server mode only.
+     *
+     * @return the property
+     */
+    public abstract Property<InterfaceAccessors> getInterfaceAccessors();
 
     /**
      * The SDL interface types that are generated as plain interfaces, not sealed, while every other interface and union keeps
@@ -647,13 +660,14 @@ public abstract class CodegenSpec implements Named {
         put(map, "generatedAnnotation", getGeneratedAnnotation(), DEFAULT_GENERATED_ANNOTATION);
         put(map, "modelStyle", getModelStyle(), modelStyleOf(compatibility));
         putList(map, "interfaceTypes", getInterfaceTypes());
+        put(map, "interfaceAccessors", getInterfaceAccessors(), InterfaceAccessors.FOLLOW_MODEL_STYLE);
         putList(map, "openInterfaceTypes", getOpenInterfaceTypes());
         put(map, "sealedAbstractTypes", getSealedAbstractTypes(), SealedAbstractTypes.AUTO);
         put(map, "inputOmission", getInputOmission(), InputOmission.NONE);
         putList(map, "omissionFields", getOmissionFields());
         put(map, "typeNamePrefix", getTypeNamePrefix(), "");
         put(map, "typeNameSuffix", getTypeNameSuffix(), "");
-        put(map, "nullableAnnotation", getNullableAnnotation(), nullableAnnotationOf(getMode().get()));
+        put(map, "nullableAnnotation", getNullableAnnotation(), nullableAnnotationOf(getLanguage().get()));
         put(map, "rootContracts", getRootContracts(), RootContracts.PER_FIELD);
         put(map, "contractNameTemplate", getContractNameTemplate(), DEFAULT_CONTRACT_NAME_TEMPLATE);
         put(map, "typeContractNameTemplate", getTypeContractNameTemplate(), "");

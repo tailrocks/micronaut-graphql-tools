@@ -23,6 +23,7 @@ import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * What the WebSocket handlers of the library share: running an operation through the invocation of the application, applying
@@ -71,10 +73,16 @@ final class WsSupport {
                 : new GraphQLInvocationData(query, name, variables);
     }
 
-    Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state) {
+    /**
+     * @param data      the operation
+     * @param state     the state of the connection
+     * @param operation receives the operation when it is subscribed, for {@link #customizeErrors(ExecutionResult, AtomicReference)}
+     * @return the publisher of the outer result
+     */
+    Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state, AtomicReference<GraphQLExecutionRequest> operation) {
         ConvertibleValues<Object> attributes = ConvertibleValues.of(state.attributes());
         if (invocation instanceof LibraryGraphQLInvocation library) {
-            return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes);
+            return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes, operation);
         }
         return invocation.invoke(data, state.upgradeRequest(), null);
     }
@@ -82,15 +90,16 @@ final class WsSupport {
     /**
      * Applies the errors customizers of the library's invocation to an outer result; each event is a response of its own.
      *
-     * @param result the outer result
+     * @param result    the outer result
+     * @param operation the operation that {@link #execute} started
      * @return the result with its errors customized, or the result itself when the invocation is not the library's
      */
-    ExecutionResult customizeErrors(ExecutionResult result) {
-        return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result) : result;
+    ExecutionResult customizeErrors(ExecutionResult result, AtomicReference<GraphQLExecutionRequest> operation) {
+        return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result, operation.get()) : result;
     }
 
-    List<GraphQLError> customizeErrors(List<GraphQLError> errors) {
-        return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build()).getErrors();
+    List<GraphQLError> customizeErrors(List<GraphQLError> errors, AtomicReference<GraphQLExecutionRequest> operation) {
+        return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build(), operation).getErrors();
     }
 
     @SuppressWarnings("unchecked")

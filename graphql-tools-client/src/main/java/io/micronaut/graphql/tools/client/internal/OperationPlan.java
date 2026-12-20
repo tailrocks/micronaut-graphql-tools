@@ -31,7 +31,7 @@ import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.graphql.tools.client.annotation.GraphQLOperation;
 import io.micronaut.graphql.tools.client.annotation.GraphQLVariable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
@@ -46,6 +46,7 @@ import io.micronaut.inject.ExecutableMethod;
 import org.reactivestreams.Publisher;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -101,6 +102,7 @@ final class OperationPlan {
     private final OperationType operationType;
     private final HttpMethod httpMethod;
     private final boolean unwrap;
+    private final long timeoutNanos;
     private final Outcome outcome;
     private final Argument<?> responseType;
     private final String[] variableNames;
@@ -124,6 +126,7 @@ final class OperationPlan {
         this.operationType = OperationType.QUERY;
         this.httpMethod = HttpMethod.POST;
         this.unwrap = false;
+        this.timeoutNanos = 0;
         this.outcome = Outcome.RESPONSE;
         this.responseType = DYNAMIC;
         this.variableNames = new String[0];
@@ -158,6 +161,7 @@ final class OperationPlan {
             throw new IllegalStateException("Only a query can be sent with GET, not a " + operationType + ", in " + member);
         }
         this.httpMethod = get ? HttpMethod.GET : HttpMethod.POST;
+        this.timeoutNanos = timeoutNanos(metadata, member, operationType, conversionService);
 
         String[] declared = metadata.stringValues(GraphQLOperationMetadata.class, "variables");
         Argument<?>[] arguments = method.getArguments();
@@ -283,7 +287,7 @@ final class OperationPlan {
     }
 
     static OperationPlan of(MethodInvocationContext<Object, Object> context, HttpClientRegistry<?> registry, ServiceEndpoints endpoints,
-                            GraphQLCodec codec, ConversionService conversionService, ClientRequestObserver[] observers,
+                            GraphQLCodec codec, ConversionService conversionService, GraphQLClientObserver[] observers,
                             @Nullable SubscriptionTransports transports) {
         AnnotationMetadata metadata = context.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLOperation.class)) {
@@ -298,7 +302,7 @@ final class OperationPlan {
                     + "and make sure that it ran on this interface.");
         }
         DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(endpoints.transportMetadata(metadata)), codec,
-                endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, Map.of(), Clock.systemUTC(),
+                endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, null, Map.of(), Clock.systemUTC(),
                 endpoints.failOnErrorStatus(metadata));
         return new OperationPlan(context, client, codec, conversionService, document, transports);
     }
@@ -316,11 +320,11 @@ final class OperationPlan {
     }
 
     <R> CompletableFuture<R> send(Object[] values) {
-        return client.executeOperation(request(values), customizer(values), unwrap, outcome);
+        return client.executeOperation(request(values), customizer(values), unwrap, outcome, timeoutNanos);
     }
 
     <R> R blocking(Object[] values) {
-        return client.executeOperationBlocking(request(values), customizer(values), unwrap, outcome);
+        return client.executeOperationBlocking(request(values), customizer(values), unwrap, outcome, timeoutNanos);
     }
 
     private OperationRequest request(Object[] values) {
@@ -360,6 +364,28 @@ final class OperationPlan {
 
     private String text(Object value) {
         return value instanceof CharSequence ? value.toString() : conversionService.convert(value, String.class).orElseGet(value::toString);
+    }
+
+    /**
+     * Reads {@link GraphQLOperation#timeout()}, which Micronaut has already resolved when it is a property placeholder.
+     *
+     * @return the deadline in nanoseconds, or {@code 0} for none
+     */
+    private static long timeoutNanos(AnnotationMetadata metadata, String member, OperationType type, ConversionService conversionService) {
+        String text = metadata.stringValue(GraphQLOperation.class, "timeout").map(String::trim).orElse("");
+        if (text.isEmpty()) {
+            return 0;
+        }
+        if (type == OperationType.SUBSCRIPTION) {
+            throw unsupported(member, "the operation is a subscription, which has no deadline: it is a stream with no end of its own. Remove the timeout; "
+                    + "the connection acknowledgement timeout bounds the handshake, and the subscriber ends the stream");
+        }
+        Duration timeout = conversionService.convert(text, Duration.class).orElseThrow(() -> unsupported(member,
+                "the timeout \"" + text + "\" is not a duration; write it as 5s, 500ms or PT5S"));
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw unsupported(member, "the timeout " + text + " must be positive");
+        }
+        return Deadlines.nanos(timeout);
     }
 
     private static boolean isSequence(int[] indexes) {

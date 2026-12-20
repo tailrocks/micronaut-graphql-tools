@@ -163,6 +163,13 @@
           <description>The selectors of the object types that are generated as non-sealed interfaces: an SDL type name, or a directive name with a leading @ for every object type that applies it.</description>
         </parameter>
         <parameter>
+          <name>interfaceAccessors</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The accessor names of an object type that interfaceTypes generates as an interface, independent of modelStyle: FOLLOW_MODEL_STYLE, FLUENT or BEAN.</description>
+        </parameter>
+        <parameter>
           <name>openInterfaceTypes</name>
           <type>java.util.List</type>
           <required>false</required>
@@ -209,7 +216,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The class name of the annotation on a nullable type; the default follows the mode, none for no annotation.</description>
+          <description>The class name of the annotation on a nullable type; the default is org.jspecify.annotations.Nullable (io.micronaut.core.annotation.Nullable for Groovy), none for no annotation.</description>
         </parameter>
         <parameter>
           <name>rootContracts</name>
@@ -492,6 +499,20 @@
           <description>Whether client mode also generates a @GraphQLClient interface with one method for each operation.</description>
         </parameter>
         <parameter>
+          <name>generateClientClass</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether client mode also generates a plain class with the typed methods of the interface, over a GraphQLHttpClient that its constructor takes.</description>
+        </parameter>
+        <parameter>
+          <name>clientClass</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The simple name of the generated client class. The default is the name of the interface and Operations.</description>
+        </parameter>
+        <parameter>
           <name>clientStyle</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -603,6 +624,7 @@
         <generatedAnnotation implementation="java.lang.String" default-value="javax.annotation.processing.Generated">${micronaut.graphql.tools.codegen.generated.annotation}</generatedAnnotation>
         <modelStyle implementation="java.lang.String">${micronaut.graphql.tools.codegen.model.style}</modelStyle>
         <interfaceTypes implementation="java.util.List"/>
+        <interfaceAccessors implementation="java.lang.String" default-value="FOLLOW_MODEL_STYLE">${micronaut.graphql.tools.codegen.interface.accessors}</interfaceAccessors>
         <openInterfaceTypes implementation="java.util.List"/>
         <sealedAbstractTypes implementation="java.lang.String" default-value="AUTO">${micronaut.graphql.tools.codegen.sealed.abstract.types}</sealedAbstractTypes>
         <inputOmission implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.input.omission}</inputOmission>
@@ -650,6 +672,8 @@
         <operationIncludes implementation="java.util.List" default-value="**/*.graphql">${micronaut.graphql.tools.codegen.operation.includes}</operationIncludes>
         <operationExcludes implementation="java.util.List">${micronaut.graphql.tools.codegen.operation.excludes}</operationExcludes>
         <generateInterface implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.interface}</generateInterface>
+        <generateClientClass implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.client.class}</generateClientClass>
+        <clientClass implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.class}</clientClass>
         <clientStyle implementation="java.lang.String" default-value="DEFAULT">${micronaut.graphql.tools.codegen.client.style}</clientStyle>
         <clientPackageLayout implementation="java.lang.String" default-value="FLAT">${micronaut.graphql.tools.codegen.client.package.layout}</clientPackageLayout>
         <operationPackages implementation="java.lang.String" default-value="MODEL">${micronaut.graphql.tools.codegen.operation.packages}</operationPackages>

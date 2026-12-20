@@ -142,6 +142,36 @@ val generateRenamedModels = tasks.register<GenerateServerCode>("generateRenamedM
     resourcesDirectory.set(layout.buildDirectory.dir("generated/renamedModels/resources"))
     doFirst { cleanOutputs() }
 }
+// An open interface with fluent accessors next to bean models: modelStyle stays BEAN, so the models are mutable beans, and interfaceAccessors FLUENT
+// gives the interface of the selected type `id()` and @AccessorsStyle(readPrefixes = ""), so that a hand-written record implements it.
+val generateFluentInterfaces = tasks.register<GenerateServerCode>("generateFluentInterfaces") {
+    description = "Generates the open interface with fluent accessors that a hand-written record implements, and its bean models."
+    schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/fluent-interfaces"))
+    generatorOptions.set(listOf(
+        "packageName=example.generated.fluent", "modelStyle=BEAN", "beanConstructor=ALL_ARGS",
+        "interfaceAccessors=FLUENT",
+        "interfaceTypes.size=1", "interfaceTypes.0=@asFluentInterface"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/fluentInterfaces/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/fluentInterfaces/resources"))
+    doFirst { cleanOutputs() }
+}
+// The same open interface with bean accessors next to record models: modelStyle RECORD declares id() on the models, and interfaceAccessors BEAN
+// gives the interface of the selected type `getId()` (and `getActive()` for a boolean), so that a hand-written class with getters implements it.
+val generateBeanInterfaces = tasks.register<GenerateServerCode>("generateBeanInterfaces") {
+    description = "Generates the open interface with bean accessors that a hand-written class implements, and its record models."
+    schemaDirectory.set(layout.projectDirectory.dir("src/test/schema/bean-interfaces"))
+    generatorOptions.set(listOf(
+        "packageName=example.generated.beaninterfaces", "modelStyle=RECORD",
+        "interfaceAccessors=BEAN",
+        "interfaceTypes.size=1", "interfaceTypes.0=@asBeanInterface"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/beanInterfaces/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/beanInterfaces/resources"))
+    doFirst { cleanOutputs() }
+}
 // A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
 val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
     description = "Generates the models whose object type carries a mapped guard directive."
@@ -165,6 +195,8 @@ sourceSets.main {
 sourceSets.test {
     java.srcDir(generateCapitalizedBean.flatMap { it.sourcesDirectory })
     java.srcDir(generateRenamedModels.flatMap { it.sourcesDirectory })
+    java.srcDir(generateFluentInterfaces.flatMap { it.sourcesDirectory })
+    java.srcDir(generateBeanInterfaces.flatMap { it.sourcesDirectory })
     resources.srcDir(layout.projectDirectory.dir("src/test/schema"))
     java.srcDir(generateGuardedModels.flatMap { it.sourcesDirectory })
     java.srcDir(generateTypeGuards.flatMap { it.sourcesDirectory })

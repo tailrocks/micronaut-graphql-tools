@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.codegen.DuplicateOperations
 import io.micronaut.graphql.tools.codegen.DuplicateTypes
 import io.micronaut.graphql.tools.codegen.InputOmission
 import io.micronaut.graphql.tools.codegen.InputStyle
+import io.micronaut.graphql.tools.codegen.InterfaceAccessors
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.ModelFinality
@@ -108,6 +109,7 @@ class GenerateMojoSpec extends Specification {
             <generatedAnnotation>jakarta.annotation.Generated</generatedAnnotation>
             <modelStyle>BEAN</modelStyle>
             <interfaceTypes><interfaceType>Node</interfaceType><interfaceType>Entity</interfaceType></interfaceTypes>
+            <interfaceAccessors>FLUENT</interfaceAccessors>
             <openInterfaceTypes><openInterfaceType>Node</openInterfaceType></openInterfaceTypes>
             <sealedAbstractTypes>NEVER</sealedAbstractTypes>
             <inputOmission>ARGUMENT_VALUE</inputOmission>
@@ -152,6 +154,8 @@ class GenerateMojoSpec extends Specification {
             <operationIncludes><operationInclude>ops/**/*.graphql</operationInclude></operationIncludes>
             <operationExcludes><operationExclude>**/draft/**</operationExclude></operationExcludes>
             <generateInterface>true</generateInterface>
+            <generateClientClass>true</generateClientClass>
+            <clientClass>BookApi</clientClass>
             <clientStyle>APOLLO_LEGACY</clientStyle>
             <clientPackageLayout>SPLIT</clientPackageLayout>
             <operationPackages>SOURCE</operationPackages>
@@ -179,7 +183,7 @@ class GenerateMojoSpec extends Specification {
         built.mojo.options() == Options.builder().referenceDirectory('reviewed/java').refresh(true)
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('example.api').modelPackage('example.m')
                 .resolverPackage('example.r').namesPackage('example.n').generatedAnnotation('jakarta.annotation.Generated')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).interfaceAccessors(InterfaceAccessors.FLUENT).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['BookInput.*', '*.note']).typeNamePrefix('Gql').typeNameSuffix('Dto')
                 .nullableAnnotation('example.Nullable').rootContracts(RootContracts.NONE).contractNameTemplate('{Operation}{Field}').typeContractNameTemplate('{Type}Contract')
                 .kotlinSuspend(true).subscriptionReturnType('kotlinx.coroutines.flow.Flow')
@@ -196,7 +200,7 @@ class GenerateMojoSpec extends Specification {
                 .scalarWireForms([Moment: 'EPOCH_MILLIS']).unmappedScalars(UnmappedScalars.OBJECT).scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).scalarCodecs([Color: 'example.ColorCodec'])
                 .nameConstants(NameConstants.TYPES).includes(['**/*.gql']).excludes(['**/draft/**'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
-                .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
+                .generateInterface(true).generateClientClass(true).clientClass('BookApi').clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                 .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).modelFinality(ModelFinality.OPEN)
