@@ -99,32 +99,9 @@ The interface has a second form, `customize(errors, request)`, which the library
 * `getTransport()` says how the operation arrived.
 * `getExecutionInput().getOperationName()` and `getExecutionInput().getLocale()` are the operation name and the locale, as the api:io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor[] beans (experimental, see <<experimentalTypes>>) left them. An operation that ended before the library built its input (a rejected, cancelled or timed-out operation) has a rebuilt input: the query, the operation name, the variables and the extensions of the request, the default locale and an empty `GraphQLContext`. A locale that an input contributor sets is not there, because the contributors never ran for that operation.
 
-[source,java]
-----
-@Singleton
-class AnonymousRedactor implements GraphQLErrorsCustomizer {
+snippet::example.tck.ErrorsCustomizerRequestScenario[project-base="test-suite", source="test", tags="request-customizer", indent="0"]
 
-    @Override
-    public List<GraphQLError> customize(List<GraphQLError> errors) {
-        return errors;
-    }
-
-    @Override
-    public List<GraphQLError> customize(List<GraphQLError> errors, GraphQLExecutionRequest request) {
-        HttpRequest<?> http = request.getHttpRequest();
-        if (http != null && http.getUserPrincipal().isPresent()) {
-            return errors;
-        }
-        String operation = request.getExecutionInput().getOperationName();
-        return errors.stream().map(error -> (GraphQLError) GraphqlErrorBuilder.newError()
-                .message("The operation " + operation + " failed.")
-                .path(error.getPath()).locations(error.getLocations())
-                .build()).toList();
-    }
-}
-----
-
-The one-argument form stays abstract, so a customizer that overrides the second form still implements it (returning its argument, as above). Customizers of both forms share one chain and keep their order, and a customizer that throws from either form is logged at ERROR and skipped.
+The example redacts the message of a request without a principal and reports the transport and the locale in the extensions. The one-argument form stays abstract, so a customizer that overrides the second form still implements it (returning its argument, as above). Customizers of both forms share one chain and keep their order, and a customizer that throws from either form is logged at ERROR and skipped.
 
 [[subscriptionErrors]]
 == Errors of a subscription
