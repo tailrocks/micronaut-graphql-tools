@@ -20,37 +20,68 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.serde.ObjectMapper;
 
 import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A programmatic client that closes only the transport it created, and sends nothing once it is closed.
+ * A programmatic client that closes only the transport and the mapper it created, and sends nothing once it is closed.
  */
 @Internal
 final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements GraphQLHttpClient.Managed {
 
     @Nullable
     private final HttpClient ownedTransport;
+    @Nullable
+    private final ObjectMapper.CloseableObjectMapper ownedMapper;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     ManagedGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
-                             @Nullable HttpClient ownedTransport) {
+                             @Nullable HttpClient ownedTransport, @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
         super(transport, codec, endpoint, path, cookieLimits, EMPTY_OBSERVERS, sessionHeaders, sessionClock, failOnErrorStatus);
         this.ownedTransport = ownedTransport;
+        this.ownedMapper = ownedMapper;
     }
 
     /**
-     * Closes the transport that the builder created, if any, and refuses every later call. The refusal is this client's own: closing the
+     * Closes the transport and the mapper that the builder created, if any (the transport first, then the mapper that it used), and
+     * refuses every later call. A failure of the transport does not keep the mapper open; when both fail, the exception of the transport is
+     * thrown and the one of the mapper is added to it as suppressed. The refusal is this client's own: closing the
      * JDK transport of Micronaut is a no-op that leaves the {@code java.net.http.HttpClient} below it open, so the transport alone would
-     * still send a call that comes after the close. A borrowed transport is never closed.
+     * still send a call that comes after the close. A borrowed transport and a mapper that the caller gave are never closed.
      */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true) && ownedTransport != null) {
-            ownedTransport.close();
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        Throwable failure = null;
+        try {
+            if (ownedTransport != null) {
+                ownedTransport.close();
+            }
+        } catch (RuntimeException | Error e) {
+            failure = e;
+        }
+        try {
+            if (ownedMapper != null) {
+                ownedMapper.close();
+            }
+        } catch (RuntimeException | Error e) {
+            if (failure == null) {
+                failure = e;
+            } else {
+                failure.addSuppressed(e);
+            }
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
         }
     }
 
