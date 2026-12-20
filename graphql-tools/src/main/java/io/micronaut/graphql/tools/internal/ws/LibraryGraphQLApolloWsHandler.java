@@ -18,13 +18,19 @@ package io.micronaut.graphql.tools.internal.ws;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
+import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
+import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.json.JsonMapper;
+import io.micronaut.scheduling.executor.ExecutorSelector;
+import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
@@ -40,7 +46,9 @@ import reactor.core.publisher.Mono;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -53,6 +61,14 @@ import java.util.function.Supplier;
  * {@code connection_terminate}. A message that does not parse is answered with {@code connection_error}. Like the
  * {@code graphql-transport-ws} handler, each {@code start} is one execution of the library's invocation with the WebSocket
  * transport, and a connection owns its operations.
+ *
+ * <p>The payload of {@code connection_init} goes to the {@link GraphQLConnectionInterceptor} beans, as it does for
+ * {@code graphql-transport-ws}: an acceptance gives {@code connection_ack} and the attributes of the connection, a rejection gives
+ * {@code connection_error} and a close with the code and the reason of the rejection. The Apollo client sends {@code start} without
+ * waiting for the acknowledgement, so the messages that follow a {@code connection_init} wait for its decision, in order, and are
+ * dropped when it rejects, or when the connection closes first; a client that sends more than {@value WsSessionState#MAX_WAITING} of them
+ * before the decision is closed with {@code 4429}. With an interceptor, a {@code start} on a connection that sent no {@code connection_init} is refused
+ * with {@code connection_error} and the close code {@code 4401}.</p>
  *
  * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: LibraryGraphQLApolloWsHandler.</p>
  *
@@ -70,16 +86,24 @@ public class LibraryGraphQLApolloWsHandler {
     private final WsSupport support;
     private final JsonMapper json;
     private final ApolloWsConfiguration configuration;
+    private final ConnectionInterceptors interceptors;
 
     /**
-     * @param invocation    the invocation of the application
-     * @param json          reads the messages
-     * @param configuration the Apollo settings
+     * @param invocation         the invocation of the application
+     * @param json               reads the messages
+     * @param configuration      the Apollo settings
+     * @param interceptors       the connection interceptors, in order
+     * @param toolsConfiguration the library's configuration, which names the execution executor
+     * @param executorSelector   finds that executor when the application replaced the invocation
+     * @param beanContext        names the executor beans in the failure of an unknown executor
      */
-    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration) {
+    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
+                                         List<GraphQLConnectionInterceptor> interceptors, GraphQLToolsConfiguration toolsConfiguration,
+                                         ExecutorSelector executorSelector, BeanContext beanContext) {
         this.support = new WsSupport(invocation, json);
         this.json = json;
         this.configuration = configuration;
+        this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
     /**
@@ -114,8 +138,26 @@ public class LibraryGraphQLApolloWsHandler {
             connectionError(session);
             return;
         }
+        if ("connection_init".equals(type)) {
+            connectionInit(parsed, session, state);
+        } else {
+            boolean taken = state.afterDecision(() -> handle(type, parsed, session, state), failure -> {
+                LOG.warn("The Apollo message '{}' failed, so the connection is closed: {}", type, failure.toString());
+                session.close(CloseReason.INTERNAL_ERROR);
+            });
+            if (!taken) {
+                LOG.warn("More than {} Apollo messages wait for the decision of the interceptors, so the connection is closed", WsSessionState.MAX_WAITING);
+                try {
+                    session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
+                } finally {
+                    state.close();
+                }
+            }
+        }
+    }
+
+    private void handle(String type, Map<String, Object> parsed, WebSocketSession session, WsSessionState state) {
         switch (type) {
-            case "connection_init" -> connectionInit(session, state);
             case "start" -> start(parsed, session, state);
             case "stop" -> stop(parsed, session, state);
             case "connection_terminate" -> state.terminate();
@@ -137,13 +179,56 @@ public class LibraryGraphQLApolloWsHandler {
         });
     }
 
-    private void connectionInit(WebSocketSession session, WsSessionState state) {
-        state.acknowledge(Map.of());
+    private void connectionInit(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
+        // with an interceptor, a second connection_init would ask it again for the same connection
+        if (interceptors.present() && !state.firstInit()) {
+            session.close(new CloseReason(4429, "Too many initialisation requests."));
+            return;
+        }
+        Map<String, Object> payload = message.get("payload") instanceof Map<?, ?> map ? castMap(map) : Map.of();
+        CompletableFuture<Boolean> decided = new CompletableFuture<>();
+        state.awaitDecision(decided);
+        interceptors.decide(payload, state.upgradeRequest(), result -> decided.complete(acknowledge(session, state, result)),
+                () -> closeAndRelease(session, new CloseReason(1013, "Try again later."), decided),
+                failure -> closeAndRelease(session, CloseReason.INTERNAL_ERROR, decided));
+    }
+
+    /** The connection cannot go on when its decision could not be made or answered: it is closed, and the waiting messages are dropped. */
+    private static void closeAndRelease(WebSocketSession session, CloseReason reason, CompletableFuture<Boolean> decided) {
+        try {
+            session.close(reason);
+        } finally {
+            decided.complete(false);
+        }
+    }
+
+    /** @return whether the connection is accepted */
+    private boolean acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result) {
+        if (state.closed()) {
+            return false;
+        }
+        if (!result.isAccepted()) {
+            reject(session, result.getCloseCode(), result.getReason());
+            return false;
+        }
+        state.acknowledge(result.getAttributes());
         support.send(session, Map.of("type", "connection_ack")).subscribe();
         if (configuration.isKeepAliveEnabled()) {
             state.keepAlive(true);
             support.send(session, Map.of("type", "ka")).subscribe();
         }
+        return true;
+    }
+
+    /** The protocol's refusal of a connection: {@code connection_error} with the reason, then the close. */
+    private void reject(WebSocketSession session, int code, String reason) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("type", "connection_error");
+        error.put("payload", Map.of("message", reason));
+        support.send(session, error)
+                .onErrorResume(e -> Mono.empty())
+                .doFinally(signal -> session.close(new CloseReason(code, reason)))
+                .subscribe();
     }
 
     private void connectionError(WebSocketSession session) {
@@ -151,6 +236,10 @@ public class LibraryGraphQLApolloWsHandler {
     }
 
     private void start(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
+        if (interceptors.present() && !state.acknowledged()) {
+            reject(session, 4401, "Unauthorized.");
+            return;
+        }
         if (!(message.get("id") instanceof String id) || id.isEmpty()) {
             LOG.warn("GraphQL operation id is required with type start");
             support.send(session, Map.of("type", "error")).subscribe();
@@ -197,6 +286,11 @@ public class LibraryGraphQLApolloWsHandler {
         Map<String, Object> message = typed(id, result.getErrors().isEmpty() ? "data" : "error");
         message.put("payload", result.toSpecification());
         return support.send(session, message);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> castMap(Map<?, ?> map) {
+        return (Map<String, Object>) map;
     }
 
     private static Map<String, Object> typed(String id, String type) {

@@ -60,7 +60,7 @@ final class OptionsForm {
         putList(map, "omissionFields", o.omissionFields(), defaults.omissionFields());
         put(map, "typeNamePrefix", o.typeNamePrefix(), defaults.typeNamePrefix());
         put(map, "typeNameSuffix", o.typeNameSuffix(), defaults.typeNameSuffix());
-        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.mode()));
+        put(map, "nullableAnnotation", o.nullableAnnotation(), Options.defaultNullableAnnotation(o.language(), o.mode()));
         put(map, "rootContracts", o.rootContracts(), defaults.rootContracts());
         put(map, "contractNameTemplate", o.contractNameTemplate(), defaults.contractNameTemplate());
         put(map, "typeContractNameTemplate", o.typeContractNameTemplate(), defaults.typeContractNameTemplate());
@@ -95,6 +95,8 @@ final class OptionsForm {
         putList(map, "operationIncludes", o.operationIncludes(), defaults.operationIncludes());
         putList(map, "operationExcludes", o.operationExcludes(), defaults.operationExcludes());
         put(map, "generateInterface", o.generateInterface(), defaults.generateInterface());
+        put(map, "generateClientClass", o.generateClientClass(), defaults.generateClientClass());
+        put(map, "clientClass", o.clientClass(), defaults.clientClass());
         put(map, "clientStyle", o.clientStyle(), defaults.clientStyle());
         put(map, "clientPackageLayout", o.clientPackageLayout(), defaults.clientPackageLayout());
         put(map, "operationPackages", o.operationPackages(), defaults.operationPackages());
@@ -191,6 +193,8 @@ final class OptionsForm {
         reader.list("operationIncludes", b::operationIncludes);
         reader.list("operationExcludes", b::operationExcludes);
         reader.bool("generateInterface", b::generateInterface);
+        reader.bool("generateClientClass", b::generateClientClass);
+        reader.string("clientClass", b::clientClass);
         reader.enumValue("clientStyle", ClientStyle.values(), b::clientStyle);
         reader.enumValue("clientPackageLayout", ClientPackageLayout.values(), b::clientPackageLayout);
         reader.enumValue("operationPackages", OperationPackages.values(), b::operationPackages);
