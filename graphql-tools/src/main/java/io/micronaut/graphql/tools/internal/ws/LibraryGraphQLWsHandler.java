@@ -28,10 +28,12 @@ import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
+import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
@@ -381,7 +383,16 @@ public class LibraryGraphQLWsHandler {
      */
     private void rejectOperation(WebSocketSession session, String id, AtomicReference<GraphQLExecutionRequest> request) {
         GraphQLError error = tooManyOperations();
-        Runnable reject = () -> errorOrComplete(session, id, List.of(error), request).subscribe();
+        // the customizers run in the context of the operation (its request, its propagated elements), as they do for an execution
+        Runnable reject = () -> {
+            if (request.get() instanceof ExecutionState operation) {
+                try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                    errorOrComplete(session, id, List.of(error), request).subscribe();
+                }
+            } else {
+                errorOrComplete(session, id, List.of(error), request).subscribe();
+            }
+        };
         Executor executor = operationExecutor;
         if (executor == null) {
             reject.run();
