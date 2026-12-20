@@ -46,10 +46,10 @@ import java.util.concurrent.atomic.AtomicLong;
 final class WsSessionState {
 
     static final String KEY = "graphql-tools.ws-session-state";
-    private static final CloseReason INIT_TIMEOUT = new CloseReason(4408, "Connection initialisation timeout.");
-
     /** How many messages may wait for the decision of the interceptors at once; a client that sends more is closed. */
     static final int MAX_WAITING = 64;
+
+    private static final CloseReason INIT_TIMEOUT = new CloseReason(4408, "Connection initialisation timeout.");
 
     /** The value of {@link #unansweredSince} when every ping was answered. */
     private static final long NONE = Long.MIN_VALUE;
