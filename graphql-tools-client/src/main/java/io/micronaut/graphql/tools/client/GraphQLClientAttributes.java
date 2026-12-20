@@ -28,6 +28,16 @@ public final class GraphQLClientAttributes {
     /** The {@link OperationType} of the operation. */
     public static final String OPERATION_TYPE = "graphql.operation.type";
 
+    /**
+     * The deadline of the call, a {@link java.time.Duration}: set it in the customizer of an {@code execute} variant, for a call that
+     * has no {@link GraphQLRequest}, such as an {@link OperationDescriptor}. It must be positive and replaces the
+     * {@link GraphQLRequest#getTimeout() timeout} of a request. See {@link GraphQLRequest.Builder#timeout(java.time.Duration)} for what a
+     * deadline does. A subscription does not read it.
+     *
+     * @since 2.0.0
+     */
+    public static final String TIMEOUT = "graphql.operation.timeout";
+
     private GraphQLClientAttributes() {
     }
 }

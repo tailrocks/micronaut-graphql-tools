@@ -154,6 +154,8 @@ A request is sent with POST by default. The body is JSON with the keys `query`, 
 
 `GraphQLRequest.Builder#httpMethod(HttpMethod.GET)` sends a query with GET instead: the parameters `query`, `operationName`, `variables` and `extensions` are URL-encoded in the URL, and the last two hold JSON. Only a query can be sent with GET; the builder rejects any other operation. A subscription is not sent over HTTP.
 
+`GraphQLRequest.Builder#timeout(Duration)` gives the call a deadline of its own, independent of the transport, see <<clientTimeouts,Deadlines>>.
+
 How a response is told apart from a failure is on the <<clientResponses,Errors>> page.
 
 == Sessions

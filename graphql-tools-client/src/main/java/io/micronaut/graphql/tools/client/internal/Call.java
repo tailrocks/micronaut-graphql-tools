@@ -29,6 +29,8 @@ import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 import java.util.function.Consumer;
 
 /**
@@ -40,6 +42,17 @@ import java.util.function.Consumer;
 @Internal
 class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<byte[]>> {
 
+    /**
+     * The outcome that has claimed the call: {@code null} while it is open, the timeout once the deadline claimed it, or
+     * {@link #RESPONDED} once what the transport delivered claimed it. Exactly one of the two claims it, so that a response that was
+     * still being read when the deadline fired does not complete the call after its deadline.
+     */
+    private static final AtomicReferenceFieldUpdater<Call, Throwable> EXPIRY =
+            AtomicReferenceFieldUpdater.newUpdater(Call.class, Throwable.class, "expiry");
+
+    /** The claim of the transport's outcome. */
+    private static final Throwable RESPONDED = new Throwable("responded", null, false, false) { };
+
     private final GraphQLCodec codec;
     private final Argument<?> responseType;
     private final boolean unwrap;
@@ -47,6 +60,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
     private final Outcome outcome;
     private final Consumer<HttpHeaders> observer;
     private volatile Subscription subscription;
+    private volatile Throwable expiry;
 
     Call(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
          @Nullable Consumer<HttpHeaders> observer) {
@@ -61,7 +75,7 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
     @Override
     public void onSubscribe(Subscription s) {
         subscription = s;
-        if (isDone()) {
+        if (isDone() || expiry != null) {
             s.cancel();
         } else {
             s.request(1);
@@ -70,6 +84,9 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
 
     @Override
     public void onNext(HttpResponse<byte[]> response) {
+        if (expiry != null) {
+            return;
+        }
         try {
             observe(response);
             if (isDone()) {
@@ -77,12 +94,15 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
             }
             finish(ResponseClassifier.classify(codec, responseType, unwrap, failOnErrorStatus, response, response.body()));
         } catch (Throwable e) {
-            fail(e);
+            failFromTransport(e);
         }
     }
 
     @Override
     public void onError(Throwable failure) {
+        if (expiry != null) {
+            return;
+        }
         try {
             if (failure instanceof HttpClientResponseException e && e.getResponse() != null) {
                 HttpResponse<?> response = e.getResponse();
@@ -96,10 +116,10 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
                 if (isDone()) {
                     return;
                 }
-                fail(ResponseClassifier.transportFailure(failure));
+                failFromTransport(ResponseClassifier.transportFailure(failure));
             }
         } catch (Throwable e) {
-            fail(e);
+            failFromTransport(e);
         }
     }
 
@@ -109,6 +129,12 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
         }
     }
 
+    /**
+     * Fails the call and, when this failure is the one that completed it, cancels the HTTP call. A failure that arrives after another
+     * completion changes nothing.
+     *
+     * @param failure the failure
+     */
     void failSynchronously(Throwable failure) {
         if (!fail(failure)) {
             return;
@@ -125,6 +151,40 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
         }
     }
 
+    /**
+     * Ends the call at its deadline. The caller, usually the shared timer of the JDK, only marks the call: from then on whatever the
+     * transport delivers is ignored, so that the timeout, not a cancellation or a late response, is how the call ends. Cancelling the HTTP
+     * call, which is the transport's code and may block, and then failing the call, which runs the continuations of the caller and the
+     * observers, are one task of the executor. When the executor cannot run it, for example because no thread can be created, the task runs
+     * on the calling thread instead, so that the call never stays open.
+     *
+     * @param failure  the timeout
+     * @param executor runs the cancel and the completion of the call
+     */
+    void expire(Throwable failure, Executor executor) {
+        if (!EXPIRY.compareAndSet(this, null, failure)) {
+            // what the transport delivered claimed the call first
+            return;
+        }
+        Runnable ending = () -> {
+            if (isDone()) {
+                return;
+            }
+            try {
+                cancelSubscription();
+            } catch (Throwable cancelFailure) {
+                failure.addSuppressed(cancelFailure);
+            }
+            fail(failure);
+        };
+        try {
+            executor.execute(ending);
+        } catch (Throwable refused) {
+            failure.addSuppressed(refused);
+            ending.run();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private void finish(GraphQLResponse<?> response) {
         Object result = switch (outcome) {
@@ -135,15 +195,32 @@ class Call<R> extends CompletableFuture<R> implements Subscriber<HttpResponse<by
                 yield null;
             }
         };
-        completeResponse((R) result, response.errors().isEmpty() ? ClientRequestOutcome.SUCCESS : ClientRequestOutcome.ERROR);
+        if (claimForTransport()) {
+            completeResponse((R) result, response.errors().isEmpty() ? ClientRequestOutcome.SUCCESS : ClientRequestOutcome.ERROR);
+        }
+    }
+
+    /**
+     * Claims the call for what the transport delivered, after the response was read and decoded.
+     *
+     * @return false when the deadline claimed the call first, and what the transport delivered is then dropped
+     */
+    private boolean claimForTransport() {
+        return EXPIRY.compareAndSet(this, null, RESPONDED);
+    }
+
+    private void failFromTransport(Throwable failure) {
+        if (claimForTransport()) {
+            fail(failure);
+        }
     }
 
     @Override
     public void onComplete() {
-        if (isDone()) {
+        if (isDone() || expiry != null) {
             return;
         }
-        fail(new GraphQLTransportException("The server sent no response", GraphQLTransportException.NO_STATUS, null, false, null));
+        failFromTransport(new GraphQLTransportException("The server sent no response", GraphQLTransportException.NO_STATUS, null, false, null));
     }
 
     CompletableFuture<R> resultFuture() {

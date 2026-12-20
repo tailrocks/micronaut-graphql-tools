@@ -1,0 +1,45 @@
+[[clientTimeouts]]
+A call can have a deadline of its own, so that one service id serves a query that must answer in a few seconds and a flow that may take minutes, with one transport and one connection pool. The deadline is not a setting of the transport: it is a limit on one call, set on the request, on the operation method, or on the HTTP request of a call that has no request object.
+
+== What a deadline does
+
+The deadline starts when the call is sent and covers the whole call: the connection and its TLS handshake, the request, and every byte of the response, so a server that sends its response slowly, each piece within the read timeout, is cut off too. When it passes, the client
+
+. completes the call with a api:io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException[] whose `isTimeout()` is `true` and whose code is `transport-timeout`, the classification of every other timeout, so that a retry rule, a circuit breaker or a `catch` that handles a transport timeout handles this one too, and
+. cancels the HTTP exchange. Once the request is on a connection, the connection is closed and the server stops being waited for. The deadline also ends a call that is still in the TLS handshake, which the tests cover; the JDK client then abandons the connection at once, and the Netty client leaves it to its own handshake timeout to close it, but the call has already ended.
+
+A call that ends first, by a response, a failure or a cancel of its future, cancels its timer. A call without a deadline creates no timer. The deadline and the response claim the call atomically: a response that is still being read or decoded when the deadline passes is dropped, and the call ends with the timeout.
+
+The deadline is independent of the timeouts of `micronaut.http.services.<id>.*`, and it can only _shorten_ them. The `read-timeout` of the Micronaut client bounds the idle time between two reads, not the call, and a call that the transport ends sooner ends there. So for a mixed workload, set the `read-timeout` of the service id to what the slowest operation needs, and give the operations that must be quick a deadline.
+
+The continuation of a call that timed out, and the observers of the client, run on a thread named `graphql-client-deadline-<n>`, not on the event loop of the HTTP client and not on the timer that noticed the deadline. The thread also cancels the HTTP exchange, so a transport that is slow to cancel delays no other deadline. Idle threads of that pool are reused and a new thread is added only while a continuation is still running, so a continuation that blocks, or that makes a blocking call with a deadline of its own, delays no other deadline; a thread that has nothing to do ends after a few seconds. These threads run with the system class loader as their context class loader. A blocking call, `executeBlocking` or a declarative method that returns a value, wakes up on the calling thread. After the deadline the client ignores whatever the transport still delivers: the call stays failed with the timeout, and an observer of the client sees one end. Only when that thread cannot be created, for example because the process has no threads left, does the continuation run on the JDK's shared timer thread instead, so that the call still ends.
+
+Under a retry, such as `@Retryable` on a declarative method, the deadline applies to each attempt, not to all of them together: every attempt is a new call with a new deadline, and a timeout is a `GraphQLTransportException`, which a retry rule that names it retries.
+
+== On a request
+
+`GraphQLRequest.Builder#timeout(Duration)` sets the deadline of a request, and `GraphQLRequest#getTimeout()` reads it back (`null` for none). It applies to every variant, `execute`, `executeAsync` and `executeBlocking`, of the client and of a session. The duration must be positive.
+
+snippet::example.client.TimeoutClientTest[project-base="test-suite", source="serdeTest", tags="request", indent="0"]
+
+== On an operation of a declarative client
+
+`@GraphQLOperation(timeout = "...")` sets the deadline of a method. The value is a Micronaut duration, such as `500ms`, `5s` or `PT5S`, and it may be a property placeholder, so that an operator changes it without a new build and the library needs no configuration key for it. A value that is not a duration, or is not positive, fails the first call of the method with the code `unsupported-signature`, which names the method. The method may return any of the supported shapes.
+
+snippet::example.client.TimeoutClient[project-base="test-suite", source="serdeTest", tags="operations", indent="0"]
+
+snippet::example.client.TimeoutClientTest[project-base="test-suite", source="serdeTest", tags="declarative", indent="0"]
+
+The example server answers after a delay that the test sets:
+
+snippet::example.client.SlowServer[project-base="test-suite", source="serdeTest", tags="server", indent="0"]
+
+== For a call that has no request object
+
+An <<clientLowLevel,operation descriptor>>, such as a request class that the generator wrote, has no place for a deadline. The request attribute `GraphQLClientAttributes.TIMEOUT` (`graphql.operation.timeout`, a `Duration`) sets it from the customizer that every variant accepts. It works for every call that goes over HTTP, and it replaces the timeout of a `GraphQLRequest` when both are set. It cannot remove a deadline: a zero or negative `Duration` is refused with an `IllegalArgumentException`, so a call whose operation declares a `timeout` can only get another, positive one, and a value of any other type is refused too.
+
+snippet::example.client.TimeoutClientTest[project-base="test-suite", source="serdeTest", tags="attribute", indent="0"]
+
+== Subscriptions
+
+A subscription is a stream with no end of its own, so a deadline does not apply to it, and the client refuses one instead of ignoring it: `GraphQLWebSocketClient#subscribe` throws an `IllegalArgumentException` for a request that has a timeout, and a subscription method that sets `@GraphQLOperation(timeout = ...)` fails its first call with `unsupported-signature`. What bounds a subscription is its handshake, `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` (see <<clientSubscriptions,Subscriptions>>), and the subscriber, which cancels the stream when it has enough. The attribute is read by HTTP calls only.

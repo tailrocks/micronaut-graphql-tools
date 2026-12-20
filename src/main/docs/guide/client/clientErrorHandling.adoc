@@ -204,7 +204,7 @@ snippet::example.client.ServiceClientTest[project-base="test-suite", source="ser
 
 Do not retry a mutation whose response was lost: it might run twice. The compile-time check `client-retry-mutation` fails the build when an interface with a retry annotation on the type declares a mutation (see <<clientChecks,the checks>>); a retry annotation on a single method is your decision about that method.
 
-A call that is stopped by a timeout is a `GraphQLTransportException` with `isTimeout()` set. The timeouts are the Micronaut ones, see <<clientServer,Configuration and discovery>>.
+A call that is stopped by a timeout is a `GraphQLTransportException` with `isTimeout()` set. The timeouts are the Micronaut ones, see <<clientServer,Configuration and discovery>>, and the deadline of one call, which ends the same way, see <<clientTimeouts,Deadlines>>.
 
 == Failures that are mistakes in the code
 

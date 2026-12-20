@@ -60,6 +60,8 @@ public interface GraphQLWebSocketClient {
      * @param request the request; its document is usually a {@code subscription}
      * @param <D>     the type of the {@code data} of each result
      * @return a publisher of the results
+     * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}: a subscription is a stream
+     * with no end of its own, so it has no deadline
      */
     <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request);
 
@@ -71,6 +73,7 @@ public interface GraphQLWebSocketClient {
      *                          without a payload
      * @param <D>               the type of the {@code data} of each result
      * @return a publisher of the results
+     * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}
      */
     <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload);
 
@@ -83,6 +86,7 @@ public interface GraphQLWebSocketClient {
      * @param customizer        changes the handshake request, or {@code null} for none
      * @param <D>               the type of the {@code data} of each result
      * @return a publisher of the results
+     * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}
      */
     <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload,
                                                 @Nullable Consumer<MutableHttpRequest<?>> customizer);

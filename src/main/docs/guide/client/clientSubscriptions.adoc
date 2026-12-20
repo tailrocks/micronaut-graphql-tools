@@ -42,6 +42,8 @@ A server that never completes the WebSocket handshake, or never answers `connect
 
 snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="ack-timeout", indent="0"]
 
+A subscription has no deadline: `GraphQLRequest.Builder#timeout` and `@GraphQLOperation(timeout = ...)` are refused for it, see <<clientTimeouts,Deadlines>>.
+
 == Close codes and failures
 
 [cols="2,3", options="header"]
