@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -40,10 +41,12 @@ import java.util.regex.Pattern;
  * {@code %20}), so the secrets and the text are compared with every escape in upper case, and the encoded form is also matched with
  * {@code %20}.
  *
- * <p>The path of the endpoint is hidden in the same way, though it is not a credential of the request: it can be a capability URL
- * with a token in it, and a server can echo it. The path as a whole and each of its segments of {@value #MIN_SEGMENT_LENGTH} or more
- * characters are replaced, so that the text shown stays useful for an endpoint whose path is not secret. A path alone does not
- * make {@link #hasSecrets()} true.</p>
+ * <p>A segment of the path of the endpoint of {@value #MIN_SEGMENT_LENGTH} or more characters is a credential too, like a header
+ * value of {@value #MIN_PART_LENGTH} or more: the path can be a capability URL with a token in it, and a server can echo it. It makes
+ * {@link #hasSecrets()} true, and it is replaced in the text as the other secrets are. The path as a whole is not replaced, nor a
+ * shorter segment ({@code /graphql}, {@code api}, {@code v1}): they are too common, and hiding them would only garble the text.</p>
+ *
+ * <p>The text is compared with the secrets without regard to case, because a router can lower-case a path that it echoes.</p>
  */
 final class Redaction {
 
@@ -63,11 +66,11 @@ final class Redaction {
 
     private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
 
-    private final List<String> secrets;
+    private final List<Pattern> secrets;
 
     private final boolean credentials;
 
-    private Redaction(List<String> secrets, boolean credentials) {
+    private Redaction(List<Pattern> secrets, boolean credentials) {
         this.secrets = secrets;
         this.credentials = credentials;
     }
@@ -94,8 +97,7 @@ final class Redaction {
                 addPart(plain, decode(value));
             }
         }
-        boolean credentials = !plain.isEmpty();
-        addPath(plain, endpoint.getRawPath());
+        boolean credentials = addPath(plain, endpoint.getRawPath()) || !plain.isEmpty();
         Set<String> all = new LinkedHashSet<>();
         for (String secret : plain) {
             all.add(secret);
@@ -109,12 +111,13 @@ final class Redaction {
         all.forEach(secret -> canonical.add(canonicalEscapes(secret)));
         List<String> ordered = new ArrayList<>(canonical);
         ordered.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
-        return new Redaction(List.copyOf(ordered), credentials);
+        return new Redaction(ordered.stream().map(secret -> Pattern.compile(Pattern.quote(secret),
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)).toList(), credentials);
     }
 
     /**
      * Whether the request carries a credential: a header value, or a query or fragment of the endpoint, of {@value #MIN_PART_LENGTH}
-     * or more characters. The path of the endpoint is hidden too, but it is no reason to leave a text of the server out.
+     * or more characters, or a segment of its path of {@value #MIN_SEGMENT_LENGTH} or more characters.
      *
      * @return {@code true} when there is a credential to hide
      */
@@ -133,8 +136,8 @@ final class Redaction {
             return null;
         }
         String result = canonicalEscapes(text);
-        for (String secret : secrets) {
-            result = result.replace(secret, MASK);
+        for (Pattern secret : secrets) {
+            result = secret.matcher(result).replaceAll(Matcher.quoteReplacement(MASK));
         }
         return result;
     }
@@ -180,19 +183,23 @@ final class Redaction {
         }
     }
 
-    /** The raw path as a whole, and each of its segments that is long enough to be a token, each as written and with its escapes decoded. */
-    private static void addPath(Set<String> secrets, String rawPath) {
-        if (rawPath == null) {
-            return;
-        }
-        addWhole(secrets, rawPath);
-        addWhole(secrets, decode(rawPath.replace("+", "%2B")));
-        for (String segment : rawPath.split("/")) {
-            if (segment.length() >= MIN_SEGMENT_LENGTH) {
-                secrets.add(segment);
-                addWhole(secrets, decode(segment.replace("+", "%2B")));
+    /**
+     * Adds each segment of the raw path that is long enough to be a token, as written and with its escapes decoded.
+     *
+     * @return whether the path has such a segment
+     */
+    private static boolean addPath(Set<String> secrets, String rawPath) {
+        boolean found = false;
+        if (rawPath != null) {
+            for (String segment : rawPath.split("/")) {
+                if (segment.length() >= MIN_SEGMENT_LENGTH) {
+                    found = true;
+                    secrets.add(segment);
+                    addWhole(secrets, decode(segment.replace("+", "%2B")));
+                }
             }
         }
+        return found;
     }
 
     private static void addWhole(Set<String> secrets, String text) {

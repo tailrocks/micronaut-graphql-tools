@@ -239,7 +239,7 @@ class DownloadSchemaMojoSpec extends Specification {
 
         then:
         def e = thrown(MojoExecutionException)
-        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status ${status}: no route for ***, try again"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status ${status} (content type application/json; the response body is omitted because the request carried credentials)"
         e.cause == null
         def trace = new StringWriter()
         e.printStackTrace(new PrintWriter(trace))

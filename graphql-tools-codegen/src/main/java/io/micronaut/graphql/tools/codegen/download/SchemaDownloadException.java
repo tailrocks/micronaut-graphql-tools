@@ -19,8 +19,9 @@ package io.micronaut.graphql.tools.codegen.download;
  * A schema download that failed: the request is invalid, the endpoint cannot be reached, the server answered with an error or
  * without a schema, or the file cannot be written. The message says what to change and never holds a header value of four or more
  * characters. It names the endpoint as its origin followed by {@code (path not shown)} and never shows the path, which can be a
- * capability URL with a token in it; a text of the server that echoes the path has it replaced. When the request carries a secret (such a header value, or a query or a fragment on the endpoint), it also holds no
- * excerpt of the body of the answer, only its status and content type.
+ * capability URL with a token in it; a text of the server that echoes the path has its segments of eight or more characters replaced. When
+ * the request carries a secret (a header value of four or more characters, a query, or a path segment of eight or more characters), it
+ * also holds no excerpt of the body of the answer, only its status and content type.
  */
 public final class SchemaDownloadException extends RuntimeException {
 

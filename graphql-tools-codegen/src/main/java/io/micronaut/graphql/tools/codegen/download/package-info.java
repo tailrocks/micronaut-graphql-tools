@@ -19,8 +19,9 @@
  * the entry point, {@code SchemaDownloadRequest} holds and checks its settings, and {@code SchemaDownloadException} reports every
  * failure with a message that is safe to print: it never holds a header value of four or more characters, and it shows the endpoint
  * as its origin (scheme, host and port) followed by {@code (path not shown)}, never its path, query or fragment, because a capability
- * URL has a token in its path. A text of the server that echoes the path has it replaced. When the request carries a secret, a message holds no excerpt of the body of the answer either, only its status and
- * content type. The remaining types are package-private.
+ * URL has a token in its path. A text of the server that echoes the path has its segments of eight or more characters replaced. When the request carries a secret (a
+ * header value of four or more characters, a query, or a path segment of eight or more characters), a message holds no excerpt of the
+ * body of the answer either, only its status and content type. The remaining types are package-private.
  *
  * <p><b>Audience.</b> Build-tool surface. Meant for the Gradle plugin and the Maven plugin; the Java types are build-tool internals,
  * not frozen for 1.0, and an application never has the package on its class path.</p>

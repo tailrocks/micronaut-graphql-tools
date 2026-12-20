@@ -893,7 +893,7 @@ class SchemaDownloadSpec extends Specification {
         !showsPath(trace(e))
     }
 
-    def "a server that echoes the path of the request has the path and its segments masked in the excerpt, which is still shown"() {
+    def "a server that echoes a credential in the path has the excerpt and the messages of the errors left out"() {
         given:
         server.handler = { exchange, received ->
             FakeGraphQLServer.respond(exchange, status, contentType, body(received))
@@ -904,21 +904,35 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        !hidden.any { e.message.contains(it) }
-        e.message.contains(shownText)
-        e.message.startsWith("${prefix.replace('SHOWN', server.shown())}")
+        !hidden.any { e.message.toLowerCase().contains(it.toLowerCase()) }
+        e.message.startsWith(prefix.replace('SHOWN', server.shown()))
+        e.message.contains('because the request carried credentials')
 
         where:
-        path                          | status | contentType  | body                                                   | hidden                                    | shownText             | prefix
-        TOKEN_PATH                    | 404    | 'text/plain' | { r -> "no route for ${r.uri}, try again" }            | [TOKEN, '/graphql', '/v1/']               | 'no route for ***, try' | 'The GraphQL endpoint SHOWN answered with HTTP status 404'
-        TOKEN_PATH                    | 200    | 'text/plain' | { r -> "no route for ${r.uri}, try again" }            | [TOKEN, '/graphql', '/v1/']               | 'no route for ***, try' | 'The answer of SHOWN is not a JSON object.'
-        TOKEN_PATH                    | 500    | 'text/plain' | { r -> "bad segment ${TOKEN} here" }                   | [TOKEN]                                   | 'bad segment *** here'  | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
-        TOKEN_PATH                    | 400    | 'application/json' | { r -> '{"errors":[{"message":"no route for ' + r.uri + '"}]}' } | [TOKEN, '/graphql', '/v1/'] | 'no route for ***' | 'The GraphQL endpoint SHOWN answered with HTTP status 400'
-        "/v1/to%2Fken-abcdef/graphql" | 500    | 'text/plain' | { r -> 'bad token to/ken-abcdef here' }                | ['to/ken-abcdef']                         | 'bad token *** here'    | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
-        '/graphql'                    | 500    | 'text/plain' | { r -> "cannot POST ${r.uri}" }                        | ['/graphql']                              | 'cannot POST ***'       | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+        path                          | status | contentType        | body                                                                    | hidden                      | prefix
+        TOKEN_PATH                    | 404    | 'text/plain'       | { r -> "no route for ${r.uri}, try again" }                             | [TOKEN, 'no route']         | 'The GraphQL endpoint SHOWN answered with HTTP status 404'
+        TOKEN_PATH                    | 200    | 'text/plain'       | { r -> "no route for ${r.uri}, try again" }                             | [TOKEN, 'no route']         | 'The answer of SHOWN is not a JSON object.'
+        TOKEN_PATH                    | 500    | 'text/plain'       | { r -> "bad segment ${TOKEN.toUpperCase()} here" }                      | [TOKEN, 'bad segment']      | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+        TOKEN_PATH                    | 400    | 'application/json' | { r -> '{"errors":[{"message":"no route for ' + r.uri + '"}]}' }       | [TOKEN, 'no route']         | 'The GraphQL endpoint SHOWN answered with HTTP status 400'
+        "/v1/to%2Fken-abcdef/graphql" | 500    | 'text/plain'       | { r -> 'bad token to/ken-abcdef here' }                                 | ['to/ken-abcdef', 'bad token'] | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
     }
 
-    def "a path alone is no credential: the body of a plain endpoint is shown"() {
+    def "a path of short segments is no credential: the body of a plain endpoint is shown, with its path"() {
+        given:
+        server.handler = { exchange, received -> FakeGraphQLServer.respond(exchange, 500, 'text/plain', "cannot POST ${received.uri}, down for maintenance") }
+
+        when:
+        SchemaDownload.fetch(request([:], path))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500: cannot POST ${path}, down for maintenance"
+
+        where:
+        path << ['/graphql', '/api/v1/graphql']
+    }
+
+    def "a path segment of eight characters is a credential: the body is left out"() {
         given:
         server.canned(500, 'down for maintenance', 'text/plain')
 
@@ -927,7 +941,23 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500: down for maintenance"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500 (content type text/plain; ${OMITTED})"
+    }
+
+    def "the hint for disabled introspection stays when a segment of the path is a word of the hint"() {
+        given:
+        server.canned(200, errorsOf('GraphQL introspection is not allowed for __schema'))
+
+        when:
+        SchemaDownload.fetch(request([:], path))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.shown()} answered with errors (the server seems to have introspection disabled, so its schema" +
+                " cannot be downloaded): ${ERRORS_OMITTED_ONE}"
+
+        where:
+        path << ['/api/introspection', '/__schema', '/API/INTROSPECTION/graphql']
     }
 
     def "a capability URL with a header still gets the body left out"() {

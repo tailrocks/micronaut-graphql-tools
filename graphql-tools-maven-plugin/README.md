@@ -63,8 +63,8 @@ executable when a compiler-local toolchain chooses a different JDK.
 - `DownloadSchemaMojo`: `@Mojo(name = "download-schema", requiresOnline = true, threadSafe = true)`, with no default phase. It builds a
   `SchemaDownloadRequest` of `codegen` from `endpoint`, `headers`, `connectTimeout` and `readTimeout` (ISO-8601 durations, because Plexus has no
   `Duration` converter) and `maxResponseBytes` (a string of digits like the durations, so that a bad value fails with a message of its own), calls `SchemaDownload.download` and writes `outputFile` only when the text differs. A failure is a
-  `MojoExecutionException` with the reason, no header value of four or more characters and no path of the endpoint (it names the endpoint as its origin followed by `(path not shown)`); when the request carries a secret (such a header
-  value, or a query or a fragment on the endpoint) the message leaves the body of the answer out and names its status and, when it is a common one, its content type, and leaves the messages of the GraphQL errors out and counts them;
+  `MojoExecutionException` with the reason, no header value of four or more characters and no path of the endpoint (it names the endpoint as its origin followed by `(path not shown)`); when the request carries a secret (a header
+  value of four or more characters, a query, or a path segment of eight or more characters) the message leaves the body of the answer out and names its status and, when it is a common one, its content type, and leaves the messages of the GraphQL errors out and counts them;
   `skip` skips the goal.
 - Client mode: the goal gives the generator the operation directories by label (`withOperationDirectories`; the label is the path of the
   directory relative to the project, so the diagnostic of two operations of one name shows `src/main/graphql/Books.graphql` and

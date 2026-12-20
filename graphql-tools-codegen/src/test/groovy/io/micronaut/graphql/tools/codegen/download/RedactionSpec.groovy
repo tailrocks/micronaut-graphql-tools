@@ -27,7 +27,7 @@ class RedactionSpec extends Specification {
         Redaction.of(SchemaDownloadRequest.of(endpoint, headers, null, null, null))
     }
 
-    def "a request has a secret when a header value or the query or the fragment of the endpoint has four characters"() {
+    def "a request has a secret when a header value or the query or the fragment of the endpoint has four characters, or a path segment has eight"() {
         expect:
         of(headers, endpoint).hasSecrets() == expected
 
@@ -39,18 +39,55 @@ class RedactionSpec extends Specification {
         ['X-Api-Key': 'abcd']    | 'http://localhost/graphql'            | true
         ['Authorization': 'Bearer abcd'] | 'http://localhost/graphql'    | true
         [:]                      | 'http://localhost/graphql?token=abcd' | true
-        [:]                      | 'http://localhost/v1/cap-t0k3n-9f8e7d/graphql' | false
+        [:]                      | 'http://localhost/v1/cap-t0k3n-9f8e7d/graphql' | true
+        [:]                      | 'http://localhost/api/v1/graphql'     | false
+        [:]                      | 'http://localhost/abcdefg'            | false
+        [:]                      | 'http://localhost/abcdefgh'           | true
+        [:]                      | 'http://localhost/a/b%2Fc/abcdefgh'   | true
+        [:]                      | 'http://localhost/a/__schema'         | true
     }
 
-    def "the path of the endpoint and each of its segments of eight characters or more are hidden, and a short segment is not"() {
+    def "each segment of the path of eight characters or more is hidden, and a short segment, or the path as a whole, is not"() {
         given:
         def redaction = of([:], 'http://localhost/v1/cap-t0k3n-9f8e7d/graphql')
 
         expect:
-        redaction.apply('route /v1/cap-t0k3n-9f8e7d/graphql missing') == 'route *** missing'
+        redaction.apply('route /v1/cap-t0k3n-9f8e7d/graphql missing') == 'route /v1/***/graphql missing'
         redaction.apply('token cap-t0k3n-9f8e7d seen') == 'token *** seen'
         redaction.apply('no handler for graphql in v1') == 'no handler for graphql in v1'
+        redaction.hasSecrets()
+    }
+
+    def "a path with only short segments hides nothing, whatever its length"() {
+        given:
+        def redaction = of([:], endpoint)
+
+        expect:
+        redaction.apply('cannot POST /graphql and /api/v1/graphql') == 'cannot POST /graphql and /api/v1/graphql'
         !redaction.hasSecrets()
+
+        where:
+        endpoint << ['http://localhost/graphql', 'http://localhost/api/v1/graphql', 'http://localhost/api']
+    }
+
+    def "a segment of the path is hidden whatever the case of the text, for a router can lower-case the path"() {
+        given:
+        def redaction = of([:], 'http://localhost/v1/Cap-T0k3n-9F8e7D/to%2Fken-ABCdef/graphql')
+
+        expect:
+        def text = redaction.applyToBody(body)
+        text.contains(Redaction.MASK)
+        !text.toLowerCase().contains('t0k3n')
+        !text.toLowerCase().contains('ken-abcdef')
+
+        where:
+        body << ['no route /v1/cap-t0k3n-9f8e7d/graphql', 'no route /V1/CAP-T0K3N-9F8E7D/GRAPHQL', 'bad to/ken-abcdef', 'bad TO%2FKEN-ABCDEF',
+                 'bad to%2fken-abcdef', '{"path":"\\/v1\\/cap-t0k3n-9f8e7d"}']
+    }
+
+    def "a header value is hidden whatever the case of the text"() {
+        expect:
+        of(['X-Api-Key': 'Key-S3cret-77']).apply('bad key KEY-s3cret-77 here') == 'bad key *** here'
     }
 
     def "a path that a server writes decoded, with lower-case escapes or in a JSON string is hidden"() {
@@ -134,7 +171,7 @@ class RedactionSpec extends Specification {
 
         expect:
         def text = redaction.apply('failed for /graphql?apikey=qk-s3cret-1234&x=y key qk-s3cret-1234&x=y')
-        text.contains('failed for ***?')
+        text.contains('failed for /graphql?***')
         !text.contains('s3cret')
         !text.contains('apikey=')
     }

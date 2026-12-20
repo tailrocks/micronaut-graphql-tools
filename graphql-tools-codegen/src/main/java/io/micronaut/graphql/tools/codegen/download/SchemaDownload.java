@@ -84,10 +84,9 @@ public final class SchemaDownload {
     /**
      * Downloads the schema and returns it as SDL. A text of a server that goes into a message, the messages of the {@code errors} and
      * the excerpt of a body, is shown only when the request carries no secret, and first has the secrets of the request (the header
-     * values and the query of the endpoint) replaced by {@value Redaction#MASK}, because a server can echo them; the path of the endpoint, and
-     * each segment of it of 8 or more characters, is replaced as well, and is no reason to leave the text out. The endpoint is shown as its
-     * origin followed by {@code (path not shown)}. When the request
-     * carries a secret, a message leaves the body of the answer out and names its status and content type instead, and leaves the
+     * values, the query of the endpoint and each segment of its path of 8 or more characters) replaced by {@value Redaction#MASK}, because a
+     * server can echo them. The endpoint is shown as its origin followed by {@code (path not shown)}. When the request
+     * carries a secret (which includes a path segment of 8 or more characters), a message leaves the body of the answer out and names its status and content type instead, and leaves the
      * messages of the errors out and counts them, because no list of the encodings in which a server can echo a secret is complete.
      *
      * @param request the endpoint, the headers and the timeouts
@@ -104,7 +103,7 @@ public final class SchemaDownload {
             response = Exchange.post(request, "{\"query\":" + Json.quote(COMPATIBLE_QUERY) + "}");
             body = body(response, shown, request);
         }
-        List<String> errors = errors(body, redaction);
+        List<String> errors = errors(body);
         if (response.status() != 200) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with HTTP status " + response.status()
                     + statusHint(response.status()) + errorsOf(errors, redaction) + (errors.isEmpty() ? bodyOf(response, redaction) : ""));
@@ -250,13 +249,13 @@ public final class SchemaDownload {
         }
     }
 
-    /** The messages of the {@code errors} member, empty when it has none. */
-    private static List<String> errors(Map<String, Object> body, Redaction redaction) {
+    /** The messages of the {@code errors} member as the server wrote them, empty when it has none. A message is redacted where it is shown. */
+    private static List<String> errors(Map<String, Object> body) {
         List<String> messages = new ArrayList<>();
         if (body != null && body.get("errors") instanceof List<?> errors) {
             for (Object error : errors) {
                 if (error instanceof Map<?, ?> map && map.get("message") instanceof String message) {
-                    messages.add(redaction.apply(oneLine(message)));
+                    messages.add(oneLine(message));
                 } else {
                     messages.add("(an error without a message)");
                 }
@@ -280,7 +279,7 @@ public final class SchemaDownload {
         }
         StringBuilder text = new StringBuilder(":");
         for (int i = 0; i < Math.min(errors.size(), MAX_ERRORS_SHOWN); i++) {
-            text.append(separator).append("  - ").append(errors.get(i));
+            text.append(separator).append("  - ").append(redaction.apply(errors.get(i)));
         }
         if (errors.size() > MAX_ERRORS_SHOWN) {
             text.append(separator).append("  - and ").append(errors.size() - MAX_ERRORS_SHOWN).append(" more");
@@ -288,6 +287,7 @@ public final class SchemaDownload {
         return text.toString();
     }
 
+    /** The hint is fixed text, chosen from the messages as the server wrote them: a masked word must not hide the hint. */
     private static String introspectionHint(List<String> errors) {
         boolean disabled = errors.stream().map(error -> error.toLowerCase(Locale.ROOT))
                 .anyMatch(error -> error.contains("introspection") || error.contains("__schema"));
