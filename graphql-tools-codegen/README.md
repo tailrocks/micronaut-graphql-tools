@@ -231,8 +231,13 @@ no class name are the warning `dependency-type-mappings`.
 
 **Version stamp.** Every successful `generate()` also returns `META-INF/micronaut-graphql-tools/codegen.properties` (`CodegenVersionFile`),
 a resource with the line `version=<version of the generator>`; the generator takes the version from a resource that its build writes. The
-client reads it at startup and compares it with its own version (`micronaut.graphql.tools.client.version-check`). `GeneratedFile.isResource()`
-tells a build plugin to write a file under its resource root; both plugins use it, so neither has a writer of its own.
+client reads it at startup and compares it with its own version (`micronaut.graphql.tools.client.version-check`). A second line,
+`packages=<a,b>`, lists the packages of the generated types that a mapper of Micronaut Serialization has to know: the models, inputs, enums
+and abstract types, and in client mode the scalar codecs and the variables records of the operations (`StampedPackages`). It leaves out
+the packages that hold only other output (the resolver contracts, the name constants, the request classes, the client interface); a
+client built without a mapper reads it. The list is sorted, has no repeats and is left out when empty, and a stamp of an older generator
+has none. `GeneratedFile.isResource()` tells a build plugin to write a file under its resource root; both plugins use it, so neither has
+a writer of its own.
 
 The string form of a list is `name.size` followed by `name.0`, `name.1` and so on (an empty list is `name.size=0`); the
 string form of a map is `name.<key>`, for example `typeMappings.Date=java.time.LocalDate`. An absent key has its default.

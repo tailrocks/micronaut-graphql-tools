@@ -39,7 +39,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -91,8 +91,7 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
         }
 
         TreeMap<String, Mapping> mappings = new TreeMap<>();
-        byte[] versionStamp = null;
-        String versionSpec = null;
+        Map<String, byte[]> stamps = new LinkedHashMap<>();
         try {
             Files.createDirectories(output);
             Path mappingsFile = output.resolve(MAPPINGS_PATH);
@@ -121,25 +120,18 @@ public abstract class MergeTypeMappingsTask extends DefaultTask {
                 }
                 Path sourceVersion = resources.resolve(VERSION_PATH);
                 if (Files.isRegularFile(sourceVersion)) {
-                    byte[] current = Files.readAllBytes(sourceVersion);
-                    if (versionStamp == null) {
-                        versionStamp = current;
-                        versionSpec = spec.getName().get();
-                    } else if (!Arrays.equals(versionStamp, current)) {
-                        throw new GradleException("The specs '" + versionSpec + "' and '" + spec.getName().get()
-                                + "' generated different codegen version stamps.");
-                    }
+                    stamps.put(spec.getName().get(), Files.readAllBytes(sourceVersion));
                 }
             }
 
-            if (!mappings.isEmpty() || versionStamp != null) {
+            if (!mappings.isEmpty() || !stamps.isEmpty()) {
                 Files.createDirectories(metadata);
             }
             if (!mappings.isEmpty()) {
                 Files.writeString(mappingsFile, writeMappings(mappings), StandardCharsets.UTF_8);
             }
-            if (versionStamp != null) {
-                Files.write(versionFile, versionStamp);
+            if (!stamps.isEmpty()) {
+                Files.write(versionFile, CodegenStamps.merge(stamps));
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot merge the generated GraphQL resources into " + output, e);
