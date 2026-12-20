@@ -146,6 +146,7 @@ Unset or empty, nothing is compared and nothing changes. The comparison runs whe
 * A file that two classpath entries hold, as with `classpath*:` and two jars, counts once: the name is found if either entry has it, and the check does not tell which.
 * A file read from a `file:` location has no classpath name, so it is named by its path below the directory of the location, or by its file name when the location names the file.
 * Every file that a location finds counts, one that is skipped because it is empty or holds only operations included, so list it too when a location matches it.
+* A location that names one file and finds none does not stop the comparison: the message also lists it after `no file at`, so one start names every difference. When the files found match the list, such a location still fails the startup the way it does without the list.
 * Nothing is compared when the application provides a `TypeDefinitionRegistry` bean, because no file is read then.
 
 == Rules

@@ -43,7 +43,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -106,6 +108,8 @@ public final class SchemaDiscovery {
                                                 List<String> expected) {
         List<Source> sources = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        // with an expected list, a literal location that finds no file is reported with every other difference
+        Map<String, SchemaDiscoveryException> absent = new LinkedHashMap<>();
         for (String text : locations) {
             SchemaLocation location;
             try {
@@ -118,11 +122,19 @@ public final class SchemaDiscovery {
                 for (Source source : find(location, loader, useIndex, seen)) {
                     sources.add(source);
                 }
+            } catch (SchemaDiscoveryException e) {
+                if (expected.isEmpty() || location.isPattern()) {
+                    throw e;
+                }
+                absent.put(text, e);
             } catch (IOException | UncheckedIOException | InvalidPathException e) {
                 throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "Cannot read the schema location " + location + ": " + e.getMessage(), e);
             }
         }
-        checkExpected(expected, sources, locations);
+        checkExpected(expected, sources, locations, absent.keySet());
+        if (!absent.isEmpty()) {
+            throw absent.values().iterator().next();
+        }
         if (sources.isEmpty()) {
             throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "No GraphQL schema files found for micronaut.graphql.tools.schema.locations="
                     + locations + ". Put the schema in a " + SchemaSources.EXTENSION + " file under the first location, set the "
@@ -145,7 +157,7 @@ public final class SchemaDiscovery {
      * Compares the classpath-relative names of the files found with the expected ones, as sets: the order, a repeated name and
      * a file that two classpath entries hold do not count.
      */
-    private static void checkExpected(List<String> expected, List<Source> sources, List<String> locations) {
+    private static void checkExpected(List<String> expected, List<Source> sources, List<String> locations, Set<String> absent) {
         if (expected.isEmpty()) {
             return;
         }
@@ -179,6 +191,10 @@ public final class SchemaDiscovery {
         }
         if (!unexpected.isEmpty()) {
             message.append(separator).append("unexpected ").append(unexpected);
+            separator = "; ";
+        }
+        if (!absent.isEmpty()) {
+            message.append(separator).append("no file at ").append(absent);
         }
         message.append(". Fix the packaging, the locations or the expected list.");
         throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, message.toString());

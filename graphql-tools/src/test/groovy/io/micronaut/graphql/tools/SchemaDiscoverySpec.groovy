@@ -456,6 +456,37 @@ class SchemaDiscoverySpec extends Specification {
         e.message.contains('classpath:nothing-here/**/*.graphqls')
     }
 
+    void "with an expected list, the literal locations that find no file are named in the one message with every difference"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.writeString(dir.resolve('stray.graphqls'), 'type Stray { a: Int }')
+        def absentFile = "file:${dir}/sub/orders.graphqls".toString()
+
+        when:
+        SchemaDiscovery.discover(["file:${dir}/*.graphqls".toString(), absentFile, 'classpath:discovery/none.graphqls'],
+                getClass().classLoader, false, null, ['query.graphqls', 'orders.graphqls', 'discovery/none.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('missing [discovery/none.graphqls, orders.graphqls]; unexpected [stray.graphqls]')
+        e.message.contains("no file at [${absentFile}, classpath:discovery/none.graphqls]")
+    }
+
+    void "with an expected list that matches, a literal location that finds no file still fails as without the list"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+
+        when:
+        SchemaDiscovery.discover(["file:${dir}/*.graphqls".toString(), 'classpath:discovery/none.graphqls'],
+                getClass().classLoader, false, null, ['query.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('classpath:discovery/none.graphqls is not on the classpath')
+    }
+
     void "an expected entry that is blank, has a scheme or has a wildcard fails and names the key"() {
         given:
         Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')

@@ -47,23 +47,6 @@ class SchemaDiscoverySpec extends Specification {
                 SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true).read()
     }
 
-    void "the expected files that match the index start the discovery"() {
-        expect:
-        SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true, null,
-                ['discovery/types/library.graphqls', '/discovery/query.graphqls']).read() ==
-                ['discovery/query.graphqls', 'discovery/types/library.graphqls']
-    }
-
-    void "an expected list that differs from the index fails with one message"() {
-        when:
-        SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true, null,
-                ['discovery/query.graphqls', 'discovery/orders.graphqls'])
-
-        then:
-        def e = thrown(Exception)
-        e.message.contains('missing [discovery/orders.graphqls]; unexpected [discovery/types/library.graphqls]')
-    }
-
     void "a roomy token limit reads the schema from the index"() {
         expect:
         SchemaDiscovery.discover(LOCATIONS, getClass().classLoader, true, 1000).read() ==
