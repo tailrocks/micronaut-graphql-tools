@@ -43,6 +43,12 @@ gradlePlugin {
             displayName = "Micronaut GraphQL Tools"
             description = "Generates Java, Kotlin or Groovy sources from GraphQL schema files and wires the compile-time checks."
         }
+        register("graphqlToolsClient") {
+            id = "io.micronaut.graphql.tools.client"
+            implementationClass = "io.micronaut.graphql.tools.gradle.ClientConventionPlugin"
+            displayName = "Micronaut GraphQL Tools client"
+            description = "Sets up a module that only generates a GraphQL client: the client mode, the client library as an api dependency and the BOM."
+        }
     }
 }
 
@@ -114,8 +120,9 @@ tasks.register<Test>("functionalTest") {
     // the root build's download retry settings, which each scenario repeats in its gradle.properties (the root's file is not read there)
     systemProperty("plugin.plugin-repositories", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositoriesProperty())
     systemProperty("plugin.download-retry", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetryProperty(rootProject.file("gradle.properties").readText()))
-    // the client scenarios resolve the client library that the generated client code uses
-    dependsOn(":micronaut-graphql-tools-client:publishAllPublicationsToBuildRepository")
+    // the client scenarios resolve the client library that the generated client code uses, and the convention plugin imports the BOM
+    dependsOn(":micronaut-graphql-tools-client:publishAllPublicationsToBuildRepository",
+        ":micronaut-graphql-tools-bom:publishAllPublicationsToBuildRepository")
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true

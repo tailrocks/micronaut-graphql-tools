@@ -1,3 +1,10 @@
+public class io.micronaut.graphql.tools.gradle.ClientConventionPlugin implements org.gradle.api.Plugin<org.gradle.api.Project> {
+  public io.micronaut.graphql.tools.gradle.ClientConventionPlugin();
+  public static final java.lang.String PLUGIN_ID = "io.micronaut.graphql.tools.client";
+  public void apply(java.lang.Object);
+  public void apply(org.gradle.api.Project);
+}
+
 public abstract class io.micronaut.graphql.tools.gradle.ClientSpec {
   public abstract io.micronaut.graphql.tools.gradle.OperationsSpec getOperations();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.ClientPackageLayout> getPackageLayout();
@@ -208,6 +215,7 @@ public final class io.micronaut.graphql.tools.gradle.options.BeanConstructor ext
 public final class io.micronaut.graphql.tools.gradle.options.Compatibility extends java.lang.Enum<io.micronaut.graphql.tools.gradle.options.Compatibility> {
   public static final io.micronaut.graphql.tools.gradle.options.Compatibility NONE;
   public static final io.micronaut.graphql.tools.gradle.options.Compatibility THIRD_PARTY_CODEGEN;
+  public static final io.micronaut.graphql.tools.gradle.options.Compatibility GENERATED_TYPES_CLIENT;
   public static io.micronaut.graphql.tools.gradle.options.Compatibility valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.gradle.options.Compatibility[] values();
 }

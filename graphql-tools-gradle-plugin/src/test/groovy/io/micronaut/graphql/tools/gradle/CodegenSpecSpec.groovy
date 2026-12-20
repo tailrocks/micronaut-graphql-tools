@@ -467,7 +467,7 @@ class CodegenSpecSpec extends Specification {
 
     def "the conventions of the options that depend on a preset or on the mode follow them"() {
         expect:
-        [Compatibility.NONE, Compatibility.THIRD_PARTY_CODEGEN].every { compatibility ->
+        Compatibility.values().every { compatibility ->
             [Mode.SERVER, Mode.CLIENT].every { mode ->
                 def spec = newSpec()
                 spec.compatibility.set(PluginCompatibility.valueOf(compatibility.name()))
@@ -489,6 +489,41 @@ class CodegenSpecSpec extends Specification {
         spec.modelStyle.get() == PluginModelStyle.RECORD
         spec.throwsException.get()
         spec.toOptionMap() == [compatibility: 'THIRD_PARTY_CODEGEN', modelStyle: 'RECORD', resolverReturnType: 'PLAIN']
+    }
+
+    def "the client preset gives the five client options their values, and the option map sends only the preset"() {
+        given:
+        def spec = newSpec()
+        spec.mode.set(PluginMode.CLIENT)
+        spec.compatibility.set(PluginCompatibility.GENERATED_TYPES_CLIENT)
+
+        expect:
+        spec.client.style.get() == PluginClientStyle.APOLLO_LEGACY
+        spec.client.packageLayout.get() == PluginClientPackageLayout.SPLIT
+        spec.client.operationPackages.get() == PluginOperationPackages.SOURCE
+        spec.client.unmappedScalars.get() == PluginUnmappedScalars.OBJECT
+        spec.client.deprecatedRequiredInputs.get() == PluginDeprecatedRequiredInputs.ALLOW
+        spec.toOptionMap() == [compatibility: 'GENERATED_TYPES_CLIENT', mode: 'CLIENT']
+        Options.fromMap(spec.toOptionMap() + [packageName: 'example']).options().clientStyle() == ClientStyle.APOLLO_LEGACY
+    }
+
+    def "an explicit client option wins over the client preset, also with the value that is its own default, and the option map sends it"() {
+        given:
+        def spec = newSpec()
+        spec.mode.set(PluginMode.CLIENT)
+        spec.compatibility.set(PluginCompatibility.GENERATED_TYPES_CLIENT)
+        spec.client.style.set(PluginClientStyle.DEFAULT)
+        spec.client.unmappedScalars.set(PluginUnmappedScalars.ERROR)
+        spec.client.packageLayout.set(PluginClientPackageLayout.SPLIT)
+
+        expect:
+        spec.client.style.get() == PluginClientStyle.DEFAULT
+        spec.client.operationPackages.get() == PluginOperationPackages.SOURCE
+        spec.toOptionMap() == [compatibility: 'GENERATED_TYPES_CLIENT', mode: 'CLIENT', clientStyle: 'DEFAULT', unmappedScalars: 'ERROR']
+        def options = Options.fromMap(spec.toOptionMap() + [packageName: 'example']).options()
+        options.clientStyle() == ClientStyle.DEFAULT
+        options.unmappedScalars() == UnmappedScalars.ERROR
+        options.deprecatedRequiredInputs() == DeprecatedRequiredInputs.ALLOW
     }
 
     def "a value equal to its convention is not sent, so the option map and the cache key are the ones of a spec that sets nothing"() {

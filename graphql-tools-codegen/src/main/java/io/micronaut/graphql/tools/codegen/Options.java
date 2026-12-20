@@ -37,10 +37,13 @@ import java.util.Objects;
  *
  * @param language               the language of the generated sources. Default {@code JAVA}.
  * @param mode                   what is generated: a server or a client. Default {@code SERVER}. Client mode generates Java only.
- * @param compatibility          a preset that changes the defaults of {@code modelStyle}, {@code resolverReturnType},
- *                               {@code environmentParameter} and {@code throwsException}; an option that is set explicitly wins.
- *                               {@code THIRD_PARTY_CODEGEN} makes them {@code BEAN}, {@code COMPLETION_STAGE}, {@code true} and
- *                               {@code true}. Default {@code NONE}. It needs mode {@code SERVER}.
+ * @param compatibility          a preset that changes the defaults of other options; an option that is set explicitly wins.
+ *                               {@code THIRD_PARTY_CODEGEN} changes {@code modelStyle}, {@code resolverReturnType},
+ *                               {@code environmentParameter} and {@code throwsException} to {@code BEAN}, {@code COMPLETION_STAGE},
+ *                               {@code true} and {@code true}, and needs mode {@code SERVER}. {@code GENERATED_TYPES_CLIENT} changes
+ *                               {@code clientStyle}, {@code clientPackageLayout}, {@code operationPackages}, {@code unmappedScalars}
+ *                               and {@code deprecatedRequiredInputs} to {@code APOLLO_LEGACY}, {@code SPLIT}, {@code SOURCE},
+ *                               {@code OBJECT} and {@code ALLOW}, and needs mode {@code CLIENT}. Default {@code NONE}.
  * @param packageName            the Java package of the generated sources. Required: the default is the empty string, and
  *                               {@link #validate()} reports it.
  * @param modelPackage           the package of the model, input and enum types. Default is the empty string, which means
@@ -1227,7 +1230,7 @@ public record Options(
         private Map<String, String> typeMappings = Map.of();
         private boolean typeMappingsFromDependencies = true;
         private Map<String, String> scalarWireForms = Map.of();
-        private UnmappedScalars unmappedScalars = UnmappedScalars.ERROR;
+        private UnmappedScalars unmappedScalars;
         private Map<String, String> scalarCodecs = Map.of();
         private Map<String, String> identifierMappings = Map.of();
         private NameConstants nameConstants = NameConstants.FIELDS;
@@ -1237,16 +1240,16 @@ public record Options(
         private List<String> operationIncludes = DEFAULT_OPERATION_INCLUDES;
         private List<String> operationExcludes = List.of();
         private boolean generateInterface;
-        private ClientStyle clientStyle = ClientStyle.DEFAULT;
-        private ClientPackageLayout clientPackageLayout = ClientPackageLayout.FLAT;
-        private OperationPackages operationPackages = OperationPackages.MODEL;
+        private ClientStyle clientStyle;
+        private ClientPackageLayout clientPackageLayout;
+        private OperationPackages operationPackages;
         private String typePackage = "";
         private String fragmentPackage = "";
         private String clientInterface = DEFAULT_CLIENT_INTERFACE;
         private String clientId = "";
         private DuplicateTypes duplicateTypes = DuplicateTypes.ERROR;
         private DuplicateOperations duplicateOperations = DuplicateOperations.ERROR;
-        private DeprecatedRequiredInputs deprecatedRequiredInputs = DeprecatedRequiredInputs.ERROR;
+        private DeprecatedRequiredInputs deprecatedRequiredInputs;
         private Integer schemaMaxTokens;
         private ModelFinality modelFinality = ModelFinality.FINAL;
         private String clientSchema = "";
@@ -1287,7 +1290,9 @@ public record Options(
 
         /**
          * Sets {@code compatibility}. The preset gives the defaults of {@code modelStyle}, {@code resolverReturnType},
-         * {@code environmentParameter} and {@code throwsException}; one of them that is set on this builder, in any order, wins.
+         * {@code environmentParameter} and {@code throwsException} ({@code THIRD_PARTY_CODEGEN}), or of {@code clientStyle},
+         * {@code clientPackageLayout}, {@code operationPackages}, {@code unmappedScalars} and {@code deprecatedRequiredInputs}
+         * ({@code GENERATED_TYPES_CLIENT}); one of them that is set on this builder, in any order, wins.
          *
          * @param value the value
          * @return this builder
@@ -2042,21 +2047,30 @@ public record Options(
         public Options build() {
             String nullable = nullableAnnotation != null ? nullableAnnotation : defaultNullableAnnotation(mode);
             boolean preset = compatibility == Compatibility.THIRD_PARTY_CODEGEN;
+            boolean typesClient = compatibility == Compatibility.GENERATED_TYPES_CLIENT;
             ModelStyle style = modelStyle != null ? modelStyle : preset ? ModelStyle.BEAN : ModelStyle.RECORD;
             String returned = resolverReturnType != null ? resolverReturnType
                     : preset ? RESOLVER_RETURN_COMPLETION_STAGE : RESOLVER_RETURN_PLAIN;
             boolean environment = environmentParameter != null ? environmentParameter : preset;
             boolean throwing = throwsException != null ? throwsException : preset;
+            ClientStyle clientStyleValue = clientStyle != null ? clientStyle : typesClient ? ClientStyle.APOLLO_LEGACY : ClientStyle.DEFAULT;
+            ClientPackageLayout layout = clientPackageLayout != null ? clientPackageLayout
+                    : typesClient ? ClientPackageLayout.SPLIT : ClientPackageLayout.FLAT;
+            OperationPackages packages = operationPackages != null ? operationPackages
+                    : typesClient ? OperationPackages.SOURCE : OperationPackages.MODEL;
+            UnmappedScalars unmapped = unmappedScalars != null ? unmappedScalars : typesClient ? UnmappedScalars.OBJECT : UnmappedScalars.ERROR;
+            DeprecatedRequiredInputs deprecated = deprecatedRequiredInputs != null ? deprecatedRequiredInputs
+                    : typesClient ? DeprecatedRequiredInputs.ALLOW : DeprecatedRequiredInputs.ERROR;
             return new Options(language, mode, compatibility, packageName, modelPackage, resolverPackage, namesPackage, generatedAnnotation,
                     style, interfaceTypes, sealedAbstractTypes, inputOmission, omissionFields, typeNamePrefix, typeNameSuffix, nullable, rootContracts,
                     contractNameTemplate, typeContractNameTemplate, kotlinSuspend, subscriptionReturnType,
                     returned, asyncResolverFields, environment, throwing, optionalForNullable,
                     dataFetcherResultFields, directiveAnnotations, contractAnnotations, modelAnnotations, modelInterfaces, typeContracts, resolverFields, parameterizedFieldResolvers, interfaceContracts, typeMappings,
-                    typeMappingsFromDependencies, scalarWireForms, unmappedScalars, scalarCodecs, identifierMappings, nameConstants,
+                    typeMappingsFromDependencies, scalarWireForms, unmapped, scalarCodecs, identifierMappings, nameConstants,
                     includes, excludes, commentsAsDescriptions, operationIncludes, operationExcludes,
-                    generateInterface, clientStyle, clientPackageLayout, operationPackages, typePackage, fragmentPackage, clientInterface, clientId,
+                    generateInterface, clientStyleValue, layout, packages, typePackage, fragmentPackage, clientInterface, clientId,
                     clientSchema, duplicateTypes, duplicateOperations,
-                    deprecatedRequiredInputs, generateBindingIndex, schemaMaxTokens, warningsAsErrors, modelFinality, beanConstructor, inputStyle, openInterfaceTypes, referenceDirectory, refresh, dataLoaderParameters, scalarCompatibility);
+                    deprecated, generateBindingIndex, schemaMaxTokens, warningsAsErrors, modelFinality, beanConstructor, inputStyle, openInterfaceTypes, referenceDirectory, refresh, dataLoaderParameters, scalarCompatibility);
         }
     }
 }

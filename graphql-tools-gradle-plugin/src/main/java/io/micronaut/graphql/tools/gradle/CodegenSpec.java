@@ -122,6 +122,7 @@ public abstract class CodegenSpec implements Named {
         getCommentsAsDescriptions().convention(false);
         getDuplicateTypes().convention(DuplicateTypes.ERROR);
         getModelFinality().convention(ModelFinality.FINAL);
+        getClient().followPreset(getCompatibility());
     }
 
     private static boolean presetOf(Compatibility compatibility) {
@@ -198,8 +199,10 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Language> getLanguage();
 
     /**
-     * A preset that changes the defaults of {@code modelStyle}, {@code resolverReturnType}, {@code environmentParameter} and
-     * {@code throwsException}: {@code NONE} (the default) or {@code THIRD_PARTY_CODEGEN}. An option that is set wins.
+     * A preset that changes the defaults of other options: {@code NONE} (the default), {@code THIRD_PARTY_CODEGEN} for
+     * {@code modelStyle}, {@code resolverReturnType}, {@code environmentParameter} and {@code throwsException} (mode {@code SERVER}),
+     * or {@code GENERATED_TYPES_CLIENT} for {@code client.style}, {@code client.packageLayout}, {@code client.operationPackages},
+     * {@code client.unmappedScalars} and {@code client.deprecatedRequiredInputs} (mode {@code CLIENT}). An option that is set wins.
      *
      * @return the property
      */
@@ -702,7 +705,7 @@ public abstract class CodegenSpec implements Named {
         put(map, "duplicateTypes", getDuplicateTypes(), DuplicateTypes.ERROR);
         put(map, "modelFinality", getModelFinality(), ModelFinality.FINAL);
         put(map, "schemaMaxTokens", getSchemaMaxTokens());
-        getClient().putInto(map);
+        getClient().putInto(map, compatibility);
         return map;
     }
 

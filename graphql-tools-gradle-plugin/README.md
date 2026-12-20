@@ -1,7 +1,7 @@
 # micronaut-graphql-tools-gradle-plugin
 
 Gradle project `:micronaut-graphql-tools-gradle-plugin`, folder `graphql-tools-gradle-plugin/`, artifact
-`io.micronaut.graphql.tools:micronaut-graphql-tools-gradle-plugin`, plugin id `io.micronaut.graphql.tools`.
+`io.micronaut.graphql.tools:micronaut-graphql-tools-gradle-plugin`, plugin ids `io.micronaut.graphql.tools` and `io.micronaut.graphql.tools.client`.
 
 ## Purpose
 
@@ -24,6 +24,8 @@ graphqlTools {
     }
 }
 ```
+
+The plugin `io.micronaut.graphql.tools.client` (`ClientConventionPlugin`) is the setup of a module that only generates a client: it applies `java-library` and the plugin above, makes every spec a `CLIENT` spec, makes `modelPackage` follow `packageName`, adds `micronaut-graphql-tools-client` as an `api` dependency and imports the BOM, and warns, without failing, when the module does not declare the processor of Micronaut Serialization. `compatibility = Compatibility.GENERATED_TYPES_CLIENT` sets the five options of a generated-types client as defaults.
 
 The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option that is an enum takes a constant of an enum of the plugin (`import io.micronaut.graphql.tools.gradle.options.Mode`, then `mode = Mode.CLIENT`). A custom scalar of client mode is one block with its class, wire form and codec, `scalars { register("Big") { type = "java.lang.Long"; wireForm = ScalarWireForm.STRING } }` (Groovy: `scalars { Big { type = 'java.lang.Long' } }`), which the plugin turns into the generator options `typeMappings.Big`, `scalarWireForms.Big` and `scalarCodecs.Big`; `typeMappings` holds the field coordinates (`Type.field`) only, and a scalar name there fails the build. Gradle 9.1 (the first Gradle that runs on JDK 25, which Micronaut 5 needs) and the current 9.x are supported.
 

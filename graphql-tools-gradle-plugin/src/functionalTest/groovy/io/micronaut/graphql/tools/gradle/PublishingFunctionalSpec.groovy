@@ -81,6 +81,40 @@ class PublishingFunctionalSpec extends PluginFunctionalSpec {
         exists('build/generated/sources/graphqlTools/main/example/model/Genre.java')
     }
 
+    def "the client convention plugin id resolves from a repository through its marker, whose group is the id, and adds the client library and the BOM"() {
+        given:
+        def repository = new File(System.getProperty('plugin.repository')).toURI()
+        write('settings.gradle.kts', """
+            pluginManagement { repositories { exclusiveContent { forRepository { maven { url = uri("${repository}") } }; filter { includeGroupAndSubgroups("io.micronaut.graphql.tools") } }; mavenCentral() } }
+            rootProject.name = "sample"
+        """.stripIndent())
+        write('gradle.properties', "org.gradle.vfs.watch=false\n" + downloadRetry())
+        schema(SCHEMA + GENRE)
+        write('src/main/resources/graphql/GetBook.graphql', 'query GetBook { book(id: "1") { id title } }\n')
+        write('build.gradle.kts', """
+            import io.micronaut.graphql.tools.gradle.options.*
+
+            plugins {
+                id("io.micronaut.graphql.tools.client") version "${VERSION}"
+            }
+            repositories {
+                exclusiveContent { forRepository { maven { url = uri("${repository}") } }; filter { includeGroup("io.micronaut.graphql.tools") } }
+                mavenCentral()
+            }
+            graphqlTools {
+                codegenSpecs.configureEach { rootContracts.convention(RootContracts.NONE) }
+                codegen { packageName = "example" }
+            }
+        """.stripIndent())
+
+        when:
+        def generated = runner(CURRENT, 'generateGraphQL').build()
+
+        then:
+        generated.task(':generateGraphQL').outcome == TaskOutcome.SUCCESS
+        exists('build/generated/sources/graphqlTools/main/example/GetBook.java')
+    }
+
     def "the plugin id resolves from Maven Local and so does the generator"() {
         given:
         publishToMavenLocal()

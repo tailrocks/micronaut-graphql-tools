@@ -20,7 +20,8 @@
  * generator is never on the build-script classpath or on the application's classpath.
  *
  * <p><b>Audience.</b> Build-tool surface. A build script applies the plugin by its id, {@code io.micronaut.graphql.tools}, and
- * configures the extension; the extension, its codegen spec and the tasks are supported, and the Java types are build-tool
- * internals, not frozen for 1.0.</p>
+ * configures the extension; a module that only generates a client applies {@link io.micronaut.graphql.tools.gradle.ClientConventionPlugin}
+ * ({@code io.micronaut.graphql.tools.client}) instead, which applies the first and sets the conventions of such a module. The
+ * extension, its codegen spec and the tasks are supported, and the Java types are build-tool internals, not frozen for 1.0.</p>
  */
 package io.micronaut.graphql.tools.gradle;
