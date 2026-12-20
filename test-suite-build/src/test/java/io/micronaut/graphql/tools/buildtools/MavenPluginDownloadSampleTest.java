@@ -83,7 +83,8 @@ class MavenPluginDownloadSampleTest {
             MavenSample.Result failed = download(sample, server, DOWNLOAD);
 
             assertNotEquals(0, failed.exitCode(), failed.output());
-            assertTrue(failed.output().contains("answered with HTTP status 500: upstream exploded"), failed.output());
+            assertTrue(failed.output().contains("answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)"), failed.output());
+            assertFalse(failed.output().contains("upstream exploded"), failed.output());
             assertFalse(failed.output().contains(TOKEN), failed.output());
             assertFalse(java.nio.file.Files.exists(sample.file(SCHEMA)));
         }

@@ -100,6 +100,16 @@ final class Redaction {
     }
 
     /**
+     * Whether the request carries a secret: a header value, or a query or fragment of the endpoint, of {@value #MIN_PART_LENGTH}
+     * or more characters.
+     *
+     * @return {@code true} when there is something to hide
+     */
+    boolean hasSecrets() {
+        return !secrets.isEmpty();
+    }
+
+    /**
      * Replaces every secret in the text.
      *
      * @param text the text, may be {@code null}

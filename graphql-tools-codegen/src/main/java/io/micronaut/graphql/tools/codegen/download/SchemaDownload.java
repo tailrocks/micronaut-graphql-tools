@@ -74,9 +74,11 @@ public final class SchemaDownload {
     }
 
     /**
-     * Downloads the schema and returns it as SDL. Every text of a server that goes into a message, the excerpt of a body and the
-     * messages of the {@code errors}, first has the secrets of the request (the header values and the query of the endpoint) replaced
-     * by {@value Redaction#MASK}, because a server can echo them.
+     * Downloads the schema and returns it as SDL. Every text of a server that goes into a message, the messages of the
+     * {@code errors} and, when the request carries no secret, the excerpt of a body, first has the secrets of the request (the header
+     * values and the query of the endpoint) replaced by {@value Redaction#MASK}, because a server can echo them. When the request
+     * carries a secret, a message leaves the body of the answer out and names its status and content type instead, because no list
+     * of the encodings in which a server can echo a secret is complete.
      *
      * @param request the endpoint, the headers and the timeouts
      * @return the SDL, with a single line feed at the end
@@ -95,11 +97,11 @@ public final class SchemaDownload {
         List<String> errors = errors(body, redaction);
         if (response.status() != 200) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with HTTP status " + response.status()
-                    + statusHint(response.status()) + errorsOf(errors) + (errors.isEmpty() ? excerpt(redaction.applyToBody(response.body())) : ""));
+                    + statusHint(response.status()) + errorsOf(errors) + (errors.isEmpty() ? bodyOf(response, redaction) : ""));
         }
         if (body == null) {
             throw new SchemaDownloadException("The answer of " + shown + " is not a JSON object. Check that the endpoint is a GraphQL"
-                    + " endpoint that accepts a POST with a JSON body." + excerpt(redaction.applyToBody(response.body())));
+                    + " endpoint that accepts a POST with a JSON body." + bodyOf(response, redaction));
         }
         if (!errors.isEmpty()) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with errors" + introspectionHint(errors)
@@ -269,6 +271,19 @@ public final class SchemaDownload {
             return " (the server refused the request; check the headers)";
         }
         return "";
+    }
+
+    /**
+     * What a message shows of a body that has no GraphQL errors: the excerpt, redacted, when the request carried no secret. With a
+     * secret the body is left out altogether: a server can write a secret in any encoding (HTML entities, a JSON string inside a
+     * string, a charset of its own), and no list of encodings is complete, so the only text that is certain to hold none is none.
+     */
+    private static String bodyOf(Exchange.Response response, Redaction redaction) {
+        if (!redaction.hasSecrets()) {
+            return excerpt(redaction.applyToBody(response.body()));
+        }
+        String contentType = response.contentType().isEmpty() ? "no content type" : "content type " + redaction.apply(response.contentType());
+        return " (" + contentType + "; the response body is omitted because the request carried credentials)";
     }
 
     private static String excerpt(String body) {

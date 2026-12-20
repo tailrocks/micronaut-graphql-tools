@@ -28,6 +28,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
@@ -36,12 +37,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 /** The HTTP exchange of a download: one POST with a JSON body, no redirect, and the status and the body as they come. */
 final class Exchange {
 
     /** The most bytes of an answer that are read: far above any schema, and a bound for a server that never stops. */
     static final long MAX_BODY_BYTES = 64L * 1024 * 1024;
+
+    private static final Pattern MEDIA_TYPE = Pattern.compile("[a-z0-9.+-]{1,64}/[a-z0-9.+-]{1,64}");
 
     private Exchange() {
     }
@@ -97,7 +101,8 @@ final class Exchange {
         CompletableFuture<HttpResponse<byte[]>> exchange = client.sendAsync(builder.build(), responseInfo -> new CappedBody(maxBodyBytes));
         try {
             HttpResponse<byte[]> response = exchange.get(request.connectTimeout().plus(request.readTimeout()).toMillis(), TimeUnit.MILLISECONDS);
-            return new Response(response.statusCode(), new String(response.body(), StandardCharsets.UTF_8));
+            return new Response(response.statusCode(), mediaType(response.headers().firstValue("Content-Type").orElse("")),
+                    new String(response.body(), StandardCharsets.UTF_8));
         } catch (TimeoutException e) {
             exchange.cancel(true);
             throw timedOut(request, shown, e);
@@ -121,6 +126,12 @@ final class Exchange {
             Thread.currentThread().interrupt();
             throw new SchemaDownloadException("The download from " + shown + " was interrupted.", e);
         }
+    }
+
+    /** The media type of a {@code Content-Type} value, in lower case and without its parameters, or an empty text when it has none. */
+    private static String mediaType(String contentType) {
+        String type = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        return MEDIA_TYPE.matcher(type).matches() ? type : "";
     }
 
     /**
@@ -211,8 +222,9 @@ final class Exchange {
      * The answer of the server.
      *
      * @param status the HTTP status code
+     * @param contentType the media type of the answer, without parameters, or an empty text when it has none or none that is well formed
      * @param body the text of the body
      */
-    record Response(int status, String body) {
+    record Response(int status, String contentType, String body) {
     }
 }

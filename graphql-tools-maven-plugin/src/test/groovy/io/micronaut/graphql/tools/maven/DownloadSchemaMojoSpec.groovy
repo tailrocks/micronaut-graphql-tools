@@ -178,7 +178,8 @@ class DownloadSchemaMojoSpec extends Specification {
 
         then:
         def e = thrown(MojoExecutionException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500: upstream exploded"
+        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)"
+        !e.message.contains('upstream exploded')
         !e.message.contains('failing-token')
         Files.readString(defaultFile()) == 'type Query { kept: String }\n'
     }
@@ -198,7 +199,8 @@ class DownloadSchemaMojoSpec extends Specification {
         def e = thrown(MojoExecutionException)
         e.cause == null
         e.message.contains('HTTP status 401')
-        e.message.contains('***')
+        e.message.contains('the response body is omitted because the request carried credentials')
+        !e.message.contains('rejected')
         def trace = new StringWriter()
         e.printStackTrace(new PrintWriter(trace))
         !trace.toString().contains('echoed-token')

@@ -190,7 +190,8 @@ class DownloadSchemaFunctionalSpec extends PluginFunctionalSpec {
 
         then:
         outcome(result, ':downloadGraphQLSchema') == TaskOutcome.FAILED
-        result.output.contains("answered with HTTP status 500: upstream exploded")
+        result.output.contains("answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)")
+        !result.output.contains('upstream exploded')
         !result.output.contains('failing-token-3d8e')
         project.resolve('src/main/resources/graphql/remote-schema.graphqls').text == 'type Query { kept: String }\n'
 

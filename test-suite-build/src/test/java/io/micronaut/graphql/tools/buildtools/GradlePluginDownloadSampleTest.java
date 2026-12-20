@@ -77,7 +77,8 @@ class GradlePluginDownloadSampleTest {
                     .buildAndFail("downloadGraphQLSchema");
 
             assertEquals(TaskOutcome.FAILED, GradleSample.outcome(failed, ":downloadGraphQLSchema"), failed.getOutput());
-            assertTrue(failed.getOutput().contains("answered with HTTP status 500: upstream exploded"), failed.getOutput());
+            assertTrue(failed.getOutput().contains("answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)"), failed.getOutput());
+            assertFalse(failed.getOutput().contains("upstream exploded"), failed.getOutput());
             assertFalse(failed.getOutput().contains(TOKEN), failed.getOutput());
             assertFalse(java.nio.file.Files.exists(sample.file(SCHEMA)));
         }
