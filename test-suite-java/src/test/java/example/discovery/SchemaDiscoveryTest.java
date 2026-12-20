@@ -54,6 +54,21 @@ class SchemaDiscoveryTest {
                 SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader()).read());
     }
 
+    @Test
+    void theExpectedFilesThatMatchTheIndexStartTheDiscovery() {
+        assertEquals(List.of("discovery/query.graphqls", "discovery/types/library.graphqls"),
+                SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader(), true, null,
+                        List.of("discovery/types/library.graphqls", "/discovery/query.graphqls")).read());
+    }
+
+    @Test
+    void anExpectedListThatDiffersFromTheIndexFailsWithOneMessage() {
+        Exception e = assertThrows(Exception.class, () -> SchemaDiscovery.discover(LOCATIONS, getClass().getClassLoader(), true, null,
+                List.of("discovery/query.graphqls", "discovery/orders.graphqls")));
+
+        assertTrue(e.getMessage().contains("missing [discovery/orders.graphqls]; unexpected [discovery/types/library.graphqls]"), e.getMessage());
+    }
+
     private static final String MAX_TOKENS = "micronaut.graphql.tools.schema.max-tokens";
 
     @Test

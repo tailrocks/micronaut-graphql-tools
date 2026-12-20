@@ -15,6 +15,8 @@ The visitor checks one resolver class at a time, with the per-class rules that t
 
 *The per-class failures.* A method that binds no field, a parameter that binds no argument or binds it twice, the number of parameters, the Java type of an argument or of an input property, the input classes and enums that the arguments reach, the shape of the return type, `@GraphQLSchemaCoordinate`, and the introspection of the classes behind input and enum types, and the class of a union member or interface implementation that `@GraphQLType(name)` or the naming convention names (see <<compileTimeMembers,below>>), are all decided by the class and its types, so they are reported at compile time.
 
+*One finding of a batch loader.* The visitor claims `@ExecuteOn`, so that it sees a batch loader that carries no other annotation of the library. A bean that implements `BatchLoader`, `BatchLoaderWithContext`, `MappedBatchLoader` or `MappedBatchLoaderWithContext` and has `@ExecuteOn` on its `load` method gets the warning `execute-on-load-method`, because the library reads the annotation from the class (<<loaderExecutor,A batch function on an executor>>). The check needs no schema directory. Any other class that carries `@ExecuteOn` is read like every other class the visitor sees, and a failure to read a class for this check never fails the build: the warning is only missing. Because the visitor claims `@ExecuteOn`, a module whose only annotation of the library is `@ExecuteOn` also gets the checks that the visitor makes when it starts: an option that is unknown or invalid, and a schema directory that does not exist, fail its build.
+
 Every compile-time check is the same in the three languages. The corpus compiles each case in each language the case has a directory for and compares the findings with one expected file; a language that differs needs an entry in {corpus}/corpus-language-differences.txt[`corpus-language-differences.txt`], and the list is empty and may only shrink ({repo}/graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/BindingCorpusSpec.groovy[`BindingCorpusSpec`]).
 
 [[compileTimeSoundness]]
@@ -145,5 +147,6 @@ The compile-time checks run in the compiler and add nothing to the application a
 |A `[type-resolver-contracts-not-found]` at startup |The module that holds the bean does not run the processor.
 |A parameter is `arg0` in the message |The method is inherited from a class file built without `-parameters`: build the class with `-parameters`.
 |A warning `class-not-introspected` fails a `-Werror` build |Put `@Introspected` on the class.
+|A warning `execute-on-load-method` fails a `-Werror` build |Put `@ExecuteOn` on the class of the loader and remove it from the `load` method.
 |The checks and the startup disagree on a getter name |Set `micronaut.graphql.tools.processor.resolver.accessor.prefixes` to the value of `micronaut.graphql.tools.resolver-accessor-prefixes`.
 |===

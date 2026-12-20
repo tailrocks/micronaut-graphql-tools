@@ -51,6 +51,32 @@ class SchemaDiscoveryTest {
         )
     }
     @Test
+    fun `the expected files that match the index start the discovery`() {
+        assertEquals(
+            listOf("discovery/query.graphqls", "discovery/types/library.graphqls"),
+            SchemaDiscovery.discover(
+                locations, javaClass.classLoader, true, null,
+                listOf("discovery/types/library.graphqls", "/discovery/query.graphqls"),
+            ).read(),
+        )
+    }
+
+    @Test
+    fun `an expected list that differs from the index fails with one message`() {
+        val e = assertThrows(Exception::class.java) {
+            SchemaDiscovery.discover(
+                locations, javaClass.classLoader, true, null,
+                listOf("discovery/query.graphqls", "discovery/orders.graphqls"),
+            )
+        }
+
+        assertTrue(
+            e.message.orEmpty().contains("missing [discovery/orders.graphqls]; unexpected [discovery/types/library.graphqls]"),
+            e.message,
+        )
+    }
+
+    @Test
     fun `a roomy token limit reads the schema from the index`() {
         assertEquals(
             listOf("discovery/query.graphqls", "discovery/types/library.graphqls"),

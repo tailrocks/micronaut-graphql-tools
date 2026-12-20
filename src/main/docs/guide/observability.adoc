@@ -117,6 +117,8 @@ When `graphql-tools-client` and Micronaut Tracing's OpenTelemetry HTTP client in
 
 The instrumenter adds these attributes only when it starts a client span. An excluded or suppressed request does not add them to the caller span. An anonymous operation has no name attribute. The GraphQL extractor records no query text or other request attributes.
 
+A client from the builder has no HTTP client instrumenter: it makes no client span and, unless its builder is told to, propagates no trace context. `propagateTraceContext(true)` and `propagateBaggage(true)` send the context of the current span to the server, which then continues the trace; see <<clientTraceContext,Trace context and baggage>>.
+
 === The request span is current
 
 The request span is current on the thread that runs the operation and in the propagated context of the execution, the Micronaut `PropagatedContext` that the library restores after an async field. A span that your code starts while it resolves a field is a child of the request span, and so is an HTTP client call or a JDBC call. That holds for a resolver that runs after a `CompletionStage` completes, and for a batch loader that runs when the DataLoader dispatches. A method annotated with `@NewSpan` is the usual way to start one, see <<resolverSpans>>.

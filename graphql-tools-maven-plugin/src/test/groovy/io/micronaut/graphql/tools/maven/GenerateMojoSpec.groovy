@@ -152,6 +152,8 @@ class GenerateMojoSpec extends Specification {
             <operationIncludes><operationInclude>ops/**/*.graphql</operationInclude></operationIncludes>
             <operationExcludes><operationExclude>**/draft/**</operationExclude></operationExcludes>
             <generateInterface>true</generateInterface>
+            <generateClientClass>true</generateClientClass>
+            <clientClass>BookApi</clientClass>
             <clientStyle>APOLLO_LEGACY</clientStyle>
             <clientPackageLayout>SPLIT</clientPackageLayout>
             <operationPackages>SOURCE</operationPackages>
@@ -196,7 +198,7 @@ class GenerateMojoSpec extends Specification {
                 .scalarWireForms([Moment: 'EPOCH_MILLIS']).unmappedScalars(UnmappedScalars.OBJECT).scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).scalarCodecs([Color: 'example.ColorCodec'])
                 .nameConstants(NameConstants.TYPES).includes(['**/*.gql']).excludes(['**/draft/**'])
                 .commentsAsDescriptions(true).operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
-                .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
+                .generateInterface(true).generateClientClass(true).clientClass('BookApi').clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                 .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).generateBindingIndex(true).schemaMaxTokens(250000).warningsAsErrors(true).modelFinality(ModelFinality.OPEN)

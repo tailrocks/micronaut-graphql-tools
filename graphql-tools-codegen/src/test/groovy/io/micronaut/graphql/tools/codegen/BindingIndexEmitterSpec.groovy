@@ -68,6 +68,25 @@ type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instan
         Language.GROOVY | 'groovy' | new GroovyInMemoryCompiler()
     }
 
+    def "a nullable argument of a mapped nested type compiles in the binding index as #language"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('nullable-nested.graphqls'), 'scalar Mode\ntype Query { pick(mode: Mode): String }')
+        def options = Options.builder().packageName('example.generated').language(language)
+                .resolverPackage('example.bindings').typeMappings([Mode: 'java.lang.Thread.State']).generateBindingIndex(true).build()
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('nullable-nested-out'))
+                .withOptions(options).build().generate().files()
+        def index = files.find { it.path().endsWith("GraphQLGeneratedBindingsIndex.${extension}") }.content()
+
+        expect:
+        index.contains('Thread.')
+        compiler.assertCompiles(files)
+
+        where:
+        language        | extension | compiler
+        Language.JAVA   | 'java'    | new JavaInMemoryCompiler()
+        Language.GROOVY | 'groovy'  | new GroovyInMemoryCompiler()
+    }
+
     def "a contract template cannot overwrite the fixed generated index class"() {
         given:
         Path schema = Files.writeString(dir.resolve('collision.graphqls'), 'type Query { search: String }')

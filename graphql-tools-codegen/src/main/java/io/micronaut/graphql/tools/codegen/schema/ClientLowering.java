@@ -185,7 +185,7 @@ final class ClientLowering {
             canonical.keySet().forEach(name -> fragmentPaths.add(name.toLowerCase(Locale.ROOT)));
         }
         assembled.forEach(this::operation);
-        checkInterfaceMethods();
+        checkClientMethods();
         closeInputs();
         return result();
     }
@@ -194,17 +194,23 @@ final class ClientLowering {
         return new Result(operations, new ArrayList<>(fragmentNodes.values()), models, abstractTypes, reached);
     }
 
-    private void checkInterfaceMethods() {
-        if (!options.generateInterface()) {
+    // the methods of the generated interface and of the generated class: the interface has a method for each query and mutation, and the class
+    // has the same method and a future method, which adds Options.CLIENT_CLASS_ASYNC_SUFFIX to the name
+    private void checkClientMethods() {
+        boolean declarative = options.generateInterface();
+        boolean plain = options.generateClientClass();
+        if (!declarative && !plain) {
             return;
         }
+        String target = declarative ? plain ? "client interface and client class" : "client interface" : "client class";
+        String reason = declarative ? "the declarative client cannot run a subscription" : "an HTTP call of the generated client cannot run a subscription";
         Map<String, OperationDocument> methods = new HashMap<>();
         for (OperationDocument operation : operations) {
             String operationName = operation.names().sdlName();
             if (operation.kind() == Operation.SUBSCRIPTION) {
                 diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, Diagnostic.SUBSCRIPTION_NOT_IN_INTERFACE,
-                        "The subscription '" + operationName + "' has no method in the generated client interface: the declarative client "
-                                + "cannot run a subscription. Its request class and result types are still generated.", null, operation.origin()));
+                        "The subscription '" + operationName + "' has no method in the generated " + target + ": " + reason
+                                + ". Its request class and result types are still generated.", null, operation.origin()));
                 continue;
             }
             String methodName = ClientIdentifiers.operationMethodName(operationName);
@@ -221,13 +227,20 @@ final class ClientLowering {
                         "The operation '" + operationName + "' generates the client method '" + signature
                                 + "', which conflicts with a method of java.lang.Object.", null, operation.origin()));
             }
-            OperationDocument first = methods.putIfAbsent(methodName, operation);
-            if (first != null) {
-                diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, Diagnostic.CLIENT_NAME_COLLISION,
-                        "The operations '" + first.names().sdlName() + "' and '" + operationName
-                                + "' both generate the client method '" + methodName + "'. Rename one of the operations.", null,
-                        operation.origin()));
+            claim(methods, methodName, operation);
+            if (plain) {
+                claim(methods, methodName + Options.CLIENT_CLASS_ASYNC_SUFFIX, operation);
             }
+        }
+    }
+
+    private void claim(Map<String, OperationDocument> methods, String methodName, OperationDocument operation) {
+        OperationDocument first = methods.putIfAbsent(methodName, operation);
+        if (first != null) {
+            diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, Diagnostic.CLIENT_NAME_COLLISION,
+                    "The operations '" + first.names().sdlName() + "' and '" + operation.names().sdlName()
+                            + "' both generate the client method '" + methodName + "'. Rename one of the operations.", null,
+                    operation.origin()));
         }
     }
 
@@ -1294,6 +1307,9 @@ final class ClientLowering {
         Set<String> occupied = occupiedNames.collect(Collectors.toCollection(HashSet::new));
         if (options.generateInterface()) {
             occupied.add((options.packageName() + "." + options.clientInterface()).toLowerCase(Locale.ROOT));
+        }
+        if (options.generateClientClass()) {
+            occupied.add((options.packageName() + "." + options.effectiveClientClass()).toLowerCase(Locale.ROOT));
         }
         Map<FragmentModel, String> renames = new HashMap<>();
         List<FragmentModel> ordered = colliding.stream().sorted(FRAGMENT_MODEL_ORDER).toList();

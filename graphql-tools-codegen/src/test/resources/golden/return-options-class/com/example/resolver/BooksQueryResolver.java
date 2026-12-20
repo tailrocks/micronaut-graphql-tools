@@ -1,10 +1,10 @@
 package com.example.resolver;
 
 import com.example.model.Book;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.resolver.QueryResolver;
 import java.util.List;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Mono;
 
 /**

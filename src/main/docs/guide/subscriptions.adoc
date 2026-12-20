@@ -21,7 +21,7 @@ The library replaces the handler of `micronaut-graphql` for this endpoint, with 
 
 [WARNING]
 ====
-The Apollo `graphql-ws` sub-protocol (`subscriptions-transport-ws`) is deprecated by its authors, and so is its support here. `micronaut-graphql` 5 removed its handler, so the library serves it itself, with the messages and the settings that `micronaut-graphql` 4 had, for clients that cannot move to `graphql-transport-ws` yet. The library removes it in a later major release.
+The Apollo `graphql-ws` sub-protocol (`subscriptions-transport-ws`) is deprecated by its authors, and so is its support here. `micronaut-graphql` 5 removed its handler, so the library serves it itself, with the messages and the settings that `micronaut-graphql` 4 had, for clients that cannot move to `graphql-transport-ws` yet. The library removes it in a later major release. The payload of its `connection_init` message reaches the same api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] beans as the one of `graphql-transport-ws`: an acceptance is answered with `connection_ack`, and a rejection with `connection_error` and a close with the code and the reason of the rejection.
 ====
 
 The protocol is off by default. `graphql.graphql-apollo-ws.enabled=true` turns it on, `graphql.graphql-apollo-ws.path` (default `/graphql-ws`) is its path, and the sub-protocol is `graphql-ws`. A client that connects with it is answered with that sub-protocol, and the handshake of a client that asks only for `graphql-transport-ws` is served by the endpoint of that protocol. Both protocols cannot share one path: give one of them another path when both are on. The operations of the Apollo protocol reach the library's invocation too, so they run on the executor like every other operation, with the context of the connection. The messages are `connection_init` (answered with `connection_ack`, and `ka` when the keep-alive is on), `start` (answered with `data` or `error` messages and `complete`; its `payload` may carry `extensions` like the `subscribe` message of `graphql-transport-ws`, see <<request-extensions,Request extensions>>), `stop` and `connection_terminate`; a message that is not of a known type is answered with `connection_error`.
@@ -120,6 +120,10 @@ With several interceptors, they are called in the order of `@Order` (lowest firs
 
 A client must wait for `connection_ack` before it sends `subscribe`: a `subscribe` that arrives earlier closes the connection with `4401`.
 
+The Apollo protocol has the same rule, but its client sends `start` right after `connection_init` without waiting for `connection_ack`. So when a api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] bean exists, every message that arrives after `connection_init` waits, in order, for the decision of the interceptors: after an acceptance the messages run, and after a rejection they are dropped. At most 64 messages wait at once: a client that sends more before the decision is made is closed with `4429`, and when the connection closes while the decision is pending, the waiting messages are dropped at once, not when the interceptor returns. A waiting message is also bounded by the maximum frame size of the server's WebSocket (`maxPayloadLength` of Micronaut, 65536 bytes by default), and the decision itself has no time limit yet. With an interceptor, a `start` on a connection that sent no `connection_init` is refused with `connection_error` and the close code `4401`, and a second `connection_init` closes the connection with `4429`. Without an interceptor the Apollo protocol is as it was: nothing waits, a `start` needs no `connection_init`, and a repeated `connection_init` is acknowledged again.
+
+A WebSocket that the browser authenticates with cookies needs an `Origin` check or a token in `connection_init` that a api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] bean checks, because the library checks no origin and a page of another site can start the upgrade with the cookies of the user.
+
 == The connection and its operations
 
 Each connection keeps its own state, in the attributes of its `WebSocketSession`: the acknowledgement, the connection attributes and the running operations by id. Two connections never see each other's operations: a `complete` for the id `1` completes the operation `1` of the connection that sends it, and nothing else. When the connection closes, every operation of it is cancelled and the state is released.
@@ -128,11 +132,11 @@ Each connection keeps its own state, in the attributes of its `WebSocketSession`
 |===
 | Close code | Meaning
 | `4400` | The message is not valid JSON, has no known `type`, or lacks the `id` or the `query` that its type needs.
-| `4401` | A `subscribe` arrived before the connection was acknowledged.
+| `4401` | A `subscribe` arrived before the connection was acknowledged; with the Apollo protocol and an interceptor, a `start` arrived on a connection that sent no `connection_init`.
 | `4403` | An interceptor rejected the connection (default code).
 | `4408` | No `connection_init` within `connection-init-wait-timeout`, or (with `ping-interval` set) no message of the client within `pong-timeout` after a ping of the server. The reason is `Connection initialisation timeout.` or `Pong timeout.`.
 | `4409` | An operation with that id is already running on the connection (also with `max-operations` reached, see <<limits,Limiting operations and pending events>>).
-| `4429` | More than one `connection_init`.
+| `4429` | More than one `connection_init`, or (Apollo protocol) more than 64 messages waiting for the decision of the interceptors. With the Apollo protocol, both only when an interceptor exists.
 |===
 
 The `payload` of a `subscribe` message (and of an Apollo `start` message) may carry `extensions` next to `query`, `operationName` and `variables`; see <<request-extensions,Request extensions>> on the <<transport,Transports>> page.
