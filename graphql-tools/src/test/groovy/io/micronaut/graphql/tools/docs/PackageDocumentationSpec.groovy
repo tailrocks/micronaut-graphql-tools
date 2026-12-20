@@ -40,7 +40,7 @@ class PackageDocumentationSpec extends Specification {
             'io.micronaut.graphql.tools.codegen': 'holds the generator entry point, the options, the diagnostics and the package-private Java emitter seam; the emitters move to their own package when the shared emitter interface is extracted (#191)',
             'io.micronaut.graphql.tools.codegen.schema': 'holds the loader and the rules of the server and of client mode, which share the package-private merged schema; the client rules (documents, assembly, result models) move to their own package once the merged schema has a public seam',
             'io.micronaut.graphql.tools.gradle': 'holds the code generator tasks and the post-compile verification and schema export wiring of the plugin, which share package-private helpers; the build-time tasks (verification, export) move to their own package once they stop sharing them (#214, #136)',
-            'io.micronaut.graphql.tools.client.internal': 'holds the client internals: request execution, retry, session and the observer SPI, which the call path shares, so the package stays whole until the call path has a seam of its own',
+            'io.micronaut.graphql.tools.client.internal': 'holds the client internals: request execution, retry, session and the per-call observation, which the call path shares, so the package stays whole until the call path has a seam of its own',
     ]
 
     @Shared Path root = Paths.get(System.getProperty('docs.root'))
