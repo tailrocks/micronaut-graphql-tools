@@ -71,10 +71,18 @@ public final class ExecutionContextAvailability {
      * @param context the bean context
      * @param setting the key of the setting, with its value
      * @param effect  what the library's invocation does with it, which the application's invocation does not
-     * @throws ConfigurationException when the invocation that serves the transport is not the library's
+     * @throws ConfigurationException when the invocation that serves the transport is not the library's, or is undecided because the
+     *                                application provides several unqualified ones
      */
     public static void requireLibraryInvocation(BeanContext context, String setting, String effect) {
-        BeanDefinition<?> selected = selected(context);
+        BeanDefinition<?> selected;
+        try {
+            selected = definitionOfInvocation(context);
+        } catch (NonUniqueBeanException e) {
+            throw new ConfigurationException(setting + ", but the application provides more than one unqualified GraphQLInvocation, so "
+                    + "which one serves the transport is undecided and the library's invocation, which " + effect
+                    + ", may not be it. Fix: leave one unqualified GraphQLInvocation, or mark one @Primary. " + e.getMessage(), e);
+        }
         if (selected != null) {
             throw new ConfigurationException(setting + ", but the GraphQLInvocation that serves the transport is the application's "
                     + LibraryBeanSelection.describe(selected) + ", not the library's, and " + effect + ". Fix: remove the application's "
@@ -89,11 +97,16 @@ public final class ExecutionContextAvailability {
     @Nullable
     private static BeanDefinition<?> selected(BeanContext context) {
         try {
-            BeanDefinition<?> definition = context.findBeanDefinition(GraphQLInvocation.class).orElse(null);
-            return definition == null || definition.getBeanType() == LibraryGraphQLInvocation.class ? null : definition;
+            return definitionOfInvocation(context);
         } catch (NonUniqueBeanException e) {
             return null;
         }
+    }
+
+    @Nullable
+    private static BeanDefinition<?> definitionOfInvocation(BeanContext context) {
+        BeanDefinition<?> definition = context.findBeanDefinition(GraphQLInvocation.class).orElse(null);
+        return definition == null || definition.getBeanType() == LibraryGraphQLInvocation.class ? null : definition;
     }
 
 }

@@ -23,6 +23,8 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.OnClose;
@@ -73,9 +75,11 @@ public class LibraryGraphQLApolloWsHandler {
      * @param invocation    the invocation of the application
      * @param json          reads the messages
      * @param configuration the Apollo settings
+     * @param toolsConfiguration the library's configuration, which says whether a persisted-query mode is on
      */
-    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration) {
-        this.support = new WsSupport(invocation, json);
+    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
+                                         GraphQLToolsConfiguration toolsConfiguration) {
+        this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.json = json;
         this.configuration = configuration;
     }
@@ -155,8 +159,8 @@ public class LibraryGraphQLApolloWsHandler {
             return;
         }
         Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
-        String query = payload == null ? null : WsSupport.queryOf(payload);
-        if (query == null || query.isEmpty() && !WsSupport.carriesPersistedQuery(payload)) {
+        String query = payload == null ? null : support.queryOf(payload);
+        if (query == null || query.isEmpty() && !support.carriesHash(payload)) {
             LOG.info("Payload was null or query empty for operation {}", id);
             support.send(session, typed(id, "error")).subscribe();
             return;

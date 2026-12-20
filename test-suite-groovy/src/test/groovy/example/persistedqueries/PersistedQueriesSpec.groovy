@@ -143,8 +143,8 @@ class PersistedQueriesSpec extends Specification {
         def server = start('allow-list', 'classpath:persisted/allowed.json', PersistedQueryFixtures.ENVIRONMENT)
         def json = server.applicationContext.getBean(JsonMapper)
 
-        when: 'the protocol requires a query member, so a hash travels with an empty one'
-        def known = subscribe(server, json, '{"query":"","extensions":' + EXTENSIONS + '}')
+        when:
+        def known = subscribe(server, json, '{"extensions":' + EXTENSIONS + '}')
         def refused = subscribe(server, json, '{"query":"' + QUERY + '"}')
 
         then:
@@ -205,7 +205,7 @@ class PersistedQueriesSpec extends Specification {
                 .buildAsync(URI.create("ws://${server.host}:${server.port}/graphql-ws"), listener).get(10, TimeUnit.SECONDS)
         try {
             socket.sendText(json.writeValueAsString([type: 'connection_init']), true).get(10, TimeUnit.SECONDS)
-            // the text is written by hand: the JSON mapper of the application leaves out the empty query that the protocol requires
+            // the text is written by hand, so that the payload is exactly the one of the test (the JSON mapper of the application leaves out empty strings)
             socket.sendText('{"id":"1","type":"' + startType + '","payload":' + payload + '}', true).get(10, TimeUnit.SECONDS)
             List<String> seen = []
             while (true) {

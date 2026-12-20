@@ -13,7 +13,7 @@ micronaut:
         location: classpath:graphql/persisted-queries.json   # optional: queries of the default store, never dropped
 ----
 
-The keys are `micronaut.graphql.tools.persisted-queries.mode`, `micronaut.graphql.tools.persisted-queries.store-size` (default `1000`), `micronaut.graphql.tools.persisted-queries.store-max-characters` (default `4194304`), `micronaut.graphql.tools.persisted-queries.max-query-length` (default `65536`) and `micronaut.graphql.tools.persisted-queries.location` (default none). The other three apply to the default store only.
+The keys are `micronaut.graphql.tools.persisted-queries.mode`, `micronaut.graphql.tools.persisted-queries.store-size` (default `1000`), `micronaut.graphql.tools.persisted-queries.store-max-characters` (default `4194304`), `micronaut.graphql.tools.persisted-queries.max-query-length` (default `65536`) and `micronaut.graphql.tools.persisted-queries.location` (default none). `store-size` and `store-max-characters` bound the default store only. `max-query-length` also decides which texts `apq` mode offers to an application store, and the startup fails when it is more than `store-max-characters` while the default store is in use. `location` loads the default store and fails the startup together with an application store bean.
 
 == The request
 

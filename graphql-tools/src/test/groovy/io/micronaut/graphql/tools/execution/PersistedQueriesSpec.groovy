@@ -262,14 +262,47 @@ type Mutation {
         store.find(sha256(third)) == third
     }
 
-    void "the startup fails when a query of the longest length could never be kept"() {
+    @Unroll
+    void "the startup fails in apq mode when max-query-length is more than the budget of the default store, with eager-init #eager"() {
         when:
-        start([(MODE): 'apq', (MAX_CHARACTERS): 10, (MAX_LENGTH): 20])
-        applicationContext.getBean(GraphQLInvocation)
+        start([(MODE): 'apq', (MAX_CHARACTERS): 10, (MAX_LENGTH): 20, 'micronaut.graphql.tools.eager-init': eager])
 
         then:
         def failure = thrown(Exception)
         causeOf(failure, ConfigurationException).message.contains(MAX_CHARACTERS)
+
+        where:
+        eager << [true, false]
+    }
+
+    void "that budget is not checked in allow-list mode, nor for a store bean of the application"() {
+        when:
+        start(config)
+
+        then:
+        notThrown(Exception)
+
+        where:
+        config << [
+                [(MODE): 'allow-list', (LOCATION): ALLOWED, (MAX_CHARACTERS): 10, (MAX_LENGTH): 20],
+                [(MODE): 'apq', 'spec.store': true, (MAX_CHARACTERS): 10, (MAX_LENGTH): 20]]
+    }
+
+    @Unroll
+    void "mode #mode fails the startup when the application has two unqualified GraphQLInvocation beans"() {
+        when:
+        start([(MODE): mode, 'spec.twin': true, 'micronaut.graphql.tools.eager-init': eager])
+
+        then:
+        def failure = thrown(Exception)
+        def message = causeOf(failure, ConfigurationException).message
+        message.contains(MODE)
+        message.contains('more than one unqualified GraphQLInvocation')
+
+        where:
+        mode         | eager
+        'allow-list' | true
+        'apq'        | false
     }
 
     @Unroll
@@ -608,6 +641,26 @@ type Mutation {
     @Singleton
     @Replaces(DefaultGraphQLInvocation)
     static class ReplacingInvocation implements GraphQLInvocation {
+        @Override
+        Publisher<ExecutionResult> invoke(GraphQLInvocationData invocationData, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
+            Mono.empty()
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Requires(property = 'spec.twin', value = 'true')
+    @Singleton
+    static class TwinInvocation implements GraphQLInvocation {
+        @Override
+        Publisher<ExecutionResult> invoke(GraphQLInvocationData invocationData, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
+            Mono.empty()
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Requires(property = 'spec.twin', value = 'true')
+    @Singleton
+    static class OtherTwinInvocation implements GraphQLInvocation {
         @Override
         Publisher<ExecutionResult> invoke(GraphQLInvocationData invocationData, HttpRequest httpRequest, MutableHttpResponse<String> httpResponse) {
             Mono.empty()

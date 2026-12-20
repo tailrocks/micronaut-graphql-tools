@@ -56,11 +56,6 @@ final class DefaultPersistedQueryStore implements PersistedQueryStore {
     DefaultPersistedQueryStore(GraphQLToolsConfiguration configuration, ResourceResolver resources, GraphQLJsonSerializer json) {
         PersistedQueriesConfiguration options = configuration.getPersistedQueries();
         this.fixed = options.getLocation() == null ? Map.of() : load(options.getLocation(), resources, json);
-        if (options.getMaxQueryLength() > options.getStoreMaxCharacters()) {
-            throw new ConfigurationException(GraphQLToolsConfiguration.PERSISTED_QUERIES_MAX_QUERY_LENGTH + " (" + options.getMaxQueryLength()
-                    + ") is more than " + GraphQLToolsConfiguration.PERSISTED_QUERIES_STORE_MAX_CHARACTERS + " (" + options.getStoreMaxCharacters()
-                    + "), so a query of the longest length could never be kept.");
-        }
         this.storeSize = options.getStoreSize();
         // the weight of an entry is the length of its text, so the capacity is the budget of characters; the count is trimmed in put
         this.learned = new ConcurrentLinkedHashMap.Builder<String, String>()
