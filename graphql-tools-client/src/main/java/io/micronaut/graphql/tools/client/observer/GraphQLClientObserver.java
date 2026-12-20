@@ -24,8 +24,8 @@ import io.micronaut.http.HttpHeaders;
  * between the HTTP response when the server sent one. Subscriptions and the calls of the WebSocket client are not observed, and
  * neither is a call that does not reach the HTTP exchange: a call on a closed client, or one whose request customizer throws, fails
  * without a {@link #start} and without an {@link #end}. Register one with
- * {@code GraphQLHttpClient.Builder#observer(GraphQLClientObserver)}, or declare a bean of this type, which every injected client and
- * every declarative client reports to. The metrics of the Micrometer module are such a bean.
+ * {@code GraphQLHttpClient.Builder#observer(GraphQLClientObserver)}, or declare a bean of this type, which every injected client,
+ * every declarative client and every client of the registry reports to. The metrics of the Micrometer module are such a bean.
  *
  * <p>The call of one observer is isolated from the others and from the call itself: a {@link RuntimeException} that a method throws
  * is logged and ignored. An {@link Error} is not caught: from {@link #start} it propagates to the caller of the client, the call is
