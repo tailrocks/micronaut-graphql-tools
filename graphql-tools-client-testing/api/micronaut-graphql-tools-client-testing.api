@@ -1,0 +1,143 @@
+public final class io.micronaut.graphql.tools.client.testing.GraphQLStubServer implements java.lang.AutoCloseable {
+  public int getPort();
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer replyWith(io.micronaut.graphql.tools.client.testing.Reply);
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Stubbing on(io.micronaut.graphql.tools.client.testing.RequestMatcher);
+  public io.micronaut.graphql.tools.client.testing.RecordedRequest getOnlyRequest();
+  public java.net.URI getBaseUri();
+  public java.net.URI getEndpoint();
+  public java.util.List<io.micronaut.graphql.tools.client.testing.RecordedRequest> awaitRequests(int, java.time.Duration);
+  public java.util.List<io.micronaut.graphql.tools.client.testing.RecordedRequest> getRequests();
+  public java.util.List<io.micronaut.graphql.tools.client.testing.RecordedRequest> requestsTo(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.GraphQLStubServer start(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.GraphQLStubServer start(java.lang.String, io.micronaut.graphql.tools.client.testing.Reply);
+  public static io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder builder();
+  public void close();
+  public void reset();
+  public void stop();
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder {
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer build();
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder endpoint(java.lang.String);
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder host(java.net.InetAddress);
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder jsonMapper(io.micronaut.json.JsonMapper);
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Builder route(java.lang.String);
+}
+
+public static interface io.micronaut.graphql.tools.client.testing.GraphQLStubServer$Stubbing {
+  public abstract io.micronaut.graphql.tools.client.testing.GraphQLStubServer thenAnswer(io.micronaut.graphql.tools.client.testing.ReplyFunction);
+  public abstract io.micronaut.graphql.tools.client.testing.GraphQLStubServer thenData(java.lang.String);
+  public abstract io.micronaut.graphql.tools.client.testing.GraphQLStubServer thenReply(io.micronaut.graphql.tools.client.testing.Reply);
+  public abstract io.micronaut.graphql.tools.client.testing.GraphQLStubServer thenReplyInOrder(io.micronaut.graphql.tools.client.testing.Reply, io.micronaut.graphql.tools.client.testing.Reply...);
+}
+
+public final class io.micronaut.graphql.tools.client.testing.RecordedRequest extends java.lang.Record {
+  public boolean equals(java.lang.Object);
+  public byte[] bodyBytes();
+  public int hashCode();
+  public int sequence();
+  public io.micronaut.graphql.tools.client.testing.RecordedRequest(int, java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.util.List<java.lang.String>>, java.util.List<io.micronaut.graphql.tools.client.testing.RecordedRequest$Cookie>, java.lang.String, byte[], java.lang.String, java.lang.String, io.micronaut.json.tree.JsonNode, io.micronaut.json.tree.JsonNode);
+  public io.micronaut.json.tree.JsonNode extensions();
+  public io.micronaut.json.tree.JsonNode variables();
+  public java.lang.String body();
+  public java.lang.String cookie(java.lang.String);
+  public java.lang.String header(java.lang.String);
+  public java.lang.String method();
+  public java.lang.String operationName();
+  public java.lang.String path();
+  public java.lang.String query();
+  public java.lang.String rawQuery();
+  public java.lang.String toString();
+  public java.util.List<io.micronaut.graphql.tools.client.testing.RecordedRequest$Cookie> cookies();
+  public java.util.List<java.lang.String> headers(java.lang.String);
+  public java.util.Map<java.lang.String, java.util.List<java.lang.String>> headers();
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.RecordedRequest$Cookie extends java.lang.Record {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.testing.RecordedRequest$Cookie(java.lang.String, java.lang.String);
+  public java.lang.String name();
+  public java.lang.String value();
+}
+
+public interface io.micronaut.graphql.tools.client.testing.Reply permits io.micronaut.graphql.tools.client.testing.Reply$Delayed, io.micronaut.graphql.tools.client.testing.Reply$Disconnect, io.micronaut.graphql.tools.client.testing.Reply$Response, io.micronaut.graphql.tools.client.testing.Reply$Truncated {
+  public default io.micronaut.graphql.tools.client.testing.Reply$Delayed after(java.time.Duration);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Delayed delayed(java.time.Duration, io.micronaut.graphql.tools.client.testing.Reply);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Disconnect disconnect();
+  public static io.micronaut.graphql.tools.client.testing.Reply$Response data(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Response error(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Response json(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Response redirect(int, java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Response status(int);
+  public static io.micronaut.graphql.tools.client.testing.Reply$Truncated truncated(io.micronaut.graphql.tools.client.testing.Reply$Response);
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.Reply$Delayed extends java.lang.Record implements io.micronaut.graphql.tools.client.testing.Reply {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.testing.Reply then();
+  public io.micronaut.graphql.tools.client.testing.Reply$Delayed(java.time.Duration, io.micronaut.graphql.tools.client.testing.Reply);
+  public java.time.Duration delay();
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.Reply$Disconnect extends java.lang.Record implements io.micronaut.graphql.tools.client.testing.Reply {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.testing.Reply$Disconnect();
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.Reply$Response extends java.lang.Record implements io.micronaut.graphql.tools.client.testing.Reply {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public int status();
+  public io.micronaut.graphql.tools.client.testing.Reply$Response withBody(java.lang.String);
+  public io.micronaut.graphql.tools.client.testing.Reply$Response withContentType(java.lang.String);
+  public io.micronaut.graphql.tools.client.testing.Reply$Response withCookie(java.lang.String);
+  public io.micronaut.graphql.tools.client.testing.Reply$Response withHeader(java.lang.String, java.lang.String);
+  public io.micronaut.graphql.tools.client.testing.Reply$Response withStatus(int);
+  public io.micronaut.graphql.tools.client.testing.Reply$Response(int, java.util.Map<java.lang.String, java.util.List<java.lang.String>>, java.lang.String);
+  public java.lang.String body();
+  public java.util.Map<java.lang.String, java.util.List<java.lang.String>> headers();
+}
+
+public static final class io.micronaut.graphql.tools.client.testing.Reply$Truncated extends java.lang.Record implements io.micronaut.graphql.tools.client.testing.Reply {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.testing.Reply$Response response();
+  public io.micronaut.graphql.tools.client.testing.Reply$Truncated(io.micronaut.graphql.tools.client.testing.Reply$Response);
+}
+
+public interface io.micronaut.graphql.tools.client.testing.ReplyFunction {
+  public abstract io.micronaut.graphql.tools.client.testing.Reply reply(io.micronaut.graphql.tools.client.testing.RecordedRequest) throws java.lang.Exception;
+}
+
+public interface io.micronaut.graphql.tools.client.testing.RequestMatcher {
+  public abstract boolean matches(io.micronaut.graphql.tools.client.testing.RecordedRequest);
+  public default io.micronaut.graphql.tools.client.testing.RequestMatcher and(io.micronaut.graphql.tools.client.testing.RequestMatcher);
+  public default io.micronaut.graphql.tools.client.testing.RequestMatcher or(io.micronaut.graphql.tools.client.testing.RequestMatcher);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher any();
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher header(java.lang.String, java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher method(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher not(io.micronaut.graphql.tools.client.testing.RequestMatcher);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher operation(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher path(java.lang.String);
+  public static io.micronaut.graphql.tools.client.testing.RequestMatcher variables(java.lang.String);
+}
+
+public final class io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension extends org.junit.jupiter.api.extension.support.TypeBasedParameterResolver<io.micronaut.graphql.tools.client.testing.GraphQLStubServer> implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.api.extension.AfterAllCallback, org.junit.jupiter.api.extension.BeforeEachCallback, org.junit.jupiter.api.extension.AfterEachCallback {
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer getServer();
+  public io.micronaut.graphql.tools.client.testing.GraphQLStubServer resolveParameter(org.junit.jupiter.api.extension.ParameterContext, org.junit.jupiter.api.extension.ExtensionContext);
+  public io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension();
+  public java.lang.Object resolveParameter(org.junit.jupiter.api.extension.ParameterContext, org.junit.jupiter.api.extension.ExtensionContext) throws org.junit.jupiter.api.extension.ParameterResolutionException;
+  public static io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension forEndpoint(java.lang.String);
+  public void afterAll(org.junit.jupiter.api.extension.ExtensionContext);
+  public void afterEach(org.junit.jupiter.api.extension.ExtensionContext);
+  public void beforeAll(org.junit.jupiter.api.extension.ExtensionContext);
+  public void beforeEach(org.junit.jupiter.api.extension.ExtensionContext);
+}
