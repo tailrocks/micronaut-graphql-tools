@@ -3,6 +3,7 @@ package com.example.model;
 import io.micronaut.core.annotation.Introspected;
 import java.util.Objects;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 
 @Generated("io.micronaut.graphql.tools.codegen")
 @Introspected
@@ -18,7 +19,7 @@ public final class Review {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;
         }

@@ -22,7 +22,7 @@ The HTTP client is the Netty client (`micronaut-http-client`) or the JDK client 
 
 These are the keys of the Micronaut HTTP client that matter most for a GraphQL call. The Micronaut documentation lists all of them.
 
-* `micronaut.http.services.<id>.read-timeout` bounds how long the client waits for the response. A call that exceeds it fails with `transport-timeout`. Set it to what your slowest operation needs.
+* `micronaut.http.services.<id>.read-timeout` bounds how long the client waits for the response. A call that exceeds it fails with `transport-timeout`. Set it to what your slowest operation needs. A deadline on one call, set on a request or on an operation, is independent of it and can only shorten it, see <<clientTimeouts,Deadlines>>.
 * `micronaut.http.services.<id>.connect-timeout` bounds the connection.
 * The `ssl` and `proxy` settings of the service apply as for any Micronaut client.
 

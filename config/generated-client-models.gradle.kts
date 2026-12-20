@@ -82,7 +82,8 @@ fun registerGeneration(name: String, schema: Directory, operations: Directory, o
 }
 
 val currentGeneration = registerGeneration("current", layout.projectDirectory.dir("src/main/resources"), clientModelsDir.dir("operations/current"),
-    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server"))
+    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server",
+        "generateClientClass=true", "clientClass=GeneratedOperations"))
 // The stamp that the generator wrote for the `current` client, which StampedClientTest feeds to a client without a mapper: the JVM test tasks of
 // `serdeTest` get the directory that holds it. A native image has no such directory, so the test skips there.
 tasks.withType<Test>().configureEach {

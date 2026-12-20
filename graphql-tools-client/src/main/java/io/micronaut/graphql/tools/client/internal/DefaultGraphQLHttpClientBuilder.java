@@ -62,6 +62,8 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     private Map<String, String> sessionHeaders = Map.of();
     private Clock sessionClock = Clock.systemUTC();
     private boolean failOnErrorStatus;
+    private boolean propagateTraceContext;
+    private boolean propagateBaggage;
     private final Map<String, String> headers = new LinkedHashMap<>();
     private final List<Consumer<MutableHttpRequest<?>>> customizers = new ArrayList<>();
     private final List<GraphQLClientObserver> observers = new ArrayList<>();
@@ -198,6 +200,18 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     }
 
     @Override
+    public GraphQLHttpClient.Builder propagateTraceContext(boolean propagate) {
+        this.propagateTraceContext = propagate;
+        return this;
+    }
+
+    @Override
+    public GraphQLHttpClient.Builder propagateBaggage(boolean propagate) {
+        this.propagateBaggage = propagate;
+        return this;
+    }
+
+    @Override
     public GraphQLHttpClient.Managed build() {
         URI endpoint = requireEndpoint(this.endpoint);
         if (objectMapper != null && modelPackages != null) {
@@ -208,6 +222,8 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             throw new IllegalStateException("Set either httpClient or httpClientConfiguration to build a GraphQLHttpClient, not both: "
                     + "a borrowed transport is configured by its owner, and the configuration is for a transport that the client creates");
         }
+        // before the mapper and the transport: a refusal (a setting is on without a usable OpenTelemetry API) leaves nothing to close
+        Consumer<MutableHttpRequest<?>> propagation = TracePropagation.create(propagateTraceContext, propagateBaggage);
         ObjectMapper.CloseableObjectMapper owned = objectMapper == null ? createOwnedMapper() : null;
         HttpClient transport = null;
         try {
@@ -216,9 +232,16 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             transport = ownsTransport
                     ? transportFactory.apply(endpointUrl(endpoint), httpClientConfiguration == null ? ownedTransportDefaults() : httpClientConfiguration)
                     : httpClient;
+            List<Consumer<MutableHttpRequest<?>>> clientWide = customizers;
+            if (propagation != null) {
+                // the first client-wide customizer: the later customizers, the session and the call can replace what it sets
+                clientWide = new ArrayList<>(customizers.size() + 1);
+                clientWide.add(propagation);
+                clientWide.addAll(customizers);
+            }
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
                     CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.snapshotObservers(observers),
-                    ClientWideRequest.of(headers, customizers), sessionHeaders, sessionClock, failOnErrorStatus,
+                    ClientWideRequest.of(headers, clientWide), sessionHeaders, sessionClock, failOnErrorStatus,
                     ownsTransport ? transport : null, owned);
         } catch (RuntimeException | Error failure) {
             if (transport != null && transport != httpClient) {
