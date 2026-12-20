@@ -92,7 +92,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Declarative subscription methods (Publisher, Flux, Flow) | `example.client.DeclarativeSubscriptionTest` | | Java, Kotlin |
 | Inherited resolver contracts | `example.contracts.InheritedContractTest` | | Java, Kotlin |
 | Directives | `example.directives.DirectiveWiringTest` | | Java, Kotlin |
-| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details` | Java, Kotlin |
+| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details`, `errors-customizer-request` | Java, Kotlin |
 | Binding manifest and strict-mode `Object` method detection | `example.manifest.BindingManifestTest` | | Java, Kotlin |
 | Schema discovery by index | `example.discovery.SchemaDiscoveryTest` | | Java, Kotlin |
 | Execution thread (not an event-loop thread) | `example.tck.EventLoopMarkerTest` | `execution-thread`, `execution-thread-none` | Java, Kotlin |
@@ -285,6 +285,7 @@ This section tells you which package holds what, which packages you may import f
 | Name the `Upload` scalar and the error code of an invalid multipart request | `io.micronaut.graphql.tools.upload` (`GraphQLUpload`; the module `graphql-tools-upload`) |
 | Name the context key of the authentication, the error codes of a secured field, and see the root fields of an operation | `io.micronaut.graphql.tools.security` (`GraphQLSecurity`, `GraphQLRootFieldsHook`; the module `graphql-tools-security`) |
 | Describe a call to a GraphQL server and read its response or its failure | `io.micronaut.graphql.tools.client` (`GraphQLRequest`, `GraphQLResponse`, `GraphQLError`) and `io.micronaut.graphql.tools.client.exceptions` (`GraphQLClientException`, `GraphQLErrorsException`, `GraphQLTransportException`; the module `graphql-tools-client`) |
+| Time the calls of a client, or read the headers of its HTTP responses | `io.micronaut.graphql.tools.client.observer` (`GraphQLClientObserver`, `GraphQLClientOutcome`; the module `graphql-tools-client`) |
 | Run a document in-process in a test and assert on the response | `io.micronaut.graphql.tools.testing` (`GraphQLTester`, `GraphQLTestRequest`, `GraphQLTestResponse`; the module `graphql-tools-testing`) |
 | Tell an omitted argument from an explicit `null` | `io.micronaut.graphql.tools.input` (`ArgumentValue`) |
 | Accept or reject a `graphql-transport-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
@@ -381,11 +382,11 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.client` | graphql-tools-client | Mixed: public API and one helper | `GraphQLRequest`, `GraphQLResponse`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes` and `GraphQLClientAttributes`, the types of a call, and `DescriptorJson`, which is `@Internal` |
 | `io.micronaut.graphql.tools.client.annotation` | graphql-tools-client | Public API | The annotations of a client: `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `io.micronaut.graphql.tools.client.exceptions` | graphql-tools-client | Public API | `GraphQLClientException` and its subclasses `GraphQLErrorsException` and `GraphQLTransportException` |
+| `io.micronaut.graphql.tools.client.observer` | graphql-tools-client | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`: the observer of the calls of a client, which an application registers on the builder or as a bean and the metrics module implements |
 | `io.micronaut.graphql.tools.client.internal` | graphql-tools-client | Internal | The call path, the wiring of the client beans and the metadata annotation of an operation method |
 | `io.micronaut.graphql.tools.client.internal.multipart` | graphql-tools-client | Internal | The multipart request of an `Upload`: finds the files while a request is encoded and builds the multipart body |
 | `io.micronaut.graphql.tools.client.internal.serde` | graphql-tools-client | Internal | The Serde codec: the request serializer, the response envelope and the unwrapping deserializer |
 | `io.micronaut.graphql.tools.client.internal.ws` | graphql-tools-client | Internal | The WebSocket transport of the client |
-| `io.micronaut.graphql.tools.client.internal.observer` | graphql-tools-client | Internal | The observer SPI of the client calls (`ClientRequestObserver` and `ClientRequestOutcome`), which the optional modules implement |
 | `io.micronaut.graphql.tools.codegen` | graphql-tools-codegen | Build-tool surface | Build-tool surface: the generator options are supported (the Options page of the codegen guide); the Java types, `GraphQLCodeGenerator`, `Options` and its enums, `GenerationResult`, `GeneratedFile`, `Diagnostic` and `Origin`, are internals |
 | `io.micronaut.graphql.tools.codegen.internal` | graphql-tools-codegen | Internal | The Kotlin names of the Java language types and the JVM parameter-slot widths that lowering and emission share |
 | `io.micronaut.graphql.tools.codegen.schema` | graphql-tools-codegen | Build-tool surface | Build-tool internals (not frozen): `IrBuilder`, `IrResult`, `SchemaSource`, `OperationInput` and `SchemaFileSelector`: the loader that merges the schema files and the rules that lower them, and the operation documents of client mode, into the IR; the rest of the package is package-private |

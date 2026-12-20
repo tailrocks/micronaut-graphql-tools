@@ -244,6 +244,7 @@ public interface io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDe
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer {
   public abstract java.util.List<graphql.GraphQLError> customize(java.util.List<graphql.GraphQLError>);
+  public default java.util.List<graphql.GraphQLError> customize(java.util.List<graphql.GraphQLError>, io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLRuntimeWiringCustomizer {

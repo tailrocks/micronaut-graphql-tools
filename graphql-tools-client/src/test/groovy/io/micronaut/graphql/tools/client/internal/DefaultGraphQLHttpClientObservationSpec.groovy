@@ -20,8 +20,8 @@ import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.client.GraphQLClientAttributes
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.OperationType
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
 import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
@@ -97,10 +97,10 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         visibleTypes == [OperationType.QUERY, OperationType.QUERY]
         observer.startedNames == ['Original', null]
         observer.startedTypes == [OperationType.QUERY, OperationType.QUERY]
-        observer.outcomes == [ClientRequestOutcome.SUCCESS, ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS, GraphQLClientOutcome.SUCCESS]
         secondObserver.startedNames == ['Original', null]
         secondObserver.startedTypes == [OperationType.QUERY, OperationType.QUERY]
-        secondObserver.outcomes == [ClientRequestOutcome.SUCCESS, ClientRequestOutcome.SUCCESS]
+        secondObserver.outcomes == [GraphQLClientOutcome.SUCCESS, GraphQLClientOutcome.SUCCESS]
         responseHeaders.get() == 1
         requests[0].getAttribute(GraphQLClientAttributes.OPERATION_NAME, String).orElse(null) == 'Original'
         requests[1].getAttribute(GraphQLClientAttributes.OPERATION_NAME, String).isEmpty()
@@ -129,7 +129,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         def e = thrown(ExecutionException)
         e.cause.is(failure)
         observer.startedNames == ['Lookup']
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
         subscription.cancelled == (stage == 'subscribe')
 
         where:
@@ -152,13 +152,13 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
 
         then:
         completed
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         when:
         publisher.respond()
 
         then:
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         where:
         completion << ['value', 'timeout']
@@ -208,7 +208,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         callbackFailure.get() == null
         cancelResult.get(1, TimeUnit.SECONDS) == false
         future.get(1, TimeUnit.SECONDS).data() == [a: 1]
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
         !cancelThread.isAlive()
     }
 
@@ -222,7 +222,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
 
         when:
         CompletableFuture<?> future = client.executeAsync(request('Lookup', OperationType.QUERY))
-        def callbackOutcomes = new AtomicReference<List<ClientRequestOutcome>>()
+        def callbackOutcomes = new AtomicReference<List<GraphQLClientOutcome>>()
         def dependent = future.thenApply { result ->
             callbackOutcomes.set(new ArrayList<>(observer.outcomes))
             result
@@ -230,8 +230,8 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         publisher.respond()
 
         then:
-        callbackOutcomes.get() == [ClientRequestOutcome.SUCCESS]
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        callbackOutcomes.get() == [GraphQLClientOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
         dependent.get(1, TimeUnit.SECONDS).data() == [a: 1]
     }
 
@@ -254,7 +254,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         then:
         dependent.get(1, TimeUnit.SECONDS) == null
         future.get(1, TimeUnit.SECONDS) == null
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
     }
 
     void "a public #timeoutMode completion ends the observation as an error"() {
@@ -287,13 +287,13 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
             result == null
             failure == null
         }
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         when:
         publisher.respond()
 
         then:
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         where:
         timeoutMode << ['orTimeout', 'completeOnTimeout']
@@ -331,13 +331,13 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         then:
         completion != null
         completion.cause.is(failure)
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         when:
         publisher.respond()
 
         then:
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         when:
         def completedPublisher = new DelayedPublisher()
@@ -356,7 +356,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         then:
         supplierCalls.get() == 0
         completedFuture.get(1, TimeUnit.SECONDS).data() == [a: 1]
-        completedObserver.outcomes == [ClientRequestOutcome.SUCCESS]
+        completedObserver.outcomes == [GraphQLClientOutcome.SUCCESS]
     }
 
     void "obtruding a pending result ends the observation as an error"() {
@@ -380,7 +380,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         then:
         valueFuture.get(1, TimeUnit.SECONDS) == null
         failureFuture.handle { value, thrown -> thrown }.get(1, TimeUnit.SECONDS).is(failure)
-        observer.outcomes == [ClientRequestOutcome.ERROR, ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR, GraphQLClientOutcome.ERROR]
     }
 
     void "an obtrusion during observer notification is applied after the initial result (#exceptional)"() {
@@ -400,7 +400,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         publisher.respond()
 
         then:
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
         if (exceptional) {
             firstContinuation.get(1, TimeUnit.SECONDS).is(observer.failure)
             future.handle { value, failure -> failure }.get(1, TimeUnit.SECONDS).is(observer.failure)
@@ -429,7 +429,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         then:
         !observer.cancellationAccepted
         future.get(1, TimeUnit.SECONDS).data() == [a: 1]
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
     }
 
     void "repeated cancellation retains CompletableFuture semantics and ends the observation once"() {
@@ -450,7 +450,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         firstCancellation
         secondCancellation
         future.isCancelled()
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
     }
 
     void "cancelling a call completed with CancellationException cancels its subscription"() {
@@ -471,7 +471,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         cancelled
         future.isCancelled()
         publisher.subscription.cancelled
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
     }
 
     void "a null external failure leaves response completion available"() {
@@ -494,7 +494,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
 
         then:
         future.get(1, TimeUnit.SECONDS).data() == [a: 1]
-        observer.outcomes == [ClientRequestOutcome.SUCCESS]
+        observer.outcomes == [GraphQLClientOutcome.SUCCESS]
     }
 
     void "an inline completeAsync supplier ends the observation as an error"() {
@@ -512,13 +512,13 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
 
         then:
         future.get(1, TimeUnit.SECONDS) == null
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
 
         when:
         publisher.respond()
 
         then:
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
     }
 
     void "a call that fails on an error status ends its observation as an error"() {
@@ -535,7 +535,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
             }
         }
         def client = new DefaultGraphQLHttpClient(transport, codec, '/graphql', '/graphql', CookieJar.Limits.DEFAULT,
-                [observer] as ClientRequestObserver[], [:], java.time.Clock.systemUTC(), true)
+                [observer] as GraphQLClientObserver[], null, [:], java.time.Clock.systemUTC(), true)
 
         when:
         client.executeAsync(request('Lookup', OperationType.QUERY)).get(1, TimeUnit.SECONDS)
@@ -545,7 +545,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         e.cause instanceof io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
         e.cause.status == 503
         observer.startedNames == ['Lookup']
-        observer.outcomes == [ClientRequestOutcome.ERROR]
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
     }
 
     void "a session stores cookies from a late #responseKind response"() {
@@ -574,7 +574,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         responseKind << ['success', 'HTTP error']
     }
 
-    private DefaultGraphQLHttpClient client(HttpClient transport, ClientRequestObserver... observers) {
+    private DefaultGraphQLHttpClient client(HttpClient transport, GraphQLClientObserver... observers) {
         new DefaultGraphQLHttpClient(transport, codec, '/graphql', '/graphql', observers)
     }
 
@@ -582,11 +582,11 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         GraphQLRequest.builder().document('{ a }').operationName(name).operationType(type).build()
     }
 
-    private static final class RecordingObserver implements ClientRequestObserver {
+    private static final class RecordingObserver implements GraphQLClientObserver {
 
         final List<String> startedNames = []
         final List<OperationType> startedTypes = []
-        final List<ClientRequestOutcome> outcomes = []
+        final List<GraphQLClientOutcome> outcomes = []
 
         @Override
         Object start(String operationName, OperationType operationType) {
@@ -596,16 +596,16 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         }
 
         @Override
-        void end(Object token, String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+        void end(Object token, String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
             outcomes.add(outcome)
         }
     }
 
-    private static final class ReentrantCancellationObserver implements ClientRequestObserver {
+    private static final class ReentrantCancellationObserver implements GraphQLClientObserver {
 
         CompletableFuture<?> future
         boolean cancellationAccepted
-        final List<ClientRequestOutcome> outcomes = []
+        final List<GraphQLClientOutcome> outcomes = []
 
         @Override
         Object start(String operationName, OperationType operationType) {
@@ -613,18 +613,18 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         }
 
         @Override
-        void end(Object token, String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+        void end(Object token, String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
             outcomes.add(outcome)
             cancellationAccepted = future.cancel(false)
         }
     }
 
-    private static final class ReentrantObtrusionObserver implements ClientRequestObserver {
+    private static final class ReentrantObtrusionObserver implements GraphQLClientObserver {
 
         private final boolean exceptional
         final IllegalStateException failure = new IllegalStateException('reentrant obtrusion')
         CompletableFuture<?> future
-        final List<ClientRequestOutcome> outcomes = []
+        final List<GraphQLClientOutcome> outcomes = []
 
         ReentrantObtrusionObserver(boolean exceptional) {
             this.exceptional = exceptional
@@ -636,7 +636,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
         }
 
         @Override
-        void end(Object token, String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+        void end(Object token, String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
             outcomes.add(outcome)
             if (exceptional) {
                 future.obtrudeException(failure)

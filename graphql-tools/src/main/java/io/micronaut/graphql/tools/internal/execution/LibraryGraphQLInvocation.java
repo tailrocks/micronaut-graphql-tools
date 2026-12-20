@@ -45,6 +45,7 @@ import io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics;
 import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
@@ -76,6 +77,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 /**
@@ -112,6 +114,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
     private static final Logger LOG = LoggerFactory.getLogger(LibraryGraphQLInvocation.class);
     private static final String EXECUTOR_KEY = GraphQLToolsConfiguration.EXECUTION_EXECUTOR;
+    /** The key of the Reactor context under which a caller of {@link #execute} with a holder passes it. */
+    private static final Object OPERATION = new Object();
 
     private final boolean selected;
     private final GraphQL graphQL;
@@ -209,8 +213,13 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     + "provides its own GraphQLInvocation, so this bean was not set up. Call the application's invocation instead.");
         }
         PropagatedContext captured = ExecutionState.withRequest(PropagatedContext.getOrEmpty(), transport, request);
-        Mono<ExecutionResult> result = Mono.deferContextual(context -> {
+        return Mono.deferContextual(context -> {
             ExecutionState state = new ExecutionState(captured, transport, request, response, attributes, executor, customizerName);
+            // the holder travels in the subscriber's context, not in a captured variable: the HTTP path, which has none, allocates nothing for it
+            AtomicReference<GraphQLExecutionRequest> holder = context.getOrDefault(OPERATION, null);
+            if (holder != null) {
+                holder.set(state);
+            }
             if (disconnectWatcher != null && request != null && transport == GraphQLTransport.HTTP) {
                 state.disconnectWatcher(disconnectWatcher);
             }
@@ -232,12 +241,28 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     execution.completeExceptionally(e);
                 }
             }
-            return Mono.fromFuture(execution);
+            Mono<ExecutionResult> outcome = Mono.fromFuture(execution);
+            return errorsCustomizers == null ? outcome : outcome.map(result -> customizeErrors(result, state, data));
         });
-        if (errorsCustomizers != null) {
-            result = result.map(this::customizeErrors);
-        }
-        return result;
+    }
+
+    /**
+     * As {@link #execute(GraphQLInvocationData, GraphQLTransport, HttpRequest, MutableHttpResponse, ConvertibleValues)}, for a
+     * caller that customizes the errors of the events of a subscription.
+     *
+     * @param data       the query, operation name and variables, and the extensions when it is an {@link ExtensionsInvocationData}
+     * @param transport  how the operation arrived
+     * @param request    the HTTP request or the upgrade request, or null
+     * @param response   the HTTP response, or null when the transport has none
+     * @param attributes the connection attributes of a WebSocket connection, else empty
+     * @param operation  receives the view of this operation when it is subscribed, before any result, for
+     *                   {@link #customizeErrors(ExecutionResult, GraphQLExecutionRequest)}
+     * @return a publisher of the one result
+     */
+    public Publisher<ExecutionResult> execute(GraphQLInvocationData data, GraphQLTransport transport,
+                                              @Nullable HttpRequest<?> request, @Nullable MutableHttpResponse<?> response,
+                                              ConvertibleValues<Object> attributes, AtomicReference<GraphQLExecutionRequest> operation) {
+        return Mono.from(execute(data, transport, request, response, attributes)).contextWrite(context -> context.put(OPERATION, operation));
     }
 
     /**
@@ -252,20 +277,18 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      * Applies the {@link GraphQLErrorsCustomizer} beans to one result; a subscription event is a response of its own.
      *
      * @param executionResult the result
+     * @param request         the operation that the result belongs to, with its execution input
      * @return the result, with the customized errors when there are customizers and the result has errors
      */
-    public ExecutionResult customizeErrors(ExecutionResult executionResult) {
-        if (errorsCustomizers == null) {
+    public ExecutionResult customizeErrors(ExecutionResult executionResult, GraphQLExecutionRequest request) {
+        if (errorsCustomizers == null || !hasErrors(executionResult)) {
             return executionResult;
         }
         List<GraphQLError> errors = executionResult.getErrors();
-        if (errors == null || errors.isEmpty()) {
-            return executionResult;
-        }
         List<GraphQLError> current = errors;
         for (GraphQLErrorsCustomizer customizer : errorsCustomizers) {
             try {
-                List<GraphQLError> customized = customizer.customize(current);
+                List<GraphQLError> customized = customizer.customize(current, request);
                 if (customized == null) {
                     throw new IllegalStateException("returned null instead of a list of errors");
                 }
@@ -279,6 +302,33 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
         }
         return current == errors ? executionResult : ExecutionResultImpl.newExecutionResult().from(executionResult).errors(current).build();
+    }
+
+    /**
+     * An operation that ended before its input was built (rejected, cancelled, timed out) has none yet, and the customizers
+     * must still see its operation name and locale, so the input is built from the request data, once, and only for a result with errors.
+     */
+    private ExecutionResult customizeErrors(ExecutionResult executionResult, ExecutionState state, GraphQLInvocationData data) {
+        if (state.getExecutionInput() == null && hasErrors(executionResult)) {
+            state.executionInput(newInput(data).build());
+        }
+        return customizeErrors(executionResult, state);
+    }
+
+    private static boolean hasErrors(ExecutionResult executionResult) {
+        List<GraphQLError> errors = executionResult.getErrors();
+        return errors != null && !errors.isEmpty();
+    }
+
+    private static ExecutionInput.Builder newInput(GraphQLInvocationData data) {
+        ExecutionInput.Builder builder = ExecutionInput.newExecutionInput()
+                .query(data.getQuery())
+                .operationName(data.getOperationName())
+                .variables(data.getVariables());
+        if (data instanceof ExtensionsInvocationData withExtensions) {
+            builder.extensions(withExtensions.getExtensions());
+        }
+        return builder;
     }
 
     /**
@@ -521,13 +571,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private ExecutionInput baseInput() {
-            ExecutionInput.Builder builder = ExecutionInput.newExecutionInput()
-                    .query(data.getQuery())
-                    .operationName(data.getOperationName())
-                    .variables(data.getVariables());
-            if (data instanceof ExtensionsInvocationData withExtensions) {
-                builder.extensions(withExtensions.getExtensions());
-            }
+            ExecutionInput.Builder builder = newInput(data);
             BatchCounters counters = null;
             if (loaders != null) {
                 counters = loaders.statistics() ? new BatchCounters() : null;

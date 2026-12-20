@@ -23,8 +23,9 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.InjectionPoint;
@@ -32,6 +33,7 @@ import io.micronaut.inject.InjectionPoint;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Creates the {@link GraphQLHttpClient} of an injection point. The transport is the HTTP client that the registry returns for the
@@ -44,7 +46,7 @@ final class GraphQLHttpClientFactory {
 
     @Prototype
     GraphQLHttpClient graphQLHttpClient(@Nullable InjectionPoint<?> injectionPoint, HttpClientRegistry<?> registry, GraphQLCodec codec,
-                                        GraphQLClientConfiguration configuration, List<ClientRequestObserver> observers,
+                                        GraphQLClientConfiguration configuration, List<GraphQLClientObserver> observers,
                                         ServiceEndpoints endpoints) {
         AnnotationMetadata metadata = injectionPoint == null ? AnnotationMetadata.EMPTY_METADATA : injectionPoint.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLClient.class)) {
@@ -53,20 +55,24 @@ final class GraphQLHttpClientFactory {
         }
         return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, endpoints.httpPath(metadata),
                 endpoints.serverPath(metadata), configuration.sessionCookieLimits(),
-                DefaultGraphQLHttpClient.snapshotObservers(observers), Map.of(), Clock.systemUTC(), endpoints.failOnErrorStatus(metadata));
+                DefaultGraphQLHttpClient.snapshotObservers(observers), null, Map.of(), Clock.systemUTC(),
+                endpoints.failOnErrorStatus(metadata));
     }
 
     static DefaultGraphQLHttpClient create(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
-                                           CookieJar.Limits cookieLimits, ClientRequestObserver[] observers,
+                                           CookieJar.Limits cookieLimits, GraphQLClientObserver[] observers,
+                                           @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                                            Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus) {
-        return new DefaultGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, sessionHeaders, sessionClock,
-                failOnErrorStatus);
+        return new DefaultGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
+                sessionClock, failOnErrorStatus);
     }
 
     static GraphQLHttpClient.Managed createManaged(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
-                                                   CookieJar.Limits cookieLimits, Map<String, String> sessionHeaders, Clock sessionClock,
-                                                   boolean failOnErrorStatus, @Nullable HttpClient ownedTransport) {
-        return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, sessionHeaders, sessionClock, failOnErrorStatus,
-                ownedTransport);
+                                                   CookieJar.Limits cookieLimits, GraphQLClientObserver[] observers,
+                                                   @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
+                                                   Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
+                                                   @Nullable HttpClient ownedTransport) {
+        return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
+                sessionClock, failOnErrorStatus, ownedTransport);
     }
 }
