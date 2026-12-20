@@ -138,6 +138,22 @@ class JsonSpec extends Specification {
         text << ['{"data":1e99999999999}', '1E-99999999999', '[-2.5e+4294967296]']
     }
 
+    def "a number of up to MAX_NUMBER_LENGTH characters is read, and a longer one is rejected before it is converted"() {
+        expect:
+        Json.parse('1' * Json.MAX_NUMBER_LENGTH) instanceof BigDecimal
+        Json.parse('-0.' + '5' * (Json.MAX_NUMBER_LENGTH - 3)) instanceof BigDecimal
+
+        when:
+        Json.parse(text)
+
+        then:
+        def e = thrown(Json.ParseException)
+        e.message.contains('a number of more than ' + Json.MAX_NUMBER_LENGTH + ' characters')
+
+        where:
+        text << ['1' * (Json.MAX_NUMBER_LENGTH + 1), '{"data":[' + '7' * 1_000_000 + ']}', '1.' + '0' * 200 + 'e5']
+    }
+
     def "a large exponent that fits is a number"() {
         expect:
         Json.parse('1e999999') instanceof BigDecimal

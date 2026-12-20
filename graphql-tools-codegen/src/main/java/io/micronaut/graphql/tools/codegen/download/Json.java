@@ -44,6 +44,13 @@ final class Json {
     /** The budget of values for the default response limit, the one {@link #parse(String)} uses. */
     static final int MAX_VALUES = maxValues(SchemaDownloadRequest.DEFAULT_MAX_RESPONSE_BYTES);
 
+    /**
+     * The longest number token, in characters. An introspection result holds no number longer than a few digits, and the conversion of a
+     * long token to a {@link BigDecimal} takes time that grows faster than its length (seconds for a million digits), past the deadline of
+     * the request; the token is rejected before it is converted.
+     */
+    static final int MAX_NUMBER_LENGTH = 100;
+
     /** Deep enough for any introspection result, whose nesting is bounded by the type references, and shallow enough for the stack. */
     private static final int MAX_DEPTH = 256;
 
@@ -350,6 +357,9 @@ final class Json {
                 throw error("an exponent needs a digit");
             }
             digits();
+        }
+        if (position - start > MAX_NUMBER_LENGTH) {
+            throw error("a number of more than " + MAX_NUMBER_LENGTH + " characters");
         }
         BigDecimal number;
         try {
