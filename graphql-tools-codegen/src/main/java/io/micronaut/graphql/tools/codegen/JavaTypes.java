@@ -25,6 +25,8 @@ import io.micronaut.sourcegen.javapoet.ClassName;
 import io.micronaut.sourcegen.javapoet.ParameterizedTypeName;
 import io.micronaut.sourcegen.javapoet.TypeName;
 
+import java.util.List;
+
 /**
  * The Java type of an IR type reference. A non-null {@code Int}, {@code Float} or {@code Boolean} is a primitive in a direct value
  * position unless the field is boxed; everything else, every list element and every type argument included, is a reference type.
@@ -37,8 +39,31 @@ final class JavaTypes {
 
     private final AnnotationSpec nullable;
 
+    private final boolean groovy;
+
     JavaTypes(String nullableAnnotation) {
+        this(nullableAnnotation, false);
+    }
+
+    /**
+     * Creates the types of a language. Groovy does not parse {@code Outer.@Nullable Inner}, so for it a nullable nested type carries the
+     * annotation in front of the outermost type, {@code @Nullable Outer.Inner}.
+     *
+     * @param nullableAnnotation the class name of the nullable annotation, empty for none
+     * @param groovy             whether the output is Groovy
+     */
+    JavaTypes(String nullableAnnotation, boolean groovy) {
         this.nullable = nullableAnnotation.isEmpty() ? null : AnnotationSpec.builder(className(nullableAnnotation)).build();
+        this.groovy = groovy;
+    }
+
+    /**
+     * The type of the parameter of {@code equals}, {@code Object} that may be {@code null} when a nullable annotation is configured.
+     *
+     * @return the type
+     */
+    TypeName nullableObject() {
+        return nullable == null ? ClassName.get(Object.class) : ClassName.get(Object.class).annotated(nullable);
     }
 
     TypeName component(Field field) {
@@ -153,7 +178,19 @@ final class JavaTypes {
         } else {
             name = erased(type);
         }
-        return (forceNullable || type.isNullable()) && nullable != null ? name.annotated(nullable) : name;
+        return (forceNullable || type.isNullable()) && nullable != null ? annotate(name) : name;
+    }
+
+    private TypeName annotate(TypeName name) {
+        if (groovy && name instanceof ClassName className && className.enclosingClassName() != null) {
+            List<String> names = className.simpleNames();
+            ClassName outer = className.topLevelClassName().annotated(List.of(nullable));
+            for (String nested : names.subList(1, names.size())) {
+                outer = outer.nestedClass(nested);
+            }
+            return outer;
+        }
+        return name.annotated(nullable);
     }
 
     /**

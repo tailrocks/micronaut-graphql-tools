@@ -1,10 +1,10 @@
 package com.example.model;
 
 import io.micronaut.core.annotation.Introspected;
-import io.micronaut.core.annotation.Nullable;
 import java.util.List;
 import java.util.UUID;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 
 @Generated("io.micronaut.graphql.tools.codegen")
 @Introspected

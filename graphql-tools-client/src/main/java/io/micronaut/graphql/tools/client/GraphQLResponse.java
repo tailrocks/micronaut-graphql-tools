@@ -155,6 +155,31 @@ public record GraphQLResponse<D>(
     }
 
     /**
+     * Returns the response as one of three cases, so that a {@code switch} or a {@code when} handles each of them and the data of a
+     * success or of a partial result is known not to be {@code null}. It is a view of {@link #data()} and {@link #errors()}, the fields
+     * that {@link #hasErrors()}, {@link #isPartial()} and {@link #requireData()} read, so it always agrees with them, and it keeps no state:
+     * each call returns a new value.
+     *
+     * <ul>
+     * <li>{@link Outcome.Success}: {@link #data()} is not {@code null} and {@link #hasErrors()} is {@code false}.</li>
+     * <li>{@link Outcome.Partial}: {@link #isPartial()}, that is {@link #data()} is not {@code null} and the response has errors.</li>
+     * <li>{@link Outcome.Failure}: {@link #data()} is {@code null}, whether the response has {@code "data": null} or no {@code data}
+     * entry; {@link #requireData()} throws for exactly these responses. {@link Outcome.Failure#errors()} is the {@link #errors()} of
+     * the response, which is empty when the response carries none, for example a response without a body. {@link #hasData()} still
+     * tells the two apart.</li>
+     * </ul>
+     *
+     * @return the outcome of this response
+     * @since 2.0.0
+     */
+    public Outcome<D> outcome() {
+        if (data == null) {
+            return new Outcome.Failure<>(errors);
+        }
+        return errors.isEmpty() ? new Outcome.Success<>(data) : new Outcome.Partial<>(data, errors);
+    }
+
+    /**
      * Tells whether the HTTP response, when there is one, has a 2xx status.
      *
      * @return {@code true} when there is no HTTP response attached or its status is 2xx
@@ -193,5 +218,80 @@ public record GraphQLResponse<D>(
     public List<GraphQLError> errorsWithCode(String code) {
         Objects.requireNonNull(code, "code");
         return errors.stream().filter(error -> code.equals(error.code())).toList();
+    }
+
+    /**
+     * What a {@link GraphQLResponse} is: a {@link Success}, a {@link Partial} result or a {@link Failure}. The three cases are
+     * exhaustive, so a {@code switch} over an {@code Outcome} needs no default branch. It is not serialized and has no state of its own;
+     * {@link GraphQLResponse#outcome()} derives it from the response.
+     *
+     * @param <D> the type of the {@code data}
+     * @since 2.0.0
+     */
+    public sealed interface Outcome<D> permits Outcome.Success, Outcome.Partial, Outcome.Failure {
+
+        /**
+         * A response with {@code data} and no errors.
+         *
+         * @param data the {@code data}, never {@code null}
+         * @param <D>  the type of the {@code data}
+         * @since 2.0.0
+         */
+        record Success<D>(@NonNull D data) implements Outcome<D> {
+
+            /**
+             * Rejects a {@code null} data.
+             *
+             * @param data the {@code data}
+             */
+            public Success {
+                Objects.requireNonNull(data, "data");
+            }
+        }
+
+        /**
+         * A partial result: {@code data} and at least one error, because a field that failed is {@code null} and the others were returned.
+         *
+         * @param data   the {@code data}, never {@code null}; the failed fields are {@code null} in it
+         * @param errors the errors, never empty, an unmodifiable copy
+         * @param <D>    the type of the {@code data}
+         * @since 2.0.0
+         */
+        record Partial<D>(@NonNull D data, List<GraphQLError> errors) implements Outcome<D> {
+
+            /**
+             * Rejects a {@code null} data and an empty list of errors, and copies the errors.
+             *
+             * @param data   the {@code data}
+             * @param errors the errors
+             */
+            public Partial {
+                Objects.requireNonNull(data, "data");
+                errors = List.copyOf(errors);
+                if (errors.isEmpty()) {
+                    throw new IllegalArgumentException("A partial result has at least one error");
+                }
+            }
+        }
+
+        /**
+         * A response without {@code data}: the data is {@code null} or absent.
+         *
+         * @param errors the errors of the response, an unmodifiable copy; empty when the response carries none, for example a response
+         *               without a body
+         * @param <D>    the type of the {@code data}
+         * @since 2.0.0
+         */
+        record Failure<D>(List<GraphQLError> errors) implements Outcome<D> {
+
+            /**
+             * Copies the errors.
+             *
+             * @param errors the errors
+             */
+            public Failure {
+                errors = List.copyOf(errors);
+            }
+        }
     }
 }

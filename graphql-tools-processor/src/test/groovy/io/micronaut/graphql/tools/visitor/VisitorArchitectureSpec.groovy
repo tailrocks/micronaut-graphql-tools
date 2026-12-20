@@ -99,7 +99,7 @@ class VisitorArchitectureSpec extends Specification {
         violations(parse(files().collect { new FileSource(it) })) == []
     }
 
-    def "the isolating visitor claims exactly the six annotations, the ten options and the retired keys"() {
+    def "the isolating visitor claims exactly the seven annotations, the ten options and the retired keys"() {
         expect:
         visitor.visitorKind == TypeElementVisitor.VisitorKind.ISOLATING
         visitor.supportedAnnotationNames == [
@@ -107,7 +107,8 @@ class VisitorArchitectureSpec extends Specification {
                 'io.micronaut.graphql.tools.annotation.GraphQLTypeResolver',
                 'io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate',
                 'io.micronaut.graphql.tools.annotation.GraphQLModels',
-                'io.micronaut.graphql.tools.annotation.GraphQLType', 'io.micronaut.core.annotation.Introspected'] as Set
+                'io.micronaut.graphql.tools.annotation.GraphQLType', 'io.micronaut.core.annotation.Introspected',
+                'io.micronaut.scheduling.annotation.ExecuteOn'] as Set
         visitor.supportedOptions == ['micronaut.graphql.tools.processor.schema.dirs', 'micronaut.graphql.tools.processor.module.dir',
                                      'micronaut.graphql.tools.processor.checks',
                                      'micronaut.graphql.tools.processor.resolver.accessor.prefixes',

@@ -58,6 +58,8 @@ public final class WebSocketTck {
     /** The message of the exceptions that no mapper handles in the scenario: it must never reach a client. */
     private static final String SECRET = "secret internal detail";
     private static final String SUBPROTOCOL = "graphql-transport-ws";
+    private static final String APOLLO_SUBPROTOCOL = "graphql-ws";
+    private static final String APOLLO_PATH = "/apollo-ws";
     private static final long SECONDS = 10;
 
     private static final List<String> CHECKS = List.of(
@@ -88,6 +90,11 @@ public final class WebSocketTck {
             "publisher-error-mapped",
             "event-errors-customized",
             "subscription-loader-caching-off",
+            "apollo-init-payload-reaches-interceptor",
+            "apollo-rejecting-interceptor-closes",
+            "apollo-start-before-acknowledgement",
+            "apollo-start-without-init-refused",
+            "apollo-second-init-closes",
             "shared-path",
             "shared-path-get-disabled",
             "shared-path-apollo-get-disabled",
@@ -118,6 +125,10 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
         } else if ("server-ping".equals(check)) {
             properties.put("micronaut.graphql.tools.graphql-ws.ping-interval", "100ms");
+        } else if (check.startsWith("apollo-")) {
+            properties.put("graphql.graphql-apollo-ws.enabled", true);
+            properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
+            properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
         } else if (check.startsWith("shared-path")) {
             // the WebSocket endpoint is served at graphql.path, next to the GET route of the library
             properties.put(check.contains("apollo") ? "graphql.graphql-apollo-ws.path" : "graphql.graphql-ws.path", GRAPHQL_PATH);
@@ -183,6 +194,11 @@ public final class WebSocketTck {
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
                 case "publisher-error-mapped" -> publisherErrorMapped(env);
                 case "event-errors-customized" -> eventErrorsCustomized(env);
+                case "apollo-init-payload-reaches-interceptor" -> apolloInitPayloadReachesInterceptor(env);
+                case "apollo-rejecting-interceptor-closes" -> apolloRejectingInterceptorCloses(env);
+                case "apollo-start-before-acknowledgement" -> apolloStartBeforeAcknowledgement(env);
+                case "apollo-start-without-init-refused" -> apolloStartWithoutInitRefused(env);
+                case "apollo-second-init-closes" -> apolloSecondInitCloses(env);
                 case "shared-path" -> sharedPath(env, true);
                 case "shared-path-get-disabled", "shared-path-context-path-get-disabled" -> sharedPath(env, false);
                 case "shared-path-apollo-get-disabled", "shared-path-context-path-apollo-get-disabled" -> sharedPathApollo(env);
@@ -356,6 +372,61 @@ public final class WebSocketTck {
                 expect("next", owner.next().get("type"), "an event of the owner after the other socket completed id 1");
             }
             expect(0, cancelled(env), "streams cancelled while the owner still listens");
+        }
+    }
+
+    // The deprecated Apollo sub-protocol hands the payload of connection_init to the same interceptors as graphql-transport-ws:
+    // the token is accepted, the attributes reach the operations that follow, and connection_ack comes only after the acceptance.
+    private static void apolloInitPayloadReachesInterceptor(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            socket.start("1", "{ connectionUser }");
+            Map<String, Object> data = socket.next();
+            expect("data", data.get("type"), data);
+            expect("1", data.get("id"), data);
+            expect("alice", path(data, "payload", "data", "connectionUser"), data);
+            expect("complete", socket.next().get("type"), "completion");
+        }
+    }
+
+    // A connection that the interceptor rejects gets connection_error instead of connection_ack, and is closed with the code of the rejection.
+    private static void apolloRejectingInterceptorCloses(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.sendInit("wrong");
+            Map<String, Object> error = socket.nextMessage();
+            expect("connection_error", error.get("type"), error);
+            expect(4403, socket.awaitClose(), "close code of a rejected Apollo connection");
+        }
+    }
+
+    // The Apollo client sends start right after connection_init, without waiting for connection_ack: the operation waits for the decision.
+    private static void apolloStartBeforeAcknowledgement(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.sendInit(TOKEN);
+            socket.start("1", "{ connectionUser }");
+            expect("connection_ack", socket.nextMessage().get("type"), "the acknowledgement comes first");
+            Map<String, Object> data = socket.next();
+            expect("alice", path(data, "payload", "data", "connectionUser"), data);
+            expect("complete", socket.next().get("type"), "completion");
+        }
+    }
+
+    // With an interceptor, an operation on a connection that never sent connection_init is refused, so the interceptor cannot be skipped.
+    private static void apolloStartWithoutInitRefused(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.start("1", "{ connectionUser }");
+            Map<String, Object> error = socket.nextMessage();
+            expect("connection_error", error.get("type"), error);
+            expect(4401, socket.awaitClose(), "close code of an operation before connection_init");
+        }
+    }
+
+    // A second connection_init closes the connection with 4429, as for graphql-transport-ws: the interceptors decide once per connection.
+    private static void apolloSecondInitCloses(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            socket.sendInit(TOKEN);
+            expect(4429, socket.awaitClose(), "a second connection_init");
         }
     }
 
@@ -787,8 +858,9 @@ public final class WebSocketTck {
     // The same for the deprecated Apollo sub-protocol, whose handler is the second one that serves graphql.path.
     private static void sharedPathApollo(Env env) throws Exception {
         try (Socket socket = env.connect("graphql-ws", Map.of())) {
-            socket.send(Map.of("type", "connection_init"));
-            socket.send(Map.of("id", "1", "type", "start", "payload", Map.of("query", "{ number }")));
+            // the interceptors of the suite want the token in the payload of connection_init
+            socket.sendInit(TOKEN);
+            socket.start("1", "{ number }");
             Map<String, Object> message;
             do {
                 message = socket.next();
@@ -845,6 +917,10 @@ public final class WebSocketTck {
             return connect(SUBPROTOCOL, headers);
         }
 
+        Socket connectApollo() throws Exception {
+            return open(Map.of(), APOLLO_SUBPROTOCOL, APOLLO_PATH);
+        }
+
         /** A GET over a plain socket, so that the request carries exactly the headers given (the JDK client sets its own Connection and Upgrade). */
         RawReply rawGet(String target, List<String> headers) throws IOException {
             int separator = authority.lastIndexOf(':');
@@ -872,15 +948,19 @@ public final class WebSocketTck {
         }
 
         Socket connect(String subprotocol, Map<String, String> headers) throws Exception {
+            return open(headers, subprotocol, path);
+        }
+
+        private Socket open(Map<String, String> headers, String subprotocol, String uriPath) throws Exception {
             Socket socket = new Socket(json);
             WebSocket.Builder builder = client.newWebSocketBuilder().subprotocols(subprotocol);
             headers.forEach(builder::header);
             try {
-                socket.webSocket = builder.buildAsync(URI.create("ws://" + authority + path), socket.listener)
+                socket.webSocket = builder.buildAsync(URI.create("ws://" + authority + uriPath), socket.listener)
                         .get(SECONDS, TimeUnit.SECONDS);
             } catch (java.util.concurrent.ExecutionException e) {
                 if (e.getCause() instanceof java.net.http.WebSocketHandshakeException refused) {
-                    throw new ExecutionException("the handshake at " + path + " got " + refused.getResponse().statusCode() + ": " + refused.getResponse().body(), refused);
+                    throw new ExecutionException("the handshake at " + uriPath + " got " + refused.getResponse().statusCode() + ": " + refused.getResponse().body(), refused);
                 }
                 throw e;
             }
@@ -918,6 +998,11 @@ public final class WebSocketTck {
             send(Map.of("id", id, "type", "subscribe", "payload", Map.of("query", query)));
         }
 
+        /** The Apollo counterpart of {@link #subscribe}: the message that starts an operation is {@code start}. */
+        void start(String id, String query) throws Exception {
+            send(Map.of("id", id, "type", "start", "payload", Map.of("query", query)));
+        }
+
         void send(Map<String, Object> message) throws Exception {
             sendRaw(json.writeValueAsString(message));
         }
@@ -929,18 +1014,23 @@ public final class WebSocketTck {
         /** @return the next message that is not the acknowledgement of the connection */
         Map<String, Object> next() throws Exception {
             while (true) {
-                Object entry = received.poll(SECONDS, TimeUnit.SECONDS);
-                if (entry == null) {
-                    throw new AssertionError("no message in " + SECONDS + " seconds");
-                }
-                if (entry instanceof Integer code) {
-                    throw new AssertionError("the connection closed with " + code + " while a message was expected");
-                }
-                Map<String, Object> message = json.readValue((String) entry, OBJECT);
+                Map<String, Object> message = nextMessage();
                 if (!"connection_ack".equals(message.get("type"))) {
                     return message;
                 }
             }
+        }
+
+        /** @return the next message, the acknowledgement of the connection included */
+        Map<String, Object> nextMessage() throws Exception {
+            Object entry = received.poll(SECONDS, TimeUnit.SECONDS);
+            if (entry == null) {
+                throw new AssertionError("no message in " + SECONDS + " seconds");
+            }
+            if (entry instanceof Integer code) {
+                throw new AssertionError("the connection closed with " + code + " while a message was expected");
+            }
+            return json.readValue((String) entry, OBJECT);
         }
 
         /** @return the close code, once the server closed the connection */

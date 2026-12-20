@@ -81,6 +81,15 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // the members of @Introspected that introspectModels merges with those of @GraphQLModels; it carries the others over as declared
     private static final Set<String> MERGED_MEMBERS = Set.of("classes", "includedAnnotations", "packages");
 
+    private static final String EXECUTE_ON = "io.micronaut.scheduling.annotation.ExecuteOn";
+
+    // the loader interfaces and the erased parameter types of their batch method, which is called load
+    private static final Map<String, String> BATCH_FUNCTIONS = Map.of(
+            "org.dataloader.BatchLoader", "java.util.List",
+            "org.dataloader.BatchLoaderWithContext", "java.util.List,org.dataloader.BatchLoaderEnvironment",
+            "org.dataloader.MappedBatchLoader", "java.util.Set",
+            "org.dataloader.MappedBatchLoaderWithContext", "java.util.Set,org.dataloader.BatchLoaderEnvironment");
+
     private static final String FACTORY = "io.micronaut.context.annotation.Factory";
 
     @Nullable
@@ -96,7 +105,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     @Override
     public @NonNull Set<String> getSupportedAnnotationNames() {
         return Set.of(AnnotationNames.ROOT_RESOLVER, AnnotationNames.TYPE_RESOLVER, AnnotationNames.SCHEMA_COORDINATE,
-                AnnotationNames.MODELS, AnnotationNames.TYPE, INTROSPECTED);
+                AnnotationNames.MODELS, AnnotationNames.TYPE, INTROSPECTED, EXECUTE_ON);
     }
 
     @Override
@@ -136,11 +145,14 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     @Override
     public void visitClass(ClassElement element, VisitorContext context) {
+        Compilation current = compilation;
+        if (current != null && current.options.checks() && !current.failed) {
+            checkBatchLoader(current, element, context);
+        }
         // the metadata is written whatever the checks are: the startup reads it, and it is not a check
         if (ResolverContractsWriter.applies(element)) {
             ResolverContractsWriter.write(element, context);
         }
-        Compilation current = compilation;
         if (element.hasDeclaredAnnotation(AnnotationNames.MODELS)) {
             if (current != null) {
                 recordModels(current, element, context);
@@ -169,6 +181,52 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         if (isCheckable(element) && ElementTypeModel.isBeanClass(element)) {
             checkSafely(current, element, context);
         }
+    }
+
+    // @ExecuteOn is claimed so that the visitor sees a loader that carries no other annotation of the library. The rules for a class need no
+    // guard against such a class: the visitor already visits classes that carry no annotation of the library (a class that a
+    // @GraphQLModels lists, a bean that a factory method returns), and those rules decide from the class and the schema alone.
+    //
+    // The library reads the @ExecuteOn of a batch loader from the bean metadata of its class, and the metadata of a method that is not
+    // executable holds no such entry, so the annotation on the load method does nothing. It is a warning, not an error: the build is
+    // not wrong, but the author meant the annotation to move the batch, and the startup cannot see it. An advisory finding never fails the
+    // build, so a failure to read the class is dropped, as it is for the reads of recordResolverCoordinates.
+    private static void checkBatchLoader(Compilation current, ClassElement element, VisitorContext context) {
+        try {
+            reportMisplacedExecuteOn(current, element, context);
+        } catch (RuntimeException e) {
+            if (isControlFlow(e)) {
+                throw e;
+            }
+        }
+    }
+
+    private static void reportMisplacedExecuteOn(Compilation current, ClassElement element, VisitorContext context) {
+        if (!ElementTypeModel.isBeanClass(element)) {
+            return;
+        }
+        List<MethodElement> annotated = element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().onlyDeclared()).stream()
+                .filter(it -> it.getName().equals("load") && !it.isPrivate() && it.hasDeclaredStereotype(EXECUTE_ON))
+                .toList();
+        if (annotated.isEmpty()) {
+            return;
+        }
+        // the batch function of each loader interface that the class implements; another load method is not one
+        Set<String> batchFunctions = BATCH_FUNCTIONS.entrySet().stream().filter(it -> element.isAssignable(it.getKey()))
+                .map(Map.Entry::getValue).collect(java.util.stream.Collectors.toSet());
+        List<MethodElement> misplaced = annotated.stream().filter(it -> batchFunctions.contains(parameterTypes(it))).toList();
+        for (MethodElement method : misplaced) {
+            String signature = ElementTypeModel.signature(method);
+            current.warnings++;
+            context.warn(FindingRenderer.render(new Finding(BindingCode.EXECUTE_ON_LOAD_METHOD.getCode(), signature,
+                    "@ExecuteOn on the load method of a batch loader is ignored, because the library reads the annotation from the "
+                            + "class of the loader", signature, null, null,
+                    "put @ExecuteOn on the class " + element.getName() + " and remove it from the method")), method);
+        }
+    }
+
+    private static String parameterTypes(MethodElement method) {
+        return Arrays.stream(method.getParameters()).map(it -> it.getType().getName()).collect(java.util.stream.Collectors.joining(","));
     }
 
     private static boolean isCheckable(ClassElement element) {

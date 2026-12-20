@@ -1,0 +1,28 @@
+query ShopName {
+  shop
+}
+
+query FindProduct($id: ID!) {
+  product(id: $id) {
+    id
+    name
+  }
+}
+
+query ProductCount {
+  productCount
+}
+
+query ListProducts($first: Int) {
+  products(first: $first) {
+    id
+    name
+  }
+}
+
+mutation RenameProduct($id: ID!, $name: String!) {
+  renameProduct(id: $id, name: $name) {
+    id
+    name
+  }
+}

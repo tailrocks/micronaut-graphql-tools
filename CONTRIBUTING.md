@@ -32,7 +32,7 @@ The tests do not need Docker. These are the commands CI runs (all in `.github/wo
 - For regular JVM test tasks, a test that exceeds 5 minutes is named in a `TEST TIMEOUT: <task>: '<class> > <test>' ...` message and fails its task; the listener attempts to stop the worker when it catches a test still running, and a completed overrun fails the task with its name. Each regular test task has a 55-minute limit as a backstop, except `corpusMutation`, whose full run takes about an hour and has 90 minutes. The isolated `buildSrcTest` build uses Jupiter's default per-test timeout and the same 55-minute task limit; Jupiter reports its timeout there. `-PtestTimeoutSeconds=<n>` changes the per-test limit in both builds (the native tests have none). The slowest test of the default leg takes 36 seconds. The `build` job of CI stops after 75 minutes; a green leg takes 18 to 42 minutes depending on the leg and the runner load. The logic is in `buildSrc` (`graphql-tools-test-timeout`).
 - `./gradlew :test-suite-java:nativeTest :test-suite-java:nativeSerdeTest :test-suite-serde:nativeTest :test-suite-kotlin:nativeTest :test-suite-kotlin:nativeSerdeTest :test-suite-codegen-java:nativeTest :test-suite-codegen-java-bean:nativeTest :test-suite-codegen-kotlin:nativeTest --no-parallel` runs the native image tests (the build runs tasks in parallel by default, and each native build needs about 5 GB) (Oracle GraalVM 25); add `-PgraphqlJavaLeg=ceiling` for another leg.
   In CI the `native` job builds all ten native images (the eight tasks above plus `:test-suite-java:nativeSerdeJdkTest` and `:test-suite-kotlin:nativeSerdeJdkTest`) on the default leg, split into three runners (shards `java`, `kotlin-serde` and `codegen`, each one image after another), and only the two Java ones (`nativeTest`, `nativeSerdeTest`) on the ceiling leg, and `native Groovy smoke` builds its images on the default leg only; the coverage table below names the default leg.
-- `./gradlew :test-suite-build:buildToolsTest` builds the sample projects of `test-suite-build` with Gradle TestKit and Maven against the library published to `build/repo` (CI job `build tools`, JDK 25 and `mvn`, needs the network; `corpusKotlin`, below, has its own job). `build` and `check` do not run it.
+- `./gradlew :test-suite-build:buildToolsTest` builds the sample projects of `test-suite-build` with Gradle TestKit and Maven against the library published to `build/repo` (CI job `build tools`, leg `samples`, JDK 25 and `mvn`, needs the network; the Gradle plugin scenarios are the other leg, `plugin`, and `corpusKotlin`, below, has its own job). `build` and `check` do not run it.
 
 `.github/workflows/gradle.yml` is the source of truth if this list and the workflow ever disagree.
 
@@ -104,10 +104,12 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
 | Client, service id | `example.client.ServiceClientTest` | | Java, Kotlin |
 | Client, low level | `example.client.LowLevelClientTest` | | Java, Kotlin |
+| Client, per-call deadline | `example.client.TimeoutClientTest` | | Java, Kotlin |
 | Client, generator version check | `example.client.GeneratorVersionTest` | | Java, Kotlin |
 | Client, WebSocket pending-result bound | `example.client.SubscriptionClientTest` | | Java, Kotlin |
 | Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
 | Field timeouts | `example.tck.GraphQLToolsTckTest` | `field-timeout` | Java, Kotlin |
+| Protection extension points (complexity calculator, measurement listener) | `example.protection.ProtectionExtensionsTest` | | Java, Kotlin |
 <!-- native-coverage:end -->
 
 The three schemas (`src/main/resources/schema.graphqls`) are copies; `./gradlew :test-suite-java:checkSuiteSchemaParity` (part of `check`) fails when they differ.
@@ -144,7 +146,7 @@ The shared fixtures register their DataLoaders as `BatchLoader` beans: the libra
 
 An ordinary TCK case sends one operation as an HTTP POST and checks its response. Among the catalog's scenario ids are `http-access`, `http`, `http-conformance`, `websocket`, `per-execution-context`, and `async-context`. The `websocket` entry's `on-event-loop.graphql` query is sent as an HTTP POST, with `graphql.graphql-ws.enabled=true` in its `config.properties`.
 
-The actual `graphql-transport-ws` checks run separately through `WebSocketTck`. Java and Kotlin run them from `example.tck.WebSocketTest`, and Groovy runs them from `example.tck.WebSocketSpec`. Each protocol check starts its own application.
+The actual WebSocket checks (`graphql-transport-ws` and the Apollo `graphql-ws` protocol) run separately through `WebSocketTck`. Java and Kotlin run them from `example.tck.WebSocketTest`, and Groovy runs them from `example.tck.WebSocketSpec`. Each protocol check starts its own application.
 
 Multi-event subscription and schema-discovery assertions need fixtures suited to those checks. Keep their Groovy specs until equivalent coverage exists.
 
@@ -288,12 +290,13 @@ This section tells you which package holds what, which packages you may import f
 | Time the calls of a client, or read the headers of its HTTP responses | `io.micronaut.graphql.tools.client.observer` (`GraphQLClientObserver`, `GraphQLClientOutcome`; the module `graphql-tools-client`) |
 | Run a document in-process in a test and assert on the response | `io.micronaut.graphql.tools.testing` (`GraphQLTester`, `GraphQLTestRequest`, `GraphQLTestResponse`; the module `graphql-tools-testing`) |
 | Tell an omitted argument from an explicit `null` | `io.micronaut.graphql.tools.input` (`ArgumentValue`) |
-| Accept or reject a `graphql-transport-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
+| Accept or reject a `graphql-transport-ws` or Apollo `graphql-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
 | Wire a directive | `io.micronaut.graphql.tools.directive` (`SchemaDirective`) |
 | Read what the schema is bound to | `io.micronaut.graphql.tools.manifest` (`BindingManifest`) |
 | Consume the generated server binding index | `io.micronaut.graphql.tools.generated` (`GraphQLGeneratedBindings`, experimental; normally used by generated code) |
 | Add values to the GraphQL context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLContextContributor`, `GraphQLExecutionRequest`, `GraphQLTransport`, `DataLoaderBatchStatistics`, `GraphQLDataLoaderOptionsCustomizer`) |
 | Set the locale, execution id, root or local context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLExecutionInputContributor`, experimental) |
+| Hear the depth and complexity of each operation and each rejection by a limit | `io.micronaut.graphql.tools.execution` (`GraphQLProtectionListener`, experimental) |
 | Wrap the data fetchers of selected fields | `io.micronaut.graphql.tools.execution` (`GraphQLFieldFetcherDecorator`, `FieldDescriptor`, `FieldExecutionKind`) |
 
 Do not import any type annotated `@Internal`, and nothing from a package named `internal`.
@@ -321,10 +324,10 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.input` | graphql-tools | Public API | `ArgumentValue` |
 | `io.micronaut.graphql.tools.manifest` | graphql-tools | Public API | `BindingManifest` |
 | `io.micronaut.graphql.tools.generated` | graphql-tools | Public API | Experimental SPI implemented by generated server code; consumed by startup binding |
-| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
+| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the experimental `GraphQLProtectionListener`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
 | `io.micronaut.graphql.tools.annotation` | graphql-tools | Public API | The annotations of resolver classes, methods, parameters and input classes |
 | `io.micronaut.graphql.tools.resolver` | graphql-tools | Public API | The marker interfaces of resolver contracts: `QueryResolver`, `MutationResolver`, `SubscriptionResolver` and `TypeResolver<T>` |
-| `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` endpoint: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
+| `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` and the Apollo `graphql-ws` endpoints: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
 | `io.micronaut.graphql.tools.exceptions` | graphql-tools | Public API | The startup failure: `SchemaBindingException`, the one exception to catch |
 | `io.micronaut.graphql.tools.internal.exceptions` | graphql-tools | Internal | The base classes of the failures and the aggregate of one binding run; the classes of each kind are in the sub-packages |
 | `io.micronaut.graphql.tools.internal.exceptions.mapping` | graphql-tools | Internal | The failures of the mapping dictionary and of class and scalar mappings |
@@ -348,7 +351,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.internal.http` | graphql-tools | Internal | The HTTP endpoint that replaces the controller of `micronaut-graphql`, and the negotiation of the response media type and status that the multipart route shares |
 | `io.micronaut.graphql.tools.internal.execution.shared` | graphql-tools | Internal | The cache that executions share for a batch loader: the store with its in-flight entries and the validation of its configuration |
 | `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation and field timeout timers, which drops a cancelled timer at once, and the per-field timeout instrumentation; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
-| `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` handler and the state of its connections |
+| `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` and Apollo `graphql-ws` handlers, the interceptor call they share, and the state of their connections |
 | `io.micronaut.graphql.tools.internal.observer` | graphql-tools | Internal | The observer SPI of the request hooks (`RequestObserver`), which the Micrometer and OpenTelemetry modules implement, and the one `Instrumentation` bean that calls the observers |
 | `io.micronaut.graphql.tools.internal.protection` | graphql-tools | Internal | The cache of parsed documents of the protection settings |
 | `io.micronaut.graphql.tools.internal.kotlin` | graphql-tools | Internal | Kotlin `suspend` resolvers and `Flow` subscriptions: the beans that start the coroutine and adapt the flow, active only when the Kotlin coroutine classes (and kotlinx-coroutines-reactive for a `Flow`) are on the classpath |
@@ -474,7 +477,7 @@ Two checks run on every `./gradlew check`:
 
 - `:test-suite-benchmarks:jmhSmokeTest` runs every JMH benchmark once in the test JVM (no fork, single shot), so the benchmarks
   compile and start. Its numbers mean nothing.
-- `:test-suite-benchmarks:allocationTest` (in CI the `allocation` job of `gradle.yml`, one run per graphql-java leg; `build` leaves it out) fails when an operation allocates more than its baseline in
+- `:test-suite-benchmarks:allocationTest` (in CI the `allocation` job of `gradle.yml`, one run per graphql-java leg, one after the other; `build` leaves it out) fails when an operation allocates more than its baseline in
   `test-suite-benchmarks/allocation-baselines.properties`. It measures the bytes the calling thread allocates per operation
   (`getCurrentThreadAllocatedBytes`), discards the first round and takes the minimum of the others. Each operation runs
   in its own JVM, compiled by C1 only: the figure is every allocation the code performs, before the escape analysis of

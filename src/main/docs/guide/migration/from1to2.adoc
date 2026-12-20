@@ -92,6 +92,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Kotlin classes that implement `GraphQLInvocation` or `GraphQLExecutionInputCustomizer`.
 | Declare the parameter as `MutableHttpResponse<String>?`. A non-null parameter no longer overrides the method and does not compile. Java code needs no change.
 
+| The code generator in server mode defaults `nullableAnnotation` to `org.jspecify.annotations.Nullable`, as in client mode, and writes a `@NullMarked` `package-info` for each package of models. The 1.0 default was `io.micronaut.core.annotation.Nullable`, and the compile-time constant `Options.DEFAULT_SERVER_NULLABLE_ANNOTATION` changed its value, so code that reads it needs a recompile. A package that holds a class built through a no-arg constructor (bean models and inputs, Groovy inputs) gets no `@NullMarked`. `language` `GROOVY` keeps `io.micronaut.core.annotation.Nullable` as the default, because the Java stubs of a Groovy joint compilation cannot carry a type annotation before a qualified type name.
+| Projects that generate server code and read it from Kotlin: in a `@NullMarked` package, a nullable member of a generated Java model is `T?` and a non-null one is `T`, where both were platform types. A package that holds a bean or a Groovy input is not `@NullMarked`, so its members stay platform types.
+| Fix the Kotlin call sites that the compiler now reports. To keep the 1.0 output, set `nullableAnnotation` to `io.micronaut.core.annotation.Nullable`. Java code needs no change; the generated sources need `org.jspecify:jspecify` on the class path, which `micronaut-core` brings.
+
 | Upload: `CompletedFileUpload.discard()` is removed from Micronaut, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
 | Resolvers and code that call `discard()` on an upload or a part.
 | Replace `discard()` with `close()`, for example in a try-with-resources block. A resolver still reads the file inside the resolver, because the module closes the parts when the response is complete.
