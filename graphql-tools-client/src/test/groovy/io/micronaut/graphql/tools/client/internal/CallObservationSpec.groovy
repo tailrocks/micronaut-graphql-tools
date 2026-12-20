@@ -465,6 +465,7 @@ class CallObservationSpec extends Specification {
 
         then: 'the response, read after the deadline, does not complete the call'
         !call.done
+        observer.events == ['start', 'response', 'response returned']
 
         when:
         held.each { it.run() }
@@ -473,6 +474,7 @@ class CallObservationSpec extends Specification {
         call.completedExceptionally
         call.handle { value, failure -> failure }.get().is(timeout)
         observer.outcomes.size() == 1
+        observer.events == ['start', 'response', 'response returned', 'end']
     }
 
     void "a response that completed the call before the deadline fired keeps its value, and the deadline schedules nothing"() {

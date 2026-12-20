@@ -363,21 +363,22 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                                           @Nullable Consumer<HttpHeaders> responseHeadersObserver, long timeoutNanos) {
         requireOpen();
         long deadline = timeoutNanos;
-        if (clientWideRequest != null) {
-            clientWideRequest.accept(http);
-        }
-        if (customizer != null) {
-            customizer.accept(http);
-        }
         if (clientWideRequest != null || customizer != null) {
+            long clientDefault = 0;
+            if (clientWideRequest != null) {
+                clientWideRequest.accept(http);
+                clientDefault = takeTimeout(http);
+            }
+            if (customizer != null) {
+                customizer.accept(http);
+            }
             http.setAttribute(GraphQLClientAttributes.OPERATION_NAME, operationName);
             http.setAttribute(GraphQLClientAttributes.OPERATION_TYPE, operationType);
-            Object override = http.getAttribute(GraphQLClientAttributes.TIMEOUT).orElse(null);
-            if (override instanceof Duration timeout) {
-                deadline = Deadlines.nanos(timeout);
-            } else if (override != null) {
-                throw new IllegalArgumentException("The request attribute " + GraphQLClientAttributes.TIMEOUT + " must be a java.time.Duration, not "
-                        + override.getClass().getName());
+            long perCall = readTimeout(http);
+            if (perCall > 0) {
+                deadline = perCall;
+            } else if (deadline == 0) {
+                deadline = clientDefault;
             }
         }
         GraphQLClientObserver[] activeObservers = observers;
@@ -399,6 +400,36 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             }
         }
         return result;
+    }
+
+    /**
+     * Reads the {@link GraphQLClientAttributes#TIMEOUT} attribute of a request.
+     *
+     * @return the deadline in nanoseconds, or 0 when the attribute is not set
+     * @throws IllegalArgumentException when the value is not a positive {@link Duration}
+     */
+    private static long readTimeout(MutableHttpRequest<?> http) {
+        Object value = http.getAttribute(GraphQLClientAttributes.TIMEOUT).orElse(null);
+        if (value == null) {
+            return 0;
+        }
+        if (value instanceof Duration timeout) {
+            return Deadlines.nanos(timeout);
+        }
+        throw new IllegalArgumentException("The request attribute " + GraphQLClientAttributes.TIMEOUT + " must be a java.time.Duration, not "
+                + value.getClass().getName());
+    }
+
+    /**
+     * Reads the {@link GraphQLClientAttributes#TIMEOUT} attribute that the client-wide customizer set, and removes it, so that a
+     * customizer of the call is the only step that can set it again and the call can tell the two apart.
+     */
+    private static long takeTimeout(MutableHttpRequest<?> http) {
+        long timeout = readTimeout(http);
+        if (timeout > 0) {
+            http.removeAttribute(GraphQLClientAttributes.TIMEOUT, Object.class);
+        }
+        return timeout;
     }
 
     /**

@@ -36,7 +36,16 @@ snippet::example.client.SlowServer[project-base="test-suite", source="serdeTest"
 
 == For a call that has no request object
 
-An <<clientLowLevel,operation descriptor>>, such as a request class that the generator wrote, has no place for a deadline. The request attribute `GraphQLClientAttributes.TIMEOUT` (`graphql.operation.timeout`, a `Duration`) sets it from the customizer that every variant accepts. It works for every call that goes over HTTP, and it replaces the timeout of a `GraphQLRequest` when both are set. It cannot remove a deadline: a zero or negative `Duration` is refused with an `IllegalArgumentException`, so a call whose operation declares a `timeout` can only get another, positive one, and a value of any other type is refused too.
+An <<clientLowLevel,operation descriptor>>, such as a request class that the generator wrote, has no place for a deadline. The request attribute `GraphQLClientAttributes.TIMEOUT` (`graphql.operation.timeout`, a `Duration`) sets it from the customizer that every variant accepts. It works for every call that goes over HTTP. It cannot remove a deadline: a zero or negative `Duration` is refused with an `IllegalArgumentException`, so a call whose operation declares a `timeout` can only get another, positive one, and a value of any other type is refused too. The call then fails before it is sent, so an observer of the client sees neither a start nor an end.
+
+A client from the builder can set the attribute in its client-wide `requestCustomizer`, which makes it the default deadline of that client. The deadline of a call is the first of these that is set, the most specific first:
+
+. the attribute that the customizer of the call sets,
+. the `timeout` of the `GraphQLRequest` or of the `@GraphQLOperation`,
+. the attribute that the client-wide customizer sets, the default of the client,
+. none: the call has no deadline of its own.
+
+A client-wide default therefore never overrides a deadline that a request or an operation states.
 
 snippet::example.client.TimeoutClientTest[project-base="test-suite", source="serdeTest", tags="attribute", indent="0"]
 

@@ -30,9 +30,13 @@ public final class GraphQLClientAttributes {
 
     /**
      * The deadline of the call, a {@link java.time.Duration}: set it in the customizer of an {@code execute} variant, for a call that
-     * has no {@link GraphQLRequest}, such as an {@link OperationDescriptor}. It must be positive and replaces the
-     * {@link GraphQLRequest#getTimeout() timeout} of a request. See {@link GraphQLRequest.Builder#timeout(java.time.Duration)} for what a
-     * deadline does. A subscription does not read it.
+     * has no {@link GraphQLRequest}, such as an {@link OperationDescriptor}. It must be positive. See
+     * {@link GraphQLRequest.Builder#timeout(java.time.Duration)} for what a deadline does. A subscription does not read it.
+     *
+     * <p>Where a call finds its deadline, the most specific first: this attribute set by the customizer of the call, then the
+     * {@link GraphQLRequest#getTimeout() timeout} of the request or the {@code timeout} of the {@code @GraphQLOperation}, then this
+     * attribute set by the client-wide {@link GraphQLHttpClient.Builder#requestCustomizer(java.util.function.Consumer) request
+     * customizer} of a client from the builder, which is the default of that client, and no deadline when none of them is set.</p>
      *
      * @since 2.0.0
      */

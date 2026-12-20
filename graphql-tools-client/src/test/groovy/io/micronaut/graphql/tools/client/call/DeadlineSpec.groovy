@@ -28,6 +28,9 @@ import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.graphql.tools.client.declarative.TimeoutClient
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome
+import io.micronaut.http.MutableHttpRequest
 import io.micronaut.http.client.HttpClientRegistry
 import io.micronaut.runtime.server.EmbeddedServer
 import io.micronaut.serde.ObjectMapper
@@ -606,6 +609,149 @@ class DeadlineSpec extends Specification {
         held().build().timeout == null
         held().timeout(Duration.ofSeconds(5)).timeout(null).build().timeout == null
         held().timeout(Duration.ofSeconds(5)).build().timeout == Duration.ofSeconds(5)
+    }
+
+    private static final class EventObserver implements GraphQLClientObserver {
+
+        final List<String> events = new CopyOnWriteArrayList<>()
+
+        @Override
+        Object start(String operationName, OperationType operationType) {
+            events << 'start'
+            new Object()
+        }
+
+        @Override
+        void end(Object token, String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
+            events << 'end'
+        }
+    }
+
+    /** A client from the builder, whose client-wide customizer sets the deadline attribute to the given value. */
+    private GraphQLHttpClient.Managed clientWith(String transportName, Object clientWide, GraphQLClientObserver observer = null) {
+        def transport = contexts[transportName].getBean(HttpClientRegistry).getClient(AnnotationMetadata.EMPTY_METADATA)
+        def serving = transportName == 'jdk' ? jdkServing : nettyServing
+        def builder = GraphQLHttpClient.builder().endpoint(URI.create("http://localhost:${serving.port}/hold")).httpClient(transport)
+                .objectMapper(contexts[transportName].getBean(ObjectMapper))
+                .requestCustomizer({ MutableHttpRequest<?> http -> http.setAttribute(GraphQLClientAttributes.TIMEOUT, clientWide) } as Consumer<MutableHttpRequest<?>>)
+        if (observer != null) {
+            builder.observer(observer)
+        }
+        builder.build()
+    }
+
+    void "a client-wide attribute is the default deadline of a call without any other, on the #transport transport"() {
+        given:
+        def server = hold(transport)
+        def client = clientWith(transport, Duration.ofMillis(200))
+
+        when:
+        client.executeBlocking(held().build())
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.timeout
+
+        cleanup:
+        server.release()
+        client?.close()
+
+        where:
+        transport << ['netty', 'jdk']
+    }
+
+    void "the attribute of the call replaces the client-wide one, whichever is shorter, on the #transport transport"() {
+        given:
+        def server = hold(transport)
+        def longDefault = clientWith(transport, Duration.ofSeconds(30))
+        def shortDefault = clientWith(transport, Duration.ofMillis(200))
+        Consumer shorter = { it.setAttribute(GraphQLClientAttributes.TIMEOUT, Duration.ofMillis(200)) } as Consumer
+        Consumer longer = { it.setAttribute(GraphQLClientAttributes.TIMEOUT, Duration.ofSeconds(30)) } as Consumer
+
+        when: 'a shorter deadline of the call ends it long before the client-wide one'
+        longDefault.executeBlocking(held().build(), shorter)
+
+        then:
+        thrown(GraphQLTransportException)
+
+        when: 'a longer deadline of the call outlasts the client-wide one'
+        def future = shortDefault.executeAsync(held().build(), longer)
+        Thread.sleep(700)
+
+        then:
+        !future.done
+
+        when:
+        server.release()
+
+        then:
+        future.get(10, TimeUnit.SECONDS).dataOrThrow() != null
+
+        cleanup:
+        server.release()
+        longDefault?.close()
+        shortDefault?.close()
+
+        where:
+        transport << ['netty', 'jdk']
+    }
+
+    void "the timeout of a request beats the client-wide attribute, on the #transport transport"() {
+        given:
+        def server = hold(transport)
+        def shortDefault = clientWith(transport, Duration.ofMillis(200))
+        def longDefault = clientWith(transport, Duration.ofSeconds(30))
+
+        when: 'a request that states a longer deadline is not cut off by the shorter default of the client'
+        def future = shortDefault.executeAsync(held().timeout(Duration.ofSeconds(30)).build())
+        Thread.sleep(700)
+
+        then:
+        !future.done
+
+        when:
+        server.release()
+
+        then:
+        future.get(10, TimeUnit.SECONDS).dataOrThrow() != null
+
+        when: 'a request that states a shorter deadline is cut off before the longer default of the client'
+        server.reset()
+        long start = System.nanoTime()
+        longDefault.executeBlocking(held().timeout(Duration.ofMillis(200)).build())
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.timeout
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 5_000
+
+        cleanup:
+        server.release()
+        shortDefault?.close()
+        longDefault?.close()
+
+        where:
+        transport << ['netty', 'jdk']
+    }
+
+    void "a client-wide attribute that is not a positive Duration fails the call as a failed future, with no observer start or end"() {
+        given:
+        def observer = new EventObserver()
+        def client = clientWith('netty', value, observer)
+
+        when:
+        client.executeAsync(held().build()).get(5, TimeUnit.SECONDS)
+
+        then:
+        def e = thrown(ExecutionException)
+        e.cause instanceof IllegalArgumentException
+        observer.events.empty
+
+        cleanup:
+        client?.close()
+
+        where:
+        value << ['5s', Duration.ZERO, Duration.ofSeconds(-1)]
     }
 
     void "a non-positive attribute fails the call"() {
