@@ -703,7 +703,7 @@ public class GraphQLToolsConfiguration {
          * Sets the location of a JSON file that the default store reads at startup: one object of the SHA-256 hash (64 hexadecimal
          * digits) to the text of the query, for example {@code classpath:graphql/persisted-queries.json} or
          * {@code file:/etc/app/persisted-queries.json}. These entries are in the store for good, in {@code apq} mode as well as in
-         * {@code allow-list} mode. A missing file, a malformed entry or an application {@link io.micronaut.graphql.tools.execution.PersistedQueryStore}
+         * {@code allow-list} mode. A missing file, a malformed entry or an application {@link io.micronaut.graphql.tools.persisted.PersistedQueryStore}
          * bean (which holds its own queries) fails the startup. In a native image the file is a resource that the image must
          * include. Default: none.
          *

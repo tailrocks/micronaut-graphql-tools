@@ -24,7 +24,7 @@ import io.micronaut.core.io.ResourceResolver;
 import io.micronaut.core.util.clhm.ConcurrentLinkedHashMap;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.PersistedQueriesConfiguration;
-import io.micronaut.graphql.tools.execution.PersistedQueryStore;
+import io.micronaut.graphql.tools.persisted.PersistedQueryStore;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;

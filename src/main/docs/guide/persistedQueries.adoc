@@ -46,7 +46,7 @@ An Apollo client sends the hash alone first. On `PERSISTED_QUERY_NOT_FOUND` it s
 
 == The store
 
-The queries live in a api:io.micronaut.graphql.tools.execution.PersistedQueryStore[]: `find(hash)` returns the text or `null`, and `put(hash, query)` remembers one (the default of `put` does nothing, which suits a read-only store). The hash that the library passes is always in lower case. Both methods run on the executor of the operations, in the propagated context of the request, so a store may block, for example to ask a shared cache; with `execution.executor: none` they run on the thread that received the request. A store that throws makes the operation fail with the generic `INTERNAL_ERROR`, and the failure is logged.
+The queries live in a api:io.micronaut.graphql.tools.persisted.PersistedQueryStore[]: `find(hash)` returns the text or `null`, and `put(hash, query)` remembers one (the default of `put` does nothing, which suits a read-only store). The hash that the library passes is always in lower case. Both methods run on the executor of the operations, in the propagated context of the request, so a store may block, for example to ask a shared cache; with `execution.executor: none` they run on the thread that received the request. A store that throws makes the operation fail with the generic `INTERNAL_ERROR`, and the failure is logged.
 
 The library's default store is a bean that a `PersistedQueryStore` bean of the application replaces. It keeps the queries that clients registered in a bounded least-recently-used map, the structure of the parsed-document cache, bounded by `store-size` entries and by `store-max-characters`, the characters of all their texts added up, and it holds the queries of `location` in an immutable map beside it. An `apq` store that is full forgets the query that was used least, and the next client request with the hash gets `PERSISTED_QUERY_NOT_FOUND` and sends the text again.
 
@@ -57,7 +57,7 @@ A client may send any text together with the hash that it computed, so `apq` mod
 The allow-list needs its entries before the first request. There are two sources, and the file is the one for a client build that produces a manifest:
 
 * `persisted-queries.location` is a JSON object of hash to text, for example `{ "29be...": "{ viewer { name } }" }`, at a `classpath:` or `file:` location. The default store reads it at startup. A missing file, a key that is not a SHA-256 hash, a value that is not a text, or an `allow-list` with no entries fails the startup with a message that names the key. In a native image the file is a resource that the image has to include.
-* A api:io.micronaut.graphql.tools.execution.PersistedQueryStore[] bean of the application holds its own queries, from wherever it loads them; setting `location` as well fails the startup, because the file would be ignored.
+* A api:io.micronaut.graphql.tools.persisted.PersistedQueryStore[] bean of the application holds its own queries, from wherever it loads them; setting `location` as well fails the startup, because the file would be ignored.
 
 snippet::example.persistedqueries.PersistedQueryFixtures[project-base="test-suite", source="test", tags="store", indent="0"]
 

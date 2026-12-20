@@ -21,7 +21,7 @@ import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer
-import io.micronaut.graphql.tools.execution.PersistedQueryStore
+import io.micronaut.graphql.tools.persisted.PersistedQueryStore
 import jakarta.inject.Singleton
 
 // An application with one query, and, in the environment of the store, a PersistedQueryStore bean that holds the documents of an

@@ -22,7 +22,7 @@ import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.PersistedQueryMode;
-import io.micronaut.graphql.tools.execution.PersistedQueryStore;
+import io.micronaut.graphql.tools.persisted.PersistedQueryStore;
 import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
 import io.micronaut.graphql.tools.internal.execution.ExecutionContextAvailability;
 import jakarta.inject.Singleton;

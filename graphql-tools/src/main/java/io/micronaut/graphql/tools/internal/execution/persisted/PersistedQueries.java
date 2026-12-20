@@ -24,7 +24,7 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.PersistedQueriesConfiguration;
 import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
-import io.micronaut.graphql.tools.execution.PersistedQueryStore;
+import io.micronaut.graphql.tools.persisted.PersistedQueryStore;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 
 import java.nio.ByteBuffer;

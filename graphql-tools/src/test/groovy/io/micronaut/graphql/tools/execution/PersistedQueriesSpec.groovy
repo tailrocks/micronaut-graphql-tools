@@ -31,6 +31,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
+import io.micronaut.graphql.tools.persisted.PersistedQueryStore
 import io.micronaut.graphql.tools.internal.http.LibraryGraphQLController
 import io.micronaut.graphql.tools.internal.protection.MutationOverGetException
 import io.micronaut.http.HttpHeaders

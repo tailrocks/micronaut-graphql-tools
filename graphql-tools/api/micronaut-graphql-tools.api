@@ -451,11 +451,6 @@ public final class io.micronaut.graphql.tools.execution.GraphQLTransport extends
   public static io.micronaut.graphql.tools.execution.GraphQLTransport[] values();
 }
 
-public interface io.micronaut.graphql.tools.execution.PersistedQueryStore {
-  public abstract java.lang.String find(java.lang.String);
-  public default void put(java.lang.String, java.lang.String);
-}
-
 public interface io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings {
   public abstract java.lang.String getSchemaSha256();
   public abstract void register(io.micronaut.graphql.tools.generated.GraphQLGeneratedBindings$Registrar);
@@ -569,6 +564,11 @@ public final class io.micronaut.graphql.tools.mapping.TypeMappingContext impleme
   public java.lang.String getMappedMethod();
   public java.lang.String getMessage(java.lang.String);
   public java.util.Optional<graphql.language.InputValueDefinition> getInputValueDefinition();
+}
+
+public interface io.micronaut.graphql.tools.persisted.PersistedQueryStore {
+  public abstract java.lang.String find(java.lang.String);
+  public default void put(java.lang.String, java.lang.String);
 }
 
 public interface io.micronaut.graphql.tools.resolver.MutationResolver {
