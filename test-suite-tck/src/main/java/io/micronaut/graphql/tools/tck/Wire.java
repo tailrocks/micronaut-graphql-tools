@@ -27,6 +27,7 @@ import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -87,12 +88,45 @@ final class Wire {
 
     static Reply post(HttpClient client, JsonMapper json, String authority, Map<String, String> headers, String query)
             throws IOException, InterruptedException {
+        return post(client, json, authority, headers, Map.of("query", query));
+    }
+
+    /** Posts the members as the JSON body of the request. */
+    static Reply post(HttpClient client, JsonMapper json, String authority, Map<String, String> headers, Map<String, Object> members)
+            throws IOException, InterruptedException {
+        return postText(client, authority, headers, json.writeValueAsString(members), json);
+    }
+
+    /** Posts the text, which is the body of the request as it is, so a member of any JSON type can be sent. */
+    static Reply postText(HttpClient client, String authority, Map<String, String> headers, String body, JsonMapper json)
+            throws IOException, InterruptedException {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://" + authority + "/graphql"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("query", query))));
+                .POST(HttpRequest.BodyPublishers.ofString(body));
         headers.forEach(builder::header);
-        HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return reply(client, json, builder.build());
+    }
+
+    /** Sends a GET with the query string, which the caller has encoded. */
+    static Reply get(HttpClient client, JsonMapper json, String authority, String queryString)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://" + authority + "/graphql?" + queryString))
+                .header("Accept", "application/json").GET().build();
+        return reply(client, json, request);
+    }
+
+    /** Posts an empty JSON body to the endpoint with the query string, which the caller has encoded. */
+    static Reply postTo(HttpClient client, JsonMapper json, String authority, String queryString)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://" + authority + "/graphql" + queryString))
+                .header("Content-Type", "text/plain").header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+        return reply(client, json, request);
+    }
+
+    private static Reply reply(HttpClient client, JsonMapper json, HttpRequest request) throws IOException, InterruptedException {
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         return new Reply(response.statusCode(), response.headers().map(), json.readValue(response.body(), OBJECT));
     }
 
@@ -111,6 +145,15 @@ final class Wire {
      */
     static List<Map<String, Object>> websocket(HttpClient client, JsonMapper json, String authority, Map<String, String> headers,
                                                List<String> queries) throws Exception {
+        return websocket(client, json, authority, headers, queries, Map.of());
+    }
+
+    /**
+     * Like the connection above, with the members added to the payload of every {@code subscribe} message, for example
+     * {@code extensions}.
+     */
+    static List<Map<String, Object>> websocket(HttpClient client, JsonMapper json, String authority, Map<String, String> headers,
+                                               List<String> queries, Map<String, Object> members) throws Exception {
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         WebSocket.Listener listener = new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder();
@@ -138,7 +181,9 @@ final class Wire {
             List<Map<String, Object>> payloads = new ArrayList<>();
             for (int i = 0; i < queries.size(); i++) {
                 String id = String.valueOf(i + 1);
-                socket.sendText(json.writeValueAsString(Map.of("id", id, "type", "subscribe", "payload", Map.of("query", queries.get(i)))), true)
+                Map<String, Object> payload = new LinkedHashMap<>(members);
+                payload.put("query", queries.get(i));
+                socket.sendText(json.writeValueAsString(Map.of("id", id, "type", "subscribe", "payload", payload)), true)
                         .get(SECONDS, TimeUnit.SECONDS);
                 Map<String, Object> next = json.readValue(poll(received), OBJECT);
                 while ("complete".equals(next.get("type")) && !id.equals(next.get("id"))) {
@@ -148,11 +193,11 @@ final class Wire {
                     throw new AssertionError("expected next of operation " + id + " but received " + next);
                 }
                 @SuppressWarnings("unchecked")
-                Map<String, Object> payload = (Map<String, Object>) next.get("payload");
-                if (payload == null) {
+                Map<String, Object> result = (Map<String, Object>) next.get("payload");
+                if (result == null) {
                     throw new AssertionError("the next message of operation " + id + " has no payload: " + next);
                 }
-                payloads.add(payload);
+                payloads.add(result);
             }
             return payloads;
         } finally {

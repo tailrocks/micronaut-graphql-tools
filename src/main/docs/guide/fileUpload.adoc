@@ -25,13 +25,13 @@ snippet::example.fileupload.UploadMutation[project-base="test-suite", source="te
 
 == The request
 
-A request follows the https://github.com/jaydenseric/graphql-multipart-request-spec[GraphQL multipart request specification]: an `operations` part with the query, the operation name and the variables (`null` where a file goes), a `map` part that names, for each file part, the paths it replaces, and the file parts. A path starts with `variables`, followed by object keys and list indexes: `variables.file`, `variables.input.cover`, `variables.input.pages.0`. A nullable `Upload` variable may be left out of the map. The files may come before the two JSON parts.
+A request follows the https://github.com/jaydenseric/graphql-multipart-request-spec[GraphQL multipart request specification]: an `operations` part with the query, the operation name, the variables (`null` where a file goes) and the `extensions` (see <<request-extensions,Request extensions>>), a `map` part that names, for each file part, the paths it replaces, and the file parts. A path starts with `variables`, followed by object keys and list indexes: `variables.file`, `variables.input.cover`, `variables.input.pages.0`. A nullable `Upload` variable may be left out of the map. The files may come before the two JSON parts.
 
 snippet::example.fileupload.UploadHandlingSpec[project-base="test-suite", source="test", tags="top-level", indent="0"]
 
 snippet::example.fileupload.UploadHandlingSpec[project-base="test-suite", source="test", tags="input-object", indent="0"]
 
-A batch (an `operations` part that is an array) is not supported. A request that does not follow the specification is answered with `400 Bad Request` and a body with one error, whose `extensions.code` is `INVALID_MULTIPART_REQUEST` (`GraphQLUpload.INVALID_REQUEST_CODE`): there is no `operations` or `map` part, a part is not valid JSON, the `operations` part has no `query`, the map names a part that the request does not have, a path does not exist in the variables, a path has no `null` placeholder in the variables (the key must be there with the value `null`, as the specification requires), or a part is sent twice.
+A batch (an `operations` part that is an array) is not supported. A request that does not follow the specification is answered with `400 Bad Request` and a body with one error, whose `extensions.code` is `INVALID_MULTIPART_REQUEST` (`GraphQLUpload.INVALID_REQUEST_CODE`): there is no `operations` or `map` part, a part is not valid JSON, the `operations` part has no `query`, its `extensions` is not a JSON object, the map names a part that the request does not have, a path does not exist in the variables, a path has no `null` placeholder in the variables (the key must be there with the value `null`, as the specification requires), or a part is sent twice.
 
 snippet::example.fileupload.UploadHandlingSpec[project-base="test-suite", source="test", tags="invalid", indent="0"]
 

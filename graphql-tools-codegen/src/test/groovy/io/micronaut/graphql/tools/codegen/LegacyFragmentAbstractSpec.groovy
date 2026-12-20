@@ -165,6 +165,16 @@ class LegacyFragmentAbstractSpec extends Specification {
         files.findAll { it.path().endsWith('Query.java') }.every { !it.content().contains('implements com.example.model') }
     }
 
+    def "the fallback member of every sealed interface, in the selections and in the fragments, implements OtherType and the other members do not"() {
+        given:
+        def selections = compiled.otherTypeMembers(loader)
+
+        expect:
+        selections.size() == 9
+        selections.every { it.marked.size() == 1 && it.marked.first().startsWith('As') }
+        selections.every { it.unmarked.size() >= 1 }
+    }
+
     def "the generated sources also compile against the documented class path of the generated client"() {
         when:
         def plain = ClientCompilation.plain(Files.createTempDirectory(dir, 'legacy-fragment-abstract-plain'), files)

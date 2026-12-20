@@ -15,9 +15,13 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.http.cookie.Cookie
@@ -28,7 +32,8 @@ import reactor.core.publisher.Flux
 import java.security.Principal
 
 // The fixtures of the TCK scenario `http-access`: resolvers that set a cookie and a header on the response, read a header of
-// the request, and ask for the response in the plain and in the optional form.
+// the request, and ask for the response in the plain and in the optional form. A contributor copies the `extensions` of the
+// `ExecutionInput` into the context, and a resolver returns them as text.
 
 // tag::http-access[]
 @CompileStatic
@@ -41,6 +46,12 @@ class HttpAccessQueries {
         response.cookie(Cookie.of('session', 'abc').httpOnly(true).path('/'))
         response.header('X-Resolver', 'set')
         true
+    }
+
+    String haRequestExtensions(DataFetchingEnvironment environment) {
+        Map<String, Object> extensions = environment.graphQlContext.get('tck.extensions') as Map<String, Object>
+        // String.valueOf, not toString(): Groovy writes a Map as [key:value], and the check expects the Java form
+        String.valueOf(new TreeMap<String, Object>(extensions))
     }
 
     String haRequestHeader(HttpRequest<?> request) {
@@ -92,3 +103,16 @@ class HttpAccessQueries {
     }
 }
 // end::http-access[]
+
+// tag::request-extensions[]
+@CompileStatic
+@Singleton
+@Requires(property = 'tck.scenario', value = 'http-access')
+class ExtensionsContributor implements GraphQLContextContributor {
+
+    @Override
+    void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+        context.put('tck.extensions', request.executionInput.extensions)
+    }
+}
+// end::request-extensions[]

@@ -77,6 +77,23 @@ class ObservabilityTest extends ObservabilityExampleSpec {
     }
 
     @Test
+    void aSharedDataLoaderCacheCountsAMissThenAHit() {
+        Map<String, Object> properties = Map.of(
+                "micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.scope", "global",
+                "micronaut.graphql.tools.execution.shared-data-loaders.observed-titles.max-size", 10);
+        try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {
+            assertTrue(invoke(context, "query L { observedLoaded }").getErrors().isEmpty());
+            assertTrue(invoke(context, "query L { observedLoaded }").getErrors().isEmpty());
+
+            MeterRegistry meters = context.getBean(MeterRegistry.class);
+            assertEquals(1d, meters.find("graphql.dataloader.cache.lookups")
+                    .tags("loader", "observedTitles", "result", "miss").counter().count());
+            assertEquals(1d, meters.find("graphql.dataloader.cache.lookups")
+                    .tags("loader", "observedTitles", "result", "hit").counter().count());
+        }
+    }
+
+    @Test
     void aDataLoaderBatchHasASpanThatIsAChildOfTheRequestSpanWhenTheTimingIsOn() {
         Map<String, Object> properties = Map.of("micronaut.graphql.tools.execution.data-loader-timing", true);
         try (ApplicationContext context = ApplicationContext.run(properties, ObservabilityFixtures.OBSERVED)) {

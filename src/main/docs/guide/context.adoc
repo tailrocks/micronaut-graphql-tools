@@ -18,6 +18,31 @@ snippet::example.tck.PerExecutionContextScenario[project-base="test-suite", sour
 * A contributor rejects an operation by throwing a `graphql.GraphQLError` (for example `GraphqlErrorException`): its error is the only error of the response, with `data` of `null`, and no resolver runs. Any other exception is logged at ERROR and the response carries one generic error, `extensions.code` `INTERNAL_ERROR`, without the message of the exception. See <<errors,Errors>>.
 * State that belongs to one request lives in the context of its execution, never in a singleton: a singleton is shared by all concurrent requests.
 
+== Set the locale, the execution id, the root and the local context
+
+A contributor writes only the `GraphQLContext`. What lives on the `ExecutionInput` itself (the locale, the execution id, the root object, the local context and, on the graphql-java lines that still read it, the legacy context object) is set by a api:io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor[] bean (experimental, see <<experimentalTypes>>). It has the placement of a context contributor: it runs on the execution executor, inside the propagated context, after every `GraphQLContextContributor`, once per execution, on HTTP and on both WebSocket protocols alike, so it may block (a session lookup, for example) and may read the upgrade request or the connection attributes of a WebSocket connection through the api:io.micronaut.graphql.tools.execution.GraphQLExecutionRequest[]. The `GraphQLExecutionInputCustomizer` runs on the subscribing thread instead, which is the event loop for an HTTP request.
+
+[source,java]
+----
+@Singleton
+class CorrelationContributor implements GraphQLExecutionInputContributor {
+
+    @Override
+    public ExecutionInput contribute(ExecutionInput input, GraphQLExecutionRequest request) {
+        String correlation = request.getHttpRequest() == null ? null : request.getHttpRequest().getHeaders().get("X-Correlation-Id");
+        return input.transform(builder -> builder
+                .locale(Locale.CANADA_FRENCH)
+                .executionId(ExecutionId.from(correlation == null ? "none" : correlation)));
+    }
+}
+----
+
+* The beans run in the order of `@Order` (or `Ordered#getOrder()`), lowest first, and each one receives the input that the one before returned (`request.getExecutionInput()` is that input). With no bean the library does nothing here.
+* A contributor returns the input, usually `input.transform(...)`; it never returns `null`. A `null` is a bug in the contributor: the operation is answered with the generic error below and the later contributors do not run. To leave the input unchanged, return it.
+* Return `input.transform(...)`: it keeps the query, the operation name, the variables, the extensions, the `GraphQLContext` and the `DataLoaderRegistry` of the execution as they are.
+* A fresh `ExecutionInput.newExecutionInput()...` must carry the query, the operation name, the variables and the extensions itself; the library does not copy them. Any `DataLoaderRegistry` on it is replaced by the library's one, so the batch loaders still work. The entries that the library's context holds at that moment and the fresh context lacks (the library's state, the values of the context contributors) are copied into the fresh context; a value that the contributor put there under the same key wins. The copy is a snapshot: a value that is written later to the original context object, for example by a lazy supplier or through a reference that a `GraphQLContextContributor` kept, is not seen in the fresh context. Write context values in a `GraphQLContextContributor`, or use `input.transform(...)`.
+* The failure rules are those of the context contributors: a `GraphQLError` rejects the operation with that error, and any other exception is logged at ERROR and answered with one generic error.
+
 == Related pages
 
 * The module `micronaut-graphql-tools-security` puts the `Authentication` in the context with a contributor, see <<security,Security>>.

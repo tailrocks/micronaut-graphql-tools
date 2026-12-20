@@ -1,5 +1,6 @@
 package com.example.model;
 
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import javax.annotation.processing.Generated;
 
@@ -10,5 +11,5 @@ import javax.annotation.processing.Generated;
 @Serdeable
 public record SearchSearchOther(
         String __typename
-) implements SearchSearch {
+) implements SearchSearch, OtherType {
 }

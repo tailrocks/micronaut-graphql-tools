@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import java.util.Objects;
 import javax.annotation.processing.Generated;
@@ -214,7 +215,7 @@ public final class LibraryNodeQuery implements OperationDescriptor<LibraryNodeQu
     public record AsNode(
             String __typename,
             String id
-    ) implements Node {
+    ) implements Node, OtherType {
     }
 
     /**

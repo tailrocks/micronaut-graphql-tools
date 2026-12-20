@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.upload
 
+import graphql.execution.instrumentation.InstrumentationState
+import graphql.execution.instrumentation.SimplePerformantInstrumentation
+import graphql.execution.instrumentation.parameters.InstrumentationCreateStateParameters
 import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.context.ApplicationContext
@@ -41,6 +44,8 @@ import spock.lang.Specification
 class MultipartUploadSpec extends Specification {
 
     static final String SPEC_NAME = 'MultipartUploadSpec'
+
+    static final List<Map<String, Object>> SEEN = Collections.synchronizedList([])
 
     @Language('GraphQL')
     static final String SCHEMA = '''
@@ -225,6 +230,22 @@ input DocumentInput {
         response.errors
     }
 
+    void "the extensions of the operations part reach the execution input"() {
+        given:
+        SEEN.clear()
+
+        when:
+        def response = postOk(MultipartBody.builder()
+                .addPart('operations', '{"query":"{ ping }","extensions":{"persistedQuery":{"version":1}}}')
+                .addPart('map', '{}').build())
+        def plain = postOk(MultipartBody.builder().addPart('operations', '{"query":"{ ping }"}').addPart('map', '{}').build())
+
+        then:
+        response.errors == null
+        plain.errors == null
+        SEEN == [[persistedQuery: [version: 1]], [:]]
+    }
+
     void "#why returns a 400 with an error that has the code"() {
         when:
         def e = postFailing(body)
@@ -257,6 +278,7 @@ input DocumentInput {
         'a path that two entries name' | 'not a null placeholder' | withFile(withFile(MultipartBody.builder().addPart('operations', '{"query":"{ping}","variables":{"file":null}}').addPart('map', '{"0":["variables.file"],"1":["variables.file"]}'), '0', 'f', 'x'), '1', 'g', 'y').build()
         'an operations part without a query' | "has no 'query'" | MultipartBody.builder().addPart('operations', '{"variables":{}}').addPart('map', '{}').build()
         'a blank query' | "has no 'query'" | MultipartBody.builder().addPart('operations', '{"query":"  "}').addPart('map', '{}').build()
+        'extensions that are no object' | "'extensions'"          | MultipartBody.builder().addPart('operations', '{"query":"{ping}","extensions":[1]}').addPart('map', '{}').build()
         'a part sent twice'          | 'more than once'           | MultipartBody.builder().addPart('operations', '{"query":"{ping}"}').addPart('map', '{}').addPart('map', '{}').build()
     }
 
@@ -266,6 +288,16 @@ input DocumentInput {
 
         then:
         json.readValue(response, Map).data.ping == 'pong'
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Singleton
+    static class Capture extends SimplePerformantInstrumentation {
+        @Override
+        InstrumentationState createState(InstrumentationCreateStateParameters parameters) {
+            SEEN << new LinkedHashMap<String, Object>(parameters.executionInput.extensions)
+            return null
+        }
     }
 
     @Singleton

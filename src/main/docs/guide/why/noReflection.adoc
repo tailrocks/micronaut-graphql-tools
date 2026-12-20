@@ -16,7 +16,7 @@ The claim is not "zero proxy". Micronaut AOP advice, such as an interceptor on a
 |===
 |Statement |Check
 |No class of the library and the binding module uses `java.lang.reflect` (other than `Modifier`), `Class` lookups or `java.lang.invoke`. |`ArchitectureRulesSpec` in the `graphql-tools` module reads the bytecode of both modules. Its allowlist of exceptions is empty.
-|The native image of the library needs no reflection metadata of its own. |The `micronaut-graphql-tools` jar registers resources only (`resource-config.json`), and the Java and Kotlin example suites carry no `reflect-config.json`. Both suites run their tests as native binaries (see <<nativeImage,Native Image>>).
+|The native image of the library needs one reflection entry of its own: the request body of its HTTP controller, which a JSON mapper that is not Micronaut Serialization reads by reflection. |The `micronaut-graphql-tools` jar ships that one entry (`reflect-config.json`, kept in step with the class by `NativeReflectConfigSpec`) beside its `resource-config.json`, the library reads no class through `java.lang.reflect` (`ArchitectureRulesSpec`), and the Java and Kotlin example suites carry no `reflect-config.json`. Both suites run their tests as native binaries (see <<nativeImage,Native Image>>).
 |The Groovy example is checked natively by a smoke test. |`:test-suite-groovy:nativeSmokeTest` builds the Groovy example's executable and asserts its responses. The Groovy example carries a `reflect-config.json` for the Groovy runtime (see <<groovy,Groovy>>).
 |===
 
