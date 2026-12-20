@@ -375,6 +375,11 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public default boolean decoratesTrivialFields();
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLProtectionListener {
+  public default void measured(graphql.ExecutionInput, java.lang.String, int, long);
+  public default void rejected(graphql.ExecutionInput, java.lang.String, java.lang.String, int);
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
   public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }
