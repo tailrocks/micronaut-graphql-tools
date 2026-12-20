@@ -90,6 +90,8 @@ final class WsSessionState {
     void startInitTimeout(TaskScheduler scheduler, Duration wait, WebSocketSession session) {
         Future<?> timeout = scheduler.schedule(wait, () -> {
             if (!acknowledged && !closed) {
+                // the state first: an interceptor that accepts now must find the connection closed, as it does after onClose
+                close();
                 session.close(INIT_TIMEOUT);
             }
         });
