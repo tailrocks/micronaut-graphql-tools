@@ -17,12 +17,12 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.core.annotation.Creator
 import io.micronaut.core.annotation.Introspected
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.core.beans.BeanIntrospector
 import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.input.ArgumentValue
+import org.jspecify.annotations.Nullable
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -298,6 +298,18 @@ type Query {
         made.at == java.time.Instant.EPOCH
         made.fee == java.math.BigDecimal.ONE
         alert.getConstructor().newInstance().level == null
+    }
+
+    def "with inputStyle BEAN the model package that holds the input beans is not null-marked"() {
+        given:
+        def files = generate(options())
+
+        expect:
+        files.find { it.path() == 'com/example/model/package-info.java' }.content() == 'package com.example.model;\n'
+        files.find { it.path() == 'com/example/model/BookInput.java' }.content().contains('private @Nullable String id;')
+        files.find { it.path() == 'com/example/model/BookInput.java' }.content().contains('public boolean equals(@Nullable Object other)')
+        generate(Options.builder().packageName('com.example').build()).find { it.path() == 'com/example/model/package-info.java' }.content()
+                .startsWith('@NullMarked')
     }
 
     def "the output is deterministic"() {

@@ -45,6 +45,8 @@ expect("the workflow itself", [".github/workflows/gradle.yml"], True)
 expect("the setup action", [".github/actions/setup-build/action.yml"], True)
 expect("the download retry wrapper", [".github/scripts/retry-on-download-failure.sh"], True)
 expect("the push gate script (every gate step runs it)", [".github/scripts/push-gate.sh"], True)
+expect("the list of the executed tests (every job that runs tests runs it)", [".github/scripts/list-executed-tests.py"], True)
+expect("the test of the list of the executed tests is a script test", [".github/scripts/test-list-executed-tests.py"], False)
 expect("the push gate test is a gate script test", [".github/scripts/test-push-gate.sh"], False)
 expect("the tested tree script (every gate step runs it on a push)", [".github/scripts/tested-tree.sh"], True)
 expect("the tested tree test is a gate script test", [".github/scripts/test-tested-tree.sh"], False)
@@ -90,6 +92,7 @@ CLASS_CASES = [
     ("the download wrapper every heavy job runs", [".github/scripts/retry-on-download-failure.sh"], (True, True, True, True)),
     ("the classifier itself", [".github/scripts/classify-changes.py"], (True, True, True, True)),
     ("the push gate script every gate step runs", [".github/scripts/push-gate.sh"], (True, True, True, True)),
+    ("the list of the executed tests every job runs", [".github/scripts/list-executed-tests.py"], (True, True, True, True)),
     ("the tested tree script every gate step runs on a push", [".github/scripts/tested-tree.sh"], (True, True, True, True)),
     ("the workflow", [".github/workflows/gradle.yml"], (True, True, True, True)),
     ("the setup action", [".github/actions/setup-build/action.yml"], (True, True, True, True)),

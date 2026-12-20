@@ -168,8 +168,13 @@ subprojects {
     /** the regular expression for the names of the cases to build, or {@code null} for every Kotlin case */
     private final String only
 
-    KotlinBatchCompiler(Corpus corpus, Path buildDir, Processor processor = Processor.KSP, String only = CorpusFixtures.only()) {
+    /** the slice of the covered cases that this build holds (the CI job {@code kotlin corpus} runs one slice per leg) */
+    private final CorpusSlice shard
+
+    KotlinBatchCompiler(Corpus corpus, Path buildDir, Processor processor = Processor.KSP, String only = CorpusFixtures.only(),
+                        CorpusSlice shard = CorpusSlice.kotlin()) {
         this.only = only
+        this.shard = shard
         this.corpus = corpus
         this.buildDir = buildDir
         this.processor = processor
@@ -191,6 +196,14 @@ subprojects {
         }
         return processor == Processor.KSP ? !corpusCase.hasTag('kapt:only')
                 : corpusCase.hasTag('lang:all') || corpusCase.hasTag('kapt:yes') || corpusCase.hasTag('kapt:only')
+    }
+
+    /**
+     * The cases that a build of this backend holds: the covered ones that {@code only} names, cut to the slice of the CI leg. The build and
+     * the spec that judges it ({@code KotlinCorpusSpec}) both read the cases from here, so a leg judges exactly what it built.
+     */
+    static List<CorpusCase> selectedCases(Corpus corpus, Processor processor, String only, CorpusSlice slice) {
+        return slice.select(corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }) { CorpusCase c -> c.name }
     }
 
     /** Under kapt, {@code compile.kapt.txt} is what the case reports where the stubs hold less than KSP reads, when the case has it. */
@@ -297,7 +310,7 @@ subprojects {
     private void build() {
         buildDir.toFile().deleteDir()
         Files.createDirectories(buildDir)
-        List<CorpusCase> cases = corpus.cases.findAll { covers(processor, it) && (only == null || it.name ==~ only) }
+        List<CorpusCase> cases = selectedCases(corpus, processor, only, shard)
         List<String> projects = cases.collectMany { it.processorAbsent() ? [projectName(it)] : [projectName(it), checkedName(it)] }
         // `a-b/c` and `a/b-c` would share the project `a-b-c`: refuse instead of mixing two cases
         Set<String> seen = new HashSet<>()

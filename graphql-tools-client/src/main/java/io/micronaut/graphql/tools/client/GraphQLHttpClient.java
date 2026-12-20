@@ -419,6 +419,61 @@ public interface GraphQLHttpClient {
         }
 
         /**
+         * Sets whether the client sends the W3C trace context of the caller on every call: the {@code traceparent} header, and the
+         * {@code tracestate} header when the span has a trace state. The default is {@code false}, so that a call to a host that is not
+         * yours carries no trace header unless you ask for it.
+         *
+         * <p>The context is that of the OpenTelemetry span that is current on the thread that makes the call (that subscribes, for the
+         * {@code Publisher} variants), read when the request is built and before it is handed to the transport, so it does not depend on
+         * the thread that sends or completes the call. When no valid span is current the call carries no trace header: the client starts
+         * no trace of its own and creates no span. The server span of the call is then a child of the span that was current, which the
+         * application creates, for example with the OpenTelemetry Java agent or instrumentation of its own.</p>
+         *
+         * <p>The headers are set after the client-wide {@link #header(String, String) headers} and before the client-wide customizers and the
+         * headers of the session, so each of those can replace or remove them, and the customizer of a call has the last word. They never include baggage: see
+         * {@link #propagateBaggage(boolean)}. An injected client is not affected by this setting: Micronaut Tracing propagates the context
+         * of an injected client with the propagators that its {@code OpenTelemetry} bean is configured with.</p>
+         *
+         * <p>Setting it to {@code true} requires the OpenTelemetry API ({@code io.opentelemetry:opentelemetry-api}) on the class path of the
+         * application, which this library does not bring: {@link #build()} fails with an {@link IllegalStateException} when it is missing.
+         * A client built with the setting off does not load any OpenTelemetry class.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the trace context of the current span
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateTraceContext(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateTraceContext");
+        }
+
+        /**
+         * Sets whether the client sends the OpenTelemetry baggage of the caller on every call, as the W3C {@code baggage} header. The
+         * default is {@code false}. It is independent of {@link #propagateTraceContext(boolean)}: baggage is application data (a tenant,
+         * a user, a feature flag) that the application put there for its own services, so it is a separate decision from the trace
+         * identifiers, and neither setting implies the other.
+         *
+         * <p>The baggage is that of the current context of the thread that makes the call, with the same timing, ordering and
+         * class-path requirement as {@link #propagateTraceContext(boolean)}. A call whose context holds no baggage carries no header.
+         * Every entry of the baggage is sent, to the one host of the endpoint, so turn this on only for a server that you trust with
+         * all of it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the baggage of the current context
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateBaggage(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateBaggage");
+        }
+
+        /**
          * Builds the client. When no HTTP client was supplied, the result owns the client it creates, from the configuration of
          * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set. Without a configuration, that client does not
          * follow redirects ({@code followRedirects} is off): a 3xx status ends a call with a
@@ -426,8 +481,9 @@ public interface GraphQLHttpClient {
          * request. Its other settings are those of Micronaut.
          *
          * @return a managed client
-         * @throws IllegalStateException when the endpoint or mapper is missing, or when both an HTTP client and an HTTP client
-         *                               configuration were supplied
+         * @throws IllegalStateException when the endpoint or mapper is missing, when both an HTTP client and an HTTP client
+         *                               configuration were supplied, or when a propagation setting is on and the OpenTelemetry API is
+         *                               missing or incompatible
          * @throws IllegalArgumentException when the endpoint is not a valid absolute HTTP(S) URI
          */
         Managed build();
