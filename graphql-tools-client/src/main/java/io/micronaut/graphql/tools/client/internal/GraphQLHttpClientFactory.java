@@ -74,6 +74,6 @@ final class GraphQLHttpClientFactory {
                                                    @Nullable HttpClient ownedTransport,
                                                    @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
-                sessionClock, failOnErrorStatus, null, ownedTransport, ownedMapper);
+                sessionClock, failOnErrorStatus, ownedTransport, ownedMapper);
     }
 }

@@ -40,8 +40,9 @@ class GraphQLHttpClientFactorySpec extends Specification {
         def injectionPoint = Stub(InjectionPoint) {
             getAnnotationMetadata() >> context.getBeanDefinition(StubClient).annotationMetadata
         }
-        new GraphQLHttpClientFactory().graphQLHttpClient(injectionPoint, context.getBean(HttpClientRegistry),
-                context.getBean(GraphQLCodec), context.getBean(GraphQLClientConfiguration), [], context.getBean(ServiceEndpoints), transports)
+        def assembler = new ClientAssembler(context.getBean(HttpClientRegistry), context.getBean(GraphQLCodec),
+                context.getBean(GraphQLClientConfiguration), context.getBean(ServiceEndpoints), transports)
+        new GraphQLHttpClientFactory().graphQLHttpClient(injectionPoint, assembler, [])
     }
 
     void "a session of a client in a context without the subscription transport refuses a WebSocket and says so"() {
