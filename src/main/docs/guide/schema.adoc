@@ -116,12 +116,44 @@ The default is `classpath:graphql/**/*.graphqls`: every `.graphqls` file under `
 
 A location is a scheme and an Ant-style path (`*`, `**`, `?`). A path without wildcards names one file and fails when it is missing. A wildcard needs a directory before it. Several locations are read in order and merged.
 
+[[expectedFiles]]
+=== Expected files
+
+A location that still matches other files does not report a file that went missing: a resource filter, a rename or a packaging change can drop one `.graphqls` file from the jar, and the schema then loses its types, or fails later with an error that does not name the file. List the files the application needs, and the startup compares the list with the files the locations found:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      schema:
+        expected:
+          - graphql/schema.graphqls
+          - graphql/orders.graphqls
+----
+
+When `micronaut.graphql.tools.schema.expected` is set, a difference fails the startup with code `schema-not-found` and one message that names every expected file that is missing and every file found that is not expected, each list sorted:
+
+[source,text]
+----
+[schema-not-found] The schema files found for micronaut.graphql.tools.schema.locations=[classpath*:graphql/**/*.graphqls] differ from micronaut.graphql.tools.schema.expected: missing [graphql/orders.graphqls]; unexpected [graphql/billing.graphqls]. Fix the packaging, the locations or the expected list.
+----
+
+Unset or empty, nothing is compared and nothing changes. The comparison runs when the application starts; the compile-time processor does not compare the list. The check works the same on the JVM and in a native image, where the files come from the schema index. A name is compared as follows:
+
+* A name is the path of the file on the classpath, with forward slashes (`graphql/orders.graphqls`), not the name of the jar that holds it. The name that the message gives for a file is the same.
+* A leading slash is ignored, and so is the order of the list and a name that is listed twice. A name with a scheme (`classpath:`, `file:`, a drive letter), a wildcard or no characters fails the startup with code `schema-not-found`, the way an invalid location does.
+* A file that two classpath entries hold, as with `classpath*:` and two jars, counts once: the name is found if either entry has it, and the check does not tell which.
+* A file read from a `file:` location has no classpath name, so it is named by its path below the directory of the location, or by its file name when the location names the file.
+* Every file that a location finds counts, one that is skipped because it is empty or holds only operations included, so list it too when a location matches it.
+* Nothing is compared when the application provides a `TypeDefinitionRegistry` bean, because no file is read then.
+
 == Rules
 
 * A schema without a `schema { }` block but with a `Query` type uses the object types `Query`, `Mutation` and `Subscription` that it defines as the root operation types.
 * The default reads `*.graphqls` only. A file that holds only executable definitions (queries, mutations, fragments) or nothing is skipped and logged at INFO, so client operation files in the same directory do not break the startup. A file that mixes operations and type definitions fails.
 * Any `TypeDefinitionRegistry` bean of the application is used instead and nothing is read. A api:io.micronaut.graphql.tools.customizer.GraphQLTypeDefinitionRegistryCustomizer[] still runs on top of the schema, with either source.
-* A file that does not parse or conflicts with another, a location that names a missing file, and locations that match no file at all fail the startup: code `schema-invalid` for a file that does not parse or conflicts, `schema-not-found` for the rest. The message names the file or the locations.
+* A file that does not parse or conflicts with another, a location that names a missing file, and locations that match no file at all fail the startup: code `schema-invalid` for a file that does not parse or conflicts, `schema-not-found` for the rest, which includes a difference from the <<expectedFiles,expected files>>. The message names the file or the locations.
 
 == Compile time
 

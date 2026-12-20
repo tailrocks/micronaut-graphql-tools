@@ -44,8 +44,9 @@ public final class SchemaDiscoveryFactory {
     @Requires(missingBeans = TypeDefinitionRegistry.class)
     public TypeDefinitionRegistry discoveredTypeDefinitionRegistry(BeanContext beanContext,
                                                                    GraphQLToolsConfiguration configuration) {
-        SchemaSources.Loaded loaded = SchemaDiscovery.discover(configuration.getSchema().getLocations(),
-                beanContext.getClassLoader(), NativeImageUtils.inImageCode(), configuration.getSchema().getMaxTokens());
+        GraphQLToolsConfiguration.SchemaConfiguration schema = configuration.getSchema();
+        SchemaSources.Loaded loaded = SchemaDiscovery.discover(schema.getLocations(), beanContext.getClassLoader(),
+                NativeImageUtils.inImageCode(), schema.getMaxTokens(), schema.getExpected());
         LOG.debug("Read the GraphQL schema from {}", loaded.read());
         if (!loaded.skipped().isEmpty()) {
             LOG.info("Skipped {}: only executable definitions or nothing, so no schema", loaded.skipped());

@@ -39,6 +39,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getExpected()}: {@value}. */
+    public static final String SCHEMA_EXPECTED = PREFIX + ".schema.expected";
+
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
@@ -553,6 +556,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private List<String> expected = List.of();
         private Integer maxTokens;
         private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
@@ -577,6 +581,31 @@ public class GraphQLToolsConfiguration {
         public void setLocations(@NonNull List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
+        }
+
+        /**
+         * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
+         */
+        @NonNull
+        public List<String> getExpected() {
+            return expected;
+        }
+
+        /**
+         * Sets the classpath-relative names of the schema files that {@code locations} must find, for example
+         * {@code graphql/schema.graphqls}. When the list is not empty, the discovery compares it with the files it found and
+         * fails the startup with one {@link io.micronaut.graphql.tools.exceptions.SchemaBindingException} of code
+         * {@code schema-not-found} that names every expected file that is missing and every file found that is not expected.
+         * A name uses forward slashes and no scheme or wildcard; a leading slash is ignored, and a file that two classpath
+         * entries both hold counts once. A blank name, a scheme or a wildcard fails the startup. Nothing is compared when the
+         * application provides a {@code TypeDefinitionRegistry} bean, because no file is read then. Default: empty, which
+         * checks nothing.
+         *
+         * @param expected the names of the expected schema files
+         */
+        public void setExpected(@NonNull List<String> expected) {
+            ArgumentUtils.requireNonNull("expected", expected);
+            this.expected = List.copyOf(expected);
         }
 
         /**
