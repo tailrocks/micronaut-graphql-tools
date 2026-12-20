@@ -15,8 +15,12 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.http.cookie.Cookie
@@ -25,9 +29,11 @@ import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
 import java.security.Principal
 import java.util.Optional
+import java.util.TreeMap
 
 // The fixtures of the TCK scenario `http-access`: resolvers that set a cookie and a header on the response, read a header of
-// the request, and ask for the response in the plain and in the optional form.
+// the request, and ask for the response in the plain and in the optional form. A contributor copies the `extensions` of the
+// `ExecutionInput` into the context, and a resolver returns them as text.
 
 // tag::http-access[]
 @Singleton
@@ -49,6 +55,9 @@ class HttpAccessQueries {
 
     fun haRequestPath(request: HttpRequest<*>): String = request.path
 
+    fun haRequestExtensions(environment: DataFetchingEnvironment): String =
+        TreeMap(environment.graphQlContext.get<Map<String, Any?>>("tck.extensions")!!).toString()
+
     fun haRequestIdentity(request: HttpRequest<*>): Int = System.identityHashCode(request)
 
     fun haPrincipal(principal: Principal?): String = principal?.name ?: "none"
@@ -67,3 +76,14 @@ class HttpAccessQueries {
     fun haSubscriptionResponse(response: MutableHttpResponse<*>): Publisher<Boolean> = Flux.just(true)
 }
 // end::http-access[]
+
+// tag::request-extensions[]
+@Singleton
+@Requires(property = "tck.scenario", value = "http-access")
+class ExtensionsContributor : GraphQLContextContributor {
+
+    override fun contribute(context: GraphQLContext, request: GraphQLExecutionRequest) {
+        context.put("tck.extensions", request.executionInput.extensions)
+    }
+}
+// end::request-extensions[]

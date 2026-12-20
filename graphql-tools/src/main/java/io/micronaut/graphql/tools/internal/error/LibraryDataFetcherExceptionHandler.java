@@ -26,6 +26,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.error.GraphQLExceptionMapper;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.internal.execution.AsyncBoundaryDataFetcher;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
@@ -55,8 +56,6 @@ import java.util.concurrent.CompletableFuture;
 @Singleton
 public final class LibraryDataFetcherExceptionHandler implements DataFetcherExceptionHandler {
 
-    /** The code of the generic error and of a contributor failure. */
-    public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
     /** The message of the generic error. */
     public static final String GENERIC_MESSAGE = "Internal server error";
 
@@ -161,10 +160,10 @@ public final class LibraryDataFetcherExceptionHandler implements DataFetcherExce
         GraphqlErrorBuilder<?> builder = context.newError();
         if (details) {
             return builder.message(exception.getMessage() == null ? exception.getClass().getName() : exception.getMessage())
-                    .extensions(Map.of("code", INTERNAL_ERROR, "exceptionClass", exception.getClass().getName()))
+                    .extensions(Map.of("code", GraphQLExecutionErrors.INTERNAL_ERROR, "exceptionClass", exception.getClass().getName()))
                     .build();
         }
-        return builder.message(GENERIC_MESSAGE).extensions(Map.of("code", INTERNAL_ERROR)).build();
+        return builder.message(GENERIC_MESSAGE).extensions(Map.of("code", GraphQLExecutionErrors.INTERNAL_ERROR)).build();
     }
 
     private record Registered(Class<?> type, GraphQLExceptionMapper<?> mapper) {
