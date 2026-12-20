@@ -99,7 +99,11 @@ tasks.register<Test>("functionalTest") {
     // generator repository, so they run one after the other.
     maxParallelForks = 1
     systemProperty("junit.jupiter.execution.parallel.enabled", "false")
-    dependsOn(":micronaut-graphql-tools-codegen:publishAllPublicationsToBuildRepository", "publishAllPublicationsToBuildRepository")
+    // every module that a scenario resolves from the build repository: the generator, the plugin, and the library, its processor (with
+    // the binding rules it depends on), the client and the BOM. The task publishes them itself, so it runs on its own (the CI leg `plugin`).
+    dependsOn(listOf(":micronaut-graphql-tools", ":micronaut-graphql-tools-binding", ":micronaut-graphql-tools-processor", ":micronaut-graphql-tools-bom",
+        ":micronaut-graphql-tools-client", ":micronaut-graphql-tools-codegen").map { "$it:publishAllPublicationsToBuildRepository" })
+    dependsOn("publishAllPublicationsToBuildRepository")
     inputs.dir(functionalTestRepository).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repository")
     systemProperty("plugin.repository", functionalTestRepository.get().asFile.absolutePath)
     systemProperty("plugin.version", project.version.toString())
