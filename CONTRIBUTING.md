@@ -104,6 +104,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
 | Client, service id | `example.client.ServiceClientTest` | | Java, Kotlin |
 | Client, low level | `example.client.LowLevelClientTest` | | Java, Kotlin |
+| Client, per-call deadline | `example.client.TimeoutClientTest` | | Java, Kotlin |
 | Client, generator version check | `example.client.GeneratorVersionTest` | | Java, Kotlin |
 | Client, WebSocket pending-result bound | `example.client.SubscriptionClientTest` | | Java, Kotlin |
 | Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
