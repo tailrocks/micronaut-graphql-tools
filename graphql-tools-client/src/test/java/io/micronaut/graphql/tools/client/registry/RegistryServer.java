@@ -22,13 +22,16 @@ import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
+import org.reactivestreams.Publisher;
+import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A GraphQL server that answers on every path and records what it saw, ahead of the routes of the other specs. A path that ends with
- * {@code /failing} answers {@code 503} with GraphQL errors. It exists only where a spec of the registry switches it on.
+ * {@code /failing} answers {@code 503} with GraphQL errors, and one that ends with {@code /slow} answers after five seconds. It exists only where a spec of the registry switches it on.
  */
 @Requires(property = "registry.server", value = "true")
 @ServerFilter("/**")
@@ -46,13 +49,15 @@ public class RegistryServer {
     private final List<Seen> seen = new ArrayList<>();
 
     @RequestFilter
-    public synchronized HttpResponse<String> answer(HttpRequest<?> request) {
+    public synchronized Publisher<HttpResponse<String>> answer(HttpRequest<?> request) {
         seen.add(new Seen(request.getPath(), request.getHeaders().get("X-Shop")));
         MediaType type = MediaType.of("application/graphql-response+json");
         if (request.getPath().endsWith("/failing")) {
-            return HttpResponse.<String>status(HttpStatus.SERVICE_UNAVAILABLE).body("{\"errors\":[{\"message\":\"overloaded\"}]}").contentType(type);
+            return Mono.just(HttpResponse.<String>status(HttpStatus.SERVICE_UNAVAILABLE).body("{\"errors\":[{\"message\":\"overloaded\"}]}")
+                    .contentType(type));
         }
-        return HttpResponse.ok("{\"data\":{\"a\":1}}").contentType(type);
+        Mono<HttpResponse<String>> ok = Mono.just(HttpResponse.ok("{\"data\":{\"a\":1}}").contentType(type));
+        return request.getPath().endsWith("/slow") ? ok.delayElement(Duration.ofSeconds(5)) : ok;
     }
 
     /**

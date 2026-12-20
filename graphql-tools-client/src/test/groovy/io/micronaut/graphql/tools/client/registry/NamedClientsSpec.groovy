@@ -18,10 +18,14 @@ package io.micronaut.graphql.tools.client.registry
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.exceptions.ConfigurationException
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
+import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.inject.qualifiers.Qualifiers
 import spock.lang.AutoCleanup
 import spock.lang.Shared
+
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * The clients that {@code micronaut.graphql.tools.client.clients.<name>} configures: injected with {@code @Named}, resolved behind a
@@ -46,6 +50,8 @@ class NamedClientsSpec extends ClientServerSpec {
             (PREFIX + 'shop-strict.fail-on-error-status'): true,
             (PREFIX + 'shop-lenient.service-id')        : 'shop-a',
             (PREFIX + 'shop-lenient.endpoint')          : '/failing',
+            (PREFIX + 'shop-slow.service-id')           : 'shop-a',
+            (PREFIX + 'shop-slow.endpoint')             : '/slow',
             (PREFIX + 'tenant-url.url')      : "http://localhost:$port",
             (PREFIX + 'tenant-url.endpoint') : '/tenant/graphql',
     ])
@@ -120,6 +126,26 @@ class NamedClientsSpec extends ClientServerSpec {
         seen.last().shop() == 'a'
         observer.ended().size() == before + 1
         observer.ended().last() == 'QUERY Probe SUCCESS'
+    }
+
+    void "the deadline of a call applies to #how"() {
+        given:
+        def client = how == 'a named client' ? named('shop-slow') : clients.forService('shop-a', '/slow')
+        def request = GraphQLRequest.builder().document('{ a }').timeout(Duration.ofMillis(500)).build()
+
+        when:
+        long start = System.nanoTime()
+        client.executeBlocking(request)
+
+        then:
+        def e = thrown(GraphQLTransportException)
+        e.timeout
+        e.code == 'transport-timeout'
+        e.message.contains('PT0.5S')
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 4_000
+
+        where:
+        how << ['a named client', 'a client of the registry']
     }
 
     void "an injection point of @GraphQLClient is unchanged by the named clients"() {
