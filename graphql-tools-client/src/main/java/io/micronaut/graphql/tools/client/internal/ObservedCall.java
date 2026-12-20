@@ -19,10 +19,11 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationType;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
 
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -34,7 +35,9 @@ import java.util.function.Supplier;
 
 /**
  * A call with observers. The source future has no dependents; its terminal state is committed before observer notification, and
- * the public future is completed only after that notification returns.
+ * the public future is completed only after that notification returns. The one exception is an end that arrives while another
+ * thread reports the response to the observers: it does not wait for that thread, so the public future may complete before the
+ * end is reported, which the reporting thread then does.
  *
  * @param <R> the type of the result
  */
@@ -48,16 +51,22 @@ final class ObservedCall<R> extends Call<R> {
     private Replacement<R> replacement;
 
     ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
-                 @Nullable Consumer<HttpHeaders> responseHeadersObserver, ClientRequestObserver[] observers,
+                 @Nullable Consumer<HttpHeaders> responseHeadersObserver, GraphQLClientObserver[] observers,
                  @Nullable String operationName, @Nullable OperationType operationType) {
-        this(codec, responseType, unwrap, failOnErrorStatus, outcome,
-                ClientCallObservation.start(observers, operationName, operationType, responseHeadersObserver));
+        this(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver,
+                ClientCallObservation.start(observers, operationName, operationType));
     }
 
     private ObservedCall(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus, Outcome outcome,
-                         ClientCallObservation observation) {
-        super(codec, responseType, unwrap, failOnErrorStatus, outcome, observation);
+                         @Nullable Consumer<HttpHeaders> responseHeadersObserver, ClientCallObservation observation) {
+        super(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver);
         this.observation = observation;
+    }
+
+    @Override
+    void observe(HttpResponse<?> response) {
+        observation.responseReceived(response.code(), response.getHeaders());
+        super.observe(response);
     }
 
     @Override
@@ -66,13 +75,13 @@ final class ObservedCall<R> extends Call<R> {
     }
 
     @Override
-    boolean completeResponse(R result, ClientRequestOutcome requestOutcome) {
+    boolean completeResponse(R result, GraphQLClientOutcome requestOutcome) {
         return completeSourceValue(result, requestOutcome);
     }
 
     @Override
     public boolean complete(R result) {
-        return completeSourceValue(result, ClientRequestOutcome.ERROR);
+        return completeSourceValue(result, GraphQLClientOutcome.ERROR);
     }
 
     @Override
@@ -93,7 +102,7 @@ final class ObservedCall<R> extends Call<R> {
         boolean accepted = super.completeExceptionally(cancellation);
         if (accepted) {
             try {
-                publish(null, cancellation, ClientRequestOutcome.ERROR);
+                publish(null, cancellation, GraphQLClientOutcome.ERROR);
             } finally {
                 cancelSubscription();
             }
@@ -106,7 +115,7 @@ final class ObservedCall<R> extends Call<R> {
         return cancelled;
     }
 
-    private boolean completeSourceValue(R result, ClientRequestOutcome outcome) {
+    private boolean completeSourceValue(R result, GraphQLClientOutcome outcome) {
         if (!super.complete(result)) {
             return false;
         }
@@ -118,11 +127,11 @@ final class ObservedCall<R> extends Call<R> {
         if (!super.completeExceptionally(failure)) {
             return false;
         }
-        publish(null, failure, ClientRequestOutcome.ERROR);
+        publish(null, failure, GraphQLClientOutcome.ERROR);
         return true;
     }
 
-    private void publish(@Nullable R value, @Nullable Throwable failure, ClientRequestOutcome outcome) {
+    private void publish(@Nullable R value, @Nullable Throwable failure, GraphQLClientOutcome outcome) {
         try {
             observation.end(outcome);
         } finally {
@@ -142,7 +151,7 @@ final class ObservedCall<R> extends Call<R> {
 
     private void applyObtrudedValue(R value) {
         if (super.complete(value)) {
-            publish(value, null, ClientRequestOutcome.ERROR);
+            publish(value, null, GraphQLClientOutcome.ERROR);
             return;
         }
         queueOrApplyReplacement(new Replacement<>(value, null, false));
@@ -151,7 +160,7 @@ final class ObservedCall<R> extends Call<R> {
     private void applyObtrudedException(Throwable failure) {
         Objects.requireNonNull(failure, "failure");
         if (super.completeExceptionally(failure)) {
-            publish(null, failure, ClientRequestOutcome.ERROR);
+            publish(null, failure, GraphQLClientOutcome.ERROR);
             return;
         }
         queueOrApplyReplacement(new Replacement<>(null, failure, true));

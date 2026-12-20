@@ -71,6 +71,14 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      `continue-on-error:`, except the steps named in `CONTINUE_ON_ERROR_STEPS` with their reason. No line of any job names `merge_group`: the merge queue runs the whole matrix, so no gate and no condition may
      skip on it.
 
+ 17. the `concurrency:` of gradle.yml is not exactly the batching form (MAINTAINING.md, "Batching the merge queue"), or a job has a `concurrency:` of its own: a `merge_group` run has the group
+     `<workflow>-merge-queue-<base ref>` (`github.event.merge_group.base_ref`, so one group per base branch, shared by every group of the queue and by nothing else) and every other event keeps
+     its group (`<workflow>-<ref or run id>-<code|edited>`); `cancel-in-progress` is true for `pull_request` and for no other event, `merge_group` included (the running run of a queue group finishes
+     and gives its entry a verdict, and a newer pending run replaces the older pending one). The two lines are compared as a whole (`CONCURRENCY_GROUP`, `CONCURRENCY_CANCEL`), and a problem names the
+     part that is wrong: a queue group without the base ref (one group for every base, or a group per commit), a group that is not selected by `github.event_name == 'merge_group'` (every event
+     would share it: a queue run would queue behind a pull request or push run and the reverse), a `cancel-in-progress` that covers `merge_group` (a newer group would cancel the running run, and a
+     steady stream of arrivals could starve the front of the queue) or `push`. A job-level `concurrency:` is banned: it would add a group that these lines do not pin.
+
 An optional argument names another workflows directory (the tests use it with fixtures).
 """
 import os
@@ -92,6 +100,13 @@ SEED_JOB = "dependency-cache"
 # The jobs that a pull request run skips by their job-level `if:` (rule 16): the seed job and the heavy jobs. `required checks` accepts `skipped` for exactly these, on a pull request.
 PR_SKIPPED_HEAVY = ["build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "compile-time-budget", "native", "native-groovy-smoke"]
 PR_SKIPPED = [SEED_JOB] + PR_SKIPPED_HEAVY
+# Rule 17: the concurrency of gradle.yml. A merge_group run is one group per base branch and never cancels (GitHub keeps the running run and the newest pending one, so a burst of queue groups costs at
+# most two runs and the tail run gates the batch); every other event keeps its group and its cancel-in-progress of before.
+CONCURRENCY_QUEUE_GROUP = "format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref)"
+CONCURRENCY_OTHER_GROUP = ("format('{0}-{1}-{2}', github.workflow, github.event_name == 'workflow_dispatch' && github.run_id || github.ref, "
+                           "github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code')")
+CONCURRENCY_GROUP = "group: ${{ github.event_name == 'merge_group' && " + CONCURRENCY_QUEUE_GROUP + " || " + CONCURRENCY_OTHER_GROUP + " }}"
+CONCURRENCY_CANCEL = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
 problems = []
 
 
@@ -731,6 +746,20 @@ if "github.event_name == 'push'" in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml covers `push` (`github.event_name == 'push'`): the next merge would cancel the running 2.0.x push run, so no commit gets a verdict; GitHub keeps one pending run per group, which bounds the queue")
 if "github.event_name == 'pull_request'" not in cancel_line:
     problems.append("`cancel-in-progress:` of gradle.yml does not cover `pull_request` (`github.event_name == 'pull_request'`): a newer push to a pull request must cancel the run of the commit it supersedes")
+# Rule 17: the batching form. The specific problems come first so that a failure says what is wrong; the exact comparison after them catches every other change.
+if "github.event_name == 'merge_group' &&" not in group_line:
+    problems.append("the `concurrency:` group of gradle.yml is not selected by `github.event_name == 'merge_group' && ...`: a group that every event shares makes a queue run wait behind a pull request or push run (and the reverse, and a pull request run would cancel a queue run); only the merge queue has the group of rule 17")
+if "github.event.merge_group.base_ref" not in group_line:
+    problems.append("the `concurrency:` group of gradle.yml has no `github.event.merge_group.base_ref` for a `merge_group` run: without the base branch the queues of 1.0.x and 2.0.x cancel each other, and a group of its own per queue run batches nothing")
+if "github.event_name == 'merge_group'" in cancel_line:
+    problems.append("`cancel-in-progress:` of gradle.yml covers `merge_group` (`github.event_name == 'merge_group'`): a newer queue group's run would cancel the running one, so a steady stream of arrivals could keep the entry at the front of the queue from ever getting a verdict; without it the running run finishes and GitHub keeps one pending run, which the newest group replaces")
+if group_line.strip() != CONCURRENCY_GROUP:
+    problems.append(f"the `concurrency:` group of gradle.yml is not exactly the pinned form of rule 17 (a `merge_group` run: `<workflow>-merge-queue-<base ref>`, any other event: its group of before); expected the line `{CONCURRENCY_GROUP}`")
+if cancel_line.strip() != CONCURRENCY_CANCEL:
+    problems.append(f"`cancel-in-progress:` of gradle.yml is not exactly the pinned form of rule 17 (true for `pull_request` only); expected the line `{CONCURRENCY_CANCEL}`")
+for job_name, job_body in jobs.items():
+    if any(re.match(r"^    concurrency:", l) for l in job_body if not l.lstrip().startswith("#")):
+        problems.append(f"job `{job_name}` of gradle.yml has a `concurrency:` of its own: the one workflow-level `concurrency:` (rule 17) is the only group, so a job cannot add a group that nothing pins or cancels")
 # The branches of `push` and `pull_request` are the protected line branches, spelled out. A glob such as `[1-9]+.[0-9]+.x` would run the workflow for a branch that nobody
 # protects. This list and the ruleset that keeps writers from creating a line-named branch only keep the workflow off stray branches; they establish no trust,
 # because a pull_request run executes the workflow of its merge ref (MAINTAINING.md, "Known limitation"). A new maintenance branch goes into LINE_BRANCHES, into
