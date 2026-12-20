@@ -1,0 +1,8 @@
+{
+  "data": {
+    "accessorCountries": [
+      { "__typename": "AccessorCountry", "id": "1", "name": "Spain", "alpha2": "ES", "active": true, "nickname": "Iberia" },
+      { "__typename": "AccessorCountry", "id": "2", "name": "Peru", "alpha2": "PE", "active": false, "nickname": null }
+    ]
+  }
+}

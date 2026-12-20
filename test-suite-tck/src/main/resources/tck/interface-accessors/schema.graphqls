@@ -1,0 +1,11 @@
+extend type Query {
+  accessorCountries: [AccessorCountry!]!
+}
+
+type AccessorCountry {
+  id: ID!
+  name: String!
+  alpha2: String!
+  active: Boolean!
+  nickname: String
+}

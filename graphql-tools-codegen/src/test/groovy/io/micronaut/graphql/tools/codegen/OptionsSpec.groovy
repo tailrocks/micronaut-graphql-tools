@@ -36,6 +36,7 @@ class OptionsSpec extends Specification {
         o.inputOmission() == InputOmission.NONE
         o.beanConstructor() == BeanConstructor.NONE
         o.inputStyle() == InputStyle.RECORD
+        o.interfaceAccessors() == InterfaceAccessors.FOLLOW_MODEL_STYLE
         o.omissionFields() == []
         o.generatedAnnotation() == 'javax.annotation.processing.Generated'
         o.nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
@@ -193,6 +194,7 @@ class OptionsSpec extends Specification {
         'language'         | 'SCALA'  | Diagnostic.INVALID_OPTION_VALUE
         'mode'             | 'both'   | Diagnostic.INVALID_OPTION_VALUE
         'modelStyle'       | ''       | Diagnostic.INVALID_OPTION_VALUE
+        'interfaceAccessors' | 'LOUD'   | Diagnostic.INVALID_OPTION_VALUE
         'nameConstants'    | 'ALL'    | Diagnostic.INVALID_OPTION_VALUE
         'sealedAbstractTypes' | 'ALWAYS' | Diagnostic.INVALID_OPTION_VALUE
         'inputOmission'    | 'ALWAYS' | Diagnostic.INVALID_OPTION_VALUE
@@ -277,6 +279,7 @@ class OptionsSpec extends Specification {
         base().typeMappings(['': 'a.B']).build()                                           | 'typeMappings.'
         base().typeNameSuffix('x-').build()                                                | 'typeNameSuffix'
         base().interfaceTypes(['Ok', '1x']).build()                                        | 'interfaceTypes.1'
+        base().mode(Mode.CLIENT).interfaceAccessors(InterfaceAccessors.BEAN).build()       | 'interfaceAccessors'
         base().interfaceTypes(['@open', '@']).build()                                      | 'interfaceTypes.1'
         base().interfaceTypes(['@@open']).build()                                          | 'interfaceTypes.0'
         base().contractNameTemplate('{Fieldd}Resolver').build()                            | 'contractNameTemplate'
@@ -356,6 +359,7 @@ class OptionsSpec extends Specification {
                 .modelAnnotations(['@com.example.Documented(since = "1")']).modelInterfaces(['java.io.Serializable'])
                 .typeContracts(TypeContracts.PER_FIELD).resolverFields(['Book.author', '@lazy']).parameterizedFieldResolvers(false)
                 .interfaceContracts(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
+                .interfaceAccessors(InterfaceAccessors.FLUENT)
                 .openInterfaceTypes(['Node'])
                 .typeMappings([Date: 'java.time.LocalDate', 'Query.now': 'java.time.Instant', 'DateTime': 'java.time.OffsetDateTime'])
                 .typeMappingsFromDependencies(false)
@@ -454,20 +458,20 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').schemaMaxTokens(7).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 7 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 8 &&
                 it.parameterTypes.last() == ModelFinality && it.getAnnotation(Deprecated) }
-        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
+        def withoutOpen = Options.getDeclaredConstructors().find { it.parameterCount == count - 6 &&
                 it.parameterTypes.last() == InputStyle && it.getAnnotation(Deprecated) }
-        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 4 &&
+        def withoutReference = Options.getDeclaredConstructors().find { it.parameterCount == count - 5 &&
                 it.parameterTypes.last() == List && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 7).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 8).collect { options."${it.name}"() } as Object[]) == options
         withoutOpen != null
-        withoutOpen.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
+        withoutOpen.newInstance(Options.getRecordComponents().take(count - 6).collect { options."${it.name}"() } as Object[]) == options
         withoutReference != null
-        withoutReference.newInstance(Options.getRecordComponents().take(count - 4).collect { options."${it.name}"() } as Object[]) == options
+        withoutReference.newInstance(Options.getRecordComponents().take(count - 5).collect { options."${it.name}"() } as Object[]) == options
         options.referenceDirectory() == null
         !options.refresh()
     }
@@ -476,12 +480,12 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').openInterfaceTypes(['Node']).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 3 &&
                 it.parameterTypes.last() == Boolean.TYPE && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 3).collect { options."${it.name}"() } as Object[]) == options
         options.dataLoaderParameters().isEmpty()
     }
 
@@ -489,13 +493,26 @@ class OptionsSpec extends Specification {
         given:
         def options = Options.builder().packageName('com.example').dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
         def count = Options.getRecordComponents().length
-        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 2 &&
                 it.parameterTypes.last() == Map && it.getAnnotation(Deprecated) }
 
         expect:
         old != null
-        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        old.newInstance(Options.getRecordComponents().take(count - 2).collect { options."${it.name}"() } as Object[]) == options
         options.scalarCompatibility() == ScalarCompatibility.NONE
+    }
+
+    def "the canonical constructor before interfaceAccessors is deprecated and gives FOLLOW_MODEL_STYLE"() {
+        given:
+        def options = Options.builder().packageName('com.example').scalarCompatibility(ScalarCompatibility.GRAPHQL_JAVA_DATETIME).mode(Mode.CLIENT).build()
+        def count = Options.getRecordComponents().length
+        def old = Options.getDeclaredConstructors().find { it.parameterCount == count - 1 &&
+                it.parameterTypes.last() == ScalarCompatibility && it.getAnnotation(Deprecated) }
+
+        expect:
+        old != null
+        old.newInstance(Options.getRecordComponents().take(count - 1).collect { options."${it.name}"() } as Object[]) == options
+        options.interfaceAccessors() == InterfaceAccessors.FOLLOW_MODEL_STYLE
     }
 
     def "beanConstructor and inputStyle default to NONE and RECORD, are left out of the map form and round-trip when set"() {

@@ -33,6 +33,8 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty
 
+| `interfaceAccessors` | `FOLLOW_MODEL_STYLE`, `FLUENT` or `BEAN` | `FOLLOW_MODEL_STYLE`; the accessor names of an object type that `interfaceTypes` writes as an interface, independent of `modelStyle`: `FLUENT` writes `name()` (Java and Groovy add `@AccessorsStyle(readPrefixes = "")`), so a hand-written record implements it, and `BEAN` writes `getName()`, the names of the `BEAN` model style (a boolean too: `getActive()`). An SDL interface and a union keep following `modelStyle`, so a selected type that implements an SDL interface with fields must have the same style, or the generation fails with `invalid-option-combination`. Kotlin declares properties in every case and ignores the option; server mode only
+
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces
 | `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing. A name that is not an interface type of the schema is an `unused-interface-type` warning | empty
 

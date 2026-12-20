@@ -297,7 +297,7 @@ With `modelStyle` set to `BEAN` the generator writes each object type as a mutab
 
 | Object type | `public record`, one component for each field in schema order | `public final class`, a private field, `getX()` and `setX(x)` for each field in schema order
 | Mutability | Immutable | Mutable
-| Accessors, also on the interface of an interface type | Fluent, `name()`, with `@AccessorsStyle(readPrefixes = "")` on the interface | `getName()` (`getActive()` for a `boolean`), no `@AccessorsStyle`
+| Accessors, also on the interface of an interface type | Fluent, `name()`, with `@AccessorsStyle(readPrefixes = "")` on the interface | `getName()` (`getActive()` for a `boolean`), no `@AccessorsStyle`; an object type that `interfaceTypes` selects can have the other accessors, with `interfaceAccessors` (<<codegenInterfaceAccessors,Accessors of an open interface>>)
 | `@Introspected` | Yes | Yes
 | `equals`, `hashCode`, `toString` | Of the record | Written over the fields
 | Field with arguments or a resolver field | Not a component | Not a property
@@ -320,7 +320,7 @@ The models are not Groovy records, by choice and not by a limit of Micronaut. Un
 
 * An object type is a `final` class annotated with `@Canonical`, with one read-only (`final`) property for each field in schema order, and `modelStyle = BEAN` writes the same class with mutable properties. Groovy writes the getters, and `@Canonical` the positional constructor, `equals`, `hashCode` and `toString`. The class is `final`, because a sealed interface permits only final, sealed or non-sealed classes. Read a property as `book.title`.
 * An input type is a `final` `@Canonical` class with a writable property for each field, in every case, so `inputStyle` and `beanConstructor` change nothing in Groovy: the library builds it through a constructor without arguments and its setters. With `inputOmission = ARGUMENT_VALUE` the property is an `ArgumentValue`.
-* An interface declares getters (`String getId()`), which a Groovy property implements, and a hand-written Groovy class that implements it declares a property `id`. A union or an interface is `sealed ... permits`, and a member that `interfaceTypes` selects is `non-sealed`, as in Java: groovyc 4 accepts both natively.
+* An interface declares getters (`String getId()`), which a Groovy property implements, and a hand-written Groovy class that implements it declares a property `id`. With `interfaceAccessors` `FLUENT`, an object type that `interfaceTypes` selects declares `String id()` with `@AccessorsStyle(readPrefixes = "")`, which a Groovy record implements. A union or an interface is `sealed ... permits`, and a member that `interfaceTypes` selects is `non-sealed`, as in Java: groovyc 4 accepts both natively.
 * Resolver contracts and name constants are the Java ones. The nullability annotations, the Javadoc of a field (on its property) and `@Deprecated` are the same.
 
 * A mapped directive annotation that targets methods (a security guard) goes on an explicit getter, as Groovy copies none from a property's field to its accessor. Micronaut names the introspected property after the getter, so a guarded field whose name is not the one its getter gives (`Upper`, `X`, `aB`, `xURL`) is written as the property of the getter's name (`upper`, `x`, `AB`, `XURL`) with `@GraphQLField` that names the schema field. The accessor `getUpper()` and the binding by the schema name are unchanged, and no unguarded twin of the guarded property exists. A guarded input field keeps its own name, as the library writes an input and never reads it back. A guard that an interface field declares is added to the property in the same way.
@@ -787,4 +787,35 @@ A getter that only an implementation declares is not a property of the GraphQL t
 
 snippet::example.models.OpenModelFixtures[project-base="test-suite", source="test", tags="type-resolver", indent="0"]
 
-The accessors are fluent (`name()`, not `getName()`), which is what the `RECORD` model style writes, and the interface carries `@AccessorsStyle(readPrefixes = "")` for that reason. With the `BEAN` model style the accessors are `getName()` and the interface has no `@AccessorsStyle`.
+[[codegenInterfaceAccessors]]
+=== Accessors of an open interface
+
+By default the accessors of an open interface follow `modelStyle`: fluent (`name()`, with `@AccessorsStyle(readPrefixes = "")` on the interface, so that the library reads them) for `RECORD`, and `getName()` with no `@AccessorsStyle` for `BEAN`. The two choices concern different code: `modelStyle` shapes the models that the generator writes, and the accessors of an open interface shape the classes that you write to implement it. A server that keeps `modelStyle` `BEAN` for its models (code that calls `getX()` on them) therefore could not let a hand-written class be a record. The option `interfaceAccessors` sets the accessors of the open interfaces apart from `modelStyle`:
+
+[cols="1,2,2"]
+|===
+| `interfaceAccessors` | Java and Groovy | Kotlin
+
+| `FOLLOW_MODEL_STYLE` (default)
+| What `modelStyle` writes: `name()` and `@AccessorsStyle(readPrefixes = "")` for `RECORD`, `getName()` for `BEAN`. Groovy has always written `getName()`, whatever `modelStyle` is, because a Groovy property writes a getter.
+| A property (`val name: String`)
+
+| `FLUENT`
+| `name()` and `@AccessorsStyle(readPrefixes = "")`, so a record implements the interface in one line. A Groovy record implements it as well.
+| The same property: a `data class` implements it in one line, and the option changes nothing
+
+| `BEAN`
+| `getName()` and no `@AccessorsStyle`, the names that `modelStyle` `BEAN` writes (a `boolean` is `getActive()`, not `isActive()`)
+| The same property: Kotlin properties are what the JVM sees as getters
+|===
+
+With `modelStyle` `BEAN` and `interfaceAccessors` `FLUENT` the generator writes this interface, while the models stay beans:
+
+[source,java]
+----
+include::{golden}/interface-accessors-fluent-java/com/example/model/Country.java[]
+----
+
+A record then implements it as the record above implements `Entity`. The library reads the properties of the type through the introspection of the interface, so the accessors that the interface declares are the ones that count, whatever the model style of the generated code is; the module `test-suite-codegen-java-bean` serves a record that implements such an interface from `modelStyle` `BEAN` sources.
+
+The option applies to the object types that `interfaceTypes` selects, and to no other type. An SDL interface and a union keep following `modelStyle`, because the generated models implement them, and a generated bean cannot implement `id()` when the interface says `getId()`. A selected type that implements an SDL interface which has fields therefore needs the accessors of that interface: with another style, the implementation would have to declare both `id()` and `getId()`, and the generation fails with `invalid-option-combination` and names the option. Leave the option at `FOLLOW_MODEL_STYLE`, or do not select that type. The `compatibility` preset does not change the option, so `THIRD_PARTY_CODEGEN` keeps `getX()`. The option needs `mode` `SERVER`: in client mode a value other than the default is the error `invalid-option-combination`.

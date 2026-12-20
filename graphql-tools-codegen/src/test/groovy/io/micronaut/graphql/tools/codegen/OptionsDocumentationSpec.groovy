@@ -79,6 +79,7 @@ class OptionsDocumentationSpec extends Specification {
         def expected = [
                 beanConstructor: [BeanConstructor.values()*.name(), defaults.beanConstructor().name()],
                 inputStyle     : [InputStyle.values()*.name(), defaults.inputStyle().name()],
+                interfaceAccessors: [InterfaceAccessors.values()*.name(), defaults.interfaceAccessors().name()],
         ]
 
         expect:

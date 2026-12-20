@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen.schema;
 
 import io.micronaut.graphql.tools.codegen.Diagnostic;
 import io.micronaut.graphql.tools.codegen.InputStyle;
+import io.micronaut.graphql.tools.codegen.InterfaceAccessors;
 import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.Language;
 import io.micronaut.graphql.tools.codegen.ModelStyle;
@@ -41,9 +42,10 @@ import java.util.stream.Stream;
 /**
  * Reports the fields of a generated server type whose bean members would not compile: two fields with one accessor, an accessor that
  * `java.lang.Object` already has, and a Java bean input whose creator parameter would be a keyword. A Java type has bean accessors
- * with the style `BEAN`; every Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own
- * rules. Groovy has no accessor check, only the one of the properties of a model: the emitter writes a guarded field, and a field
- * that an interface declares with a getter that Groovy would spell differently, under the property of its explicit getter.
+ * with the style `BEAN`, and a Java interface has them when its accessors are getters (see `BeanAccessors.getterInterface`). Every
+ * Kotlin type reads its properties through JVM accessors, which Kotlin names and overloads by its own rules. Groovy has no accessor
+ * check, only the one of the properties of a model: the emitter writes a guarded field, and a field that an interface declares with a
+ * getter that Groovy would spell differently, under the property of its explicit getter.
  */
 final class AccessorNameCheck {
 
@@ -58,6 +60,9 @@ final class AccessorNameCheck {
     static void check(Options options, List<InputType> inputs, List<ModelType> models, List<AbstractType> abstractTypes,
                       List<Diagnostic> diagnostics) {
         AccessorNameCheck check = new AccessorNameCheck(options, diagnostics);
+        if (options.language() != Language.KOTLIN) {
+            check.implementedInterfaces(abstractTypes);
+        }
         // Groovy accessors are not checked: whether Groovy skips an accessor that the class declares is not verified, and a failure
         // of the generation must be certain. The properties of a model are: the emitter renames a guarded field and an interface-implementing
         // one, and two fields of one property do not compile.
@@ -72,11 +77,11 @@ final class AccessorNameCheck {
             for (ModelType type : models) {
                 check.accessors(type.names(), properties(type.fields()).map(check::property).toList(), type.origin());
             }
-            // the emitter writes the getters of an interface itself, in Kotlin and in a Java bean style; a Java record interface
-            // declares name() and Name(), which do not clash, and is not checked
-            abstractTypes.forEach(type -> check.accessors(type.names(),
-                    properties(type.fields()).map(check::property).toList(), type.origin()));
         }
+        // the emitter writes the getters of an interface itself, in Kotlin and in a Java bean style; a Java interface with fluent
+        // accessors declares name() and Name(), which do not clash, and is not checked
+        abstractTypes.stream().filter(type -> !java || BeanAccessors.getterInterface(type, options)).forEach(type ->
+                check.accessors(type.names(), properties(type.fields()).map(check::property).toList(), type.origin()));
         if (!java || options.inputStyle() == InputStyle.BEAN) {
             for (InputType type : inputs) {
                 check.accessors(type.names(), type.fields().stream().map(check::property).toList(), type.origin());
@@ -84,6 +89,37 @@ final class AccessorNameCheck {
         }
         if (java && options.inputStyle() == InputStyle.BEAN) {
             inputs.forEach(type -> type.fields().forEach(field -> check.creatorParameter(type.names().sdlName(), field)));
+        }
+    }
+
+    // an object type that interfaceAccessors gives other accessors than the SDL interface that it implements would leave a hand-written
+    // implementation to declare both, so the generation says so instead of writing it
+    private void implementedInterfaces(List<AbstractType> abstractTypes) {
+        if (options.interfaceAccessors() == InterfaceAccessors.FOLLOW_MODEL_STYLE) {
+            return;
+        }
+        Map<String, AbstractType> abstractsByName = new HashMap<>();
+        abstractTypes.forEach(type -> abstractsByName.put(type.names().qualifiedName(), type));
+        for (AbstractType type : abstractTypes) {
+            if (type.kind() != AbstractType.Kind.OBJECT) {
+                continue;
+            }
+            boolean getters = BeanAccessors.getterInterface(type, options);
+            for (Names implemented : type.implemented()) {
+                AbstractType declared = abstractsByName.get(implemented.qualifiedName());
+                if (declared == null || BeanAccessors.getterInterface(declared, options) == getters
+                        || properties(declared.fields()).findAny().isEmpty()) {
+                    continue;
+                }
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, Diagnostic.INVALID_OPTION_COMBINATION,
+                        "The object type '" + type.names().sdlName() + "' (" + type.origin() + ") is generated as an interface with "
+                                + (getters ? "getX()" : "x()") + " accessors (interfaceAccessors " + options.interfaceAccessors()
+                                + "), but it implements '" + implemented.sdlName() + "', whose accessors are " + (getters ? "x()" : "getX()")
+                                + " because they follow modelStyle " + options.modelStyle() + ", so an implementation would have to declare both."
+                                + " Set interfaceAccessors to " + InterfaceAccessors.FOLLOW_MODEL_STYLE + ", or do not select '"
+                                + type.names().sdlName() + "' with interfaceTypes.",
+                        "interfaceAccessors", type.origin()));
+            }
         }
     }
 

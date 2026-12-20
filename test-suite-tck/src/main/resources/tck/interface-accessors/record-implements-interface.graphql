@@ -1,0 +1,3 @@
+{
+  accessorCountries { __typename id name alpha2 active nickname }
+}
