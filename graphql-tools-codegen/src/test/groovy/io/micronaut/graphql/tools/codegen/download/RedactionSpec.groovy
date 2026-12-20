@@ -24,7 +24,7 @@ import spock.lang.Specification
 class RedactionSpec extends Specification {
 
     private static Redaction of(Map<String, String> headers = [:], String endpoint = 'http://localhost/graphql') {
-        Redaction.of(SchemaDownloadRequest.of(endpoint, headers, null, null))
+        Redaction.of(SchemaDownloadRequest.of(endpoint, headers, null, null, null))
     }
 
     def "a request has a secret when a header value or the query or the fragment of the endpoint has four characters"() {

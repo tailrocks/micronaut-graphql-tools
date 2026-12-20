@@ -36,7 +36,7 @@ class SchemaDownloadFileSpec extends Specification {
     @TempDir Path dir
 
     private SchemaDownloadRequest request() {
-        SchemaDownloadRequest.of(server.url(), [:], null, null)
+        SchemaDownloadRequest.of(server.url(), [:], null, null, null)
     }
 
     def "the file is created with its directories and holds the SDL"() {

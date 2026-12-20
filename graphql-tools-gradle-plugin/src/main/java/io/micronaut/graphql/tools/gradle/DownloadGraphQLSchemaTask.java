@@ -59,12 +59,16 @@ public abstract class DownloadGraphQLSchemaTask extends DefaultTask {
     /** The default of {@link #getReadTimeout()}. */
     static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(30);
 
+    /** The default of {@link #getMaxResponseBytes()}: 16 MiB. */
+    static final long DEFAULT_MAX_RESPONSE_BYTES = 16L * 1024 * 1024;
+
     /**
-     * Sets the defaults of the timeouts.
+     * Sets the defaults of the timeouts and of the limit of the response.
      */
     public DownloadGraphQLSchemaTask() {
         getConnectTimeout().convention(DEFAULT_CONNECT_TIMEOUT);
         getReadTimeout().convention(DEFAULT_READ_TIMEOUT);
+        getMaxResponseBytes().convention(DEFAULT_MAX_RESPONSE_BYTES);
     }
 
     /**
@@ -105,6 +109,17 @@ public abstract class DownloadGraphQLSchemaTask extends DefaultTask {
     public abstract Property<Duration> getReadTimeout();
 
     /**
+     * The most bytes of the response of the server that are read; a longer response fails the task before it is parsed. The default is
+     * 16 MiB (16777216), which holds the introspection result of a schema of about 800 types of 25 fields each, with arguments and
+     * descriptions; the largest value is 256 MiB (268435456). The response is parsed as JSON with a limit of 2,000,000 values as well,
+     * which this setting does not change.
+     *
+     * @return the limit in bytes
+     */
+    @Input
+    public abstract Property<Long> getMaxResponseBytes();
+
+    /**
      * The file that receives the SDL. The default is {@code remote-schema.graphqls} in the first schema directory of the spec
      * {@code main}, else of {@code graphqlTools.schemaDirs}, else {@code src/main/resources/graphql}, so the generation reads it without
      * more settings. Its directories are created.
@@ -136,6 +151,7 @@ public abstract class DownloadGraphQLSchemaTask extends DefaultTask {
             parameters.getHeaders().set(getHeaders());
             parameters.getConnectTimeout().set(getConnectTimeout());
             parameters.getReadTimeout().set(getReadTimeout());
+            parameters.getMaxResponseBytes().set(getMaxResponseBytes());
             parameters.getOutputFile().set(getOutputFile());
         });
         queue.await();

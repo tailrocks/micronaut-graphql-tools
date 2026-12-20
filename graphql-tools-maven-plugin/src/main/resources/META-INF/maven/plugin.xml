@@ -856,6 +856,13 @@
           <editable>true</editable>
           <description>The longest time to wait for the answer of the server, an ISO-8601 duration such as PT30S.</description>
         </parameter>
+        <parameter>
+          <name>maxResponseBytes</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The most bytes of the response of the server that are read, a whole number such as 16777216; the largest value is 268435456.</description>
+        </parameter>
       </parameters>
       <configuration>
         <skip implementation="boolean" default-value="false">${micronaut.graphql.tools.schema.download.skip}</skip>
@@ -864,6 +871,7 @@
         <outputFile implementation="java.io.File" default-value="${project.basedir}/src/main/resources/graphql/remote-schema.graphqls">${micronaut.graphql.tools.schema.download.output.file}</outputFile>
         <connectTimeout implementation="java.lang.String" default-value="PT10S">${micronaut.graphql.tools.schema.download.connect.timeout}</connectTimeout>
         <readTimeout implementation="java.lang.String" default-value="PT30S">${micronaut.graphql.tools.schema.download.read.timeout}</readTimeout>
+        <maxResponseBytes implementation="java.lang.String" default-value="16777216">${micronaut.graphql.tools.schema.download.max.response.bytes}</maxResponseBytes>
       </configuration>
     </mojo>
   </mojos>

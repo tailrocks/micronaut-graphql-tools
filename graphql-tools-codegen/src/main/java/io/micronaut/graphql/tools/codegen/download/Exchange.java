@@ -42,9 +42,6 @@ import java.util.regex.Pattern;
 /** The HTTP exchange of a download: one POST with a JSON body, no redirect, and the status and the body as they come. */
 final class Exchange {
 
-    /** The most bytes of an answer that are read: far above any schema, and a bound for a server that never stops. */
-    static final long MAX_BODY_BYTES = 64L * 1024 * 1024;
-
     private static final Pattern MEDIA_TYPE = Pattern.compile("[a-z0-9.+-]{1,64}/[a-z0-9.+-]{1,64}");
 
     private Exchange() {
@@ -57,25 +54,13 @@ final class Exchange {
      * timeout together: the JDK client applies a request timeout to the headers of the answer only, so a server that stops in the
      * middle of its body would otherwise hold the build.
      *
-     * @param request the endpoint, headers and timeouts
+     * @param request the endpoint, headers, timeouts and the most bytes of the answer to read
      * @param body the JSON body to post
-     * @return the status and the text of the answer
-     * @throws SchemaDownloadException when the server cannot be reached, or does not answer in time
-     */
-    static Response post(SchemaDownloadRequest request, String body) {
-        return post(request, body, MAX_BODY_BYTES);
-    }
-
-    /**
-     * Posts the body like {@link #post(SchemaDownloadRequest, String)}, with another limit for the answer.
-     *
-     * @param request the endpoint, headers and timeouts
-     * @param body the JSON body to post
-     * @param maxBodyBytes the most bytes of the answer to read
      * @return the status and the text of the answer
      * @throws SchemaDownloadException when the server cannot be reached, does not answer in time, or answers with more bytes than the limit
      */
-    static Response post(SchemaDownloadRequest request, String body, long maxBodyBytes) {
+    static Response post(SchemaDownloadRequest request, String body) {
+        long maxBodyBytes = request.maxResponseBytes();
         Redaction redaction = Redaction.of(request);
         Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         headers.put("Content-Type", "application/json");
@@ -113,7 +98,7 @@ final class Exchange {
             }
             if (cause instanceof BodyTooLarge) {
                 throw new SchemaDownloadException("The GraphQL endpoint " + shown + " sent more than " + maxBodyBytes
-                        + " bytes. That is no schema, so the download stops.");
+                        + " bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large.");
             }
             if (cause instanceof IOException io) {
                 throw new SchemaDownloadException("Cannot reach the GraphQL endpoint " + shown + ": " + redaction.apply(describe(io)),

@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.codegen.download;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,14 +30,32 @@ import java.util.Map;
  */
 final class Json {
 
+    /**
+     * The most values (objects, arrays, strings, numbers and literals) that a document may hold: the size of the byte limit does not
+     * bound what is built from it, because {@code [{"a":0},...]} is two values in eight bytes. Measured on JDK 25 with graphql-java
+     * introspection of synthetic schemas (900 to 2,000 types of 25 fields with arguments): 66,000 to 72,000 values per MiB, so a result
+     * at the default limit of 16 MiB holds at most 1.15 million values, and the budget is 1.7 times that. A parsed value retains 77 bytes
+     * of heap in such a result (154 MiB at the budget), 71 bytes in the shape above (136 MiB) and 135 bytes at worst, in objects that
+     * nest a hundred deep (257 MiB). Without the budget, 16 MiB of that shape holds 4.2 million values and retains about 300 MiB (476 MiB
+     * before the readers shared the names of members).
+     */
+    static final int MAX_VALUES = 2_000_000;
+
     /** Deep enough for any introspection result, whose nesting is bounded by the type references, and shallow enough for the stack. */
     private static final int MAX_DEPTH = 256;
 
-    private final String text;
-    private int position;
+    private static final int MAX_CACHED_NAMES = 1_024;
+    private static final int MAX_CACHED_NAME_LENGTH = 64;
 
-    private Json(String text) {
+    private final String text;
+    private final int maxValues;
+    private final Map<String, String> names = new HashMap<>();
+    private int position;
+    private int values;
+
+    private Json(String text, int maxValues) {
         this.text = text;
+        this.maxValues = maxValues;
     }
 
     /**
@@ -45,9 +64,24 @@ final class Json {
      * @param text the JSON text
      * @return the value of the document
      * @throws ParseException when the text is not JSON, with the position of the first error
+     * @throws TooManyValues when the document holds more than {@link #MAX_VALUES} values
      */
     static Object parse(String text) {
-        Json reader = new Json(text);
+        return parse(text, MAX_VALUES);
+    }
+
+    /**
+     * Reads a document of at most a number of values: an object, an array, a string, a number and a literal each count as one, the
+     * name of a member does not.
+     *
+     * @param text the JSON text
+     * @param maxValues the most values to read
+     * @return the value of the document
+     * @throws ParseException when the text is not JSON, with the position of the first error
+     * @throws TooManyValues when the document holds more than {@code maxValues} values
+     */
+    static Object parse(String text, int maxValues) {
+        Json reader = new Json(text, maxValues);
         reader.skipWhitespace();
         Object value = reader.value(0);
         reader.skipWhitespace();
@@ -135,6 +169,9 @@ final class Json {
         if (depth > MAX_DEPTH) {
             throw error("nested deeper than " + MAX_DEPTH + " levels");
         }
+        if (++values > maxValues) {
+            throw new TooManyValues(maxValues);
+        }
         if (position >= text.length()) {
             throw error("unexpected end of the text");
         }
@@ -157,7 +194,7 @@ final class Json {
 
     private Map<String, Object> object(int depth) {
         position++;
-        Map<String, Object> members = new LinkedHashMap<>();
+        Map<String, Object> members = new LinkedHashMap<>(4);
         skipWhitespace();
         if (peek('}')) {
             position++;
@@ -171,7 +208,7 @@ final class Json {
             if (!peek('"')) {
                 throw error("an object member needs a name in double quotes");
             }
-            String name = string();
+            String name = name();
             skipWhitespace();
             expect(':');
             skipWhitespace();
@@ -184,6 +221,19 @@ final class Json {
                 return members;
             }
         }
+    }
+
+    /** The name of a member, one string for the names of a document that repeat, as the members of an introspection result do. */
+    private String name() {
+        String name = string();
+        String known = names.get(name);
+        if (known != null) {
+            return known;
+        }
+        if (names.size() < MAX_CACHED_NAMES && name.length() <= MAX_CACHED_NAME_LENGTH) {
+            names.put(name, name);
+        }
+        return name;
     }
 
     private List<Object> array(int depth) {
@@ -356,12 +406,22 @@ final class Json {
     }
 
     /** The text is not JSON. The message never holds the text itself, which can be a page that echoes a request. */
-    static final class ParseException extends RuntimeException {
+    static class ParseException extends RuntimeException {
 
         private static final long serialVersionUID = 1L;
 
         ParseException(String message) {
             super(message);
+        }
+    }
+
+    /** The document holds more values than the limit, which stops a valid document that is made of millions of small values. */
+    static final class TooManyValues extends ParseException {
+
+        private static final long serialVersionUID = 1L;
+
+        TooManyValues(int maxValues) {
+            super("more than " + maxValues + " JSON values");
         }
     }
 }

@@ -125,8 +125,8 @@ class SchemaDownloadSpec extends Specification {
     }
 
     private SchemaDownloadRequest request(Map<String, String> headers = [:], String path = '/graphql',
-                                          Duration connect = null, Duration read = null) {
-        SchemaDownloadRequest.of(server.url(path), headers, connect, read)
+                                          Duration connect = null, Duration read = null, Long maxBytes = null) {
+        SchemaDownloadRequest.of(server.url(path), headers, connect, read, maxBytes)
     }
 
     /** The answer of a server whose only error has the message. */
@@ -541,7 +541,7 @@ class SchemaDownloadSpec extends Specification {
         closed.close()
 
         when:
-        SchemaDownload.fetch(SchemaDownloadRequest.of(url, [:], Duration.ofSeconds(2), null))
+        SchemaDownload.fetch(SchemaDownloadRequest.of(url, [:], Duration.ofSeconds(2), null, null))
 
         then:
         def e = thrown(SchemaDownloadException)
@@ -823,6 +823,73 @@ class SchemaDownloadSpec extends Specification {
         200    | { received -> '{"data":{"__schema":{"queryType":{"name":"' + received.header('Authorization') + '"},"types":[]}}}' }
     }
 
+    def "a schema of 800 types of 25 fields with arguments and descriptions downloads under the default limits"() {
+        given: 'an introspection result of about 15 MiB and one million values, near what the defaults of 16 MiB and 2,000,000 values allow'
+        def types = 800
+        def sdl = new StringBuilder('type Query { ' + (0..<types).collect { "t$it(id: ID!, first: Int = 10): T$it" }.join(' ')
+                + ' }\ntype S1 { id: ID! }\ntype S2 { name: String }\n')
+        types.times { i ->
+            sdl << "\"\"\"Type $i of the large schema.\"\"\"\ntype T$i {\n"
+            25.times { j ->
+                sdl << "  \"\"\"Field $j of type $i, which has a description of some length.\"\"\"\n"
+                sdl << "  f$j(a: Int, b: String = \"x\", c: [ID!]): ${['String!', '[S1!]!', 'S2'][j % 3]}\n"
+            }
+            sdl << '}\n'
+        }
+        server.graphql(sdl.toString())
+
+        when:
+        def result = SchemaDownload.fetch(request())
+
+        then:
+        result.contains('type T799 {')
+        result.contains('Field 24 of type 799, which has a description of some length.')
+    }
+
+    def "a response over the limit of bytes fails the download with the limit, and shows no part of the body"() {
+        given:
+        server.canned(200, '{"data":"BODYMARKER' + 'x' * 1000 + '"}')
+
+        when:
+        SchemaDownload.fetch(request(headers, '/graphql', null, null, 1000L))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+
+        where:
+        headers << [[:], ['Authorization': 'Bearer s3cret-token']]
+    }
+
+    def "a valid response over the budget of values fails the download with the budget, and shows no part of the body"() {
+        given: 'a valid array of Json.MAX_VALUES + 1 values, far below the limit of bytes'
+        def body = '["BODYMARKER"' + ',0' * Json.MAX_VALUES + ']'
+        server.canned(200, body)
+
+        when:
+        SchemaDownload.fetch(request(headers))
+
+        then:
+        body.length() < SchemaDownloadRequest.DEFAULT_MAX_RESPONSE_BYTES
+        def e = thrown(SchemaDownloadException)
+        e.message == "The answer of ${server.url()} (HTTP status 200) holds more than ${Json.MAX_VALUES} JSON values (objects, arrays, strings, numbers and literals), which is no schema, so the download stops."
+
+        where:
+        headers << [[:], ['Authorization': 'Bearer s3cret-token']]
+    }
+
+    def "a response over the budget of values is reported with its status, also when the status is an error"() {
+        given:
+        server.canned(502, '[' + '0,' * Json.MAX_VALUES + '0]')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('(HTTP status 502) holds more than ' + Json.MAX_VALUES + ' JSON values')
+    }
+
     def "the exception for a connection that fails has no secret in its text or in its causes"() {
         given:
         def closed = new FakeGraphQLServer()
@@ -830,7 +897,7 @@ class SchemaDownloadSpec extends Specification {
         closed.close()
 
         when:
-        SchemaDownload.fetch(SchemaDownloadRequest.of(url, ['Authorization': 'Bearer s3cret-token-9'], Duration.ofSeconds(2), Duration.ofSeconds(2)))
+        SchemaDownload.fetch(SchemaDownloadRequest.of(url, ['Authorization': 'Bearer s3cret-token-9'], Duration.ofSeconds(2), Duration.ofSeconds(2), null))
 
         then:
         def e = thrown(SchemaDownloadException)

@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * What a download sends: the endpoint, the headers and the two timeouts. It is checked when it is made, so that a bad setting fails
+ * What a download sends: the endpoint, the headers, the two timeouts and the limit of the response. It is checked when it is made, so that a bad setting fails
  * with a message of its own before any connection is opened. Its {@link #toString()} lists the header names and never a value.
  *
  * @param endpoint       the absolute {@code http} or {@code https} URI of the GraphQL endpoint, without user info
@@ -35,8 +35,11 @@ import java.util.regex.Pattern;
  *                       (in any case) replaces those two
  * @param connectTimeout the longest time to wait for the connection, at most {@link #MAX_TIMEOUT}
  * @param readTimeout    the longest time to wait for the response of the server, at most {@link #MAX_TIMEOUT}
+ * @param maxResponseBytes the most bytes of the response that are read, at most {@link #MAX_RESPONSE_BYTES}; a longer response ends the
+ *                       download before it is parsed
  */
-public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, Duration connectTimeout, Duration readTimeout) {
+public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, Duration connectTimeout, Duration readTimeout,
+                                    Long maxResponseBytes) {
 
     /** The default of the connect timeout. */
     public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
@@ -46,6 +49,15 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
 
     /** The longest connect timeout and read timeout that a request accepts; a schema download that needs more has another problem. */
     public static final Duration MAX_TIMEOUT = Duration.ofHours(1);
+
+    /**
+     * The default of the limit of the response: 16 MiB, which holds the introspection result of a schema of about 800 types of 25 fields
+     * each, with arguments and descriptions. What is parsed is bounded too, by a number of values that the limit does not change.
+     */
+    public static final long DEFAULT_MAX_RESPONSE_BYTES = 16L * 1024 * 1024;
+
+    /** The largest limit of the response that a request accepts: the response is held in memory as bytes and as text. */
+    public static final long MAX_RESPONSE_BYTES = 256L * 1024 * 1024;
 
     /** The characters of a header name (RFC 9110, token). */
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
@@ -70,6 +82,7 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
         }
         connectTimeout = positive("connectTimeout", connectTimeout, DEFAULT_CONNECT_TIMEOUT);
         readTimeout = positive("readTimeout", readTimeout, DEFAULT_READ_TIMEOUT);
+        maxResponseBytes = positive("maxResponseBytes", maxResponseBytes);
         Map<String, String> checked = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
         if (headers != null) {
@@ -94,16 +107,18 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
     }
 
     /**
-     * Makes a request from the text of an endpoint, with the default timeouts for a timeout that is {@code null}.
+     * Makes a request from the text of an endpoint, with the default for a timeout or a limit that is {@code null}.
      *
      * @param endpoint       the endpoint, for example {@code https://example.com/graphql}
      * @param headers        the headers, may be {@code null}
      * @param connectTimeout the connect timeout, {@code null} for {@link #DEFAULT_CONNECT_TIMEOUT}
      * @param readTimeout    the read timeout, {@code null} for {@link #DEFAULT_READ_TIMEOUT}
+     * @param maxResponseBytes the limit of the response, {@code null} for {@link #DEFAULT_MAX_RESPONSE_BYTES}
      * @return the request
      * @throws SchemaDownloadException when a setting is invalid
      */
-    public static SchemaDownloadRequest of(String endpoint, Map<String, String> headers, Duration connectTimeout, Duration readTimeout) {
+    public static SchemaDownloadRequest of(String endpoint, Map<String, String> headers, Duration connectTimeout, Duration readTimeout,
+                                           Long maxResponseBytes) {
         if (endpoint == null || endpoint.isBlank()) {
             throw new SchemaDownloadException("The endpoint is not set. Set it to the URL of the GraphQL endpoint.");
         }
@@ -114,7 +129,7 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
             // the message of the exception holds the text, which can hold a token in its query
             throw new SchemaDownloadException("The endpoint is not a valid URL: " + e.getReason() + " at index " + e.getIndex() + ".");
         }
-        return new SchemaDownloadRequest(uri, headers, connectTimeout, readTimeout);
+        return new SchemaDownloadRequest(uri, headers, connectTimeout, readTimeout, maxResponseBytes);
     }
 
     /**
@@ -153,9 +168,22 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
         return value;
     }
 
+    private static long positive(String name, Long value) {
+        if (value == null) {
+            return DEFAULT_MAX_RESPONSE_BYTES;
+        }
+        if (value <= 0) {
+            throw new SchemaDownloadException("The " + name + " must be positive, but it is " + value + ".");
+        }
+        if (value > MAX_RESPONSE_BYTES) {
+            throw new SchemaDownloadException("The " + name + " must be at most " + MAX_RESPONSE_BYTES + ", but it is " + value + ".");
+        }
+        return value;
+    }
+
     @Override
     public String toString() {
         return "SchemaDownloadRequest[endpoint=" + display(endpoint) + ", headers=" + headers.keySet()
-                + ", connectTimeout=" + connectTimeout + ", readTimeout=" + readTimeout + "]";
+                + ", connectTimeout=" + connectTimeout + ", readTimeout=" + readTimeout + ", maxResponseBytes=" + maxResponseBytes + "]";
     }
 }

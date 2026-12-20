@@ -96,11 +96,11 @@ public final class SchemaDownload {
         String shown = SchemaDownloadRequest.display(request.endpoint());
         Redaction redaction = Redaction.of(request);
         Exchange.Response response = Exchange.post(request, "{\"query\":" + Json.quote(QUERY) + "}");
-        Map<String, Object> body = body(response.body());
+        Map<String, Object> body = body(response, shown);
         if (rejectsQuery(body)) {
             // a server that does not know the arguments for deprecated members: one more request, with the query of every server
             response = Exchange.post(request, "{\"query\":" + Json.quote(COMPATIBLE_QUERY) + "}");
-            body = body(response.body());
+            body = body(response, shown);
         }
         List<String> errors = errors(body, redaction);
         if (response.status() != 200) {
@@ -228,11 +228,19 @@ public final class SchemaDownload {
         return false;
     }
 
-    /** The body as a JSON object, or {@code null} when it is not one. */
+    /**
+     * The body as a JSON object, or {@code null} when it is not one. A body that holds more values than {@link Json#MAX_VALUES} fails
+     * the download, with a message that has no part of the body: it is valid JSON, so the route of a body that is not JSON, which shows
+     * an excerpt, is not the one to take.
+     */
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> body(String text) {
+    private static Map<String, Object> body(Exchange.Response response, String shown) {
         try {
-            return Json.parse(text) instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+            return Json.parse(response.body()) instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+        } catch (Json.TooManyValues e) {
+            throw new SchemaDownloadException("The answer of " + shown + " (HTTP status " + response.status() + ") holds more than "
+                    + Json.MAX_VALUES + " JSON values (objects, arrays, strings, numbers and literals), which is no schema, so the"
+                    + " download stops.");
         } catch (Json.ParseException e) {
             return null;
         }

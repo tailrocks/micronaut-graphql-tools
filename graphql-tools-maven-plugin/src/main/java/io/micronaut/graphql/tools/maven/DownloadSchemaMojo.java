@@ -74,6 +74,15 @@ public final class DownloadSchemaMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "read.timeout", defaultValue = "PT30S")
     private String readTimeout;
 
+    /**
+     * The most bytes of the response of the server that are read, a whole number such as {@code 16777216}; a longer response fails the
+     * goal before it is parsed. The default is 16 MiB, which holds the introspection result of a schema of about 800 types of 25 fields
+     * each, with arguments and descriptions. The largest value is 256 MiB (268435456). The response is parsed as JSON with a limit of
+     * 2,000,000 values as well, which this setting does not change.
+     */
+    @Parameter(property = PROPERTY + "max.response.bytes", defaultValue = "16777216")
+    private String maxResponseBytes;
+
     @Override
     public void execute() throws MojoExecutionException {
         if (skip) {
@@ -84,7 +93,7 @@ public final class DownloadSchemaMojo extends AbstractMojo {
         byte[] before = read(file);
         try {
             SchemaDownloadRequest request = SchemaDownloadRequest.of(endpoint, headers, duration("connectTimeout", connectTimeout),
-                    duration("readTimeout", readTimeout));
+                    duration("readTimeout", readTimeout), bytes("maxResponseBytes", maxResponseBytes));
             SchemaDownload.download(request, file);
         } catch (SchemaDownloadException e) {
             // no cause: a stack trace (mvn -e) prints the message of a cause, and only the message of the exception has had the secrets removed
@@ -102,6 +111,14 @@ public final class DownloadSchemaMojo extends AbstractMojo {
             return Duration.parse(text.strip());
         } catch (DateTimeParseException e) {
             throw new MojoExecutionException("The parameter " + name + " is '" + text + "', which is not an ISO-8601 duration such as PT10S.", e);
+        }
+    }
+
+    private static Long bytes(String name, String text) throws MojoExecutionException {
+        try {
+            return Long.parseLong(text.strip());
+        } catch (NumberFormatException e) {
+            throw new MojoExecutionException("The parameter " + name + " is '" + text + "', which is not a whole number of bytes such as 16777216.", e);
         }
     }
 

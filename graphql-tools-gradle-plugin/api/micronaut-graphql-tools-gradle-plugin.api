@@ -90,6 +90,7 @@ public abstract class io.micronaut.graphql.tools.gradle.DownloadGraphQLSchemaTas
   public abstract org.gradle.api.file.ConfigurableFileCollection getGeneratorClasspath();
   public abstract org.gradle.api.file.RegularFileProperty getOutputFile();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getHeaders();
+  public abstract org.gradle.api.provider.Property<java.lang.Long> getMaxResponseBytes();
   public abstract org.gradle.api.provider.Property<java.lang.String> getEndpoint();
   public abstract org.gradle.api.provider.Property<java.time.Duration> getConnectTimeout();
   public abstract org.gradle.api.provider.Property<java.time.Duration> getReadTimeout();
@@ -105,6 +106,7 @@ public abstract class io.micronaut.graphql.tools.gradle.DownloadSchemaAction imp
 public static interface io.micronaut.graphql.tools.gradle.DownloadSchemaAction$Parameters extends org.gradle.workers.WorkParameters {
   public abstract org.gradle.api.file.RegularFileProperty getOutputFile();
   public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getHeaders();
+  public abstract org.gradle.api.provider.Property<java.lang.Long> getMaxResponseBytes();
   public abstract org.gradle.api.provider.Property<java.lang.String> getEndpoint();
   public abstract org.gradle.api.provider.Property<java.time.Duration> getConnectTimeout();
   public abstract org.gradle.api.provider.Property<java.time.Duration> getReadTimeout();

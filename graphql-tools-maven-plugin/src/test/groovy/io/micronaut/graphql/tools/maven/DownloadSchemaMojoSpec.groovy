@@ -88,6 +88,7 @@ class DownloadSchemaMojoSpec extends Specification {
         mojo.@outputFile == defaultFile().toFile()
         mojo.@connectTimeout == 'PT10S'
         mojo.@readTimeout == 'PT30S'
+        mojo.@maxResponseBytes == '16777216'
         !mojo.@skip
         mojo.@headers == null
     }
@@ -129,19 +130,21 @@ class DownloadSchemaMojoSpec extends Specification {
         server.requests.size() == 2
     }
 
-    def "the output file, the timeouts and skip come from the configuration"() {
+    def "the output file, the timeouts, the limit of the response and skip come from the configuration"() {
         given:
         def mojo = configured("""
             <endpoint>${server.url()}</endpoint>
             <outputFile>\${project.basedir}/remote/other.graphqls</outputFile>
             <connectTimeout>PT5S</connectTimeout>
             <readTimeout>PT20S</readTimeout>
+            <maxResponseBytes>1048576</maxResponseBytes>
         """)
 
         expect:
         mojo.@outputFile == dir.resolve('remote/other.graphqls').toFile()
         mojo.@connectTimeout == 'PT5S'
         mojo.@readTimeout == 'PT20S'
+        mojo.@maxResponseBytes == '1048576'
 
         when:
         mojo.execute()
@@ -149,6 +152,26 @@ class DownloadSchemaMojoSpec extends Specification {
         then:
         Files.isRegularFile(dir.resolve('remote/other.graphqls'))
         !Files.exists(defaultFile())
+    }
+
+    def "a response over the limit of the configuration fails the goal with the limit, keeps the previous file and shows no body"() {
+        given:
+        Files.createDirectories(defaultFile().parent)
+        Files.writeString(defaultFile(), 'type Query { kept: String }\n')
+        server.canned(200, '{"data":"BODYMARKER' + 'x' * 2000 + '"}')
+        def mojo = configured("""
+            <endpoint>${server.url()}</endpoint>
+            <headers><Authorization>Bearer failing-token-3d8e</Authorization></headers>
+            <maxResponseBytes>1000</maxResponseBytes>
+        """)
+
+        when:
+        mojo.execute()
+
+        then:
+        def e = thrown(MojoExecutionException)
+        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+        Files.readString(defaultFile()) == 'type Query { kept: String }\n'
     }
 
     def "skip makes no request and writes no file"() {
@@ -233,6 +256,10 @@ class DownloadSchemaMojoSpec extends Specification {
         '<endpoint>ftp://example.com/graphql</endpoint>'                    | 'absolute http or https URL'
         '<endpoint>http://localhost/g</endpoint><connectTimeout>10s</connectTimeout>' | "The parameter connectTimeout is '10s', which is not an ISO-8601 duration such as PT10S."
         '<endpoint>http://localhost/g</endpoint><readTimeout>PT0S</readTimeout>' | 'The readTimeout must be positive, but it is PT0S'
+        '<endpoint>http://localhost/g</endpoint><maxResponseBytes>16m</maxResponseBytes>' | "The parameter maxResponseBytes is '16m', which is not a whole number of bytes such as 16777216."
+        '<endpoint>http://localhost/g</endpoint><maxResponseBytes>0</maxResponseBytes>' | 'The maxResponseBytes must be positive, but it is 0.'
+        '<endpoint>http://localhost/g</endpoint><maxResponseBytes>-1</maxResponseBytes>' | 'The maxResponseBytes must be positive, but it is -1.'
+        '<endpoint>http://localhost/g</endpoint><maxResponseBytes>268435457</maxResponseBytes>' | 'The maxResponseBytes must be at most 268435456, but it is 268435457.'
         '<endpoint>http://localhost/g</endpoint><headers><Host>x</Host></headers>' | 'The header Host is set by the HTTP client'
     }
 

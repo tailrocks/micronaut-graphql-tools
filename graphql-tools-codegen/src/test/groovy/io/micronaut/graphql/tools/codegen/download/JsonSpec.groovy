@@ -101,6 +101,31 @@ class JsonSpec extends Specification {
         e.message.startsWith('nested deeper than 256 levels')
     }
 
+    def "every object, array, string, number and literal counts as a value, the name of a member does not"() {
+        given: 'an array, an integer, a string, null, true, an object, its array: seven values'
+        def text = '[1, "a", null, true, {"k": []}]'
+
+        expect:
+        Json.parse(text, 7) != null
+
+        when:
+        Json.parse(text, 6)
+
+        then:
+        def e = thrown(Json.TooManyValues)
+        e.message == 'more than 6 JSON values'
+        e instanceof Json.ParseException
+    }
+
+    def "a document over the budget is rejected as soon as the budget is spent, and the message holds none of the text"() {
+        when:
+        Json.parse('["s3cret"' + ',0' * 100 + ']', 50)
+
+        then:
+        def e = thrown(Json.TooManyValues)
+        e.message == 'more than 50 JSON values'
+    }
+
     def "a number whose exponent does not fit is a parse error, not a NumberFormatException"() {
         when:
         Json.parse(text)

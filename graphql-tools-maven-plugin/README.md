@@ -62,7 +62,7 @@ executable when a compiler-local toolchain chooses a different JDK.
   override takes precedence over the active Maven JDK toolchain, which takes precedence over the JVM running Maven.
 - `DownloadSchemaMojo`: `@Mojo(name = "download-schema", requiresOnline = true, threadSafe = true)`, with no default phase. It builds a
   `SchemaDownloadRequest` of `codegen` from `endpoint`, `headers`, `connectTimeout` and `readTimeout` (ISO-8601 durations, because Plexus has no
-  `Duration` converter), calls `SchemaDownload.download` and writes `outputFile` only when the text differs. A failure is a
+  `Duration` converter) and `maxResponseBytes` (a string of digits like the durations, so that a bad value fails with a message of its own), calls `SchemaDownload.download` and writes `outputFile` only when the text differs. A failure is a
   `MojoExecutionException` with the reason and no header value of four or more characters; when the request carries a secret (such a header
   value, or a query or a fragment on the endpoint) the message leaves the body of the answer out and names its status and, when it is a common one, its content type, and leaves the messages of the GraphQL errors out and counts them;
   `skip` skips the goal.
@@ -119,7 +119,7 @@ Run from the repository root:
 
 The first command compiles with `--release 17`, so it also runs on JDK 17. `GenerateMojoSpec` binds a pom `<configuration>` to the mojo
 with the Maven plugin testing harness (so it reads the hand-written `plugin.xml`) and asserts the options, the defaults and the source
-root of each language; `DownloadSchemaMojoSpec` runs the goal against a local endpoint (headers, timeouts, skip, failures, the descriptor); `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
+root of each language; `DownloadSchemaMojoSpec` runs the goal against a local endpoint (headers, timeouts, the limit of the response, skip, failures, the descriptor); `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
 deletion of a stale file, and `SchemaFileSelectorSpec` of the code generator covers the file selection; `PluginDescriptorSpec` is the parity of the descriptor. `GenerateMojoSpec` also covers the dependency mappings (a jar of the compile class path, the option off, the project's own classes left out) and the
 resource root, and `MavenReactorMappingsSampleTest` uses a multi-module Maven build to verify reactor mappings at `generate-sources`, hand-authored mappings, compilation and mapping removal after `clean`. The second command needs `mvn` and the network: it
 builds the samples `maven-plugin-java` and `maven-plugin-groovy` of `test-suite-build` with the published plugin;

@@ -23,8 +23,8 @@ class ExchangeSpec extends Specification {
 
     @AutoCleanup FakeGraphQLServer server = new FakeGraphQLServer()
 
-    private SchemaDownloadRequest request() {
-        SchemaDownloadRequest.of(server.url(), [:], null, null)
+    private SchemaDownloadRequest request(Long limit = 1000) {
+        SchemaDownloadRequest.of(server.url(), [:], null, null, limit)
     }
 
     def "an answer of exactly the limit is read whole"() {
@@ -32,7 +32,7 @@ class ExchangeSpec extends Specification {
         server.canned(200, 'x' * 1000, 'text/plain')
 
         when:
-        def response = Exchange.post(request(), '{}', 1000)
+        def response = Exchange.post(request(), '{}')
 
         then:
         response.status() == 200
@@ -53,15 +53,27 @@ class ExchangeSpec extends Specification {
         }
 
         when:
-        Exchange.post(request(), '{}', 1000)
+        Exchange.post(request(), '{}')
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes. That is no schema, so the download stops."
+        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
     }
 
-    def "the limit of a download is 64 MiB"() {
+    def "a download reads at most 16 MiB unless the request says otherwise"() {
         expect:
-        Exchange.MAX_BODY_BYTES == 64L * 1024 * 1024
+        SchemaDownloadRequest.of(server.url(), [:], null, null, null).maxResponseBytes() == 16L * 1024 * 1024
+    }
+
+    def "an answer of 16 MiB and one byte fails with the default limit in the message"() {
+        given:
+        server.canned(200, 'z' * (16 * 1024 * 1024 + 1), 'text/plain')
+
+        when:
+        Exchange.post(request(null), '{}')
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} sent more than 16777216 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
     }
 }

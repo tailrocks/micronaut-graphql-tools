@@ -38,14 +38,15 @@ public abstract class DownloadSchemaAction implements WorkAction<DownloadSchemaA
         Parameters parameters = getParameters();
         try {
             SchemaDownloadRequest request = SchemaDownloadRequest.of(parameters.getEndpoint().getOrNull(), parameters.getHeaders().get(),
-                    parameters.getConnectTimeout().get(), parameters.getReadTimeout().get());
+                    parameters.getConnectTimeout().get(), parameters.getReadTimeout().get(),
+                    parameters.getMaxResponseBytes().get());
             SchemaDownload.download(request, parameters.getOutputFile().get().getAsFile().toPath());
         } catch (SchemaDownloadException e) {
             throw new GradleException(e.getMessage());
         }
     }
 
-    /** The parameters: strings, durations and a file, which cross the class loader of the worker. */
+    /** The parameters: strings, durations, a number and a file, which cross the class loader of the worker. */
     public interface Parameters extends WorkParameters {
 
         /**
@@ -75,6 +76,13 @@ public abstract class DownloadSchemaAction implements WorkAction<DownloadSchemaA
          * @return the timeout
          */
         Property<Duration> getReadTimeout();
+
+        /**
+         * The most bytes of the response to read.
+         *
+         * @return the limit
+         */
+        Property<Long> getMaxResponseBytes();
 
         /**
          * The file that receives the SDL.

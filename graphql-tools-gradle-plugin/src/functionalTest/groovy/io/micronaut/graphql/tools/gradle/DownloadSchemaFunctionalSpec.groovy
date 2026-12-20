@@ -252,6 +252,40 @@ class DownloadSchemaFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
+    def "a limit of the response of the build is used, and a response over it fails the task with the limit on Gradle #gradle"() {
+        given:
+        settings()
+        write('build.gradle.kts', download('maxResponseBytes = 1000L'))
+        server.canned(200, '{"data":"BODYMARKER' + 'x' * 2000 + '"}')
+
+        when:
+        def result = buildAndFail(gradle, 'downloadGraphQLSchema')
+
+        then:
+        result.output.contains("sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large.")
+        !result.output.contains('BODYMARKER')
+        !exists('src/main/resources/graphql/remote-schema.graphqls')
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    def "a limit of the response that is zero or negative fails with a message of its own on Gradle #gradle"() {
+        given:
+        settings()
+        write('build.gradle.kts', download("maxResponseBytes = ${limit}L"))
+
+        when:
+        def result = buildAndFail(gradle, 'downloadGraphQLSchema')
+
+        then:
+        result.output.contains("The maxResponseBytes must be positive, but it is ${limit}.")
+        server.requests.empty
+
+        where:
+        [gradle, limit] << [GRADLE_VERSIONS, [0, -1]].combinations()
+    }
+
     def "another task of the type downloads another endpoint into its own file on Gradle #gradle"() {
         given:
         settings()
