@@ -21,6 +21,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.format.MapFormat;
 import io.micronaut.core.naming.conventions.StringConvention;
 import io.micronaut.core.util.ArgumentUtils;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.scheduling.TaskExecutors;
 
 import java.time.Duration;
@@ -52,6 +53,12 @@ public class GraphQLToolsConfiguration {
 
     /** The key of {@link HttpConfiguration.GetConfiguration#isEnabled()}: {@value}. */
     public static final String HTTP_GET_ENABLED = PREFIX + ".http.get.enabled";
+
+    /** The key of {@link HttpConfiguration#getExecutionTimeoutStatus()}: {@value}. */
+    public static final String HTTP_EXECUTION_TIMEOUT_STATUS = PREFIX + ".http.execution-timeout-status";
+
+    /** The key of {@link HttpConfiguration#getExecutionRejectedStatus()}: {@value}. */
+    public static final String HTTP_EXECUTION_REJECTED_STATUS = PREFIX + ".http.execution-rejected-status";
 
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
@@ -912,6 +919,10 @@ public class GraphQLToolsConfiguration {
 
         private boolean enabled = true;
         private GetConfiguration get = new GetConfiguration();
+        @Nullable
+        private Integer executionTimeoutStatus;
+        @Nullable
+        private Integer executionRejectedStatus;
 
         /**
          * @return whether the library serves the GraphQL route at {@code graphql.path}
@@ -947,6 +958,68 @@ public class GraphQLToolsConfiguration {
         public void setGet(@NonNull GetConfiguration get) {
             ArgumentUtils.requireNonNull("get", get);
             this.get = get;
+        }
+
+        /**
+         * @return the HTTP status of an operation that timed out, or {@code null} for {@code 200}
+         */
+        @Nullable
+        public Integer getExecutionTimeoutStatus() {
+            return executionTimeoutStatus;
+        }
+
+        /**
+         * Sets the HTTP status of the response to an operation that did not finish within
+         * {@link ExecutionConfiguration#getTimeout() execution.timeout}: the response has one error with the code
+         * {@code EXECUTION_TIMEOUT} and no {@code data} entry. {@code 504} is the status of a gateway that gives up
+         * waiting, and {@code 503} is the one a client backs off on. Set only for an operation that produced no
+         * data: an operation that finishes, also with field errors, keeps {@code 200}. A status that something else
+         * set on the response, such as an execution input customizer, is kept. It applies to HTTP only; a WebSocket
+         * operation has no status. A value other than a {@code 4xx} or {@code 5xx} status that
+         * {@link HttpStatus} names fails the startup. Default: none, the response has the status {@code 200} and
+         * {@code data} of {@code null}.
+         *
+         * @param executionTimeoutStatus the status, or {@code null} for {@code 200}
+         */
+        public void setExecutionTimeoutStatus(@Nullable Integer executionTimeoutStatus) {
+            this.executionTimeoutStatus = failureStatus(HTTP_EXECUTION_TIMEOUT_STATUS, executionTimeoutStatus);
+        }
+
+        /**
+         * @return the HTTP status of an operation that the executor rejected, or {@code null} for {@code 200}
+         */
+        @Nullable
+        public Integer getExecutionRejectedStatus() {
+            return executionRejectedStatus;
+        }
+
+        /**
+         * Sets the HTTP status of the response to an operation that the executor of the operations rejected, for example
+         * a bounded pool that is full: the response has one error with the code {@code EXECUTION_REJECTED} and no
+         * {@code data} entry. {@code 503} is the status that a load balancer or a client backs off on. The rules are those
+         * of {@link #setExecutionTimeoutStatus}. Default: none, the response has the status {@code 200} and {@code data}
+         * of {@code null}.
+         *
+         * @param executionRejectedStatus the status, or {@code null} for {@code 200}
+         */
+        public void setExecutionRejectedStatus(@Nullable Integer executionRejectedStatus) {
+            this.executionRejectedStatus = failureStatus(HTTP_EXECUTION_REJECTED_STATUS, executionRejectedStatus);
+        }
+
+        @Nullable
+        private static Integer failureStatus(String key, @Nullable Integer code) {
+            if (code == null) {
+                return null;
+            }
+            if (code < 400 || code > 599) {
+                throw new IllegalArgumentException(key + " must be a 4xx or 5xx HTTP status: " + code);
+            }
+            try {
+                HttpStatus.valueOf(code);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(key + " must be an HTTP status that io.micronaut.http.HttpStatus names: " + code, e);
+            }
+            return code;
         }
 
         /**

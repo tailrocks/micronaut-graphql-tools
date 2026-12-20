@@ -209,6 +209,23 @@ class GraphQLTesterSpec extends Specification {
         thrown(AssertionError)
     }
 
+    void "an operation-level failure that has no data entry reads as data of null with its error"() {
+        given: 'the result of an operation that timed out when http.execution-timeout-status is set: no data entry at all'
+        result = ExecutionResultImpl.newExecutionResult()
+                .addError(GraphqlErrorBuilder.newError().message('The operation did not finish.')
+                        .extensions([code: 'EXECUTION_TIMEOUT']).build())
+                .build()
+        def response = tester.execute('{ a }')
+
+        expect:
+        response.data == null
+        response.path('a').empty
+        !response.result.toSpecification().containsKey('data')
+        response.assertErrorCount(1)
+                .assertErrorMessage('did not finish')
+                .assertErrorExtension('code', 'EXECUTION_TIMEOUT')
+    }
+
     void "an unclosed index is rejected"() {
         given:
         result = ok([a: [1]])
