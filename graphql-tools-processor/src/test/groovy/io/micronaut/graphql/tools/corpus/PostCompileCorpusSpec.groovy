@@ -22,7 +22,7 @@ import spock.lang.Specification
 /**
  * Compares post-compile verification directly with the startup result for corpus cases. The cases are dealt to
  * {@link CorpusShards#COUNT} classes (this one and {@code PostCompileCorpusSpec2} to {@code PostCompileCorpusSpec4}) that run in
- * parallel forks.
+ * parallel forks. The CI job {@code post-compile corpus} runs a slice of the cases per leg ({@link CorpusSlice#postCompile()}).
  */
 class PostCompileCorpusSpec extends Specification {
 
@@ -51,6 +51,6 @@ class PostCompileCorpusSpec extends Specification {
         runner.run(corpusCase, language)
 
         where:
-        [corpusCase, language] << runner.units(shard, CorpusShards.COUNT)
+        [corpusCase, language] << runner.units(shard, CorpusShards.COUNT, CorpusSlice.postCompile())
     }
 }

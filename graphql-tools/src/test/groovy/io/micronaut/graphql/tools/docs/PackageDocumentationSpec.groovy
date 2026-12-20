@@ -26,17 +26,18 @@ import java.util.stream.Collectors
 import java.util.stream.Stream
 
 /**
- * Every Java package of the library, binding, processor, scalars, micrometer, opentelemetry, upload, security, testing, client, codegen, Maven plugin, Gradle plugin and TCK modules is documented by a package-info.java, is small
+ * Every Java package of the library, binding, processor, scalars, micrometer, opentelemetry, upload, security, testing, client, client testing, codegen, Maven plugin, Gradle plugin and TCK modules is documented by a package-info.java, is small
  * enough to have one responsibility, and is listed in the API map (CONTRIBUTING.md, section API map) with an audience that
  * agrees with the @Internal marker of the package. The checks read the sources, so they hold on every JDK.
  */
 class PackageDocumentationSpec extends Specification {
 
-    static final List<String> MODULES = ['graphql-tools', 'graphql-tools-binding', 'graphql-tools-processor', 'graphql-tools-scalars', 'graphql-tools-micrometer', 'graphql-tools-opentelemetry', 'graphql-tools-upload', 'graphql-tools-security', 'graphql-tools-testing', 'graphql-tools-client', 'graphql-tools-codegen', 'graphql-tools-maven-plugin', 'graphql-tools-gradle-plugin', 'test-suite-tck']
+    static final List<String> MODULES = ['graphql-tools', 'graphql-tools-binding', 'graphql-tools-processor', 'graphql-tools-scalars', 'graphql-tools-micrometer', 'graphql-tools-opentelemetry', 'graphql-tools-upload', 'graphql-tools-security', 'graphql-tools-testing', 'graphql-tools-client', 'graphql-tools-client-testing', 'graphql-tools-codegen', 'graphql-tools-maven-plugin', 'graphql-tools-gradle-plugin', 'test-suite-tck']
     static final int MAX_TYPES = 15
 
     /** A package over the limit needs an entry here, with the reason and the issue that removes it. */
     static final Map<String, String> OVER_THE_LIMIT = [
+            'io.micronaut.graphql.tools.execution': 'holds the per-execution seam: the contributor, observer, listener, decorator and customizer beans an application implements, the read-only request view they receive and the error codes, which one import path serves, so the package stays whole until a seam splits off',
             'io.micronaut.graphql.tools.codegen': 'holds the generator entry point, the options, the diagnostics and the package-private Java emitter seam; the emitters move to their own package when the shared emitter interface is extracted (#191)',
             'io.micronaut.graphql.tools.codegen.schema': 'holds the loader and the rules of the server and of client mode, which share the package-private merged schema; the client rules (documents, assembly, result models) move to their own package once the merged schema has a public seam',
             'io.micronaut.graphql.tools.gradle': 'holds the code generator tasks and the post-compile verification and schema export wiring of the plugin, which share package-private helpers; the build-time tasks (verification, export) move to their own package once they stop sharing them (#214, #136)',

@@ -33,6 +33,7 @@ import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHand
 import io.micronaut.graphql.tools.internal.exceptions.FieldSetupException;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.FieldExecutionPlanner;
+import io.micronaut.graphql.tools.internal.execution.StreamDataFetcher.PendingEvents;
 import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
 import io.micronaut.graphql.tools.internal.resolver.ArgumentDefinition;
 import io.micronaut.graphql.tools.internal.resolver.FlowAdapter;
@@ -106,7 +107,8 @@ public final class FieldFetchers {
         }
         DataFetcher<Object> planned = FieldExecutionPlanner.plan(fetcher, verdict, subscriptionField,
                 s.context.getConversionService(), fieldExecutor,
-                s.context.findBean(LibraryDataFetcherExceptionHandler.class).orElse(null));
+                s.context.findBean(LibraryDataFetcherExceptionHandler.class).orElse(null),
+                subscriptionField ? PendingEvents.of(s.configuration.getGraphqlWs()) : null);
         typeRuntimeWiringBuilder.dataFetcher(
                 mappingContext.getFieldDefinition().getName(),
                 s.fieldDecorators.apply(new FieldDescriptor(coordinates(mappingContext),

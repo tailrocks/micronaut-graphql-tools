@@ -121,7 +121,12 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "language", defaultValue = "JAVA")
     private String language;
 
-    /** A preset that changes the defaults of {@code modelStyle}, {@code resolverReturnType}, {@code environmentParameter} and {@code throwsException}: {@code NONE} or {@code THIRD_PARTY_CODEGEN}. */
+    /**
+     * A preset that changes the defaults of other options: {@code NONE}, {@code THIRD_PARTY_CODEGEN} (the defaults of {@code modelStyle},
+     * {@code resolverReturnType}, {@code environmentParameter} and {@code throwsException}; mode {@code SERVER}) or
+     * {@code GENERATED_TYPES_CLIENT} (the defaults of {@code clientStyle}, {@code clientPackageLayout}, {@code operationPackages},
+     * {@code unmappedScalars} and {@code deprecatedRequiredInputs}; mode {@code CLIENT}). An option that is set wins.
+     */
     @Parameter(property = PROPERTY + "compatibility", defaultValue = "NONE")
     private String compatibility;
 
@@ -282,9 +287,10 @@ public class GenerateMojo extends AbstractMojo {
 
     /**
      * What client mode does with a custom scalar that has no Java class: {@code ERROR} (the default) or {@code OBJECT}, which makes it
-     * {@code Object} with a warning.
+     * {@code Object} with a warning. Without a value the default is {@code ERROR}, or {@code OBJECT} with the preset
+     * {@code GENERATED_TYPES_CLIENT}.
      */
-    @Parameter(property = PROPERTY + "unmapped.scalars", defaultValue = "ERROR")
+    @Parameter(property = PROPERTY + "unmapped.scalars")
     private String unmappedScalars;
 
     /**
@@ -375,16 +381,25 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "client.class")
     private String clientClass;
 
-    /** The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. */
-    @Parameter(property = PROPERTY + "client.style", defaultValue = "DEFAULT")
+    /**
+     * The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. Without a value the default is
+     * {@code DEFAULT}, or {@code APOLLO_LEGACY} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "client.style")
     private String clientStyle;
 
-    /** Where the generated types of an {@code APOLLO_LEGACY} client are written: {@code FLAT} or {@code SPLIT}. */
-    @Parameter(property = PROPERTY + "client.package.layout", defaultValue = "FLAT")
+    /**
+     * Where the generated types of an {@code APOLLO_LEGACY} client are written: {@code FLAT} or {@code SPLIT}. Without a value the default
+     * is {@code FLAT}, or {@code SPLIT} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "client.package.layout")
     private String clientPackageLayout;
 
-    /** The package of the request classes of an {@code APOLLO_LEGACY} client: {@code MODEL} or {@code SOURCE}. */
-    @Parameter(property = PROPERTY + "operation.packages", defaultValue = "MODEL")
+    /**
+     * The package of the request classes of an {@code APOLLO_LEGACY} client: {@code MODEL} or {@code SOURCE}. Without a value the default
+     * is {@code MODEL}, or {@code SOURCE} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "operation.packages")
     private String operationPackages;
 
     /** The package of the inputs, enums and scalar codecs of a {@code SPLIT} client. The default is {@code <modelPackage>.type}. */
@@ -419,8 +434,11 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "duplicate.operations", defaultValue = "ERROR")
     private String duplicateOperations;
 
-    /** What to do with a deprecated required input: {@code ERROR} or {@code ALLOW}. */
-    @Parameter(property = PROPERTY + "deprecated.required.inputs", defaultValue = "ERROR")
+    /**
+     * What to do with a deprecated required input: {@code ERROR} or {@code ALLOW}. Without a value the default is {@code ERROR}, or
+     * {@code ALLOW} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "deprecated.required.inputs")
     private String deprecatedRequiredInputs;
 
     /** The most tokens that one schema file may have; unset is the default limit of the SDL parser of graphql-java. */

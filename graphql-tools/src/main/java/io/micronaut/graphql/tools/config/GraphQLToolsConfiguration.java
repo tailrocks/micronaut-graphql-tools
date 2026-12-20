@@ -866,7 +866,8 @@ public class GraphQLToolsConfiguration {
     /**
      * Options of the library's {@code graphql-transport-ws} handler that the transport of {@code micronaut-graphql} does
      * not have, under {@value GraphQLToolsConfiguration#PREFIX}{@code .graphql-ws}. The switch, the path and the
-     * initialisation timeout stay under {@code graphql.graphql-ws}.
+     * initialisation timeout stay under {@code graphql.graphql-ws}. The bound of the pending events of a subscription
+     * ({@link #getMaxPendingEvents()}) also covers the subscriptions that the deprecated Apollo endpoint serves.
      *
      * @since 2.0.0
      */
@@ -882,6 +883,9 @@ public class GraphQLToolsConfiguration {
         @Nullable
         private Duration pingInterval;
         private Duration pongTimeout = DEFAULT_PONG_TIMEOUT;
+        private int maxOperations;
+        private int maxPendingEvents;
+        private OverflowPolicy overflowPolicy = OverflowPolicy.ERROR;
 
         /**
          * @return how often the server sends a {@code ping} to an acknowledged connection, or {@code null} for never
@@ -936,6 +940,99 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".graphql-ws.pong-timeout must be positive and at most 1d: " + pongTimeout);
             }
             this.pongTimeout = pongTimeout;
+        }
+
+        /**
+         * @return the most operations that one connection may run at the same time, {@code 0} for no limit
+         */
+        public int getMaxOperations() {
+            return maxOperations;
+        }
+
+        /**
+         * Sets the most operations that one {@code graphql-transport-ws} connection may run at the same time: a
+         * subscription that has not ended and a query or a mutation that has not answered all count. A {@code subscribe}
+         * that would exceed it is answered with an {@code error} message whose error has the code
+         * {@code TOO_MANY_OPERATIONS}; the connection stays open and the id of the rejected operation is not in use, so the
+         * client may send it again once an operation of the connection ended. A {@code subscribe} with an id that is
+         * already running still closes the connection with {@code 4409}, also at the limit. The deprecated Apollo endpoint
+         * has no limit. {@code 0} means no limit. Default: {@code 0}.
+         *
+         * @param maxOperations the limit, which must not be negative
+         * @since 2.0.0
+         */
+        public void setMaxOperations(int maxOperations) {
+            if (maxOperations < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-operations must not be negative: " + maxOperations);
+            }
+            this.maxOperations = maxOperations;
+        }
+
+        /**
+         * @return the most events that the library holds for one subscription while the client has not read them, {@code 0}
+         * for no bound
+         */
+        public int getMaxPendingEvents() {
+            return maxPendingEvents;
+        }
+
+        /**
+         * Sets the most events that the library holds for one subscription of a WebSocket connection while the client has not
+         * read them. The bound sits between the source that the resolver returns and the hop to the executor of the
+         * operation; the pipeline after it keeps a few events of its own (a queue of 256 at the hop and a handful at the
+         * writer), which this number does not count. Past the bound {@link #getOverflowPolicy()} decides.
+         *
+         * <p>With a bound, the source is asked for all the events it has and the library holds the ones the client has not
+         * read, so a source that can produce faster than the client reads (a cold stream of many rows) reaches the bound by
+         * design: set it for hot sources, such as an event feed. It covers the subscriptions of the deprecated Apollo
+         * endpoint too. {@code 0} means no bound, and the stream then takes the demand of the client as it always did.
+         * Default: {@code 0}.</p>
+         *
+         * @param maxPendingEvents the bound, which must not be negative
+         * @since 2.0.0
+         */
+        public void setMaxPendingEvents(int maxPendingEvents) {
+            if (maxPendingEvents < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-pending-events must not be negative: " + maxPendingEvents);
+            }
+            this.maxPendingEvents = maxPendingEvents;
+        }
+
+        /**
+         * @return what happens to an event that finds {@link #getMaxPendingEvents()} events waiting
+         */
+        @NonNull
+        public OverflowPolicy getOverflowPolicy() {
+            return overflowPolicy;
+        }
+
+        /**
+         * Sets what happens to an event that finds {@link #getMaxPendingEvents()} events waiting for the client:
+         * {@code error} (the default) ends that subscription with an {@code error} message whose error has the code
+         * {@code SUBSCRIPTION_OVERFLOW} after the events that were held, and cancels its source at once, and {@code drop-latest} drops the new event and keeps the
+         * subscription. It has an effect only with a bound. Default: {@code error}.
+         *
+         * @param overflowPolicy the policy
+         * @since 2.0.0
+         */
+        public void setOverflowPolicy(@NonNull OverflowPolicy overflowPolicy) {
+            ArgumentUtils.requireNonNull("overflowPolicy", overflowPolicy);
+            this.overflowPolicy = overflowPolicy;
+        }
+
+        /**
+         * What happens to an event of a subscription when the bound of its pending events is reached.
+         *
+         * @since 2.0.0
+         */
+        public enum OverflowPolicy {
+
+            /** End the subscription with an {@code error} message and cancel its source. */
+            ERROR,
+
+            /** Drop the new event and keep the subscription. */
+            DROP_LATEST
+
         }
 
     }

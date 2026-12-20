@@ -253,16 +253,17 @@ public class LibraryGraphQLApolloWsHandler {
         GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
-        if (!state.register(id, handle)) {
+        if (state.register(id, handle, 0) != WsSessionState.Registration.REGISTERED) {
             LOG.info("Already subscribed to operation {}", id);
             return;
         }
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
+        AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(support.execute(data, state, request))
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? WsSupport.asResults(events).map(event -> support.customizeErrors(event, request)).concatMap(event -> result(session, id, event))
+                        ? WsSupport.asResults(events, endedBy).map(event -> support.customizeErrors(event, request)).concatMap(event -> result(session, id, event))
                         : result(session, id, result))
-                .then(Mono.defer(() -> finish(state, id, handle, () -> complete(session, id))));
+                .then(Mono.defer(() -> WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> complete(session, id)))));
         handle.update(operation
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());

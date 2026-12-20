@@ -630,6 +630,25 @@ include::{samples}/client-layouts/groovy-dsl/packages/build.gradle.groovy[tags=i
 include::{samples}/client-layouts/packages/build.gradle.kts[tags=imports;packages]
 ----
 
+[[codegenClientPreset]]
+=== The preset of a generated-types client
+
+A project that migrates from another generated-types client sets the five options of the migration page together. One option does it: `compatibility` set to `GENERATED_TYPES_CLIENT`, the client counterpart of the preset `THIRD_PARTY_CODEGEN` of <<codegenMigration,the server>>.
+
+|===
+| Option | Value of the preset | Default without it
+
+| `clientStyle` | `APOLLO_LEGACY` | `DEFAULT`
+| `clientPackageLayout` | `SPLIT` | `FLAT`
+| `operationPackages` | `SOURCE` | `MODEL`
+| `unmappedScalars` | `OBJECT` | `ERROR`
+| `deprecatedRequiredInputs` | `ALLOW` | `ERROR`
+|===
+
+The preset only changes these defaults. An option that you set explicitly wins, in any order and also when its value is the default of the generator: `compatibility = GENERATED_TYPES_CLIENT` with `unmappedScalars = ERROR` is the preset that still fails on a custom scalar without a class. The preset needs mode `CLIENT`; with `SERVER` the validation reports `invalid-option-combination`, as `THIRD_PARTY_CODEGEN` does with `CLIENT`. It leaves `modelPackage`, `typePackage` and the scalar mappings to the build. Two of its values only relax a check: `OBJECT` turns the error of a custom scalar without a class into the warning `unmapped-scalar-object`, and `ALLOW` turns the error of a deprecated required input into the warning `deprecated-required-input`. Both name what they let through, so map the scalars and fix the schema, and then set the two options back.
+
+In Gradle it is `compatibility = Compatibility.GENERATED_TYPES_CLIENT` in `codegen { }`, in Maven `<compatibility>GENERATED_TYPES_CLIENT</compatibility>` next to `<mode>CLIENT</mode>`. In the string form of the options, and so in Maven, an option that the preset sets and that you do not set is absent, and an explicit value is always written; this is why the Maven parameters of the five options have no default of their own.
+
 [[codegenClientVerified]]
 === Verified end to end
 
@@ -712,7 +731,7 @@ include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars;
 [[codegenClientBuild]]
 == Client mode in the build plugins
 
-Both plugins pass the operation documents to the generator, so `mode = CLIENT` works from a build file, in a Java, a Kotlin (KSP and kapt) and a Groovy project. The Gradle plugin adds the output directory of the spec to the Java source set, which the Kotlin and Groovy compilers read as well, and adds `micronaut-graphql-tools-client` to `implementation`; the Maven plugin adds the output directory to the compile source roots. Add `micronaut-serde-jackson` and the processors of Micronaut Serialization for the generated records, as the client models above say.
+Both plugins pass the operation documents to the generator, so `mode = CLIENT` works from a build file, in a Java, a Kotlin (KSP and kapt) and a Groovy project. The Gradle plugin adds the output directory of the spec to the Java source set, which the Kotlin and Groovy compilers read as well, and adds `micronaut-graphql-tools-client` to `implementation` (a module that only generates a client uses the <<codegenGradlePluginClientConvention,client convention plugin>>, which adds it to `api`); the Maven plugin adds the output directory to the compile source roots. Add `micronaut-serde-jackson` and the processors of Micronaut Serialization for the generated records, as the client models above say.
 
 === Inputs
 

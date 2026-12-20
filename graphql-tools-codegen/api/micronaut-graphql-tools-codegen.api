@@ -40,6 +40,7 @@ public final class io.micronaut.graphql.tools.codegen.ClientStyle extends java.l
 public final class io.micronaut.graphql.tools.codegen.Compatibility extends java.lang.Enum<io.micronaut.graphql.tools.codegen.Compatibility> {
   public static final io.micronaut.graphql.tools.codegen.Compatibility NONE;
   public static final io.micronaut.graphql.tools.codegen.Compatibility THIRD_PARTY_CODEGEN;
+  public static final io.micronaut.graphql.tools.codegen.Compatibility GENERATED_TYPES_CLIENT;
   public static io.micronaut.graphql.tools.codegen.Compatibility valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.codegen.Compatibility[] values();
 }

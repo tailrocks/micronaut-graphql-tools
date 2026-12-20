@@ -26,5 +26,11 @@ public enum Compatibility {
      * The shape of the output of a third-party generator: {@code modelStyle} {@code BEAN}, {@code resolverReturnType}
      * {@code COMPLETION_STAGE}, {@code environmentParameter} {@code true} and {@code throwsException} {@code true}.
      */
-    THIRD_PARTY_CODEGEN
+    THIRD_PARTY_CODEGEN,
+    /**
+     * The shape of the output of a generated-types client, which the migration page of the guide describes: {@code clientStyle}
+     * {@code APOLLO_LEGACY}, {@code clientPackageLayout} {@code SPLIT}, {@code operationPackages} {@code SOURCE},
+     * {@code unmappedScalars} {@code OBJECT} and {@code deprecatedRequiredInputs} {@code ALLOW}. It needs mode {@code CLIENT}.
+     */
+    GENERATED_TYPES_CLIENT
 }
