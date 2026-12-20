@@ -313,6 +313,41 @@ class ApolloProtocolSpec extends Specification {
         closed.isEmpty()
     }
 
+    def "a close while an accepted decision runs the messages before it releases none of the messages after it"() {
+        given: 'an interceptor that accepts only when released, and a first start that stops inside its execution'
+        def (decided, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        def (running, proceed) = [new CountDownLatch(1), new CountDownLatch(1)]
+        def executed = new AtomicInteger()
+        execution = {
+            executed.incrementAndGet()
+            running.countDown()
+            proceed.await(10, TimeUnit.SECONDS)
+            Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build())
+        }
+        interceptors = [{
+            decided.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        decided.await(10, TimeUnit.SECONDS)
+        (1..5).each { handler.onMessage(startOf(it), session) }
+
+        when: 'the decision is accepted, so the first start runs on the thread of the interceptor and holds the rest of the chain behind it'
+        release.countDown()
+        running.await(10, TimeUnit.SECONDS)
+
+        and: 'the connection closes while that start runs, after the decision has been made and before the other four ran'
+        handler.onClose(session)
+        proceed.countDown()
+        init.join(10_000)
+
+        then: 'only the start that began before the close was executed'
+        !init.alive
+        executed.get() == 1
+    }
+
     def "every message up to the limit that waited for an accepting interceptor runs, in order"() {
         given:
         def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]

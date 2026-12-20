@@ -106,7 +106,7 @@ final class WsSessionState {
 
     /**
      * Runs the action once the decision of every earlier {@code connection_init} is made, at once when none is pending; an action
-     * after a rejection never runs. Whatever the action throws, an {@link Error} included, is handed to {@code failure} and drops the
+     * after a rejection, or after the connection closed, never runs. Whatever the action throws, an {@link Error} included, is handed to {@code failure} and drops the
      * messages after it, so the chain of the connection never ends exceptionally with no one told. Nothing is rethrown: the action runs
      * in a stage of a {@link CompletableFuture}, which would keep a {@link Throwable} that escapes it and show it to no one.
      *
@@ -125,7 +125,8 @@ final class WsSessionState {
         }
         inbound = inbound.thenApply(accepted -> {
             waiting.decrementAndGet();
-            if (!accepted) {
+            // close() may run after the decision was made as an acceptance and before this stage, so the state is read again here
+            if (!accepted || closed) {
                 return false;
             }
             try {
