@@ -69,8 +69,11 @@ import java.util.Objects;
  * @param typeNamePrefix         a prefix for the name of every generated type. Default is the empty string.
  * @param typeNameSuffix         a suffix for the name of every generated type. Default is the empty string.
  * @param nullableAnnotation     the class name of the annotation on a nullable type, or the empty string for none. Default
- *                               {@code io.micronaut.core.annotation.Nullable} in server mode and
- *                               {@code org.jspecify.annotations.Nullable} in client mode.
+ *                               {@code org.jspecify.annotations.Nullable}, in server and in client mode, and
+ *                               {@code io.micronaut.core.annotation.Nullable} for language {@code GROOVY}. The JSpecify annotation
+ *                               also makes the generator write a {@code @NullMarked} {@code package-info} for each package of Java models, except a package that holds
+ *                               a class built through a no-arg constructor (bean models and inputs); Groovy output defaults to
+ *                               {@link #DEFAULT_GROOVY_NULLABLE_ANNOTATION} and gets no {@code @NullMarked}.
  * @param rootContracts          how the resolver contracts of the root types are grouped: {@code PER_FIELD} is one contract for
  *                               each root field, {@code PER_TYPE} one for each root type and {@code NONE} none. Default
  *                               {@code PER_FIELD}.
@@ -306,11 +309,17 @@ public record Options(
     /** The default of {@code generatedAnnotation}. */
     public static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
 
-    /** The default of {@code nullableAnnotation} in server mode. */
-    public static final String DEFAULT_SERVER_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
-
     /** The default of {@code nullableAnnotation} in client mode. */
     public static final String DEFAULT_CLIENT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
+
+    /** The default of {@code nullableAnnotation} in server mode, the same as in client mode. */
+    public static final String DEFAULT_SERVER_NULLABLE_ANNOTATION = DEFAULT_CLIENT_NULLABLE_ANNOTATION;
+
+    /**
+     * The default of {@code nullableAnnotation} for {@code language} {@code GROOVY}, a declaration annotation: the stub that Groovy's joint
+     * compilation writes puts a type annotation before a qualified type name, which {@code javac} rejects.
+     */
+    public static final String DEFAULT_GROOVY_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
 
     /** The default of {@code contractNameTemplate}. */
     public static final String DEFAULT_CONTRACT_NAME_TEMPLATE = "{Field}{Operation}Resolver";
@@ -1043,13 +1052,25 @@ public record Options(
     }
 
     /**
-     * The default {@code nullableAnnotation} of a mode.
+     * The default {@code nullableAnnotation} of a mode for the languages other than Groovy, which is the same in both modes.
      *
      * @param mode the mode
      * @return the class name
      */
     public static String defaultNullableAnnotation(Mode mode) {
-        return mode == Mode.CLIENT ? DEFAULT_CLIENT_NULLABLE_ANNOTATION : DEFAULT_SERVER_NULLABLE_ANNOTATION;
+        return DEFAULT_CLIENT_NULLABLE_ANNOTATION;
+    }
+
+    /**
+     * The default {@code nullableAnnotation} of a language and a mode: {@link #DEFAULT_GROOVY_NULLABLE_ANNOTATION} for Groovy, whose
+     * output is compiled through Java stubs, and {@link #DEFAULT_CLIENT_NULLABLE_ANNOTATION} for the others.
+     *
+     * @param language the language
+     * @param mode     the mode
+     * @return the class name
+     */
+    public static String defaultNullableAnnotation(Language language, Mode mode) {
+        return language == Language.GROOVY ? DEFAULT_GROOVY_NULLABLE_ANNOTATION : defaultNullableAnnotation(mode);
     }
 
     /**
@@ -1185,7 +1206,7 @@ public record Options(
     }
 
     /**
-     * A builder of {@link Options}. A value that is not set has its default; {@code nullableAnnotation} follows the mode.
+     * A builder of {@link Options}. A value that is not set has its default.
      */
     public static final class Builder {
 
@@ -2040,7 +2061,7 @@ public record Options(
          * @return the options
          */
         public Options build() {
-            String nullable = nullableAnnotation != null ? nullableAnnotation : defaultNullableAnnotation(mode);
+            String nullable = nullableAnnotation != null ? nullableAnnotation : defaultNullableAnnotation(language, mode);
             boolean preset = compatibility == Compatibility.THIRD_PARTY_CODEGEN;
             ModelStyle style = modelStyle != null ? modelStyle : preset ? ModelStyle.BEAN : ModelStyle.RECORD;
             String returned = resolverReturnType != null ? resolverReturnType

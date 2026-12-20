@@ -38,7 +38,7 @@ class OptionsSpec extends Specification {
         o.inputStyle() == InputStyle.RECORD
         o.omissionFields() == []
         o.generatedAnnotation() == 'javax.annotation.processing.Generated'
-        o.nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
+        o.nullableAnnotation() == 'org.jspecify.annotations.Nullable'
         o.rootContracts()
         !o.generateInterface()
         !o.generateBindingIndex()
@@ -70,6 +70,40 @@ class OptionsSpec extends Specification {
         expect:
         Options.builder().packageName('p').mode(Mode.CLIENT).build().nullableAnnotation() == 'org.jspecify.annotations.Nullable'
         Options.builder().packageName('p').mode(Mode.CLIENT).nullableAnnotation('a.B').build().nullableAnnotation() == 'a.B'
+    }
+
+    def "the Groovy language defaults the nullable annotation to the declaration annotation of Micronaut, as Groovy's stubs reject a type annotation"() {
+        expect:
+        Options.builder().packageName('p').language(Language.GROOVY).build().nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
+        Options.builder().packageName('p').language(Language.GROOVY).build().nullableAnnotation() == Options.DEFAULT_GROOVY_NULLABLE_ANNOTATION
+        Options.builder().packageName('p').language(Language.JAVA).build().nullableAnnotation() == 'org.jspecify.annotations.Nullable'
+        Options.builder().packageName('p').language(Language.KOTLIN).build().nullableAnnotation() == 'org.jspecify.annotations.Nullable'
+        Options.defaultNullableAnnotation(Language.GROOVY, Mode.SERVER) == 'io.micronaut.core.annotation.Nullable'
+        Options.defaultNullableAnnotation(Language.JAVA, Mode.CLIENT) == 'org.jspecify.annotations.Nullable'
+    }
+
+    def "an explicit nullable annotation wins over the Groovy default, JSpecify and none included"() {
+        expect:
+        Options.builder().packageName('p').language(Language.GROOVY).nullableAnnotation(value).build().nullableAnnotation() == value
+
+        where:
+        value << ['org.jspecify.annotations.Nullable', 'a.B', '']
+    }
+
+    def "the Groovy default is read from a map without the key, and a Groovy option set round-trips"() {
+        given:
+        def groovy = Options.builder().packageName('p').language(Language.GROOVY).build()
+        def jspecify = Options.builder().packageName('p').language(Language.GROOVY)
+                .nullableAnnotation('org.jspecify.annotations.Nullable').build()
+
+        expect:
+        Options.fromMap([language: 'GROOVY']).options().nullableAnnotation() == 'io.micronaut.core.annotation.Nullable'
+        Options.fromMap([language: 'GROOVY', nullableAnnotation: 'org.jspecify.annotations.Nullable']).options().nullableAnnotation() ==
+                'org.jspecify.annotations.Nullable'
+        Options.fromMap(OptionsForm.toMap(groovy)).options() == groovy
+        Options.fromMap(OptionsForm.toMap(jspecify)).options() == jspecify
+        !OptionsForm.toMap(groovy).containsKey('nullableAnnotation')
+        OptionsForm.toMap(jspecify).nullableAnnotation == 'org.jspecify.annotations.Nullable'
     }
 
     def "a generated binding index is a server-only opt-in"() {
@@ -120,8 +154,8 @@ class OptionsSpec extends Specification {
         'defaults'                 | Options.builder().build()
         'package only'             | Options.builder().packageName('com.example').build()
         'everything changed'       | everything()
-        'client with server nullable' | Options.builder().mode(Mode.CLIENT).nullableAnnotation('io.micronaut.core.annotation.Nullable').build()
-        'server with client nullable' | Options.builder().nullableAnnotation('org.jspecify.annotations.Nullable').build()
+        'client with Micronaut nullable' | Options.builder().mode(Mode.CLIENT).nullableAnnotation('io.micronaut.core.annotation.Nullable').build()
+        'server with Micronaut nullable' | Options.builder().nullableAnnotation('io.micronaut.core.annotation.Nullable').build()
         'client, nullable none'    | Options.builder().mode(Mode.CLIENT).nullableAnnotation('').build()
         'data loader parameters'   | Options.builder().dataLoaderParameters(['Book.author': 'authorLoader<Long, Author>']).build()
         'empty includes'           | Options.builder().includes([]).build()
@@ -347,7 +381,7 @@ class OptionsSpec extends Specification {
                 .resolverPackage('com.example.r').namesPackage('com.example.n').generatedAnnotation('jakarta.annotation.Generated')
                 .modelStyle(ModelStyle.BEAN).modelFinality(ModelFinality.OPEN).interfaceTypes(['Node', 'Entity']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['PetInput.*', '*.note']).typeNamePrefix('Gql').typeNameSuffix('Dto')
-                .nullableAnnotation('org.jspecify.annotations.Nullable').rootContracts(RootContracts.NONE)
+                .nullableAnnotation('io.micronaut.core.annotation.Nullable').rootContracts(RootContracts.NONE)
                 .contractNameTemplate('{Operation}{Field}Contract').typeContractNameTemplate('{Type}{Field}Contract').kotlinSuspend(true)
                 .subscriptionReturnType('kotlinx.coroutines.flow.Flow')
                 .environmentParameter(true).throwsException(true).optionalForNullable(true)

@@ -366,7 +366,8 @@ public final class io.micronaut.graphql.tools.codegen.Options extends java.lang.
   public static final java.lang.String DEFAULT_CLIENT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
   public static final java.lang.String DEFAULT_CONTRACT_NAME_TEMPLATE = "{Field}{Operation}Resolver";
   public static final java.lang.String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
-  public static final java.lang.String DEFAULT_SERVER_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
+  public static final java.lang.String DEFAULT_GROOVY_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
+  public static final java.lang.String DEFAULT_SERVER_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
   public static final java.lang.String DEFAULT_SUBSCRIPTION_RETURN_TYPE = "org.reactivestreams.Publisher";
   public static final java.lang.String RESOLVER_RETURN_COMPLETION_STAGE = "COMPLETION_STAGE";
   public static final java.lang.String RESOLVER_RETURN_PLAIN = "PLAIN";
@@ -374,6 +375,7 @@ public final class io.micronaut.graphql.tools.codegen.Options extends java.lang.
   public static final java.util.List<java.lang.String> DEFAULT_OPERATION_INCLUDES;
   public static io.micronaut.graphql.tools.codegen.Options$Builder builder();
   public static io.micronaut.graphql.tools.codegen.OptionsResult fromMap(java.util.Map<java.lang.String, java.lang.String>);
+  public static java.lang.String defaultNullableAnnotation(io.micronaut.graphql.tools.codegen.Language, io.micronaut.graphql.tools.codegen.Mode);
   public static java.lang.String defaultNullableAnnotation(io.micronaut.graphql.tools.codegen.Mode);
 }
 

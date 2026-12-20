@@ -478,6 +478,27 @@ class CodegenSpecSpec extends Specification {
         }
     }
 
+    def "the nullable annotation convention follows the language, the declaration annotation of Micronaut for Groovy"() {
+        expect:
+        [Language.JAVA, Language.KOTLIN, Language.GROOVY].every { language ->
+            def spec = newSpec()
+            spec.language.set(PluginLanguage.valueOf(language.name()))
+            def defaults = Options.builder().language(language).build()
+            spec.nullableAnnotation.get() == defaults.nullableAnnotation() && !spec.toOptionMap().containsKey('nullableAnnotation')
+        }
+        newSpec().tap { language.set(PluginLanguage.GROOVY) }.nullableAnnotation.get() == 'io.micronaut.core.annotation.Nullable'
+    }
+
+    def "an explicit JSpecify annotation on a Groovy spec is sent, as it is not the Groovy default"() {
+        given:
+        def spec = newSpec()
+        spec.language.set(PluginLanguage.GROOVY)
+        spec.nullableAnnotation.set('org.jspecify.annotations.Nullable')
+
+        expect:
+        spec.toOptionMap() == [language: 'GROOVY', nullableAnnotation: 'org.jspecify.annotations.Nullable']
+    }
+
     def "an explicit value wins over the convention that the preset gives, and the option map sends it"() {
         given:
         def spec = newSpec()
