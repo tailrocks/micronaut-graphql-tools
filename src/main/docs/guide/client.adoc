@@ -7,6 +7,8 @@ The module offers two ways to call a server. They share the request, the respons
 * The <<clientLowLevel,low-level client>>, api:io.micronaut.graphql.tools.client.GraphQLHttpClient[], sends a `GraphQLRequest` that your code builds, with a document and variables of your own, or an `OperationDescriptor` such as a request class that the code generator writes, and returns a `GraphQLResponse`. The call is reactive, a `CompletableFuture` or blocking. Use it when the document is dynamic, or to run a generated operation without a generated interface.
 * The <<clientDeclarative,declarative client>> is an interface that you annotate with `@GraphQLClient` and `@GraphQLOperation`. Micronaut implements it at compile time, and the annotation processor checks each document against the schema of the server, so a wrong field, variable or result type fails the build. Use it for a fixed set of operations.
 
+The low-level client is injected with `@GraphQLClient("<id>")` when the endpoint is a literal, with `@Named("<name>")` when <<clientNamed,the configuration>> names it, and from the <<clientRuntimeEndpoint,registry>> when the endpoint is known at run time.
+
 A declarative client can return the payload of the operation, or the whole response with its errors, as a value, a `CompletableFuture`, a `Publisher`, a Reactor type or a Kotlin `suspend` function and `Flow`.
 
 == Add the module
@@ -29,14 +31,14 @@ Two modules are optional. `micronaut-retry` adds `@Retryable` for the <<clientEr
 * <<clientSubscriptions,Subscriptions>>: the low-level client of `graphql-transport-ws`, authentication in `connection_init`, close codes and cancel.
 * <<clientChecks,Compile-Time Checks>>: what the processor verifies, and the codes of its findings.
 * <<clientErrorHandling,Errors>>: how a response is classified, the exceptions, partial data and retries.
-* <<clientConfiguration,Configuration>>: the service id, the endpoint, the HTTP client keys and the build options.
+* <<clientConfiguration,Configuration>>: the service id, the endpoint, the named clients, the HTTP client keys and the build options.
 * <<clientSecurity,Security>>: headers, cookies, filters and sessions.
 * <<clientTesting,Testing>>: tests with `@MicronautTest`, a recording stub and `@MockBean`.
 * <<clientNative,Native Image>>: why the client needs no reflection, and what is verified.
 
 == The public API
 
-The public types of the client are in three packages, and everything under `io.micronaut.graphql.tools.client.internal` is internal. The <<publicApi,Public API>> page lists each type.
+The public types of the client are in five packages, and everything under `io.micronaut.graphql.tools.client.internal` is internal. The <<publicApi,Public API>> page lists each type.
 
 [cols="3,2,5", options="header"]
 |===
@@ -44,6 +46,8 @@ The public types of the client are in three packages, and everything under `io.m
 
 | `io.micronaut.graphql.tools.client` | Public API | `GraphQLHttpClient`, `GraphQLWebSocketClient`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes`, `GraphQLClientAttributes`
 | `io.micronaut.graphql.tools.client.annotation` | Public API | `@GraphQLClient`, `@GraphQLOperation`, `@GraphQLVariable`
+| `io.micronaut.graphql.tools.client.registry` | Public API | `GraphQLHttpClients`, the <<clientRuntimeEndpoint,registry>> of clients by service id or URL
+| `io.micronaut.graphql.tools.client.observer` | Public API | `GraphQLClientObserver`, `GraphQLClientOutcome`, the observer of the calls of a client
 | `io.micronaut.graphql.tools.client.exceptions` | Public API | `GraphQLClientException`, `GraphQLErrorsException`, `GraphQLTransportException`, `GraphQLSubscriptionException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLSubprotocolException`
 | `io.micronaut.graphql.tools.client.internal` and its subpackages | Internal | The call path, the introduction advice, the Serde codec and the operation metadata
 |===

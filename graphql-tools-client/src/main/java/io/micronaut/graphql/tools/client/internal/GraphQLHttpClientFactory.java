@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.client.internal;
 
-import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Prototype;
 import io.micronaut.context.exceptions.ConfigurationException;
@@ -26,11 +25,10 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
-import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
-import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.InjectionPoint;
+import io.micronaut.serde.ObjectMapper;
 
 import java.time.Clock;
 import java.util.List;
@@ -38,41 +36,26 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Creates the {@link GraphQLHttpClient} of an injection point. The transport is the HTTP client that the registry returns for the
- * service of {@link GraphQLClient}, so discovery, load balancing, filters and TLS apply as for any Micronaut HTTP client. The request path is the endpoint, which Micronaut puts under the base
- * path of the service, {@code micronaut.http.services.<id>.path}, see {@link ServiceEndpoints}.
+ * Creates the {@link GraphQLHttpClient} of an injection point of {@link GraphQLClient}, through the {@link ClientAssembler} that the
+ * registry of clients uses too. An injection point that has no {@code @GraphQLClient}, such as a {@code Provider} or a
+ * {@code BeanProvider}, fails with a message that names the other ways to get a client.
  */
 @Internal
 @Factory
 final class GraphQLHttpClientFactory {
 
+    static final String NO_TARGET = "A GraphQLHttpClient needs a target: inject it with @GraphQLClient(\"<service id>\"), for example "
+            + "@Inject @GraphQLClient(\"books\") GraphQLHttpClient client; or with @Named(\"<name>\") for a client that "
+            + GraphQLClientConfiguration.PREFIX + ".clients.<name> configures; or call GraphQLHttpClients.forService(\"<service id or URL>\") "
+            + "when the target is known at run time, also behind a Provider or a BeanProvider";
+
     @Prototype
-    GraphQLHttpClient graphQLHttpClient(@Nullable InjectionPoint<?> injectionPoint, HttpClientRegistry<?> registry, GraphQLCodec codec,
-                                        GraphQLClientConfiguration configuration, List<GraphQLClientObserver> observers,
-                                        ServiceEndpoints endpoints, BeanProvider<SubscriptionTransports> transports) {
+    GraphQLHttpClient graphQLHttpClient(@Nullable InjectionPoint<?> injectionPoint, ClientAssembler assembler, List<GraphQLClientObserver> observers) {
         AnnotationMetadata metadata = injectionPoint == null ? AnnotationMetadata.EMPTY_METADATA : injectionPoint.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLClient.class)) {
-            throw new ConfigurationException("A GraphQLHttpClient is injected with @GraphQLClient(\"<service id>\"), for example "
-                    + "@Inject @GraphQLClient(\"books\") GraphQLHttpClient client");
+            throw new ConfigurationException(NO_TARGET);
         }
-        return create(registry.getClient(endpoints.transportMetadata(metadata)), codec, endpoints.httpPath(metadata),
-                endpoints.serverPath(metadata), configuration.sessionCookieLimits(),
-                DefaultGraphQLHttpClient.snapshotObservers(observers), null, Map.of(), Clock.systemUTC(),
-                endpoints.failOnErrorStatus(metadata), webSockets(transports, metadata));
-    }
-
-    /**
-     * The WebSocket transport of the sessions of an injected client. The transport bean is looked up when a session asks for a WebSocket,
-     * not when the client is created, so a client that never opens one creates no WebSocket transport, and a client without the Micronaut
-     * WebSocket client on the class path loads none of its types.
-     */
-    private static SessionWebSockets webSockets(BeanProvider<SubscriptionTransports> transports, AnnotationMetadata metadata) {
-        return handshake -> {
-            if (!transports.isPresent()) {
-                throw DefaultGraphQLSession.noWebSocketTransport();
-            }
-            return transports.get().sessions(metadata).bind(handshake);
-        };
+        return assembler.forInjectionPoint(metadata, observers);
     }
 
     static DefaultGraphQLHttpClient create(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
@@ -88,8 +71,9 @@ final class GraphQLHttpClientFactory {
                                                    CookieJar.Limits cookieLimits, GraphQLClientObserver[] observers,
                                                    @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                                                    Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
-                                                   @Nullable HttpClient ownedTransport) {
+                                                   @Nullable HttpClient ownedTransport,
+                                                   @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
-                sessionClock, failOnErrorStatus, null, ownedTransport);
+                sessionClock, failOnErrorStatus, null, ownedTransport, ownedMapper);
     }
 }

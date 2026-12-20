@@ -24,8 +24,8 @@ import io.micronaut.http.HttpHeaders;
  * between the HTTP response when the server sent one. Subscriptions and the calls of the WebSocket client are not observed, and
  * neither is a call that does not reach the HTTP exchange: a call on a closed client, or one whose request customizer throws, fails
  * without a {@link #start} and without an {@link #end}. Register one with
- * {@code GraphQLHttpClient.Builder#observer(GraphQLClientObserver)}, or declare a bean of this type, which every injected client and
- * every declarative client reports to. The metrics of the Micrometer module are such a bean.
+ * {@code GraphQLHttpClient.Builder#observer(GraphQLClientObserver)}, or declare a bean of this type, which every injected client,
+ * every declarative client and every client of the registry reports to. The metrics of the Micrometer module are such a bean.
  *
  * <p>The call of one observer is isolated from the others and from the call itself: a {@link RuntimeException} that a method throws
  * is logged and ignored. An {@link Error} is not caught: from {@link #start} it propagates to the caller of the client, the call is
@@ -66,6 +66,7 @@ public interface GraphQLClientObserver {
      * the call classifies it, so the headers of a response that the call turns into an exception, or that carries GraphQL errors, are
      * visible here too (for example {@code Retry-After}, or a CSRF token). It is called after the response body was read in full,
      * not when the first byte arrives. It is not called when the call fails before a response arrives, such as a connection error or a
+     * timeout. A call that times out can still report a response that arrived just before the deadline won: the call still ends as a
      * timeout. The default does nothing.
      *
      * @param token   the value that {@link #start} returned for this call

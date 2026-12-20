@@ -15,6 +15,7 @@
  */
 package example.client
 
+import io.micronaut.graphql.tools.client.GraphQLResponse.Outcome
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
@@ -100,4 +101,43 @@ class ResponseHelpersTest(
             recorder.rejectNext(0)
         }
     }
+
+    @Test
+    fun theOutcomeOfAResponseIsASuccessAPartialResultOrAFailure() = runBlocking {
+        // tag::outcome[]
+        val summary = when (val outcome = client.partial().outcome()) {
+            is Outcome.Success -> "complete: " + outcome.data.introduced
+            is Outcome.Partial -> outcome.data.introduced + " with " + outcome.errors.size + " error"
+            is Outcome.Failure -> "failed: " + outcome.errors.first().message()
+        }
+
+        assertEquals("introduced introduced with 1 error", summary)
+        // end::outcome[]
+    }
+
+    @Test
+    fun aResponseWithoutDataIsAFailureOutcome() = runBlocking {
+        recorder.rejectNext(1)
+        try {
+            // tag::outcome-failure[]
+            val outcome = client.allBooks().outcome()
+
+            val message = when (outcome) {
+                is Outcome.Failure -> outcome.errors.first().message()
+                else -> throw AssertionError("expected a failure, got $outcome")
+            }
+            assertEquals("rejected by the test", message)
+            // end::outcome-failure[]
+        } finally {
+            recorder.rejectNext(0)
+        }
+    }
+
+    @Test
+    fun aSuccessOutcomeHoldsTheDataOfAResponseWithoutErrors() = runBlocking {
+        val outcome = client.allBooks().outcome()
+
+        assertTrue(outcome is Outcome.Success && outcome.data.size == 5)
+    }
+
 }

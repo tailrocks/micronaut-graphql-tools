@@ -1,6 +1,7 @@
 public final class io.micronaut.graphql.tools.client.GraphQLClientAttributes {
   public static final java.lang.String OPERATION_NAME = "graphql.operation.name";
   public static final java.lang.String OPERATION_TYPE = "graphql.operation.type";
+  public static final java.lang.String TIMEOUT = "graphql.operation.timeout";
 }
 
 public final class io.micronaut.graphql.tools.client.GraphQLError extends java.lang.Record {
@@ -62,7 +63,10 @@ public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Buil
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder failOnErrorStatus(boolean);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder header(java.lang.String, java.lang.String);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder httpClientConfiguration(io.micronaut.http.client.HttpClientConfiguration);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder modelPackages(java.lang.String...);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder observer(io.micronaut.graphql.tools.client.observer.GraphQLClientObserver);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder propagateBaggage(boolean);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder propagateTraceContext(boolean);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder requestCustomizer(java.util.function.Consumer<io.micronaut.http.MutableHttpRequest<?>>);
 }
 
@@ -82,6 +86,7 @@ public final class io.micronaut.graphql.tools.client.GraphQLRequest<D> {
   public io.micronaut.http.HttpMethod getHttpMethod();
   public java.lang.String getDocument();
   public java.lang.String getOperationName();
+  public java.time.Duration getTimeout();
   public java.util.Map<java.lang.String, java.lang.Object> getExtensions();
   public java.util.Map<java.lang.String, java.lang.Object> getVariables();
   public static <D> io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> builder(io.micronaut.core.type.Argument<D>);
@@ -96,6 +101,7 @@ public static final class io.micronaut.graphql.tools.client.GraphQLRequest$Build
   public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> httpMethod(io.micronaut.http.HttpMethod);
   public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> operationName(java.lang.String);
   public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> operationType(io.micronaut.graphql.tools.client.OperationType);
+  public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> timeout(java.time.Duration);
   public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> variable(java.lang.String, java.lang.Object);
   public io.micronaut.graphql.tools.client.GraphQLRequest$Builder<D> variables(java.util.Map<java.lang.String, ?>);
   public io.micronaut.graphql.tools.client.GraphQLRequest<D> build();
@@ -113,6 +119,7 @@ public final class io.micronaut.graphql.tools.client.GraphQLResponse<D> extends 
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> outcome();
   public io.micronaut.graphql.tools.client.GraphQLResponse(D, boolean, java.util.List<io.micronaut.graphql.tools.client.GraphQLError>, java.util.Map<java.lang.String, java.lang.Object>, io.micronaut.http.HttpResponse<?>);
   public io.micronaut.graphql.tools.client.GraphQLResponse<D> requireSuccessStatus();
   public io.micronaut.graphql.tools.client.GraphQLResponse<D> withHttpResponse(io.micronaut.http.HttpResponse<?>);
@@ -121,6 +128,34 @@ public final class io.micronaut.graphql.tools.client.GraphQLResponse<D> extends 
   public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errorsWithCode(java.lang.String);
   public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> getErrors();
   public java.util.Map<java.lang.String, java.lang.Object> extensions();
+}
+
+public static interface io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> permits io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure, io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial, io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success {
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure(java.util.List<io.micronaut.graphql.tools.client.GraphQLError>);
+  public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errors();
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public D data();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial(D, java.util.List<io.micronaut.graphql.tools.client.GraphQLError>);
+  public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errors();
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public D data();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success(D);
 }
 
 public interface io.micronaut.graphql.tools.client.GraphQLSession extends io.micronaut.graphql.tools.client.GraphQLHttpClient {
@@ -244,6 +279,7 @@ public interface io.micronaut.graphql.tools.client.annotation.GraphQLOperation e
   public abstract io.micronaut.graphql.tools.client.annotation.GraphQLOperation$Method method();
   public abstract io.micronaut.graphql.tools.client.annotation.GraphQLOperation$Payload payload();
   public abstract java.lang.String name();
+  public abstract java.lang.String timeout();
   public abstract java.lang.String value();
 }
 
@@ -344,4 +380,9 @@ public final class io.micronaut.graphql.tools.client.observer.GraphQLClientOutco
   public static final io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome ERROR;
   public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome[] values();
+}
+
+public interface io.micronaut.graphql.tools.client.registry.GraphQLHttpClients {
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String);
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String, java.lang.String);
 }

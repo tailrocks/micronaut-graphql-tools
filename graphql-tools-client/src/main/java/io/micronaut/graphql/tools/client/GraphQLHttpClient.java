@@ -58,7 +58,8 @@ import java.util.function.Consumer;
 public interface GraphQLHttpClient {
 
     /**
-     * Starts a builder for a client that does not need an {@code ApplicationContext}.
+     * Starts a builder for a client that does not need an {@code ApplicationContext}. A client built without
+     * {@link Builder#objectMapper(ObjectMapper)} creates the mapper itself, from the packages of the generated code.
      *
      * @return a builder
      */
@@ -253,12 +254,41 @@ public interface GraphQLHttpClient {
         Builder endpoint(URI endpoint);
 
         /**
-         * Sets the Micronaut Serialization mapper used to encode requests and decode responses.
+         * Sets the Micronaut Serialization mapper used to encode requests and decode responses. The caller owns it: the client never
+         * closes it. Without it, {@link #build()} creates a mapper that the client owns (see {@link #modelPackages(String...)}), so
+         * set it only when you need a mapper of your own, for example one with other packages or properties. It cannot be combined with
+         * {@link #modelPackages(String...)}.
          *
          * @param objectMapper the mapper
          * @return this builder
          */
         Builder objectMapper(ObjectMapper objectMapper);
+
+        /**
+         * Lists the packages of the models that the client decodes, instead of the packages that the code generator stamped on the class
+         * path. Without {@link #objectMapper(ObjectMapper)}, {@link #build()} creates one mapper limited to the package of this client
+         * and these packages, and the client closes it with {@link Managed#close()}. Without this method, {@link #build()} reads the
+         * stamp {@code META-INF/micronaut-graphql-tools/codegen.properties} of every generated module that the context class loader
+         * of the calling thread sees, and uses the packages that they name; it fails when none names a package. The packages are
+         * checked when this method is called. Calling it again replaces the list.
+         *
+         * <p>Each entry selects the bean definitions of the mapper by name prefix, as Micronaut Serialization filters them, so an entry
+         * that equals the root package of an application brings in every bean under it. Name the package of the models itself, not a
+         * package above it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it. {@link #build()} fails with an {@link IllegalStateException} when
+         * {@link #objectMapper(ObjectMapper)} is also set.</p>
+         *
+         * @param packages the packages of the generated models, one or more
+         * @return this builder
+         * @throws IllegalArgumentException      when there is no package or a name is not a package name
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder modelPackages(String... packages) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support modelPackages");
+        }
 
         /**
          * Sets an HTTP client whose lifecycle remains with the caller. It must not have a client context-path prefix, so requests
@@ -420,23 +450,86 @@ public interface GraphQLHttpClient {
         }
 
         /**
+         * Sets whether the client sends the W3C trace context of the caller on every call: the {@code traceparent} header, and the
+         * {@code tracestate} header when the span has a trace state. The default is {@code false}, so that a call to a host that is not
+         * yours carries no trace header unless you ask for it.
+         *
+         * <p>The context is that of the OpenTelemetry span that is current on the thread that makes the call (that subscribes, for the
+         * {@code Publisher} variants), read when the request is built and before it is handed to the transport, so it does not depend on
+         * the thread that sends or completes the call. When no valid span is current the call carries no trace header: the client starts
+         * no trace of its own and creates no span. The server span of the call is then a child of the span that was current, which the
+         * application creates, for example with the OpenTelemetry Java agent or instrumentation of its own.</p>
+         *
+         * <p>The headers are set after the client-wide {@link #header(String, String) headers} and before the client-wide customizers and the
+         * headers of the session, so each of those can replace or remove them, and the customizer of a call has the last word. They never include baggage: see
+         * {@link #propagateBaggage(boolean)}. An injected client is not affected by this setting: Micronaut Tracing propagates the context
+         * of an injected client with the propagators that its {@code OpenTelemetry} bean is configured with.</p>
+         *
+         * <p>Setting it to {@code true} requires the OpenTelemetry API ({@code io.opentelemetry:opentelemetry-api}) on the class path of the
+         * application, which this library does not bring: {@link #build()} fails with an {@link IllegalStateException} when it is missing.
+         * A client built with the setting off does not load any OpenTelemetry class.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the trace context of the current span
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateTraceContext(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateTraceContext");
+        }
+
+        /**
+         * Sets whether the client sends the OpenTelemetry baggage of the caller on every call, as the W3C {@code baggage} header. The
+         * default is {@code false}. It is independent of {@link #propagateTraceContext(boolean)}: baggage is application data (a tenant,
+         * a user, a feature flag) that the application put there for its own services, so it is a separate decision from the trace
+         * identifiers, and neither setting implies the other.
+         *
+         * <p>The baggage is that of the current context of the thread that makes the call, with the same timing, ordering and
+         * class-path requirement as {@link #propagateTraceContext(boolean)}. A call whose context holds no baggage carries no header.
+         * Every entry of the baggage is sent, to the one host of the endpoint, so turn this on only for a server that you trust with
+         * all of it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the baggage of the current context
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateBaggage(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateBaggage");
+        }
+
+        /**
          * Builds the client. When no HTTP client was supplied, the result owns the client it creates, from the configuration of
-         * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set. Without a configuration, that client does not
-         * follow redirects ({@code followRedirects} is off): a 3xx status ends a call with a
+         * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set; when no mapper was supplied, it owns the mapper it
+         * creates. {@link Managed#close()} closes both. Without a configuration, the client that the builder creates does not follow
+         * redirects ({@code followRedirects} is off): a 3xx status ends a call with a
          * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} that carries it instead of replaying the
          * request. Its other settings are those of Micronaut.
          *
+         * <p>Without {@link #objectMapper(ObjectMapper)}, this method creates a context for the mapper and blocks until it has started,
+         * so do not call it on an event-loop thread.</p>
+         *
          * @return a managed client
-         * @throws IllegalStateException when the endpoint or mapper is missing, or when both an HTTP client and an HTTP client
-         *                               configuration were supplied
+         * @throws IllegalStateException when the endpoint is missing, when neither a mapper nor a package of generated code is known
+         *                               (the message names {@code objectMapper(...)} and {@code modelPackages(...)}), when both a mapper
+         *                               and a list of model packages were set, when both an HTTP client and an HTTP client
+         *                               configuration were supplied, or when a propagation setting is on and the OpenTelemetry API is
+         *                               missing or incompatible
          * @throws IllegalArgumentException when the endpoint is not a valid absolute HTTP(S) URI
          */
         Managed build();
     }
 
     /**
-     * A client built by {@link Builder}. Closing it closes only a transport created by the builder; a borrowed transport, one passed to
-     * {@link Builder#httpClient(HttpClient)}, stays the caller's: this client never closes it and the caller closes it.
+     * A client built by {@link Builder}. Closing it closes only a transport and a mapper created by the builder; a borrowed transport, one
+     * passed to {@link Builder#httpClient(HttpClient)}, and a mapper passed to {@link Builder#objectMapper(ObjectMapper)} stay the
+     * caller's: this client never closes them and the caller closes them.
      *
      * <p>After {@link #close()}, every call of this client and of its sessions, whether the client owns its transport or borrows it,
      * fails with an {@link IllegalStateException} and sends no request. A blocking call throws it. A call that returns a
@@ -448,8 +541,8 @@ public interface GraphQLHttpClient {
     interface Managed extends GraphQLHttpClient, AutoCloseable {
 
         /**
-         * Closes this client's internally created transport, if it has one, and makes every later call of this client and of its
-         * sessions fail with an {@link IllegalStateException}. A borrowed transport is not closed. Closing a client that is closed
+         * Closes this client's internally created transport and mapper, if it has them, and makes every later call of this client and of its
+         * sessions fail with an {@link IllegalStateException}. A borrowed transport and a mapper of the caller are not closed. Closing a client that is closed
          * already does nothing.
          */
         @Override

@@ -112,6 +112,10 @@ public enum BindingCode {
     /** Failure: a class that must be introspected is not. */
     CLASS_NOT_INTROSPECTED("class-not-introspected", false, true,
             "A class that backs an input or enum type has no bean introspection."),
+    /** Failure: {@code @ExecuteOn} on the {@code load} method of a batch loader, which is a warning at compile time. */
+    EXECUTE_ON_LOAD_METHOD("execute-on-load-method", false, true,
+            "@ExecuteOn is on the load method of a batch loader bean, and the library reads it from the class only; "
+                    + "the compiler reports it as a warning."),
 
     /** Failure: a field has no Java member or method. */
     FIELD_NOT_BOUND("field-not-bound", false, false,
@@ -219,9 +223,9 @@ public enum BindingCode {
     /** Failure: the schema cannot be loaded or merged. */
     SCHEMA_INVALID("schema-invalid", false, true,
             "The schema files cannot be parsed or merged."),
-    /** Failure: no schema file is found at the configured locations. */
+    /** Failure: no schema file is found at the configured locations, or the files found differ from the expected ones. */
     SCHEMA_NOT_FOUND("schema-not-found", false, false,
-            "No schema file is found at the configured locations, or a location is invalid."),
+            "No schema file is found at the configured locations, a location is invalid, or the files found differ from the expected ones."),
     /** Failure: the execution executor, the data loader executor or an {@code @ExecuteOn} names no executor. */
     UNKNOWN_EXECUTOR("unknown-executor", false, false,
             "micronaut.graphql.tools.execution.executor, micronaut.graphql.tools.execution.data-loader-executor or an @ExecuteOn names no executor bean, or names one that cannot run work."),

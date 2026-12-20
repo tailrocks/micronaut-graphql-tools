@@ -20,6 +20,11 @@ dependencies {
     api(mn.jspecify)
     compileOnly(mn.micronaut.websocket)
     compileOnly(mn.micronaut.retry)
+    // Trace propagation of the builder (propagateTraceContext, propagateBaggage): the API only, at the version of the OpenTelemetry BOM that
+    // micronaut-tracing manages. It is compile-only, so the client brings no OpenTelemetry; the builder loads the one class that uses it
+    // only when a propagation setting is on, and refuses to build when the API is missing.
+    compileOnly(platform(mnTracing.boms.opentelemetry))
+    compileOnly("io.opentelemetry:opentelemetry-api")
 
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.inject.groovy)
@@ -32,6 +37,8 @@ dependencies {
     testImplementation(mn.reactor)
     testImplementation(libs.micronaut.reactor)
     testImplementation(mn.micronaut.retry)
+    testImplementation(platform(mnTracing.boms.opentelemetry))
+    testImplementation("io.opentelemetry:opentelemetry-api")
     testImplementation(libs.jetbrains.annotations)
     // The codec specs run on Micronaut Serialization with its JSON implementation, and no Jackson databind is on the test classpath.
     testImplementation(mnSerde.micronaut.serde.jackson)

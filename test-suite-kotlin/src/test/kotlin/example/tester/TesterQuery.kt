@@ -36,6 +36,8 @@ open class TesterQuery {
 
     open fun testerWhoAmI(@GraphQLContextValue("tester.user") user: String): String = user
 
+    open fun testerQueryHash(@GraphQLContextValue("tester.hash") hash: String): String = hash
+
     open fun testerFailing(): String? = throw IllegalStateException("boom")
 }
 // end::resolver[]

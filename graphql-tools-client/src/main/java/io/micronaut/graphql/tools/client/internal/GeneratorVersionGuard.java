@@ -25,14 +25,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -130,13 +128,7 @@ public final class GeneratorVersionGuard {
         if (url == null) {
             return null;
         }
-        Properties properties = new Properties();
-        try (InputStream in = url.openStream()) {
-            properties.load(in);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        String version = properties.getProperty("version");
+        String version = StampFile.load(url).getProperty("version");
         return version == null || version.isBlank() ? null : version.trim();
     }
 

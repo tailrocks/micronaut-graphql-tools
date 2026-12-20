@@ -1,0 +1,11 @@
+scalar Big
+
+type Query {
+  book(id: ID!): Book
+}
+
+type Book {
+  id: ID!
+  title: String!
+  pages: Big!
+}

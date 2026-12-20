@@ -92,7 +92,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Declarative subscription methods (Publisher, Flux, Flow) | `example.client.DeclarativeSubscriptionTest` | | Java, Kotlin |
 | Inherited resolver contracts | `example.contracts.InheritedContractTest` | | Java, Kotlin |
 | Directives | `example.directives.DirectiveWiringTest` | | Java, Kotlin |
-| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details` | Java, Kotlin |
+| Error handling | `example.tck.GraphQLToolsTckTest` | `errors`, `error-mapping`, `error-handling`, `error-details`, `errors-customizer-request` | Java, Kotlin |
 | Binding manifest and strict-mode `Object` method detection | `example.manifest.BindingManifestTest` | | Java, Kotlin |
 | Schema discovery by index | `example.discovery.SchemaDiscoveryTest` | | Java, Kotlin |
 | Execution thread (not an event-loop thread) | `example.tck.EventLoopMarkerTest` | `execution-thread`, `execution-thread-none` | Java, Kotlin |
@@ -104,10 +104,12 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, declarative | `example.client.DeclarativeClientTest` | | Java, Kotlin |
 | Client, service id | `example.client.ServiceClientTest` | | Java, Kotlin |
 | Client, low level | `example.client.LowLevelClientTest` | | Java, Kotlin |
+| Client, per-call deadline | `example.client.TimeoutClientTest` | | Java, Kotlin |
 | Client, generator version check | `example.client.GeneratorVersionTest` | | Java, Kotlin |
 | Client, WebSocket pending-result bound | `example.client.SubscriptionClientTest` | | Java, Kotlin |
 | Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
 | Field timeouts | `example.tck.GraphQLToolsTckTest` | `field-timeout` | Java, Kotlin |
+| Protection extension points (complexity calculator, measurement listener) | `example.protection.ProtectionExtensionsTest` | | Java, Kotlin |
 <!-- native-coverage:end -->
 
 The three schemas (`src/main/resources/schema.graphqls`) are copies; `./gradlew :test-suite-java:checkSuiteSchemaParity` (part of `check`) fails when they differ.
@@ -144,7 +146,7 @@ The shared fixtures register their DataLoaders as `BatchLoader` beans: the libra
 
 An ordinary TCK case sends one operation as an HTTP POST and checks its response. Among the catalog's scenario ids are `http-access`, `http`, `http-conformance`, `websocket`, `per-execution-context`, and `async-context`. The `websocket` entry's `on-event-loop.graphql` query is sent as an HTTP POST, with `graphql.graphql-ws.enabled=true` in its `config.properties`.
 
-The actual `graphql-transport-ws` checks run separately through `WebSocketTck`. Java and Kotlin run them from `example.tck.WebSocketTest`, and Groovy runs them from `example.tck.WebSocketSpec`. Each protocol check starts its own application.
+The actual WebSocket checks (`graphql-transport-ws` and the Apollo `graphql-ws` protocol) run separately through `WebSocketTck`. Java and Kotlin run them from `example.tck.WebSocketTest`, and Groovy runs them from `example.tck.WebSocketSpec`. Each protocol check starts its own application.
 
 Multi-event subscription and schema-discovery assertions need fixtures suited to those checks. Keep their Groovy specs until equivalent coverage exists.
 
@@ -288,12 +290,13 @@ This section tells you which package holds what, which packages you may import f
 | Time the calls of a client, or read the headers of its HTTP responses | `io.micronaut.graphql.tools.client.observer` (`GraphQLClientObserver`, `GraphQLClientOutcome`; the module `graphql-tools-client`) |
 | Run a document in-process in a test and assert on the response | `io.micronaut.graphql.tools.testing` (`GraphQLTester`, `GraphQLTestRequest`, `GraphQLTestResponse`; the module `graphql-tools-testing`) |
 | Tell an omitted argument from an explicit `null` | `io.micronaut.graphql.tools.input` (`ArgumentValue`) |
-| Accept or reject a `graphql-transport-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
+| Accept or reject a `graphql-transport-ws` or Apollo `graphql-ws` connection, with attributes | `io.micronaut.graphql.tools.websocket` (`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`) |
 | Wire a directive | `io.micronaut.graphql.tools.directive` (`SchemaDirective`) |
 | Read what the schema is bound to | `io.micronaut.graphql.tools.manifest` (`BindingManifest`) |
 | Consume the generated server binding index | `io.micronaut.graphql.tools.generated` (`GraphQLGeneratedBindings`, experimental; normally used by generated code) |
 | Add values to the GraphQL context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLContextContributor`, `GraphQLExecutionRequest`, `GraphQLTransport`, `DataLoaderBatchStatistics`, `GraphQLDataLoaderOptionsCustomizer`) |
 | Set the locale, execution id, root or local context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLExecutionInputContributor`, experimental) |
+| Hear the depth and complexity of each operation and each rejection by a limit | `io.micronaut.graphql.tools.execution` (`GraphQLProtectionListener`, experimental) |
 | Wrap the data fetchers of selected fields | `io.micronaut.graphql.tools.execution` (`GraphQLFieldFetcherDecorator`, `FieldDescriptor`, `FieldExecutionKind`) |
 
 Do not import any type annotated `@Internal`, and nothing from a package named `internal`.
@@ -321,10 +324,10 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.input` | graphql-tools | Public API | `ArgumentValue` |
 | `io.micronaut.graphql.tools.manifest` | graphql-tools | Public API | `BindingManifest` |
 | `io.micronaut.graphql.tools.generated` | graphql-tools | Public API | Experimental SPI implemented by generated server code; consumed by startup binding |
-| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
+| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the experimental `GraphQLProtectionListener`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
 | `io.micronaut.graphql.tools.annotation` | graphql-tools | Public API | The annotations of resolver classes, methods, parameters and input classes |
 | `io.micronaut.graphql.tools.resolver` | graphql-tools | Public API | The marker interfaces of resolver contracts: `QueryResolver`, `MutationResolver`, `SubscriptionResolver` and `TypeResolver<T>` |
-| `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` endpoint: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
+| `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` and the Apollo `graphql-ws` endpoints: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
 | `io.micronaut.graphql.tools.exceptions` | graphql-tools | Public API | The startup failure: `SchemaBindingException`, the one exception to catch |
 | `io.micronaut.graphql.tools.internal.exceptions` | graphql-tools | Internal | The base classes of the failures and the aggregate of one binding run; the classes of each kind are in the sub-packages |
 | `io.micronaut.graphql.tools.internal.exceptions.mapping` | graphql-tools | Internal | The failures of the mapping dictionary and of class and scalar mappings |
@@ -348,7 +351,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.internal.http` | graphql-tools | Internal | The HTTP endpoint that replaces the controller of `micronaut-graphql`, and the negotiation of the response media type and status that the multipart route shares |
 | `io.micronaut.graphql.tools.internal.execution.shared` | graphql-tools | Internal | The cache that executions share for a batch loader: the store with its in-flight entries and the validation of its configuration |
 | `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation and field timeout timers, which drops a cancelled timer at once, and the per-field timeout instrumentation; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
-| `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` handler and the state of its connections |
+| `io.micronaut.graphql.tools.internal.ws` | graphql-tools | Internal | The `graphql-transport-ws` and Apollo `graphql-ws` handlers, the interceptor call they share, and the state of their connections |
 | `io.micronaut.graphql.tools.internal.observer` | graphql-tools | Internal | The observer SPI of the request hooks (`RequestObserver`), which the Micrometer and OpenTelemetry modules implement, and the one `Instrumentation` bean that calls the observers |
 | `io.micronaut.graphql.tools.internal.protection` | graphql-tools | Internal | The cache of parsed documents of the protection settings |
 | `io.micronaut.graphql.tools.internal.kotlin` | graphql-tools | Internal | Kotlin `suspend` resolvers and `Flow` subscriptions: the beans that start the coroutine and adapt the flow, active only when the Kotlin coroutine classes (and kotlinx-coroutines-reactive for a `Flow`) are on the classpath |
@@ -382,6 +385,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.client` | graphql-tools-client | Mixed: public API and one helper | `GraphQLRequest`, `GraphQLResponse`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes` and `GraphQLClientAttributes`, the types of a call, and `DescriptorJson`, which is `@Internal` |
 | `io.micronaut.graphql.tools.client.annotation` | graphql-tools-client | Public API | The annotations of a client: `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `io.micronaut.graphql.tools.client.exceptions` | graphql-tools-client | Public API | `GraphQLClientException` and its subclasses `GraphQLErrorsException` and `GraphQLTransportException` |
+| `io.micronaut.graphql.tools.client.registry` | graphql-tools-client | Public API | `GraphQLHttpClients`, the registry of clients by service id or URL, which the named clients of the configuration resolve through |
 | `io.micronaut.graphql.tools.client.observer` | graphql-tools-client | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`: the observer of the calls of a client, which an application registers on the builder or as a bean and the metrics module implements |
 | `io.micronaut.graphql.tools.client.internal` | graphql-tools-client | Internal | The call path, the wiring of the client beans and the metadata annotation of an operation method |
 | `io.micronaut.graphql.tools.client.internal.multipart` | graphql-tools-client | Internal | The multipart request of an `Upload`: finds the files while a request is encoded and builds the multipart body |

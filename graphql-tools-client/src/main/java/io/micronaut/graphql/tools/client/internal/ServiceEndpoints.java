@@ -20,6 +20,7 @@ import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationMetadataDelegate;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.http.client.ServiceHttpClientConfiguration;
 import io.micronaut.http.client.annotation.Client;
@@ -54,7 +55,17 @@ public final class ServiceEndpoints {
      * @throws ConfigurationException when a URL of the service has a path, which Micronaut drops
      */
     public void requireServiceUrls(AnnotationMetadata metadata) {
-        service(metadata).ifPresent(ServiceEndpoints::requireNoUrlPath);
+        requireServiceUrls(id(metadata));
+    }
+
+    /**
+     * Checks the URL of a service as {@link #requireServiceUrls(AnnotationMetadata)} does, for a client that has no annotation.
+     *
+     * @param serviceIdOrUrl the service id or the URL of the server
+     * @throws ConfigurationException when a URL of the service has a path, which Micronaut drops
+     */
+    public void requireServiceUrls(String serviceIdOrUrl) {
+        service(serviceIdOrUrl).ifPresent(ServiceEndpoints::requireNoUrlPath);
     }
 
     /**
@@ -91,7 +102,17 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String httpPath(AnnotationMetadata metadata) {
-        return join("", member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
+        return httpPath(member(metadata, "endpoint").orElse(null));
+    }
+
+    /**
+     * Returns the path of the request over HTTP for an endpoint that has no annotation: the endpoint, or {@code /graphql} for none.
+     *
+     * @param endpoint the endpoint, with or without a leading slash, or {@code null} for the default
+     * @return the path, which starts with a slash
+     */
+    public static String httpPath(@Nullable String endpoint) {
+        return join("", endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint);
     }
 
     /**
@@ -113,7 +134,7 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String serverPath(AnnotationMetadata metadata) {
-        return join(basePath(metadata), member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
+        return serverPath(id(metadata), member(metadata, "endpoint").orElse(null));
     }
 
     /**
@@ -124,15 +145,26 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String serverWebSocketPath(AnnotationMetadata metadata) {
-        return join(basePath(metadata), webSocketPath(metadata));
+        return join(basePath(id(metadata)), webSocketPath(metadata));
     }
 
-    private String basePath(AnnotationMetadata metadata) {
-        return service(metadata).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(metadata));
+    /**
+     * Returns the path of the endpoint on the server for a client that has no annotation, as {@link #serverPath(AnnotationMetadata)}
+     * does.
+     *
+     * @param serviceIdOrUrl the service id or the URL of the server
+     * @param endpoint       the endpoint, or {@code null} for the default
+     * @return the path, which starts with a slash
+     */
+    public String serverPath(String serviceIdOrUrl, @Nullable String endpoint) {
+        return join(basePath(serviceIdOrUrl), endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint);
     }
 
-    private static String urlPath(AnnotationMetadata metadata) {
-        String id = id(metadata);
+    private String basePath(String id) {
+        return service(id).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(id));
+    }
+
+    private static String urlPath(String id) {
         if (!id.startsWith("http://") && !id.startsWith("https://")) {
             return "";
         }
@@ -157,8 +189,8 @@ public final class ServiceEndpoints {
         return base.isEmpty() ? "/" + path : "/" + base + "/" + path;
     }
 
-    private Optional<ServiceHttpClientConfiguration> service(AnnotationMetadata metadata) {
-        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id(metadata)));
+    private Optional<ServiceHttpClientConfiguration> service(String id) {
+        return beanContext.findBean(ServiceHttpClientConfiguration.class, Qualifiers.byName(id));
     }
 
     private static void requireNoUrlPath(ServiceHttpClientConfiguration configuration) {

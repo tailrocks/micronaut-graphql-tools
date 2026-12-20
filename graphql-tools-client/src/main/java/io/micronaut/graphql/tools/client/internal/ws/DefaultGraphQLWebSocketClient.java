@@ -108,6 +108,10 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
     @SuppressWarnings("unchecked")
     public <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload,
                                                        @Nullable Consumer<MutableHttpRequest<?>> customizer) {
+        if (request.getTimeout() != null) {
+            throw new IllegalArgumentException("A subscription has no deadline, so its request must not set a timeout: "
+                    + "the connection acknowledgement timeout bounds the handshake, and the subscriber ends the stream");
+        }
         Argument<?> responseType = codec.responseType(request.getDataType(), false);
         Function<JsonNode, GraphQLResponse<D>> decoder = node -> (GraphQLResponse<D>) codec.decode(node, responseType, false);
         return publisher(() -> new String(codec.encode(request), StandardCharsets.UTF_8), connectionPayload, customizer, decoder);

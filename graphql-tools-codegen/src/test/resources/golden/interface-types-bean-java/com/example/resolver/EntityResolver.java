@@ -1,10 +1,10 @@
 package com.example.resolver;
 
 import com.example.model.Entity;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.resolver.TypeResolver;
 import java.util.List;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The resolver contract of the type Entity.
