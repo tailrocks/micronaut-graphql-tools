@@ -45,6 +45,7 @@ import io.micronaut.sourcegen.javapoet.ParameterSpec;
 import io.micronaut.sourcegen.javapoet.ParameterizedTypeName;
 import io.micronaut.sourcegen.javapoet.TypeName;
 import io.micronaut.sourcegen.javapoet.TypeSpec;
+import io.micronaut.sourcegen.javapoet.TypeVariableName;
 import io.micronaut.sourcegen.javapoet.WildcardTypeName;
 
 import javax.lang.model.element.Modifier;
@@ -91,6 +92,11 @@ final class ClientEmitter implements Emitter {
     private static final ClassName JSON_SUB_TYPE = ClassName.get(JACKSON, "JsonSubTypes", "Type");
     private static final ClassName GRAPHQL_CLIENT = ClassName.get("io.micronaut.graphql.tools.client.annotation", "GraphQLClient");
     private static final ClassName GRAPHQL_OPERATION = ClassName.get("io.micronaut.graphql.tools.client.annotation", "GraphQLOperation");
+    private static final ClassName GRAPHQL_HTTP_CLIENT = ClassName.get("io.micronaut.graphql.tools.client", "GraphQLHttpClient");
+    private static final ClassName GRAPHQL_RESPONSE = ClassName.get("io.micronaut.graphql.tools.client", "GraphQLResponse");
+    private static final ClassName COMPLETABLE_FUTURE = ClassName.get(java.util.concurrent.CompletableFuture.class);
+    private static final String CLIENT_CLASS_DATA = "dataOf";
+    private static final ClassName COMPLETION_EXCEPTION = ClassName.get(java.util.concurrent.CompletionException.class);
     private static final ClassName SINGLETON = ClassName.get("jakarta.inject", "Singleton");
     private static final ClassName DESERIALIZER = ClassName.get("io.micronaut.serde", "Deserializer");
     private static final ClassName DECODER = ClassName.get("io.micronaut.serde", "Decoder");
@@ -221,6 +227,9 @@ final class ClientEmitter implements Emitter {
             ir.operations().forEach(this::operation);
             if (options.generateInterface()) {
                 clientInterface();
+            }
+            if (options.generateClientClass()) {
+                clientClass();
             }
             write();
             for (String packageName : packages) {
@@ -806,6 +815,87 @@ final class ClientEmitter implements Emitter {
                 spec.addMethod(builder.build());
             }
             add(names, spec);
+        }
+
+        // the methods of the interface as a plain class over a GraphQLHttpClient that the caller passes in, which is how a client that is chosen at
+        // run time runs them: each method builds the request class of its operation and sends it with the client, so it behaves as a call of the
+        // request class on that client. A call returns the payload and fails with the exception of the errors of the response, as the method of
+        // the interface does; the future method completes with the payload or with that exception, and cancelling it cancels the call, as the
+        // future method of the interface does. The class is no bean, takes no annotation and implements nothing, so the processor of the client
+        // has nothing to introduce or to check in it.
+        private void clientClass() {
+            Names names = new Names(options.effectiveClientClass(), options.packageName(), options.effectiveClientClass());
+            TypeSpec.Builder spec = TypeSpec.classBuilder(names.simpleName()).addModifiers(Modifier.PUBLIC, Modifier.FINAL);
+            boolean async = false;
+            spec.addJavadoc("The operations of the client as a class: one method for each operation, and a method with the suffix {@code $L} that returns a\n"
+                    + "{@code CompletableFuture}, which send the request classes with the {@code GraphQLHttpClient} that the constructor takes.\n",
+                    Options.CLIENT_CLASS_ASYNC_SUFFIX);
+            JavaEmitter.generated(spec, options);
+            spec.addField(FieldSpec.builder(GRAPHQL_HTTP_CLIENT, "client", Modifier.PRIVATE, Modifier.FINAL).build());
+            spec.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC)
+                    .addJavadoc("Creates the operations over a client.\n\n@param client the client that sends every operation; it is not closed by this class\n")
+                    .addParameter(GRAPHQL_HTTP_CLIENT, "client")
+                    .addStatement("this.client = $T.requireNonNull(client, $S)", OBJECTS, "client").build());
+            for (OperationDocument operation : ir.operations()) {
+                if (operation.kind() == Operation.SUBSCRIPTION) {
+                    continue;
+                }
+                ClassName request = JavaTypes.className(operation.names());
+                ClassName variables = JavaTypes.className(operation.variablesType());
+                String method = ClientIdentifiers.of(operation.names().sdlName());
+                String kind = operation.kind().name().toLowerCase(java.util.Locale.ROOT);
+                List<ParameterSpec> parameters = new ArrayList<>();
+                for (Variable variable : operation.variables()) {
+                    parameters.add(ParameterSpec.builder(valueType(variable.type(), variable.presence()), ClientIdentifiers.of(variable.name())).build());
+                }
+                CodeBlock send = CodeBlock.of("new $T(new $T($L))", request, variables,
+                        String.join(", ", parameters.stream().map(parameter -> parameter.name).toList()));
+                spec.addMethod(MethodSpec.methodBuilder(method).addModifiers(Modifier.PUBLIC)
+                        .addJavadoc("Runs the $L {@code $L} and returns its payload.\n", kind, operation.names().sdlName())
+                        .returns(types.component(operation.result(), false)).addParameters(parameters)
+                        .addStatement("return this.client.executeBlocking($L).dataOrThrow()", send).build());
+                spec.addMethod(MethodSpec.methodBuilder(method + Options.CLIENT_CLASS_ASYNC_SUFFIX).addModifiers(Modifier.PUBLIC)
+                        .addJavadoc("Runs the $L {@code $L} without blocking: the future completes with its payload.\n", kind, operation.names().sdlName())
+                        .returns(ParameterizedTypeName.get(COMPLETABLE_FUTURE, types.reference(operation.result()))).addParameters(parameters)
+                        .addStatement("return $L(this.client.executeAsync($L))", CLIENT_CLASS_DATA, send).build());
+                async = true;
+            }
+            if (async) {
+                spec.addMethod(clientClassData());
+            }
+            add(names, spec);
+        }
+
+        // The future of the data of a response, for the future methods of the class. A plain thenApply would not do: it wraps a failure in a
+        // CompletionException, which the future method of the interface does not, and cancelling or timing out the result would leave the
+        // source call running. So the result is a future of its own: it completes with the data, or with the exception that dataOrThrow
+        // throws, a failure of the source reaches it without the wrapper, and the end of the result before the source cancels the source.
+        private MethodSpec clientClassData() {
+            TypeVariableName data = TypeVariableName.get("T");
+            ParameterizedTypeName response = ParameterizedTypeName.get(GRAPHQL_RESPONSE, data);
+            ParameterizedTypeName source = ParameterizedTypeName.get(COMPLETABLE_FUTURE, response);
+            ParameterizedTypeName result = ParameterizedTypeName.get(COMPLETABLE_FUTURE, data);
+            return MethodSpec.methodBuilder(CLIENT_CLASS_DATA).addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                    .addJavadoc("The future of the data of the response that {@code source} completes with: the data, or the exception of {@code dataOrThrow};\n"
+                            + "a failure of the source as it is, without {@code CompletionException}. Whatever completes the result first, a cancel or a timeout\n"
+                            + "included, cancels the source, which stops the call.\n")
+                    .addTypeVariable(data).returns(result).addParameter(source, "source")
+                    .addStatement("$T result = new $T<>()", result, COMPLETABLE_FUTURE)
+                    .addCode(CodeBlock.builder()
+                            .add("source.whenComplete((response, failure) -> {\n").indent()
+                            .beginControlFlow("if (failure != null)")
+                            .addStatement("result.completeExceptionally(failure instanceof $T && failure.getCause() != null ? failure.getCause() : failure)",
+                                    COMPLETION_EXCEPTION)
+                            .addStatement("return")
+                            .endControlFlow()
+                            .beginControlFlow("try")
+                            .addStatement("result.complete(response.dataOrThrow())")
+                            .nextControlFlow("catch (RuntimeException e)")
+                            .addStatement("result.completeExceptionally(e)")
+                            .endControlFlow()
+                            .unindent().add("});\n").build())
+                    .addStatement("result.whenComplete((value, failure) -> source.cancel(true))")
+                    .addStatement("return result").build();
         }
 
         // a style that reads the whole data object says so, because the compile-time check reads the value of the only root field otherwise

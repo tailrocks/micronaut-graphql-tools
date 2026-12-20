@@ -28,27 +28,40 @@ import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperat
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
 import jakarta.inject.Singleton;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The one {@code Instrumentation} bean that the library adds for observers. It exists only when an application has a
- * {@link RequestObserver} bean, which the metrics and the tracing modules contribute. It implements the request-level hooks and
- * nothing at field level, so an execution with it installed pays nothing per field: graphql-java gets the no-op field hooks of
- * {@link SimplePerformantInstrumentation}. However many observers are on, the library adds one instrumentation to the chain.
+ * The one {@code Instrumentation} bean that the library adds for observers. It exists only when there is a
+ * {@link GraphQLRequestObserver} bean: the metrics and the tracing modules contribute one each, and an application may add its
+ * own. It implements the request-level hooks and nothing at field level, so an execution with it installed pays nothing per
+ * field: graphql-java gets the no-op field hooks of {@link SimplePerformantInstrumentation}. However many observers are on, the
+ * library adds one instrumentation to the chain. An observer that throws is logged at warn level and skipped for that call: it
+ * never fails the request, and the other observers still get every call of theirs. The stack trace of an observer that fails
+ * on every request is logged once for each observer class and step; the later failures log one line. The calls that follow a failed
+ * {@code start} are skipped for that observer, which has no token.
  */
 @Internal
 @Singleton
-@Requires(beans = RequestObserver.class)
+@Requires(beans = GraphQLRequestObserver.class)
 public final class ObserverInstrumentation extends SimplePerformantInstrumentation {
 
-    private final RequestObserver[] observers;
+    private static final Logger LOG = LoggerFactory.getLogger(ObserverInstrumentation.class);
 
-    ObserverInstrumentation(List<RequestObserver> observers) {
-        this.observers = observers.toArray(new RequestObserver[0]);
+    /** The token of an observer whose {@code start} threw: the later calls of the request skip it. */
+    private static final Object FAILED = new Object();
+
+    private final GraphQLRequestObserver[] observers;
+    private final FailureLog failures = new FailureLog(LOG);
+
+    ObserverInstrumentation(List<GraphQLRequestObserver> observers) {
+        this.observers = observers.toArray(new GraphQLRequestObserver[0]);
     }
 
     @Override
@@ -61,13 +74,13 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
                                                                   InstrumentationState state) {
         RequestState request = (RequestState) state;
         for (int i = 0; i < observers.length; i++) {
-            request.tokens[i] = observers[i].start(parameters.getGraphQLContext());
+            request.tokens[i] = start(observers[i], parameters.getGraphQLContext());
         }
         ExecutionInput input = parameters.getExecutionInput();
         return SimpleInstrumentationContext.whenCompleted((result, failure) -> {
             String name = request.operationName != null ? request.operationName : input.getOperationName();
             for (int i = 0; i < observers.length; i++) {
-                observers[i].end(request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
+                end(observers[i], request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
             }
         });
     }
@@ -81,9 +94,58 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
         request.operationType = operation.getOperation().name().toLowerCase(Locale.ROOT);
         GraphQLContext context = parameters.getExecutionContext().getGraphQLContext();
         for (int i = 0; i < observers.length; i++) {
-            observers[i].operationStarted(request.tokens[i], context, request.operationName, request.operationType);
+            operationStarted(observers[i], request.tokens[i], context, request.operationName, request.operationType);
         }
         return new Dispatch(request);
+    }
+
+    private Object start(GraphQLRequestObserver observer, GraphQLContext context) {
+        try {
+            return observer.start(context);
+        } catch (Throwable e) {
+            warn(observer, "start", e);
+            return FAILED;
+        }
+    }
+
+    private void operationStarted(GraphQLRequestObserver observer, Object token, GraphQLContext context,
+                                         String operationName, String operationType) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.operationStarted(token, context, operationName, operationType);
+        } catch (Throwable e) {
+            warn(observer, "operationStarted", e);
+        }
+    }
+
+    private void dispatched(GraphQLRequestObserver observer, Object token) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.dispatched(token);
+        } catch (Throwable e) {
+            warn(observer, "dispatched", e);
+        }
+    }
+
+    private void end(GraphQLRequestObserver observer, Object token, String operationName, String operationType,
+                            ExecutionResult result, Throwable failure, GraphQLContext context) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.end(token, operationName, operationType, result, failure, context);
+        } catch (Throwable e) {
+            warn(observer, "end", e);
+        }
+    }
+
+    private void warn(GraphQLRequestObserver observer, String step, Throwable failure) {
+        String name = observer.getClass().getName();
+        failures.warn(name + ' ' + step, "The GraphQL request observer " + name + " threw in " + step + "; the request is not affected", failure);
     }
 
     /**
@@ -105,7 +167,7 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
 
         public void onDispatched() {
             for (int i = observers.length - 1; i >= 0; i--) {
-                observers[i].dispatched(request.tokens[i]);
+                dispatched(observers[i], request.tokens[i]);
             }
         }
 

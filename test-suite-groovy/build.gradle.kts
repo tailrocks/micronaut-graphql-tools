@@ -148,6 +148,8 @@ configurations {
 }
 dependencies {
     "serdeTestImplementation"(projects.micronautGraphqlToolsClient)
+    // the stub server of the client examples (StubServerClientTest)
+    "serdeTestImplementation"(projects.micronautGraphqlToolsClientTesting)
     "serdeTestImplementation"(projects.micronautGraphqlToolsMicrometer)
     "serdeTestImplementation"(mnMicrometer.micronaut.micrometer.core)
     "serdeTestImplementation"(mnSerde.micronaut.serde.jackson)
@@ -156,6 +158,8 @@ dependencies {
     "serdeTestImplementation"(mn.micronaut.websocket)
     "serdeTestImplementation"(mn.reactor)
     "serdeTestImplementation"(mn.micronaut.retry)
+    // the OpenTelemetry API: TracePropagationTest puts a span and baggage in the current context, which the builder client reads
+    "serdeTestImplementation"("io.opentelemetry:opentelemetry-api")
     "serdeTestImplementation"(mnTest.micronaut.test.spock)
     "serdeTestCompileOnly"(mnSerde.micronaut.serde.processor)
     "serdeTestCompileOnly"(projects.micronautGraphqlToolsProcessor)

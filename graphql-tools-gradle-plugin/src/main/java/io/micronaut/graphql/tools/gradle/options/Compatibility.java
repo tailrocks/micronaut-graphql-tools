@@ -16,12 +16,17 @@
 package io.micronaut.graphql.tools.gradle.options;
 
 /**
- * A preset that changes the defaults of the model style, the resolver return type, the environment parameter and the throws clause. The constant names are the values of the generator's option of the same name.
+ * A preset that changes the defaults of other options: an option that is set explicitly wins. The constant names are the values of the generator's option of the same name.
  */
 public enum Compatibility {
 
     /** The defaults of this generator. */
     NONE,
-    /** The defaults of a third-party codegen. */
-    THIRD_PARTY_CODEGEN
+    /** The defaults of a third-party codegen: the model style, the resolver return type, the environment parameter and the throws clause. It needs the mode {@code SERVER}. */
+    THIRD_PARTY_CODEGEN,
+    /**
+     * The defaults of a generated-types client: {@code client.style}, {@code client.packageLayout}, {@code client.operationPackages},
+     * {@code client.unmappedScalars} and {@code client.deprecatedRequiredInputs}. It needs the mode {@code CLIENT}.
+     */
+    GENERATED_TYPES_CLIENT
 }

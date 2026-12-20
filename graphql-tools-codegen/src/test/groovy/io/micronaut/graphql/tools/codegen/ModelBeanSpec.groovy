@@ -17,9 +17,9 @@ package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.core.annotation.AccessorsStyle
 import io.micronaut.core.annotation.Introspected
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
+import org.jspecify.annotations.Nullable
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -141,6 +141,31 @@ type Query {
         node.permittedSubclasses*.simpleName as Set == ['Product', 'Folder'] as Set
         node.declaredMethods*.name as Set == ['getId', 'getChildren'] as Set
         !node.isAnnotationPresent(AccessorsStyle)
+    }
+
+    def "a package of beans is not null-marked, a nullable position keeps its annotation and equals takes a nullable Object"() {
+        given:
+        def files = generate()
+        def product = files.find { it.path() == 'com/example/model/Product.java' }.content()
+
+        expect:
+        files.find { it.path() == 'com/example/model/package-info.java' }.content() == 'package com.example.model;\n'
+        product.contains('import org.jspecify.annotations.Nullable;')
+        product.contains('private @Nullable String nickname;')
+        product.contains('public boolean equals(@Nullable Object other)')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "the equals parameter of a bean carries an explicit Micronaut annotation and none when the annotation is empty"() {
+        given:
+        def micronaut = generate(SCHEMA, bean().nullableAnnotation('io.micronaut.core.annotation.Nullable').build())
+                .find { it.path() == 'com/example/model/Product.java' }.content()
+        def none = generate(SCHEMA, bean().nullableAnnotation('').build()).find { it.path() == 'com/example/model/Product.java' }.content()
+
+        expect:
+        micronaut.contains('import io.micronaut.core.annotation.Nullable;')
+        micronaut.contains('public boolean equals(@Nullable Object other)')
+        none.contains('public boolean equals(Object other)')
     }
 
     def "equals, hashCode and toString follow the properties and the setters change the state"() {

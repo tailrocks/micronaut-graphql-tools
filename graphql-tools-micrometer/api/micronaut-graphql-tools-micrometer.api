@@ -1,3 +1,7 @@
+public interface io.micronaut.graphql.tools.micrometer.GraphQLMeterTags {
+  public abstract java.lang.Iterable<io.micrometer.core.instrument.Tag> tags(java.lang.String, java.lang.String, graphql.ExecutionResult, graphql.GraphQLContext);
+}
+
 public final class io.micronaut.graphql.tools.micrometer.GraphQLMetrics {
   public static final java.lang.String ANONYMOUS_OPERATION = "anonymous";
   public static final java.lang.String CAUSE_EXPIRED = "expired";

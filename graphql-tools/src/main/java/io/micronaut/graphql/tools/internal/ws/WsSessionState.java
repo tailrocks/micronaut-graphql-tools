@@ -22,9 +22,13 @@ import reactor.core.Disposable;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -38,6 +42,9 @@ import java.util.concurrent.atomic.AtomicLong;
 final class WsSessionState {
 
     static final String KEY = "graphql-tools.ws-session-state";
+
+    /** How many messages may wait for the decision of the interceptors at once; a client that sends more is closed. */
+    static final int MAX_WAITING = 64;
 
     /** The value of {@link #unansweredSince} when every ping was answered. */
     private static final long NONE = Long.MIN_VALUE;
@@ -57,6 +64,11 @@ final class WsSessionState {
     @Nullable
     private volatile Future<?> keepAliveTimer;
     private final AtomicLong unansweredSince = new AtomicLong(NONE);
+    /** The Apollo protocol only: completes with whether the messages so far were accepted; the next message waits for it. */
+    private volatile CompletableFuture<Boolean> inbound = CompletableFuture.completedFuture(true);
+    /** The decisions that are not made yet; {@link #close()} settles them, so that the waiting messages do not outlive the connection. */
+    private final Set<CompletableFuture<Boolean>> undecided = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger waiting = new AtomicInteger();
 
     WsSessionState(HttpRequest<?> upgradeRequest) {
         this.upgradeRequest = upgradeRequest;
@@ -138,6 +150,59 @@ final class WsSessionState {
         }
     }
 
+    /**
+     * Holds back every message that arrives after this point until the decision is made, and drops them when it is a rejection.
+     * The Apollo client sends {@code start} right after {@code connection_init}, without waiting for the acknowledgement, and the
+     * decision may take a blocking call, so the order of the messages of the connection is kept by a chain. Only the thread that
+     * reads the messages of the connection calls it.
+     *
+     * @param decision completes with whether the connection is accepted; {@link #close()} completes it with {@code false}
+     */
+    void awaitDecision(CompletableFuture<Boolean> decision) {
+        undecided.add(decision);
+        decision.whenComplete((accepted, failure) -> undecided.remove(decision));
+        inbound = inbound.thenCompose(accepted -> accepted ? decision : CompletableFuture.completedFuture(false));
+        if (closed) {
+            decision.complete(false);
+        }
+    }
+
+    /**
+     * Runs the action once the decision of every earlier {@code connection_init} is made, at once when none is pending; an action
+     * after a rejection, or after the connection closed, never runs. Whatever the action throws, an {@link Error} included, is handed to {@code failure} and drops the
+     * messages after it, so the chain of the connection never ends exceptionally with no one told. Nothing is rethrown: the action runs
+     * in a stage of a {@link CompletableFuture}, which would keep a {@link Throwable} that escapes it and show it to no one.
+     *
+     * @param action  handles one message
+     * @param failure receives the {@link Throwable} of the action
+     * @return false when {@value #MAX_WAITING} messages already wait for the decision, so this one was not taken and the caller
+     * closes the connection; true when it was taken, also when the connection is closed and it is dropped
+     */
+    boolean afterDecision(Runnable action, Consumer<Throwable> failure) {
+        if (closed) {
+            return true;
+        }
+        if (waiting.incrementAndGet() > MAX_WAITING) {
+            waiting.decrementAndGet();
+            return false;
+        }
+        inbound = inbound.thenApply(accepted -> {
+            waiting.decrementAndGet();
+            // close() may run after the decision was made as an acceptance and before this stage, so the state is read again here
+            if (!accepted || closed) {
+                return false;
+            }
+            try {
+                action.run();
+                return true;
+            } catch (Throwable t) {
+                failure.accept(t);
+                return false;
+            }
+        });
+        return true;
+    }
+
     void acknowledge(Map<String, Object> connectionAttributes) {
         attributes = connectionAttributes;
         acknowledged = true;
@@ -151,21 +216,42 @@ final class WsSessionState {
         return attributes;
     }
 
+    /** How {@link #register} answered. */
+    enum Registration {
+
+        /** The operation is registered. */
+        REGISTERED,
+
+        /** An operation with this id already runs on the connection. */
+        DUPLICATE,
+
+        /** The connection runs as many operations as it may, and this id is not one of them. */
+        LIMIT
+
+    }
+
     /**
-     * @param id     the operation id
-     * @param handle cancels the operation
-     * @return false when an operation with this id already runs on this connection; when the connection is closed, the
-     * handle is disposed
+     * Messages of one connection arrive one after the other and an operation only ever leaves the map meanwhile, so the
+     * count that the limit is checked against can only be too high, never too low.
+     *
+     * @param id            the operation id
+     * @param handle        cancels the operation
+     * @param maxOperations the most operations the connection may run at once, {@code 0} for no limit
+     * @return {@link Registration#DUPLICATE} when an operation with this id already runs on this connection, which wins
+     * over {@link Registration#LIMIT}; when the connection is closed, the handle is disposed
      */
-    boolean register(String id, Disposable handle) {
+    Registration register(String id, Disposable handle, int maxOperations) {
+        if (maxOperations > 0 && operations.size() >= maxOperations && !operations.containsKey(id)) {
+            return Registration.LIMIT;
+        }
         if (operations.putIfAbsent(id, handle) != null) {
-            return false;
+            return Registration.DUPLICATE;
         }
         if (closed) {
             operations.remove(id, handle);
             handle.dispose();
         }
-        return true;
+        return Registration.REGISTERED;
     }
 
     /**
@@ -214,8 +300,12 @@ final class WsSessionState {
         return closed;
     }
 
+    /** Closes the state: the decisions that are pending are settled with a rejection, so the messages that wait for them are dropped and released now. */
     void close() {
         closed = true;
+        for (CompletableFuture<Boolean> decision : undecided) {
+            decision.complete(false);
+        }
         cancelInitTimeout();
         cancelKeepAlive();
         for (String id : operations.keySet()) {

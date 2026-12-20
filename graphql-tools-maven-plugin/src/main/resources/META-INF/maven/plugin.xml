@@ -104,7 +104,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>A preset that changes the defaults of modelStyle, resolverReturnType, environmentParameter and throwsException: NONE or THIRD_PARTY_CODEGEN. An option that is set wins.</description>
+          <description>A preset that changes the defaults of other options: NONE, THIRD_PARTY_CODEGEN (the defaults of modelStyle, resolverReturnType, environmentParameter and throwsException; mode SERVER) or GENERATED_TYPES_CLIENT (the defaults of clientStyle, clientPackageLayout, operationPackages, unmappedScalars and deprecatedRequiredInputs; mode CLIENT). An option that is set wins.</description>
         </parameter>
         <parameter>
           <name>mode</name>
@@ -209,7 +209,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The class name of the annotation on a nullable type; the default follows the mode, none for no annotation.</description>
+          <description>The class name of the annotation on a nullable type; the default is org.jspecify.annotations.Nullable (io.micronaut.core.annotation.Nullable for Groovy), none for no annotation.</description>
         </parameter>
         <parameter>
           <name>rootContracts</name>
@@ -426,7 +426,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>What client mode does with a custom scalar that has no Java class: ERROR (the default) or OBJECT, which makes it Object with a warning.</description>
+          <description>What client mode does with a custom scalar that has no Java class: ERROR (the default) or OBJECT, which makes it Object with a warning, the default of the preset GENERATED_TYPES_CLIENT.</description>
         </parameter>
         <parameter>
           <name>scalarCompatibility</name>
@@ -492,25 +492,39 @@
           <description>Whether client mode also generates a @GraphQLClient interface with one method for each operation.</description>
         </parameter>
         <parameter>
+          <name>generateClientClass</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether client mode also generates a plain class with the typed methods of the interface, over a GraphQLHttpClient that its constructor takes.</description>
+        </parameter>
+        <parameter>
+          <name>clientClass</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The simple name of the generated client class. The default is the name of the interface and Operations.</description>
+        </parameter>
+        <parameter>
           <name>clientStyle</name>
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The shapes of the generated client: DEFAULT or APOLLO_LEGACY. Client mode only.</description>
+          <description>The shapes of the generated client: DEFAULT (the default) or APOLLO_LEGACY, the default of the preset GENERATED_TYPES_CLIENT. Client mode only.</description>
         </parameter>
         <parameter>
           <name>clientPackageLayout</name>
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Where the generated types of an APOLLO_LEGACY client are written: FLAT or SPLIT.</description>
+          <description>Where the generated types of an APOLLO_LEGACY client are written: FLAT (the default) or SPLIT, the default of the preset GENERATED_TYPES_CLIENT.</description>
         </parameter>
         <parameter>
           <name>operationPackages</name>
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The package of the request classes of an APOLLO_LEGACY client: MODEL or SOURCE.</description>
+          <description>The package of the request classes of an APOLLO_LEGACY client: MODEL (the default) or SOURCE, the default of the preset GENERATED_TYPES_CLIENT.</description>
         </parameter>
         <parameter>
           <name>typePackage</name>
@@ -573,7 +587,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>What to do with a deprecated required input: ERROR or ALLOW.</description>
+          <description>What to do with a deprecated required input: ERROR (the default) or ALLOW, the default of the preset GENERATED_TYPES_CLIENT.</description>
         </parameter>
         <parameter>
           <name>schemaMaxTokens</name>
@@ -640,7 +654,7 @@
         <referenceDirectory implementation="java.lang.String">${micronaut.graphql.tools.codegen.reference.directory}</referenceDirectory>
         <refresh implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.refresh}</refresh>
         <scalarWireForms implementation="java.util.Map"/>
-        <unmappedScalars implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
+        <unmappedScalars implementation="java.lang.String">${micronaut.graphql.tools.codegen.unmapped.scalars}</unmappedScalars>
         <scalarCompatibility implementation="java.lang.String" default-value="NONE">${micronaut.graphql.tools.codegen.scalar.compatibility}</scalarCompatibility>
         <scalarCodecs implementation="java.util.Map"/>
         <nameConstants implementation="java.lang.String" default-value="FIELDS">${micronaut.graphql.tools.codegen.name.constants}</nameConstants>
@@ -650,9 +664,11 @@
         <operationIncludes implementation="java.util.List" default-value="**/*.graphql">${micronaut.graphql.tools.codegen.operation.includes}</operationIncludes>
         <operationExcludes implementation="java.util.List">${micronaut.graphql.tools.codegen.operation.excludes}</operationExcludes>
         <generateInterface implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.interface}</generateInterface>
-        <clientStyle implementation="java.lang.String" default-value="DEFAULT">${micronaut.graphql.tools.codegen.client.style}</clientStyle>
-        <clientPackageLayout implementation="java.lang.String" default-value="FLAT">${micronaut.graphql.tools.codegen.client.package.layout}</clientPackageLayout>
-        <operationPackages implementation="java.lang.String" default-value="MODEL">${micronaut.graphql.tools.codegen.operation.packages}</operationPackages>
+        <generateClientClass implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.client.class}</generateClientClass>
+        <clientClass implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.class}</clientClass>
+        <clientStyle implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.style}</clientStyle>
+        <clientPackageLayout implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.package.layout}</clientPackageLayout>
+        <operationPackages implementation="java.lang.String">${micronaut.graphql.tools.codegen.operation.packages}</operationPackages>
         <typePackage implementation="java.lang.String">${micronaut.graphql.tools.codegen.type.package}</typePackage>
         <fragmentPackage implementation="java.lang.String">${micronaut.graphql.tools.codegen.fragment.package}</fragmentPackage>
         <clientInterface implementation="java.lang.String" default-value="Client">${micronaut.graphql.tools.codegen.client.interface}</clientInterface>
@@ -661,7 +677,7 @@
         <modelFinality implementation="java.lang.String" default-value="FINAL">${micronaut.graphql.tools.codegen.model.finality}</modelFinality>
         <duplicateTypes implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.types}</duplicateTypes>
         <duplicateOperations implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.duplicate.operations}</duplicateOperations>
-        <deprecatedRequiredInputs implementation="java.lang.String" default-value="ERROR">${micronaut.graphql.tools.codegen.deprecated.required.inputs}</deprecatedRequiredInputs>
+        <deprecatedRequiredInputs implementation="java.lang.String">${micronaut.graphql.tools.codegen.deprecated.required.inputs}</deprecatedRequiredInputs>
         <schemaMaxTokens implementation="java.lang.Integer">${micronaut.graphql.tools.codegen.schema.max.tokens}</schemaMaxTokens>
       </configuration>
     </mojo>

@@ -22,7 +22,7 @@ The HTTP client is the Netty client (`micronaut-http-client`) or the JDK client 
 
 These are the keys of the Micronaut HTTP client that matter most for a GraphQL call. The Micronaut documentation lists all of them.
 
-* `micronaut.http.services.<id>.read-timeout` bounds how long the client waits for the response. A call that exceeds it fails with `transport-timeout`. Set it to what your slowest operation needs.
+* `micronaut.http.services.<id>.read-timeout` bounds how long the client waits for the response. A call that exceeds it fails with `transport-timeout`. Set it to what your slowest operation needs. A deadline on one call, set on a request or on an operation, is independent of it and can only shorten it, see <<clientTimeouts,Deadlines>>.
 * `micronaut.http.services.<id>.connect-timeout` bounds the connection.
 * The `ssl` and `proxy` settings of the service apply as for any Micronaut client.
 
@@ -37,7 +37,7 @@ The declarative client is checked at compile time by the annotation processor. T
 [[clientVersionCheck]]
 == Version check
 
-Code that the generator wrote compiles against the client of the same line: generator X.Y emits code that compiles against client X.Y.*. A milestone or release candidate counts as its own line, so `1.0.0-M5` code needs the client `1.0.0-M5`. Both build plugins stamp the generated resources with the version of the generator, in `META-INF/micronaut-graphql-tools/codegen.properties`, and the client compares that version with its own when the application context starts. A patch difference is accepted. Any other difference is handled as the key `micronaut.graphql.tools.client.version-check` says:
+Code that the generator wrote compiles against the client of the same line: generator X.Y emits code that compiles against client X.Y.*. A milestone or release candidate counts as its own line, so `1.0.0-M5` code needs the client `1.0.0-M5`. Both build plugins stamp the generated resources with the version of the generator, in `META-INF/micronaut-graphql-tools/codegen.properties`, and the client compares that version with its own when the application context starts. A spec or an execution with `publishTypeMappings` set to `false` writes no stamp. The same stamp lists the packages of the generated types that a mapper needs, which a client built without a mapper reads (see <<clientStampedMapper,A client without a mapper>>). A patch difference is accepted. Any other difference is handled as the key `micronaut.graphql.tools.client.version-check` says:
 
 * `WARN` (the default) logs the difference once, with both versions.
 * `FAIL` stops the startup with a message that names both versions and the stamp.

@@ -37,7 +37,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 | `...client.annotation` | Public API | `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `...client.exceptions` | Public API | The exceptions of a client call |
 | `...client.observer` | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`, the observer of the calls of a client |
-| `...client.internal` | Internal | The call path (the implementation of `GraphQLHttpClient`, the response classifier and the factory of the injection points), the introduction advice of the declarative client with its per-method `OperationPlan`, the startup check for Micronaut Serialization and `GraphQLOperationMetadata`, the annotation that the compile-time visitor writes on an operation method |
+| `...client.internal` | Internal | The call path (the implementation of `GraphQLHttpClient`, the response classifier, the optional trace propagation of the builder and the factory of the injection points), the introduction advice of the declarative client with its per-method `OperationPlan`, the startup check for Micronaut Serialization and `GraphQLOperationMetadata`, the annotation that the compile-time visitor writes on an operation method |
 | `...client.internal.multipart` | Internal | The multipart request of an `Upload`: finds the files while the request is encoded and builds the body of the GraphQL multipart request specification |
 | `...client.internal.serde` | Internal | The Serde codec of the request, with the array-backed request of a declarative call, and of the response envelope |
 | `...client.internal.ws` | Internal | The WebSocket transport, present with the Micronaut WebSocket client |
@@ -49,6 +49,14 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 `META-INF/micronaut-graphql-tools/client.properties`. A patch difference is accepted; another difference is logged once or stops the
 startup, as `micronaut.graphql.tools.client.version-check` (`OFF`, `WARN` by default, `FAIL`) says. `resource-config.json` includes both
 files in a native image. Code without a stamp is not checked.
+
+The same stamp has a `packages` line: the packages of the generated models, inputs, enums, scalar codecs and operation variables. A
+client from `GraphQLHttpClient.builder()` that gets no `objectMapper(...)` reads the stamps that the context class loader of the
+calling thread sees (`GeneratedPackages`, internal) and creates one mapper, limited to this module's package and the stamped packages,
+that it owns and closes after its transport; `modelPackages(...)` lists the packages instead. The list matters for the Serde beans of the
+generated code (the scalar codecs and custom serdes), not for a plain `@Serdeable` model. A module whose stamp is not on the class path
+or lacks the line (a spec or execution with `publishTypeMappings = false`, a jar that kept only one stamp, an older generator) needs
+`modelPackages(...)` or its own mapper.
 
 ## Who uses it
 
@@ -64,6 +72,11 @@ Applications that call a GraphQL server from Micronaut, and do not serve GraphQL
 - Depends on `micronaut-http-client-core` (`api`), on the Micronaut Serialization API (`api`, `micronaut-serde-api`) and on JSpecify (`api`, `org.jspecify:jspecify`, annotations only: the client models that the code generator writes use its nullable annotation, so they compile with this module and the JSON implementation of Micronaut Serialization alone).
 - Depends on the Micronaut WebSocket client and the retry module at compile time only (`compileOnly`); an application adds them
   to use the subscriptions and the retries.
+- Depends on the OpenTelemetry API (`io.opentelemetry:opentelemetry-api`) at compile time only (`compileOnly`), for the builder settings
+  `propagateTraceContext` and `propagateBaggage`. Only `internal.TracePropagation` knows that the API is optional, and only
+  `internal.OpenTelemetryInjector` uses it; with a setting on and the API missing, `build()` fails, and with both off no OpenTelemetry
+  class is loaded. The specs of the settings are `ClientTracePropagationSpec` here and `BuilderClientPropagationSpec` in
+  `graphql-tools-opentelemetry`, which runs a call end to end through a server span.
 - It does not depend on `graphql-tools`, `graphql-tools-binding` or `graphql-tools-processor`. `checkNoGraphQLJava` keeps it so.
 - It is published with the other library modules and managed by `graphql-tools-bom`.
 

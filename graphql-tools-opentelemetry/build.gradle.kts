@@ -32,7 +32,7 @@ dependencies {
     testAnnotationProcessor(mnTracing.micronaut.tracing.opentelemetry.annotation)
     testRuntimeOnly(mnSerde.micronaut.serde.jackson)
     testRuntimeOnly(mn.micronaut.jackson.databind)
-    testRuntimeOnly(mnLogging.logback.classic)
+    testImplementation(mnLogging.logback.classic)
 }
 
 // DocsPageSpec reads the guide page of the module behind Gradle's back, so it is a declared input.

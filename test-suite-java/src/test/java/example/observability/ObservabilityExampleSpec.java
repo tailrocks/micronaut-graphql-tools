@@ -119,6 +119,49 @@ abstract class ObservabilityExampleSpec {
     }
     // end::timed-resolver[]
 
+    // tag::observer-test[]
+    @Test
+    void anObserverBeanSeesEachStepOfARequest() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED,
+                ObservabilityExtensions.EXTENSIONS)) {
+            execute(context, "query Hello { observedHello }", "Hello");
+
+            assertEquals(List.of("start", "operationStarted token Hello query", "dispatched token", "end token Hello query errors=0"),
+                    context.getBean(ObservabilityExtensions.RecordedRequests.class).events());
+        }
+    }
+    // end::observer-test[]
+
+    // tag::meter-tags-test[]
+    @Test
+    void aMeterTagsBeanAddsATagToTheRequestTimer() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED,
+                ObservabilityExtensions.EXTENSIONS)) {
+            execute(context, "query Hello { observedHello }", "Hello");
+
+            Timer timer = context.getBean(MeterRegistry.class).find("graphql.request")
+                    .tags("operation", "Hello", "outcome", "success", "type", "query").timer();
+            assertNotNull(timer);
+            assertEquals(1, timer.count());
+        }
+    }
+    // end::meter-tags-test[]
+
+    // tag::span-extension-test[]
+    @Test
+    void anExtractorBeanAddsAnAttributeAndAnotherNamesTheRequestSpan() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(), ObservabilityFixtures.OBSERVED,
+                ObservabilityExtensions.EXTENSIONS)) {
+            execute(context, "query Hello { observedHello }", "Hello");
+
+            SpanData span = context.getBean(InMemorySpanExporter.class).getFinishedSpanItems().get(0);
+            assertEquals("graphql query Hello", span.getName());
+            assertEquals(0L, span.getAttributes().get(AttributeKey.longKey("app.graphql.errors")));
+            assertEquals("Hello", span.getAttributes().get(AttributeKey.stringKey("graphql.operation.name")));
+        }
+    }
+    // end::span-extension-test[]
+
     private static List<String> names(ApplicationContext context) {
         return context.getBean(InMemorySpanExporter.class).getFinishedSpanItems().stream().map(SpanData::getName)
                 .collect(Collectors.toList());

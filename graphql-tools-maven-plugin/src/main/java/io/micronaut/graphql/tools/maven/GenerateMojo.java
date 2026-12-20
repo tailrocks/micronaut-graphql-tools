@@ -23,6 +23,7 @@ import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator;
 import io.micronaut.graphql.tools.codegen.Mode;
 import io.micronaut.graphql.tools.codegen.Options;
 import io.micronaut.graphql.tools.codegen.OptionsResult;
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile;
 import io.micronaut.graphql.tools.codegen.schema.SchemaFileSelector;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Resource;
@@ -120,7 +121,12 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "language", defaultValue = "JAVA")
     private String language;
 
-    /** A preset that changes the defaults of {@code modelStyle}, {@code resolverReturnType}, {@code environmentParameter} and {@code throwsException}: {@code NONE} or {@code THIRD_PARTY_CODEGEN}. */
+    /**
+     * A preset that changes the defaults of other options: {@code NONE}, {@code THIRD_PARTY_CODEGEN} (the defaults of {@code modelStyle},
+     * {@code resolverReturnType}, {@code environmentParameter} and {@code throwsException}; mode {@code SERVER}) or
+     * {@code GENERATED_TYPES_CLIENT} (the defaults of {@code clientStyle}, {@code clientPackageLayout}, {@code operationPackages},
+     * {@code unmappedScalars} and {@code deprecatedRequiredInputs}; mode {@code CLIENT}). An option that is set wins.
+     */
     @Parameter(property = PROPERTY + "compatibility", defaultValue = "NONE")
     private String compatibility;
 
@@ -180,7 +186,7 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "type.name.suffix")
     private String typeNameSuffix;
 
-    /** The class name of the annotation on a nullable type; the default follows the mode, {@code none} for no annotation. */
+    /** The class name of the annotation on a nullable type; the default is {@code org.jspecify.annotations.Nullable} ({@code io.micronaut.core.annotation.Nullable} for Groovy), {@code none} for no annotation. */
     @Parameter(property = PROPERTY + "nullable.annotation")
     private String nullableAnnotation;
 
@@ -281,9 +287,10 @@ public class GenerateMojo extends AbstractMojo {
 
     /**
      * What client mode does with a custom scalar that has no Java class: {@code ERROR} (the default) or {@code OBJECT}, which makes it
-     * {@code Object} with a warning.
+     * {@code Object} with a warning. Without a value the default is {@code ERROR}, or {@code OBJECT} with the preset
+     * {@code GENERATED_TYPES_CLIENT}.
      */
-    @Parameter(property = PROPERTY + "unmapped.scalars", defaultValue = "ERROR")
+    @Parameter(property = PROPERTY + "unmapped.scalars")
     private String unmappedScalars;
 
     /**
@@ -366,16 +373,33 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.interface", defaultValue = "false")
     private boolean generateInterface;
 
-    /** The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. */
-    @Parameter(property = PROPERTY + "client.style", defaultValue = "DEFAULT")
+    /** Whether client mode also generates a plain class with the typed methods of the interface, over a {@code GraphQLHttpClient} that its constructor takes. */
+    @Parameter(property = PROPERTY + "generate.client.class", defaultValue = "false")
+    private boolean generateClientClass;
+
+    /** The simple name of the generated client class. Empty: the name of the interface and {@code Operations}. */
+    @Parameter(property = PROPERTY + "client.class")
+    private String clientClass;
+
+    /**
+     * The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. Without a value the default is
+     * {@code DEFAULT}, or {@code APOLLO_LEGACY} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "client.style")
     private String clientStyle;
 
-    /** Where the generated types of an {@code APOLLO_LEGACY} client are written: {@code FLAT} or {@code SPLIT}. */
-    @Parameter(property = PROPERTY + "client.package.layout", defaultValue = "FLAT")
+    /**
+     * Where the generated types of an {@code APOLLO_LEGACY} client are written: {@code FLAT} or {@code SPLIT}. Without a value the default
+     * is {@code FLAT}, or {@code SPLIT} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "client.package.layout")
     private String clientPackageLayout;
 
-    /** The package of the request classes of an {@code APOLLO_LEGACY} client: {@code MODEL} or {@code SOURCE}. */
-    @Parameter(property = PROPERTY + "operation.packages", defaultValue = "MODEL")
+    /**
+     * The package of the request classes of an {@code APOLLO_LEGACY} client: {@code MODEL} or {@code SOURCE}. Without a value the default
+     * is {@code MODEL}, or {@code SOURCE} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "operation.packages")
     private String operationPackages;
 
     /** The package of the inputs, enums and scalar codecs of a {@code SPLIT} client. The default is {@code <modelPackage>.type}. */
@@ -410,8 +434,11 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "duplicate.operations", defaultValue = "ERROR")
     private String duplicateOperations;
 
-    /** What to do with a deprecated required input: {@code ERROR} or {@code ALLOW}. */
-    @Parameter(property = PROPERTY + "deprecated.required.inputs", defaultValue = "ERROR")
+    /**
+     * What to do with a deprecated required input: {@code ERROR} or {@code ALLOW}. Without a value the default is {@code ERROR}, or
+     * {@code ALLOW} with the preset {@code GENERATED_TYPES_CLIENT}.
+     */
+    @Parameter(property = PROPERTY + "deprecated.required.inputs")
     private String deprecatedRequiredInputs;
 
     /** The most tokens that one schema file may have; unset is the default limit of the SDL parser of graphql-java. */
@@ -457,12 +484,17 @@ public class GenerateMojo extends AbstractMojo {
                 : typeMappingsFromDependencies ? dependencies : dependencyPaths();
 
         Map<String, Path> operationRoots = options.mode() == Mode.CLIENT ? operationRoots(schemaRoot) : Map.of();
+        CodegenStamps.Earlier earlierStamps = publishTypeMappings ? CodegenStamps.earlier(project, outputRoot.resolve(RESOURCES)) : null;
         List<Path> schemaFiles;
         String fingerprint;
         try {
             schemaFiles = SchemaFileSelector.select(schemaRoot, options.includes(), options.excludes());
             Map<String, String> fingerprinted = new TreeMap<>(options.toMap());
             fingerprinted.put("publishTypeMappings", Boolean.toString(publishTypeMappings));
+            if (earlierStamps != null) {
+                // the stamp of this execution holds the packages of the earlier ones, so a change of theirs regenerates it
+                fingerprinted.put("earlierStamps", earlierStamps.fingerprint());
+            }
             if (options.referenceDirectory() != null && !options.refresh()) {
                 // a changed reference file changes the fingerprint, so the check runs again; a refresh writes the files and needs no digest
                 fingerprinted.put("referenceDigest", referenceDigest(options));
@@ -523,7 +555,9 @@ public class GenerateMojo extends AbstractMojo {
             if (file.isResource() && !publishTypeMappings && !(generateBindingIndex && bindingIndexManifest)) {
                 continue;
             }
-            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), file.content());
+            GeneratedFile written = earlierStamps != null && CodegenVersionFile.PATH.equals(file.path())
+                    ? CodegenStamps.union(file, earlierStamps) : file;
+            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), written.content());
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
@@ -580,6 +614,7 @@ public class GenerateMojo extends AbstractMojo {
     private void registerMappingOutput(Path outputRoot) {
         if (publishTypeMappings) {
             MavenDependencies.registerMappingOutput(project, outputRoot.resolve(RESOURCES));
+            CodegenStamps.register(project, outputRoot.resolve(RESOURCES));
         }
     }
 
@@ -736,6 +771,8 @@ public class GenerateMojo extends AbstractMojo {
         putList(map, "operationIncludes", operationIncludes);
         putList(map, "operationExcludes", operationExcludes);
         map.put("generateInterface", Boolean.toString(generateInterface));
+        map.put("generateClientClass", Boolean.toString(generateClientClass));
+        put(map, "clientClass", clientClass);
         put(map, "clientStyle", clientStyle);
         put(map, "clientPackageLayout", clientPackageLayout);
         put(map, "operationPackages", operationPackages);

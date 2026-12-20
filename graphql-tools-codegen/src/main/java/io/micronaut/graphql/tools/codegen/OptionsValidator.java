@@ -176,6 +176,17 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateInterface",
                     "The option generateInterface generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        if (options.generateClientClass() && options.mode() != Mode.CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateClientClass",
+                    "The option generateClientClass generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
+        }
+        if (!options.clientClass().isEmpty() && !JavaNames.isIdentifier(options.clientClass())) {
+            invalid("clientClass", "The option clientClass must be a Java identifier, not '" + options.clientClass() + "'.");
+        }
+        if (!options.clientClass().isEmpty() && !options.generateClientClass()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientClass",
+                    "The option clientClass names the generated client class, so it needs generateClientClass."));
+        }
         if (options.clientStyle() != ClientStyle.DEFAULT && options.mode() != Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientStyle",
                     "The option clientStyle " + options.clientStyle() + " shapes a client, so it needs mode CLIENT, not " + options.mode() + "."));
@@ -213,9 +224,14 @@ final class OptionsValidator {
                     "The option generateBindingIndex emits a runtime index for a server, so it needs mode SERVER, not "
                             + options.mode() + "."));
         }
-        if (options.mode() == Mode.CLIENT && options.compatibility() != Compatibility.NONE) {
+        if (options.mode() == Mode.CLIENT && options.compatibility() == Compatibility.THIRD_PARTY_CODEGEN) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "compatibility",
                     "The option compatibility " + options.compatibility() + " is a preset of the code of a server, so it needs mode SERVER, not CLIENT."));
+        }
+        if (options.mode() != Mode.CLIENT && options.compatibility() == Compatibility.GENERATED_TYPES_CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "compatibility",
+                    "The option compatibility " + options.compatibility() + " is a preset of the code of a client, so it needs mode CLIENT, not "
+                            + options.mode() + "."));
         }
         if (options.mode() == Mode.CLIENT && options.inputOmission() != InputOmission.NONE) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "inputOmission",

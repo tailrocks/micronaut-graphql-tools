@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client.internal
 import io.micronaut.context.ApplicationContext
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.client.OperationType
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver
 import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec
@@ -30,6 +31,7 @@ import spock.lang.Specification
 import spock.lang.Timeout
 
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
@@ -411,8 +413,84 @@ class CallObservationSpec extends Specification {
         recording.outcomes == [GraphQLClientOutcome.ERROR]
     }
 
+    void "a call that timed out ends once as an error, and what the transport still delivers changes nothing"() {
+        given:
+        def observer = new RecordingObserver()
+        def call = call(observer)
+        def subscription = new TestSubscription()
+        call.onSubscribe(subscription)
+        def cancelledAtCompletion = new CompletableFuture<Boolean>()
+        call.resultFuture().whenComplete { value, failure -> cancelledAtCompletion.complete(subscription.cancelled) }
+
+        when:
+        Deadlines.arm(call, call.resultFuture(), TimeUnit.MILLISECONDS.toNanos(50))
+        call.resultFuture().handle { value, failure -> failure }.get(10, TimeUnit.SECONDS)
+
+        and: 'the late response, the late failure and the late end of the exchange arrive'
+        call.onNext(response('{"data":{"a":1}}'))
+        call.onError(new IllegalStateException('late failure'))
+        call.onComplete()
+        def outcome = call.resultFuture().handle { value, failure -> failure }.get(1, TimeUnit.SECONDS)
+
+        then: 'the exchange was cancelled before the call ended, and the call is still the timeout'
+        cancelledAtCompletion.get()
+        outcome instanceof GraphQLTransportException
+        outcome.timeout
+
+        and: 'the observers saw one end'
+        observer.outcomes == [GraphQLClientOutcome.ERROR]
+        observer.endedTokens.size() == 1
+    }
+
     private ObservedCall<?> call(RecordingObserver observer) {
         observedCall([observer])
+    }
+
+    void "a response that is still being read when the deadline fires does not complete the call: the timeout does"() {
+        given:
+        def observer = new RecordingObserver()
+        def inObserve = new CountDownLatch(1)
+        def release = new CountDownLatch(1)
+        def call = observedCall([observer], { headers -> inObserve.countDown(); release.await(10, TimeUnit.SECONDS) } as Consumer<HttpHeaders>)
+        call.onSubscribe(new TestSubscription())
+        def held = new CopyOnWriteArrayList<Runnable>()
+        def timeout = new GraphQLTransportException('timed out', GraphQLTransportException.NO_STATUS, null, true, null)
+
+        when: 'the response has passed the first check and is being read when the deadline fires'
+        def reader = Thread.start { call.onNext(response('{"data":{"a":1}}')) }
+        assert inObserve.await(10, TimeUnit.SECONDS)
+        call.expire(timeout, { Runnable task -> held.add(task) } as java.util.concurrent.Executor)
+        release.countDown()
+        reader.join(10_000)
+
+        then: 'the response, read after the deadline, does not complete the call'
+        !call.done
+        observer.events == ['start', 'response', 'response returned']
+
+        when:
+        held.each { it.run() }
+
+        then: 'the timeout ends it, once'
+        call.completedExceptionally
+        call.handle { value, failure -> failure }.get().is(timeout)
+        observer.outcomes.size() == 1
+        observer.events == ['start', 'response', 'response returned', 'end']
+    }
+
+    void "a response that completed the call before the deadline fired keeps its value, and the deadline schedules nothing"() {
+        given:
+        def call = observedCall([new RecordingObserver()])
+        call.onSubscribe(new TestSubscription())
+        def held = new CopyOnWriteArrayList<Runnable>()
+
+        when:
+        call.onNext(response('{"data":{"a":1}}'))
+        call.expire(new IllegalStateException('late'), { Runnable task -> held.add(task) } as java.util.concurrent.Executor)
+
+        then:
+        held.empty
+        !call.completedExceptionally
+        call.get().data() == [a: 1]
     }
 
     private ObservedCall<?> call(List<GraphQLClientObserver> observers) {
