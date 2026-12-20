@@ -29,6 +29,7 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.InjectionPoint;
+import io.micronaut.serde.ObjectMapper;
 
 import java.time.Clock;
 import java.util.List;
@@ -71,8 +72,9 @@ final class GraphQLHttpClientFactory {
                                                    CookieJar.Limits cookieLimits, GraphQLClientObserver[] observers,
                                                    @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                                                    Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
-                                                   @Nullable HttpClient ownedTransport) {
+                                                   @Nullable HttpClient ownedTransport,
+                                                   @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
-                sessionClock, failOnErrorStatus, ownedTransport);
+                sessionClock, failOnErrorStatus, ownedTransport, ownedMapper);
     }
 }

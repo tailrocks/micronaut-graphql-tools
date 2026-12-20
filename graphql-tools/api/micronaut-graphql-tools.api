@@ -442,6 +442,13 @@ public interface io.micronaut.graphql.tools.execution.GraphQLProtectionListener 
   public default void rejected(graphql.ExecutionInput, java.lang.String, java.lang.String, int);
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLRequestObserver {
+  public abstract java.lang.Object start(graphql.GraphQLContext);
+  public abstract void end(java.lang.Object, java.lang.String, java.lang.String, graphql.ExecutionResult, java.lang.Throwable, graphql.GraphQLContext);
+  public default void dispatched(java.lang.Object);
+  public default void operationStarted(java.lang.Object, graphql.GraphQLContext, java.lang.String, java.lang.String);
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
   public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }

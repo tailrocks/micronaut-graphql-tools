@@ -34,23 +34,29 @@ import io.micronaut.graphql.tools.codegen.SealedAbstractTypes
 import io.micronaut.graphql.tools.codegen.Options
 import io.micronaut.graphql.tools.codegen.RootContracts
 import io.micronaut.graphql.tools.codegen.TypeContracts
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile
 import io.micronaut.graphql.tools.codegen.ScalarCompatibility
 import io.micronaut.graphql.tools.codegen.UnmappedScalars
 import org.apache.maven.artifact.DefaultArtifact
 import org.apache.maven.artifact.handler.DefaultArtifactHandler
 import org.apache.maven.execution.MavenSession
+import org.apache.maven.model.Resource
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader
 import org.apache.maven.plugin.MojoFailureException
 import org.apache.maven.plugin.testing.MojoRule
 import org.apache.maven.project.DependencyResolutionResult
+import org.apache.maven.project.MavenProject
 import org.apache.maven.project.DependencyResolutionRequest
 import org.apache.maven.project.ProjectDependenciesResolver
 import org.junit.Rule
 import spock.lang.Specification
 import spock.lang.TempDir
 
+import java.nio.charset.StandardCharsets
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -526,6 +532,231 @@ class GenerateMojoSpec extends Specification {
         Files.readString(resources.resolve(candidatePath)).contains('# schema-sha256: ')
         !Files.exists(resources.resolve('META-INF/micronaut-graphql-tools/type-mappings.properties'))
         !Files.exists(resources.resolve('META-INF/micronaut-graphql-tools/codegen.properties'))
+    }
+
+    def "the stamp holds the version of the generator and the package of the models, not those of the resolvers and the names"() {
+        given:
+        def built = stamped(dir, 'example.a')
+
+        when:
+        built.mojo.execute()
+
+        then:
+        stampOf(dir) == "# The version of the generator that wrote the code of this module.\nversion=${CodegenVersionFile.version()}\npackages=example.a.model\n"
+    }
+
+    def "an execution that publishes writes the union of its packages and those of the stamps of the executions before it"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        first.mojo.execute()
+        CodegenStamps.register(second.project, resources(dir.resolve('first')))
+
+        when:
+        second.mojo.execute()
+
+        then:
+        stampOf(dir.resolve('first')).contains('packages=example.a.model\n')
+        stampOf(dir.resolve('second')) ==
+                "# The version of the generator that wrote the code of this module.\nversion=${CodegenVersionFile.version()}\npackages=example.a.model,example.b.model\n"
+    }
+
+    def "the packages of an earlier stamp are part of the fingerprint, so a change of them rewrites the stamp of the later execution"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        first.mojo.execute()
+        CodegenStamps.register(second.project, resources(dir.resolve('first')))
+        second.mojo.execute()
+
+        when: 'the earlier execution stamps another package, and the later one runs again in a new build'
+        Files.writeString(resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH),
+                "version=${CodegenVersionFile.version()}\npackages=example.c.model\n")
+        def again = stamped(dir.resolve('second'), 'example.b', false)
+        CodegenStamps.register(again.project, resources(dir.resolve('first')))
+        again.mojo.execute()
+
+        then:
+        stampOf(dir.resolve('second')).contains('packages=example.b.model,example.c.model\n')
+    }
+
+    def "an execution that finds an earlier stamp of another version fails and names both versions"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        first.mojo.execute()
+        Files.writeString(resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH), 'version=0.0.1\npackages=example.a.model\n')
+        CodegenStamps.register(second.project, resources(dir.resolve('first')))
+
+        when:
+        second.mojo.execute()
+
+        then:
+        def failure = thrown(MojoFailureException)
+        failure.message.contains('different codegen version stamps')
+        failure.message.contains('0.0.1')
+        failure.message.contains(CodegenVersionFile.version())
+        !Files.exists(resources(dir.resolve('second')).resolve(CodegenVersionFile.PATH))
+    }
+
+    def "an execution that does not publish writes no stamp and does not read the earlier ones"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = MojoProject.create(rule, Files.createDirectories(dir.resolve('second')),
+                '<packageName>example.b</packageName><publishTypeMappings>false</publishTypeMappings>',
+                ['src/main/resources/graphql/schema.graphqls': 'type Query { ping: Ping }\ntype Ping { v: String }'])
+        first.mojo.execute()
+        Files.writeString(resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH), 'version=0.0.1\n')
+        CodegenStamps.register(second.project, resources(dir.resolve('first')))
+
+        when:
+        second.mojo.execute()
+
+        then:
+        !Files.exists(resources(dir.resolve('second')).resolve(CodegenVersionFile.PATH))
+    }
+
+    def "when several executions publish, one resource root supplies the stamp to the resources goal, and it holds the union"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        def third = stamped(dir.resolve('third'), 'example.c')
+        first.mojo.execute()
+        share(first, second)
+        second.mojo.execute()
+        share(first, third)
+        share(second, third)
+
+        when:
+        third.mojo.execute()
+
+        then: 'the roots of the earlier executions still hold their stamps, and the resources goal copies none of them'
+        Files.isRegularFile(resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH))
+        Files.isRegularFile(resources(dir.resolve('second')).resolve(CodegenVersionFile.PATH))
+        suppliers(third.project) == [resources(dir.resolve('third'))]
+        packaged(third.project, 'earliest') == packaged(third.project, 'latest')
+        packaged(third.project, 'latest') ==
+                "# The version of the generator that wrote the code of this module.\nversion=${CodegenVersionFile.version()}\npackages=example.a.model,example.b.model,example.c.model\n"
+    }
+
+    def "a package with a non-ASCII letter goes through the write of a stamp, the union of the next execution and the read of the earlier stamp"() {
+        given:
+        def first = stamped(dir.resolve('first'), 'example.caf\u00e9')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        first.mojo.execute()
+        share(first, second)
+
+        when:
+        second.mojo.execute()
+
+        then:
+        new String(Files.readAllBytes(resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH)), StandardCharsets.UTF_8)
+                .contains('packages=example.caf\u00e9.model\n')
+        new String(Files.readAllBytes(resources(dir.resolve('second')).resolve(CodegenVersionFile.PATH)), StandardCharsets.UTF_8) ==
+                "# The version of the generator that wrote the code of this module.\nversion=${CodegenVersionFile.version()}\npackages=example.b.model,example.caf\u00e9.model\n"
+    }
+
+    def "a stamp of an earlier execution that is the newest file is not the stamp that the resources goal copies"() {
+        given: 'a build in which the later execution stamps the union of both'
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+        first.mojo.execute()
+        share(first, second)
+        second.mojo.execute()
+        def union = stampOf(dir.resolve('second'))
+
+        when: 'the earlier stamp is rewritten, so that it is the newest file, and the later execution is up to date in the next build'
+        def earlier = resources(dir.resolve('first')).resolve(CodegenVersionFile.PATH)
+        Files.setLastModifiedTime(earlier, FileTime.fromMillis(Files.getLastModifiedTime(earlier).toMillis() + 60_000))
+        def again = stamped(dir.resolve('second'), 'example.b', false)
+        share(first, again)
+        again.mojo.execute()
+
+        then:
+        union.contains('packages=example.a.model,example.b.model\n')
+        stampOf(dir.resolve('second')) == union
+        suppliers(again.project) == [resources(dir.resolve('second'))]
+        packaged(again.project, 'earliest') == union
+        packaged(again.project, 'latest') == union
+    }
+
+    def "the stamp exclude goes to the roots of the earlier executions only, next to the excludes that a user set, and never to the type mappings"() {
+        given:
+        def mappings = 'META-INF/micronaut-graphql-tools/type-mappings.properties'
+        def first = stamped(dir.resolve('first'), 'example.a')
+        def second = stamped(dir.resolve('second'), 'example.b')
+
+        when: 'a single execution publishes'
+        first.mojo.execute()
+        def firstResource = resourceOf(first.project, dir.resolve('first'))
+
+        then: 'its resource excludes nothing'
+        firstResource.excludes.empty
+
+        when: 'a user excludes a file of that resource, and a later execution publishes'
+        firstResource.addExclude('**/*.draft')
+        share(first, second)
+        second.mojo.execute()
+
+        then: 'the exclude of the user survives, the stamp exclude is added next to it, and the later root excludes nothing'
+        resourceOf(second.project, dir.resolve('first')).is(firstResource)
+        firstResource.excludes == ['**/*.draft', CodegenVersionFile.PATH]
+        resourceOf(second.project, dir.resolve('second')).excludes.empty
+
+        and: 'no resource leaves the type mappings out'
+        Files.isRegularFile(resources(dir.resolve('first')).resolve(mappings))
+        second.project.resources.every { !it.excludes.contains(mappings) }
+    }
+
+    /** What Maven does with the resource root of the first execution when the same project holds the second: it is the same project. */
+    private static void share(MojoProject earlier, MojoProject later) {
+        earlier.project.resources.each { resource ->
+            if (!later.project.resources.any { it.directory == resource.directory }) {
+                later.project.addResource(resource)
+            }
+        }
+        CodegenStamps.register(later.project, resources(earlier.dir))
+    }
+
+    private static Resource resourceOf(MavenProject project, Path root) {
+        project.resources.find { Path.of(it.directory) == resources(root) }
+    }
+
+    /**
+     * The resource roots of the project that the resources goal copies the stamp from: they hold it, and their patterns do not leave it out.
+     * It models the copy order and the exclude matching of the resources goal (the include and exclude globs against the path of the stamp)
+     * and does not run maven-resources-plugin.
+     */
+    private static List<Path> suppliers(MavenProject project) {
+        project.resources.findAll { resource ->
+            def root = Path.of(resource.directory)
+            def matches = { String pattern -> FileSystems.default.getPathMatcher("glob:${pattern}").matches(Path.of(CodegenVersionFile.PATH)) }
+            Files.isRegularFile(root.resolve(CodegenVersionFile.PATH)) &&
+                    (resource.includes.empty || resource.includes.any(matches)) && !resource.excludes.any(matches)
+        }.collect { Path.of(it.directory) }
+    }
+
+    /**
+     * The stamp that the resources goal leaves in {@code target/classes}: the copy of the first root that supplies it, or of the last. As
+     * {@link #suppliers}, it models the copy order of the resources goal and does not run maven-resources-plugin.
+     */
+    private static String packaged(MavenProject project, String winner) {
+        def roots = suppliers(project)
+        Files.readString((winner == 'earliest' ? roots.first() : roots.last()).resolve(CodegenVersionFile.PATH))
+    }
+
+    private MojoProject stamped(Path root, String packageName, boolean create = true) {
+        Files.createDirectories(root)
+        MojoProject.create(rule, root, "<packageName>${packageName}</packageName>",
+                create ? ['src/main/resources/graphql/schema.graphqls': 'type Query { ping: Ping }\ntype Ping { v: String }'] : [:])
+    }
+
+    private static Path resources(Path root) {
+        root.resolve('target/generated-sources/graphql-tools/resources')
+    }
+
+    private static String stampOf(Path root) {
+        Files.readString(resources(root).resolve(CodegenVersionFile.PATH))
     }
 
     def "with typeMappingsFromDependencies off the dependencies are not read"() {

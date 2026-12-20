@@ -194,6 +194,8 @@ tasks.register<Test>("postCompileCorpusTest") {
     classpath = sourceSets["test"].runtimeClasspath
     filter.includeTestsMatching("*PostCompileCorpusSpec*")
     maxParallelForks = corpusForks
+    // -Pcorpus.post-compile.shard=<n>/<count>: one slice of the units (the CI job `post-compile corpus` runs two); CorpusSlice deals them
+    providers.gradleProperty("corpus.post-compile.shard").orNull?.let { systemProperty("corpus.post-compile.shard", it) }
     if (!corpusOnThisLeg) {
         enabled = false
     }
@@ -226,6 +228,8 @@ tasks.register<Test>("corpusKotlin") {
     systemProperty("corpus.ksp.version", pluginPin("com.google.devtools.ksp"))
     systemProperty("corpus.kotlin.dir", layout.buildDirectory.dir("corpus-kotlin").get().asFile.absolutePath)
     providers.gradleProperty("corpus.kotlin.processor").orNull?.let { systemProperty("corpus.kotlin.processor", it) }
+    // -Pcorpus.kotlin.shard=<n>/<count>: one slice of the cases (the CI job `kotlin corpus` runs three); KotlinCorpusShard deals them
+    providers.gradleProperty("corpus.kotlin.shard").orNull?.let { systemProperty("corpus.kotlin.shard", it) }
     outputs.upToDateWhen { false }
 }
 

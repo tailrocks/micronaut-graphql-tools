@@ -239,7 +239,7 @@ tasks.named<Test>("test") {
     systemProperty("codegen.repository", rootProject.layout.projectDirectory.asFile.absolutePath)
     inputs.files(rootProject.layout.projectDirectory.dir("src/main/docs/guide").asFileTree.matching { include("codegen.adoc", "codegen/**") })
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("codegenGuide")
-    inputs.files(rootProject.layout.projectDirectory.dir("test-suite-build/samples").asFileTree.matching { include("codegen-application*/**", "client-layouts/**", "gradle-plugin-client/**", "maven-plugin-*/**") })
+    inputs.files(rootProject.layout.projectDirectory.dir("test-suite-build/samples").asFileTree.matching { include("codegen-application*/**", "client-convention/**", "client-layouts/**", "gradle-plugin-client/**", "maven-plugin-*/**") })
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("codegenGuideSamples")
     inputs.files(layout.projectDirectory.dir("src/main/java").asFileTree)
         .withPathSensitivity(PathSensitivity.RELATIVE)

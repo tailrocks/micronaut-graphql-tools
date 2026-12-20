@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.instrumentation.api.instrumenter.SpanStatusBuilder;
 import io.opentelemetry.instrumentation.api.instrumenter.SpanStatusExtractor;
@@ -26,10 +27,10 @@ import io.opentelemetry.instrumentation.api.instrumenter.SpanStatusExtractor;
  * Marks the span of a request {@code ERROR} when the execution failed or its result has an error.
  */
 @Internal
-final class RequestSpanStatus implements SpanStatusExtractor<OperationRequest, ExecutionResult> {
+final class RequestSpanStatus implements SpanStatusExtractor<GraphQLServerRequest, ExecutionResult> {
 
     @Override
-    public void extract(SpanStatusBuilder status, OperationRequest request, @Nullable ExecutionResult result,
+    public void extract(SpanStatusBuilder status, GraphQLServerRequest request, @Nullable ExecutionResult result,
                         @Nullable Throwable error) {
         if (error != null) {
             status.setStatus(StatusCode.ERROR, error.getMessage() == null ? error.getClass().getName() : error.getMessage());

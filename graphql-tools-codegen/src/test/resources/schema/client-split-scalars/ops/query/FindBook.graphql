@@ -1,0 +1,7 @@
+query FindBook($id: ID!) {
+  book(id: $id) {
+    id
+    title
+    pages
+  }
+}

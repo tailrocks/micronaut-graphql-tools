@@ -137,7 +137,7 @@ public final class GraphQLCodeGenerator {
             if (mappings != null) {
                 files.add(mappings);
             }
-            files.add(CodegenVersionFile.of());
+            files.add(CodegenVersionFile.of(StampedPackages.of(result.ir(), options)));
         }
         List<Diagnostic> diagnostics = new ArrayList<>(result.diagnostics());
         diagnostics.addAll(interfaceDiagnostics);
