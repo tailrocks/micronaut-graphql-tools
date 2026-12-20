@@ -19,6 +19,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpMethod;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -42,6 +43,7 @@ public final class GraphQLRequest<D> {
     private final Map<String, Object> variables;
     private final Map<String, Object> extensions;
     private final Argument<D> dataType;
+    private final Duration timeout;
 
     private GraphQLRequest(Builder<D> builder) {
         this.document = builder.document;
@@ -51,6 +53,7 @@ public final class GraphQLRequest<D> {
         this.variables = copy(builder.variables);
         this.extensions = copy(builder.extensions);
         this.dataType = builder.dataType;
+        this.timeout = builder.timeout;
     }
 
     /**
@@ -148,6 +151,18 @@ public final class GraphQLRequest<D> {
         return dataType;
     }
 
+    /**
+     * Returns the deadline of the call.
+     *
+     * @return the longest time that the call may take, from the moment it is sent; {@code null} when the request sets none, and the
+     * settings of the transport alone bound the call
+     * @since 2.0.0
+     */
+    @Nullable
+    public Duration getTimeout() {
+        return timeout;
+    }
+
     private static Map<String, Object> copy(Map<String, Object> source) {
         return source.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(source));
     }
@@ -167,6 +182,7 @@ public final class GraphQLRequest<D> {
         private String operationName;
         private OperationType operationType = OperationType.QUERY;
         private HttpMethod httpMethod = HttpMethod.POST;
+        private Duration timeout;
 
         private Builder(Argument<D> dataType) {
             this.dataType = Objects.requireNonNull(dataType, "dataType");
@@ -270,6 +286,28 @@ public final class GraphQLRequest<D> {
          */
         public Builder<D> extensions(Map<String, ?> extensions) {
             this.extensions.putAll(extensions);
+            return this;
+        }
+
+        /**
+         * Sets the deadline of the call: the longest time that it may take, from the moment it is sent to the moment the response is
+         * complete. When the deadline passes, the call fails with a
+         * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} whose
+         * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException#isTimeout() isTimeout()} is {@code true}, and the HTTP
+         * exchange is cancelled. The deadline is independent of the timeouts of the transport and can only shorten them: a transport whose
+         * read timeout is shorter still ends the call at its own limit. A subscription has no deadline, and
+         * {@link GraphQLWebSocketClient} rejects a request that sets one. The default is no deadline.
+         *
+         * @param timeout the deadline, which must be positive, or {@code null} for none
+         * @return this builder
+         * @throws IllegalArgumentException when the timeout is zero or negative
+         * @since 2.0.0
+         */
+        public Builder<D> timeout(@Nullable Duration timeout) {
+            if (timeout != null && (timeout.isZero() || timeout.isNegative())) {
+                throw new IllegalArgumentException("The timeout of a request must be positive, not " + timeout);
+            }
+            this.timeout = timeout;
             return this;
         }
 

@@ -23,6 +23,7 @@ import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator;
 import io.micronaut.graphql.tools.codegen.Mode;
 import io.micronaut.graphql.tools.codegen.Options;
 import io.micronaut.graphql.tools.codegen.OptionsResult;
+import io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile;
 import io.micronaut.graphql.tools.codegen.schema.SchemaFileSelector;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Resource;
@@ -180,7 +181,7 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "type.name.suffix")
     private String typeNameSuffix;
 
-    /** The class name of the annotation on a nullable type; the default follows the mode, {@code none} for no annotation. */
+    /** The class name of the annotation on a nullable type; the default is {@code org.jspecify.annotations.Nullable} ({@code io.micronaut.core.annotation.Nullable} for Groovy), {@code none} for no annotation. */
     @Parameter(property = PROPERTY + "nullable.annotation")
     private String nullableAnnotation;
 
@@ -366,6 +367,14 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.interface", defaultValue = "false")
     private boolean generateInterface;
 
+    /** Whether client mode also generates a plain class with the typed methods of the interface, over a {@code GraphQLHttpClient} that its constructor takes. */
+    @Parameter(property = PROPERTY + "generate.client.class", defaultValue = "false")
+    private boolean generateClientClass;
+
+    /** The simple name of the generated client class. Empty: the name of the interface and {@code Operations}. */
+    @Parameter(property = PROPERTY + "client.class")
+    private String clientClass;
+
     /** The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. */
     @Parameter(property = PROPERTY + "client.style", defaultValue = "DEFAULT")
     private String clientStyle;
@@ -457,12 +466,17 @@ public class GenerateMojo extends AbstractMojo {
                 : typeMappingsFromDependencies ? dependencies : dependencyPaths();
 
         Map<String, Path> operationRoots = options.mode() == Mode.CLIENT ? operationRoots(schemaRoot) : Map.of();
+        CodegenStamps.Earlier earlierStamps = publishTypeMappings ? CodegenStamps.earlier(project, outputRoot.resolve(RESOURCES)) : null;
         List<Path> schemaFiles;
         String fingerprint;
         try {
             schemaFiles = SchemaFileSelector.select(schemaRoot, options.includes(), options.excludes());
             Map<String, String> fingerprinted = new TreeMap<>(options.toMap());
             fingerprinted.put("publishTypeMappings", Boolean.toString(publishTypeMappings));
+            if (earlierStamps != null) {
+                // the stamp of this execution holds the packages of the earlier ones, so a change of theirs regenerates it
+                fingerprinted.put("earlierStamps", earlierStamps.fingerprint());
+            }
             if (options.referenceDirectory() != null && !options.refresh()) {
                 // a changed reference file changes the fingerprint, so the check runs again; a refresh writes the files and needs no digest
                 fingerprinted.put("referenceDigest", referenceDigest(options));
@@ -523,7 +537,9 @@ public class GenerateMojo extends AbstractMojo {
             if (file.isResource() && !publishTypeMappings && !(generateBindingIndex && bindingIndexManifest)) {
                 continue;
             }
-            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), file.content());
+            GeneratedFile written = earlierStamps != null && CodegenVersionFile.PATH.equals(file.path())
+                    ? CodegenStamps.union(file, earlierStamps) : file;
+            files.put((file.isResource() ? RESOURCES : languageDirectory) + "/" + file.path(), written.content());
         }
         reconcile(outputRoot, fingerprint, files);
         registerMappingOutput(outputRoot);
@@ -580,6 +596,7 @@ public class GenerateMojo extends AbstractMojo {
     private void registerMappingOutput(Path outputRoot) {
         if (publishTypeMappings) {
             MavenDependencies.registerMappingOutput(project, outputRoot.resolve(RESOURCES));
+            CodegenStamps.register(project, outputRoot.resolve(RESOURCES));
         }
     }
 
@@ -736,6 +753,8 @@ public class GenerateMojo extends AbstractMojo {
         putList(map, "operationIncludes", operationIncludes);
         putList(map, "operationExcludes", operationExcludes);
         map.put("generateInterface", Boolean.toString(generateInterface));
+        map.put("generateClientClass", Boolean.toString(generateClientClass));
+        put(map, "clientClass", clientClass);
         put(map, "clientStyle", clientStyle);
         put(map, "clientPackageLayout", clientPackageLayout);
         put(map, "operationPackages", operationPackages);

@@ -1,0 +1,7 @@
+query Stock {
+  erBoom
+}
+
+query Other {
+  erOther
+}

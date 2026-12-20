@@ -95,7 +95,7 @@ class ClosedClientSpec extends Specification {
     /** What the builder does for a client that owns its transport, with the transport that the test chooses. */
     private GraphQLHttpClient.Managed owning(HttpClient transport) {
         GraphQLHttpClientFactory.createManaged(transport, GraphQLCodec.create(mapper), "$base/graphql".toString(), '/graphql',
-                CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.EMPTY_OBSERVERS, null, [:], java.time.Clock.systemUTC(), false, transport)
+                CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.EMPTY_OBSERVERS, null, [:], java.time.Clock.systemUTC(), false, transport, null)
     }
 
     private GraphQLHttpClient.Managed borrowing(HttpClient transport) {
@@ -162,8 +162,8 @@ class ClosedClientSpec extends Specification {
                 'executeAsync(descriptor)'      : { GraphQLHttpClient c -> c.executeAsync(descriptor()) },
                 'execute(request)'              : { GraphQLHttpClient c -> c.execute(query()) },
                 'execute(descriptor)'           : { GraphQLHttpClient c -> c.execute(descriptor()) },
-                'executeOperation'              : { GraphQLHttpClient c -> ((DefaultGraphQLHttpClient) c).executeOperation(operationRequest(), null, false, Outcome.RESPONSE) },
-                'executeOperationBlocking'      : { GraphQLHttpClient c -> ((DefaultGraphQLHttpClient) c).executeOperationBlocking(operationRequest(), null, false, Outcome.RESPONSE) },
+                'executeOperation'              : { GraphQLHttpClient c -> ((DefaultGraphQLHttpClient) c).executeOperation(operationRequest(), null, false, Outcome.RESPONSE, 0) },
+                'executeOperationBlocking'      : { GraphQLHttpClient c -> ((DefaultGraphQLHttpClient) c).executeOperationBlocking(operationRequest(), null, false, Outcome.RESPONSE, 0) },
                 'session.executeBlocking'       : { GraphQLHttpClient c -> c.newSession().executeBlocking(query()) },
                 'session.executeAsync'          : { GraphQLHttpClient c -> c.newSession().executeAsync(query()) },
                 'session.execute'               : { GraphQLHttpClient c -> c.newSession().execute(query()) },

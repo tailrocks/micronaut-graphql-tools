@@ -62,3 +62,4 @@ http-conformance
 suffixed-models
 schema-comments-as-descriptions
 comment-descriptions
+errors-customizer-request

@@ -195,6 +195,6 @@ public interface BookClient {
 
 === GraphQLOperation and GraphQLVariable
 
-`@GraphQLOperation` takes the GraphQL document in `value`, or the name of an operation of the client directory. `name` selects one operation of a document that holds several, and `method` is `POST` (the default) or `GET`; only a query can use `GET`. A method without `@GraphQLOperation` is left to the Micronaut HTTP client.
+`@GraphQLOperation` takes the GraphQL document in `value`, or the name of an operation of the client directory. `name` selects one operation of a document that holds several, and `method` is `POST` (the default) or `GET`; only a query can use `GET`. A method without `@GraphQLOperation` is left to the Micronaut HTTP client. `timeout` is the deadline of a call of the method, such as `5s`, which may be a property placeholder; it is empty by default, so that only the transport bounds the call, see <<clientTimeouts,Deadlines>>.
 
 `@GraphQLVariable` names the variable that a parameter binds, without the dollar sign. A parameter without it binds the variable named like the parameter.

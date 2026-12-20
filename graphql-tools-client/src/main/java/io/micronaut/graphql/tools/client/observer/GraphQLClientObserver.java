@@ -66,6 +66,7 @@ public interface GraphQLClientObserver {
      * the call classifies it, so the headers of a response that the call turns into an exception, or that carries GraphQL errors, are
      * visible here too (for example {@code Retry-After}, or a CSRF token). It is called after the response body was read in full,
      * not when the first byte arrives. It is not called when the call fails before a response arrives, such as a connection error or a
+     * timeout. A call that times out can still report a response that arrived just before the deadline won: the call still ends as a
      * timeout. The default does nothing.
      *
      * @param token   the value that {@link #start} returned for this call

@@ -47,6 +47,7 @@ import org.reactivestreams.Publisher;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -253,14 +254,16 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
      * @param customizer changes the HTTP request, or {@code null} for none
      * @param unwrap     whether the {@code data} is an object with one root field and the result is the value of that field
      * @param outcome    what the result is
+     * @param timeoutNanos the deadline of the call in nanoseconds, or {@code 0} for none
      * @param <R>        the type of the result
      * @return a future of the result, which holds every failure, including a request that cannot be sent
      */
     public <R> CompletableFuture<R> executeOperation(OperationRequest request, @Nullable Consumer<MutableHttpRequest<?>> customizer,
-                                                     boolean unwrap, Outcome outcome) {
+                                                     boolean unwrap, Outcome outcome, long timeoutNanos) {
         try {
             requireOpen();
-            return send(build(request), customizer, request.responseType(), unwrap, outcome, request.operationName(), request.operationType(), null);
+            return send(build(request), customizer, request.responseType(), unwrap, outcome, request.operationName(), request.operationType(), null,
+                    timeoutNanos);
         } catch (Exception e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -273,13 +276,14 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
      * @param customizer changes the HTTP request, or {@code null} for none
      * @param unwrap     whether the {@code data} is an object with one root field and the result is the value of that field
      * @param outcome    what the result is
+     * @param timeoutNanos the deadline of the call in nanoseconds, or {@code 0} for none
      * @param <R>        the type of the result
      * @return the result
      */
     public <R> R executeOperationBlocking(OperationRequest request, @Nullable Consumer<MutableHttpRequest<?>> customizer,
-                                          boolean unwrap, Outcome outcome) {
+                                          boolean unwrap, Outcome outcome, long timeoutNanos) {
         requireBlockingAllowed();
-        return await(this.<R>executeOperation(request, customizer, unwrap, outcome));
+        return await(this.<R>executeOperation(request, customizer, unwrap, outcome, timeoutNanos));
     }
 
     static void requireBlockingAllowed() {
@@ -334,8 +338,9 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                                                            @Nullable Consumer<HttpHeaders> observer) {
         try {
             requireOpen();
+            Duration timeout = request.getTimeout();
             return send(build(request), customizer, codec.responseType(request.getDataType(), false), false, Outcome.RESPONSE,
-                    request.getOperationName(), request.getOperationType(), observer);
+                    request.getOperationName(), request.getOperationType(), observer, timeout == null ? 0 : Deadlines.nanos(timeout));
         } catch (Exception e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -347,7 +352,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             requireOpen();
             boolean unwrap = operation.getRootField() != null;
             return send(build(operation), customizer, codec.responseType(operation.getResultType(), unwrap), unwrap, Outcome.RESPONSE,
-                    operation.getName(), operation.getKind(), observer);
+                    operation.getName(), operation.getKind(), observer, 0);
         } catch (Exception e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -356,17 +361,26 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     private <R> CompletableFuture<R> send(MutableHttpRequest<?> http, @Nullable Consumer<MutableHttpRequest<?>> customizer,
                                           Argument<?> responseType, boolean unwrap, Outcome outcome, @Nullable String operationName,
                                           OperationType operationType,
-                                          @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
+                                          @Nullable Consumer<HttpHeaders> responseHeadersObserver, long timeoutNanos) {
         requireOpen();
-        if (clientWideRequest != null) {
-            clientWideRequest.accept(http);
-        }
-        if (customizer != null) {
-            customizer.accept(http);
-        }
+        long deadline = timeoutNanos;
         if (clientWideRequest != null || customizer != null) {
+            long clientDefault = 0;
+            if (clientWideRequest != null) {
+                clientWideRequest.accept(http);
+                clientDefault = takeTimeout(http);
+            }
+            if (customizer != null) {
+                customizer.accept(http);
+            }
             http.setAttribute(GraphQLClientAttributes.OPERATION_NAME, operationName);
             http.setAttribute(GraphQLClientAttributes.OPERATION_TYPE, operationType);
+            long perCall = readTimeout(http);
+            if (perCall > 0) {
+                deadline = perCall;
+            } else if (deadline == 0) {
+                deadline = clientDefault;
+            }
         }
         GraphQLClientObserver[] activeObservers = observers;
         Call<R> call = activeObservers.length == 0
@@ -374,6 +388,9 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                 : new ObservedCall<>(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver, activeObservers, operationName,
                         operationType);
         CompletableFuture<R> result = call.resultFuture();
+        if (deadline > 0) {
+            Deadlines.arm(call, result, deadline);
+        }
         try {
             Publisher<HttpResponse<byte[]>> exchange = transport.exchange(http, BYTES, BYTES);
             exchange.subscribe(call);
@@ -384,6 +401,36 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
             }
         }
         return result;
+    }
+
+    /**
+     * Reads the {@link GraphQLClientAttributes#TIMEOUT} attribute of a request.
+     *
+     * @return the deadline in nanoseconds, or 0 when the attribute is not set
+     * @throws IllegalArgumentException when the value is not a positive {@link Duration}
+     */
+    private static long readTimeout(MutableHttpRequest<?> http) {
+        Object value = http.getAttribute(GraphQLClientAttributes.TIMEOUT).orElse(null);
+        if (value == null) {
+            return 0;
+        }
+        if (value instanceof Duration timeout) {
+            return Deadlines.nanos(timeout);
+        }
+        throw new IllegalArgumentException("The request attribute " + GraphQLClientAttributes.TIMEOUT + " must be a java.time.Duration, not "
+                + value.getClass().getName());
+    }
+
+    /**
+     * Reads the {@link GraphQLClientAttributes#TIMEOUT} attribute that the client-wide customizer set, and removes it, so that a
+     * customizer of the call is the only step that can set it again and the call can tell the two apart.
+     */
+    private static long takeTimeout(MutableHttpRequest<?> http) {
+        long timeout = readTimeout(http);
+        if (timeout > 0) {
+            http.removeAttribute(GraphQLClientAttributes.TIMEOUT, Object.class);
+        }
+        return timeout;
     }
 
     /**

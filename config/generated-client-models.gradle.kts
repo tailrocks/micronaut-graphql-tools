@@ -1,3 +1,4 @@
+import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
@@ -6,7 +7,7 @@ import javax.inject.Inject
 // `@GraphQLClient` interface, which the compile-time checks verify against the same schema) and `older` reads a schema that lacks one enum constant,
 // one union member and one error type of the server, so the replies of the real server hold values that the generated models do not know. `legacy` and `legacyOlder` are the same two clients in the style APOLLO_LEGACY, and `layout` is the first client in that style with the package layout of #1002.
 // The generator stamp (`META-INF/micronaut-graphql-tools/codegen.properties`) is not wired into the suite: the resources of `serdeTest` hold a stamp of an
-// older version on purpose, which GeneratorVersionTest reads. The sources of all clients are Java in every suite: the Kotlin and the Groovy suite compile them with javac and call them from their own language.
+// older version on purpose, which GeneratorVersionTest reads, and it lists the package of the `current` models, which StampedClientTest reads next to the stamp that the generator wrote for them. The sources of all clients are Java in every suite: the Kotlin and the Groovy suite compile them with javac and call them from their own language.
 
 abstract class GenerateClientModels : DefaultTask() {
 
@@ -80,8 +81,18 @@ fun registerGeneration(name: String, schema: Directory, operations: Directory, o
     return task
 }
 
-registerGeneration("current", layout.projectDirectory.dir("src/main/resources"), clientModelsDir.dir("operations/current"),
-    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server"))
+val currentGeneration = registerGeneration("current", layout.projectDirectory.dir("src/main/resources"), clientModelsDir.dir("operations/current"),
+    listOf("packageName=example.codegen.current", "generateInterface=true", "clientInterface=GeneratedClient", "clientId=generated", "clientSchema=server",
+        "generateClientClass=true", "clientClass=GeneratedOperations"))
+// The stamp that the generator wrote for the `current` client, which StampedClientTest feeds to a client without a mapper: the JVM test tasks of
+// `serdeTest` get the directory that holds it. A native image has no such directory, so the test skips there.
+tasks.withType<Test>().configureEach {
+    if (name.startsWith("serdeTest")) {
+        val generatedResources = currentGeneration.flatMap { it.resourcesDirectory }
+        inputs.dir(generatedResources).withPropertyName("generatedStamp").withPathSensitivity(PathSensitivity.RELATIVE)
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dgraphql.test.generated-stamp=${generatedResources.get().asFile.absolutePath}") })
+    }
+}
 registerGeneration("older", clientModelsDir.dir("schema-older"), clientModelsDir.dir("operations/older"),
     listOf("packageName=example.codegen.older"))
 // The same two clients in the style APOLLO_LEGACY: the result types are nested in the request classes and read through accessors
