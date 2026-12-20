@@ -64,6 +64,8 @@ public static interface io.micronaut.graphql.tools.client.GraphQLHttpClient$Buil
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder header(java.lang.String, java.lang.String);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder httpClientConfiguration(io.micronaut.http.client.HttpClientConfiguration);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder observer(io.micronaut.graphql.tools.client.observer.GraphQLClientObserver);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder propagateBaggage(boolean);
+  public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder propagateTraceContext(boolean);
   public default io.micronaut.graphql.tools.client.GraphQLHttpClient$Builder requestCustomizer(java.util.function.Consumer<io.micronaut.http.MutableHttpRequest<?>>);
 }
 
