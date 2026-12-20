@@ -183,6 +183,27 @@ class DownloadSchemaMojoSpec extends Specification {
         Files.readString(defaultFile()) == 'type Query { kept: String }\n'
     }
 
+    def "the exception of a server that echoes the headers has no secret in its message or in the stack trace, causes included"() {
+        given:
+        server.echoing(401)
+        def mojo = configured("""
+            <endpoint>${server.url()}</endpoint>
+            <headers><Authorization>Bearer echoed-token-3d8e</Authorization></headers>
+        """)
+
+        when:
+        mojo.execute()
+
+        then:
+        def e = thrown(MojoExecutionException)
+        e.cause == null
+        e.message.contains('HTTP status 401')
+        e.message.contains('***')
+        def trace = new StringWriter()
+        e.printStackTrace(new PrintWriter(trace))
+        !trace.toString().contains('echoed-token')
+    }
+
     def "a server with introspection turned off is reported as such"() {
         given:
         server.graphql(FakeSchemaServer.SDL, false)

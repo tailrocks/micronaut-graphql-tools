@@ -17,6 +17,10 @@ package io.micronaut.graphql.tools.codegen.download;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -107,14 +111,26 @@ final class Exchange {
                         + " bytes. That is no schema, so the download stops.");
             }
             if (cause instanceof IOException io) {
-                throw new SchemaDownloadException("Cannot reach the GraphQL endpoint " + shown + ": " + redaction.apply(describe(io)), io);
+                throw new SchemaDownloadException("Cannot reach the GraphQL endpoint " + shown + ": " + redaction.apply(describe(io)),
+                        localCause(io));
             }
-            throw new SchemaDownloadException("The download from " + shown + " failed: " + redaction.apply(describe(cause)), cause);
+            // the message above is redacted, the cause is not: a stack trace prints it
+            throw new SchemaDownloadException("The download from " + shown + " failed: " + redaction.apply(describe(cause)));
         } catch (InterruptedException e) {
             exchange.cancel(true);
             Thread.currentThread().interrupt();
             throw new SchemaDownloadException("The download from " + shown + " was interrupted.", e);
         }
+    }
+
+    /**
+     * The cause to attach to an exception, or {@code null}. A stack trace (Maven {@code -e}) prints the message of every cause, and
+     * the message of an exception that came from reading the answer can hold text of the server, which can echo a secret. Only the
+     * failures to connect and the time-outs have a message of the JDK alone.
+     */
+    private static Throwable localCause(Throwable cause) {
+        return cause instanceof ConnectException || cause instanceof UnknownHostException || cause instanceof NoRouteToHostException
+                || cause instanceof SocketTimeoutException || cause instanceof HttpTimeoutException ? cause : null;
     }
 
     private static SchemaDownloadException timedOut(SchemaDownloadRequest request, String shown, Throwable cause) {

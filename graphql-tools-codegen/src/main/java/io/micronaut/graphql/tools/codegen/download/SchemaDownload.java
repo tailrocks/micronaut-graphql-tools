@@ -42,24 +42,35 @@ import java.util.UUID;
 public final class SchemaDownload {
 
     /**
-     * The introspection query: the schema with the descriptions, and nothing that a server may not know. A newer field, such as
-     * {@code isRepeatable}, {@code specifiedByURL}, {@code isOneOf} or the deprecation of arguments and input fields, makes a
-     * server of an older specification (or an older GraphQL library) answer a validation error, and a client needs none of them to be
-     * generated.
+     * The introspection query that is sent first: the schema with the descriptions and the deprecation of arguments and input fields.
+     * A server that supports that deprecation leaves a deprecated argument or input field out of its answer unless the query asks for
+     * it, and the SDL would lose a member that a client may still use. It leaves out the fields that only a newer server knows
+     * ({@code isRepeatable}, {@code specifiedByURL}, {@code isOneOf}), and each would fail the query of a server that lacks it, which
+     * would cost the deprecated members of that server as well.
      */
-    private static final String QUERY = IntrospectionQueryBuilder.build(IntrospectionQueryBuilder.Options.defaultOptions()
-            .descriptions(true)
-            .specifiedByUrl(false)
-            .directiveIsRepeatable(false)
-            .schemaDescription(false)
-            .inputValueDeprecation(false)
-            .isOneOf(false));
+    private static final String QUERY = query(true);
+
+    /**
+     * The query that is sent again when a server rejects {@link #QUERY}: the same, without the arguments that the server does not know.
+     * It is the query that servers of the 2018 specification answer.
+     */
+    private static final String COMPATIBLE_QUERY = query(false);
 
     private static final int MAX_ERRORS_SHOWN = 5;
     private static final int EXCERPT_LENGTH = 200;
     private static final int MAX_LINKS = 40;
 
     private SchemaDownload() {
+    }
+
+    private static String query(boolean inputValueDeprecation) {
+        return IntrospectionQueryBuilder.build(IntrospectionQueryBuilder.Options.defaultOptions()
+                .descriptions(true)
+                .specifiedByUrl(false)
+                .directiveIsRepeatable(false)
+                .schemaDescription(false)
+                .inputValueDeprecation(inputValueDeprecation)
+                .isOneOf(false));
     }
 
     /**
@@ -76,14 +87,19 @@ public final class SchemaDownload {
         Redaction redaction = Redaction.of(request);
         Exchange.Response response = Exchange.post(request, "{\"query\":" + Json.quote(QUERY) + "}");
         Map<String, Object> body = body(response.body());
+        if (rejectsQuery(body)) {
+            // a server that does not know the arguments for deprecated members: one more request, with the query of every server
+            response = Exchange.post(request, "{\"query\":" + Json.quote(COMPATIBLE_QUERY) + "}");
+            body = body(response.body());
+        }
         List<String> errors = errors(body, redaction);
         if (response.status() != 200) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with HTTP status " + response.status()
-                    + statusHint(response.status()) + errorsOf(errors) + (errors.isEmpty() ? excerpt(redaction.apply(response.body())) : ""));
+                    + statusHint(response.status()) + errorsOf(errors) + (errors.isEmpty() ? excerpt(redaction.applyToBody(response.body())) : ""));
         }
         if (body == null) {
             throw new SchemaDownloadException("The answer of " + shown + " is not a JSON object. Check that the endpoint is a GraphQL"
-                    + " endpoint that accepts a POST with a JSON body." + excerpt(redaction.apply(response.body())));
+                    + " endpoint that accepts a POST with a JSON body." + excerpt(redaction.applyToBody(response.body())));
         }
         if (!errors.isEmpty()) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with errors" + introspectionHint(errors)
@@ -99,7 +115,7 @@ public final class SchemaDownload {
             return IntrospectionSdl.toSdl(schemaData);
         } catch (IllegalArgumentException e) {
             throw new SchemaDownloadException("The introspection result of " + shown + " does not describe a valid schema: "
-                    + redaction.apply(e.getMessage()), e);
+                    + redaction.apply(e.getMessage()));
         }
     }
 
@@ -174,6 +190,29 @@ public final class SchemaDownload {
                 // no permissions of that kind on this file system
             }
         }
+    }
+
+    /**
+     * Whether the answer is the validation failure of a server that does not know an argument of the first query: GraphQL errors and
+     * no data. A server may answer it with status 200 or 400, with the argument in the message ({@code includeDeprecated}), the
+     * Apollo code {@code GRAPHQL_VALIDATION_FAILED} or a validation error of its own wording.
+     */
+    private static boolean rejectsQuery(Map<String, Object> body) {
+        if (body == null || !(body.get("errors") instanceof List<?> errors) || errors.isEmpty()
+                || (body.get("data") instanceof Map<?, ?> data && !data.isEmpty())) {
+            return false;
+        }
+        for (Object error : errors) {
+            if (!(error instanceof Map<?, ?> map)) {
+                continue;
+            }
+            String message = map.get("message") instanceof String text ? text.toLowerCase(Locale.ROOT) : "";
+            if (message.contains("includedeprecated") || message.contains("validation error") || message.contains("unknown argument")
+                    || (map.get("extensions") instanceof Map<?, ?> extensions && "GRAPHQL_VALIDATION_FAILED".equals(extensions.get("code")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The body as a JSON object, or {@code null} when it is not one. */

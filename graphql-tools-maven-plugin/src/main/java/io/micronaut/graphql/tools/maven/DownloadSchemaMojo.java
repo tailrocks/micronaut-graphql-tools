@@ -87,7 +87,8 @@ public final class DownloadSchemaMojo extends AbstractMojo {
                     duration("readTimeout", readTimeout));
             SchemaDownload.download(request, file);
         } catch (SchemaDownloadException e) {
-            throw new MojoExecutionException(e.getMessage(), e);
+            // no cause: a stack trace (mvn -e) prints the message of a cause, and only the message of the exception has had the secrets removed
+            throw new MojoExecutionException(e.getMessage());
         }
         if (Arrays.equals(before, read(file))) {
             getLog().info("The GraphQL schema in " + file + " is unchanged.");

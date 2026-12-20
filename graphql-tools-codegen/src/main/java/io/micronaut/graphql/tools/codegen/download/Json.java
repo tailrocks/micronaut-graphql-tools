@@ -58,6 +58,52 @@ final class Json {
     }
 
     /**
+     * Reads the escapes of JSON strings in a text that is not a document, such as the excerpt of a body, so that a secret that the
+     * server wrote as {@code \/} or {@code \u00e9} matches again. It is for display and for redaction only, and it leaves
+     * anything that is not a valid escape as it is.
+     *
+     * @param text the text
+     * @return the text with {@code \" \\ \/ \b \f \n \r \t} and {@code \\uXXXX} (also a surrogate pair) read
+     */
+    static String unescape(String text) {
+        if (text.indexOf('\\') < 0) {
+            return text;
+        }
+        StringBuilder result = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c != '\\' || i + 1 >= text.length()) {
+                result.append(c);
+                i++;
+                continue;
+            }
+            char next = text.charAt(i + 1);
+            int simple = "\"\\/bfnrt".indexOf(next);
+            if (simple >= 0) {
+                result.append("\"\\/\b\f\n\r\t".charAt(simple));
+                i += 2;
+            } else if (next == 'u' && i + 6 <= text.length() && isHex(text, i + 2, i + 6)) {
+                result.append((char) Integer.parseInt(text.substring(i + 2, i + 6), 16));
+                i += 6;
+            } else {
+                result.append(c);
+                i++;
+            }
+        }
+        return result.toString();
+    }
+
+    private static boolean isHex(String text, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (Character.digit(text.charAt(i), 16) < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Writes a string as a JSON string literal.
      *
      * @param value the text

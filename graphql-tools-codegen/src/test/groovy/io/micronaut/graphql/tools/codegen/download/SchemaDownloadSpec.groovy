@@ -129,15 +129,78 @@ class SchemaDownloadSpec extends Specification {
         query.contains('...FullType')
     }
 
-    def "the query asks for nothing that a server of an older specification does not answer"() {
+    def "the first query asks for the deprecated arguments and input fields, and for no field that only a newer server knows"() {
         when:
         SchemaDownload.fetch(request())
         def query = Json.parse(server.only().body).query
 
         then:
-        ['isOneOf', 'specifiedByURL', 'isRepeatable', 'args(includeDeprecated', 'inputFields(includeDeprecated']
-                .findAll { query.contains(it) } == []
+        ['isOneOf', 'specifiedByURL', 'isRepeatable'].findAll { query.contains(it) } == []
+        query.contains('args(includeDeprecated: true)')
+        query.contains('inputFields(includeDeprecated: true)')
         query.contains('description')
+    }
+
+    def "a deprecated argument and a deprecated input field are in the SDL of a server that answers them"() {
+        given:
+        server.graphql(Schemas.DEPRECATED_MEMBERS)
+
+        when:
+        def sdl = Schemas.withoutEngineDirectives(SchemaDownload.fetch(request()))
+
+        then:
+        server.requests.size() == 1
+        sdl.contains('legacy: Int @deprecated(reason : "Use filter.")')
+        sdl.contains('old: String @deprecated(reason : "Use name.")')
+    }
+
+    def "a server that rejects the arguments gets the query of every server once, and the download succeeds"() {
+        given:
+        server.rejectingInputValueDeprecation(Schemas.DEPRECATED_MEMBERS, status)
+
+        when:
+        def sdl = Schemas.withoutEngineDirectives(SchemaDownload.fetch(request()))
+
+        then:
+        server.requests.size() == 2
+        Json.parse(server.requests[0].body).query.contains('args(includeDeprecated: true)')
+        !Json.parse(server.requests[1].body).query.contains('args(includeDeprecated')
+        !Json.parse(server.requests[1].body).query.contains('inputFields(includeDeprecated')
+        sdl.contains('type Query')
+        sdl.contains('input Filter')
+
+        where:
+        status << [200, 400]
+    }
+
+    def "an answer with errors that are no validation failure is not asked again"() {
+        given:
+        server.canned(200, '{"errors":[{"message":"rate limit"}]}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        thrown(SchemaDownloadException)
+        server.requests.size() == 1
+    }
+
+    def "an answer that fails again after the second query reports the answer to the second query"() {
+        given:
+        server.handler = { exchange, received ->
+            def second = server.requests.size() > 1
+            FakeGraphQLServer.respond(exchange, 200, 'application/json', second
+                    ? '{"errors":[{"message":"second answer"}]}'
+                    : '{"errors":[{"message":"Unknown argument includeDeprecated","extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}')
+        }
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        server.requests.size() == 2
+        e.message.contains('second answer')
     }
 
     def "a configured header replaces a default of the same name in any case"() {
@@ -581,5 +644,73 @@ class SchemaDownloadSpec extends Specification {
         then:
         def e = thrown(SchemaDownloadException)
         e.message.contains('is not a JSON object')
+    }
+
+    def "a secret that the server writes with JSON escapes is hidden in the excerpt of a body without errors"() {
+        given:
+        server.canned(500, body, 'application/json')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': 'ke/y-s\u00e9cret-77']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains(Redaction.MASK)
+        !e.message.contains('cret-77')
+        !e.message.contains('ke/y')
+
+        where:
+        body << ['{"detail":"bad key ke\\/y-s\\u00e9cret-77"}', '{"detail":"bad key ke/y-s\\u00e9cret-77"}', '{"detail":"bad key ke\\/y-s\u00e9cret-77"}',
+                 '{"detail":"bad key ke/y-s\u00e9cret-77"}']
+    }
+
+    def "an escaped surrogate pair of a secret is hidden"() {
+        given:
+        server.canned(500, '{"detail":"key \\ud83d\\ude00-token-1234"}', 'application/json')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': '\ud83d\ude00-token-1234']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        !e.message.contains('token-1234')
+    }
+
+    def "the exception, with the whole chain of its causes, holds no secret when the server echoes it"() {
+        given:
+        server.handler = { exchange, received ->
+            FakeGraphQLServer.respond(exchange, status, 'application/json', body(received))
+        }
+
+        when:
+        SchemaDownload.fetch(request(['Authorization': 'Bearer s3cret-token-9'], '/graphql?key=qk-s3cret-1234'))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        def trace = new StringWriter()
+        e.printStackTrace(new PrintWriter(trace))
+        !trace.toString().contains('s3cret')
+
+        where:
+        status | body
+        401    | { received -> 'echo ' + received.headers.toString() + received.uri }
+        200    | { received -> '{"errors":[{"message":"echo ' + received.headers.toString().replace('"', '') + '"}]}' }
+        200    | { received -> '{"data":{"__schema":{"queryType":{"name":"' + received.header('Authorization') + '"},"types":[]}}}' }
+    }
+
+    def "the exception for a connection that fails has no secret in its text or in its causes"() {
+        given:
+        def closed = new FakeGraphQLServer()
+        def url = closed.url('/graphql?key=qk-s3cret-1234')
+        closed.close()
+
+        when:
+        SchemaDownload.fetch(SchemaDownloadRequest.of(url, ['Authorization': 'Bearer s3cret-token-9'], Duration.ofSeconds(2), Duration.ofSeconds(2)))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        def trace = new StringWriter()
+        e.printStackTrace(new PrintWriter(trace))
+        !trace.toString().contains('s3cret')
     }
 }

@@ -107,6 +107,18 @@ final class Redaction {
         return result;
     }
 
+    /**
+     * Replaces every secret in the raw text of a body that is shown as an excerpt. The body can be a JSON document in which the server
+     * wrote a secret with escapes that the secret itself has none of ({@code \/}, {@code \u00e9}), so the text is redacted as it is,
+     * then with the JSON escapes read, and the result is the text that is shown.
+     *
+     * @param body the raw body
+     * @return the text to show, with the secrets replaced
+     */
+    String applyToBody(String body) {
+        return apply(Json.unescape(apply(body)));
+    }
+
     private static void addValue(Set<String> secrets, String value) {
         addWhole(secrets, value);
         String stripped = value.strip();

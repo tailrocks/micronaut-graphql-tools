@@ -97,6 +97,14 @@ class FakeSchemaServer implements Closeable {
         this
     }
 
+    /** Answers every request with the status and a body that repeats the headers of the request, as a server that echoes them does. */
+    FakeSchemaServer echoing(int status) {
+        handler = { HttpExchange exchange, String request ->
+            respond(exchange, status, 'rejected ' + requests.last().toString())
+        }
+        this
+    }
+
     FakeSchemaServer slow(long millis) {
         def inner = handler
         handler = { HttpExchange exchange, String body ->

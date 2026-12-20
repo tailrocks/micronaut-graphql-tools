@@ -98,6 +98,25 @@ class FakeGraphQLServer implements Closeable {
         this
     }
 
+    /**
+     * Answers like a server of an older specification: a query that gives {@code includeDeprecated} to {@code args} or
+     * {@code inputFields} fails its validation with the status and no data, any other query is executed.
+     */
+    FakeGraphQLServer rejectingInputValueDeprecation(String sdl, int status = 200) {
+        graphql(sdl)
+        def inner = handler
+        handler = { HttpExchange exchange, Received received ->
+            def query = Json.parse(received.body).query as String
+            if (query =~ /(args|inputFields)\(includeDeprecated/) {
+                respond(exchange, status, 'application/json',
+                        '{"errors":[{"message":"Validation error (UnknownArgument@[__schema/types/fields/args]) : Unknown field argument includeDeprecated","extensions":{"classification":"ValidationError"}}]}')
+            } else {
+                inner.call(exchange, received)
+            }
+        }
+        this
+    }
+
     /** Answers after the delay, so that a read timeout shorter than it expires. */
     FakeGraphQLServer slow(long millis) {
         def inner = handler
@@ -245,6 +264,16 @@ class Schemas {
             !block.contains('directive @defer(') && !block.contains('directive @experimental_disableErrorPropagation')
         }.join('\n\n')
     }
+
+    static final String DEPRECATED_MEMBERS = '''
+        type Query {
+            find(filter: Filter, legacy: Int @deprecated(reason: "Use filter.")): String
+        }
+        input Filter {
+            name: String
+            old: String @deprecated(reason: "Use name.")
+        }
+    '''
 
     static final String MINIMAL = '''
         type Query { hello: String }
