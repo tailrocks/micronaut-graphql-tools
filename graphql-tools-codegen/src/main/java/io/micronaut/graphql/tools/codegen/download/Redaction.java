@@ -196,6 +196,13 @@ final class Redaction {
                     found = true;
                     secrets.add(segment);
                     addWhole(secrets, decode(segment.replace("+", "%2B")));
+                    // the parts of a matrix parameter (;name=value), which a server may echo on their own
+                    for (String part : segment.split("[;=]")) {
+                        if (part.length() >= MIN_SEGMENT_LENGTH && !part.equals(segment)) {
+                            secrets.add(part);
+                            addWhole(secrets, decode(part.replace("+", "%2B")));
+                        }
+                    }
                 }
             }
         }

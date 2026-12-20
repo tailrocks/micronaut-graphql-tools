@@ -58,6 +58,16 @@ class RedactionSpec extends Specification {
         redaction.hasSecrets()
     }
 
+    def "the value and the name of a matrix parameter in a path segment are hidden on their own"() {
+        given:
+        def redaction = of([:], 'http://localhost/graphql;token=s3cr3t-c4p-t0k3n')
+
+        expect:
+        redaction.apply('bad token s3cr3t-c4p-t0k3n') == 'bad token ***'
+        redaction.apply('route /graphql;token=s3cr3t-c4p-t0k3n') == 'route /***'
+        redaction.hasSecrets()
+    }
+
     def "a path with only short segments hides nothing, whatever its length"() {
         given:
         def redaction = of([:], endpoint)
