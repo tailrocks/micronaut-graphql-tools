@@ -40,7 +40,13 @@ concurrency:
   # request run builds the merge of the pull request with 1.0.x as of the start of that run. A manual run (`workflow_dispatch`) has a group of its
   # own and is never cancelled: it is how a commit that is replaced while pending gets its one green full run.
   # `check-gate.py` fails a per-commit group, a push that cancels in progress, a pull request that does not, and a missing `workflow_dispatch`.
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code' }}
+  # A MERGE QUEUE run has a group per base branch and is never cancelled (batching, MAINTAINING.md, "Batching the merge queue"). The queue builds every entry as a cumulative group (the base plus
+  # every entry ahead of it), and with the `HEADGREEN` strategy only the group at the tail, the one that holds every entry, has to pass to merge them all. In a group that does not cancel,
+  # GitHub keeps one RUNNING run and ONE pending run, and a newer pending run replaces the older pending one: when several groups are created in a burst, the run that is already going finishes
+  # and gives its entry its own verdict, the superseded middle runs never start, and the newest (tail) run starts next and gates the rest. A burst costs at most two runs and a wait of about two run lengths, and
+  # the running run is never restarted, so a steady stream of arrivals cannot starve the entry at the front. Its group never equals the group of a pull request, a push or a manual run, and
+  # `cancel-in-progress` is true for `pull_request` only, as it always was. `check-gate.py` (rule 14) pins both lines exactly and fails a job-level `concurrency:`.
+  group: ${{ github.event_name == 'merge_group' && format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref) || format('{0}-{1}-{2}', github.workflow, github.event_name == 'workflow_dispatch' && github.run_id || github.ref, github.event.action == 'edited' && github.event.changes.base == null && 'edited' || 'code') }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # graphql-java legs by role (floor, default, ceiling, latest): the versions live in gradle/libs.versions.toml, never here.
