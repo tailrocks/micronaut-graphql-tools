@@ -307,14 +307,20 @@ class DocsCoverageSpec extends Specification {
     }
 
     private static List<String> publishedClasses(String packageName, String superType) {
+        // the module that holds a package is the one with class files in its directory: a module can hold a package below it (the client
+        // testing module holds io.micronaut.graphql.tools.client.testing), so a directory of the package alone does not tell
         def dirs = System.getProperty('published.modules.classes').split(File.pathSeparator)
                 .collect { Paths.get(it) }
-                .findAll { Files.isDirectory(it.resolve(packageName.replace('.', '/'))) }
+                .findAll { holdsClassesOf(it.resolve(packageName.replace('.', '/'))) }
         assert dirs.size() == 1: "Expected the package ${packageName} in one published module, found ${dirs}"
         new ClassFileImporter().importPath(dirs[0].resolve(packageName.replace('.', '/')))
                 .findAll { it.packageName == packageName && it.enclosingClass.empty && it.name != packageName + '.package-info' &&
                         it.modifiers.contains(JavaModifier.PUBLIC) && it.isAssignableTo(superType) }
                 .collect { it.simpleName }.toSorted()
+    }
+
+    private static boolean holdsClassesOf(Path packageDirectory) {
+        Files.isDirectory(packageDirectory) && Files.list(packageDirectory).withCloseable { files -> files.anyMatch { it.toString().endsWith('.class') } }
     }
 
     private static List<String> publicAnnotations() {
