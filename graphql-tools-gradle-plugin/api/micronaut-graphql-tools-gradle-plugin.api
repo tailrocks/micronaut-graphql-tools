@@ -14,7 +14,9 @@ public abstract class io.micronaut.graphql.tools.gradle.ClientSpec {
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.OperationPackages> getOperationPackages();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility> getScalarCompatibility();
   public abstract org.gradle.api.provider.Property<io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars> getUnmappedScalars();
+  public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateClass();
   public abstract org.gradle.api.provider.Property<java.lang.Boolean> getGenerateInterface();
+  public abstract org.gradle.api.provider.Property<java.lang.String> getClassName();
   public abstract org.gradle.api.provider.Property<java.lang.String> getFragmentPackage();
   public abstract org.gradle.api.provider.Property<java.lang.String> getId();
   public abstract org.gradle.api.provider.Property<java.lang.String> getInterfaceName();

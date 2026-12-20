@@ -176,6 +176,17 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateInterface",
                     "The option generateInterface generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
         }
+        if (options.generateClientClass() && options.mode() != Mode.CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "generateClientClass",
+                    "The option generateClientClass generates a client, so it needs mode CLIENT, not " + options.mode() + "."));
+        }
+        if (!options.clientClass().isEmpty() && !JavaNames.isIdentifier(options.clientClass())) {
+            invalid("clientClass", "The option clientClass must be a Java identifier, not '" + options.clientClass() + "'.");
+        }
+        if (!options.clientClass().isEmpty() && !options.generateClientClass()) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientClass",
+                    "The option clientClass names the generated client class, so it needs generateClientClass."));
+        }
         if (options.clientStyle() != ClientStyle.DEFAULT && options.mode() != Mode.CLIENT) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "clientStyle",
                     "The option clientStyle " + options.clientStyle() + " shapes a client, so it needs mode CLIENT, not " + options.mode() + "."));

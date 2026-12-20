@@ -185,7 +185,7 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "type.name.suffix")
     private String typeNameSuffix;
 
-    /** The class name of the annotation on a nullable type; the default follows the mode, {@code none} for no annotation. */
+    /** The class name of the annotation on a nullable type; the default is {@code org.jspecify.annotations.Nullable} ({@code io.micronaut.core.annotation.Nullable} for Groovy), {@code none} for no annotation. */
     @Parameter(property = PROPERTY + "nullable.annotation")
     private String nullableAnnotation;
 
@@ -371,6 +371,14 @@ public class GenerateMojo extends AbstractMojo {
     /** Whether client mode also generates a {@code @GraphQLClient} interface with one method for each operation. */
     @Parameter(property = PROPERTY + "generate.interface", defaultValue = "false")
     private boolean generateInterface;
+
+    /** Whether client mode also generates a plain class with the typed methods of the interface, over a {@code GraphQLHttpClient} that its constructor takes. */
+    @Parameter(property = PROPERTY + "generate.client.class", defaultValue = "false")
+    private boolean generateClientClass;
+
+    /** The simple name of the generated client class. Empty: the name of the interface and {@code Operations}. */
+    @Parameter(property = PROPERTY + "client.class")
+    private String clientClass;
 
     /**
      * The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. Without a value the default is
@@ -754,6 +762,8 @@ public class GenerateMojo extends AbstractMojo {
         putList(map, "operationIncludes", operationIncludes);
         putList(map, "operationExcludes", operationExcludes);
         map.put("generateInterface", Boolean.toString(generateInterface));
+        map.put("generateClientClass", Boolean.toString(generateClientClass));
+        put(map, "clientClass", clientClass);
         put(map, "clientStyle", clientStyle);
         put(map, "clientPackageLayout", clientPackageLayout);
         put(map, "operationPackages", operationPackages);

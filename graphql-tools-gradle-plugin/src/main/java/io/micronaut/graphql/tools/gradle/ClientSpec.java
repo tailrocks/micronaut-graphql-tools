@@ -59,6 +59,8 @@ public abstract class ClientSpec {
         getId().convention("");
         getSchema().convention("");
         getGenerateInterface().convention(false);
+        getGenerateClass().convention(false);
+        getClassName().convention("");
         getDuplicateOperations().convention(DuplicateOperations.ERROR);
         getScalarCompatibility().convention(ScalarCompatibility.NONE);
     }
@@ -112,6 +114,8 @@ public abstract class ClientSpec {
         paths.put("clientId", "client.id");
         paths.put("clientSchema", "client.schema");
         paths.put("generateInterface", "client.generateInterface");
+        paths.put("generateClientClass", "client.generateClass");
+        paths.put("clientClass", "client.className");
         paths.put("duplicateOperations", "client.duplicateOperations");
         paths.put("deprecatedRequiredInputs", "client.deprecatedRequiredInputs");
         paths.put("unmappedScalars", "client.unmappedScalars");
@@ -191,6 +195,22 @@ public abstract class ClientSpec {
     public abstract Property<Boolean> getGenerateInterface();
 
     /**
+     * Whether client mode also generates a plain class with the same typed methods as the interface, which takes a
+     * {@code GraphQLHttpClient} in its constructor, so the client is chosen at run time. It needs no interface.
+     *
+     * @return the property
+     */
+    public abstract Property<Boolean> getGenerateClass();
+
+    /**
+     * The simple name of the generated client class. The default is the name of the interface and {@code Operations}. It needs
+     * {@link #getGenerateClass()}.
+     *
+     * @return the property
+     */
+    public abstract Property<String> getClassName();
+
+    /**
      * What to do with an operation defined in more than one operation document: {@code ERROR} (the default), or {@code DEDUPLICATE} to
      * drop identical definitions.
      *
@@ -257,6 +277,8 @@ public abstract class ClientSpec {
         CodegenSpec.put(map, "clientId", getId(), "");
         CodegenSpec.put(map, "clientSchema", getSchema(), "");
         CodegenSpec.put(map, "generateInterface", getGenerateInterface(), false);
+        CodegenSpec.put(map, "generateClientClass", getGenerateClass(), false);
+        CodegenSpec.put(map, "clientClass", getClassName(), "");
         CodegenSpec.put(map, "duplicateOperations", getDuplicateOperations(), DuplicateOperations.ERROR);
         CodegenSpec.put(map, "deprecatedRequiredInputs", getDeprecatedRequiredInputs(), deprecatedRequiredInputsOf(compatibility));
         CodegenSpec.put(map, "unmappedScalars", getUnmappedScalars(), unmappedScalarsOf(compatibility));
