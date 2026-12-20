@@ -33,11 +33,13 @@ import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
 import org.dataloader.BatchLoader
 import org.dataloader.DataLoaderFactory
+import org.dataloader.DataLoaderOptions
 import org.intellij.lang.annotations.Language
 import spock.util.concurrent.PollingConditions
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ExecutorService
@@ -58,12 +60,16 @@ class DataLoaderDispatchFallbackSpec extends AbstractSpec {
     static final String NO_LOADERS = SPEC + '.noLoaders'
     static final String CONTRIBUTED = SPEC + '.contributed'
     static final String STRATEGY = SPEC + '.strategy'
+    static final String UNBATCHED = SPEC + '.unbatched'
     static final String KEY = 'micronaut.graphql.tools.execution.data-loader-dispatch-fallback'
     static final String PERIOD_KEY = KEY + '-period'
 
     /** What each batch function of the loader saw: its keys, the marker of the propagated context and the thread. */
     static final List<Map> BATCHES = new CopyOnWriteArrayList<>()
     static volatile CompletableFuture<String> gate
+    /** The load function of the unbatched loader counts this down when it starts, and then waits for {@link #release}. */
+    static volatile CountDownLatch entered
+    static volatile CountDownLatch release
     static final CountingExecutor COUNTING = new CountingExecutor()
     /** The context key of the graphql-java 25 strategy that the contributor of {@link #STRATEGY} enables; a line before 25 ignores it. */
     static volatile String strategyKey
@@ -79,6 +85,7 @@ type Query {
   once(key: String!): String
   twice(key: String!): String
   thrice(key: String!): String
+  blocked(key: String!): String
   gated: String
 }
 
@@ -105,6 +112,8 @@ type Query {
         COUNTING.count.set(0)
         BATCHES.clear()
         gate = new CompletableFuture<>()
+        entered = new CountDownLatch(1)
+        release = new CountDownLatch(1)
     }
 
     private static Map<String, Object> seen(List<String> keys) {
@@ -369,6 +378,29 @@ type Query {
         key << ['__GJ_enable_data_loader_chaining', '__GJ_enable_data_loader_exhausted_dispatching']
     }
 
+    void "a load function that blocks inside load delays no timeout of another request while the fallback is on"() {
+        given: 'a loader without batching runs its load function inside load, which holds the monitor of the loader on java-dataloader 3'
+        startContext(SCHEMA, UNBATCHED, [(KEY): '20ms', 'micronaut.graphql.tools.execution.timeout': '500ms'])
+
+        when: 'one request blocks in that function and the timer ticks of the fallback find the loader locked'
+        def blocked = invokeAsync('{ blocked(key: "a") }').toFuture()
+        assert entered.await(10, TimeUnit.SECONDS)
+        Thread.sleep(300)
+
+        and: 'another request, which has nothing to do with it, runs into its timeout'
+        long started = System.nanoTime()
+        def other = invokeAsync('{ gated }').toFuture()
+        ExecutionResult result = other.get(5, TimeUnit.SECONDS)
+
+        then: 'the timeout answers on time, not after the blocked function returns'
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(3)
+
+        cleanup:
+        release.countDown()
+        blocked?.get(10, TimeUnit.SECONDS)
+    }
+
     void "a delay or a period that is not positive fails the startup"() {
         when:
         startContext(SCHEMA, SPEC, config)
@@ -409,7 +441,7 @@ type Query {
 
     // ---- the resolvers and the beans
 
-    @Requires(property = 'spec.name', pattern = 'DataLoaderDispatchFallbackSpec(\\.contributed|\\.strategy)?')
+    @Requires(property = 'spec.name', pattern = 'DataLoaderDispatchFallbackSpec(\\.contributed|\\.strategy|\\.unbatched)?')
     @Singleton
     @GraphQLRootResolver
     static class Query {
@@ -425,6 +457,10 @@ type Query {
         CompletionStage<String> thrice(String key, DataFetchingEnvironment environment) {
             def loader = environment.getDataLoader('chainLoader')
             loader.load(key).thenCompose { String first -> loader.load(first) }.thenCompose { String second -> loader.load(second) }
+        }
+
+        CompletionStage<String> blocked(String key, DataFetchingEnvironment environment) {
+            environment.getDataLoader('chainLoader').load(key)
         }
 
         CompletionStage<String> gated() {
@@ -512,6 +548,22 @@ type Query {
             request.executionInput.dataLoaderRegistry.register('chainLoader', DataLoaderFactory.newDataLoader({ List<String> keys ->
                 CompletableFuture.completedFuture(keys)
             } as BatchLoader<String, String>))
+        }
+    }
+
+    @Requires(property = 'spec.name', value = UNBATCHED)
+    @Singleton
+    static class UnbatchedContributor implements GraphQLContextContributor {
+        @Override
+        void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            def options = DataLoaderOptions.newOptions().setBatchingEnabled(false)
+            // java-dataloader 5 and later return a builder from both calls
+            options = options.respondsTo('build') ? options.build() : options
+            request.executionInput.dataLoaderRegistry.register('chainLoader', DataLoaderFactory.newDataLoader({ List<String> keys ->
+                entered.countDown()
+                release.await()
+                CompletableFuture.completedFuture(keys)
+            } as BatchLoader<String, String>, options))
         }
     }
 

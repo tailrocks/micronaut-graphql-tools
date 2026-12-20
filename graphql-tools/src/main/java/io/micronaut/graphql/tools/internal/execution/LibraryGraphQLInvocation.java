@@ -702,19 +702,23 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         /**
-         * One tick of the dispatch fallback. The timer thread only submits the dispatch, to the executor of the operations or
-         * to the bounded pool of the scheduler when there is none, and a tick that finds the previous dispatch still queued or
-         * running, or the executor full, does nothing: the next tick tries again, so ticks never pile up behind a slow batch.
-         * A tick also does nothing when no loader of the registry has a queued key, so an idle execution adds no task to the
-         * executor, and after the timeout fired, when the client has its answer. A subscription is covered only until its
-         * publisher is returned: the result completes then and the timer stops, so a chained load inside an event is not dispatched.
+         * One tick of the dispatch fallback. The timer thread touches no loader: it only hands the check to the bounded pool
+         * of the scheduler, and does nothing while the hand-off of the previous tick is still pending, so ticks never pile up
+         * behind a slow check or batch. The check runs on that pool: it does nothing after the timeout fired or the client
+         * went away, and when no loader of the registry has a queued key, so an idle execution adds no task to the executor
+         * of the operations; otherwise it submits the dispatch to that executor, or runs it on the pool when there is none.
+         * The check can block: on java-dataloader 3 the depth of a loader takes the monitor that {@code load} holds
+         * while it runs the load function of a loader with batching disabled. That delays the fallback of this execution only,
+         * never the timers, which is why the check is not made on the timer thread. A subscription is covered only until its
+         * publisher is returned: the result completes then and the timer stops, so a chained load inside an event is not
+         * dispatched.
          */
         private final class DispatchFallback implements Runnable {
 
             private final DataLoaderRegistry registry;
             /**
-             * True from the submit of a dispatch until it ends. An executor that accepts a task and silently drops it, without
-             * throwing, leaves this set, and no further tick of this execution submits anything.
+             * True from the hand-off of a tick until its check, and the dispatch it submitted, end. An executor that accepts a
+             * task and silently drops it, without throwing, leaves this set, and no further tick of this execution hands off.
              */
             private final AtomicBoolean submitted = new AtomicBoolean();
 
@@ -724,15 +728,35 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             @Override
             public void run() {
-                // dispatchDepth reads the queue of each loader under its own short lock or atomically: safe from the timer thread
-                if (isDone() || state.isCancelled() || registry.dispatchDepth() == 0 || !submitted.compareAndSet(false, true)) {
+                if (isDone() || state.isCancelled() || !submitted.compareAndSet(false, true)) {
                     return;
                 }
                 try {
-                    (executor != null ? executor : scheduler.blocking()).execute(this::dispatchAll);
+                    scheduler.blocking().execute(this::check);
                 } catch (RuntimeException e) {
                     submitted.set(false);
-                    LOG.debug("The executor did not take the DataLoader dispatch fallback: {}", e.toString());
+                    LOG.debug("The scheduler pool did not take the DataLoader dispatch fallback: {}", e.toString());
+                }
+            }
+
+            private void check() {
+                boolean dispatching = false;
+                try {
+                    if (!isDone() && !state.isCancelled() && registry.dispatchDepth() > 0) {
+                        if (executor == null) {
+                            dispatching = true;
+                            dispatchAll();
+                        } else {
+                            executor.execute(this::dispatchAll);
+                            dispatching = true;
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    LOG.debug("The DataLoader dispatch fallback did not dispatch: {}", e.toString());
+                } finally {
+                    if (!dispatching) {
+                        submitted.set(false);
+                    }
                 }
             }
 

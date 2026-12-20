@@ -31,9 +31,10 @@ import java.util.concurrent.TimeUnit;
  * The scheduler of the operation and field timeout timers. It is the library's own and removes a cancelled timer from its queue at
  * once ({@code removeOnCancelPolicy}), which the shared {@code scheduled} executor of Micronaut does not: an operation
  * that finishes in time cancels its timer, and a long timeout would otherwise keep every such timer queued until its
- * deadline. The timer thread only submits the work of a timed-out operation. That work goes to the executor of the
+ * deadline. The timer thread only hands work off: the work of a timed-out operation goes to the executor of the
  * operations, and to the bounded pool of this class ({@link #blocking}: 2 to 64 daemon threads) when there is none or
- * the executor does not take it. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
+ * the executor does not take it; each tick of the DataLoader dispatch fallback goes to that pool, which checks the
+ * loaders off the timer thread. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
  * the first timer is scheduled, which happens only when an execution timeout, a field timeout or the DataLoader dispatch fallback is configured; its threads are daemon
  * threads that end after a minute without work.
  */
@@ -80,7 +81,7 @@ public class TimeoutScheduler {
     }
 
     /**
-     * @param action     the dispatch of one operation, which runs on the timer thread and must only submit work
+     * @param action     the dispatch fallback of one operation, which runs on the timer thread and must only submit work
      * @param delayNanos the delay of the first run
      * @param periodNanos the time from the end of a run to the next one
      * @return the timer, which removes itself from the queue when cancelled
@@ -98,7 +99,8 @@ public class TimeoutScheduler {
 
     /**
      * @return the bounded pool for the work of a timed-out operation when the operations have no executor, or the
-     *         executor does not take it; it rejects the work when its 64 threads are busy
+     *         executor does not take it, and for the check of the dispatch fallback, which may block on a loader; it
+     *         rejects the work when its 64 threads are busy
      */
     public ExecutorService blocking() {
         return blocking;
