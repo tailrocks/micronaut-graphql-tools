@@ -82,11 +82,11 @@ public final class SchemaDownload {
     }
 
     /**
-     * Downloads the schema and returns it as SDL. Every text of a server that goes into a message, the messages of the
-     * {@code errors} and, when the request carries no secret, the excerpt of a body, first has the secrets of the request (the header
+     * Downloads the schema and returns it as SDL. A text of a server that goes into a message, the messages of the {@code errors} and
+     * the excerpt of a body, is shown only when the request carries no secret, and first has the secrets of the request (the header
      * values and the query of the endpoint) replaced by {@value Redaction#MASK}, because a server can echo them. When the request
-     * carries a secret, a message leaves the body of the answer out and names its status and content type instead, because no list
-     * of the encodings in which a server can echo a secret is complete.
+     * carries a secret, a message leaves the body of the answer out and names its status and content type instead, and leaves the
+     * messages of the errors out and counts them, because no list of the encodings in which a server can echo a secret is complete.
      *
      * @param request the endpoint, the headers and the timeouts
      * @return the SDL, with a single line feed at the end
@@ -105,7 +105,7 @@ public final class SchemaDownload {
         List<String> errors = errors(body, redaction);
         if (response.status() != 200) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with HTTP status " + response.status()
-                    + statusHint(response.status()) + errorsOf(errors) + (errors.isEmpty() ? bodyOf(response, redaction) : ""));
+                    + statusHint(response.status()) + errorsOf(errors, redaction) + (errors.isEmpty() ? bodyOf(response, redaction) : ""));
         }
         if (body == null) {
             throw new SchemaDownloadException("The answer of " + shown + " is not a JSON object. Check that the endpoint is a GraphQL"
@@ -113,7 +113,7 @@ public final class SchemaDownload {
         }
         if (!errors.isEmpty()) {
             throw new SchemaDownloadException("The GraphQL endpoint " + shown + " answered with errors" + introspectionHint(errors)
-                    + errorsOf(errors));
+                    + errorsOf(errors, redaction));
         }
         if (!(body.get("data") instanceof Map<?, ?> data) || !(data.get("__schema") instanceof Map<?, ?>)) {
             throw new SchemaDownloadException("The answer of " + shown + " has no data.__schema. The server may have introspection"
@@ -253,10 +253,18 @@ public final class SchemaDownload {
         return messages;
     }
 
-    private static String errorsOf(List<String> errors) {
+    /**
+     * The errors for a message: their texts, redacted, when the request carried no secret. With a secret only their number is shown,
+     * because a server can write a secret in any encoding and no list of encodings is complete.
+     */
+    private static String errorsOf(List<String> errors, Redaction redaction) {
         String separator = "\n";
         if (errors.isEmpty()) {
             return "";
+        }
+        if (redaction.hasSecrets()) {
+            return errors.size() == 1 ? ": 1 GraphQL error (its message is omitted because the request carried credentials)"
+                    : ": " + errors.size() + " GraphQL errors (their messages are omitted because the request carried credentials)";
         }
         StringBuilder text = new StringBuilder(":");
         for (int i = 0; i < Math.min(errors.size(), MAX_ERRORS_SHOWN); i++) {

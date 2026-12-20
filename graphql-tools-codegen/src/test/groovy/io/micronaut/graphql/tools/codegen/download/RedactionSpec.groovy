@@ -19,7 +19,7 @@ import spock.lang.Specification
 
 /**
  * The replacement of the secrets of a request in the text of a server. A message shows only the texts that go through it: the
- * messages of the GraphQL errors, the messages of exceptions and, for a request without a secret, the excerpt of a body.
+ * messages of the GraphQL errors and the excerpt of a body, for a request without a secret, and the messages of exceptions.
  */
 class RedactionSpec extends Specification {
 
@@ -77,6 +77,64 @@ class RedactionSpec extends Specification {
         'bad other pa%2fpw-66'               | ['pw-66']
         'bad space a+s3cret-55'              | ['s3cret']
         'bad space a%20s3cret-55'            | ['s3cret']
+    }
+
+    def "a header value in the text of a server is hidden"() {
+        given:
+        def redaction = of(['Authorization': 'Bearer s3cret-token-9', 'X-Api-Key': 'key-s3cret-77'])
+
+        expect:
+        def text = redaction.apply('invalid credentials Bearer s3cret-token-9 and key-s3cret-77')
+        text.contains('invalid credentials')
+        text.contains(Redaction.MASK)
+        !text.contains('s3cret')
+    }
+
+    def "a part of a header value, a decoded credential and an escaped value are hidden as well"() {
+        given:
+        def basic = 'Basic ' + Base64.encoder.encodeToString('alice:p4ssw0rd-s3cret'.getBytes('UTF-8'))
+        def redaction = of(['Authorization': basic, 'X-Quoted': 'q"uo\\ted-s3cret'])
+
+        expect:
+        def result = redaction.apply(text)
+        result.contains(Redaction.MASK)
+        !result.contains('s3cret')
+        !result.contains('p4ssw0rd')
+
+        where:
+        text << ['user alice p4ssw0rd-s3cret', 'the password p4ssw0rd-s3cret', 'json {"v":"q\\"uo\\\\ted-s3cret"}', 'raw q"uo\\ted-s3cret']
+    }
+
+    def "the query of the endpoint is hidden when a server echoes the URL"() {
+        given:
+        def redaction = of([:], 'http://localhost/graphql?apikey=qk-s3cret-1234&x=y')
+
+        expect:
+        def text = redaction.apply('failed for /graphql?apikey=qk-s3cret-1234&x=y key qk-s3cret-1234&x=y')
+        text.contains('failed for /graphql?')
+        !text.contains('s3cret')
+        !text.contains('apikey=')
+    }
+
+    def "a value with a space is hidden in both of its URL encodings and as written"() {
+        expect:
+        def text = of([:], 'http://localhost/graphql?apikey=qk+s3cret-55').apply(body)
+        text.contains(Redaction.MASK)
+        !text.contains('s3cret')
+
+        where:
+        body << ['bad apikey qk+s3cret-55', 'bad apikey qk%20s3cret-55', 'bad apikey qk s3cret-55']
+    }
+
+    def "a secret that a header value and a query value share the encodings with is hidden in every one"() {
+        expect:
+        def text = of(['X-Api-Key': 'k/s3cr\u00e9t-91'], 'http://localhost/graphql?apikey=qk%2Fp4ss-55').apply(body)
+        text.contains(Redaction.MASK)
+        !text.contains('s3cr')
+        !text.contains('p4ss')
+
+        where:
+        body << ['bad key k%2fs3cr%c3%a9t-91', 'bad apikey qk%2fp4ss-55']
     }
 
     def "a text without a secret is left as it is"() {

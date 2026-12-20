@@ -111,6 +111,8 @@ class SchemaDownloadSpec extends Specification {
             ['application/json', Json.quote(Json.quote('key&part-s3cret'))],
     ]
 
+    static final String ERRORS_OMITTED_ONE = '1 GraphQL error (its message is omitted because the request carried credentials)'
+
     static final String OMITTED = 'the response body is omitted because the request carried credentials'
 
     @AutoCleanup FakeGraphQLServer server = new FakeGraphQLServer()
@@ -607,7 +609,7 @@ class SchemaDownloadSpec extends Specification {
         !e.message.contains('s3cret')
     }
 
-    def "a server that echoes the headers in an error message does not get them into the message, on any status"() {
+    def "a server that echoes the headers in an error message gets the messages left out, on any status"() {
         given:
         server.handler = { exchange, received ->
             def echoed = 'invalid credentials ' + received.header('Authorization') + ' and ' + received.header('X-Api-Key')
@@ -619,30 +621,12 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.contains('invalid credentials')
-        e.message.contains(Redaction.MASK)
+        e.message.contains(ERRORS_OMITTED_ONE)
+        !e.message.contains('invalid credentials')
         !e.message.contains('s3cret')
 
         where:
         status << [200, 400, 401]
-    }
-
-    def "a part of a header value, a decoded credential and an escaped value are hidden as well"() {
-        given:
-        def basic = 'Basic ' + Base64.encoder.encodeToString('alice:p4ssw0rd-s3cret'.getBytes('UTF-8'))
-        server.canned(500, errorsOf(text))
-
-        when:
-        SchemaDownload.fetch(request(['Authorization': basic, 'X-Quoted': 'q"uo\\ted-s3cret']))
-
-        then:
-        def e = thrown(SchemaDownloadException)
-        e.message.contains(Redaction.MASK)
-        !e.message.contains('s3cret')
-        !e.message.contains('p4ssw0rd')
-
-        where:
-        text << ['user alice p4ssw0rd-s3cret', 'the password p4ssw0rd-s3cret', 'json {"v":"q\\"uo\\\\ted-s3cret"}', 'raw q"uo\\ted-s3cret']
     }
 
     def "a short header value such as a flag is not a secret: the message keeps its text"() {
@@ -656,58 +640,6 @@ class SchemaDownloadSpec extends Specification {
         def e = thrown(SchemaDownloadException)
         e.message.contains('failed 1 of 10 checks')
         !e.message.contains(Redaction.MASK)
-    }
-
-    def "the query of the endpoint is hidden when a server echoes the URL"() {
-        given:
-        server.handler = { exchange, received ->
-            FakeGraphQLServer.respond(exchange, 500, 'application/json',
-                    errorsOf('failed for ' + received.uri + ' key ' + received.uri.substring(received.uri.indexOf('=') + 1)))
-        }
-
-        when:
-        SchemaDownload.fetch(request([:], '/graphql?apikey=qk-s3cret-1234&x=y'))
-
-        then:
-        def e = thrown(SchemaDownloadException)
-        e.message.contains('failed for /graphql?')
-        !e.message.contains('s3cret')
-        !e.message.contains('apikey=')
-    }
-
-    def "a secret that the server echoes with lower-case percent escapes or %20 is hidden in an error message"() {
-        given:
-        server.canned(500, errorsOf(text))
-
-        when:
-        SchemaDownload.fetch(request(['X-Api-Key': 'k/s3cr\u00e9t-91'], '/graphql?apikey=qk%2Fp4ss-55&other=pa%2fpw-66&x=y'))
-
-        then:
-        def e = thrown(SchemaDownloadException)
-        e.message.contains(Redaction.MASK)
-        !e.message.contains('s3cr')
-        !e.message.contains('p4ss')
-        !e.message.contains('pw-66')
-
-        where:
-        text << ['bad key k%2fs3cr%c3%a9t-91', 'bad key k%2Fs3cr%C3%A9t-91', 'bad apikey qk%2fp4ss-55', 'bad apikey qk%2Fp4ss-55',
-                 'bad other pa%2Fpw-66', 'bad other pa%2fpw-66']
-    }
-
-    def "a value with a space is hidden in both of its URL encodings, in an error message"() {
-        given:
-        server.canned(500, errorsOf(text))
-
-        when:
-        SchemaDownload.fetch(request([:], '/graphql?apikey=qk+s3cret-55'))
-
-        then:
-        def e = thrown(SchemaDownloadException)
-        e.message.contains(Redaction.MASK)
-        !e.message.contains('s3cret')
-
-        where:
-        text << ['bad apikey qk+s3cret-55', 'bad apikey qk%20s3cret-55', 'bad apikey qk s3cret-55']
     }
 
     def "a number that no parser can read is an answer that is no JSON object, not an unchecked exception"() {
@@ -788,19 +720,64 @@ class SchemaDownloadSpec extends Specification {
         'application/x-key-part-s3cret' | 'another content type'
     }
 
-    def "the structured error messages stay when the request carries a secret"() {
+    def "a request that carries a secret gets the messages of the GraphQL errors left out, whatever way the server writes the secret"() {
         given:
-        server.canned(500, errorsOf('bad key key&part-s3cret and key%26part-s3cret'))
+        server.canned(status, '{"errors":[{"message":' + Json.quote(message) + '}]}', 'application/json')
 
         when:
         SchemaDownload.fetch(request(['X-Api-Key': SECRET]))
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("The GraphQL endpoint ${server.url()} answered with HTTP status 500:\n  - bad key ")
-        e.message.contains(Redaction.MASK)
-        !e.message.contains(OMITTED)
-        !e.message.contains('part-s3cret')
+        e.message == "The GraphQL endpoint ${server.url()} answered with " +
+                (status == 200 ? 'errors' : "HTTP status ${status}") + ": ${ERRORS_OMITTED_ONE}"
+        !SECRET_FRAGMENTS.any { e.message.contains(it) }
+
+        where:
+        [status, message] << [[200, 500], ['bad key key&amp;part-s3cret', 'bad key key&#38;part-s3cret', 'bad key key&#x26;part-s3cret',
+                                           'bad key key%26part-s3cret', 'bad key key\\u0026part-s3cret', 'bad key key&part-s3cret']].combinations()
+    }
+
+    def "the messages of a double-JSON-escaped echo are left out, and the errors are counted"() {
+        given:
+        server.canned(status, '{"errors":[{"message":' + Json.quote(Json.quote(SECRET)) + '},{"message":"x"},{"extensions":{}}]}', 'application/json')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': SECRET]))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.endsWith(": 3 GraphQL errors (their messages are omitted because the request carried credentials)")
+        !SECRET_FRAGMENTS.any { e.message.contains(it) }
+        !e.message.contains('  - ')
+
+        where:
+        status << [200, 500]
+    }
+
+    def "the hint for disabled introspection stays when the messages are left out"() {
+        given:
+        server.canned(200, errorsOf('GraphQL introspection is not allowed key&amp;part-s3cret'))
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': SECRET]))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} answered with errors (the server seems to have introspection disabled, so its schema" +
+                " cannot be downloaded): ${ERRORS_OMITTED_ONE}"
+    }
+
+    def "a request without a secret gets the messages of the GraphQL errors"() {
+        given:
+        server.canned(500, errorsOf('bad key key&part-s3cret'))
+
+        when:
+        SchemaDownload.fetch(request(['X-Debug': '1']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500:\n  - bad key key&part-s3cret"
     }
 
     def "a request without a secret gets the excerpt of the body, on a status other than 200 and on an answer that is no JSON object"() {
