@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -58,6 +59,13 @@ public final class SchemaDownload {
 
     private static final int MAX_ERRORS_SHOWN = 5;
     private static final int EXCERPT_LENGTH = 200;
+
+    /**
+     * The content types that a message names when the body is left out. The header is text of the server too, so any other value is
+     * shown as {@code another content type}: a server could write a secret into it.
+     */
+    private static final Set<String> KNOWN_CONTENT_TYPES = Set.of("application/json", "application/graphql-response+json", "text/html",
+            "text/plain", "application/xml", "text/xml", "application/problem+json");
     private static final int MAX_LINKS = 40;
 
     private SchemaDownload() {
@@ -116,8 +124,11 @@ public final class SchemaDownload {
         try {
             return IntrospectionSdl.toSdl(schemaData);
         } catch (IllegalArgumentException e) {
-            throw new SchemaDownloadException("The introspection result of " + shown + " does not describe a valid schema: "
-                    + redaction.apply(e.getMessage()));
+            // the message quotes names of the answer, which is text of the server: left out, as the body is, when the request carried
+            // a secret
+            throw new SchemaDownloadException("The introspection result of " + shown + " does not describe a valid schema"
+                    + (redaction.hasSecrets() ? " (the details are omitted because the request carried credentials)"
+                    : ": " + redaction.apply(e.getMessage())));
         }
     }
 
@@ -282,7 +293,8 @@ public final class SchemaDownload {
         if (!redaction.hasSecrets()) {
             return excerpt(redaction.applyToBody(response.body()));
         }
-        String contentType = response.contentType().isEmpty() ? "no content type" : "content type " + redaction.apply(response.contentType());
+        String contentType = response.contentType().isEmpty() ? "no content type"
+                : KNOWN_CONTENT_TYPES.contains(response.contentType()) ? "content type " + response.contentType() : "another content type";
         return " (" + contentType + "; the response body is omitted because the request carried credentials)";
     }
 

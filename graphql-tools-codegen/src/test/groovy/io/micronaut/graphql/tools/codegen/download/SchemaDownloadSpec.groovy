@@ -476,6 +476,19 @@ class SchemaDownloadSpec extends Specification {
         e.message.startsWith("The introspection result of ${server.url()} does not describe a valid schema: ")
     }
 
+    def "a request that carries a secret gets the details of an invalid introspection result left out, since they quote the answer"() {
+        given:
+        server.canned(200, '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"a","args":[],"type":{"kind":"OBJECT","name":"key&amp;part-s3cret"}}],"interfaces":[]}],"directives":[]}}}')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': SECRET]))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The introspection result of ${server.url()} does not describe a valid schema (the details are omitted because the request carried credentials)"
+        !SECRET_FRAGMENTS.any { e.message.contains(it) }
+    }
+
     def "a malformed result map is reported, not thrown as a runtime exception"() {
         given:
         server.canned(200, '{"data":{"__schema":{"types":"none"}}}')
@@ -771,6 +784,8 @@ class SchemaDownloadSpec extends Specification {
         'text/plain;charset=key&amp;1' | 'content type text/plain'
         'not a media type'             | 'no content type'
         'x/' + 'y' * 100               | 'no content type'
+        'text/Key-Part-S3cret'         | 'another content type'
+        'application/x-key-part-s3cret' | 'another content type'
     }
 
     def "the structured error messages stay when the request carries a secret"() {

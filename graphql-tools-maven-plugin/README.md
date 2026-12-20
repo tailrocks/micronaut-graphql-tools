@@ -64,7 +64,7 @@ executable when a compiler-local toolchain chooses a different JDK.
   `SchemaDownloadRequest` of `codegen` from `endpoint`, `headers`, `connectTimeout` and `readTimeout` (ISO-8601 durations, because Plexus has no
   `Duration` converter), calls `SchemaDownload.download` and writes `outputFile` only when the text differs. A failure is a
   `MojoExecutionException` with the reason and no header value of four or more characters; when the request carries a secret (such a header
-  value, or a query or a fragment on the endpoint) the message leaves the body of the answer out and names its status and content type;
+  value, or a query or a fragment on the endpoint) the message leaves the body of the answer out and names its status and, when it is a common one, its content type;
   `skip` skips the goal.
 - Client mode: the goal gives the generator the operation directories by label (`withOperationDirectories`; the label is the path of the
   directory relative to the project, so the diagnostic of two operations of one name shows `src/main/graphql/Books.graphql` and
