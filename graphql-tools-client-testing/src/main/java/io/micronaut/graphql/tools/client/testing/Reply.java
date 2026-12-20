@@ -169,9 +169,9 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
      * @param headers the headers in the order they are written; a name with several values is written as several lines; a name is an
      *                HTTP token and no name or value has a CR or LF
      * @param body    the body text, sent as UTF-8; empty for a {@code 204} or {@code 304}
-     * @throws IllegalArgumentException when the status is out of range, a header name is not an HTTP token, a header name or value has
-     *                                  a CR or LF, or the status is {@code 204} or {@code 304} and the body is not empty
-     * @throws NullPointerException     when the headers, a name, a value or the body is {@code null}
+     * <p>The constructor throws {@link IllegalArgumentException} when the status is out of range, a header name is not an HTTP
+     * token, a header name or value has a CR or LF, or the status is {@code 204} or {@code 304} and the body is not empty
+     * <p>The constructor throws {@link NullPointerException} when the headers, a name, a value or the body is {@code null}
      */
     record Response(int status, Map<String, List<String>> headers, String body) implements Reply {
 
@@ -300,8 +300,8 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
      * Sends the head of a response and half of its body, then closes the connection.
      *
      * @param response the response that is cut short, with a body of at least two bytes
-     * @throws IllegalArgumentException when the body is shorter than two bytes
-     * @throws NullPointerException     when the response is {@code null}
+     * <p>The constructor throws {@link IllegalArgumentException} when the body is shorter than two bytes
+     * <p>The constructor throws {@link NullPointerException} when the response is {@code null}
      */
     record Truncated(Response response) implements Reply {
 
@@ -319,8 +319,8 @@ public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Tr
      *
      * @param delay the pause
      * @param then  the reply after the pause
-     * @throws IllegalArgumentException when the delay is negative
-     * @throws NullPointerException     when the delay or the reply is {@code null}
+     * <p>The constructor throws {@link IllegalArgumentException} when the delay is negative
+     * <p>The constructor throws {@link NullPointerException} when the delay or the reply is {@code null}
      */
     record Delayed(Duration delay, Reply then) implements Reply {
 
