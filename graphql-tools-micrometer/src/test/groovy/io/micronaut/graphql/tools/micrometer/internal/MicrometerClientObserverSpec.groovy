@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.micrometer.internal
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micronaut.graphql.tools.client.OperationType
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics
 import spock.lang.Specification
 
@@ -30,7 +30,7 @@ class MicrometerClientObserverSpec extends Specification {
         def token = observer.start('Lookup', OperationType.MUTATION)
 
         when:
-        observer.end(token, 'Lookup', OperationType.MUTATION, ClientRequestOutcome.SUCCESS)
+        observer.end(token, 'Lookup', OperationType.MUTATION, GraphQLClientOutcome.SUCCESS)
 
         then:
         def timer = registry.find(GraphQLMetrics.CLIENT_REQUEST_TIMER)
@@ -51,9 +51,9 @@ class MicrometerClientObserverSpec extends Specification {
         def anonymous = observer.start(null, OperationType.QUERY)
 
         when:
-        observer.end(first, 'First', OperationType.QUERY, ClientRequestOutcome.SUCCESS)
-        observer.end(second, 'Second', OperationType.QUERY, ClientRequestOutcome.ERROR)
-        observer.end(anonymous, null, OperationType.QUERY, ClientRequestOutcome.ERROR)
+        observer.end(first, 'First', OperationType.QUERY, GraphQLClientOutcome.SUCCESS)
+        observer.end(second, 'Second', OperationType.QUERY, GraphQLClientOutcome.ERROR)
+        observer.end(anonymous, null, OperationType.QUERY, GraphQLClientOutcome.ERROR)
 
         then:
         registry.find(GraphQLMetrics.CLIENT_REQUEST_TIMER)

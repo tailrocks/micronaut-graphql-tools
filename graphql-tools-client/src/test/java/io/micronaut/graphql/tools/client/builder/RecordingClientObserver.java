@@ -13,12 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/**
- * Internal hooks for client-call observers contributed by optional modules.
- *
- * <p><b>Audience.</b> Internal. Not part of the API.</p>
- */
-@Internal
-package io.micronaut.graphql.tools.client.internal.observer;
+package io.micronaut.graphql.tools.client.builder;
 
-import io.micronaut.core.annotation.Internal;
+import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Singleton;
+
+/**
+ * An observer bean that records what it sees, for the spec of the clients that an application context creates. It exists only
+ * where the spec switches it on.
+ */
+@Singleton
+@Requires(property = "builder-parity.observer", value = "true")
+public class RecordingClientObserver extends RecordingObserver {
+}
