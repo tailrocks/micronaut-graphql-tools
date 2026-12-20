@@ -129,6 +129,7 @@ public final class WebSocketScenario {
             return errors.stream().map(error -> {
                 Map<String, Object> extensions = new LinkedHashMap<>(error.getExtensions() == null ? Map.of() : error.getExtensions());
                 extensions.put("stream", "customized");
+                extensions.put("customizerOnEventLoop", Thread.currentThread() instanceof NonBlocking);
                 return (GraphQLError) GraphqlErrorBuilder.newError()
                         .message(error.getMessage()).path(error.getPath()).locations(error.getLocations())
                         .errorType(error.getErrorType()).extensions(extensions).build();
@@ -268,6 +269,16 @@ public final class WebSocketScenario {
             return ticks(count).doOnCancel(() -> cancelled.operations.add(operation));
         }
 
+        public Flux<Tick> flood(int count) {
+            // all the events at once, into a buffer of the source: it does not wait for the demand of the client
+            return Flux.<Tick>create(sink -> {
+                for (int number = 0; number < count; number++) {
+                    sink.next(new Tick(number, true));
+                }
+                sink.complete();
+            }).doOnCancel(cancelled.count::incrementAndGet);
+        }
+
         public Flux<Tick> endless() {
             return Flux.interval(Duration.ofMillis(20))
                     .map(number -> new Tick(number.intValue(), true))
@@ -319,6 +330,11 @@ public final class WebSocketScenario {
 
         public CompletionStage<String> echoAgain(Tick tick, DataLoader<Integer, String> loader) {
             return loader.load(1);
+        }
+
+        public String slow(Tick tick) throws InterruptedException {
+            TimeUnit.MILLISECONDS.sleep(5);
+            return "slow";
         }
 
         public String broken(Tick tick) {
