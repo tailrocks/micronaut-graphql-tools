@@ -36,6 +36,8 @@ type Subscription {
   ticks(count: Int!): Tick!
   # emits count ticks like ticks, and records the operation under which it runs when it is cancelled
   tracked(count: Int!, operation: String!): Tick!
+  # emits count ticks at once, whatever the client has asked for, like a source with a buffer of its own
+  flood(count: Int!): Tick!
   # never completes: it ends when the client completes it or closes the connection
   endless: Tick!
   # the publisher fails with an exception that has no mapper
@@ -59,5 +61,7 @@ type Tick {
   echo: String
   echoAgain: String
   broken: String
+  # takes 5 ms to resolve, so a stream of many events outruns the thread that resolves them
+  slow: String!
   eventLabel: String!
 }

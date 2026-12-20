@@ -59,15 +59,16 @@ public final class FieldExecutionPlanner {
      * @param conversionService converts a reactive type that is not a {@code Publisher} (RxJava) to one
      * @param fieldExecutor     the executor that {@code @ExecuteOn} names when it differs from the executor of the operation, else null
      * @param errorHandler      the handler that makes the errors of a failing subscription publisher, or null
+     * @param pendingEvents     the bound of the events of a subscription that wait for a WebSocket client, or null for none
      * @return the fetcher of the field
      */
     public static DataFetcher<Object> plan(DataFetcher<Object> method, ReturnVerdict verdict, boolean subscriptionField,
                                            ConversionService conversionService, @Nullable Executor fieldExecutor,
-                                           @Nullable DataFetcherExceptionHandler errorHandler) {
+                                           @Nullable DataFetcherExceptionHandler errorHandler, @Nullable StreamDataFetcher.PendingEvents pendingEvents) {
         if (subscriptionField) {
             // the hop of an @ExecuteOn runs the method on its executor; the stream fetcher wraps the publisher that comes back
             return new StreamDataFetcher(fieldExecutor == null ? method : new ExecutorHopDataFetcher(fieldExecutor, method), conversionService,
-                    errorHandler);
+                    errorHandler, pendingEvents);
         }
         DataFetcher<Object> adapted = verdict.reactive() == ReturnVerdict.Reactive.NONE ? method
                 : new PublisherAdaptingDataFetcher(method, verdict.reactive() == ReturnVerdict.Reactive.MULTI, conversionService);

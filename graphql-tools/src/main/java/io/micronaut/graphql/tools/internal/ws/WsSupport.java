@@ -119,6 +119,21 @@ final class WsSupport {
     }
 
     /**
+     * The operation of a {@code subscribe} that is answered without running, for the customizers of the error that rejects it.
+     *
+     * @param data  the operation
+     * @param state the state of the connection
+     * @return a holder with the view of the operation, or an empty one when the invocation is not the library's and so customizes nothing
+     */
+    AtomicReference<GraphQLExecutionRequest> rejected(GraphQLInvocationData data, WsSessionState state) {
+        AtomicReference<GraphQLExecutionRequest> operation = new AtomicReference<>();
+        if (invocation instanceof LibraryGraphQLInvocation library) {
+            operation.set(library.rejected(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), ConvertibleValues.of(state.attributes())));
+        }
+        return operation;
+    }
+
+    /**
      * Applies the errors customizers of the library's invocation to an outer result; each event is a response of its own.
      *
      * @param result    the outer result

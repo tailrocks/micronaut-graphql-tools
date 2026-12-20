@@ -96,8 +96,10 @@ class TickFailureMapper : GraphQLExceptionMapper<TickFailure> {
 @Requires(property = "tck.scenario", value = "websocket")
 class StreamCustomizer : GraphQLErrorsCustomizer {
 
+    // an error without a path (the library's own errors have none) stays without one: an empty Kotlin list would reach the
+    // JSON mapper, which a native image cannot reflect on
     override fun customize(errors: List<GraphQLError>): List<GraphQLError> = errors.map { error ->
-        MappedError(error.message, error.path ?: emptyList(), error.locations?.firstOrNull(), (error.extensions ?: emptyMap()) + ("stream" to "customized"))
+        MappedError(error.message, error.path, error.locations?.firstOrNull(), (error.extensions ?: emptyMap()) + mapOf("stream" to "customized", "customizerOnEventLoop" to (Thread.currentThread() is NonBlocking)))
     }
 }
 
@@ -180,6 +182,13 @@ class WebSocketSubscriptions(private val cancelled: CancelledStreams) {
     fun tracked(count: Int, operation: String): Flux<Tick> =
         ticks(count).doOnCancel { cancelled.operations.add(operation) }
 
+    // all the events at once, into a buffer of the source: it does not wait for the demand of the client
+    fun flood(count: Int): Flux<Tick> =
+        Flux.create<Tick> { sink ->
+            repeat(count) { number -> sink.next(Tick(number, true)) }
+            sink.complete()
+        }.doOnCancel { cancelled.count.incrementAndGet() }
+
     fun endless(): Flux<Tick> =
         Flux.interval(Duration.ofMillis(20))
             .map { number -> Tick(number.toInt(), true) }
@@ -210,6 +219,11 @@ class TickFields {
     fun echo(tick: Tick, loader: DataLoader<Int, String>): CompletionStage<String> = loader.load(1)
 
     fun echoAgain(tick: Tick, loader: DataLoader<Int, String>): CompletionStage<String> = loader.load(1)
+
+    fun slow(tick: Tick): String {
+        Thread.sleep(5)
+        return "slow"
+    }
 
     fun broken(tick: Tick): String? {
         throw IllegalStateException("secret internal detail")

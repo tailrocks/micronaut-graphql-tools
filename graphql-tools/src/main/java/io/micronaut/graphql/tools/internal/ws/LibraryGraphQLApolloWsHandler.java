@@ -256,7 +256,7 @@ public class LibraryGraphQLApolloWsHandler {
         GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
-        if (!state.register(id, handle)) {
+        if (state.register(id, handle, 0) != WsSessionState.Registration.REGISTERED) {
             LOG.info("Already subscribed to operation {}", id);
             return;
         }

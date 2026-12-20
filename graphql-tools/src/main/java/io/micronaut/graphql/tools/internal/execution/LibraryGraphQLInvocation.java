@@ -272,6 +272,24 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     }
 
     /**
+     * The view of an operation that never ran, for the customizers of the error that rejected it: the same state an execution
+     * has, with the execution input built from the request data, since none was.
+     *
+     * @param data       the query, operation name and variables, and the extensions when it is an {@link ExtensionsInvocationData}
+     * @param transport  how the operation arrived
+     * @param request    the HTTP request or the upgrade request, or null
+     * @param attributes the connection attributes of a WebSocket connection, else empty
+     * @return the view of the rejected operation
+     */
+    public GraphQLExecutionRequest rejected(GraphQLInvocationData data, GraphQLTransport transport, @Nullable HttpRequest<?> request,
+                                            ConvertibleValues<Object> attributes) {
+        PropagatedContext captured = ExecutionState.withRequest(PropagatedContext.getOrEmpty(), transport, request);
+        ExecutionState state = new ExecutionState(captured, transport, request, null, attributes, executor, customizerName);
+        state.executionInput(newInput(data).build());
+        return state;
+    }
+
+    /**
      * @return the executor that runs the operations, or null when they run on the calling thread ({@code none})
      */
     @Nullable

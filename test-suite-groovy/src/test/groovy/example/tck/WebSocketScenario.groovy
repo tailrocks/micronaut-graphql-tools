@@ -38,6 +38,7 @@ import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
+import reactor.core.publisher.FluxSink
 import reactor.core.scheduler.NonBlocking
 
 import java.time.Duration
@@ -46,6 +47,7 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.function.Consumer
 
 // The fixtures of the TCK scenario `websocket`: a connection interceptor that accepts a token, a subscription whose events
 // come from a thread that declares itself an event-loop thread, and a counter of the streams that were cancelled.
@@ -122,6 +124,7 @@ class StreamCustomizer implements GraphQLErrorsCustomizer {
         return errors.collect { GraphQLError error ->
             Map<String, Object> extensions = new LinkedHashMap<String, Object>(error.extensions ?: [:] as Map<String, Object>)
             extensions.put('stream', 'customized')
+            extensions.put('customizerOnEventLoop', Thread.currentThread() instanceof NonBlocking)
             (GraphQLError) GraphqlErrorBuilder.newError()
                     .message(error.message).path(error.path).locations(error.locations)
                     .errorType(error.errorType).extensions(extensions).build()
@@ -258,6 +261,16 @@ class WebSocketSubscriptions {
         return ticks(count).doOnCancel { cancelled.operations.add(operation) }
     }
 
+    // all the events at once, into a buffer of the source: it does not wait for the demand of the client
+    Flux<Tick> flood(int count) {
+        return Flux.<Tick> create({ FluxSink<Tick> sink ->
+            for (int number = 0; number < count; number++) {
+                sink.next(new Tick(number, true))
+            }
+            sink.complete()
+        } as Consumer<FluxSink<Tick>>).doOnCancel { cancelled.count.incrementAndGet() }
+    }
+
     Flux<Tick> endless() {
         return Flux.interval(Duration.ofMillis(20))
                 .map { Long number -> new Tick(number.intValue(), true) }
@@ -297,6 +310,11 @@ class TickFields {
 
     CompletionStage<String> echoAgain(Tick tick, DataLoader<Integer, String> loader) {
         return loader.load(1)
+    }
+
+    String slow(Tick tick) {
+        Thread.sleep(5)
+        return 'slow'
     }
 
     String broken(Tick tick) {

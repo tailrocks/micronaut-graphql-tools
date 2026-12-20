@@ -59,6 +59,15 @@ final class ConnectionInterceptors {
                 : LibraryGraphQLInvocation.resolveExecutor(toolsConfiguration.getExecution().getExecutor(), executorSelector, beanContext);
     }
 
+    /**
+     * @return the execution executor, where blocking work of a connection runs; {@code null} for {@code executor: none}, where it runs
+     * on the calling thread
+     */
+    @Nullable
+    Executor executor() {
+        return executor;
+    }
+
     /** @return whether a bean decides about the connections; without one every connection is accepted */
     boolean present() {
         return !interceptors.isEmpty();
