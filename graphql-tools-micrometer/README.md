@@ -14,8 +14,9 @@ in the sibling module
 
 ## Responsibility
 
-- One `GraphQLRequestObserver` bean (internal implementation, the public type is from `graphql-tools`) that records server metrics, and one `ClientRequestObserver`
-  bean (`@Internal`, from `graphql-tools-client`) when that module is present.
+- One `GraphQLRequestObserver` bean (an internal implementation of the public observer type of `graphql-tools`) that records server
+  metrics, and one `GraphQLClientObserver` bean (an internal implementation of the public observer type of `graphql-tools-client`)
+  when that module is present.
 - The `graphql.request` server timer and the `graphql.client.requests` timer for dispatched HTTP queries and mutations, both
   tagged by operation name (capped, with `other` and `anonymous`) and outcome. The client timer is also tagged by operation type. `GraphQLMeterTags` beans of an application add tags to the server timer. The DataLoader counters
   (`graphql.dataloader.batches`, `.batch.keys`) and the batch timer `graphql.dataloader.batch.duration` (tags `loader` and `outcome`; one `BatchObserver` bean, `@Internal`, off unless `micronaut.graphql.tools.execution.data-loader-timing` is true) are guarded by `@RequiresMetrics` and

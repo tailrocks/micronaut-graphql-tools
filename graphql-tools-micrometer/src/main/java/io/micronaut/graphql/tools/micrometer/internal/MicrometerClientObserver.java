@@ -23,8 +23,8 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.client.OperationType;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
 
@@ -36,10 +36,10 @@ import java.util.Locale;
 @Internal
 @Singleton
 @RequiresMetrics
-@Requires(classes = {MeterRegistry.class, ClientRequestObserver.class})
+@Requires(classes = {MeterRegistry.class, GraphQLClientObserver.class})
 @Requires(beans = MeterRegistry.class)
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
-final class MicrometerClientObserver implements ClientRequestObserver {
+final class MicrometerClientObserver implements GraphQLClientObserver {
 
     private final MeterRegistry registry;
     private final OperationNames operations;
@@ -55,10 +55,10 @@ final class MicrometerClientObserver implements ClientRequestObserver {
     }
 
     @Override
-    public void end(Object token, @Nullable String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+    public void end(Object token, @Nullable String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
         ((Timer.Sample) token).stop(registry.timer(GraphQLMetrics.CLIENT_REQUEST_TIMER,
                 GraphQLMetrics.OPERATION_TAG, operations.tag(operationName),
                 GraphQLMetrics.OPERATION_TYPE_TAG, operationType.name().toLowerCase(Locale.ROOT),
-                GraphQLMetrics.OUTCOME_TAG, outcome == ClientRequestOutcome.ERROR ? GraphQLMetrics.ERROR : GraphQLMetrics.SUCCESS));
+                GraphQLMetrics.OUTCOME_TAG, outcome == GraphQLClientOutcome.ERROR ? GraphQLMetrics.ERROR : GraphQLMetrics.SUCCESS));
     }
 }
