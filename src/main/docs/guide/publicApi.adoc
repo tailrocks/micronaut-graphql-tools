@@ -43,7 +43,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
-|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
+|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `PersistedQueryMode`, `SharedDataLoaderConfiguration`
 |`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLDocumentProviderDecorator`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
@@ -53,6 +53,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
+|`io.micronaut.graphql.tools.persisted` |`PersistedQueryStore`
 |`io.micronaut.graphql.tools.resolver` |`MutationResolver`, `QueryResolver`, `SubscriptionResolver`, `TypeResolver`
 |`io.micronaut.graphql.tools.websocket` |`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`
 |===

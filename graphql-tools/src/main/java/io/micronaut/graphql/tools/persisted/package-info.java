@@ -1,0 +1,21 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/**
+ * The seam of the persisted-query modes ({@code micronaut.graphql.tools.persisted-queries.mode}): the store that maps the SHA-256 hash of a query to its text. Key types: {@link io.micronaut.graphql.tools.persisted.PersistedQueryStore}.
+ *
+ * <p><b>Audience.</b> Public API. An application implements the store as a bean to keep its persisted queries somewhere of its own.</p>
+ */
+package io.micronaut.graphql.tools.persisted;
