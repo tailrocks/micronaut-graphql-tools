@@ -78,7 +78,7 @@ public final class DownloadSchemaMojo extends AbstractMojo {
      * The most bytes of the response of the server that are read, a whole number such as {@code 16777216}; a longer response fails the
      * goal before it is parsed. The default is 16 MiB, which holds the introspection result of a schema of about 800 types of 25 fields
      * each, with arguments and descriptions. The largest value is 256 MiB (268435456). The response is parsed as JSON with a limit of
-     * 2,000,000 values as well, which this setting does not change.
+     * one value per 8 bytes of this setting as well.
      */
     @Parameter(property = PROPERTY + "max.response.bytes", defaultValue = "16777216")
     private String maxResponseBytes;

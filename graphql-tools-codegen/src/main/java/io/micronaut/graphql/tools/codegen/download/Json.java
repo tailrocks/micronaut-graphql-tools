@@ -31,15 +31,18 @@ import java.util.Map;
 final class Json {
 
     /**
-     * The most values (objects, arrays, strings, numbers and literals) that a document may hold: the size of the byte limit does not
-     * bound what is built from it, because {@code [{"a":0},...]} is two values in eight bytes. Measured on JDK 25 with graphql-java
-     * introspection of synthetic schemas (900 to 2,000 types of 25 fields with arguments): 66,000 to 72,000 values per MiB, so a result
-     * at the default limit of 16 MiB holds at most 1.15 million values, and the budget is 1.7 times that. A parsed value retains 77 bytes
-     * of heap in such a result (154 MiB at the budget), 71 bytes in the shape above (136 MiB) and 135 bytes at worst, in objects that
-     * nest a hundred deep (257 MiB). Without the budget, 16 MiB of that shape holds 4.2 million values and retains about 300 MiB (476 MiB
-     * before the readers shared the names of members).
+     * The bytes of the response limit per value that a document may hold (objects, arrays, strings, numbers and literals): the byte
+     * limit does not bound what is built from it, because {@code [{"a":0},...]} is two values in eight bytes. Measured on JDK 25 with
+     * graphql-java introspection of synthetic schemas (900 to 2,000 types of 25 fields with arguments): 66,000 to 72,000 values per MiB,
+     * while one value per 8 bytes is 131,072 per MiB, 1.8 times that. At the default limit of 16 MiB the budget is 2,097,152 values; a
+     * parsed value retains 77 bytes of heap in an introspection result (161 MiB at that budget), 71 bytes in the shape above (142 MiB)
+     * and 135 bytes at worst, in objects that nest a hundred deep. Without the budget, 16 MiB of that shape holds 4.2 million values
+     * and retains about 300 MiB (476 MiB before the readers shared the names of members).
      */
-    static final int MAX_VALUES = 2_000_000;
+    static final int BYTES_PER_VALUE = 8;
+
+    /** The budget of values for the default response limit, the one {@link #parse(String)} uses. */
+    static final int MAX_VALUES = maxValues(SchemaDownloadRequest.DEFAULT_MAX_RESPONSE_BYTES);
 
     /** Deep enough for any introspection result, whose nesting is bounded by the type references, and shallow enough for the stack. */
     private static final int MAX_DEPTH = 256;
@@ -56,6 +59,16 @@ final class Json {
     private Json(String text, int maxValues) {
         this.text = text;
         this.maxValues = maxValues;
+    }
+
+    /**
+     * The most values that a response of at most {@code maxResponseBytes} bytes may hold: one per {@link #BYTES_PER_VALUE} bytes.
+     *
+     * @param maxResponseBytes the limit of the response
+     * @return the budget of values
+     */
+    static int maxValues(long maxResponseBytes) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(1, maxResponseBytes / BYTES_PER_VALUE));
     }
 
     /**

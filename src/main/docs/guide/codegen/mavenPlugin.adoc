@@ -107,7 +107,7 @@ mvn graphql-tools:download-schema@download -Dschema.endpoint=https://api.example
 
 |`maxResponseBytes`
 |`micronaut.graphql.tools.schema.download.max.response.bytes`
-|The most bytes of the answer that are read, a whole number of bytes such as `16777216`, greater than zero. The default is `16777216` (16 MiB), which holds the introspection result of a schema of about 800 types of 25 fields each, with arguments and descriptions; the largest value is 256 MiB (268435456 bytes). A longer answer ends the download before it is parsed. The answer is also parsed with a limit of 2,000,000 JSON values (objects, arrays, strings, numbers and literals), whatever this setting says: an introspection result holds 66,000 to 72,000 values per MiB, and the limit keeps a small document of millions of tiny values, which a byte limit does not bound, from exhausting the memory of the build.
+|The most bytes of the answer that are read, a whole number of bytes such as `16777216`, greater than zero. The default is `16777216` (16 MiB), which holds the introspection result of a schema of about 800 types of 25 fields each, with arguments and descriptions; the largest value is 256 MiB (268435456 bytes). A longer answer ends the download before it is parsed. The answer is also parsed with a limit of one JSON value (an object, array, string, number or literal) per 8 bytes of this setting, 2,097,152 values at the default: an introspection result holds 66,000 to 72,000 values per MiB, and the limit keeps a small document of millions of tiny values, which a byte limit does not bound, from exhausting the memory of the build.
 
 |`skip`
 |`micronaut.graphql.tools.schema.download.skip`

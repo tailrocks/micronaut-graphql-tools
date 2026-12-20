@@ -111,8 +111,8 @@ public abstract class DownloadGraphQLSchemaTask extends DefaultTask {
     /**
      * The most bytes of the response of the server that are read; a longer response fails the task before it is parsed. The default is
      * 16 MiB (16777216), which holds the introspection result of a schema of about 800 types of 25 fields each, with arguments and
-     * descriptions; the largest value is 256 MiB (268435456). The response is parsed as JSON with a limit of 2,000,000 values as well,
-     * which this setting does not change.
+     * descriptions; the largest value is 256 MiB (268435456). The response is parsed as JSON with a limit of
+     * one value per 8 bytes of this setting as well.
      *
      * @return the limit in bytes
      */

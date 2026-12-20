@@ -824,7 +824,7 @@ class SchemaDownloadSpec extends Specification {
     }
 
     def "a schema of 800 types of 25 fields with arguments and descriptions downloads under the default limits"() {
-        given: 'an introspection result of about 15 MiB and one million values, near what the defaults of 16 MiB and 2,000,000 values allow'
+        given: 'an introspection result of about 15 MiB and one million values, near what the defaults of 16 MiB and 2,097,152 values allow'
         def types = 800
         def sdl = new StringBuilder('type Query { ' + (0..<types).collect { "t$it(id: ID!, first: Int = 10): T$it" }.join(' ')
                 + ' }\ntype S1 { id: ID! }\ntype S2 { name: String }\n')
@@ -872,10 +872,29 @@ class SchemaDownloadSpec extends Specification {
         then:
         body.length() < SchemaDownloadRequest.DEFAULT_MAX_RESPONSE_BYTES
         def e = thrown(SchemaDownloadException)
-        e.message == "The answer of ${server.url()} (HTTP status 200) holds more than ${Json.MAX_VALUES} JSON values (objects, arrays, strings, numbers and literals), which is no schema, so the download stops."
+        e.message == "The answer of ${server.url()} (HTTP status 200) holds more than ${Json.MAX_VALUES} JSON values (objects, arrays, strings, numbers and literals; one per 8 bytes of maxResponseBytes), which is no schema, so the download stops."
 
         where:
         headers << [[:], ['Authorization': 'Bearer s3cret-token']]
+    }
+
+    def "the budget of values follows maxResponseBytes, one value per 8 bytes"() {
+        given: 'an array of 150 values in 301 bytes'
+        server.canned(200, '[' + '0,' * 149 + '0]')
+
+        when: 'the limit is 800 bytes, a budget of 100 values'
+        SchemaDownload.fetch(request([:], '/graphql', null, null, 800L))
+
+        then:
+        def tight = thrown(SchemaDownloadException)
+        tight.message.contains('(HTTP status 200) holds more than 100 JSON values')
+
+        when: 'the limit is 2000 bytes, a budget of 250 values'
+        SchemaDownload.fetch(request([:], '/graphql', null, null, 2000L))
+
+        then: 'the same answer is parsed, and fails only because it is no JSON object'
+        def loose = thrown(SchemaDownloadException)
+        !loose.message.contains('JSON values')
     }
 
     def "a response over the budget of values is reported with its status, also when the status is an error"() {
