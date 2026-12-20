@@ -43,11 +43,13 @@ import io.micronaut.graphql.tools.internal.LibraryBeanSelection;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ExecutionConfiguration;
 import io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics;
 import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
@@ -87,7 +89,8 @@ import java.util.function.BiConsumer;
  * <p>The order: build the base {@link ExecutionInput} with the {@link ExecutionState} in its GraphQL
  * context and, when the application has batch loader beans, the lazy {@link LazyDataLoaderRegistry}; call the
  * application's customizer (skipped when it is the transport's default); put the state back when the customizer built a
- * fresh input; call the {@code GraphQLContextContributor} beans; run graphql-java. The propagated context is captured once on the calling thread and
+ * fresh input; call the {@code GraphQLContextContributor} beans; call the {@code GraphQLExecutionInputContributor} beans, which
+ * return the input and keep the context and the registry of the execution; run graphql-java. The propagated context is captured once on the calling thread and
  * installed in the hop only when the executing thread does not hold it already.
  * It is captured when {@link #execute} is called, not when the returned publisher is subscribed, so a subscriber on
  * another thread does not lose it.</p>
@@ -118,6 +121,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     @Nullable
     private final GraphQLContextContributor[] contributors;
     @Nullable
+    private final GraphQLExecutionInputContributor[] inputContributors;
+    @Nullable
     private final String customizerName;
     @Nullable
     private final ExecutorService executor;
@@ -133,7 +138,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
     LibraryGraphQLInvocation(GraphQL graphQL, GraphQLExecutionInputCustomizer customizer, GraphQLToolsConfiguration configuration,
                              ExecutorSelector executorSelector, BeanContext beanContext, DataLoaderTable loaders,
-                             List<GraphQLContextContributor> contributors,
+                             List<GraphQLContextContributor> contributors, List<GraphQLExecutionInputContributor> inputContributors,
                              List<GraphQLErrorsCustomizer> errorsCustomizers, @Nullable DisconnectWatcher disconnectWatcher) {
         this.disconnectWatcher = disconnectWatcher;
         this.errorsCustomizers = errorsCustomizers.isEmpty() ? null : errorsCustomizers.toArray(new GraphQLErrorsCustomizer[0]);
@@ -152,6 +157,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.loaders = loaders.isEmpty() ? null : loaders;
         this.table = loaders;
         this.contributors = contributors.isEmpty() ? null : contributors.toArray(new GraphQLContextContributor[0]);
+        this.inputContributors = inputContributors.isEmpty() ? null : inputContributors.toArray(new GraphQLExecutionInputContributor[0]);
         this.executorName = configuration.getExecution().getExecutor();
         this.executor = selected ? resolveExecutor(executorName, executorSelector, beanContext) : null;
         this.timeout = selected ? configuration.getExecution().getTimeout() : null;
@@ -175,7 +181,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      * Runs one operation: the entry point of the transports. {@link #invoke} delegates to it for HTTP; the WebSocket
      * handler calls it with its own transport, the upgrade request, no response and the connection attributes.
      *
-     * @param data       the query, operation name and variables
+     * @param data       the query, operation name and variables, and the extensions when it is an {@link ExtensionsInvocationData}
      * @param transport  how the operation arrived
      * @param request    the HTTP request or the upgrade request, or null
      * @param response   the HTTP response, or null when the transport has none
@@ -497,6 +503,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     .query(data.getQuery())
                     .operationName(data.getOperationName())
                     .variables(data.getVariables());
+            if (data instanceof ExtensionsInvocationData withExtensions) {
+                builder.extensions(withExtensions.getExtensions());
+            }
             BatchCounters counters = null;
             if (loaders != null) {
                 counters = loaders.statistics() ? new BatchCounters() : null;
@@ -564,36 +573,70 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         private void executeAsync(ExecutionInput input) {
             state.executionInput(input);
-            if (contribute(input.getGraphQLContext())) {
+            ExecutionInput contributed = contribute(input);
+            if (contributed != null) {
                 if (state.isCancelled()) {
                     // the timeout fired while the contributors ran: the client has its answer, so no resolver starts
                     complete(cancelled());
                     return;
                 }
-                graphQL.executeAsync(input).whenComplete(this);
+                graphQL.executeAsync(contributed).whenComplete(this);
             }
         }
 
-        /** Runs the contributors, in order; false when one failed and the result is already answered. */
-        private boolean contribute(GraphQLContext context) {
-            if (contributors == null) {
-                return true;
-            }
-            for (GraphQLContextContributor contributor : contributors) {
-                try {
-                    contributor.contribute(context, state);
-                } catch (Exception e) {
-                    if (e instanceof GraphQLError error) {
-                        complete(ExecutionResultImpl.newExecutionResult().data(null).addError(error).build());
-                    } else {
-                        LOG.error("The GraphQLContextContributor {} failed; the operation is answered with an error",
-                                contributor.getClass().getName(), e);
-                        complete(contributorFailed());
+        /** Runs the context contributors, then the input contributors, in order; null when one failed and the result is already answered. */
+        @Nullable
+        private ExecutionInput contribute(ExecutionInput input) {
+            if (contributors != null) {
+                for (GraphQLContextContributor contributor : contributors) {
+                    try {
+                        contributor.contribute(input.getGraphQLContext(), state);
+                    } catch (Exception e) {
+                        answerContributorFailure(e, GraphQLContextContributor.class, contributor);
+                        return null;
                     }
-                    return false;
                 }
             }
-            return true;
+            ExecutionInput current = input;
+            if (inputContributors != null) {
+                for (GraphQLExecutionInputContributor contributor : inputContributors) {
+                    try {
+                        ExecutionInput contributed = contributor.contribute(current, state);
+                        if (contributed == null) {
+                            throw new IllegalStateException("returned null instead of an ExecutionInput");
+                        }
+                        current = keepExecutionState(current, contributed);
+                        state.executionInput(current);
+                    } catch (Exception e) {
+                        answerContributorFailure(e, GraphQLExecutionInputContributor.class, contributor);
+                        return null;
+                    }
+                }
+            }
+            return current;
+        }
+
+        /**
+         * A contributor may return a fresh input. The execution keeps the registry that the input had before it, and gets
+         * the entries of its context that the fresh context lacks: the library's state, the values of the context contributors.
+         */
+        private static ExecutionInput keepExecutionState(ExecutionInput before, ExecutionInput contributed) {
+            GraphQLContext kept = before.getGraphQLContext();
+            GraphQLContext context = contributed.getGraphQLContext();
+            if (context != kept) {
+                kept.stream().filter(entry -> !context.hasKey(entry.getKey())).forEach(entry -> context.put(entry.getKey(), entry.getValue()));
+            }
+            DataLoaderRegistry registry = before.getDataLoaderRegistry();
+            return contributed.getDataLoaderRegistry() == registry ? contributed : contributed.transform(builder -> builder.dataLoaderRegistry(registry));
+        }
+
+        private void answerContributorFailure(Exception e, Class<?> type, Object contributor) {
+            if (e instanceof GraphQLError error) {
+                complete(ExecutionResultImpl.newExecutionResult().data(null).addError(error).build());
+            } else {
+                LOG.error("The {} {} failed; the operation is answered with an error", type.getSimpleName(), contributor.getClass().getName(), e);
+                complete(contributorFailed());
+            }
         }
 
         @Override

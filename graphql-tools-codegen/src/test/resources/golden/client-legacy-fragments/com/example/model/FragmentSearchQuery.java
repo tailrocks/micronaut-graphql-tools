@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.OperationType;
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Decoder;
@@ -324,7 +325,7 @@ public final class FragmentSearchQuery implements OperationDescriptor<FragmentSe
     @Serdeable
     public record AsSearchResult(
             String __typename
-    ) implements Search {
+    ) implements Search, OtherType {
     }
 
     /**

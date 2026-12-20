@@ -15,8 +15,12 @@
  */
 package example.tck;
 
+import graphql.GraphQLContext;
+import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.cookie.Cookie;
@@ -25,12 +29,15 @@ import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 
 import java.security.Principal;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * The fixtures of the TCK scenario {@code http-access}: resolvers that set a cookie and a header on the response, read a header
  * of the request, and ask for the response in the plain and in the optional form, and read the request path and the principal; the same on a
- * mutation and on a subscription.
+ * mutation and on a subscription. A contributor copies the {@code extensions} of the {@code ExecutionInput} into the context, and a
+ * resolver returns them as text.
  */
 public final class HttpAccessScenario {
 
@@ -75,6 +82,11 @@ public final class HttpAccessScenario {
             return principal == null ? "none" : principal.getName();
         }
 
+        public String haRequestExtensions(DataFetchingEnvironment environment) {
+            Map<String, Object> extensions = environment.getGraphQlContext().get("tck.extensions");
+            return new TreeMap<>(extensions).toString();
+        }
+
         public String haMutationRequestHeader(HttpRequest<?> request) {
             return request.getHeaders().get("X-Tck");
         }
@@ -100,5 +112,17 @@ public final class HttpAccessScenario {
         }
     }
     // end::http-access[]
+
+    // tag::request-extensions[]
+    @Singleton
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class ExtensionsContributor implements GraphQLContextContributor {
+
+        @Override
+        public void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            context.put("tck.extensions", request.getExecutionInput().getExtensions());
+        }
+    }
+    // end::request-extensions[]
 
 }

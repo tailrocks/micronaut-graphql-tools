@@ -1,5 +1,6 @@
 package com.example.model;
 
+import io.micronaut.graphql.tools.client.OtherType;
 import io.micronaut.serde.annotation.Serdeable;
 import javax.annotation.processing.Generated;
 
@@ -11,5 +12,5 @@ import javax.annotation.processing.Generated;
 public record FolderBitsChildrenOther(
         String __typename,
         String id
-) implements FolderBitsChildren {
+) implements FolderBitsChildren, OtherType {
 }

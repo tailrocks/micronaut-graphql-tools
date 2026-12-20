@@ -28,11 +28,13 @@ import example.codegen.current.model.SignUp
 import example.codegen.current.model.SignUpInput
 import example.codegen.current.model.SignUpVariables
 import example.codegen.older.model.SignInSignInErrorOther
+import example.codegen.older.model.SignInSignInErrorValidationError
 import example.codegen.older.model.SignUpSignUpErrorValidationError
 import example.codegen.older.model.ValidationErrorCode
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.OperationType
+import io.micronaut.graphql.tools.client.OtherType
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
@@ -112,6 +114,7 @@ class GeneratedModelsTest extends Specification {
         payload.error() instanceof SignInSignInErrorSecurityError
         ((SignInSignInErrorSecurityError) payload.error()).securityCode() == SecurityErrorCode.INCORRECT_CREDENTIALS
         ((SignInSignInErrorSecurityError) payload.error()).__typename() == 'SecurityError'
+        !(payload.error() instanceof OtherType)
         viaDescriptor.dataOrThrow().error() == null
         viaDescriptor.dataOrThrow().data().username() == 'test'
     }
@@ -137,6 +140,29 @@ class GeneratedModelsTest extends Specification {
         then:
         error instanceof SignInSignInErrorOther
         ((SignInSignInErrorOther) error).__typename() == 'SecurityError'
+    }
+
+    def 'a type that the selection does not name matches the OtherType marker'() {
+        when:
+        def response = http.executeBlocking(new example.codegen.older.model.SignIn(
+                new example.codegen.older.model.SignInVariables('test', 'wrong')))
+        def error = response.dataOrThrow().error()
+        // tag::other-type[]
+        String described
+        switch (error) {
+            case SignInSignInErrorValidationError:
+                described = 'invalid: ' + ((SignInSignInErrorValidationError) error).message()
+                break
+            case OtherType:
+                described = 'other type: ' + ((OtherType) error).__typename()
+                break
+            default:
+                described = 'no error'
+        }
+        // end::other-type[]
+
+        then:
+        described == 'other type: SecurityError'
     }
 
 }

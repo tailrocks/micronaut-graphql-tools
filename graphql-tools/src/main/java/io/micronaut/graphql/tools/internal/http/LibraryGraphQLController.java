@@ -20,7 +20,6 @@ import io.micronaut.configuration.graphql.GraphQLExecutionResultHandler;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
-import io.micronaut.configuration.graphql.GraphQLRequestBody;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Replaces;
@@ -81,6 +80,7 @@ public final class LibraryGraphQLController {
      * @param query         the document
      * @param operationName the name of the operation to run, or null
      * @param variables     the variables as a JSON object, or null
+     * @param extensions    the request extensions as a JSON object, or null
      * @param request       the request
      * @return the response
      */
@@ -88,24 +88,20 @@ public final class LibraryGraphQLController {
     public Publisher<MutableHttpResponse<String>> get(@QueryValue("query") String query,
                                                       @Nullable @QueryValue("operationName") String operationName,
                                                       @Nullable @QueryValue("variables") String variables,
+                                                      @Nullable @QueryValue("extensions") String extensions,
                                                       HttpRequest<?> request) {
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
         }
-        Map<String, Object> parsedVariables;
-        try {
-            parsedVariables = variablesOf(variables);
-        } catch (RuntimeException e) {
-            return Flux.just(badRequest(type, "The variables parameter is not a valid JSON object"));
-        }
-        return execute(query, operationName, parsedVariables, request, type);
+        return executeParameters(query, operationName, variables, extensions, request, type);
     }
 
     /**
      * @param query         the document of a request whose parameters are in the query string, or null
      * @param operationName the name of the operation to run, or null
      * @param variables     the variables as a JSON object, or null
+     * @param extensions    the request extensions as a JSON object, or null
      * @param body          the body of the request, or null
      * @param request       the request
      * @return the response
@@ -114,6 +110,7 @@ public final class LibraryGraphQLController {
     public Publisher<MutableHttpResponse<String>> post(@Nullable @QueryValue("query") String query,
                                                        @Nullable @QueryValue("operationName") String operationName,
                                                        @Nullable @QueryValue("variables") String variables,
+                                                       @Nullable @QueryValue("extensions") String extensions,
                                                        @Nullable @Body String body, HttpRequest<?> request) {
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
@@ -122,30 +119,43 @@ public final class LibraryGraphQLController {
         MediaType contentType = request.getContentType().orElse(null);
         String text = body == null ? "" : body;
         if (MediaType.APPLICATION_JSON_TYPE.equals(contentType)) {
-            GraphQLRequestBody parsed;
+            LibraryGraphQLRequestBody parsed;
             try {
-                parsed = serializer.deserialize(text, GraphQLRequestBody.class);
+                parsed = serializer.deserialize(text, LibraryGraphQLRequestBody.class);
             } catch (RuntimeException e) {
                 return Flux.just(badRequest(type, "The request body is not a valid GraphQL request in JSON"));
             }
             if (parsed == null) {
                 return Flux.just(badRequest(type, "The request body is empty"));
             }
-            return execute(parsed.getQuery() == null ? "" : parsed.getQuery(), parsed.getOperationName(), parsed.getVariables(), request, type);
+            return execute(parsed.getQuery() == null ? "" : parsed.getQuery(), parsed.getOperationName(), parsed.getVariables(),
+                    parsed.getExtensions(), request, type);
         }
         if (query != null) {
-            Map<String, Object> parsedVariables;
-            try {
-                parsedVariables = variablesOf(variables);
-            } catch (RuntimeException e) {
-                return Flux.just(badRequest(type, "The variables parameter is not a valid JSON object"));
-            }
-            return execute(query, operationName, parsedVariables, request, type);
+            return executeParameters(query, operationName, variables, extensions, request, type);
         }
         if (MediaType.APPLICATION_GRAPHQL_TYPE.equals(contentType)) {
-            return execute(text, null, null, request, type);
+            return execute(text, null, null, null, request, type);
         }
         throw new HttpStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Could not process GraphQL request");
+    }
+
+    /** Runs a request whose variables and extensions are JSON texts of query parameters; one that is not a JSON object is a 400. */
+    private Publisher<MutableHttpResponse<String>> executeParameters(String query, @Nullable String operationName, @Nullable String variables,
+                                                                     @Nullable String extensions, HttpRequest<?> request, MediaType type) {
+        Map<String, Object> parsedVariables;
+        try {
+            parsedVariables = objectOf(variables, Collections.emptyMap());
+        } catch (RuntimeException e) {
+            return Flux.just(badRequest(type, "The variables parameter is not a valid JSON object"));
+        }
+        Map<String, Object> parsedExtensions;
+        try {
+            parsedExtensions = objectOf(extensions, null);
+        } catch (RuntimeException e) {
+            return Flux.just(badRequest(type, "The extensions parameter is not a valid JSON object"));
+        }
+        return execute(query, operationName, parsedVariables, parsedExtensions, request, type);
     }
 
     private MutableHttpResponse<String> badRequest(MediaType type, String message) {
@@ -157,18 +167,22 @@ public final class LibraryGraphQLController {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> variablesOf(@Nullable String json) {
-        return json == null ? Collections.emptyMap() : serializer.deserialize(json, Map.class);
+    private Map<String, Object> objectOf(@Nullable String json, @Nullable Map<String, Object> absent) {
+        return json == null ? absent : serializer.deserialize(json, Map.class);
     }
 
     private Publisher<MutableHttpResponse<String>> execute(String query, @Nullable String operationName,
-                                                           @Nullable Map<String, Object> variables, HttpRequest<?> request,
+                                                           @Nullable Map<String, Object> variables,
+                                                           @Nullable Map<String, Object> extensions, HttpRequest<?> request,
                                                            MediaType type) {
+        // a request without extensions takes the transport's own data type, so it allocates nothing extra
+        GraphQLInvocationData data = extensions == null || extensions.isEmpty()
+                ? new GraphQLInvocationData(query, operationName, variables)
+                : new ExtensionsInvocationData(query, operationName, variables, extensions);
         MutableHttpResponse<String> response = HttpResponse.status(HttpStatus.OK);
         @SuppressWarnings({"rawtypes", "unchecked"})
         Publisher<MutableHttpResponse<String>> result = Publishers.map(
-                resultHandler.handleExecutionResult(invocation.invoke(new GraphQLInvocationData(query, operationName, variables),
-                        (HttpRequest) request, response)),
+                resultHandler.handleExecutionResult(invocation.invoke(data, (HttpRequest) request, response)),
                 body -> GraphQLHttpResponses.prepare(response, type, body).body(serializer.serialize(body)));
         return result;
     }

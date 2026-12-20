@@ -258,7 +258,6 @@ public class LibraryGraphQLWsHandler {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void subscribe(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
         if (!(message.get("id") instanceof String id) || id.isEmpty()
                 || !(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query)) {
@@ -269,10 +268,7 @@ public class LibraryGraphQLWsHandler {
             session.close(new CloseReason(4401, "Unauthorized."));
             return;
         }
-        Object operationName = payload.get("operationName");
-        Object variables = payload.get("variables");
-        GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,
-                variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
+        GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
         if (!state.register(id, handle)) {

@@ -24,6 +24,7 @@ import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.BeanContext
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
 import io.micronaut.graphql.tools.internal.ws.ApolloWsConfiguration
 import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsHandler
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor
@@ -49,6 +50,7 @@ class ApolloProtocolSpec extends Specification {
     private static final String START = '{"id":"7","type":"start","payload":{"query":"{ hello }"}}'
 
     List<Map> sent = []
+    List<GraphQLInvocationData> received = []
     Closure<Publisher<ExecutionResult>> execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data([hello: 'world']).build()) }
     List<CloseReason> closed = []
     List<GraphQLConnectionInterceptor> interceptors = []
@@ -281,6 +283,29 @@ class ApolloProtocolSpec extends Specification {
         sent.isEmpty()
     }
 
+    def "the extensions of a start payload reach the invocation data, and a member that is not an object is ignored"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage('{"id":"7","type":"start","payload":{"query":"{ hello }"' + member + '}}', session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        received.size() == 1
+        (received[0] instanceof ExtensionsInvocationData ? received[0].extensions : [:]) == expected
+        received[0] instanceof ExtensionsInvocationData == carries
+
+        where:
+        member                                   | expected                      | carries
+        ',"extensions":{"persisted":{"v":1}}'    | [persisted: [v: 1]]           | true
+        ',"extensions":[1]'                      | [:]                           | false
+        ',"extensions":"text"'                   | [:]                           | false
+        ',"extensions":{}'                       | [:]                           | false
+        ',"extensions":null'                     | [:]                           | false
+        ''                                       | [:]                           | false
+    }
+
     def "a message that is not a known type is answered with connection_error"() {
         when:
         def (handler, session) = connect()
@@ -300,6 +325,7 @@ class ApolloProtocolSpec extends Specification {
         GraphQLInvocation invocation = new GraphQLInvocation() {
             @Override
             Publisher<ExecutionResult> invoke(GraphQLInvocationData data, HttpRequest request, MutableHttpResponse<String> response) {
+                received << data
                 execution()
             }
         }

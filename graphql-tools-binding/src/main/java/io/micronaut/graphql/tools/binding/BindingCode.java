@@ -222,9 +222,9 @@ public enum BindingCode {
     /** Failure: no schema file is found at the configured locations. */
     SCHEMA_NOT_FOUND("schema-not-found", false, false,
             "No schema file is found at the configured locations, or a location is invalid."),
-    /** Failure: the execution executor or an {@code @ExecuteOn} names no executor. */
+    /** Failure: the execution executor, the data loader executor or an {@code @ExecuteOn} names no executor. */
     UNKNOWN_EXECUTOR("unknown-executor", false, false,
-            "micronaut.graphql.tools.execution.executor or an @ExecuteOn names no executor bean, or names one that cannot run work."),
+            "micronaut.graphql.tools.execution.executor, micronaut.graphql.tools.execution.data-loader-executor or an @ExecuteOn names no executor bean, or names one that cannot run work."),
     /** Failure: a resolver needs the execution context and the application replaced the library's invocation. */
     EXECUTION_CONTEXT_UNAVAILABLE("execution-context-unavailable", false, false,
             "A resolver needs the execution context, and the application's GraphQLInvocation replaces the library's."),

@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -107,21 +108,21 @@ public final class CheckPolicy {
 
         Map<BindingCode, Severity> explicit = new EnumMap<>(BindingCode.class);
         List<String> problems = new ArrayList<>();
-        Map<String, Object> entries = new LinkedHashMap<>();
-        entries.putAll(resolver.getProperty(PREFIX + "checks", Argument.mapOf(String.class, Object.class))
-                .orElse(Map.of()));
-        entries.putAll(configuration.getChecks());
-        entries.forEach((key, value) -> {
-            String name = NameUtils.hyphenate(key.replace('.', '-').replace('_', '-'));
+        entries(configuration, resolver).forEach((key, value) -> {
+            String name = name(key);
             BindingCode code = BindingCode.fromCode(name);
-            CheckSeverity severity = ConversionService.SHARED.convert(value, CheckSeverity.class).orElse(null);
-            if (code == null || !code.isCheck()) {
+            CheckSeverity severity = severity(value);
+            if (GraphQLJavaFloorCheck.CODE.equals(name)) {
+                // a check of the runtime, not of the binding: GraphQLJavaFloorCheck reads its severity
+                if (severity == null) {
+                    problems.add(notSeverity(key, value));
+                }
+            } else if (code == null || !code.isCheck()) {
                 problems.add(PREFIX + "checks." + key + ": "
                         + (code == null ? "not a code of the registry" : "a failure code, not a check")
                         + "; the checks are " + checkNames() + ".");
             } else if (severity == null) {
-                problems.add(PREFIX + "checks." + key + ": \"" + value + "\" is not a severity; use "
-                        + SEVERITIES + ".");
+                problems.add(notSeverity(key, value));
             } else {
                 explicit.put(code, Severity.valueOf(severity.name()));
             }
@@ -163,12 +164,58 @@ public final class CheckPolicy {
         return policy;
     }
 
+    /** The raw properties under {@code checks} first, so that a value the typed map dropped is still seen, then the typed map. */
+    private static Map<String, Object> entries(GraphQLToolsConfiguration configuration, PropertyResolver resolver) {
+        Map<String, Object> entries = new LinkedHashMap<>();
+        entries.putAll(resolver.getProperty(PREFIX + "checks", Argument.mapOf(String.class, Object.class)).orElse(Map.of()));
+        entries.putAll(configuration.getChecks());
+        return entries;
+    }
+
+    private static String name(String key) {
+        return NameUtils.hyphenate(key.replace('.', '-').replace('_', '-'));
+    }
+
+    private static CheckSeverity severity(Object value) {
+        return ConversionService.SHARED.convert(value, CheckSeverity.class).orElse(null);
+    }
+
+    private static String notSeverity(String key, Object value) {
+        return PREFIX + "checks." + key + ": \"" + value + "\" is not a severity; use " + SEVERITIES + ".";
+    }
+
+    /**
+     * @param configuration the configuration
+     * @param resolver      the properties, because the typed {@code checks} map drops a value that is no severity
+     * @return the severity of the check {@code graphql-java-floor}, {@code warn} when it is not set
+     * @throws InvalidConfigurationException for a value that is no severity, the failure that {@link #of} raises for it
+     */
+    static CheckSeverity floorSeverity(GraphQLToolsConfiguration configuration, PropertyResolver resolver) {
+        CheckSeverity floor = CheckSeverity.WARN;
+        List<String> problems = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : entries(configuration, resolver).entrySet()) {
+            if (GraphQLJavaFloorCheck.CODE.equals(name(entry.getKey()))) {
+                CheckSeverity severity = severity(entry.getValue());
+                if (severity == null) {
+                    problems.add(notSeverity(entry.getKey(), entry.getValue()));
+                } else {
+                    floor = severity;
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new InvalidConfigurationException(BindingCode.INVALID_CHECK_SETTING, "The checks setting is invalid:", problems);
+        }
+        return floor;
+    }
+
     private static String use(String key) {
         return "use " + PREFIX + key;
     }
 
     private static String checkNames() {
-        return DefaultSeverities.TABLE.keySet().stream().map(BindingCode::getCode).toList().toString();
+        return Stream.concat(DefaultSeverities.TABLE.keySet().stream().map(BindingCode::getCode), Stream.of(GraphQLJavaFloorCheck.CODE))
+                .toList().toString();
     }
 
     Severity severity(BindingCode code) {

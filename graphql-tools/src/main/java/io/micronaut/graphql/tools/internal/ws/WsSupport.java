@@ -25,6 +25,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.websocket.WebSocketSession;
@@ -51,6 +52,23 @@ final class WsSupport {
     WsSupport(GraphQLInvocation invocation, JsonMapper json) {
         this.invocation = invocation;
         this.json = json;
+    }
+
+    /**
+     * The operation of a {@code subscribe} message of {@code graphql-transport-ws} or a {@code start} message of the Apollo protocol. A
+     * payload member of the wrong JSON type is ignored, as {@code variables} always was; a request with non-empty extensions carries them.
+     *
+     * @param query   the document
+     * @param payload the payload of the message
+     * @return the operation to run
+     */
+    @SuppressWarnings("unchecked")
+    static GraphQLInvocationData invocationData(String query, Map<?, ?> payload) {
+        String name = payload.get("operationName") instanceof String text ? text : null;
+        Map<String, Object> variables = payload.get("variables") instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+        return payload.get("extensions") instanceof Map<?, ?> extensions && !extensions.isEmpty()
+                ? new ExtensionsInvocationData(query, name, variables, (Map<String, Object>) extensions)
+                : new GraphQLInvocationData(query, name, variables);
     }
 
     Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state) {

@@ -16,6 +16,8 @@ extend type Query {
   haRequestIdentity: Int!
   # the name of the principal, "none" when the parameter is null
   haPrincipal: String!
+  # the extensions of the request as the ExecutionInput carries them, written with Map#toString with the top-level keys sorted; {} without any
+  haRequestExtensions: String!
 }
 
 extend type Mutation {

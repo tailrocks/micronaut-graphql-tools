@@ -1,0 +1,1 @@
+* Document provider decorators (#1749): a `GraphQLDocumentProviderDecorator` bean judges or rewrites the parsed document around the library's document cache, so `protection.document-cache-size` keeps working; before, a customizer that set its own `preparsedDocumentProvider` silently replaced the cache. See <<protection,Protection>>.

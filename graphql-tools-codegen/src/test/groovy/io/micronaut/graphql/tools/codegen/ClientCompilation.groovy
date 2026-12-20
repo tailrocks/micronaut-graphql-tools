@@ -141,6 +141,35 @@ class ClientCompilation {
             new URLClassLoader(urls as URL[], ClassLoader.platformClassLoader)
         }
 
+        /**
+         * The sealed interfaces of the compiled classes, loaded by {@code loader}: the abstract selections and the fragments on abstract types.
+         */
+        List<Class<?>> sealedInterfaces(ClassLoader loader) {
+            List<Class<?>> found = []
+            Files.walk(classes).withCloseable { stream ->
+                stream.filter { it.toString().endsWith('.class') && it.fileName.toString() != 'package-info.class' }.sorted().each { file ->
+                    String path = classes.relativize(file).toString()
+                    Class<?> type = loader.loadClass(path.substring(0, path.length() - '.class'.length()).replace(File.separatorChar, (char) '.'))
+                    if (type.interface && type.sealed) {
+                        found << type
+                    }
+                }
+            }
+            found
+        }
+
+        /**
+         * The simple names of the permitted members of every sealed interface, split by whether the member implements the marker
+         * {@code OtherType} of the client: {@code [marked: [...], unmarked: [...]]}. The order of the members does not matter.
+         */
+        List<Map<String, List<String>>> otherTypeMembers(ClassLoader loader) {
+            Class<?> marker = loader.loadClass('io.micronaut.graphql.tools.client.OtherType')
+            sealedInterfaces(loader).collect { type ->
+                [marked  : type.permittedSubclasses.findAll { marker.isAssignableFrom(it) }*.simpleName,
+                 unmarked: type.permittedSubclasses.findAll { !marker.isAssignableFrom(it) }*.simpleName]
+            }
+        }
+
         @Override
         String toString() {
             (success ? 'success' : 'failure') + diagnostics.collect { '\n  ' + it.kind + ' ' + it.getMessage(Locale.ROOT) }.join('')

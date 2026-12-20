@@ -239,11 +239,7 @@ public class LibraryGraphQLApolloWsHandler {
             support.send(session, typed(id, "error")).subscribe();
             return;
         }
-        Object operationName = payload.get("operationName");
-        Object variables = payload.get("variables");
-        @SuppressWarnings("unchecked")
-        GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,
-                variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
+        GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
         if (!state.register(id, handle)) {
