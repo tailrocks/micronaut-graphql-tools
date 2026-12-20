@@ -17,7 +17,8 @@ package io.micronaut.graphql.tools.codegen.download;
 
 /**
  * A schema download that failed: the request is invalid, the endpoint cannot be reached, the server answered with an error or
- * without a schema, or the file cannot be written. The message says what to change and never holds a header value.
+ * without a schema, or the file cannot be written. The message says what to change and never holds a header value of four or more
+ * characters.
  */
 public final class SchemaDownloadException extends RuntimeException {
 
@@ -26,7 +27,7 @@ public final class SchemaDownloadException extends RuntimeException {
     /**
      * Creates the exception.
      *
-     * @param message the message, which names the endpoint without its query and holds no header value
+     * @param message the message, which names the endpoint without its query and holds no header value of four or more characters
      */
     public SchemaDownloadException(String message) {
         super(message);
@@ -35,7 +36,7 @@ public final class SchemaDownloadException extends RuntimeException {
     /**
      * Creates the exception with a cause.
      *
-     * @param message the message, which names the endpoint without its query and holds no header value
+     * @param message the message, which names the endpoint without its query and holds no header value of four or more characters
      * @param cause   the cause
      */
     public SchemaDownloadException(String message, Throwable cause) {

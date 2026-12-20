@@ -17,8 +17,8 @@
  * Downloads the schema of a remote GraphQL server: it posts the standard introspection query to an endpoint, converts the result to
  * SDL with graphql-java and writes it to a file that the code generator reads like any other schema file. {@code SchemaDownload} is
  * the entry point, {@code SchemaDownloadRequest} holds and checks its settings, and {@code SchemaDownloadException} reports every
- * failure with a message that is safe to print: it never holds a header value, and it shows the endpoint without its query. The
- * remaining types are package-private.
+ * failure with a message that is safe to print: it never holds a header value of four or more characters, and it shows the endpoint
+ * without its query. The remaining types are package-private.
  *
  * <p><b>Audience.</b> Build-tool surface. Meant for the Gradle plugin and the Maven plugin; the Java types are build-tool internals,
  * not frozen for 1.0, and an application never has the package on its class path.</p>
