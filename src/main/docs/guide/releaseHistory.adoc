@@ -1,5 +1,30 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC4
+
+The fourth release candidate of the 1.0 line, on `1.0.x`. It carries three fixes found since 1.0.0-RC3: a document guard that keeps the library's document cache, the status of a response that the JDK transport rejects, and the `connection_init` payload of the deprecated Apollo WebSocket protocol. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 1.0.0-RC3 in the public API, which only gains a type (`GraphQLDocumentProviderDecorator`). Every breaking change of the 1.0 line, BC-01 to BC-75, is listed by release on the <<breaks,Breaking Changes>> page.
+* The deprecated Apollo sub-protocol behaves differently when `graphql.graphql-apollo-ws.enabled` is `true`, because the library now serves it itself, in place of the controller and the keep-alive sender of micronaut-graphql (#1808). The keys, the path and the sub-protocol stay. What changes:
+** An application that replaced `GraphQLApolloWsMessageHandler`, `GraphQLApolloWsSender` or `GraphQLExecutionResultHandler` of micronaut-graphql finds that they are no longer used for the Apollo protocol. Its `GraphQLInvocation` and `GraphQLJsonSerializer` are still used.
+** The operations run with the `WEBSOCKET` transport, not as part of the upgrade request: context contributors and resolvers see `WEBSOCKET`, not `HTTP`, and a `stop` or the close of the connection cancels an operation, in place of the HTTP disconnect watcher.
+** A mutation is still refused, but the client is now told: it receives an `error` message with the code `METHOD_NOT_ALLOWED`. Before, it received no answer.
+** With a `GraphQLConnectionInterceptor` bean, a `start` on a connection that sent no `connection_init` is closed with `4401`, and a second `connection_init` or more than 64 messages waiting for the decision of the interceptors is closed with `4429`.
+
+=== What this release changes
+
+* Document guard that keeps the cache (#1757): the new SPI `GraphQLDocumentProviderDecorator` is a link around the library's parsed-document cache. Its `getDocument(input, next)` can check the document of an execution, for example against its own size rule, or change the query text that is looked up, and rejects an operation by returning an entry with errors. Before, an application could only set `preparsedDocumentProvider(...)` in a `GraphQLBuilderCustomizer`, which replaced the document cache, so every request was parsed and validated again. A decorator runs on every execution, cached or not; the lowest order runs first. Without a decorator bean nothing changes. Decorators do not run with an application `GraphQL` bean, or when a `GraphQLBuilderCustomizer` still sets its own `preparsedDocumentProvider(...)`. See <<protection,Protection>> and <<customization,Customization>>.
+* A status that the transport rejects (#1770): on the JDK HTTP client of Micronaut, with `exception-on-error-status` on, a status outside the `HttpStatus` enum (for example 419, 499, 520, 521, 523 to 527 or 599) made the transport fail while it built the response, and the call ended with a `GraphQLTransportException` without a status. The exception now carries the status, and its message says that `exception-on-error-status: false` reads such a response as a value. See <<clientErrorHandling,Errors>>.
+* The Apollo `connection_init` payload (#1803, #1808): a token sent in the `connection_init` payload of the deprecated Apollo sub-protocol (subscriptions-transport-ws) now reaches the `GraphQLConnectionInterceptor` beans, in the same order, on the same executor and with the same failure handling as on `graphql-transport-ws`. An acceptance is answered with `connection_ack`, and its attributes reach the operations of the connection; a rejection is answered with `connection_error` and a close with the code and reason of the rejection. Before, the micronaut-graphql controller acknowledged the connection without reading the payload. The other changes of this protocol are listed under "Breaking changes" above. On both protocols, an `Error` thrown by an interceptor now closes the connection with `1011` and acknowledges nothing. See <<subscriptions,Subscriptions>>.
+* Build and CI: pull request runs are light and the merge queue runs the full matrix (#1793), the merge queue runs one group per base branch at a time (#1810), `checkPom` runs on its own with the download retry (#1744), and the release line check no longer names `master` (#1752). The README and the Quick Start name 1.0.0-RC3 (#1740), and stale mentions in the contributor guide and the guide are fixed (#1743, #1746).
+
+=== Known limitations
+
+* The three limitations of 1.0.0-RC3 are unchanged: a redirect without a `Location` header on the JDK HTTP client of Micronaut core 4.10.16 has no status, headers or body in its `GraphQLTransportException`; the 1.0 <<performance,performance report>> of this line keeps its wording for #1533 and #1534; and closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient`.
+* The deprecated Apollo sub-protocol waits for `connection_init`, and for the decision of a connection interceptor, without a time limit. This is tracked as #1812 and is not in this release candidate.
+
 == 1.0.0-RC3
 
 The third release candidate of the 1.0 line, on `1.0.x`. It adds two opt-in features, a compatibility mode for the date and time scalars and shared DataLoader caches that an application can configure by pattern and back with its own cache, and one fix: a closed standalone client no longer sends requests. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).

@@ -211,38 +211,44 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     + "provides its own GraphQLInvocation, so this bean was not set up. Call the application's invocation instead.");
         }
         PropagatedContext captured = ExecutionState.withRequest(PropagatedContext.getOrEmpty(), transport, request);
-        Mono<ExecutionResult> result = Mono.deferContextual(context -> {
-            ExecutionState state = new ExecutionState(captured, transport, request, response, attributes, executor, customizerName);
-            if (refuseMutations) {
-                state.refuseMutations();
-            }
-            if (disconnectWatcher != null && request != null && transport == GraphQLTransport.HTTP) {
-                state.disconnectWatcher(disconnectWatcher);
-            }
-            Execution execution = new Execution(data, state, scheduler == null ? null : new TimeoutClaim());
-            if (scheduler != null) {
-                ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
-                execution.whenComplete((r, failure) -> timer.cancel(false));
-            }
-            if (customizer != null) {
-                execution.startCustomized(context);
-            } else if (executor == null) {
-                execution.run();
-            } else {
-                try {
-                    executor.execute(execution);
-                } catch (RejectedExecutionException e) {
-                    execution.reject(e);
-                } catch (RuntimeException e) {
-                    execution.completeExceptionally(e);
-                }
-            }
-            return Mono.fromFuture(execution);
-        });
+        // two lambdas, not one that captures the flag: a captured boolean grows the lambda of every HTTP request by 8 bytes
+        Mono<ExecutionResult> result = refuseMutations
+                ? Mono.deferContextual(context -> {
+                    ExecutionState state = new ExecutionState(captured, transport, request, response, attributes, executor, customizerName);
+                    state.refuseMutations();
+                    return start(context, data, state);
+                })
+                : Mono.deferContextual(context -> start(context, data,
+                        new ExecutionState(captured, transport, request, response, attributes, executor, customizerName)));
         if (errorsCustomizers != null) {
             result = result.map(this::customizeErrors);
         }
         return result;
+    }
+
+    private Mono<ExecutionResult> start(ContextView context, GraphQLInvocationData data, ExecutionState state) {
+        if (disconnectWatcher != null && state.getHttpRequest() != null && state.getTransport() == GraphQLTransport.HTTP) {
+            state.disconnectWatcher(disconnectWatcher);
+        }
+        Execution execution = new Execution(data, state, scheduler == null ? null : new TimeoutClaim());
+        if (scheduler != null) {
+            ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
+            execution.whenComplete((r, failure) -> timer.cancel(false));
+        }
+        if (customizer != null) {
+            execution.startCustomized(context);
+        } else if (executor == null) {
+            execution.run();
+        } else {
+            try {
+                executor.execute(execution);
+            } catch (RejectedExecutionException e) {
+                execution.reject(e);
+            } catch (RuntimeException e) {
+                execution.completeExceptionally(e);
+            }
+        }
+        return Mono.fromFuture(execution);
     }
 
     /**

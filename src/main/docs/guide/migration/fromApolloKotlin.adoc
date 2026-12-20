@@ -1,0 +1,416 @@
+:samples: {sourcedir}/test-suite-build/samples
+
+This page is for an application that calls a GraphQL server with Apollo Kotlin (the Apollo 3 and 4 JVM clients) and moves to the client of this library. It maps each Apollo concept to the concept here, with a short example before and after in Kotlin, and ends with the pitfalls that a real move found and a checklist. The Apollo code shows the usual shape of Apollo 3 and 4, and the packages and the Gradle plugin id differ between the two (`com.apollographql.apollo3` in Apollo 3, `com.apollographql.apollo` in Apollo 4), so adapt the names to your version.
+
+The page does not repeat the reference pages. It links to them for the details, and to <<fromGeneratedClient,Migrating from a generated-types client>> for the generated shapes, the worked tests and the known gaps. <<fromOtherClients,Migrating from other GraphQL clients>> is the checklist that is independent of the library you come from. All examples use a small synthetic library of books and users.
+
+[[apolloScope]]
+== What stays and what changes
+
+* The operation documents stay as they are. They are plain `.graphql` files, and the generator reads the same files.
+* The generated code is Java, for every language of the project. Kotlin calls it, reads the records through properties and matches the sealed interfaces with `when`. There is no Kotlin-only and no multiplatform output.
+* There is no normalized cache, no cache policy and no `watch`. A call goes to the server every time, see <<migrationDifferences,What is different on purpose>>.
+* The HTTP client is the Micronaut HTTP client, not OkHttp. Timeouts, redirects, proxies, TLS, interceptors and cookies move to its settings, to a client filter and to a session.
+* A failure below GraphQL is an exception that the call throws. Apollo 4 puts it in `ApolloResponse.exception`, and the response of this library has no such member.
+
+NOTE: The style `APOLLO_LEGACY` copies the shapes of the older generated-types client libraries (builders, a nested `Data`, accessor-style results, the enum constant `$UNKNOWN`), which are close to the output of Apollo Android 1.x and 2.x. Apollo Kotlin 3 and 4 generate other shapes, such as constructors with `Optional` arguments, so no style reproduces them. Pick a style by the call sites that you want to keep, as the <<apolloBuild,build section>> says.
+
+[[apolloConcepts]]
+== The concepts side by side
+
+[cols="2,3,3", options="header"]
+|===
+| Apollo Kotlin | Here | More
+
+| The Apollo Gradle plugin and its `apollo { service("name") { } }` block
+| The plugin `io.micronaut.graphql.tools` and `graphqlTools { codegen("name") { mode = Mode.CLIENT } }`. A spec is one client, with its own package, task (`generate<Name>GraphQL`) and output directory.
+| <<codegenGradlePluginClient,Client mode of the Gradle plugin>>
+
+| Operation documents in `src/main/graphql`, a schema file
+| The same documents, read from `client.operations.dirs` (the schema directories when it is empty), and the schema as SDL files in `schemaDirs`.
+| <<codegenClientBuild,Client mode in the build plugins>>
+
+| `packageName` and `packageNamesFromFilePaths()`
+| `packageName`, `modelPackage` and the option `operationPackages = OperationPackages.SOURCE`, which puts a request class in the package of its document directory.
+| <<codegenClientPackages,Package layout>>
+
+| A generated `GetBookQuery`, `Mutation` or `Subscription` class
+| A request class that implements `OperationDescriptor`. `GraphQLHttpClient` executes it. The default name is the operation name, and `APOLLO_LEGACY` appends `Query`, `Mutation` or `Subscription` as Apollo does.
+| <<codegenClientStyle,Client styles>>
+
+| `Optional.Absent` and `Optional.Present(value)`
+| `InputValue.omitted()`, `InputValue.of(value)` and `InputValue.ofNullable(value)`, and `InputValue.nullValue()` for an explicit `null`. The legacy style adds builders.
+| <<migrationPresence,Omitted, null and present>>
+
+| Fragments
+| An interface that the records spread it implement, or, in the legacy style, a class of the fragment package that `fragments()` returns.
+| <<migrationUnions,Unions, fragments and enums>>
+
+| `mapScalar` and a scalar adapter
+| A `scalars { register("Name") { } }` entry with the class, the wire form and an optional `ScalarCodec`.
+| <<codegenClientScalars,Custom scalars>>
+
+| `ApolloClient`
+| `GraphQLHttpClient`: injected with `@GraphQLClient("<service id>")`, or created with `GraphQLHttpClient.builder()`. A declarative `@GraphQLClient` interface can also return the payload, and its methods may be `suspend` functions.
+| <<clientLowLevel,Low-level client>>, <<clientDeclarative,Declarative client>>
+
+| `ApolloResponse` with `data`, `errors` and `exception`
+| `GraphQLResponse` with `data`, `errors` and `httpResponse()`. A failure below GraphQL is a thrown `GraphQLTransportException`.
+| <<clientErrorHandling,Errors>>
+
+| `OkHttpClient`, its interceptors and its `CookieJar`
+| The Micronaut HTTP client of the service id, a `@ClientFilter`, and a `GraphQLSession`.
+| <<clientConfiguration,Configuration>>, <<clientSecurity,Security>>
+
+| `MockServer` and the test network transports of Apollo
+| An embedded server of the test, a server filter that records the requests, and `@MockBean` for the client interface.
+| <<clientTesting,Testing>>
+|===
+
+[[apolloBuild]]
+== Build setup
+
+The Apollo plugin generates Kotlin from the schema and the operations. Here, one build unit generates Java request classes and models. Before:
+
+[source,kotlin]
+----
+plugins {
+    id("com.apollographql.apollo") version "<apollo version>"
+}
+
+dependencies {
+    implementation("com.apollographql.apollo:apollo-runtime:<apollo version>")
+}
+
+apollo {
+    service("service") {
+        packageName.set("example.catalog")
+        srcDir("src/main/graphql")
+        mapScalar("Instant", "java.time.Instant", "example.InstantAdapter")
+    }
+}
+----
+
+After, the plugin has the id `io.micronaut.graphql.tools`. The spec reads the schema from `schemaDirs`, and it adds `micronaut-graphql-tools-client` to `implementation`. The generated records need Micronaut Serialization at run time and its processor at build time:
+
+[source,kotlin,subs="verbatim,attributes"]
+----
+include::{samples}/gradle-plugin-client/build.gradle.kts[tags=imports;client-spec]
+----
+
+[source,kotlin,subs="verbatim,attributes"]
+----
+include::{samples}/gradle-plugin-client/build.gradle.kts[tags=client-dependencies]
+----
+
+A Kotlin project adds the processor of Micronaut Serialization to its own processor configuration (`ksp` or `kapt`), as <<codegenGradlePluginClient,Client mode of the Gradle plugin>> says. Remove `apollo-runtime` and its adapters when the last call site is ported. Until then both clients can stay in the build, because they share no types.
+
+The generator reads schema files in SDL (`**/*.graphqls` and `**/*.graphql` by default) and has no task that downloads a schema, so a build that fetched an introspection result with the Apollo plugin keeps that step in a task of its own and writes SDL. A schema that is spread over several modules is merged by a task that the spec depends on (`schemaDirs.setFrom(files(directory).builtBy(task))`), not while the build is configured, so that a configuration cache hit still finds the file.
+
+[[apolloLegacyOptions]]
+=== The option set that keeps Apollo-like names
+
+Three options of the block `client { }` keep the names and the nesting that Apollo callers import:
+
+* `style = ClientStyle.APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` and `<Operation>Subscription`, nests `Variables`, `Data` and the result types in them, and gives the request and every input a builder.
+* `packageLayout = ClientPackageLayout.SPLIT` writes the inputs, the enums and the scalar codecs to a `type` package and the fragments to a `fragment` package.
+* `operationPackages = OperationPackages.SOURCE` writes a request class to the package of its document directory, as `packageNamesFromFilePaths()` does in Apollo. With `query/FindBook.graphql` the class is `example.split.query.FindBookQuery`.
+
+The second spec of this sample sets all three. The first writes every type to one package:
+
+[source,kotlin,subs="verbatim,attributes"]
+----
+include::{samples}/client-layouts/packages/build.gradle.kts[tags=imports;packages]
+----
+
+A project with many call sites and tests that read `response.data.book.title` keeps those reads in this style, because the response carries the whole `data` object and the records have the accessors that the reads use. It keeps the class names, the nested result types and the builders of the requests and the inputs. It does not keep what Apollo Kotlin 3 and 4 generate: a constructor with `Optional` arguments, such as `FindBookQuery(id = "1", limit = Optional.present(2))`, becomes a builder call. Port the imports, the call that executes the request and every `Optional` argument by hand. The shapes and the exact differences are in <<codegenClientStyle,Client styles>>, and a test before and after is in <<migrationBeforeAfter,A test, before and after>>.
+
+[[apolloDefaultStyle]]
+=== The recommended default
+
+Use the default style, `DEFAULT`, for new code and for every client whose call sites you rewrite anyway. It has one record for each selection, the variables as a record, an `InputValue` component for each position that can be left out, and no builders. It keeps `UNKNOWN__` for an enum value that the client does not know, as Apollo Kotlin does. A client has one style, so a project that moves in two steps keeps the legacy client and a second spec in the default style side by side, each with its own package:
+
+[source,kotlin,subs="verbatim,attributes"]
+----
+include::{samples}/gradle-plugin-client/build.gradle.kts[tags=imports;client-styles]
+----
+
+The generator is strict about untidy sources, which Apollo often tolerates: a custom scalar without a class fails the build with `unmapped-scalar`, two operations with one name fail with `duplicate-operation`, and a deprecated required input fails the schema check. `unmappedScalars`, `duplicateOperations` and `deprecatedRequiredInputs` relax each rule for one client while the sources are tidied, see <<codegenClientBuild,Client mode in the build plugins>>.
+
+[[apolloOperations]]
+== Operations and fragments
+
+The operation file does not change. This document is valid for both clients:
+
+[source,graphql]
+----
+query FindBook($id: ID!, $limit: Int) {
+  book(id: $id) {
+    title
+    ...BookParts
+    reviews(limit: $limit) { stars }
+  }
+}
+
+fragment BookParts on Book {
+  isbn
+  author { name }
+}
+----
+
+Apollo generates `FindBookQuery(id, limit)`, and `limit` is an `Optional` that is absent by default. Before:
+
+[source,kotlin]
+----
+val response = apolloClient.query(FindBookQuery(id = "1", limit = Optional.present(2))).execute()
+val title = response.data!!.book!!.title
+----
+
+In the default style the request class is `FindBook`, built from a variables record, and the position that can be left out is an `InputValue`. The legacy style keeps `FindBookQuery` and a builder, where an unset position stays omitted. The tests below send a query whose variable is omitted, `null` and present, in the default style and then in the legacy style:
+
+snippet::example.client.DefaultStyleTest[project-base="test-suite", source="serdeTest", tags="presence", indent="0"]
+
+snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="presence", indent="0"]
+
+The three states are different requests. A variable that is omitted has no key, so the default of the schema applies, and an explicit `null` is sent as `null`. Apollo's `Optional.Absent` is the omitted state, and `Optional.Present(null)` is `null`. A call site that passed a plain `null` to a legacy builder (`limit(null)`) sends an explicit `null`, so port `Optional.Absent` to a setter that is not called, and `Optional.presentIfNotNull(value)` to a call that happens only when the value is not `null`.
+
+A union or an interface is a sealed type, and a Kotlin `when` over it needs no `else`. A fragment of the default style is an interface that the records which spread it implement, so a helper typed with the fragment takes the value from every operation. In the legacy style the fragment is one class of the fragment package, and the records that spread it return it from `fragments()`. The tested examples of both are in <<migrationUnions,Unions, fragments and enums>>.
+
+Where the operation files live is your choice: `client { operations { dirs } }` can name directories outside the project, such as one that a front-end project shares with the backend. A `.graphql` file that holds only operations is not read as a schema, so one directory can hold both.
+
+[[apolloScalars]]
+== Custom scalars and wire forms
+
+An Apollo adapter reads and writes one scalar for every client of the service. Here the mapping belongs to one client spec: the class (`type`), how the JSON value is written and read (`wireForm`), and optionally a subclass of `ScalarCodec` (`codec`), which wins over the wire form. Before:
+
+[source,kotlin]
+----
+apollo {
+    service("service") {
+        mapScalar("Instant", "java.time.Instant", "example.InstantAdapter")
+        mapScalar("Long", "kotlin.Long")
+    }
+}
+----
+
+After, an instant is a `java.time.Instant` with the `STRING` form, which writes the ISO text in UTC (`2020-01-02T03:04:05Z`), and a `LocalDateTime` that the server treats as an instant in UTC uses `UTC_INSTANT`:
+
+[source,kotlin,subs="verbatim,attributes"]
+----
+include::{samples}/client-layouts/scalars/build.gradle.kts[tags=imports;scalars;!big]
+----
+
+The forms and the classes that have them are listed in <<codegenClientScalars,Custom scalars and their wire forms>>. An adapter that did more than a form does becomes a `ScalarCodec` that you write once, see <<migrationScalars,Custom scalars>>. A client of a server that runs the graphql-java-datetime scalars sets `scalarCompatibility` instead of one entry for each date scalar, see <<fromGraphqlJavaDatetime,Migrating from graphql-java-datetime>>.
+
+The wire form is a decision, not a detail, and it can differ from what Apollo sent:
+
+* `Long` is `NUMBER_OR_STRING` by default: a value up to 2^53 - 1 is a JSON number, and a larger one is a JSON string. Apollo's `Long` adapter wrote a number. A server that reads the variable as a number may reject the string, so set `NUMBER` when the server needs the exact JSON number. The sample is in <<migrationScalars,Custom scalars>>.
+* A `LocalDateTime` read from a text with an offset gives a different value for the default read and for `STRING` and `UTC_INSTANT`. The table is in <<codegenClientScalars,Custom scalars and their wire forms>>. Assert the JSON of one value in a test, and do not assume a form.
+* An unmapped custom scalar fails the build. Apollo reads it as `Any`. `unmappedScalars = UnmappedScalars.OBJECT` gives the same behavior, with a warning that names the scalar.
+
+[[apolloErrors]]
+== Errors and partial data
+
+A GraphQL response can hold `data` and `errors` together, because a field that fails is `null` and the others are returned. Both libraries carry both, and they name the readings differently:
+
+[cols="2,3,3", options="header"]
+|===
+| Reading | Apollo Kotlin | Here
+
+| The data, possibly `null`
+| `response.data`
+| `response.data` in Kotlin (`getData()`), or `data()`.
+
+| The errors
+| `response.errors`, `null` when there are none
+| `response.errors` (`getErrors()`) is `null` when there are none, and `errors()` is a list that is never `null`. `errors().isEmpty()` tells them apart.
+
+| The data, an exception when there is none
+| `dataOrThrow()` of Apollo 4. It returns the data when there is some, with or without errors.
+| No helper. `data()` returns the data of a partial result, and `null` when there is none, so check it and `errors()` where Apollo's `dataOrThrow()` was used.
+
+| The data, an exception on any error
+| `dataAssertNoErrors`
+| `dataOrThrow()`. It throws `GraphQLErrorsException` as soon as there is an error, and the exception keeps the response.
+
+| Is the result partial?
+| `data != null && errors != null`
+| `data() != null && !errors().isEmpty()`
+
+| A network or parse failure
+| `response.exception` in Apollo 4, and a thrown `ApolloException` in Apollo 3
+| A thrown `GraphQLTransportException` (a timeout has `isTimeout()`) or `GraphQLClientException` with the code `decode-error`.
+
+| An HTTP status that is not a success
+| `ApolloHttpException`
+| A `GraphQLResponse` when the body is a GraphQL body, unless `failOnErrorStatus` is set. Any other body, 404 and every 3xx status are a `GraphQLTransportException`. Read the status of a response from `httpResponse()`.
+|===
+
+The names of the strict and the lenient reading are the other way round. Apollo 4's `dataOrThrow()` is lenient, and here `dataOrThrow()` is the strict one, so a mechanical rename keeps the name and changes the behavior. Read each call site. The lenient reading here is `data()` together with a look at `errors()`, and the strict reading is `dataOrThrow()`.
+
+This test reads a partial result with `data()` and `errors()` and then with `dataOrThrow()`:
+
+snippet::example.client.DeclarativeClientTest[project-base="test-suite", source="serdeTest", tags="partial-data", indent="0"]
+
+Apollo reports every HTTP error as an exception, which Apollo 3 throws and Apollo 4 puts in `response.exception`, so code that relied on it must choose. By default this client returns a 4xx or 5xx response with a GraphQL body as a value, which lets a caller read its errors and headers. A caller that wants a 502, a 503 or a 429 to reach a retry or a circuit breaker as an exception sets `failOnErrorStatus`, as a member of `@GraphQLClient` or on `GraphQLHttpClient.builder()`, see <<clientFailOnErrorStatus,Failing on an error status>>. The exception carries the status, the headers and the start of the body as text, and not the decoded response, so a caller that needs the errors of such a response keeps the setting off and reads `errors()` and `httpResponse()` of the response.
+
+The matrix by status is on the <<clientErrorHandling,Errors>> page. Assert on `getStatus()`, not on the message text, which belongs to the library.
+
+[[apolloTransports]]
+== Transports
+
+Apollo sends requests through an `OkHttpClient` that you build and hand to the `ApolloClient`. Before:
+
+[source,kotlin]
+----
+val okHttpClient = OkHttpClient.Builder()
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .addInterceptor(authInterceptor)
+    .build()
+
+val apolloClient = ApolloClient.Builder()
+    .serverUrl("https://books.example.com/graphql")
+    .okHttpClient(okHttpClient)
+    .build()
+----
+
+The library has two ways to get a client, and the choice decides who owns the transport.
+
+* *Injected.* `@GraphQLClient("books")` on a field, a parameter or a declarative interface gives a client that Micronaut creates and closes. The service id `books` names the server, `micronaut.http.services.books.url` and the other keys of `micronaut.http.services.books.*` configure the transport (`read-timeout`, `connect-timeout`, `ssl`, `proxy`), and a `@ClientFilter(serviceId = "books")` replaces the interceptor. This is the form for a fixed set of servers.
+* *Owned.* `GraphQLHttpClient.builder()` makes a client for an endpoint that is known at run time, with no application context. The managed client closes the transport that it creates, and it does not close a transport that you pass with `httpClient(...)`. This is the form for an endpoint of each tenant, see <<clientRuntimeEndpoint,A client for an endpoint that is known at run time>>.
+
+The builder has no setting for the timeouts or the redirects of the transport that it creates, which is where the settings of the `OkHttpClient` go. A client that needs them creates the transport itself with `HttpClient.create(url, configuration)` and an `HttpClientConfiguration` of its own, and passes it to `httpClient(...)`. This transport reads for five seconds and does not follow redirects. Its URL has the scheme, host and port of the endpoint and no path:
+
+[source,kotlin]
+----
+val configuration = DefaultHttpClientConfiguration()
+configuration.setReadTimeout(Duration.ofSeconds(5))
+configuration.setFollowRedirects(false)
+
+val transport = HttpClient.create(endpoint.resolve("/").toURL(), configuration)
+val client = GraphQLHttpClient.builder()
+    .endpoint(endpoint)
+    .objectMapper(mapper)
+    .httpClient(transport)
+    .build()
+----
+
+A transport that you pass is yours: `close()` of the managed client does not close it, so close both. The test below builds two clients, one with a transport of its own and one that creates its transport, and closes them:
+
+snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-client", indent="0"]
+
+snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-close", indent="0"]
+
+Redirects behave differently in each form, and OkHttp follows them by default:
+
+* An `OkHttpClient` follows redirects unless `followRedirects(false)` is set, and it can send the request again to the host that the answer names.
+* The transport that `GraphQLHttpClient.builder()` creates is `HttpClient.create(url)`, which follows redirects as Micronaut does. A transport that you create with `HttpClient.create(url, configuration)` follows them unless the configuration sets `followRedirects` to `false`, as above.
+* An injected client follows redirects unless the service sets `micronaut.http.services.<id>.follow-redirects` to `false`. This is a setting of the Micronaut HTTP client, not of this library.
+
+A GraphQL request is a POST, and a transport that follows a 307 or a 308 sends the same body again, with its headers, to the new host. Switch redirects off for a client that sends mutations or credentials. The client adds no retry of its own, and OkHttp's `retryOnConnectionFailure` has no counterpart. A retry is the `@Retryable` of Micronaut, and the build fails for a retry on an interface that declares a mutation, see <<clientErrorHandling,Errors>>.
+
+The timeouts are the ones of the HTTP client of the service id: a call that exceeds `read-timeout` fails with `transport-timeout`. Set them explicitly, because the defaults of OkHttp and of Micronaut differ. Keep one HTTP client implementation, `micronaut-http-client` (Netty) or `micronaut-http-client-jdk`, on the class path. Blocking calls stay off the event loop: `executeBlocking` on an event loop thread throws `blocking-on-event-loop`, so a coroutine caller uses a `suspend` method of a declarative client or `executeAsync`.
+
+[[apolloSessions]]
+== Sessions and cookies
+
+Apollo has no cookie store. A project that needs cookies gives the `OkHttpClient` a `CookieJar`, which then belongs to every caller of that client. The client of this library keeps no cookies, because one client is shared by every caller. A caller that needs a cookie session, such as a login followed by calls that depend on it, starts a `GraphQLSession` with `newSession()`. The session stores the cookies that responses set, sends them on its next calls and sends fixed headers. Two sessions share nothing, and the code that starts a session decides how long it lives.
+
+A session can start with cookies that the application already holds, and a live session can change one cookie without a new session:
+
+snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="seed", indent="0"]
+
+snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="mutate", indent="0"]
+
+A session interprets the `Path` and the expiry of a cookie, and not `Domain`, `Secure` or `HttpOnly`: it sends its cookies to the service it was started from. Its limits are 50 cookies and 4096 bytes for each cookie, where a cookie counts the UTF-8 bytes of its name, its value and its path. The keys `micronaut.graphql.tools.client.max-session-cookies` and `micronaut.graphql.tools.client.max-session-cookie-bytes` change them for an injected client only: a client from `GraphQLHttpClient.builder()` always uses the defaults. The full rules, and a wrapper that holds a session for a tenant and maps errors to the exceptions of the application, are on <<clientLowLevel,the low-level client>> page and in <<migrationEnvelope,The envelope and a wrapper that you own>>.
+
+[[apolloTesting]]
+== Testing
+
+A test of an Apollo client usually replaces the network. `MockServer` of `apollo-mockserver` is a real server that answers queued strings, and the test transports of `apollo-testing-support` answer from a queue or a map without HTTP. This library has no stub server and no canned-response transport in the client module. What exists today is in <<clientTesting,Testing>>:
+
+* The test starts the application with `@MicronautTest`, points the service id at the embedded server on a random port, and calls the client as the application does.
+* A server filter on the endpoint path records what the client sent and can answer a failure.
+* `@MockBean` replaces a declarative client interface for the code that depends on it. It does not test the document or the decoding.
+
+The recorder is a filter, and no controller is needed:
+
+snippet::example.client.RequestRecorder[project-base="test-suite", source="serdeTest", tags="recorder", indent="0"]
+
+A test asserts on the request, such as a header that a parameter sent:
+
+snippet::example.client.ServiceClientTest[project-base="test-suite", source="serdeTest", tags="headers", indent="0"]
+
+A test that replaces `MockServer` with a recorder gains the chance to assert the JSON of the variables, which Apollo tests often skip. Assert it for every position that can be omitted, `null` or present, and for every custom scalar. The generated code and the compile-time checks of a declarative client catch a mismatch between a document and the schema at build time, so most tests of the old mock server have no counterpart.
+
+[[apolloCallSites]]
+== Kotlin call sites
+
+The rewrites of one call site, in the default style:
+
+[cols="3,3", options="header"]
+|===
+| Apollo Kotlin | Here
+
+| `apolloClient.query(FindBookQuery(id)).execute()`
+| `client.executeBlocking(FindBook(FindBookVariables(id)))` for a query whose only variable is required (an `InputValue` follows for each position that can be left out), `executeAsync(...)`, or a `suspend` method of a declarative client.
+
+| `apolloClient.mutation(m).execute()`
+| The same call: the request class holds the operation kind.
+
+| `response.data!!`
+| `response.data!!` stays. In the default style `data` is the root field when the operation selects exactly one, so it is the book, and in the legacy style it is the whole `data` object. There is no helper for non-null data: use `response.dataOrThrow()` when any error must fail the call, and `response.data ?: error("...")` to fail with a message of your own.
+
+| `response.data?.book?.title`
+| `response.data?.title` for `FindBook`, because a call of a request class decodes the root field when the operation selects exactly one. An operation with several root fields keeps the whole `data` object, and `response.data?.book?.title` reads it. The safe calls stay in both forms, as the records carry the nullability of the schema.
+
+| `response.hasErrors()` and `response.errors`
+| `response.errors().isNotEmpty()` and `response.errors()`, a list that is never `null`.
+
+| `response.dataOrThrow()`
+| `response.data` with a check of `response.errors()` for the lenient reading, and `response.dataOrThrow()` when any error must fail the call.
+
+| `response.exception`
+| A `try` with `catch (e: GraphQLTransportException)`, which has `status`, `headers`, `body` and `isTimeout`.
+
+| `ApolloHttpException.statusCode`
+| `GraphQLTransportException.status`, or `response.httpResponse()?.code()` for a status that is a value.
+
+| `Optional.present(x)`, `Optional.absent()`
+| `InputValue.of(x)`, `InputValue.omitted()`
+|===
+
+The default style reads the root field when the operation selects exactly one, for a call of a request class as for a generated interface method, and the legacy style always reads the whole `data` object, so `response.data.book` has the same shape as in Apollo. Both styles read a record through properties in Kotlin.
+
+A wrapper keeps these rewrites in one place. It holds a `GraphQLSession`, adds the headers and the cookies of the application, and turns `GraphQLTransportException` and the errors into the exception type that the callers of the old client already catch, which keeps a large port small. <<migrationEnvelope,The envelope and a wrapper that you own>> has a tested wrapper.
+
+[[apolloPitfalls]]
+== Pitfalls
+
+These come from a real move of several services. Each has a cause that is easy to miss in review.
+
+* *An omitted input is not a `null` input.* Apollo's `Optional.Absent` and a Kotlin `null` look alike in a port. A `null` clears a value on the server, and an omitted position leaves it. Test the three states of every input that a mutation can send.
+* *A scalar changes its wire form without a compile error.* `Long` is a string above 2^53 - 1 unless it is `NUMBER`, and a `LocalDateTime` is read as UTC, as the wall clock or with an offset depending on its form. Write one test for each scalar that encodes a variable and decodes a field, and read the JSON, not the Kotlin value.
+* *The names of the readings are reversed.* Apollo 4's `dataOrThrow()` returns partial data, and here it throws. A mechanical replacement turns a tolerated partial result into a failure, or the other way round.
+* *An error status can be a value.* Apollo 3 throws for every non-2xx response, and Apollo 4 holds the `ApolloHttpException` in `response.exception`. Here a 4xx or 5xx response with a GraphQL body is a response, so code that relied on the exception no longer fails. Set `failOnErrorStatus`, or read the status from `httpResponse()`.
+* *Redirects can replay a mutation.* OkHttp follows redirects by default and turns a 301, 302 or 303 into a GET without the body. The transport that the builder creates follows redirects too, so a 307 or a 308 replays the mutation to the new host. Pass a transport whose configuration has `followRedirects` off, and do not add a retry to a mutation whose response can be lost.
+* *A cookie jar is shared state.* An `OkHttpClient` with a `CookieJar` mixes the logins of two callers. A session for each login keeps them apart, and a client without a session sends no cookie.
+* *Two HTTP client implementations on one class path can change the transport.* Micronaut picks the Netty client when both it and the JDK client are present. Keep one.
+* *Operation files can hold Apollo-only syntax.* The client directives of Apollo, such as `@nonnull` and `@optional`, have no counterpart in this library. The generator validates each operation against the schema with graphql-java, so a directive that the schema does not declare fails the build with `operation-invalid`. Remove each one and handle its effect in code, or declare it in the SDL when the server accepts it. The text that goes to the server is not the file as written: it is the assembled document, which holds the operation and the fragments it uses, the fragments sorted by name, printed compactly and with `__typename` added where the style needs it.
+* *The generator checks what Apollo accepts.* A duplicate operation name, an unmapped scalar and a name that clashes with a generated type fail the build. This is a gain, and it shows up on the first generation of an old source tree.
+* *The test transport is gone.* Port a test that used `MockServer` or a test network transport to the embedded server and a recorder, and move the assertions on the request body to the recorder.
+* *Subscriptions need a check.* Apollo Kotlin can speak more than one WebSocket subprotocol. The library handles `graphql-transport-ws` only, see <<migrationSubscriptions,Subscriptions>>.
+
+[[apolloChecklist]]
+== Checklist
+
+. Choose the style of each client: `APOLLO_LEGACY` with `packageLayout` `SPLIT` and `operationPackages` `SOURCE` for a large port whose call sites read the whole `data` through accessors and build requests with builders (it is close to the output of Apollo Android 1.x and 2.x, so `Optional` arguments and the other shapes of Apollo Kotlin 3 and 4 are rewritten in any case), `DEFAULT` for the rest.
+. Add the plugin and one spec for each client. Point `schemaDirs` at SDL files and `client.operations.dirs` at the documents.
+. Map every custom scalar with a class and a wire form, and write a test that reads the JSON of one value of each.
+. Replace the construction of `ApolloClient` with `@GraphQLClient("<service id>")` or `GraphQLHttpClient.builder()`, and move the timeouts, the proxy and the redirect setting to the service id or to the `HttpClientConfiguration` of a transport that you pass to `httpClient(...)`.
+. Move interceptors to `@ClientFilter`, and cookies to a `GraphQLSession`.
+. Decide for each call site between `data()` with a check of `errors()` and `dataOrThrow()`, and between a response value and an exception for an error status.
+. Port one test class at a time, as <<migrationProcedure,the procedure>> of the generated-types page says, and replace `MockServer` with the embedded server.
+. Remove the Apollo plugin and `apollo-runtime` when the last class is ported.

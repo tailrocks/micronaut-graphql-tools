@@ -74,8 +74,12 @@ list() {
   for a in "$@"; do out+="$sep$a"; sep=,; done
   printf '%s]}' "$out"
 }
-# run <id> <path> <event>: the answer of the API for one run.
-run() { printf '{"id":%s,"path":"%s","event":"%s","status":"completed","conclusion":"success"}' "$1" "$2" "$3" > "$work/runs/$1.json"; }
+# run <id> <path> <event> [conclusion]: the answer of the API for one run (conclusion success unless given; the word null is the JSON null of a run that has not ended).
+run() {
+  local conclusion=${4:-success}
+  [ "$conclusion" = null ] || conclusion=\"$conclusion\"
+  printf '{"id":%s,"path":"%s","event":"%s","status":"completed","conclusion":%s}' "$1" "$2" "$3" "$conclusion" > "$work/runs/$1.json"
+}
 
 # check <name> <want stdout> <want stderr substring> <want gh calls> [marker]: runs the script; it must exit 0 always.
 check() {
@@ -99,9 +103,9 @@ setup() {
 }
 REPO=1000
 
-run 500 "$GRADLE" pull_request
+run 500 "$GRADLE" merge_group
 setup "$(list "$(artifact 500 false $REPO $REPO)")"
-check "a record of this workflow, unexpired, from this repository is a match" tested "run 500 (event pull_request)" 2
+check "a record of this workflow, unexpired, from this repository is a match" tested "run 500 (event merge_group)" 2
 if ! grep -qF "repos/acme/lib/actions/artifacts?name=$MARKER&per_page=100" "$work/gh.log" || ! grep -qF "repos/acme/lib/actions/runs/500" "$work/gh.log"; then
   echo "FAIL the API calls name the marker and the run: $(cat "$work/gh.log")"
   failures=$((failures + 1))
@@ -133,7 +137,7 @@ check "the current run and an expired record do not hide a good one" tested "run
 setup "$(list "$(artifact 500 false $REPO $REPO other-name)")"
 check "an artifact of another name runs the job" "" "none is unexpired" 1
 
-# The event of the run of the record: only pull_request, merge_group and push count.
+# The event of the run of the record: only merge_group and push count (a pull_request run never does: its writer controls the workflow it runs).
 run 510 "$GRADLE" workflow_dispatch
 setup "$(list "$(artifact 510 false $REPO $REPO)")"
 check "a record of a workflow_dispatch run runs the job" "" "event 'workflow_dispatch'" 2
@@ -146,16 +150,40 @@ check "a record of a run of another event runs the job" "" "event 'release'" 2
 printf '{"id":513,"path":"%s","status":"completed","conclusion":"success"}' "$GRADLE" > "$work/runs/513.json"
 setup "$(list "$(artifact 513 false $REPO $REPO)")"
 check "a record of a run with no event runs the job" "" "event 'null'" 2
+run 515 "$GRADLE" pull_request
+setup "$(list "$(artifact 515 false $REPO $REPO)")"
+check "a record of a pull_request run runs the job" "" "event 'pull_request'" 2
 run 514 "$GRADLE" merge_group
 setup "$(list "$(artifact 514 false $REPO $REPO)")"
 check "a record of a merge_group run is a match" tested "run 514 (event merge_group)" 2
+setup "$(list "$(artifact 515 false $REPO $REPO)" "$(artifact 514 false $REPO $REPO)")"
+check "a pull_request run ahead of a merge_group run does not hide it" tested "run 514 (event merge_group)" 3
 setup "$(list "$(artifact 510 false $REPO $REPO)" "$(artifact 500 false $REPO $REPO)")"
-check "a workflow_dispatch run ahead of a good one does not hide it" tested "run 500 (event pull_request)" 3
+check "a workflow_dispatch run ahead of a good one does not hide it" tested "run 500 (event merge_group)" 3
 setup "$(list "$(artifact 510 false $REPO $REPO)" "$(artifact 511 false $REPO $REPO)")"
 check "only runs of other events run the job" "" "no acceptable run" 3
 
+# The conclusion of the run of the record: only success counts. A merge queue run that someone cancelled (a superseded pending run never starts and leaves no record, MAINTAINING.md "Batching the merge queue") is not a verdict on its tree,
+# even when the job of the record passed before the run ended; a failed or timed out run and a run that has not ended do not count either.
+for c in cancelled failure timed_out skipped null; do
+  run 520 "$GRADLE" merge_group "$c"
+  setup "$(list "$(artifact 520 false $REPO $REPO)")"
+  check "a record of a merge_group run with the conclusion $c runs the job" "" "conclusion '$c'" 2
+done
+run 521 "$GRADLE" push cancelled
+setup "$(list "$(artifact 521 false $REPO $REPO)")"
+check "a record of a cancelled push run runs the job" "" "conclusion 'cancelled'" 2
+printf '{"id":522,"path":"%s","event":"merge_group","status":"completed"}' "$GRADLE" > "$work/runs/522.json"
+setup "$(list "$(artifact 522 false $REPO $REPO)")"
+check "a record of a run with no conclusion runs the job" "" "conclusion 'null'" 2
+run 523 "$GRADLE" merge_group cancelled
+setup "$(list "$(artifact 523 false $REPO $REPO)" "$(artifact 500 false $REPO $REPO)")"
+check "a cancelled merge_group run ahead of a successful one does not hide it" tested "run 500 (event merge_group)" 3
+setup "$(list "$(artifact 523 false $REPO $REPO)")"
+check "a cancelled merge_group run alone runs the job" "" "not success" 2
+
 # What the push changes: records are consulted only for one commit that changes no input of a cache key. No API call is made otherwise.
-run 500 "$GRADLE" pull_request
+run 500 "$GRADLE" merge_group
 setup "$(list "$(artifact 500 false $REPO $REPO)")"
 push_of README.md docs/design/a.md src/main/docs/guide/a.adoc graphql-tools/src/main/java/A.java graphql-tools/src/test/java/ATest.java test-suite-build/samples/s/src/main/java/A.java
 check "a push of documents and sources is a match" tested "run 500" 2
