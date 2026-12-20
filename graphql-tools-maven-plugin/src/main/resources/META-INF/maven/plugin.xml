@@ -850,7 +850,7 @@
           <type>java.lang.String</type>
           <required>false</required>
           <editable>true</editable>
-          <description>The URL of the GraphQL endpoint, http or https, without user info. Required.</description>
+          <description>The URL of the GraphQL endpoint, http or https, without user info. Required. Its path and query are sent and never shown: a message names the endpoint as its origin followed by (path not shown).</description>
         </parameter>
         <parameter>
           <name>headers</name>

@@ -39,6 +39,29 @@ class RedactionSpec extends Specification {
         ['X-Api-Key': 'abcd']    | 'http://localhost/graphql'            | true
         ['Authorization': 'Bearer abcd'] | 'http://localhost/graphql'    | true
         [:]                      | 'http://localhost/graphql?token=abcd' | true
+        [:]                      | 'http://localhost/v1/cap-t0k3n-9f8e7d/graphql' | false
+    }
+
+    def "the path of the endpoint and each of its segments of eight characters or more are hidden, and a short segment is not"() {
+        given:
+        def redaction = of([:], 'http://localhost/v1/cap-t0k3n-9f8e7d/graphql')
+
+        expect:
+        redaction.apply('route /v1/cap-t0k3n-9f8e7d/graphql missing') == 'route *** missing'
+        redaction.apply('token cap-t0k3n-9f8e7d seen') == 'token *** seen'
+        redaction.apply('no handler for graphql in v1') == 'no handler for graphql in v1'
+        !redaction.hasSecrets()
+    }
+
+    def "a path that a server writes decoded, with lower-case escapes or in a JSON string is hidden"() {
+        given:
+        def redaction = of([:], 'http://localhost/v1/to%2Fken-abcdef/graphql')
+
+        expect:
+        !redaction.applyToBody(text).contains('ken-abcdef')
+
+        where:
+        text << ['bad to/ken-abcdef', 'bad to%2fken-abcdef', 'bad to%2Fken-abcdef', 'bad /v1/to%2fken-abcdef/graphql', '{"path":"\\/v1\\/to\\/ken-abcdef\\/graphql"}']
     }
 
     def "a secret that the server writes with JSON escapes is hidden in the raw text of a body"() {
@@ -111,7 +134,7 @@ class RedactionSpec extends Specification {
 
         expect:
         def text = redaction.apply('failed for /graphql?apikey=qk-s3cret-1234&x=y key qk-s3cret-1234&x=y')
-        text.contains('failed for /graphql?')
+        text.contains('failed for ***?')
         !text.contains('s3cret')
         !text.contains('apikey=')
     }

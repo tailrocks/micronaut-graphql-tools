@@ -49,9 +49,28 @@ class SchemaDownloadRequestSpec extends Specification {
         request.headers() == ['A': '1']
     }
 
-    def "the endpoint is shown without its query, its fragment and its user info"() {
+    def "the endpoint is shown as its origin, without its path, its query, its fragment and its user info"() {
         expect:
-        SchemaDownloadRequest.display(URI.create('https://h.example:81/a/b?token=x#frag')) == 'https://h.example:81/a/b'
+        SchemaDownloadRequest.display(URI.create(endpoint)) == expected
+
+        where:
+        endpoint                                           | expected
+        'https://h.example:81/a/b?token=x#frag'            | 'https://h.example:81 (path not shown)'
+        'https://api.example.com/v1/cap-t0k3n/graphql'     | 'https://api.example.com (path not shown)'
+        'http://h.example'                                 | 'http://h.example (path not shown)'
+    }
+
+    def "the text of a request, and every message that names its endpoint, has no path"() {
+        when:
+        def request = SchemaDownloadRequest.of('https://api.example.com/v1/cap-t0k3n/graphql', [:], null, null, null)
+        SchemaDownloadRequest.of('https://user:pw@api.example.com/v1/cap-t0k3n/graphql', [:], null, null, null)
+
+        then:
+        request.toString().startsWith('SchemaDownloadRequest[endpoint=https://api.example.com (path not shown), ')
+        !request.toString().contains('cap-t0k3n')
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('https://api.example.com (path not shown)')
+        !e.message.contains('cap-t0k3n')
     }
 
     def "an invalid setting fails with a message of its own"() {

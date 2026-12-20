@@ -39,6 +39,11 @@ import java.util.regex.Pattern;
  * URL-encoded form. A percent escape has two spellings ({@code %2F} and {@code %2f}) and a space two encodings ({@code +} and
  * {@code %20}), so the secrets and the text are compared with every escape in upper case, and the encoded form is also matched with
  * {@code %20}.
+ *
+ * <p>The path of the endpoint is hidden in the same way, though it is not a credential of the request: it can be a capability URL
+ * with a token in it, and a server can echo it. The path as a whole and each of its segments of {@value #MIN_SEGMENT_LENGTH} or more
+ * characters are replaced, so that the text shown stays useful for an endpoint whose path is not secret. A path alone does not
+ * make {@link #hasSecrets()} true.</p>
  */
 final class Redaction {
 
@@ -51,14 +56,20 @@ final class Redaction {
      */
     private static final int MIN_PART_LENGTH = 4;
 
+    /** A segment of the path of the endpoint shorter than this is a word such as {@code v1} or {@code api}, too common to hide. */
+    private static final int MIN_SEGMENT_LENGTH = 8;
+
     private static final Set<String> SCHEMES = Set.of("bearer", "basic", "token", "digest", "negotiate");
 
     private static final Pattern ESCAPE = Pattern.compile("%[0-9a-fA-F]{2}");
 
     private final List<String> secrets;
 
-    private Redaction(List<String> secrets) {
+    private final boolean credentials;
+
+    private Redaction(List<String> secrets, boolean credentials) {
         this.secrets = secrets;
+        this.credentials = credentials;
     }
 
     /**
@@ -83,6 +94,8 @@ final class Redaction {
                 addPart(plain, decode(value));
             }
         }
+        boolean credentials = !plain.isEmpty();
+        addPath(plain, endpoint.getRawPath());
         Set<String> all = new LinkedHashSet<>();
         for (String secret : plain) {
             all.add(secret);
@@ -96,17 +109,17 @@ final class Redaction {
         all.forEach(secret -> canonical.add(canonicalEscapes(secret)));
         List<String> ordered = new ArrayList<>(canonical);
         ordered.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
-        return new Redaction(List.copyOf(ordered));
+        return new Redaction(List.copyOf(ordered), credentials);
     }
 
     /**
-     * Whether the request carries a secret: a header value, or a query or fragment of the endpoint, of {@value #MIN_PART_LENGTH}
-     * or more characters.
+     * Whether the request carries a credential: a header value, or a query or fragment of the endpoint, of {@value #MIN_PART_LENGTH}
+     * or more characters. The path of the endpoint is hidden too, but it is no reason to leave a text of the server out.
      *
-     * @return {@code true} when there is something to hide
+     * @return {@code true} when there is a credential to hide
      */
     boolean hasSecrets() {
-        return !secrets.isEmpty();
+        return credentials;
     }
 
     /**
@@ -163,6 +176,21 @@ final class Redaction {
                 for (String part : credential.split(":")) {
                     addPart(secrets, part);
                 }
+            }
+        }
+    }
+
+    /** The raw path as a whole, and each of its segments that is long enough to be a token, each as written and with its escapes decoded. */
+    private static void addPath(Set<String> secrets, String rawPath) {
+        if (rawPath == null) {
+            return;
+        }
+        addWhole(secrets, rawPath);
+        addWhole(secrets, decode(rawPath.replace("+", "%2B")));
+        for (String segment : rawPath.split("/")) {
+            if (segment.length() >= MIN_SEGMENT_LENGTH) {
+                secrets.add(segment);
+                addWhole(secrets, decode(segment.replace("+", "%2B")));
             }
         }
     }

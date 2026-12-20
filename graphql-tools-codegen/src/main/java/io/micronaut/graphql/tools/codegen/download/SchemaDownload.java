@@ -84,7 +84,9 @@ public final class SchemaDownload {
     /**
      * Downloads the schema and returns it as SDL. A text of a server that goes into a message, the messages of the {@code errors} and
      * the excerpt of a body, is shown only when the request carries no secret, and first has the secrets of the request (the header
-     * values and the query of the endpoint) replaced by {@value Redaction#MASK}, because a server can echo them. When the request
+     * values and the query of the endpoint) replaced by {@value Redaction#MASK}, because a server can echo them; the path of the endpoint, and
+     * each segment of it of 8 or more characters, is replaced as well, and is no reason to leave the text out. The endpoint is shown as its
+     * origin followed by {@code (path not shown)}. When the request
      * carries a secret, a message leaves the body of the answer out and names its status and content type instead, and leaves the
      * messages of the errors out and counts them, because no list of the encodings in which a server can echo a secret is complete.
      *

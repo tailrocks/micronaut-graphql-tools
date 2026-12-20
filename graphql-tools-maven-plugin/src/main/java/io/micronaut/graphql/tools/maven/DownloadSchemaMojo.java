@@ -48,7 +48,10 @@ public final class DownloadSchemaMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "skip", defaultValue = "false")
     private boolean skip;
 
-    /** The URL of the GraphQL endpoint, {@code http} or {@code https}, without user info. Required. */
+    /**
+     * The URL of the GraphQL endpoint, {@code http} or {@code https}, without user info. Required. Its path and query are sent and never
+     * shown: a message names the endpoint as its origin followed by {@code (path not shown)}.
+     */
     @Parameter(property = PROPERTY + "endpoint")
     private String endpoint;
 

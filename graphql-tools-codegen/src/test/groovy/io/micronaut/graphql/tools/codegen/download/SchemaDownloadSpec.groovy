@@ -324,7 +324,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("The GraphQL endpoint ${server.url()} answered with HTTP status ${status}")
+        e.message.startsWith("The GraphQL endpoint ${server.shown()} answered with HTTP status ${status}")
         e.message.contains(expected)
 
         where:
@@ -377,7 +377,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with errors:\n  - boom\n  - two lines\n  - (an error without a message)"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with errors:\n  - boom\n  - two lines\n  - (an error without a message)"
     }
 
     def "only the first errors are listed"() {
@@ -402,7 +402,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 400:\n  - bad request"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 400:\n  - bad request"
     }
 
     def "a graphql-java server with introspection turned off is reported as such"() {
@@ -440,7 +440,7 @@ class SchemaDownloadSpec extends Specification {
         then:
         def e = thrown(SchemaDownloadException)
         e.message ==
-                "The answer of ${server.url()} has no data.__schema. The server may have introspection disabled, or the endpoint is not a GraphQL endpoint."
+                "The answer of ${server.shown()} has no data.__schema. The server may have introspection disabled, or the endpoint is not a GraphQL endpoint."
 
         where:
         body << ['{"data":null}', '{"data":{}}', '{"data":{"__schema":null}}', '{"data":[]}', '{}']
@@ -455,7 +455,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("The answer of ${server.url()} is not a JSON object.")
+        e.message.startsWith("The answer of ${server.shown()} is not a JSON object.")
         e.message.endsWith(excerpt)
 
         where:
@@ -475,7 +475,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("The introspection result of ${server.url()} does not describe a valid schema: ")
+        e.message.startsWith("The introspection result of ${server.shown()} does not describe a valid schema: ")
     }
 
     def "a request that carries a secret gets the details of an invalid introspection result left out, since they quote the answer"() {
@@ -487,7 +487,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The introspection result of ${server.url()} does not describe a valid schema (the details are omitted because the request carried credentials)"
+        e.message == "The introspection result of ${server.shown()} does not describe a valid schema (the details are omitted because the request carried credentials)"
         !SECRET_FRAGMENTS.any { e.message.contains(it) }
     }
 
@@ -513,7 +513,7 @@ class SchemaDownloadSpec extends Specification {
         then:
         def e = thrown(SchemaDownloadException)
         server.only().uri == '/graphql?token=s3cret-in-query'
-        e.message.contains(server.url())
+        e.message.contains(server.shown())
         !e.message.contains('s3cret')
     }
 
@@ -538,6 +538,7 @@ class SchemaDownloadSpec extends Specification {
         given:
         def closed = new FakeGraphQLServer()
         def url = closed.url('/graphql')
+        def shown = closed.shown()
         closed.close()
 
         when:
@@ -545,7 +546,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("Cannot reach the GraphQL endpoint ${url}: ")
+        e.message.startsWith("Cannot reach the GraphQL endpoint ${shown}: ")
     }
 
     def "an endpoint that answers late fails at the read timeout"() {
@@ -558,7 +559,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message.startsWith("The GraphQL endpoint ${server.url()} did not answer in time")
+        e.message.startsWith("The GraphQL endpoint ${server.shown()} did not answer in time")
         e.message.contains('read timeout PT0.3S')
         Duration.ofNanos(System.nanoTime() - started) < Duration.ofMillis(1500)
     }
@@ -663,7 +664,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500 (content type ${contentType}; ${OMITTED})"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500 (content type ${contentType}; ${OMITTED})"
         !SECRET_FRAGMENTS.any { e.message.contains(it) }
 
         where:
@@ -679,7 +680,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The answer of ${server.url()} is not a JSON object. Check that the endpoint is a GraphQL endpoint that accepts a POST with a JSON body."
+        e.message == "The answer of ${server.shown()} is not a JSON object. Check that the endpoint is a GraphQL endpoint that accepts a POST with a JSON body."
                 .concat(" (content type ${contentType}; ${OMITTED})")
         !SECRET_FRAGMENTS.any { e.message.contains(it) }
 
@@ -696,7 +697,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500 (content type text/html; ${OMITTED})"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500 (content type text/html; ${OMITTED})"
     }
 
     def "the message names the content type without its parameters, and says so when the answer has none that is well formed"() {
@@ -729,7 +730,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with " +
+        e.message == "The GraphQL endpoint ${server.shown()} answered with " +
                 (status == 200 ? 'errors' : "HTTP status ${status}") + ": ${ERRORS_OMITTED_ONE}"
         !SECRET_FRAGMENTS.any { e.message.contains(it) }
 
@@ -764,7 +765,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with errors (the server seems to have introspection disabled, so its schema" +
+        e.message == "The GraphQL endpoint ${server.shown()} answered with errors (the server seems to have introspection disabled, so its schema" +
                 " cannot be downloaded): ${ERRORS_OMITTED_ONE}"
     }
 
@@ -777,7 +778,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500:\n  - bad key key&part-s3cret"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500:\n  - bad key key&part-s3cret"
     }
 
     def "a request without a secret gets the excerpt of the body, on a status other than 200 and on an answer that is no JSON object"() {
@@ -823,6 +824,124 @@ class SchemaDownloadSpec extends Specification {
         200    | { received -> '{"data":{"__schema":{"queryType":{"name":"' + received.header('Authorization') + '"},"types":[]}}}' }
     }
 
+    /** A capability URL: the credential is in the path. */
+    static final String TOKEN = 'cap-t0k3n-9f8e7d'
+    static final String TOKEN_PATH = "/v1/${TOKEN}/graphql"
+
+    private static String trace(Throwable e) {
+        def text = new StringWriter()
+        e.printStackTrace(new PrintWriter(text))
+        text.toString()
+    }
+
+    private static boolean showsPath(String text) {
+        text.contains(TOKEN) || text.contains(TOKEN_PATH) || text.contains('/v1/') || text.contains('/graphql')
+    }
+
+    def "an endpoint is shown as its origin, and its path is never shown, whatever fails"() {
+        given:
+        server.canned(status, body, contentType)
+
+        when:
+        SchemaDownload.fetch(request([:], TOKEN_PATH))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith(prefix.replace('SHOWN', server.shown()))
+        !showsPath(e.message)
+        !showsPath(trace(e))
+
+        where:
+        status | contentType        | body                                | prefix
+        500    | 'text/plain'       | 'down'                              | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+        200    | 'text/html'        | 'not json'                          | 'The answer of SHOWN is not a JSON object.'
+        200    | 'application/json' | '{"errors":[{"message":"boom"}]}'   | 'The GraphQL endpoint SHOWN answered with errors'
+        200    | 'application/json' | '{"data":{}}'                       | 'The answer of SHOWN has no data.__schema.'
+        200    | 'application/json' | INVALID_INTROSPECTION               | 'The introspection result of SHOWN does not describe a valid schema'
+    }
+
+    static final String INVALID_INTROSPECTION = '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"a","args":[],"type":{"kind":"OBJECT","name":"Missing"}}],"interfaces":[]}],"directives":[]}}}'
+
+    def "an unreachable endpoint with a credential in its path is reported without the path, in the message and in the causes"() {
+        given:
+        def closed = new FakeGraphQLServer()
+        def url = closed.url(TOKEN_PATH)
+        def shown = closed.shown()
+        closed.close()
+
+        when:
+        SchemaDownload.fetch(SchemaDownloadRequest.of(url, [:], Duration.ofSeconds(2), Duration.ofSeconds(2), null))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("Cannot reach the GraphQL endpoint ${shown}: ")
+        !showsPath(e.message)
+        !showsPath(trace(e))
+    }
+
+    def "an endpoint that answers late with a credential in its path is reported without the path"() {
+        given:
+        server.slow(2000)
+
+        when:
+        SchemaDownload.fetch(request([:], TOKEN_PATH, null, Duration.ofMillis(300)))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("The GraphQL endpoint ${server.shown()} did not answer in time")
+        !showsPath(e.message)
+        !showsPath(trace(e))
+    }
+
+    def "a server that echoes the path of the request has the path and its segments masked in the excerpt, which is still shown"() {
+        given:
+        server.handler = { exchange, received ->
+            FakeGraphQLServer.respond(exchange, status, contentType, body(received))
+        }
+
+        when:
+        SchemaDownload.fetch(request([:], path))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        !hidden.any { e.message.contains(it) }
+        e.message.contains(shownText)
+        e.message.startsWith("${prefix.replace('SHOWN', server.shown())}")
+
+        where:
+        path                          | status | contentType  | body                                                   | hidden                                    | shownText             | prefix
+        TOKEN_PATH                    | 404    | 'text/plain' | { r -> "no route for ${r.uri}, try again" }            | [TOKEN, '/graphql', '/v1/']               | 'no route for ***, try' | 'The GraphQL endpoint SHOWN answered with HTTP status 404'
+        TOKEN_PATH                    | 200    | 'text/plain' | { r -> "no route for ${r.uri}, try again" }            | [TOKEN, '/graphql', '/v1/']               | 'no route for ***, try' | 'The answer of SHOWN is not a JSON object.'
+        TOKEN_PATH                    | 500    | 'text/plain' | { r -> "bad segment ${TOKEN} here" }                   | [TOKEN]                                   | 'bad segment *** here'  | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+        TOKEN_PATH                    | 400    | 'application/json' | { r -> '{"errors":[{"message":"no route for ' + r.uri + '"}]}' } | [TOKEN, '/graphql', '/v1/'] | 'no route for ***' | 'The GraphQL endpoint SHOWN answered with HTTP status 400'
+        "/v1/to%2Fken-abcdef/graphql" | 500    | 'text/plain' | { r -> 'bad token to/ken-abcdef here' }                | ['to/ken-abcdef']                         | 'bad token *** here'    | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+        '/graphql'                    | 500    | 'text/plain' | { r -> "cannot POST ${r.uri}" }                        | ['/graphql']                              | 'cannot POST ***'       | 'The GraphQL endpoint SHOWN answered with HTTP status 500'
+    }
+
+    def "a path alone is no credential: the body of a plain endpoint is shown"() {
+        given:
+        server.canned(500, 'down for maintenance', 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request([:], TOKEN_PATH))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500: down for maintenance"
+    }
+
+    def "a capability URL with a header still gets the body left out"() {
+        given:
+        server.canned(500, 'down for maintenance', 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': 'key-abcdef-123'], TOKEN_PATH))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500 (content type text/plain; ${OMITTED})"
+    }
+
     def "a schema of 800 types of 25 fields with arguments and descriptions downloads under the default limits"() {
         given: 'an introspection result of about 15 MiB and one million values, near what the defaults of 16 MiB and 2,097,152 values allow'
         def types = 800
@@ -855,7 +974,7 @@ class SchemaDownloadSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+        e.message == "The GraphQL endpoint ${server.shown()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
 
         where:
         headers << [[:], ['Authorization': 'Bearer s3cret-token']]
@@ -872,7 +991,7 @@ class SchemaDownloadSpec extends Specification {
         then:
         body.length() < SchemaDownloadRequest.DEFAULT_MAX_RESPONSE_BYTES
         def e = thrown(SchemaDownloadException)
-        e.message == "The answer of ${server.url()} (HTTP status 200) holds more than ${Json.MAX_VALUES} JSON values (objects, arrays, strings, numbers and literals; one per 8 bytes of maxResponseBytes), which is no schema, so the download stops."
+        e.message == "The answer of ${server.shown()} (HTTP status 200) holds more than ${Json.MAX_VALUES} JSON values (objects, arrays, strings, numbers and literals; one per 8 bytes of maxResponseBytes), which is no schema, so the download stops."
 
         where:
         headers << [[:], ['Authorization': 'Bearer s3cret-token']]

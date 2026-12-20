@@ -31,10 +31,11 @@ class DownloadSchemaFunctionalSpec extends PluginFunctionalSpec {
 
     @AutoCleanup FakeSchemaServer server = new FakeSchemaServer()
 
-    private String download(String body = '', String headers = '', String extension = 'codegen { packageName = "example" }') {
+    private String download(String body = '', String headers = '', String extension = 'codegen { packageName = "example" }',
+                            String path = '/graphql') {
         "import java.time.Duration\n" + kotlinBuild(extension) + """
             tasks.named<io.micronaut.graphql.tools.gradle.DownloadGraphQLSchemaTask>("downloadGraphQLSchema") {
-                endpoint = "${server.url()}"
+                endpoint = "${server.url(path)}"
                 $headers
                 $body
             }
@@ -194,6 +195,25 @@ class DownloadSchemaFunctionalSpec extends PluginFunctionalSpec {
         !result.output.contains('upstream exploded')
         !result.output.contains('failing-token-3d8e')
         project.resolve('src/main/resources/graphql/remote-schema.graphqls').text == 'type Query { kept: String }\n'
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    def "a failed download of an endpoint with a credential in its path shows the origin and no path on Gradle #gradle"() {
+        given:
+        settings()
+        write('build.gradle.kts', download('', '', 'codegen { packageName = "example" }', '/v1/cap-t0k3n-9f8e7d/graphql'))
+        server.canned(500, 'upstream exploded')
+
+        when:
+        def result = buildAndFail(gradle, 'downloadGraphQLSchema')
+
+        then:
+        outcome(result, ':downloadGraphQLSchema') == TaskOutcome.FAILED
+        result.output.contains("The GraphQL endpoint ${server.shown()} answered with HTTP status 500: upstream exploded")
+        !result.output.contains('cap-t0k3n')
+        !result.output.contains('/v1/')
 
         where:
         gradle << GRADLE_VERSIONS

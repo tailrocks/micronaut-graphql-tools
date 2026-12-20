@@ -170,7 +170,7 @@ class DownloadSchemaMojoSpec extends Specification {
 
         then:
         def e = thrown(MojoExecutionException)
-        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+        e.message == "The GraphQL endpoint ${server.shown()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
         Files.readString(defaultFile()) == 'type Query { kept: String }\n'
     }
 
@@ -201,7 +201,7 @@ class DownloadSchemaMojoSpec extends Specification {
 
         then:
         def e = thrown(MojoExecutionException)
-        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)"
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status 500 (content type application/json; the response body is omitted because the request carried credentials)"
         !e.message.contains('upstream exploded')
         !e.message.contains('failing-token')
         Files.readString(defaultFile()) == 'type Query { kept: String }\n'
@@ -227,6 +227,49 @@ class DownloadSchemaMojoSpec extends Specification {
         def trace = new StringWriter()
         e.printStackTrace(new PrintWriter(trace))
         !trace.toString().contains('echoed-token')
+    }
+
+    def "the exception for an endpoint with a credential in its path shows no path in its message or in its causes, also when the server echoes it"() {
+        given:
+        server.echoingPath(status)
+        def mojo = configured("<endpoint>${server.url('/v1/cap-t0k3n-9f8e7d/graphql')}</endpoint>")
+
+        when:
+        mojo.execute()
+
+        then:
+        def e = thrown(MojoExecutionException)
+        e.message == "The GraphQL endpoint ${server.shown()} answered with HTTP status ${status}: no route for ***, try again"
+        e.cause == null
+        def trace = new StringWriter()
+        e.printStackTrace(new PrintWriter(trace))
+        !['cap-t0k3n', '/v1/', '/graphql'].any { trace.toString().contains(it) }
+
+        where:
+        status << [404, 500]
+    }
+
+    def "an unreachable endpoint with a credential in its path shows no path in its message or in its causes"() {
+        given:
+        def url = server.url('/v1/cap-t0k3n-9f8e7d/graphql')
+        def shown = server.shown()
+        server.close()
+        def mojo = configured("<endpoint>${url}</endpoint><connectTimeout>PT2S</connectTimeout>")
+
+        when:
+        mojo.execute()
+
+        then:
+        def e = thrown(MojoExecutionException)
+        e.message.startsWith("Cannot reach the GraphQL endpoint ${shown}: ")
+        def chain = []
+        for (Throwable t = e; t != null; t = t.cause) {
+            chain << t
+        }
+        chain.every { t -> !['cap-t0k3n', '/v1/', '/graphql'].any { (t.message ?: '').contains(it) } }
+        def trace = new StringWriter()
+        e.printStackTrace(new PrintWriter(trace))
+        !['cap-t0k3n', '/v1/', '/graphql'].any { trace.toString().contains(it) }
     }
 
     def "a server with introspection turned off is reported as such"() {

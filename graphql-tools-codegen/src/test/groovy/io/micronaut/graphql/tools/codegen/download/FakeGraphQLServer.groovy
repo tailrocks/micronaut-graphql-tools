@@ -78,6 +78,11 @@ class FakeGraphQLServer implements Closeable {
         "http://127.0.0.1:${server.address.port}${path}"
     }
 
+    /** The endpoint as a message shows it: the origin only, the path is never shown. */
+    String shown() {
+        "http://127.0.0.1:${server.address.port} (path not shown)"
+    }
+
     /** Answers the introspection query with graphql-java executing it against the schema. */
     FakeGraphQLServer graphql(String sdl, boolean introspection = true) {
         def schema = Schemas.schema(sdl, introspection)

@@ -72,8 +72,8 @@ public abstract class DownloadGraphQLSchemaTask extends DefaultTask {
     }
 
     /**
-     * The URL of the GraphQL endpoint, {@code http} or {@code https}, without user info; the query of the URL is sent, and it is left
-     * out of every message. It has no default.
+     * The URL of the GraphQL endpoint, {@code http} or {@code https}, without user info; its path and query are sent, and neither is
+     * ever shown: a message names the endpoint as its origin followed by {@code (path not shown)}. It has no default.
      *
      * @return the endpoint
      */

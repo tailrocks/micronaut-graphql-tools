@@ -57,7 +57,7 @@ class ExchangeSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+        e.message == "The GraphQL endpoint ${server.shown()} sent more than 1000 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
     }
 
     def "a download reads at most 16 MiB unless the request says otherwise"() {
@@ -74,6 +74,6 @@ class ExchangeSpec extends Specification {
 
         then:
         def e = thrown(SchemaDownloadException)
-        e.message == "The GraphQL endpoint ${server.url()} sent more than 16777216 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
+        e.message == "The GraphQL endpoint ${server.shown()} sent more than 16777216 bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large."
     }
 }

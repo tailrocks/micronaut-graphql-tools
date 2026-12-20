@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
 
 /**
  * What a download sends: the endpoint, the headers, the two timeouts and the limit of the response. It is checked when it is made, so that a bad setting fails
- * with a message of its own before any connection is opened. Its {@link #toString()} lists the header names and never a value.
+ * with a message of its own before any connection is opened. Its {@link #toString()} shows the endpoint as its origin, lists the header
+ * names, and never shows a path or a value.
  *
  * @param endpoint       the absolute {@code http} or {@code https} URI of the GraphQL endpoint, without user info
  * @param headers        the headers to send besides {@code Content-Type} and {@code Accept}, by name; a header of the same name
@@ -58,6 +59,9 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
 
     /** The largest limit of the response that a request accepts: the response is held in memory as bytes and as text. */
     public static final long MAX_RESPONSE_BYTES = 256L * 1024 * 1024;
+
+    /** What follows the origin of the endpoint wherever it is shown. */
+    static final String PATH_NOT_SHOWN = " (path not shown)";
 
     /** The characters of a header name (RFC 9110, token). */
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
@@ -133,7 +137,9 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
     }
 
     /**
-     * The endpoint as the messages show it: scheme, host, port and path, without the query and the fragment, which can hold a token.
+     * The endpoint as the messages, the logs and {@link #toString()} show it: scheme, host and port, followed by {@value #PATH_NOT_SHOWN}.
+     * The user info, the path, the query and the fragment are never shown, because each can hold a credential (a capability URL has a
+     * token in its path).
      *
      * @param endpoint the endpoint
      * @return the text
@@ -149,10 +155,7 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
         if (endpoint.getPort() >= 0) {
             text.append(':').append(endpoint.getPort());
         }
-        if (endpoint.getRawPath() != null) {
-            text.append(endpoint.getRawPath());
-        }
-        return text.toString();
+        return text.append(PATH_NOT_SHOWN).toString();
     }
 
     private static Duration positive(String name, Duration value, Duration fallback) {

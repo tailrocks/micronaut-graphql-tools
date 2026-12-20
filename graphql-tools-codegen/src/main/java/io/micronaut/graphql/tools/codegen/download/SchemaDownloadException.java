@@ -18,7 +18,8 @@ package io.micronaut.graphql.tools.codegen.download;
 /**
  * A schema download that failed: the request is invalid, the endpoint cannot be reached, the server answered with an error or
  * without a schema, or the file cannot be written. The message says what to change and never holds a header value of four or more
- * characters. When the request carries a secret (such a header value, or a query or a fragment on the endpoint), it also holds no
+ * characters. It names the endpoint as its origin followed by {@code (path not shown)} and never shows the path, which can be a
+ * capability URL with a token in it; a text of the server that echoes the path has it replaced. When the request carries a secret (such a header value, or a query or a fragment on the endpoint), it also holds no
  * excerpt of the body of the answer, only its status and content type.
  */
 public final class SchemaDownloadException extends RuntimeException {
@@ -28,7 +29,7 @@ public final class SchemaDownloadException extends RuntimeException {
     /**
      * Creates the exception.
      *
-     * @param message the message, which names the endpoint without its query and holds no header value of four or more characters
+     * @param message the message, which names the endpoint as its origin only, never its path, and holds no header value of four or more characters
      */
     public SchemaDownloadException(String message) {
         super(message);
@@ -37,7 +38,7 @@ public final class SchemaDownloadException extends RuntimeException {
     /**
      * Creates the exception with a cause.
      *
-     * @param message the message, which names the endpoint without its query and holds no header value of four or more characters
+     * @param message the message, which names the endpoint as its origin only, never its path, and holds no header value of four or more characters
      * @param cause   the cause
      */
     public SchemaDownloadException(String message, Throwable cause) {
