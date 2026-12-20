@@ -19,6 +19,7 @@ import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.NonNull;
+import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MutableHttpRequest;
@@ -28,6 +29,7 @@ import org.reactivestreams.Publisher;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -72,7 +74,7 @@ public final class GraphQLTester {
      * Starts a request for a document.
      *
      * @param document the query, mutation or subscription document
-     * @return the request, which a caller completes with variables, context values and headers
+     * @return the request, which a caller completes with variables, extensions, context values and headers
      */
     @NonNull
     public GraphQLTestRequest request(@NonNull String document) {
@@ -98,8 +100,11 @@ public final class GraphQLTester {
         if (!call.context().isEmpty()) {
             http.setAttribute(CONTEXT_ATTRIBUTE, Map.copyOf(call.context()));
         }
-        Publisher<ExecutionResult> publisher = invocation.invoke(
-                new GraphQLInvocationData(call.document(), call.operationName(), call.variables()), http, HttpResponse.ok(""));
+        // As the transport does: a request without extensions takes the transport's own data type, one with them the library's subtype.
+        GraphQLInvocationData data = call.extensions().isEmpty()
+                ? new GraphQLInvocationData(call.document(), call.operationName(), call.variables())
+                : new ExtensionsInvocationData(call.document(), call.operationName(), call.variables(), new LinkedHashMap<>(call.extensions()));
+        Publisher<ExecutionResult> publisher = invocation.invoke(data, http, HttpResponse.ok(""));
         ExecutionResult result = Mono.from(publisher).block(call.timeout());
         if (result == null) {
             throw new AssertionError("The operation completed without a result");

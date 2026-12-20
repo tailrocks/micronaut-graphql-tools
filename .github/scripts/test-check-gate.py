@@ -16,10 +16,18 @@ failures = []
 cases = 0
 
 
-def run(mutate):
+def run(mutate, action=None):
+    """Runs check-gate.py on a copy of the workflows (and of the composite actions beside them) after `mutate`; `action` is (path below .github/actions, old, new) for a mutation of an action."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "workflows"
         shutil.copytree(workflows, copy)
+        shutil.copytree(scripts.parent / "actions", Path(tmp) / "actions")
+        if action:
+            target = Path(tmp) / "actions" / action[0]
+            text = target.read_text()
+            if action[1] not in text:
+                raise SystemExit(f"fixture: `{action[1]}` is not in {action[0]}")
+            target.write_text(text.replace(action[1], action[2], 1))
         gradle = copy / "gradle.yml"
         gradle.write_text(mutate(gradle.read_text()))
         result = subprocess.run([sys.executable, str(scripts / "check-gate.py"), str(copy)], capture_output=True, text=True)
@@ -34,10 +42,10 @@ def insert_step(job, step):
     return mutate
 
 
-def expect(name, mutate, passes, needle=""):
+def expect(name, mutate, passes, needle="", action=None):
     global cases
     cases += 1
-    code, out = run(mutate)
+    code, out = run(mutate, action)
     if (code == 0) != passes or (needle and needle not in out):
         failures.append(f"{name}: exit {code}, expected {'pass' if passes else 'failure'}{' with ' + needle if needle else ''}\n{out}")
 
@@ -144,21 +152,24 @@ expect("build that runs allocationTest as its tail fails", edit_job("build", f" 
 expect("build that leaves allocationTest out on the default leg only fails", edit_job("build", f"-x {ALLOC} {DEFAULT_ONLY}", f"{DEFAULT_ONLY}-x {ALLOC} "), False, "on every leg")
 expect("a workflow without the allocation job fails", lambda t: t.replace("\n  allocation:\n", "\n  allocation-renamed:\n"), False, "no `allocation` job")
 expect("an allocation job that is not in required checks fails", edit_job("required", "build, allocation, ", "build, "), False, "job `allocation` is not in the `needs:`")
-expect("an allocation job without the ceiling leg fails", edit_job("allocation", "          - java: '25'\n            graphql-java: ceiling\n", ""), False, "matrix legs of job `allocation`")
-expect("an allocation job with a leg that build lacks fails", edit_job("allocation", "            graphql-java: ceiling\n", "            graphql-java: ceiling\n          - java: '25'\n            graphql-java: latest\n"), False, "matrix legs of job `allocation`")
+expect("an allocation job that runs the default leg twice and not the ceiling fails", edit_job("allocation", "-PgraphqlJavaLeg=ceiling", "-PgraphqlJavaLeg=default"), False, "differ from those of `build`")
+expect("an allocation job without the ceiling run fails", edit_job("allocation", "      - name: Run the allocation tests (graphql-java ceiling)\n        if: " + SKIP + " && steps.gate.outputs.library == 'true' && !cancelled()\n        run: .github/scripts/retry-on-download-failure.sh ./gradlew " + ALLOC + " --no-daemon -PgraphqlJavaLeg=ceiling\n        env:\n          PREDICTIVE_TEST_SELECTION: 'false'\n", ""), False, "differ from those of `build`")
+expect("an allocation job with a leg that build lacks fails", edit_job("allocation", "-PgraphqlJavaLeg=ceiling", "-PgraphqlJavaLeg=latest"), False, "differ from those of `build`")
+expect("an allocation job with a matrix fails", edit_job("allocation", PR_SKIP_IF, PR_SKIP_IF + "    strategy:\n      matrix:\n        java: ['25']\n"), False, "has no `strategy:`")
 expect("an allocation job that runs build fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", "./gradlew build --no-daemon"), False, "as its only task")
-expect("an allocation job that excludes its task fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon -x {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
-expect("an allocation job on the default leg only fails", edit_job("allocation", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}", "-PgraphqlJavaLeg=default"), False, "must pass `-PgraphqlJavaLeg=")
-expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
-expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests", f"      - run: echo new\n        if: {LIB}\n"), True)
+expect("an allocation job that excludes its task fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", f"--no-daemon -x {ALLOC} -PgraphqlJavaLeg=floor"), False, "as its only task")
+expect("an allocation run that takes its leg from a matrix fails", edit_job("allocation", "-PgraphqlJavaLeg=floor", "-PgraphqlJavaLeg=${{ matrix.graphql-java }}"), False, "exactly one literal")
+expect("an allocation run without a leg fails", edit_job("allocation", " -PgraphqlJavaLeg=floor", ""), False, "exactly one literal")
+expect("a step of the allocation job without its class fails", insert_before("allocation", "      - name: Run the allocation tests (graphql-java floor)", f"      - run: echo new\n        if: {SKIP}\n"), False, "steps.gate.outputs.library == 'true'")
+expect("a step of the allocation job gated on the library class is accepted", insert_before("allocation", "      - name: Run the allocation tests (graphql-java floor)", f"      - run: echo new\n        if: {LIB}\n"), True)
 expect("an allocation job with a plain if fails", edit_job("allocation", PR_SKIP_IF, "    if: ${{ always() }}\n"), False, "must have exactly")
 expect("an allocation job that runs a second task fails", edit_job("allocation", f"./gradlew {ALLOC} --no-daemon", f"./gradlew {ALLOC} :test-suite-benchmarks:test --no-daemon"), False, "as its only task")
-expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", "--no-daemon -Pallocation.update -PgraphqlJavaLeg"), False, "-Pallocation.update")
+expect("an allocation job that updates the baselines fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", "--no-daemon -Pallocation.update -PgraphqlJavaLeg=floor"), False, "-Pallocation.update")
 expect("a checkout that keeps the git token fails", edit_job("allocation", "          persist-credentials: false\n", ""), False, "persist-credentials: false")
 expect("a checkout of build that keeps the git token fails", edit_job("build", "          persist-credentials: false\n", ""), False, "job `build` must set")
 NAMED_CHECKOUT = edit_job("allocation", "      - uses: actions/checkout@", "      - name: Check out\n        uses: actions/checkout@")
 expect("a named checkout that keeps the git token fails", lambda t: edit_job("allocation", "          persist-credentials: false\n", "")(NAMED_CHECKOUT(t)), False, "persist-credentials: false")
-expect("an allocation job that excludes its task with the long option fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg", f"--no-daemon --exclude-task {ALLOC} -PgraphqlJavaLeg"), False, "as its only task")
+expect("an allocation job that excludes its task with the long option fails", edit_job("allocation", "--no-daemon -PgraphqlJavaLeg=floor", f"--no-daemon --exclude-task {ALLOC} -PgraphqlJavaLeg=floor"), False, "as its only task")
 
 # The push form of every gate step (rule 14): the exact wiring of the push gate script, `github.event.before` and the token only through env, and a checkout of
 # two commits. Each mutation below was a passing change under the line-presence form of the rule, so each one is run on every gate.
@@ -307,7 +318,7 @@ expect("a comment that names tested-tree.sh is accepted", edit_job("docs", "    
 PR_SKIPPED_JOBS = {job: out for job, (out, _) in TREE_JOBS.items() if job != "docs"}   # heavy job -> the variable of its gate step
 PR_ENV = "          PR_LIGHT: ${{ github.event_name == 'pull_request' }}\n"
 SKIPPED_LIST = ["dependency-cache"] + list(PR_SKIPPED_JOBS)
-RUNS_ON_PR = ["docs", "actionlint", "consumer-name-guard", "fast-check"]
+RUNS_ON_PR = ["docs", "actionlint", "consumer-name-guard", "fast-check", "prune-caches"]
 ALL_JOBS = SKIPPED_LIST + RUNS_ON_PR
 EXACT = "must have exactly"
 
@@ -342,8 +353,8 @@ for job in PR_SKIPPED_JOBS:
 
 # A job that works on a pull request has no job-level `if:`, and a new job is on a list.
 for job in RUNS_ON_PR:
-    expect(f"{job}: the pull request skip on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + PR_SKIP_IF), False, EXACT if job == "docs" else "has an `if:`")   # `docs` needs the seed, so rule 2 asks for its guard
-    expect(f"{job}: a job-level if on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: ${{ always() }}\n"), False, EXACT if job == "docs" else "has an `if:`")
+    expect(f"{job}: the pull request skip on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + PR_SKIP_IF), False, EXACT if job in ("docs", "prune-caches") else "has an `if:`")   # `docs` needs the seed, so rule 2 asks for its guard
+    expect(f"{job}: a job-level if on a job that works on a pull request fails", edit_job(job, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: ${{ always() }}\n"), False, EXACT if job in ("docs", "prune-caches") else "has an `if:`")
     expect(f"{job}: a job that is not in the needs of required fails", lambda text, job=job: drop_need(job)(text), False, f"job `{job}` is not in the `needs:` of `required`")
 expect("required: the pull request skip on `required` fails", edit_job("required", REQUIRED_IF, PR_SKIP_IF), False, "must have exactly")
 NEW_JOB = "\n  extra:\n    runs-on: ubuntu-latest\n%s    steps:\n      - run: echo extra\n        if: " + SKIP + "\n\n  required:\n"
@@ -561,26 +572,44 @@ with tempfile.TemporaryDirectory() as tmp:
                     failures.append(f"the gate of {job} on {event} for a documents-only change wrote {out}={got!r}, expected true: the queue and a manual run run every job")
 
 expect("a workflow without workflow_dispatch fails", lambda t: t.replace("  workflow_dispatch:\n", ""), False, "workflow_dispatch")
-expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref }}", "github.run_id || github.sha }}"), False, "names the commit")
-expect("a push that cancels in progress fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"), False, "covers `push`")
-expect("a push-only cancel fails both rules", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
-expect("a pull request that does not cancel fails", lambda t: t.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: false"), False, "does not cover `pull_request`")
-expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.workflow }}", "  # group by github.sha is wrong\n  group: ${{ github.workflow }}", 1), True)
+CANCEL = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+QUEUE_GROUP = "format('{0}-merge-queue-{1}', github.workflow, github.event.merge_group.base_ref)"
+expect("a per-commit concurrency group fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.sha,"), False, "names the commit")
+expect("a push that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a push-only cancel fails both rules", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'push' }}"), False, "covers `push`")
+expect("a pull request that does not cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: false"), False, "does not cover `pull_request`")
+expect("a commented per-commit group is not a group", lambda t: t.replace("  group: ${{ github.event_name", "  # group by github.sha is wrong\n  group: ${{ github.event_name", 1), True)
 expect("a workflow without a concurrency group fails", lambda t: t.replace("  group: ${{", "  grp: ${{", 1), False, "no `concurrency: group:`")
+# Rule 17: the batching form of the concurrency. Each mutation of the pinned form fails, and each says what is wrong.
+expect("a merge queue that cancels in progress fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'merge_group' }}")), False, "covers `merge_group`")
+expect("cancel-in-progress true for every event fails", lambda t: t.replace(CANCEL, "cancel-in-progress: true"), False, "pinned form")
+expect("a merge-queue-only cancel fails", lambda t: t.replace(CANCEL, "cancel-in-progress: ${{ github.event_name == 'merge_group' }}"), False, "covers `merge_group`")
+expect("a queue group without the base ref fails", lambda t: t.replace(QUEUE_GROUP, "format('{0}-merge-queue', github.workflow)"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the ref of the merge group fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.ref"), False, "github.event.merge_group.base_ref")
+expect("a queue group on the head ref (a group per commit of the queue) fails", lambda t: t.replace("github.event.merge_group.base_ref", "github.event.merge_group.head_ref"), False, "github.event.merge_group.base_ref")
+expect("the queue group applied to every event fails", lambda t: t.replace("github.event_name == 'merge_group' && " + QUEUE_GROUP + " || ", "").replace("group: ${{ format('{0}-{1}-{2}'", "group: ${{ " + QUEUE_GROUP + " || format('{0}-{1}-{2}'"), False, "not selected by")
+expect("the queue group as the only group of every event fails", lambda t: re.sub(r"(?m)^  group: .*$", "  group: ${{ " + QUEUE_GROUP + " }}", t), False, "not selected by")
+expect("cancel-in-progress for push beside the queue fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'push' }}")), False, "covers `push`")
+expect("a dispatch run that cancels fails", lambda t: t.replace(CANCEL, CANCEL.replace(" }}", " || github.event_name == 'workflow_dispatch' }}")), False, "pinned form")
+expect("a pull request group changed to the group of its base fails", lambda t: t.replace("github.run_id || github.ref,", "github.run_id || github.base_ref,"), False, "pinned form")
+expect("a prefix on the queue group changed fails", lambda t: t.replace("'{0}-merge-queue-{1}'", "'{0}-queue-{1}'"), False, "pinned form")
+# A job-level concurrency adds a group that nothing pins: it is banned on every job, the heavy ones, the seed job, the light ones and the gate.
+for job in ("actionlint", "build", "dependency-cache", "native", "required"):
+    expect(f"a job-level concurrency on {job} fails", edit_job(job, "    runs-on:", "    concurrency:\n      group: own-${{ github.run_id }}\n      cancel-in-progress: true\n    runs-on:"), False, "has a `concurrency:` of its own")
 
 
-def concurrency(event, ref, action=None, base=None, run_id=1):
-    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, == and string contexts)."""
+def concurrency(event, ref, action=None, base=None, run_id=1, base_ref=None):
+    """Evaluates the `concurrency:` group and `cancel-in-progress` of the real gradle.yml for one event (the expressions use only &&, ||, ==, format() and string contexts)."""
     text = (workflows / "gradle.yml").read_text()
     contexts = [("github.workflow", "Java CI"), ("github.event_name", event), ("github.run_id", run_id), ("github.ref", ref),
-                ("github.event.action", action), ("github.event.changes.base", base)]
+                ("github.event.action", action), ("github.event.changes.base", base), ("github.event.merge_group.base_ref", base_ref)]
 
     def evaluate(expression):
         def one(match):
             e = match.group(1)
             for name, value in contexts:
                 e = e.replace(name, repr(value))
-            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None")))
+            return str(eval(e.replace("&&", " and ").replace("||", " or ").replace("null", "None"), {"format": lambda f, *a: f.format(*a)}))
         return re.sub(r"\$\{\{(.+?)\}\}", one, expression)
 
     return (evaluate(re.search(r"^  group: (.+)$", text, re.M).group(1)),
@@ -599,9 +628,23 @@ expect_concurrency("a title edit has its own group", concurrency("pull_request",
 expect_concurrency("a base change is a real run", concurrency("pull_request", "refs/pull/9/merge", "edited", {"ref": "x"}), "Java CI-refs/pull/9/merge-code", True)
 expect_concurrency("a 2.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/2.0.x"), "Java CI-refs/heads/2.0.x-code", False)
 expect_concurrency("a 1.0.x push shares one group and is not cancelled", concurrency("push", "refs/heads/1.0.x"), "Java CI-refs/heads/1.0.x-code", False)
-expect_concurrency("a 2.0.x merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
 expect_concurrency("a manual run has its own group and is never cancelled", concurrency("workflow_dispatch", "refs/heads/2.0.x", run_id=4242), "Java CI-4242-code", False)
-expect_concurrency("a merge group run is not cancelled", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-1"), "Java CI-refs/heads/gh-readonly-queue/2.0.x/pr-1-code", False)
+QUEUE = "refs/heads/gh-readonly-queue/2.0.x/pr-1-abc"
+expect_concurrency("a merge group run has a group per base branch and is never cancelled", concurrency("merge_group", QUEUE, base_ref="refs/heads/2.0.x"), "Java CI-merge-queue-refs/heads/2.0.x", False)
+expect_concurrency("a merge group run of another base has another group", concurrency("merge_group", "refs/heads/gh-readonly-queue/1.0.x/pr-2-def", base_ref="refs/heads/1.0.x"), "Java CI-merge-queue-refs/heads/1.0.x", False)
+expect_concurrency("every group of one queue has the same group, whatever its temporary branch", concurrency("merge_group", "refs/heads/gh-readonly-queue/2.0.x/pr-7-fed", base_ref="refs/heads/2.0.x"), "Java CI-merge-queue-refs/heads/2.0.x", False)
+queue_group = concurrency("merge_group", QUEUE, base_ref="refs/heads/2.0.x")[0]
+# No other event can land in the queue group of a base, so a pull request, push or manual run neither waits behind a queue run nor is replaced by one; only a pull request cancels.
+for other, args in (("pull_request", ("refs/pull/9/merge", "synchronize")), ("pull_request", ("refs/pull/9/merge", "edited")), ("push", ("refs/heads/2.0.x",)), ("workflow_dispatch", ("refs/heads/2.0.x",))):
+    cases += 1
+    group, cancel = concurrency(other, *args, base_ref="refs/heads/2.0.x")
+    if group == queue_group:
+        failures.append(f"a {other} run shares the group of the merge queue: {group}")
+    if cancel != (other == "pull_request"):
+        failures.append(f"a {other} run has cancel-in-progress {cancel}")
+cases += 1
+if concurrency("push", "refs/heads/2.0.x")[0] == concurrency("pull_request", "refs/pull/9/merge", "synchronize")[0]:
+    failures.append("a push and a pull request share a group")
 
 
 
@@ -643,10 +686,63 @@ for event in ("push", "pull_request"):
         if filter_accepts(patterns, branch):
             failures.append(f"gradle.yml `{event}` branch filter {patterns} must not accept {branch}")
 
-# The cache is written from the default line (2.0.x) and from 1.0.x, never from a pull request.
+# Caches are saved by a push only (rule 18), and the Gradle home by the default leg of `build` alone.
+SEED_SAVE = "&& github.event_name == 'push' && steps.setup.outputs.seed-hit != 'true'\n        uses: actions/cache/save"
+STORE_TAIL = "github.event_name == 'push' && (github.ref == 'refs/heads/2.0.x' || github.ref == 'refs/heads/1.0.x') && hashFiles"
+WRITER = "          gradle-cache-write: ${{ matrix.graphql-java == 'default' }}\n"
+expect("a seed save that also runs on the merge queue fails", edit_job("dependency-cache", SEED_SAVE, SEED_SAVE.replace("&& github.event_name == 'push' ", "")), False, "saves a cache without `github.event_name == 'push'`")
+expect("a store of the Maven repository without the push condition fails", edit_job("build-tools", STORE_TAIL, STORE_TAIL.replace("github.event_name == 'push' && ", "")), False, "saves a cache without `github.event_name == 'push'`")
+expect("the combined cache action fails", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - uses: actions/cache@0000000000000000000000000000000000000000\n        if: {LIB}\n        with:\n          path: x\n          key: y\n"), False, "combined `actions/cache`")
+expect("a restore without a save is accepted", insert_before("build", "      - name: Restore the POMs of checkPom", f"      - uses: actions/cache/restore@0000000000000000000000000000000000000000\n        if: {LIB}\n        with:\n          path: x\n          key: y\n"), True)
+expect("a build that no longer writes the Gradle home fails", edit_job("build", WRITER, ""), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+expect("a build that writes the Gradle home on every leg fails", edit_job("build", WRITER, "          gradle-cache-write: true\n"), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+expect("a second job that writes the Gradle home fails", edit_job("check-library", "          tools: java\n", "          tools: java\n          gradle-cache-write: true\n"), False, "`gradle-cache-write:` must be passed by the default leg of `build`")
+
+PRUNE = "      - name: Prune the superseded cache entries of this branch\n"
+PUSH_ONLY = "(github.event.action != 'edited' || github.event.changes.base != null) && github.event_name == 'push'"
+expect("a prune step that also runs on the merge queue fails", edit_job("prune-caches", PRUNE + "        if: " + PUSH_ONLY + "\n", PRUNE + "        if: " + SKIP + "\n"), False, "must have `github.event_name == 'push'`")
+expect("a checkout of the prune job that also runs on the merge queue fails", edit_job("prune-caches", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: " + PUSH_ONLY + "\n", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: " + SKIP + "\n"), False, "must have `github.event_name == 'push'`")
+expect("a prune step that is dropped fails", edit_job("prune-caches", "python3 .github/scripts/prune-caches.py", "echo"), False, "must be run by one step")
+expect("a prune step in the seed job fails", edit_job("dependency-cache", "      - name: Resolve every dependency of every leg\n", "      - run: python3 .github/scripts/prune-caches.py x y\n        if: " + SKIP + " && github.event_name == 'push'\n      - name: Resolve every dependency of every leg\n"), False, "must be run by one step")
+expect("a prune job that does not wait for the seed fails", edit_job("prune-caches", "    needs: [dependency-cache]\n", "    needs: []\n"), False, "must have `needs: [dependency-cache]`")
+expect("continue-on-error on a step that is not listed fails", edit_job("dependency-cache", "      - name: Resolve every dependency of every leg\n", "      - name: Resolve every dependency of every leg\n        continue-on-error: true\n"), False, "continue-on-error")
+expect("a second job with actions: write fails", edit_job("build", PR_SKIP_IF, PR_SKIP_IF + "    permissions:\n      contents: read\n      actions: write\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the seed job with actions: write fails", edit_job("dependency-cache", "    steps:\n", "    permissions:\n      contents: read\n      actions: write\n    steps:\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the prune job without actions: write fails", edit_job("prune-caches", "      actions: write\n", "      actions: read\n"), False, "only job `prune-caches` may have `actions: write`")
+expect("the prune job with one more permission fails", edit_job("prune-caches", "      actions: write\n", "      actions: write\n      contents: write\n"), False, "exactly `permissions:`")
+expect("the prune job with the permission to write packages fails", edit_job("prune-caches", "      actions: write\n", "      actions: write\n      packages: write\n"), False, "exactly `permissions:`")
+
+# The legs of a sharded job (rule 19) and the list of the executed tests (rule 20).
+expect("a kotlin corpus matrix that skips a shard fails", edit_job("kotlin-corpus", "shard: [1, 2, 3]", "shard: [1, 2, 4]"), False, "one leg per slice counted from 1")
+expect("a kotlin corpus matrix with a fourth shard fails", edit_job("kotlin-corpus", "shard: [1, 2, 3]", "shard: [1, 2, 3, 4]"), False, "must end in `shard ${{ matrix.shard }}/4`")
+expect("a kotlin corpus whose command names no shard fails", edit_job("kotlin-corpus", " -Pcorpus.kotlin.shard=${{ matrix.shard }}/3", ""), False, "must pass `-Pcorpus.kotlin.shard=${{ matrix.shard }}/3`")
+expect("a kotlin corpus whose command deals another count fails", edit_job("kotlin-corpus", "-Pcorpus.kotlin.shard=${{ matrix.shard }}/3", "-Pcorpus.kotlin.shard=${{ matrix.shard }}/2"), False, "must pass `-Pcorpus.kotlin.shard=${{ matrix.shard }}/3`")
+expect("a post-compile corpus with three legs and a union check of two fails", edit_job("post-compile-corpus", "shard: [1, 2]", "shard: [1, 2, 3]"), False, "must end in `shard ${{ matrix.shard }}/3`")
+expect("a post-compile corpus whose command names no shard fails", edit_job("post-compile-corpus", " -Pcorpus.post-compile.shard=${{ matrix.shard }}/2", ""), False, "must pass `-Pcorpus.post-compile.shard=")
+expect("a sharded job without a matrix fails", edit_job("post-compile-corpus", "        shard: [1, 2]\n", ""), False, "one leg per slice counted from 1")
+LIST_STEP = "        uses: ./.github/actions/list-executed-tests\n"
+for job in ("build", "allocation", "check-library", "graphql-java-compat", "build-tools", "kotlin-corpus", "post-compile-corpus", "native"):
+    lists = 3 if job == "allocation" else 1
+    expect(f"{job}: a job that does not list its executed tests fails", edit_job(job, LIST_STEP, "        run: echo no list\n"), False, f"exactly {lists} `uses: ./.github/actions/list-executed-tests`")
+expect("a list step that does not run after a failure fails", edit_job("check-library", "librarydocs == 'true' && !cancelled()", "librarydocs == 'true'"), False, "must have `!cancelled()`")
+expect("two jobs that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation-floor", "name: executed-tests-check-library"), False, "have the same name")
+expect("two legs of the allocation job that upload one list name fail", edit_job("allocation", "name: executed-tests-allocation-floor", "name: executed-tests-allocation-default"), False, "have the same name")
+expect("an allocation list without its own root fails", edit_job("allocation", "          root: allocation-results/floor\n", ""), False, "must have a `root:` of its own")
+expect("an allocation job with a fourth list step fails", insert_before("allocation", "      - name: Upload test reports", "      - uses: ./.github/actions/list-executed-tests\n        if: " + SKIP + " && steps.gate.outputs.library == 'true' && !cancelled()\n        with:\n          name: executed-tests-allocation-extra\n          root: allocation-results/extra\n"), False, "exactly 3 `uses: ./.github/actions/list-executed-tests`")
+expect("a list name that no matrix value tells apart fails", edit_job("kotlin-corpus", "name: executed-tests-kotlin-corpus-${{ matrix.shard }}", "name: executed-tests-kotlin-corpus"), False, "must carry a matrix value")
+expect("a list name outside the scheme fails", edit_job("allocation", "name: executed-tests-allocation-floor", "name: allocation-tests"), False, "executed-tests-<job and leg>")
+# the composite action itself: a re-run replaces the list of its first attempt (a 409 would turn a green job red), and a failed upload loses the list only
+LIST_ACTION_FILE = "list-executed-tests/action.yml"
+expect("a list action that is not overwritten fails", lambda t: t, False, "must have `overwrite: true`", action=(LIST_ACTION_FILE, "        overwrite: true\n", "        overwrite: false\n"))
+expect("a list action without overwrite fails", lambda t: t, False, "must have `overwrite: true`", action=(LIST_ACTION_FILE, "        overwrite: true\n", ""))
+expect("a list action whose upload can fail the job fails", lambda t: t, False, "must have `continue-on-error: true`", action=(LIST_ACTION_FILE, "      continue-on-error: true\n", ""))
+expect("a list action that uploads with another action fails", lambda t: t, False, "must upload with", action=(LIST_ACTION_FILE, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2", "actions/upload-artifact@v4"))
+expect("the unchanged list action is accepted", lambda t: t, True, action=(LIST_ACTION_FILE, "retention-days: 5", "retention-days: 5"))
+
+# The cache is written by a push to the default line (2.0.x) or to 1.0.x, never from a pull request, a merge queue run or a manual run (rule 18 reads the save steps of gradle.yml).
 cache_conditions = [
-    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
-    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache_save: .*$", ("github.event_name == 'push'", "refs/heads/2.0.x", "refs/heads/1.0.x")),
+    (scripts.parent / "actions/setup-build/action.yml", r"^\s+cache-read-only: .*$", ("github.event_name != 'push'", "inputs.gradle-cache-write", "refs/heads/2.0.x", "refs/heads/1.0.x")),
     # The POMs of checkPom are saved by the `dependency cache` job on a push only; the push filter above accepts only the line branches.
     (workflows / "gradle.yml", r"^\s+if: .*steps\.checkpom-download\.outcome == 'success'.*$", ("github.event_name == 'push'",)),
 ]

@@ -23,6 +23,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.binding.BindingCode
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaIndex
+import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException
 import io.micronaut.graphql.tools.internal.discovery.SchemaDiscovery
 import spock.lang.Specification
@@ -315,6 +316,216 @@ class SchemaDiscoverySpec extends Specification {
 
         where:
         value << [0, -1]
+    }
+
+    void "an expected file that is not found fails the discovery and is named"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+
+        when:
+        discover(['query.graphqls', 'lib.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('micronaut.graphql.tools.schema.expected')
+        e.message.contains('missing [lib.graphqls]')
+        !e.message.contains('unexpected')
+    }
+
+    void "a file that is found but not expected fails the discovery and is named"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.writeString(dir.resolve('stray.graphqls'), 'type Stray { a: Int }')
+
+        when:
+        discover(['query.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('unexpected [stray.graphqls]')
+        !e.message.contains('missing')
+    }
+
+    void "every missing and every unexpected file is named in one message, sorted"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.writeString(dir.resolve('z-stray.graphqls'), 'type ZStray { a: Int }')
+        Files.writeString(dir.resolve('a-stray.graphqls'), 'type AStray { a: Int }')
+
+        when:
+        discover(['query.graphqls', 'orders.graphqls', 'billing.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('missing [billing.graphqls, orders.graphqls]; unexpected [a-stray.graphqls, z-stray.graphqls]')
+    }
+
+    void "the expected files that are exactly the files found start, whatever the order, the spelling of the name or the repeats"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.createDirectories(dir.resolve('types'))
+        Files.writeString(dir.resolve('types/lib.graphqls'), 'type Lib { name: String }')
+
+        expect:
+        discover(expected).read() == ['query.graphqls', 'types/lib.graphqls']
+
+        where:
+        expected << [['query.graphqls', 'types/lib.graphqls'],
+                     ['types/lib.graphqls', 'query.graphqls'],
+                     ['/query.graphqls', ' types\\lib.graphqls '],
+                     ['query.graphqls', 'query.graphqls', 'types/lib.graphqls']]
+    }
+
+    void "an unset or empty expected list compares nothing"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.writeString(dir.resolve('lib.graphqls'), 'type Lib { name: String }')
+
+        expect:
+        discover(expected).read() == ['lib.graphqls', 'query.graphqls']
+        SchemaDiscovery.discover(["file:${dir}/*.graphqls".toString()], getClass().classLoader).read() == ['lib.graphqls', 'query.graphqls']
+
+        where:
+        expected << [[]]
+    }
+
+    void "a classpath file is compared by its classpath-relative name, not by the jar it comes from"() {
+        given:
+        Path jar = jar('lib.jar', ['discovery/lib.graphqls': 'type Lib { name: String }'])
+        ClassLoader loader = new URLClassLoader([jar.toUri().toURL()] as URL[], getClass().classLoader)
+        def locations = ['classpath*:discovery/**/*.graphqls']
+
+        expect:
+        SchemaDiscovery.discover(locations, loader, false, null, ['discovery/app.graphqls', 'discovery/lib.graphqls']).read().size() == 2
+
+        when:
+        SchemaDiscovery.discover(locations, loader, false, null, ['discovery/app.graphqls', 'lib.jar!/discovery/lib.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.message.contains('missing [lib.jar!/discovery/lib.graphqls]; unexpected [discovery/lib.graphqls]')
+    }
+
+    void "a file that two classpath entries hold counts once"() {
+        given:
+        Path one = jar('one.jar', ['discovery/lib.graphqls': 'type Lib { name: String }'])
+        Path two = jar('two.jar', ['discovery/lib.graphqls': 'extend type Lib { other: Int }'])
+        ClassLoader loader = new URLClassLoader([one.toUri().toURL(), two.toUri().toURL()] as URL[], getClass().classLoader)
+
+        when:
+        def loaded = SchemaDiscovery.discover(['classpath*:discovery/lib.graphqls'], loader, false, null, ['discovery/lib.graphqls'])
+
+        then:
+        loaded.read() == ['one.jar!/discovery/lib.graphqls', 'two.jar!/discovery/lib.graphqls']
+    }
+
+    void "the expected list is compared with the files of the native-image index in the same way"() {
+        given:
+        Path jar = jar('lib.jar', ['discovery/lib.graphqls'                 : 'type Lib { name: String }',
+                                    (SchemaIndex.RESOURCE): SchemaIndex.render(['discovery/lib.graphqls'])])
+        Path appIndex = dir.resolve(SchemaIndex.RESOURCE)
+        Files.createDirectories(appIndex.parent)
+        Files.writeString(appIndex, SchemaIndex.render(['discovery/app.graphqls']))
+        ClassLoader loader = new URLClassLoader([dir.toUri().toURL(), jar.toUri().toURL()] as URL[], getClass().classLoader)
+        def locations = ['classpath*:discovery/**/*.graphqls']
+
+        expect:
+        SchemaDiscovery.discover(locations, loader, true, null, ['discovery/app.graphqls', 'discovery/lib.graphqls']).read().size() == 2
+
+        when:
+        SchemaDiscovery.discover(locations, loader, true, null, ['discovery/app.graphqls', 'discovery/orders.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('missing [discovery/orders.graphqls]; unexpected [discovery/lib.graphqls]')
+    }
+
+    void "an expected list with no file found at all names every file as missing"() {
+        when:
+        SchemaDiscovery.discover(['classpath:nothing-here/**/*.graphqls'], getClass().classLoader, false, null,
+                ['nothing-here/a.graphqls', 'nothing-here/b.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('missing [nothing-here/a.graphqls, nothing-here/b.graphqls]')
+        e.message.contains('classpath:nothing-here/**/*.graphqls')
+    }
+
+    void "with an expected list, the literal locations that find no file are named in the one message with every difference"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+        Files.writeString(dir.resolve('stray.graphqls'), 'type Stray { a: Int }')
+        def absentFile = "file:${dir}/sub/orders.graphqls".toString()
+
+        when:
+        SchemaDiscovery.discover(["file:${dir}/*.graphqls".toString(), absentFile, 'classpath:discovery/none.graphqls'],
+                getClass().classLoader, false, null, ['query.graphqls', 'orders.graphqls', 'discovery/none.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('missing [discovery/none.graphqls, orders.graphqls]; unexpected [stray.graphqls]')
+        e.message.contains("no file at [${absentFile}, classpath:discovery/none.graphqls]")
+    }
+
+    void "with an expected list that matches, a literal location that finds no file still fails as without the list"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+
+        when:
+        SchemaDiscovery.discover(["file:${dir}/*.graphqls".toString(), 'classpath:discovery/none.graphqls'],
+                getClass().classLoader, false, null, ['query.graphqls'])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('classpath:discovery/none.graphqls is not on the classpath')
+    }
+
+    void "an expected entry that is blank, has a scheme or has a wildcard fails and names the key"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { a: Int }')
+
+        when:
+        discover([entry])
+
+        then:
+        def e = thrown(SchemaBindingException)
+        e.code == BindingCode.SCHEMA_NOT_FOUND
+        e.message.contains('Invalid schema file name in micronaut.graphql.tools.schema.expected')
+
+        where:
+        entry << ['', '  ', '/', 'classpath:graphql/a.graphqls', 'file:/etc/a.graphqls', 'C:/a.graphqls', 'graphql/*.graphqls', 'graphql/a?.graphqls']
+    }
+
+    void "the expected key reaches the startup of the application"() {
+        given:
+        Files.writeString(dir.resolve('query.graphqls'), 'type Query { hello: String lib: Lib } type Lib { name: String }')
+        def location = ['micronaut.graphql.tools.schema.locations': ["file:${dir}/*.graphqls".toString()]]
+
+        when:
+        context = start(location + ['micronaut.graphql.tools.schema.expected': ['query.graphqls']], getClass().classLoader)
+
+        then:
+        run('{ hello }') == [hello: 'hello']
+
+        when:
+        start(location + ['micronaut.graphql.tools.schema.expected': ['query.graphqls', 'lost.graphqls']], getClass().classLoader)
+
+        then:
+        def e = thrown(BeanInstantiationException)
+        def failure = causes(e).find { it instanceof SchemaBindingException } as SchemaBindingException
+        failure.code == BindingCode.SCHEMA_NOT_FOUND
+        failure.message.contains('missing [lost.graphqls]')
+    }
+
+    private SchemaSources.Loaded discover(List<String> expected) {
+        SchemaDiscovery.discover(["file:${dir}/**/*.graphqls".toString()], getClass().classLoader, false, null, expected)
     }
 
     private static List<Throwable> causes(Throwable t) {

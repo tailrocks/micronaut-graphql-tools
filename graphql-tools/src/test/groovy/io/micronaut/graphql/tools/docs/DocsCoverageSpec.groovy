@@ -82,7 +82,8 @@ class DocsCoverageSpec extends Specification {
     def "the client types are listed on the public API page"() {
         given:
         def page = Files.readString(root.resolve(GUIDE + '/publicApi.adoc'))
-        def types = publishedClasses('io.micronaut.graphql.tools.client', 'java.lang.Object') + publishedClasses('io.micronaut.graphql.tools.client.exceptions', 'java.lang.Object')
+        def types = publishedClasses('io.micronaut.graphql.tools.client', 'java.lang.Object') + publishedClasses('io.micronaut.graphql.tools.client.exceptions', 'java.lang.Object') +
+                publishedClasses('io.micronaut.graphql.tools.client.observer', 'java.lang.Object')
 
         expect:
         types.size() >= 9

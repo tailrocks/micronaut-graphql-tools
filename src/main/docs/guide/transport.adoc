@@ -13,6 +13,7 @@ graphql:
 
 * `graphql.enabled` (default `true`) switches the whole GraphQL transport, and the library's invocation with it.
 * `micronaut.graphql.tools.http.enabled` (default `true`) switches only the library's route at `graphql.path`; see <<own-route,Serving the route yourself>>.
+* `micronaut.graphql.tools.http.get.enabled` (default `true`) switches `GET` at that route; see <<get-disabled,Refusing GET>>.
 * `graphql.path` (default `/graphql`) is the endpoint. It takes `POST` with a JSON body of `query`, `operationName`, `variables` and `extensions`, and `GET` with the same four as query parameters, where `variables` and `extensions` are JSON objects. See <<request-extensions,Request extensions>>.
 * `graphql.graphiql.enabled` (default `false`) serves the GraphiQL page, at `graphql.graphiql.path`.
 
@@ -43,7 +44,70 @@ A request that cannot be parsed is a client error and gets `400`, under both med
 [[array-body]]
 A `POST` whose JSON body is an array of operations, such as `[{"query":"{ ping }"},{"query":"{ pong }"}]`, is a body that is not a GraphQL request: it gets `400` with a GraphQL response that has one error and no `data`, under both media types. The library executes no batches and has no batch size limit, so an application that sent an array to another endpoint sends one request per operation.
 
-Under `application/graphql-response+json` the library changes only a `200` to `400`: a status that a `GraphQLExecutionInputCustomizer` sets on the response is kept.
+Under `application/graphql-response+json` the library changes only a `200` to `400`: a status that a `GraphQLExecutionInputCustomizer` sets on the response is kept. The one other status the library can set is the opt-in status of an operation that timed out or that the executor rejected, described next.
+
+[[operation-failure-status]]
+=== Status of an operation-level failure
+
+An operation-level failure is a response that the library itself makes for an operation as a whole: one error and no result of any field. There are three, and each has a public code in `extensions.code` (the constants are in api:io.micronaut.graphql.tools.execution.GraphQLExecutionErrors[]; the codes are public API and do not change in a minor release):
+
+* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout` (see <<protection,Protection>>).
+* `EXECUTION_REJECTED`: the executor that runs the operations rejected it, for example a bounded pool that is full (see <<execution,Execution>>).
+* `EXECUTION_CANCELLED`: the client had gone away before the operation started. Nobody reads this response, so it has no status of its own.
+
+By default such a response has the status `200`, `data` of `null` and its one error, so a client, a proxy or a circuit breaker that reacts to `5xx` cannot tell it from an answer. Two options give a failure its own status. Both are unset by default, and an unset option keeps the `200`.
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      http:
+        execution-timeout-status: 504
+        execution-rejected-status: 503
+----
+
+[cols="2,2,2,3"]
+|===
+|Failure |`extensions.code` |Option |Status when the option is set
+
+|The operation timed out
+|`EXECUTION_TIMEOUT`
+|`http.execution-timeout-status`
+|the value of the option, for example `504`
+
+|The executor rejected the operation
+|`EXECUTION_REJECTED`
+|`http.execution-rejected-status`
+|the value of the option, for example `503`
+|===
+
+A value must be a status from `400` to `599` that `io.micronaut.http.HttpStatus` names: another value fails the startup with a message that names the key. The rule is the name, not the range alone, so `599` and `499`, which are inside the ranges but have no name in `HttpStatus`, are refused, as are `200`, `302` and `600`. Do not choose `404`: the GraphQL client treats a `404` as an endpoint that does not exist and ends the call with a transport failure (see <<operation-failure-status-clients,below>>). The values in the example are the usual choice: `504` for a timeout, because the server gave up waiting for its own resolvers and backends, and `503` for a rejection, because the server is temporarily unable to take work, which is what a load balancer or a client backs off on. The library sets no `Retry-After` header. A rejected operation never started, so retrying it is safe; an operation that timed out may have changed data before its answer (see <<field-timeout,Field timeouts>>), so a proxy that retries a `504` of a mutation must only do so for an idempotent one.
+
+What the option does and does not touch:
+
+* It applies only to a response that has no result of any field. An operation that finishes keeps `200`, also with field errors, with a `FIELD_TIMEOUT` error or with `null` in a non-null position that reaches the root: that is a result with `data`. `INTERNAL_ERROR`, the errors of a field and the failure of a `GraphQLContextContributor` or the experimental `GraphQLExecutionInputContributor` (see <<experimentalTypes>>; a `GraphQLError` that rejects the operation, any other exception, or a `null` from an input contributor) are not operation-level failures and keep their status: the response has `data` of `null` and the error of the contributor, whatever the two options say.
+* The status follows the failure, not the final list of errors, so a `GraphQLErrorsCustomizer` that changes the error does not change the status.
+* The response has no `data` entry, under both media types. For `application/graphql-response+json`, GraphQL over HTTP requires a `2xx` status when `data` is present and not `null`, recommends a `2xx` status when `data` is `null` and there are errors, and requires a `4xx` or `5xx` status when `data` is absent. A `503` with `data: null` therefore contradicts the recommendation, and a `503` without `data` is what the specification requires, so the failure with a status is a response without `data`. The status is the same under `application/json` and `application/graphql-response+json`, so a proxy sees one answer whichever type the client asked for, and the media type of the response is chosen as <<media-types,above>>.
+* A status that a `GraphQLExecutionInputCustomizer` already set on the response is kept, and then the response keeps its `data` of `null`.
+* A batch is not a case: the library executes no batches (see <<array-body,above>>), so there is no status for one entry of several.
+* A subscription and any operation on a WebSocket connection have no HTTP status. They get the same error and the same `data` of `null` as without the option.
+* The multipart route of the upload module answers the same. An application that serves the route itself (`http.enabled` set to `false`) calls the library's `GraphQLInvocation` with a response, and the invocation sets the status on that response: the application's controller sends the status of the response it passed. An application that replaces the `GraphQLInvocation` bean has no such status, because the option belongs to the library's invocation.
+
+[source]
+----
+HTTP/1.1 504 Gateway Timeout
+Content-Type: application/graphql-response+json
+
+{"errors":[{"message":"The operation did not finish within PT0.5S and was cancelled.","locations":[],"extensions":{"code":"EXECUTION_TIMEOUT","classification":"DataFetchingException"}}]}
+----
+
+[[operation-failure-status-clients]]
+Clients that read the response:
+
+* The client of this library (`graphql-tools-client`) returns a `GraphQLResponse` for a `4xx` or `5xx` status other than `404` whose body is a GraphQL body, and an errors-only body is one (see <<clientResponses,Responses>>). A `504` or a `503` of this option therefore reaches the caller as the same GraphQL error as the `200` before it: `errors()` holds `EXECUTION_TIMEOUT`, `hasData()` is `false` (it was `true` with a `null` data), `httpResponse()` has the status and `dataOrThrow()` throws `GraphQLErrorsException`. A client with `failOnErrorStatus` set throws `GraphQLTransportException` for that status instead, which is its purpose: a `503` then reaches a retry or a circuit breaker.
+* `GraphQLTester` of `graphql-tools-testing` calls the invocation in the process and reads the result, not the status: a failure with a status reads as `getData()` of `null` with its error, as it always did.
+* A client that reads the status before the body, or that treats a non-`2xx` response as a transport failure, now sees a failure it did not see with the default; set an option only when the clients of the endpoint expect the status.
 
 [[request-extensions]]
 === Request extensions
@@ -64,6 +128,23 @@ The library does not interpret the values: `persistedQuery` and any other key ar
 === A mutation over GET
 
 A `GET` request must not change data: a link, a prefetch or a crawler sends one without the user's intent. A `GET` request whose selected operation (the one that `operationName` names, or the only operation of the document) is a mutation is answered with `405` and `Allow: POST`, before any resolver runs, under both media types. The body is a GraphQL response with one error, `extensions.code` `METHOD_NOT_ALLOWED`, and no `data`. A query works over `GET`, and a mutation works over `POST`. The check reads the document that the execution parses (the `DocumentCache` keeps it when `micronaut.graphql.tools.protection.document-cache-size` is above `0`), so it adds no second parse; it applies to the library's `GraphQLInvocation`. A WebSocket operation is not an HTTP `GET` and is not affected. See the migration page, entry BC-51.
+
+[[get-disabled]]
+=== Refusing GET
+
+A `GET` URL runs a query, so a link or an embedded image can run one with the user's cookies, and caches, proxies and access logs may keep the query and its variables. An application that wants GraphQL over `POST` only sets `micronaut.graphql.tools.http.get.enabled` to `false` (default `true`, which changes nothing):
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      http:
+        get:
+          enabled: false
+----
+
+Every `GET` at `graphql.path` is then answered with `405` and `Allow: POST`, with or without a `query`, before the request is read and under both media types. The body is the one of <<get-mutation,A mutation over GET>>: a GraphQL response with one error, `extensions.code` `METHOD_NOT_ALLOWED`, and no `data`. A `HEAD` request is a `GET` that the same route serves, and the form of the path with a trailing slash names the same route, so both are refused the same way. A sibling path such as `graphql.path` followed by `/other` is not the route and answers as without the switch. `POST` is not affected, nor are the WebSocket endpoints (`graphql.graphql-ws.*` and `graphql.graphql-apollo-ws.*`), which are not an HTTP `GET` at `graphql.path`. This holds when an endpoint shares `graphql.path`, for example `graphql.graphql-ws.path` set to the same value: the handshake of an enabled endpoint, a `GET` with `Connection: Upgrade` and `Upgrade: websocket`, is let through at that path and, on the Netty server, is never served as a query (a browser cannot set these two headers on a request of its own), while a `GET` with only one of the two headers, or at a path with no enabled endpoint, is refused like any other. An `OPTIONS` request, for example a CORS preflight, is handled as without the switch, so the `Allow` header of the router's own answer still lists `GET` and `HEAD`. The switch applies to the library's route; with `micronaut.graphql.tools.http.enabled` set to `false` the application's own controller decides which methods it serves. The refusal is not an operation-level failure: it happens before any operation exists, so it always has the status `405` and the code `METHOD_NOT_ALLOWED`, whatever `http.execution-timeout-status` and `http.execution-rejected-status` are set to (see <<operation-failure-status,Status of an operation-level failure>>).
 
 Every operation runs on the executor of `micronaut.graphql.tools.execution.executor`, never on the event loop unless that is `none` (see <<execution,Execution>>). To reach the request in a resolver, use a api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[], which reads the request once and puts what the resolvers need in the GraphQL context of that execution:
 
@@ -130,8 +211,8 @@ A connection that sends no `connection_init` within `connection-init-wait-timeou
 
 Each example suite starts an embedded server and talks to it with a real client:
 
-* `HttpTck` (GET and POST, variables and operation name, the refusal of a mutation over GET, a moved `graphql.path`, the media type and status of each response with and without the upload module, the context of each request, and 400 concurrent requests with distinct contexts and DataLoader registries that never see each other's data);
-* `WebSocketTck` (subscriptions with variables and an operation name, a moved `graphql.graphql-ws.path` and the configured initialisation timeout, the connection interceptor, the cleanup of a session on complete, close, a dropped connection and a finished operation, the thread of the events, the server's own `ping`, and concurrent subscriptions that keep their own context);
+* `HttpTck` (GET and POST, variables and operation name, the refusal of a mutation over GET, the refusal of every GET with `micronaut.graphql.tools.http.get.enabled=false`, a moved `graphql.path`, the media type and status of each response with and without the upload module, the status of an operation that times out, on the endpoint and on the multipart route, with and without `http.execution-timeout-status`, the context of each request, and 400 concurrent requests with distinct contexts and DataLoader registries that never see each other's data);
+* `WebSocketTck` (subscriptions with variables and an operation name, a moved `graphql.graphql-ws.path`, the endpoints at `graphql.path` itself with `micronaut.graphql.tools.http.get.enabled=false`, the configured initialisation timeout, the connection interceptor, the cleanup of a session on complete, close, a dropped connection and a finished operation, the thread of the events, the server's own `ping`, and concurrent subscriptions that keep their own context);
 * the request `extensions` checks of `HttpAccessTck` (the scenario `http-access`: the `extensions` member in the body of a `POST`, in the query string of a `GET` and a `POST`, and in the payload of a WebSocket `subscribe` message, its absence, and the `400` of a value that is not a JSON object);
 * `HttpConformanceTck` (the scenario `http-conformance`: the status and media type of an executed request and of each kind of failed request under every `Accept`, the `400` of a request that cannot be parsed, the `406` of an unacceptable `Accept`, the `405` of a method the endpoint does not serve, the refusal of a mutation over `GET` with `Allow: POST`, and the same with the upload module on and off);
 * `DisconnectTck` (the cancellation on an HTTP disconnect);

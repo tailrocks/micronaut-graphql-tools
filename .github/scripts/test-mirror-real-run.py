@@ -14,16 +14,18 @@ SHA = "a" * 40
 FAST = "fast check (Java 25, graphql-java default)"
 GATED = [
     "actionlint", "build (Java 25, graphql-java floor)", "build (Java 25, graphql-java default)", "build (Java 25, graphql-java ceiling)",
-    "allocation (Java 25, graphql-java floor)", "allocation (Java 25, graphql-java default)", "allocation (Java 25, graphql-java ceiling)",
+    "allocation (Java 25, graphql-java floor, default and ceiling)",
     "check library (Java 25, graphql-java default)", "graphql-java compat (Java 25, graphql-java ceiling)",
-    "build tools (Java 25, graphql-java default)", "kotlin corpus (Java 25, graphql-java default)", "post-compile corpus (Java 25, graphql-java default)",
+    "build tools (Java 25, graphql-java default, samples)", "build tools (Java 25, graphql-java default, plugin)",
+    "kotlin corpus (Java 25, graphql-java default, shard 1/3)", "kotlin corpus (Java 25, graphql-java default, shard 2/3)", "kotlin corpus (Java 25, graphql-java default, shard 3/3)",
+    "post-compile corpus (Java 25, graphql-java default, shard 1/2)", "post-compile corpus (Java 25, graphql-java default, shard 2/2)",
     "compile-time budget (Java 25, graphql-java default)", "native (GraalVM 25, graphql-java default, java)", "native (GraalVM 25, graphql-java default, kotlin-serde)",
     "native (GraalVM 25, graphql-java default, codegen)", "native (GraalVM 25, graphql-java ceiling, java)",
-    "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)", FAST,
+    "native Groovy smoke (GraalVM 25, graphql-java default)", "docs (Java 25)", FAST, "prune caches",
 ]
 EXEMPT = ["consumer-name guard", "required checks"]
 # A pull request run skips these jobs by their job-level `if:` (check-gate.py rule 13): every one of them reads `skipped` in the real run and in the edit run.
-KEPT = ["actionlint", "docs (Java 25)", FAST]
+KEPT = ["actionlint", "docs (Java 25)", FAST, "prune caches"]
 SKIPPED = [n for n in GATED if n not in KEPT] + ["dependency cache"]
 FAKE_GH = '''#!/usr/bin/env python3
 import json, os, sys

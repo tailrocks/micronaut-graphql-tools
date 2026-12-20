@@ -32,3 +32,5 @@ fe5dadd500522f58f5422b3a1b964c2eda6acf05 equivalent on 2.0.x in e4c1dc4f9efd4a14
 2a1ec416c458ae8b94fc9127baa5f929a213be87 equivalent on 2.0.x in 89a795fb780198a0efc7ebf79440267589cdee9e (#1739); its squash message lost the cherry-pick trailer
 816ded2ce97bb963c8edc8ee427f44f516b0b278 release notes of 1.0.0-RC3 (#1738); 2.0.x writes its own from release-note fragments (#1741)
 a77cf334e40566c243062f7fae53939b01891bb6 version bump to 1.0.0-RC3 (#1740); 2.0.x bumps its own coordinates in its own pull request
+58355f08e9ba2dbb6a2015ee0c6e4a813bca29e4 ported to 2.0.x by #1787 (afe24561f); that squash message has no cherry-pick line
+418f68a440ff255cf4b91c8380c35436b7f2d64c ported to 2.0.x by #1794 (6f0b6e833) with 2.0.x adaptations; that squash message has no cherry-pick line

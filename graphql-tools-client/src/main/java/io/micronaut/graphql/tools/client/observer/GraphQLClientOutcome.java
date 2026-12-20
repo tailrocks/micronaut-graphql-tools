@@ -13,19 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.graphql.tools.client.internal.observer;
-
-import io.micronaut.core.annotation.Internal;
+package io.micronaut.graphql.tools.client.observer;
 
 /**
- * The outcome of a GraphQL client call.
+ * How a GraphQL client call ended, as {@link GraphQLClientObserver#end} reports it.
+ *
+ * @since 2.0.0
  */
-@Internal
-public enum ClientRequestOutcome {
+public enum GraphQLClientOutcome {
 
     /** The call returned a GraphQL response without errors. */
     SUCCESS,
 
-    /** The call failed or returned a GraphQL response with errors. */
+    /** The call failed, was cancelled, or returned a GraphQL response with errors. */
     ERROR
 }

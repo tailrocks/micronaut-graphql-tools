@@ -9,10 +9,22 @@ graphqlTools {
         mode = Mode.CLIENT
         packageName = "example.books"
         scalars {
+            // tag::big[]
             register("Big") {
                 type = "java.lang.Long"
                 wireForm = ScalarWireForm.STRING
             }
+            // end::big[]
+            // tag::dates[]
+            register("Instant") {
+                type = "java.time.Instant"
+                wireForm = ScalarWireForm.STRING
+            }
+            register("DateTime") {
+                type = "java.time.LocalDateTime"
+                wireForm = ScalarWireForm.UTC_INSTANT
+            }
+            // end::dates[]
         }
     }
 }

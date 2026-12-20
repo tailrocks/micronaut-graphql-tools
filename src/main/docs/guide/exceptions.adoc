@@ -49,7 +49,7 @@ A response with `"data": null` and no errors is not a failure: `GraphQLResponse#
 
 These errors come from the execution of an operation, not from the binding. They are GraphQL errors of a response, and the code is `extensions.code`.
 
-* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`. The response has no data and this one error, the execution is cancelled and a resolver that is running is not interrupted. See the Protection page.
+* `EXECUTION_TIMEOUT`: the operation did not finish within `micronaut.graphql.tools.execution.timeout`. The response has no data and this one error, the execution is cancelled and a resolver that is running is not interrupted. Over HTTP the status is `200` unless `micronaut.graphql.tools.http.execution-timeout-status` is set. See the Protection page.
 * `FIELD_TIMEOUT`: a field did not complete within its configured timeout. The field is null, or the null propagates to its nullable parent, and the rest of the operation is returned. The resolver is not interrupted, it keeps running after the response, and its late result is dropped: a mutation may still commit its write, so a retry can apply it twice. See the Protection page.
 
 == Checks
@@ -95,6 +95,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`hand-written-guard-not-declared` |failure |yes |A Kotlin class serves a field through a property that it inherits from a guarded interface, or from an interface that adds or changes a directive of the field, and it does not declare a guard on the property itself.
 |`hand-written-repeated-declaration` |failure |yes |A Kotlin class inherits two or more interface declarations of one property, one of them guarded, and KSP builds it: the introspection of the class fails to load at runtime, so the build fails at build time instead.
 |`class-not-introspected` |failure |yes |A class that backs an input or enum type has no bean introspection.
+|`execute-on-load-method` |failure |yes |@ExecuteOn is on the load method of a batch loader bean, and the library reads it from the class only; the compiler reports it as a warning.
 |`field-not-bound` |failure |no |No property or method binds a schema field.
 |`multiple-methods-found` |failure |no |Several resolver methods can bind one field.
 |`root-resolver-not-found` |failure |no |The schema has a root operation type and no resolver bean serves it.
@@ -129,7 +130,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`unwrapped-directive-wiring` |failure |no |A SchemaDirectiveWiring bean is not wrapped by a SchemaDirective.
 |`schema-definition-not-provided` |failure |yes |The schema has neither a schema definition nor a Query type.
 |`schema-invalid` |failure |yes |The schema files cannot be parsed or merged.
-|`schema-not-found` |failure |no |No schema file is found at the configured locations, or a location is invalid.
+|`schema-not-found` |failure |no |No schema file is found at the configured locations, a location is invalid, or the files found differ from the expected ones.
 |`unknown-executor` |failure |no |micronaut.graphql.tools.execution.executor, micronaut.graphql.tools.execution.data-loader-executor or an @ExecuteOn names no executor bean, or names one that cannot run work.
 |`execution-context-unavailable` |failure |no |A resolver needs the execution context, and the application's GraphQLInvocation replaces the library's.
 |`execute-on-property` |failure |no |@ExecuteOn is on an accessor that is bound as a property, and a property never hops.
@@ -1252,6 +1253,23 @@ The same code, as a failure of one execution rather than of the startup, is rais
 
 *See.* <<executeOn,@ExecuteOn per field>>.
 
+[[example-execute-on-load-method]]
+=== `execute-on-load-method`
+
+*Cause.* `@ExecuteOn` is on the `load` method of a batch loader bean. The library reads the annotation from the class of the loader once at startup, and a method of a loader carries no metadata for it, so the annotation does nothing: the batch runs inline, or on `micronaut.graphql.tools.execution.data-loader-executor` when that key is set. The compile-time check finds it in a bean that implements `BatchLoader`, `BatchLoaderWithContext`, `MappedBatchLoader` or `MappedBatchLoaderWithContext`, also when the class carries its own `@ExecuteOn`. It is a compiler warning, not an error, because the build is not wrong, and the startup does not report it. A build that turns compiler warnings into errors fails on it.
+
+// compile-kotlin: warning/execute-on-load-method
+[source,text]
+----
+[execute-on-load-method] example.NameLoader#load(java.util.List): @ExecuteOn on the load method of a batch loader is ignored, because the library reads the annotation from the class of the loader.
+  at example.NameLoader#load(java.util.List)
+  fix: put @ExecuteOn on the class example.NameLoader and remove it from the method
+----
+
+*Fix.* Put `@ExecuteOn` on the class of the loader and remove it from the method, as the `fix:` line says.
+
+*See.* <<loaderExecutor,A batch function on an executor>>.
+
 [[example-execution-context-unavailable]]
 === `execution-context-unavailable`
 
@@ -1404,7 +1422,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 [[example-schema-not-found]]
 === `schema-not-found`
 
-*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
+*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. A difference between the files found and `micronaut.graphql.tools.schema.expected` has the same code: the message then names every missing and every unexpected file (see <<expectedFiles,Expected files>>). The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
 
 // corpus: startup/schema-not-found
 [source,text]

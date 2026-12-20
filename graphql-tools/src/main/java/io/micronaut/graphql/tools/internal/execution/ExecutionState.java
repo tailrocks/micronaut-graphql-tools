@@ -71,7 +71,8 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     private Runnable unwatch;
     @Nullable
     private final String customizer;
-    private ExecutionInput executionInput;
+    // written by the execution thread, read by the timeout timer thread
+    private volatile ExecutionInput executionInput;
 
     /**
      * Public for the benchmarks of this repository, which build an execution without the invocation; the library's
