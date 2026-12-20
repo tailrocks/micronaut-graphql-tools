@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 /**
- * The observer SPI of the request hooks: {@code RequestObserver}, which a module such as the metrics or the tracing module
- * implements as a bean, and the one {@code Instrumentation} bean that calls every observer.
+ * The batch observer SPI and the one {@code Instrumentation} bean that calls every {@code GraphQLRequestObserver} bean, the
+ * public request observer of the execution package, which the metrics and the tracing modules implement as beans.
  *
- * <p><b>Audience.</b> Internal. Not part of the API; do not import it from application code. Key types: RequestObserver,
+ * <p><b>Audience.</b> Internal. Not part of the API; do not import it from application code. Key types: BatchObserver,
  * ObserverInstrumentation.</p>
  */
 @Internal

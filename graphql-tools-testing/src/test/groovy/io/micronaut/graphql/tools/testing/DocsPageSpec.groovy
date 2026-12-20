@@ -34,7 +34,7 @@ class DocsPageSpec extends Specification {
 
         where:
         name << ['micronaut-graphql-tools-testing', 'GraphQLTester', 'GraphQLTestRequest', 'GraphQLTestResponse', 'assertNoErrors', 'assertPath',
-                 'assertErrorMessage', 'assertErrorPath', 'assertErrorExtension', 'AssertionError', 'GraphQLContextContributor']
+                 'assertErrorMessage', 'assertErrorPath', 'assertErrorExtension', 'AssertionError', 'GraphQLContextContributor', 'extension(name, value)', 'extensions(values)']
     }
 
 }

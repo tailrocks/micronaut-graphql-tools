@@ -115,6 +115,9 @@ final class JavaEmitter implements Emitter {
         List<GeneratedFile> files = new ArrayList<>();
         TreeSet<String> packages = new TreeSet<>();
         TreeSet<String> modelPackages = new TreeSet<>();
+        // A bean, and a Groovy input, is built through a no-arg constructor and has fields that start null, so a package that holds one is never null-marked.
+        TreeSet<String> beanPackages = new TreeSet<>();
+        boolean beanModels = options.modelStyle() == ModelStyle.BEAN;
         for (EnumType type : ir.enums()) {
             Names names = type.names();
             files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), enumFile(type, options)));
@@ -133,24 +136,32 @@ final class JavaEmitter implements Emitter {
         for (ModelType type : ir.models()) {
             Names names = type.names();
             if (groovy) {
-                boolean bean = options.modelStyle() == ModelStyle.BEAN;
                 files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), true),
-                        source(names.packageName(), GroovyClasses.model(type, abstractsByName, options, bean))));
+                        source(names.packageName(), GroovyClasses.model(type, abstractsByName, options, beanModels))));
                 packages.add(names.packageName());
                 modelPackages.add(names.packageName());
+                if (beanModels) {
+                    beanPackages.add(names.packageName());
+                }
                 continue;
             }
-            String source = options.modelStyle() == ModelStyle.BEAN
+            String source = beanModels
                     ? beanFile(type, abstractsByName, options, permitted.contains(qualified(names))) : recordFile(type, options);
             files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), source));
             packages.add(names.packageName());
             modelPackages.add(names.packageName());
+            if (beanModels) {
+                beanPackages.add(names.packageName());
+            }
         }
         for (InputType type : ir.inputs()) {
             Names names = type.names();
             files.add(new GeneratedFile(path(names.packageName(), names.simpleName(), groovy), inputFile(type, options)));
             packages.add(names.packageName());
             modelPackages.add(names.packageName());
+            if (groovy || options.inputStyle() == InputStyle.BEAN) {
+                beanPackages.add(names.packageName());
+            }
         }
         for (ResolverContract contract : ir.contracts()) {
             Names names = contract.names();
@@ -162,7 +173,8 @@ final class JavaEmitter implements Emitter {
             packages.add(nameClass.packageName());
         }
         for (String packageName : packages) {
-            files.add(new GeneratedFile(path(packageName, "package-info", groovy), packageInfo(packageName, modelPackages.contains(packageName), options)));
+            boolean nullMarked = modelPackages.contains(packageName) && !beanPackages.contains(packageName);
+            files.add(new GeneratedFile(path(packageName, "package-info", groovy), packageInfo(packageName, nullMarked, options)));
         }
         files.sort(Comparator.comparing(GeneratedFile::path));
         return files;
@@ -255,7 +267,7 @@ final class JavaEmitter implements Emitter {
         for (Names implemented : type.implemented()) {
             spec.addSuperinterface(ClassName.get(implemented.packageName(), implemented.simpleName()));
         }
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         for (Field field : accessors) {
             MethodSpec.Builder accessor = MethodSpec.methodBuilder(bean ? getter(field.name()) : field.name())
                     .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
@@ -290,7 +302,7 @@ final class JavaEmitter implements Emitter {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
         addModelInterfaces(spec, options, schemaInterfaces(type));
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         for (Field field : components) {
             ParameterSpec.Builder component = ParameterSpec.builder(types.component(field), field.name());
             if (!field.sdlName().equals(field.name())) {
@@ -359,7 +371,7 @@ final class JavaEmitter implements Emitter {
             spec.addSuperinterface(ClassName.get(member.packageName(), member.simpleName()));
         }
         addModelInterfaces(spec, options, schemaInterfaces(type));
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         List<BeanProperty> beanProperties = new ArrayList<>(properties.size());
         for (Field field : properties) {
             beanProperties.add(new BeanProperty(field, types.component(field), false));
@@ -434,7 +446,7 @@ final class JavaEmitter implements Emitter {
                 .addAnnotation(Override.class)
                 .addModifiers(Modifier.PUBLIC)
                 .returns(TypeName.BOOLEAN)
-                .addParameter(ClassName.get(Object.class), "other")
+                .addParameter(new JavaTypes(options.nullableAnnotation()).nullableObject(), "other")
                 .beginControlFlow("if (this == other)").addStatement("return true").endControlFlow()
                 .beginControlFlow(open ? "if (other == null || getClass() != other.getClass())" : "if (!(other instanceof $T that))",
                         open ? new Object[0] : new Object[] {self})
@@ -540,7 +552,7 @@ final class JavaEmitter implements Emitter {
         }
         recordDocumentation(spec, type.docs(), documented);
         addModelInterfaces(spec, options, List.of());
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         for (InputField field : type.fields()) {
             TypeName componentType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
             ParameterSpec.Builder component = ParameterSpec.builder(componentType, field.name());
@@ -565,7 +577,7 @@ final class JavaEmitter implements Emitter {
         annotateModel(spec, type.directives(), options);
         documentation(spec, type.docs());
         addModelInterfaces(spec, options, List.of());
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         List<BeanProperty> properties = new ArrayList<>(type.fields().size());
         for (InputField field : type.fields()) {
             TypeName propertyType = field.omission() ? omissionValue(types, field.type()) : types.component(field.type(), false);
@@ -587,7 +599,7 @@ final class JavaEmitter implements Emitter {
         TypeName source = contract.source() == null ? null : JavaTypes.className(contract.source());
         spec.addSuperinterface(source == null ? JavaTypes.className(contract.marker())
                 : ParameterizedTypeName.get(JavaTypes.className(contract.marker()), source));
-        JavaTypes types = new JavaTypes(options.nullableAnnotation());
+        JavaTypes types = new JavaTypes(options.nullableAnnotation(), groovy);
         boolean mapDeprecated = options.directiveAnnotations().containsKey(DEPRECATED_DIRECTIVE);
         for (ContractMethod method : contract.methods()) {
             boolean generic = method.wrapper().shape() == Wrapper.Shape.GENERIC;

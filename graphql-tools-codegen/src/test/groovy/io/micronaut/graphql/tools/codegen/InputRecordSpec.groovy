@@ -16,12 +16,12 @@
 package io.micronaut.graphql.tools.codegen
 
 import io.micronaut.core.annotation.Introspected
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.JavaInMemoryCompiler
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
 import io.micronaut.graphql.tools.input.ArgumentValue
+import org.jspecify.annotations.Nullable
 import spock.lang.Specification
 import spock.lang.TempDir
 

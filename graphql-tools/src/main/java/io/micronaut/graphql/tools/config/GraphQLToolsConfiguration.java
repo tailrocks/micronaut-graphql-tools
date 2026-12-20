@@ -39,6 +39,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getExpected()}: {@value}. */
+    public static final String SCHEMA_EXPECTED = PREFIX + ".schema.expected";
+
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
@@ -51,6 +54,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link HttpConfiguration#isEnabled()}: {@value}. */
     public static final String HTTP_ENABLED = PREFIX + ".http.enabled";
 
+    /** The key of {@link HttpConfiguration.GetConfiguration#isEnabled()}: {@value}. */
+    public static final String HTTP_GET_ENABLED = PREFIX + ".http.get.enabled";
+
     /** The key of {@link HttpConfiguration#getExecutionTimeoutStatus()}: {@value}. */
     public static final String HTTP_EXECUTION_TIMEOUT_STATUS = PREFIX + ".http.execution-timeout-status";
 
@@ -62,6 +68,12 @@ public class GraphQLToolsConfiguration {
 
     /** The key of {@link ExecutionConfiguration#getDataLoaderExecutor()}: {@value}. */
     public static final String EXECUTION_DATA_LOADER_EXECUTOR = PREFIX + ".execution.data-loader-executor";
+
+    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallback()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK = PREFIX + ".execution.data-loader-dispatch-fallback";
+
+    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallbackPeriod()}: {@value}. */
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD = EXECUTION_DATA_LOADER_DISPATCH_FALLBACK + "-period";
 
     private Precedence precedence = Precedence.FAIL;
     private List<String> resolverDirectives = List.of();
@@ -553,6 +565,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private List<String> expected = List.of();
         private Integer maxTokens;
         private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
@@ -577,6 +590,31 @@ public class GraphQLToolsConfiguration {
         public void setLocations(@NonNull List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
+        }
+
+        /**
+         * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
+         */
+        @NonNull
+        public List<String> getExpected() {
+            return expected;
+        }
+
+        /**
+         * Sets the classpath-relative names of the schema files that {@code locations} must find, for example
+         * {@code graphql/schema.graphqls}. When the list is not empty, the discovery compares it with the files it found and
+         * fails the startup with one {@link io.micronaut.graphql.tools.exceptions.SchemaBindingException} of code
+         * {@code schema-not-found} that names every expected file that is missing and every file found that is not expected.
+         * A name uses forward slashes and no scheme or wildcard; a leading slash is ignored, and a file that two classpath
+         * entries both hold counts once. A blank name, a scheme or a wildcard fails the startup. Nothing is compared when the
+         * application provides a {@code TypeDefinitionRegistry} bean, because no file is read then. Default: empty, which
+         * checks nothing.
+         *
+         * @param expected the names of the expected schema files
+         */
+        public void setExpected(@NonNull List<String> expected) {
+            ArgumentUtils.requireNonNull("expected", expected);
+            this.expected = List.copyOf(expected);
         }
 
         /**
@@ -647,6 +685,10 @@ public class GraphQLToolsConfiguration {
         private boolean dataLoaderTiming;
         @Nullable
         private String dataLoaderExecutor;
+        @Nullable
+        private Duration dataLoaderDispatchFallback;
+        @Nullable
+        private Duration dataLoaderDispatchFallbackPeriod;
         @Nullable
         private Duration timeout;
         @Nullable
@@ -805,6 +847,62 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * @return the delay before the first fallback dispatch of the loaders of an execution, or {@code null} when the
+         *         fallback is off
+         */
+        @Nullable
+        public Duration getDataLoaderDispatchFallback() {
+            return dataLoaderDispatchFallback;
+        }
+
+        /**
+         * Turns on the dispatch fallback and sets the delay before its first dispatch. It is a stopgap for graphql-java
+         * before 25, which dispatches the loaders of a level once and never dispatches a load that is queued afterwards,
+         * for example from the continuation of an asynchronous resolver: that load waits until the operation timeout. When
+         * this is set and an execution has loaders (a batch loader bean, or a loader that a contributor registered), the
+         * library dispatches the registry of the execution after this delay and then every
+         * {@link #getDataLoaderDispatchFallbackPeriod() period} until the result of the execution is complete, failed, timed
+         * out or cancelled. Each dispatch runs on the executor of the operations, with the propagated context of the request
+         * (on the scheduler's bounded pool when the executor is {@code none}), and only when some loader has a queued key. The
+         * timer is the one of {@code execution.timeout}. It stops when the result is returned, so a subscription is covered
+         * until its publisher is returned, not for the loads inside its events.
+         * A dispatch also sends the loads that graphql-java would batch with later ones, so a delay shorter than the usual
+         * resolver latency makes smaller batches. The graphql-java 25 strategies make this unnecessary and are the better
+         * choice where they exist. A duration such as {@code 50ms}. Unset (the default) schedules nothing.
+         *
+         * @param dataLoaderDispatchFallback the delay, which must be positive, or {@code null} for no fallback
+         */
+        public void setDataLoaderDispatchFallback(@Nullable Duration dataLoaderDispatchFallback) {
+            this.dataLoaderDispatchFallback = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK, dataLoaderDispatchFallback);
+        }
+
+        /**
+         * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
+         */
+        @Nullable
+        public Duration getDataLoaderDispatchFallbackPeriod() {
+            return dataLoaderDispatchFallbackPeriod;
+        }
+
+        /**
+         * Sets the interval between two fallback dispatches. It applies only when
+         * {@link #getDataLoaderDispatchFallback() data-loader-dispatch-fallback} is set. Default: the delay of that key.
+         *
+         * @param dataLoaderDispatchFallbackPeriod the interval, which must be positive, or {@code null} for the delay
+         */
+        public void setDataLoaderDispatchFallbackPeriod(@Nullable Duration dataLoaderDispatchFallbackPeriod) {
+            this.dataLoaderDispatchFallbackPeriod = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD, dataLoaderDispatchFallbackPeriod);
+        }
+
+        @Nullable
+        private static Duration positive(String key, @Nullable Duration duration) {
+            if (duration != null && (duration.isNegative() || duration.isZero())) {
+                throw new IllegalArgumentException(key + " must be positive: " + duration);
+            }
+            return duration;
+        }
+
+        /**
          * @return the executor that runs every operation: an executor bean name or {@code none}
          */
         @NonNull
@@ -915,6 +1013,7 @@ public class GraphQLToolsConfiguration {
     public static class HttpConfiguration {
 
         private boolean enabled = true;
+        private GetConfiguration get = new GetConfiguration();
         @Nullable
         private Integer executionTimeoutStatus;
         @Nullable
@@ -938,6 +1037,22 @@ public class GraphQLToolsConfiguration {
          */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        /**
+         * @return the options of {@code GET} at the route, under {@value GraphQLToolsConfiguration#PREFIX}{@code .http.get}
+         */
+        @NonNull
+        public GetConfiguration getGet() {
+            return get;
+        }
+
+        /**
+         * @param get the options of {@code GET} at the route
+         */
+        public void setGet(@NonNull GetConfiguration get) {
+            ArgumentUtils.requireNonNull("get", get);
+            this.get = get;
         }
 
         /**
@@ -1000,6 +1115,37 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(key + " must be an HTTP status that io.micronaut.http.HttpStatus names: " + code, e);
             }
             return code;
+        }
+
+        /**
+         * Options of {@code GET} at the library's HTTP route, under
+         * {@value GraphQLToolsConfiguration#PREFIX}{@code .http.get}.
+         */
+        @ConfigurationProperties("get")
+        public static class GetConfiguration {
+
+            private boolean enabled = true;
+
+            /**
+             * @return whether the route at {@code graphql.path} answers {@code GET}
+             */
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            /**
+             * Sets whether the library's route at {@code graphql.path} serves {@code GET}. {@code false} answers every
+             * {@code GET} there with {@code 405} and {@code Allow: POST} before the request is read, with the error body of a
+             * mutation over {@code GET} and the code {@code METHOD_NOT_ALLOWED}; {@code POST} and the WebSocket endpoints are
+             * not affected. It has no effect when {@link HttpConfiguration#isEnabled()} is {@code false}.
+             * Default: {@code true}.
+             *
+             * @param enabled whether the route answers {@code GET}
+             */
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
         }
 
     }

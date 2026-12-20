@@ -31,7 +31,7 @@ class ConventionsDocumentationSpec extends Specification {
     private static final Map<String, String> CLIENT = [
             clientStyle: 'style', clientPackageLayout: 'packageLayout', operationPackages: 'operationPackages', typePackage: 'typePackage',
             fragmentPackage: 'fragmentPackage', clientInterface: 'interfaceName', clientId: 'id', clientSchema: 'schema',
-            generateInterface: 'generateInterface', duplicateOperations: 'duplicateOperations',
+            generateInterface: 'generateInterface', generateClientClass: 'generateClass', clientClass: 'className', duplicateOperations: 'duplicateOperations',
             deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars', scalarCompatibility: 'scalarCompatibility'].asImmutable()
 
     def "the default column of the option reference states the convention of every option"() {

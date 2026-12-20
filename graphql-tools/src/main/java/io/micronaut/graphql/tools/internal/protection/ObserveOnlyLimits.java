@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.protection;
 
 import graphql.ExecutionResult;
+import graphql.analysis.FieldComplexityCalculator;
 import graphql.analysis.MaxQueryComplexityInstrumentation;
 import graphql.analysis.MaxQueryDepthInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
@@ -55,10 +56,11 @@ public final class ObserveOnlyLimits {
 
     /**
      * @param maxComplexity the limit that is observed
+     * @param calculator    the complexity calculator, the same one that an enforced limit would use
      * @return an instrumentation that logs an operation more complex than the limit and lets it run
      */
-    public static Instrumentation complexity(int maxComplexity) {
-        return new MaxQueryComplexityInstrumentation(maxComplexity, info -> report("max-complexity", info.getComplexity(), maxComplexity)) {
+    public static Instrumentation complexity(int maxComplexity, FieldComplexityCalculator calculator) {
+        return new MaxQueryComplexityInstrumentation(maxComplexity, calculator, info -> report("max-complexity", info.getComplexity(), maxComplexity)) {
             @Override
             public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
                                                                                   InstrumentationState state) {

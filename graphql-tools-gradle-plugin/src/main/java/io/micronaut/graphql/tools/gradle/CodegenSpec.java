@@ -59,9 +59,9 @@ public abstract class CodegenSpec implements Named {
 
     static final String DEFAULT_GENERATED_ANNOTATION = "javax.annotation.processing.Generated";
 
-    static final String DEFAULT_SERVER_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
+    static final String DEFAULT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
 
-    static final String DEFAULT_CLIENT_NULLABLE_ANNOTATION = "org.jspecify.annotations.Nullable";
+    static final String DEFAULT_GROOVY_NULLABLE_ANNOTATION = "io.micronaut.core.annotation.Nullable";
 
     static final String DEFAULT_CONTRACT_NAME_TEMPLATE = "{Field}{Operation}Resolver";
 
@@ -99,7 +99,7 @@ public abstract class CodegenSpec implements Named {
         getInputOmission().convention(InputOmission.NONE);
         getTypeNamePrefix().convention("");
         getTypeNameSuffix().convention("");
-        getNullableAnnotation().convention(getMode().map(CodegenSpec::nullableAnnotationOf));
+        getNullableAnnotation().convention(getLanguage().map(CodegenSpec::nullableAnnotationOf));
         getRootContracts().convention(RootContracts.PER_FIELD);
         getContractNameTemplate().convention(DEFAULT_CONTRACT_NAME_TEMPLATE);
         getTypeContractNameTemplate().convention("");
@@ -138,8 +138,8 @@ public abstract class CodegenSpec implements Named {
         return presetOf(compatibility) ? RESOLVER_RETURN_COMPLETION_STAGE : RESOLVER_RETURN_PLAIN;
     }
 
-    private static String nullableAnnotationOf(Mode mode) {
-        return mode == Mode.CLIENT ? DEFAULT_CLIENT_NULLABLE_ANNOTATION : DEFAULT_SERVER_NULLABLE_ANNOTATION;
+    private static String nullableAnnotationOf(Language language) {
+        return language == Language.GROOVY ? DEFAULT_GROOVY_NULLABLE_ANNOTATION : DEFAULT_NULLABLE_ANNOTATION;
     }
 
     @Override
@@ -667,7 +667,7 @@ public abstract class CodegenSpec implements Named {
         putList(map, "omissionFields", getOmissionFields());
         put(map, "typeNamePrefix", getTypeNamePrefix(), "");
         put(map, "typeNameSuffix", getTypeNameSuffix(), "");
-        put(map, "nullableAnnotation", getNullableAnnotation(), nullableAnnotationOf(getMode().get()));
+        put(map, "nullableAnnotation", getNullableAnnotation(), nullableAnnotationOf(getLanguage().get()));
         put(map, "rootContracts", getRootContracts(), RootContracts.PER_FIELD);
         put(map, "contractNameTemplate", getContractNameTemplate(), DEFAULT_CONTRACT_NAME_TEMPLATE);
         put(map, "typeContractNameTemplate", getTypeContractNameTemplate(), "");

@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.client;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.MutableHttpRequest;
@@ -273,7 +274,7 @@ public interface GraphQLHttpClient {
 
         /**
          * Sets headers that each new session sends by default. Headers supplied to {@link GraphQLHttpClient#newSession(Map)} override
-         * these defaults case-insensitively.
+         * these defaults case-insensitively. A session header wins over a client-wide {@link #header(String, String)} of the same name.
          *
          * @param headers default session headers
          * @return this builder
@@ -306,6 +307,89 @@ public interface GraphQLHttpClient {
         }
 
         /**
+         * Adds a header that the client sends on every call, with or without a session. Calling it again with the same name, regardless
+         * of case, replaces the earlier value.
+         *
+         * <p>A header that a session sets with the same name wins over this one, and a header that the customizer of a call sets wins over
+         * both: the order of one request is the client-wide headers, then {@link #requestCustomizer(Consumer)}, then the headers and the
+         * cookies of the session, then the customizer of the call. The client sets a header with replace semantics, so the header of
+         * a later step of the same name replaces this one; a customizer that adds a value with {@code MutableHttpRequest#header}
+         * instead of replacing it sends both values. The {@code Accept} header that the client sets is replaced the same way.</p>
+         *
+         * <p>{@code Content-Type} and {@code Cookie} (in any case) are rejected: the client sets {@code Content-Type} for the body of
+         * each call, and the cookie jar of a session owns {@code Cookie}. Framing headers such as {@code Host}, {@code Content-Length}
+         * and {@code Transfer-Encoding} are not checked: they belong to the transport and to the body of each call, so setting one
+         * client-wide is the caller's responsibility and is better left out.</p>
+         *
+         * <p>The value is limited to ISO-8859-1 (Latin-1) text, the characters up to U+00FF, without a control character: a character
+         * above U+00FF, such as the euro sign, is rejected, while {@code é} is accepted.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param name  the header name, an HTTP token
+         * @param value the header value, ISO-8859-1 text without a control character (a horizontal tab is allowed)
+         * @return this builder
+         * @throws IllegalArgumentException      when the name is not an HTTP token (a blank name included), the name is
+         *                                       {@code Content-Type} or {@code Cookie}, or the value is {@code null}, contains a control
+         *                                       character such as a carriage return, a line feed or NUL, or contains a character above
+         *                                       U+00FF
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder header(String name, String value) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support header");
+        }
+
+        /**
+         * Adds a customizer that changes the HTTP request of every call before the session and the customizer of the call do, after the
+         * headers of {@link #header(String, String)}. It sees the request attributes {@code graphql.operation.name} and
+         * {@code graphql.operation.type}, and it may add a header, for example a token that it reads when the call starts. A customizer
+         * that is added more than once runs in the order in which it was added. The client restores the two attributes after the
+         * customizers have run.
+         *
+         * <p>It runs on the thread that makes the call, for every variant of every client and session of this builder, so it must not
+         * block.</p>
+         *
+         * <p>It must not set {@code Content-Type} or {@code Cookie}: the client sets {@code Content-Type} for the body of each call, and
+         * the cookie jar of a session replaces {@code Cookie}. Unlike {@link #header(String, String)}, the customizer is not checked.</p>
+         *
+         * <p>A customizer that throws fails the call before any observer sees it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param customizer changes the HTTP request of every call
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder requestCustomizer(Consumer<MutableHttpRequest<?>> customizer) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support requestCustomizer");
+        }
+
+        /**
+         * Adds an observer of the HTTP query and mutation calls of the client (not of subscriptions): it sees the start and the end of
+         * each call with its outcome, and the HTTP response when there is one, for a 2xx and for a 4xx or 5xx status alike. It can be
+         * called more than once; every observer sees every call, in the order in which they were added. Observers that are beans do not
+         * apply to a client from the builder, and an observer that is added here does not apply to an injected client.
+         *
+         * <p>An observer sees the calls that reach the HTTP exchange. A call on a closed client, and a call whose request customizer
+         * throws, fail without a start and without an end.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param observer the observer
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder observer(GraphQLClientObserver observer) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support observer");
+        }
+
+        /**
          * Sets the configuration of the HTTP client that the builder creates for the endpoint. The built client owns that transport and
          * closes it on {@link Managed#close()}, so a caller that needs a read timeout, an HTTP version, TLS settings or a redirect
          * policy sets them here and has nothing else to close. The builder uses the configuration as given: it does not change it, and
@@ -335,6 +419,61 @@ public interface GraphQLHttpClient {
         }
 
         /**
+         * Sets whether the client sends the W3C trace context of the caller on every call: the {@code traceparent} header, and the
+         * {@code tracestate} header when the span has a trace state. The default is {@code false}, so that a call to a host that is not
+         * yours carries no trace header unless you ask for it.
+         *
+         * <p>The context is that of the OpenTelemetry span that is current on the thread that makes the call (that subscribes, for the
+         * {@code Publisher} variants), read when the request is built and before it is handed to the transport, so it does not depend on
+         * the thread that sends or completes the call. When no valid span is current the call carries no trace header: the client starts
+         * no trace of its own and creates no span. The server span of the call is then a child of the span that was current, which the
+         * application creates, for example with the OpenTelemetry Java agent or instrumentation of its own.</p>
+         *
+         * <p>The headers are set after the client-wide {@link #header(String, String) headers} and before the client-wide customizers and the
+         * headers of the session, so each of those can replace or remove them, and the customizer of a call has the last word. They never include baggage: see
+         * {@link #propagateBaggage(boolean)}. An injected client is not affected by this setting: Micronaut Tracing propagates the context
+         * of an injected client with the propagators that its {@code OpenTelemetry} bean is configured with.</p>
+         *
+         * <p>Setting it to {@code true} requires the OpenTelemetry API ({@code io.opentelemetry:opentelemetry-api}) on the class path of the
+         * application, which this library does not bring: {@link #build()} fails with an {@link IllegalStateException} when it is missing.
+         * A client built with the setting off does not load any OpenTelemetry class.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the trace context of the current span
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateTraceContext(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateTraceContext");
+        }
+
+        /**
+         * Sets whether the client sends the OpenTelemetry baggage of the caller on every call, as the W3C {@code baggage} header. The
+         * default is {@code false}. It is independent of {@link #propagateTraceContext(boolean)}: baggage is application data (a tenant,
+         * a user, a feature flag) that the application put there for its own services, so it is a separate decision from the trace
+         * identifiers, and neither setting implies the other.
+         *
+         * <p>The baggage is that of the current context of the thread that makes the call, with the same timing, ordering and
+         * class-path requirement as {@link #propagateTraceContext(boolean)}. A call whose context holds no baggage carries no header.
+         * Every entry of the baggage is sent, to the one host of the endpoint, so turn this on only for a server that you trust with
+         * all of it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param propagate whether to send the baggage of the current context
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder propagateBaggage(boolean propagate) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support propagateBaggage");
+        }
+
+        /**
          * Builds the client. When no HTTP client was supplied, the result owns the client it creates, from the configuration of
          * {@link #httpClientConfiguration(HttpClientConfiguration)} when one was set. Without a configuration, that client does not
          * follow redirects ({@code followRedirects} is off): a 3xx status ends a call with a
@@ -342,8 +481,9 @@ public interface GraphQLHttpClient {
          * request. Its other settings are those of Micronaut.
          *
          * @return a managed client
-         * @throws IllegalStateException when the endpoint or mapper is missing, or when both an HTTP client and an HTTP client
-         *                               configuration were supplied
+         * @throws IllegalStateException when the endpoint or mapper is missing, when both an HTTP client and an HTTP client
+         *                               configuration were supplied, or when a propagation setting is on and the OpenTelemetry API is
+         *                               missing or incompatible
          * @throws IllegalArgumentException when the endpoint is not a valid absolute HTTP(S) URI
          */
         Managed build();

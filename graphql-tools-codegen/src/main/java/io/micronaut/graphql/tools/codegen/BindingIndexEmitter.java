@@ -91,7 +91,7 @@ final class BindingIndexEmitter {
                 .addModifiers(Modifier.PUBLIC).returns(void.class).addParameter(JAVA_REGISTRAR, "registrar");
         register.addAnnotation(AnnotationSpec.builder(ClassName.get(SuppressWarnings.class))
                 .addMember("value", "$S", "unchecked").build());
-        JavaTypes javaTypes = new JavaTypes(options.nullableAnnotation());
+        JavaTypes javaTypes = new JavaTypes(options.nullableAnnotation(), groovy);
         for (ResolverContract contract : ir.contracts()) {
             for (ContractMethod method : contract.methods()) {
                 if (method.wrapper().shape() == Wrapper.Shape.SUSPEND) {
