@@ -115,6 +115,20 @@ class GraphQLHttpClientsSpec extends ClientServerSpec {
         observer.ended().last() == 'QUERY Probe SUCCESS'
     }
 
+    void "the observers see the HTTP response of a registry client, an error status included"() {
+        given:
+        def observer = context.getBean(RecordingObserver)
+        int before = observer.statuses().size()
+
+        when:
+        clients.forService('shop-a', '/observed').executeBlocking(query())
+        clients.forService('shop-a', '/observed/failing').executeBlocking(query())
+
+        then:
+        observer.statuses().drop(before) == [200, 503]
+        observer.ended().takeRight(2) == ['QUERY Probe SUCCESS', 'QUERY Probe ERROR']
+    }
+
     void "a service whose URL has a path is a configuration error, and nothing is cached for it"() {
         when:
         clients.forService('bad')

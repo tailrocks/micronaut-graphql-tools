@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.client.HttpClient;
 
@@ -33,8 +33,8 @@ final class RegistryGraphQLHttpClient extends DefaultGraphQLHttpClient {
     private final BooleanSupplier closed;
 
     RegistryGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
-                              ClientRequestObserver[] observers, boolean failOnErrorStatus, BooleanSupplier closed) {
-        super(transport, codec, endpoint, path, cookieLimits, observers, Map.of(), Clock.systemUTC(), failOnErrorStatus);
+                              GraphQLClientObserver[] observers, boolean failOnErrorStatus, BooleanSupplier closed) {
+        super(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), failOnErrorStatus);
         this.closed = closed;
     }
 

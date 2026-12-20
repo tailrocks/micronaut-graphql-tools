@@ -44,7 +44,7 @@ The server request timer is `graphql.request`, from the start of the execution t
 | `outcome` | `success`, or `error` when the execution failed or its result has an error.
 |===
 
-When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above.
+When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. An application can see the same calls with its own `GraphQLClientObserver` bean, or on a client from the builder with `Builder#observer(...)` (see <<clientWideSettings,Settings for every call>>); the timer itself is recorded for injected and declarative clients and for the clients of the registry. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above.
 
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 

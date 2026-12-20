@@ -19,7 +19,7 @@ import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientRegistry;
@@ -64,7 +64,7 @@ final class ClientAssembler {
      * @param observers the client observers of the application
      * @return a client that nobody closes
      */
-    GraphQLHttpClient forInjectionPoint(AnnotationMetadata metadata, Collection<ClientRequestObserver> observers) {
+    GraphQLHttpClient forInjectionPoint(AnnotationMetadata metadata, Collection<GraphQLClientObserver> observers) {
         HttpClient transport = transports.getClient(endpoints.transportMetadata(metadata));
         return assemble(transport, endpoints.httpPath(metadata), endpoints.serverPath(metadata), endpoints.failOnErrorStatus(metadata), observers, null);
     }
@@ -77,18 +77,18 @@ final class ClientAssembler {
      * @param closed    tells whether the registry is closed, after which the client sends nothing
      * @return the client
      */
-    GraphQLHttpClient forKey(ClientKey key, Collection<ClientRequestObserver> observers, BooleanSupplier closed) {
+    GraphQLHttpClient forKey(ClientKey key, Collection<GraphQLClientObserver> observers, BooleanSupplier closed) {
         endpoints.requireServiceUrls(key.target());
         HttpClient transport = transports.getClient(DEFAULT_VERSION, key.target(), null);
         return assemble(transport, key.endpoint(), endpoints.serverPath(key.target(), key.endpoint()), key.failOnErrorStatus(), observers, closed);
     }
 
     private GraphQLHttpClient assemble(HttpClient transport, String httpPath, String serverPath, boolean failOnErrorStatus,
-                                       Collection<ClientRequestObserver> observers, @Nullable BooleanSupplier closed) {
-        ClientRequestObserver[] snapshot = DefaultGraphQLHttpClient.snapshotObservers(observers);
+                                       Collection<GraphQLClientObserver> observers, @Nullable BooleanSupplier closed) {
+        GraphQLClientObserver[] snapshot = DefaultGraphQLHttpClient.snapshotObservers(observers);
         if (closed == null) {
-            return GraphQLHttpClientFactory.create(transport, codec, httpPath, serverPath, configuration.sessionCookieLimits(), snapshot, Map.of(),
-                    Clock.systemUTC(), failOnErrorStatus);
+            return GraphQLHttpClientFactory.create(transport, codec, httpPath, serverPath, configuration.sessionCookieLimits(), snapshot, null,
+                    Map.of(), Clock.systemUTC(), failOnErrorStatus);
         }
         return new RegistryGraphQLHttpClient(transport, codec, httpPath, serverPath, configuration.sessionCookieLimits(), snapshot,
                 failOnErrorStatus, closed);

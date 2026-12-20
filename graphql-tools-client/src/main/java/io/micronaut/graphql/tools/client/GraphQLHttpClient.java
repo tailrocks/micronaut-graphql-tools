@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.client;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.MutableHttpRequest;
@@ -273,7 +274,7 @@ public interface GraphQLHttpClient {
 
         /**
          * Sets headers that each new session sends by default. Headers supplied to {@link GraphQLHttpClient#newSession(Map)} override
-         * these defaults case-insensitively.
+         * these defaults case-insensitively. A session header wins over a client-wide {@link #header(String, String)} of the same name.
          *
          * @param headers default session headers
          * @return this builder
@@ -303,6 +304,89 @@ public interface GraphQLHttpClient {
          */
         default Builder failOnErrorStatus(boolean failOnErrorStatus) {
             throw new UnsupportedOperationException(getClass().getName() + " does not support failOnErrorStatus");
+        }
+
+        /**
+         * Adds a header that the client sends on every call, with or without a session. Calling it again with the same name, regardless
+         * of case, replaces the earlier value.
+         *
+         * <p>A header that a session sets with the same name wins over this one, and a header that the customizer of a call sets wins over
+         * both: the order of one request is the client-wide headers, then {@link #requestCustomizer(Consumer)}, then the headers and the
+         * cookies of the session, then the customizer of the call. The client sets a header with replace semantics, so the header of
+         * a later step of the same name replaces this one; a customizer that adds a value with {@code MutableHttpRequest#header}
+         * instead of replacing it sends both values. The {@code Accept} header that the client sets is replaced the same way.</p>
+         *
+         * <p>{@code Content-Type} and {@code Cookie} (in any case) are rejected: the client sets {@code Content-Type} for the body of
+         * each call, and the cookie jar of a session owns {@code Cookie}. Framing headers such as {@code Host}, {@code Content-Length}
+         * and {@code Transfer-Encoding} are not checked: they belong to the transport and to the body of each call, so setting one
+         * client-wide is the caller's responsibility and is better left out.</p>
+         *
+         * <p>The value is limited to ISO-8859-1 (Latin-1) text, the characters up to U+00FF, without a control character: a character
+         * above U+00FF, such as the euro sign, is rejected, while {@code é} is accepted.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param name  the header name, an HTTP token
+         * @param value the header value, ISO-8859-1 text without a control character (a horizontal tab is allowed)
+         * @return this builder
+         * @throws IllegalArgumentException      when the name is not an HTTP token (a blank name included), the name is
+         *                                       {@code Content-Type} or {@code Cookie}, or the value is {@code null}, contains a control
+         *                                       character such as a carriage return, a line feed or NUL, or contains a character above
+         *                                       U+00FF
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder header(String name, String value) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support header");
+        }
+
+        /**
+         * Adds a customizer that changes the HTTP request of every call before the session and the customizer of the call do, after the
+         * headers of {@link #header(String, String)}. It sees the request attributes {@code graphql.operation.name} and
+         * {@code graphql.operation.type}, and it may add a header, for example a token that it reads when the call starts. A customizer
+         * that is added more than once runs in the order in which it was added. The client restores the two attributes after the
+         * customizers have run.
+         *
+         * <p>It runs on the thread that makes the call, for every variant of every client and session of this builder, so it must not
+         * block.</p>
+         *
+         * <p>It must not set {@code Content-Type} or {@code Cookie}: the client sets {@code Content-Type} for the body of each call, and
+         * the cookie jar of a session replaces {@code Cookie}. Unlike {@link #header(String, String)}, the customizer is not checked.</p>
+         *
+         * <p>A customizer that throws fails the call before any observer sees it.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param customizer changes the HTTP request of every call
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder requestCustomizer(Consumer<MutableHttpRequest<?>> customizer) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support requestCustomizer");
+        }
+
+        /**
+         * Adds an observer of the HTTP query and mutation calls of the client (not of subscriptions): it sees the start and the end of
+         * each call with its outcome, and the HTTP response when there is one, for a 2xx and for a 4xx or 5xx status alike. It can be
+         * called more than once; every observer sees every call, in the order in which they were added. Observers that are beans do not
+         * apply to a client from the builder, and an observer that is added here does not apply to an injected client.
+         *
+         * <p>An observer sees the calls that reach the HTTP exchange. A call on a closed client, and a call whose request customizer
+         * throws, fail without a start and without an end.</p>
+         *
+         * <p>The default implementation throws, because a builder that predates this method cannot honour it silently; the builder of
+         * {@link GraphQLHttpClient#builder()} overrides it.</p>
+         *
+         * @param observer the observer
+         * @return this builder
+         * @throws UnsupportedOperationException when the builder does not support the setting
+         * @since 2.0.0
+         */
+        default Builder observer(GraphQLClientObserver observer) {
+            throw new UnsupportedOperationException(getClass().getName() + " does not support observer");
         }
 
         /**

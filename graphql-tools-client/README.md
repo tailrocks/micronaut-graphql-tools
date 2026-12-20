@@ -14,12 +14,11 @@ any other method to the Micronaut HTTP client.
 
 ## Responsibility
 
-- The public packages of the client: `io.micronaut.graphql.tools.client` (the root), `...client.annotation`, `...client.registry` and
-  `...client.exceptions`. The root holds `GraphQLHttpClient`, `GraphQLWebSocketClient`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes` and
-  `GraphQLClientAttributes`; the annotation package holds the three annotations; the exceptions package holds `GraphQLClientException`,
+- The public packages of the client: `io.micronaut.graphql.tools.client` (the root), `...client.annotation`, `...client.registry`,
+  `...client.exceptions` and `...client.observer`. The root holds `GraphQLHttpClient`, `GraphQLWebSocketClient`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes` and
+  `GraphQLClientAttributes`; the annotation package holds the three annotations; the registry package holds `GraphQLHttpClients`; the observer package holds `GraphQLClientObserver` and `GraphQLClientOutcome`, the observer of the calls of a client; the exceptions package holds `GraphQLClientException`,
   `GraphQLErrorsException`, `GraphQLTransportException` and the subscription exceptions (`GraphQLSubscriptionException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLSubprotocolException`).
-- The internal packages: `...client.internal` (the call path and its observer wiring), `...client.internal.observer` (the SPI for
-  optional per-call observers), `...client.internal.serde` (the Micronaut Serialization codec: it
+- The internal packages: `...client.internal` (the call path and its observer wiring), `...client.internal.serde` (the Micronaut Serialization codec: it
   encodes a request, decodes the response envelope with the presence of `data` and unwraps the single root field of `data`) and `...client.internal.ws` (the WebSocket transport).
 - The `checkNoGraphQLJava` task, part of `check`: it fails when graphql-java or the graphql-tools runtime is on a main
   classpath of this module.
@@ -38,8 +37,8 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 | `...client.annotation` | Public API | `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `...client.registry` | Public API | `GraphQLHttpClients`, the registry of clients by service id or URL |
 | `...client.exceptions` | Public API | The exceptions of a client call |
+| `...client.observer` | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`, the observer of the calls of a client |
 | `...client.internal` | Internal | The call path (the implementation of `GraphQLHttpClient`, the response classifier and the factory of the injection points), the introduction advice of the declarative client with its per-method `OperationPlan`, the startup check for Micronaut Serialization and `GraphQLOperationMetadata`, the annotation that the compile-time visitor writes on an operation method |
-| `...client.internal.observer` | Internal | The per-call observer SPI used by optional modules |
 | `...client.internal.multipart` | Internal | The multipart request of an `Upload`: finds the files while the request is encoded and builds the body of the GraphQL multipart request specification |
 | `...client.internal.serde` | Internal | The Serde codec of the request, with the array-backed request of a declarative call, and of the response envelope |
 | `...client.internal.ws` | Internal | The WebSocket transport, present with the Micronaut WebSocket client |

@@ -20,7 +20,7 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 /**
  * Returns a {@link GraphQLHttpClient} for a service id or a URL that is known at run time. The client is the one that
  * {@code @GraphQLClient("<id>")} injects: the same transport resolution (so {@code micronaut.http.services.<id>.*}, client filters and
- * TLS apply), the same client observers, the same session cookie limits and the same checks of the service URL.
+ * TLS apply), the same {@code GraphQLClientObserver} beans, the same session cookie limits and the same checks of the service URL.
  *
  * <p>Clients are cached by key, which is the service id or URL and the endpoint, so a second call with the same key returns the same
  * instance, also from concurrent threads: one client is created for a key. A client is created on the first call that needs it, so the

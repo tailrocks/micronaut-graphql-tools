@@ -31,7 +31,7 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.multipart.MultipartEncoder;
 import io.micronaut.graphql.tools.client.internal.multipart.UploadScan;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.serde.OperationRequest;
 import io.micronaut.http.HttpHeaders;
@@ -66,7 +66,7 @@ import java.util.function.Supplier;
 @Internal
 public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
 
-    static final ClientRequestObserver[] EMPTY_OBSERVERS = new ClientRequestObserver[0];
+    static final GraphQLClientObserver[] EMPTY_OBSERVERS = new GraphQLClientObserver[0];
     private static final Argument<byte[]> BYTES = Argument.of(byte[].class);
     private static final String NETTY_CLIENT = "io.micronaut.http.client.netty.DefaultHttpClient";
 
@@ -76,7 +76,8 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     private final String endpoint;
     private final String path;
     private final CookieJar.Limits cookieLimits;
-    private final ClientRequestObserver[] observers;
+    private final GraphQLClientObserver[] observers;
+    private final @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest;
     private final Map<String, String> defaultSessionHeaders;
     private final Clock sessionClock;
     private final boolean failOnErrorStatus;
@@ -93,7 +94,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         this(transport, codec, endpoint, path, CookieJar.Limits.DEFAULT, EMPTY_OBSERVERS);
     }
 
-    DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, ClientRequestObserver[] observers) {
+    DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, GraphQLClientObserver[] observers) {
         this(transport, codec, endpoint, path, CookieJar.Limits.DEFAULT, observers);
     }
 
@@ -102,13 +103,13 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
     }
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
-                             ClientRequestObserver[] observers) {
-        this(transport, codec, endpoint, path, cookieLimits, observers, Map.of(), Clock.systemUTC(), false);
+                             GraphQLClientObserver[] observers) {
+        this(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), false);
     }
 
     DefaultGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
-                             ClientRequestObserver[] observers, Map<String, String> defaultSessionHeaders, Clock sessionClock,
-                             boolean failOnErrorStatus) {
+                             GraphQLClientObserver[] observers, @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
+                             Map<String, String> defaultSessionHeaders, Clock sessionClock, boolean failOnErrorStatus) {
         this.transport = transport;
         this.nettyRequests = isNettyClient(transport);
         this.codec = codec;
@@ -116,12 +117,13 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         this.path = path;
         this.cookieLimits = cookieLimits;
         this.observers = observers;
+        this.clientWideRequest = clientWideRequest;
         this.defaultSessionHeaders = immutableHeaders(defaultSessionHeaders);
         this.sessionClock = Objects.requireNonNull(sessionClock, "sessionClock");
         this.failOnErrorStatus = failOnErrorStatus;
     }
 
-    static ClientRequestObserver[] snapshotObservers(Collection<ClientRequestObserver> observers) {
+    static GraphQLClientObserver[] snapshotObservers(Collection<GraphQLClientObserver> observers) {
         return observers.toArray(EMPTY_OBSERVERS);
     }
 
@@ -356,12 +358,17 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
                                           OperationType operationType,
                                           @Nullable Consumer<HttpHeaders> responseHeadersObserver) {
         requireOpen();
+        if (clientWideRequest != null) {
+            clientWideRequest.accept(http);
+        }
         if (customizer != null) {
             customizer.accept(http);
+        }
+        if (clientWideRequest != null || customizer != null) {
             http.setAttribute(GraphQLClientAttributes.OPERATION_NAME, operationName);
             http.setAttribute(GraphQLClientAttributes.OPERATION_TYPE, operationType);
         }
-        ClientRequestObserver[] activeObservers = observers;
+        GraphQLClientObserver[] activeObservers = observers;
         Call<R> call = activeObservers.length == 0
                 ? new Call<>(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver)
                 : new ObservedCall<>(codec, responseType, unwrap, failOnErrorStatus, outcome, responseHeadersObserver, activeObservers, operationName,

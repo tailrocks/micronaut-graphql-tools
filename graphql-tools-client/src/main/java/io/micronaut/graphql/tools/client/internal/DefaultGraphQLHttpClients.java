@@ -18,7 +18,7 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.registry.GraphQLHttpClients;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
@@ -78,7 +78,7 @@ final class DefaultGraphQLHttpClients implements GraphQLHttpClients {
         }
         // fetched before the lock, because creating an observer bean can run any code and must not run while the lock is held; when another
         // thread creates the client first, this list is dropped
-        Collection<ClientRequestObserver> observers = beanContext.getBeansOfType(ClientRequestObserver.class);
+        Collection<GraphQLClientObserver> observers = beanContext.getBeansOfType(GraphQLClientObserver.class);
         lock.lock();
         try {
             requireOpen();

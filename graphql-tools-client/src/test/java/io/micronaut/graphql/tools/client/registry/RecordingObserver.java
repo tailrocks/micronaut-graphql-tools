@@ -18,21 +18,23 @@ package io.micronaut.graphql.tools.client.registry;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationType;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
+import io.micronaut.http.HttpHeaders;
 import jakarta.inject.Singleton;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * A client observer that records the end of each call.
+ * A client observer that records the HTTP status of each response and the end of each call.
  */
 @Singleton
 @Requires(property = "registry.observer", value = "true")
-public final class RecordingObserver implements ClientRequestObserver {
+public final class RecordingObserver implements GraphQLClientObserver {
 
     private final List<String> ended = new CopyOnWriteArrayList<>();
+    private final List<Integer> statuses = new CopyOnWriteArrayList<>();
 
     @Override
     public Object start(@Nullable String operationName, OperationType operationType) {
@@ -40,7 +42,12 @@ public final class RecordingObserver implements ClientRequestObserver {
     }
 
     @Override
-    public void end(Object token, @Nullable String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+    public void responseReceived(Object token, int status, HttpHeaders headers) {
+        statuses.add(status);
+    }
+
+    @Override
+    public void end(Object token, @Nullable String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
         ended.add(operationType + " " + operationName + " " + outcome);
     }
 
@@ -49,5 +56,12 @@ public final class RecordingObserver implements ClientRequestObserver {
      */
     public List<String> ended() {
         return List.copyOf(ended);
+    }
+
+    /**
+     * @return the HTTP status of each response that an observer was given, in order
+     */
+    public List<Integer> statuses() {
+        return List.copyOf(statuses);
     }
 }

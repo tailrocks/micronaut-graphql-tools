@@ -19,15 +19,15 @@ import io.micronaut.context.annotation.Prototype;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationType;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestObserver;
-import io.micronaut.graphql.tools.client.internal.observer.ClientRequestOutcome;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
+import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 
 /**
  * A client observer that runs the {@link FetchHook} when it is created. It is a prototype, so each fetch of the observers creates one.
  */
 @Prototype
 @Requires(property = "registry.hook", value = "true")
-public final class HookedObserver implements ClientRequestObserver {
+public final class HookedObserver implements GraphQLClientObserver {
 
     HookedObserver(FetchHook hook) {
         hook.run();
@@ -39,6 +39,6 @@ public final class HookedObserver implements ClientRequestObserver {
     }
 
     @Override
-    public void end(Object token, @Nullable String operationName, OperationType operationType, ClientRequestOutcome outcome) {
+    public void end(Object token, @Nullable String operationName, OperationType operationType, GraphQLClientOutcome outcome) {
     }
 }
