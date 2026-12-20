@@ -366,6 +366,14 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = PROPERTY + "generate.interface", defaultValue = "false")
     private boolean generateInterface;
 
+    /** Whether client mode also generates a plain class with the typed methods of the interface, over a {@code GraphQLHttpClient} that its constructor takes. */
+    @Parameter(property = PROPERTY + "generate.client.class", defaultValue = "false")
+    private boolean generateClientClass;
+
+    /** The simple name of the generated client class. Empty: the name of the interface and {@code Operations}. */
+    @Parameter(property = PROPERTY + "client.class")
+    private String clientClass;
+
     /** The shapes of the generated client: {@code DEFAULT} or {@code APOLLO_LEGACY}. Client mode only. */
     @Parameter(property = PROPERTY + "client.style", defaultValue = "DEFAULT")
     private String clientStyle;
@@ -736,6 +744,8 @@ public class GenerateMojo extends AbstractMojo {
         putList(map, "operationIncludes", operationIncludes);
         putList(map, "operationExcludes", operationExcludes);
         map.put("generateInterface", Boolean.toString(generateInterface));
+        map.put("generateClientClass", Boolean.toString(generateClientClass));
+        put(map, "clientClass", clientClass);
         put(map, "clientStyle", clientStyle);
         put(map, "clientPackageLayout", clientPackageLayout);
         put(map, "operationPackages", operationPackages);

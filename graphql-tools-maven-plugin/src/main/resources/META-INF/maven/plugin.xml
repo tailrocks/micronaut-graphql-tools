@@ -492,6 +492,20 @@
           <description>Whether client mode also generates a @GraphQLClient interface with one method for each operation.</description>
         </parameter>
         <parameter>
+          <name>generateClientClass</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Whether client mode also generates a plain class with the typed methods of the interface, over a GraphQLHttpClient that its constructor takes.</description>
+        </parameter>
+        <parameter>
+          <name>clientClass</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The simple name of the generated client class. The default is the name of the interface and Operations.</description>
+        </parameter>
+        <parameter>
           <name>clientStyle</name>
           <type>java.lang.String</type>
           <required>false</required>
@@ -650,6 +664,8 @@
         <operationIncludes implementation="java.util.List" default-value="**/*.graphql">${micronaut.graphql.tools.codegen.operation.includes}</operationIncludes>
         <operationExcludes implementation="java.util.List">${micronaut.graphql.tools.codegen.operation.excludes}</operationExcludes>
         <generateInterface implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.interface}</generateInterface>
+        <generateClientClass implementation="boolean" default-value="false">${micronaut.graphql.tools.codegen.generate.client.class}</generateClientClass>
+        <clientClass implementation="java.lang.String">${micronaut.graphql.tools.codegen.client.class}</clientClass>
         <clientStyle implementation="java.lang.String" default-value="DEFAULT">${micronaut.graphql.tools.codegen.client.style}</clientStyle>
         <clientPackageLayout implementation="java.lang.String" default-value="FLAT">${micronaut.graphql.tools.codegen.client.package.layout}</clientPackageLayout>
         <operationPackages implementation="java.lang.String" default-value="MODEL">${micronaut.graphql.tools.codegen.operation.packages}</operationPackages>

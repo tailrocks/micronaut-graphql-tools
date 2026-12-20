@@ -461,9 +461,35 @@ With `mode` set to `CLIENT` the generator reads the operation documents of the c
 
 * *A generated client interface.* With `generateInterface` on, the generator also writes a `@GraphQLClient` interface, `Client` in `packageName` (the name is `clientInterface`), with one method for each query and mutation, named like the operation with a lower-case first letter. A method has `@GraphQLOperation(GetUser.DOCUMENT)`, a parameter for each variable with the type that the variables record has, and the payload of the request class as its result; a subscription has no method and gets the warning `subscription-not-in-interface`. The annotation carries `clientId`, the service id or the URL of the server, and `clientSchema`, the name of the client schema that the compile-time checks use, when they are not empty. It is compiled in your module and the processor visits it like a hand-written interface, so it is checked against the schema and introduced by Micronaut.
 
+* *A generated client class.* With `generateClientClass` on, the generator also writes a plain class (<<codegenClientClass,a client class for a client that is chosen at run time>>), `ClientOperations` in `packageName` unless `clientClass` names it, whose constructor takes a `GraphQLHttpClient`.
+
 The generator reports an error naming the operation when its derived method name is a Java keyword, matches a method signature of `java.lang.Object`, or repeats another operation's derived method name.
 
 The sources compile with the dependencies that a client needs anyway: `micronaut-graphql-tools-client`, which exposes the JSpecify annotations as an API dependency, and `micronaut-serde-jackson`, which brings the Jackson annotations that the polymorphic types and the default constant of an enum use (annotations only, no Jackson databind). Kotlin callers read the JSpecify nullability and match the sealed interfaces exhaustively; a record component is a property in Kotlin, and an accessor of a fragment interface is a method.
+
+[[codegenClientClass]]
+=== A client class for a client that is chosen at run time
+
+The generated interface is bound to one client when you generate it: `@GraphQLClient(id = ...)` names the service, and Micronaut builds the client from that annotation. An application that calls one schema at many endpoints, with a client for each tenant or each hosted shop that is built when the application runs, cannot bind it to another client. The request classes already run on any `GraphQLHttpClient`, so `generateClientClass` writes the typed methods again as a plain class that takes the client.
+
+The class is `<clientInterface>Operations` (`ClientOperations` with the default interface name), or the name that `clientClass` gives. It is a `public final` class in `packageName` with no annotation, no superclass and no interface: it is not a bean, and the compile-time checks of the client have nothing to introduce in it, so you create it yourself, or return it from a `@Factory`. It needs no generated interface, and with `generateInterface` on, both are written and the interface is unchanged. The constructor takes the `GraphQLHttpClient` and rejects `null`; the class holds nothing else, so it is as thread-safe as the client, and it never closes it.
+
+For each query and mutation the class has two methods, named like the operation with a lower-case first letter, with the parameters of the method of the interface (the types of the variables record, `InputValue` where a variable may be left out):
+
+* the blocking method, with the name and the result of the method of the interface: the payload of the request class, which is `null` when a nullable root field is `null`;
+* the future method, with the suffix `Async`, which returns a `CompletableFuture` of the same payload and does not block, so it is the one to call on an event loop.
+
+Each method builds the request class of its operation and sends it with the client, so a call is the call of the request class on that client, with the endpoint, the transport and the errors of that client: the blocking method throws, and the future fails with, the `GraphQLErrorsException` of a response that has errors, like a method of the interface. The future holds that exception itself: `exceptionally`, `handle` and `whenComplete` receive the `GraphQLErrorsException`, not a `CompletionException` around it, and a failure of the call below GraphQL reaches them the same way. Cancelling the future that the method returns cancels the call, and so does a timeout that `orTimeout` sets on it. A subscription has no method and gets the warning `subscription-not-in-interface`, as for the interface. The generator reports an operation whose method name, with or without the suffix, is the name of another operation (`Product` and `ProductAsync`) as `client-name-collision`. A call that needs the response itself, the status or the partial data of a response with errors, builds the request class and calls `execute`, `executeAsync` or `executeBlocking` of the client.
+
+The output is Java, as for the rest of client mode, which Kotlin and Groovy callers use: a Kotlin caller reads `@Nullable` as a nullable type, and the example below is also in the Kotlin and the Groovy tab. This one binds the generated class to a client that `GraphQLHttpClient.builder()` creates when the code runs:
+
+snippet::example.client.ClientClassTest[project-base="test-suite", source="serdeTest", tags="client-class", indent="0"]
+
+The future method returns without waiting for the server, so the future is not done yet when the call returns:
+
+snippet::example.client.ClientClassTest[project-base="test-suite", source="serdeTest", tags="client-class-future", indent="0"]
+
+The class has no reflection and no generated metadata, so it also runs in a native image.
 
 [[codegenClientStyle]]
 === Client styles
