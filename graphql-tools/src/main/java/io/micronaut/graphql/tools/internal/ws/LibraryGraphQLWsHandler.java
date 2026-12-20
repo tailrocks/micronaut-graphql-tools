@@ -30,6 +30,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
@@ -61,6 +62,7 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -317,13 +319,15 @@ public class LibraryGraphQLWsHandler {
             return;
         }
         AtomicBoolean failed = new AtomicBoolean();
-        Mono<Void> operation = Flux.from(support.execute(data, state))
-                .flatMap(result -> result.getData() instanceof Publisher<?> events ? WsSupport.asResults(events).map(support::customizeErrors) : Flux.just(result))
+        AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
+        Mono<Void> operation = Flux.from(support.execute(data, state, request))
+                .flatMap(result -> result.getData() instanceof Publisher<?> events
+                        ? WsSupport.asResults(events).map(event -> support.customizeErrors(event, request)) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
                 .then(Mono.defer(() -> failed.get() ? Mono.empty() : finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete")))));
         handle.update(operation
                 .onErrorResume(SubscriptionFailure.class, failure -> {
-                    List<Map<String, Object>> errors = support.customizeErrors(failure.errors()).stream().map(GraphQLError::toSpecification).toList();
+                    List<Map<String, Object>> errors = support.customizeErrors(failure.errors(), request).stream().map(GraphQLError::toSpecification).toList();
                     // an error message carries at least one error: a customizer that drops them all ends the operation as completed
                     return finish(state, id, handle, () -> errors.isEmpty() ? support.send(session, Map.of("id", id, "type", "complete")) : support.send(session, error(id, errors)));
                 })

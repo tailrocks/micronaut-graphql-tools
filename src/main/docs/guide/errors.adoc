@@ -91,6 +91,18 @@ snippet::example.tck.ErrorHandlingScenario[project-base="test-suite", source="te
 
 The customizers run by order, lowest first, and each gets the list that the previous one returned. They run once for each response that has an error, and never for a successful response. A customizer that throws is logged at ERROR and skipped. A customizer that returns an empty list ends the chain: no later customizer is called, and the response has no `errors` key (a response with `data` only). Errors are immutable: build a new one, copying the message, the path and the locations as above.
 
+=== Errors per request
+
+The interface has a second form, `customize(errors, request)`, which the library calls instead of `customize(errors)`. Its default calls `customize(errors)`, so a customizer that implements only that one works as before; override the second form to map or redact errors per request. `request` is the api:io.micronaut.graphql.tools.execution.GraphQLExecutionRequest[] that the context contributors receive:
+
+* `getHttpRequest()` is the HTTP request, or the upgrade request of a WebSocket connection (`graphql-transport-ws` and the Apollo protocol alike), and `null` for an operation that was invoked without a request.
+* `getTransport()` says how the operation arrived.
+* `getExecutionInput().getOperationName()` and `getExecutionInput().getLocale()` are the operation name and the locale, as the api:io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor[] beans (experimental, see <<experimentalTypes>>) left them. An operation that ended before the library built its input (a rejected, cancelled or timed-out operation) has a rebuilt input: the query, the operation name, the variables and the extensions of the request, the default locale and an empty `GraphQLContext`. A locale that an input contributor sets is not there, because the contributors never ran for that operation.
+
+snippet::example.tck.ErrorsCustomizerRequestScenario[project-base="test-suite", source="test", tags="request-customizer", indent="0"]
+
+The example redacts the message of a request without a principal and reports the transport and the locale in the extensions. The one-argument form stays abstract, so a customizer that overrides the second form still implements it (returning its argument, as above). Customizers of both forms share one chain and keep their order, and a customizer that throws from either form is logged at ERROR and skipped.
+
 [[subscriptionErrors]]
 == Errors of a subscription
 

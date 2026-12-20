@@ -78,6 +78,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public static final java.lang.String HTTP_ENABLED = "micronaut.graphql.tools.http.enabled";
   public static final java.lang.String HTTP_EXECUTION_REJECTED_STATUS = "micronaut.graphql.tools.http.execution-rejected-status";
   public static final java.lang.String HTTP_EXECUTION_TIMEOUT_STATUS = "micronaut.graphql.tools.http.execution-timeout-status";
+  public static final java.lang.String HTTP_GET_ENABLED = "micronaut.graphql.tools.http.get.enabled";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools";
   public static final java.lang.String SCHEMA_COMMENT_DESCRIPTIONS = "micronaut.graphql.tools.schema.comment-descriptions";
@@ -141,12 +142,20 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration {
   public boolean isEnabled();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration getGet();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration();
   public java.lang.Integer getExecutionRejectedStatus();
   public java.lang.Integer getExecutionTimeoutStatus();
   public void setEnabled(boolean);
   public void setExecutionRejectedStatus(java.lang.Integer);
   public void setExecutionTimeoutStatus(java.lang.Integer);
+  public void setGet(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration);
+}
+
+public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration {
+  public boolean isEnabled();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration();
+  public void setEnabled(boolean);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ManifestConfiguration {
@@ -235,6 +244,7 @@ public interface io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDe
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer {
   public abstract java.util.List<graphql.GraphQLError> customize(java.util.List<graphql.GraphQLError>);
+  public default java.util.List<graphql.GraphQLError> customize(java.util.List<graphql.GraphQLError>, io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }
 
 public interface io.micronaut.graphql.tools.customizer.GraphQLRuntimeWiringCustomizer {
@@ -373,6 +383,11 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public abstract graphql.schema.DataFetcher<java.lang.Object> decorate(io.micronaut.graphql.tools.execution.FieldDescriptor, graphql.schema.DataFetcher<java.lang.Object>);
   public default boolean decoratesFieldsWithoutArguments();
   public default boolean decoratesTrivialFields();
+}
+
+public interface io.micronaut.graphql.tools.execution.GraphQLProtectionListener {
+  public default void measured(graphql.ExecutionInput, java.lang.String, int, long);
+  public default void rejected(graphql.ExecutionInput, java.lang.String, java.lang.String, int);
 }
 
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
