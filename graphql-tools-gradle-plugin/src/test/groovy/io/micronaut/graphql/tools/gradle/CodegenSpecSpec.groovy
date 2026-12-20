@@ -77,7 +77,8 @@ class CodegenSpecSpec extends Specification {
     private static final Map<String, String> CLIENT = [
             clientStyle: 'style', clientPackageLayout: 'packageLayout', operationPackages: 'operationPackages', typePackage: 'typePackage',
             fragmentPackage: 'fragmentPackage', clientInterface: 'interfaceName', clientId: 'id', clientSchema: 'schema',
-            generateInterface: 'generateInterface', duplicateOperations: 'duplicateOperations',
+            generateInterface: 'generateInterface', generateClientClass: 'generateClass', clientClass: 'className',
+            duplicateOperations: 'duplicateOperations',
             deprecatedRequiredInputs: 'deprecatedRequiredInputs', unmappedScalars: 'unmappedScalars', scalarCompatibility: 'scalarCompatibility',
             operationIncludes: 'operations.includes', operationExcludes: 'operations.excludes'].asImmutable()
 
@@ -272,6 +273,8 @@ class CodegenSpecSpec extends Specification {
         spec.client.operations.includes.set(['ops/**/*.graphql'])
         spec.client.operations.excludes.set(['**/draft/**'])
         spec.client.generateInterface.set(true)
+        spec.client.generateClass.set(true)
+        spec.client.className.set('BookApi')
         spec.client.style.set(PluginClientStyle.APOLLO_LEGACY)
         spec.client.packageLayout.set(PluginClientPackageLayout.SPLIT)
         spec.client.operationPackages.set(PluginOperationPackages.SOURCE)
@@ -313,7 +316,7 @@ class CodegenSpecSpec extends Specification {
                 .operationIncludes(['ops/**/*.graphql']).operationExcludes(['**/draft/**'])
                 .typeMappingsFromDependencies(false)
                 .generateBindingIndex(true).warningsAsErrors(true).beanConstructor(BeanConstructor.ALL_ARGS).inputStyle(InputStyle.BEAN)
-                .generateInterface(true).clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
+                .generateInterface(true).generateClientClass(true).clientClass('BookApi').clientStyle(ClientStyle.APOLLO_LEGACY).clientPackageLayout(ClientPackageLayout.SPLIT)
                 .operationPackages(OperationPackages.SOURCE).typePackage('example.types').fragmentPackage('example.parts').clientInterface('BookClient').clientId('books').clientSchema('books-schema')
                 .duplicateTypes(DuplicateTypes.MERGE).duplicateOperations(DuplicateOperations.DEDUPLICATE)
                 .deprecatedRequiredInputs(DeprecatedRequiredInputs.ALLOW).schemaMaxTokens(250000).build()
@@ -395,6 +398,8 @@ class CodegenSpecSpec extends Specification {
             it.id.set('legacy')
             it.schema.set('server')
             it.generateInterface.set(true)
+            it.generateClass.set(true)
+            it.className.set('LegacyOperations')
             it.duplicateOperations.set(PluginDuplicateOperations.DEDUPLICATE)
             it.deprecatedRequiredInputs.set(PluginDeprecatedRequiredInputs.ALLOW)
             it.unmappedScalars.set(PluginUnmappedScalars.OBJECT)
@@ -410,13 +415,13 @@ class CodegenSpecSpec extends Specification {
         spec.toOptionMap() == [
                 packageName: 'example.legacy', mode: 'CLIENT', clientStyle: 'APOLLO_LEGACY', clientPackageLayout: 'SPLIT',
                 operationPackages: 'SOURCE', typePackage: 'example.t', fragmentPackage: 'example.f', clientInterface: 'LegacyClient',
-                clientId: 'legacy', clientSchema: 'server', generateInterface: 'true', duplicateOperations: 'DEDUPLICATE',
+                clientId: 'legacy', clientSchema: 'server', generateInterface: 'true', generateClientClass: 'true', clientClass: 'LegacyOperations', duplicateOperations: 'DEDUPLICATE',
                 deprecatedRequiredInputs: 'ALLOW', unmappedScalars: 'OBJECT', scalarCompatibility: 'GRAPHQL_JAVA_DATETIME', 'operationIncludes.size': '1', 'operationIncludes.0': '**/*.gql',
                 'operationExcludes.size': '1', 'operationExcludes.0': '**/draft/**']
         spec.toOptionMap().keySet() as List == spec.toOptionMap().keySet().sort() as List
         spec.client.setPaths() == ['client.style', 'client.packageLayout', 'client.operationPackages', 'client.typePackage',
                 'client.fragmentPackage', 'client.interfaceName', 'client.id', 'client.schema', 'client.generateInterface',
-                'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.scalarCompatibility', 'client.operations.includes',
+                'client.generateClass', 'client.className', 'client.duplicateOperations', 'client.deprecatedRequiredInputs', 'client.unmappedScalars', 'client.scalarCompatibility', 'client.operations.includes',
                 'client.operations.excludes', 'client.operations.dirs']
         Options.fromMap(spec.toOptionMap()).diagnostics().empty
     }
@@ -476,6 +481,27 @@ class CodegenSpecSpec extends Specification {
                 conventionComponents().every { name -> effective(property(spec, name)) == effective(defaults."$name"()) }
             }
         }
+    }
+
+    def "the nullable annotation convention follows the language, the declaration annotation of Micronaut for Groovy"() {
+        expect:
+        [Language.JAVA, Language.KOTLIN, Language.GROOVY].every { language ->
+            def spec = newSpec()
+            spec.language.set(PluginLanguage.valueOf(language.name()))
+            def defaults = Options.builder().language(language).build()
+            spec.nullableAnnotation.get() == defaults.nullableAnnotation() && !spec.toOptionMap().containsKey('nullableAnnotation')
+        }
+        newSpec().tap { language.set(PluginLanguage.GROOVY) }.nullableAnnotation.get() == 'io.micronaut.core.annotation.Nullable'
+    }
+
+    def "an explicit JSpecify annotation on a Groovy spec is sent, as it is not the Groovy default"() {
+        given:
+        def spec = newSpec()
+        spec.language.set(PluginLanguage.GROOVY)
+        spec.nullableAnnotation.set('org.jspecify.annotations.Nullable')
+
+        expect:
+        spec.toOptionMap() == [language: 'GROOVY', nullableAnnotation: 'org.jspecify.annotations.Nullable']
     }
 
     def "an explicit value wins over the convention that the preset gives, and the option map sends it"() {

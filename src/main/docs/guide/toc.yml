@@ -39,6 +39,7 @@ client:
   title: Client
   clientLowLevel: Low-Level Client
   clientDeclarative: Declarative Client
+  clientTimeouts: Deadlines
   clientSubscriptions: Subscriptions
   clientChecks: Compile-Time Checks
   clientErrorHandling: Errors
@@ -82,6 +83,7 @@ migration:
   fromGraphqlJavaTools: Migrating from graphql-java-tools
   fromGraphqlJavaDatetime: Migrating from graphql-java-datetime
   fromGeneratedClient: Migrating from a generated-types client
+  fromApolloKotlin: Migrating from Apollo Kotlin
   fromOtherClients: Migrating from other GraphQL clients
 publicApi: Public API
 compatibility: Compatibility

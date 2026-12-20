@@ -19,6 +19,7 @@ import example.client.ExampleClient.Book
 import example.client.ExampleClient.Partial
 import io.micronaut.graphql.tools.client.GraphQLError
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.GraphQLResponse.Outcome
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
@@ -113,4 +114,44 @@ class ResponseHelpersTest extends Specification {
         cleanup:
         recorder.rejectNext(0)
     }
+
+    def 'the outcome of a response is a success, a partial result or a failure'() {
+        expect:
+        // tag::outcome[]
+        Outcome<Partial> outcome = client.partial().outcome()
+
+        String summary = switch (outcome) {
+            case Outcome.Success -> 'complete: ' + outcome.data.introduced
+            case Outcome.Partial -> outcome.data.introduced + ' with ' + outcome.errors.size() + ' error'
+            case Outcome.Failure -> 'failed: ' + outcome.errors.first().message()
+        }
+
+        summary == 'introduced introduced with 1 error'
+        // end::outcome[]
+    }
+
+    def 'a response without data is a failure outcome'() {
+        when:
+        recorder.rejectNext(1)
+        // tag::outcome-failure[]
+        Outcome<List<Book>> outcome = client.allBooks().outcome()
+
+        then:
+        outcome instanceof Outcome.Failure
+        outcome.errors.first().message() == 'rejected by the test'
+        // end::outcome-failure[]
+
+        cleanup:
+        recorder.rejectNext(0)
+    }
+
+    def 'a success outcome holds the data of a response without errors'() {
+        when:
+        Outcome<List<Book>> outcome = client.allBooks().outcome()
+
+        then:
+        outcome instanceof Outcome.Success
+        outcome.data.size() == 5
+    }
+
 }

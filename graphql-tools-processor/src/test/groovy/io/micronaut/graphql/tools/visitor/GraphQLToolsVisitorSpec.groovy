@@ -17,6 +17,8 @@ package io.micronaut.graphql.tools.visitor
 
 import io.micronaut.graphql.tools.binding.internal.finding.Finding
 import io.micronaut.graphql.tools.binding.internal.rules.InputBindingFindings
+import io.micronaut.inject.ast.ClassElement
+import io.micronaut.inject.visitor.VisitorContext
 import spock.lang.Specification
 
 /**
@@ -820,5 +822,146 @@ public class Models { }''').compile()
 
         then:
         result.warnings.any { it.contains('@GraphQLModels on example.Models lists packages') && it.contains('declared @Introspected') }
+    }
+
+    static final String LOADER = HEADER + '''
+@jakarta.inject.Singleton
+public class NameLoader implements org.dataloader.BatchLoader<String, String> {
+    @io.micronaut.scheduling.annotation.ExecuteOn("io")
+    @Override
+    public CompletionStage<List<String>> load(List<String> keys) { return java.util.concurrent.CompletableFuture.completedFuture(keys); }
+}'''
+
+    def "@ExecuteOn on the load method of a batch loader is a warning that names the method and the fix, whatever the schema directory"() {
+        when:
+        def result = new VisitorCompilation().withoutSchemaOption().source('example.NameLoader', LOADER).compile()
+
+        then:
+        result.success
+        result.errors.empty
+        result.warnings == ['[execute-on-load-method] example.NameLoader#load(java.util.List): @ExecuteOn on the load method of a batch '
+                + 'loader is ignored, because the library reads the annotation from the class of the loader.\n'
+                + '    at example.NameLoader#load(java.util.List)\n'
+                + '    fix: put @ExecuteOn on the class example.NameLoader and remove it from the method']
+    }
+
+    def "a build that turns compiler warnings into errors fails on the @ExecuteOn of a load method"() {
+        when:
+        def result = new VisitorCompilation().withoutSchemaOption().compilerFlag('-Werror').source('example.NameLoader', LOADER).compile()
+
+        then:
+        !result.success
+    }
+
+    def "the warning for @ExecuteOn on a load method is off with the checks"() {
+        when:
+        def result = new VisitorCompilation().withoutSchemaOption().option(ProcessorOptions.CHECKS, 'false')
+                .source('example.NameLoader', LOADER).compile()
+
+        then:
+        result.success
+        result.warnings.empty
+    }
+
+    private static VisitorContext mockContext(List<String> reported) {
+        Map<String, String> options = [(ProcessorOptions.CHECKS): 'true']
+        return [
+                getOptions          : { -> options },
+                getProjectDir       : { -> Optional.empty() },
+                getClassesOutputPath: { -> Optional.empty() },
+                fail                : { Object... arguments -> reported.add('error ' + arguments[0]) },
+                warn                : { Object... arguments -> reported.add('warning ' + arguments[0]) },
+        ] as VisitorContext
+    }
+
+    def "a class that cannot be read for the batch loader check does not fail the build"() {
+        given: 'a bean that carries @ExecuteOn, whose members cannot be read the first time'
+        List<String> reported = []
+        int reads = 0
+        ClassElement element = [
+                getName              : { -> 'example.Unreadable' },
+                hasStereotype        : { Object... arguments -> arguments[0] == 'io.micronaut.scheduling.annotation.ExecuteOn' },
+                hasDeclaredStereotype: { Object... arguments -> arguments[0] == 'jakarta.inject.Singleton' },
+                hasDeclaredAnnotation: { Object... arguments -> false },
+                isInterface          : { -> false },
+                isAbstract           : { -> false },
+                isEnum               : { -> false },
+                isRecord             : { -> false },
+                getEnclosedElements  : { Object... arguments ->
+                    if (reads++ == 0) {
+                        throw new IllegalStateException('the members cannot be read')
+                    }
+                    return []
+                },
+        ] as ClassElement
+        VisitorContext context = mockContext(reported)
+        GraphQLToolsVisitor visitor = new GraphQLToolsVisitor()
+
+        when:
+        visitor.start(context)
+        visitor.visitClass(element, context)
+
+        then:
+        reads >= 1
+        reported.empty
+    }
+
+    // Micronaut's control flow of the rounds: the visitor must let it through, so that the compiler postpones or reports the element
+    static class ProcessingException extends RuntimeException {
+        ProcessingException(String message) {
+            super(message)
+        }
+    }
+
+    static class PostponeToNextRoundException extends RuntimeException {
+        PostponeToNextRoundException(String message) {
+            super(message)
+        }
+    }
+
+    def "#thrown during the batch loader check is rethrown, not swallowed"() {
+        given:
+        List<String> reported = []
+        int reads = 0
+        ClassElement element = [
+                getName              : { -> 'example.Postponed' },
+                hasStereotype        : { Object... arguments -> arguments[0] == 'io.micronaut.scheduling.annotation.ExecuteOn' },
+                hasDeclaredStereotype: { Object... arguments -> arguments[0] == 'jakarta.inject.Singleton' },
+                hasDeclaredAnnotation: { Object... arguments -> false },
+                isInterface          : { -> false },
+                isAbstract           : { -> false },
+                isEnum               : { -> false },
+                isRecord             : { -> false },
+                getEnclosedElements  : { Object... arguments ->
+                    // only the first read, the one of the batch loader check, fails: a later read would throw it again
+                    if (reads++ == 0) {
+                        throw exception.newInstance('postponed')
+                    }
+                    return []
+                },
+        ] as ClassElement
+        VisitorContext context = mockContext(reported)
+        GraphQLToolsVisitor visitor = new GraphQLToolsVisitor()
+        visitor.start(context)
+
+        when:
+        visitor.visitClass(element, context)
+
+        then:
+        thrown(exception)
+        reported.empty
+
+        where:
+        exception << [ProcessingException, PostponeToNextRoundException]
+        thrown = exception.simpleName
+    }
+
+    def "a module whose only annotation of the library is @ExecuteOn gets the checks of the start of the visitor"() {
+        when:
+        def result = new VisitorCompilation().source('example.NameLoader', LOADER).option(ProcessorOptions.CHECKS, 'maybe').compile()
+
+        then:
+        !result.success
+        result.findings == ['[processor-option-invalid] -']
     }
 }

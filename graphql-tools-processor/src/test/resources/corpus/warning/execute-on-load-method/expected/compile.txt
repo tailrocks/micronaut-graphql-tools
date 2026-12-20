@@ -1,0 +1,4 @@
+warning execute-on-load-method example.ContextLoader#load(java.util.List,org.dataloader.BatchLoaderEnvironment) -
+warning execute-on-load-method example.LookupLoader#load(java.util.Set) -
+warning execute-on-load-method example.NameLoader#load(java.util.List) -
+warning execute-on-load-method example.TitleLoader#load(java.util.Set,org.dataloader.BatchLoaderEnvironment) -

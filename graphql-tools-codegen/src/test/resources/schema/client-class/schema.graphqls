@@ -1,0 +1,15 @@
+type Query {
+  shop: String!
+  product(id: ID!): Product
+  productCount: Int!
+  products(first: Int): [Product!]!
+}
+
+type Mutation {
+  renameProduct(id: ID!, name: String!): Product!
+}
+
+type Product {
+  id: ID!
+  name: String!
+}

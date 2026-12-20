@@ -32,10 +32,8 @@ import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
-import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
-import io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.json.JsonMapper;
@@ -60,8 +58,6 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -111,9 +107,7 @@ public class LibraryGraphQLWsHandler {
     private final TaskScheduler scheduler;
     private final JsonMapper json;
     private final WsSupport support;
-    private final List<GraphQLConnectionInterceptor> interceptors;
-    @Nullable
-    private final Executor interceptorExecutor;
+    private final ConnectionInterceptors interceptors;
     @Nullable
     private final Duration pingInterval;
     private final long pongTimeoutNanos;
@@ -137,13 +131,10 @@ public class LibraryGraphQLWsHandler {
         this.scheduler = scheduler;
         this.json = json;
         this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
-        this.interceptors = interceptors;
+        this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
         GraphQLToolsConfiguration.WsConfiguration ws = toolsConfiguration.getGraphqlWs();
         this.pingInterval = ws.getPingInterval() == null || ws.getPingInterval().isZero() ? null : ws.getPingInterval();
         this.pongTimeoutNanos = ws.getPongTimeout().toNanos();
-        // the interceptors may block, so they run on the execution executor whichever invocation the application uses
-        this.interceptorExecutor = invocation instanceof LibraryGraphQLInvocation library ? library.executor()
-                : LibraryGraphQLInvocation.resolveExecutor(toolsConfiguration.getExecution().getExecutor(), executorSelector, beanContext);
     }
 
     /**
@@ -222,40 +213,8 @@ public class LibraryGraphQLWsHandler {
         }
         state.cancelInitTimeout();
         Map<String, Object> payload = message.get("payload") instanceof Map<?, ?> map ? castMap(map) : Map.of();
-        if (interceptors.isEmpty()) {
-            acknowledge(session, state, GraphQLConnectionResult.accept());
-            return;
-        }
-        GraphQLConnectionRequest request = new GraphQLConnectionRequest(payload, state.upgradeRequest());
-        Runnable intercept = () -> acknowledge(session, state, intercept(request));
-        Executor executor = interceptorExecutor;
-        if (executor == null) {
-            intercept.run();
-            return;
-        }
-        try {
-            executor.execute(intercept);
-        } catch (RejectedExecutionException e) {
-            LOG.warn("The executor rejected the interceptors of a connection: {}", e.toString());
-            session.close(new CloseReason(1013, "Try again later."));
-        }
-    }
-
-    private GraphQLConnectionResult intercept(GraphQLConnectionRequest request) {
-        Map<String, Object> attributes = new LinkedHashMap<>();
-        try {
-            for (GraphQLConnectionInterceptor interceptor : interceptors) {
-                GraphQLConnectionResult result = interceptor.intercept(request);
-                if (!result.isAccepted()) {
-                    return result;
-                }
-                attributes.putAll(result.getAttributes());
-            }
-        } catch (RuntimeException e) {
-            LOG.warn("A GraphQLConnectionInterceptor failed, so the connection is rejected: {}", e.toString());
-            return GraphQLConnectionResult.reject();
-        }
-        return GraphQLConnectionResult.accept(attributes);
+        interceptors.decide(payload, state.upgradeRequest(), result -> acknowledge(session, state, result),
+                () -> session.close(new CloseReason(1013, "Try again later.")), failure -> session.close(CloseReason.INTERNAL_ERROR));
     }
 
     private void acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result) {
