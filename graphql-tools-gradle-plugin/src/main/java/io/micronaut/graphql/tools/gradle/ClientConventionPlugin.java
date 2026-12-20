@@ -95,7 +95,7 @@ public class ClientConventionPlugin implements Plugin<Project> {
         if (!declares(project, PROCESSOR_CONFIGURATIONS, SERDE_PROCESSOR::equals)) {
             missing.add(PROCESSOR_CONFIGURATION + "(\"" + SERDE_GROUP + ":" + SERDE_PROCESSOR + "\")");
         }
-        if (!declares(project, COMPILE_CONFIGURATIONS, name -> !SERDE_PROCESSOR.equals(name))) {
+        if (!declares(project, COMPILE_CONFIGURATIONS, SERDE_JACKSON::equals)) {
             missing.add("compileOnly(\"" + SERDE_GROUP + ":" + SERDE_JACKSON + "\")");
         }
         if (missing.isEmpty()) {
