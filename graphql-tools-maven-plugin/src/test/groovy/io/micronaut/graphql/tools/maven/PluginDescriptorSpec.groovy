@@ -34,6 +34,10 @@ class PluginDescriptorSpec extends Specification {
     static final Set<String> PLUGIN_ONLY = ['skip', 'schemaDirectory', 'operationDirectories', 'publishTypeMappings', 'outputDirectory'] as Set
     static final Set<String> INJECTED = ['project', 'plugin', 'session'] as Set
 
+    /** The options with no default in the plugin, because the preset of {@code compatibility} gives their default, which an explicit value overrides. */
+    static final Set<String> PRESET_DEFAULTS = ['nullableAnnotation', 'modelStyle', 'resolverReturnType', 'environmentParameter', 'throwsException',
+                                                'clientStyle', 'clientPackageLayout', 'operationPackages', 'unmappedScalars', 'deprecatedRequiredInputs'] as Set
+
     /** The @Parameter fields of the mojo, read from its source (the annotation is not kept in the class file). */
     static Map<String, Map> mojoParameters() {
         def source = Files.readString(SOURCES.resolve('java/io/micronaut/graphql/tools/maven/GenerateMojo.java'))
@@ -168,7 +172,7 @@ class PluginDescriptorSpec extends Specification {
 
         expect:
         Options.getRecordComponents()*.name.each { name ->
-            def expected = name in ['nullableAnnotation', 'modelStyle', 'resolverReturnType', 'environmentParameter', 'throwsException'] ? null : defaultOf(defaults, name)
+            def expected = name in PRESET_DEFAULTS ? null : defaultOf(defaults, name)
             def mojo = mojoParameters()[name].default
             def descriptor = descriptorParameters()[name].default
             def empty = expected == '' || expected == '[]' || expected == '[:]' || expected == null
