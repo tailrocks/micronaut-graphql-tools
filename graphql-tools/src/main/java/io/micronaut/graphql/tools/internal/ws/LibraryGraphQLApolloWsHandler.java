@@ -163,11 +163,9 @@ public class LibraryGraphQLApolloWsHandler {
             });
             if (!taken) {
                 LOG.warn("More than {} Apollo messages wait for the decision of the interceptors, so the connection is closed", WsSessionState.MAX_WAITING);
-                try {
-                    session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
-                } finally {
-                    state.close();
-                }
+                // the state first: it cancels the timer, which must not close the session a second time
+                state.close();
+                session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
             }
         }
     }
