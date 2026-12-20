@@ -36,6 +36,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 
 import java.time.Duration;
@@ -55,7 +56,7 @@ import java.util.concurrent.TimeUnit;
  * a plain value and a trivial (property) fetcher pass through without a timer, so the timer bounds the wait, not the work.
  * For a pending result it schedules one timer on the {@link TimeoutScheduler} and returns a new future. The result
  * completes it and cancels the timer; the timer, if it fires first, completes it with a
- * {@value #CODE} error, and the late result of the resolver is dropped. The resolver is not interrupted. The timer thread
+ * {@value GraphQLExecutionErrors#FIELD_TIMEOUT} error, and the late result of the resolver is dropped. The resolver is not interrupted. The timer thread
  * only submits: the failure is delivered on the executor of the operation, or on the bounded pool of the scheduler, because
  * what follows it is code of the application (error mappers). The fields of a subscription are not timed.
  *
@@ -64,9 +65,6 @@ import java.util.concurrent.TimeUnit;
  */
 @Internal
 public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumentation {
-
-    /** The code of the error of a field that did not complete in time. */
-    public static final String CODE = "FIELD_TIMEOUT";
 
     private static final String KEY = GraphQLToolsConfiguration.PREFIX + ".execution.field-timeouts";
 
@@ -298,7 +296,7 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
                 GraphqlErrorException error = GraphqlErrorException.newErrorException()
                         .message("The field " + typeName + "." + fieldName
                                 + " did not complete within " + TimeUnit.NANOSECONDS.toMillis(nanos) + "ms.")
-                        .extensions(Map.of("code", CODE))
+                        .extensions(Map.of("code", GraphQLExecutionErrors.FIELD_TIMEOUT))
                         .build();
                 if (execution == null) {
                     timed.completeExceptionally(error);

@@ -38,6 +38,7 @@ public class TesterFixtures {
                         + "  testerPages(count: Int!): Int!\n"
                         + "  testerWhoAmI: String!\n"
                         + "  testerFailing: String\n"
+                        + "  testerQueryHash: String\n"
                         + "}\n"
                         + "type TesterBook {\n"
                         + "  id: ID!\n"

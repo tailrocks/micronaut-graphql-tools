@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One document to run, with its operation name, variables, context values, headers and timeout. A request is built by
+ * One document to run, with its operation name, variables, extensions, context values, headers and timeout. A request is built by
  * {@link GraphQLTester#request(String)}, is not thread-safe and is meant to be executed once.
  */
 public final class GraphQLTestRequest {
@@ -33,6 +33,7 @@ public final class GraphQLTestRequest {
     private final String document;
     private String operationName;
     private final Map<String, Object> variables = new LinkedHashMap<>();
+    private final Map<String, Object> extensions = new LinkedHashMap<>();
     private final Map<String, Object> context = new LinkedHashMap<>();
     private final Map<String, String> headers = new LinkedHashMap<>();
     private Duration timeout = GraphQLTester.DEFAULT_TIMEOUT;
@@ -70,6 +71,34 @@ public final class GraphQLTestRequest {
     @NonNull
     public GraphQLTestRequest variables(@NonNull Map<String, ?> values) {
         variables.putAll(values);
+        return this;
+    }
+
+    /**
+     * Adds a member to the {@code extensions} of the request, the map that {@code ExecutionInput#getExtensions()} returns to a
+     * context contributor, an instrumentation or a customizer, for example {@code persistedQuery}.
+     *
+     * @param name  the key of the extension
+     * @param value its value: a scalar, a {@code Map} or a {@code List}, as the JSON of a request has it
+     * @return this request
+     * @since 2.0.0
+     */
+    @NonNull
+    public GraphQLTestRequest extension(@NonNull String name, @Nullable Object value) {
+        extensions.put(Objects.requireNonNull(name, "name"), value);
+        return this;
+    }
+
+    /**
+     * Adds members to the {@code extensions} of the request, as {@link #extension(String, Object)} does for one.
+     *
+     * @param values the extensions to add
+     * @return this request
+     * @since 2.0.0
+     */
+    @NonNull
+    public GraphQLTestRequest extensions(@NonNull Map<String, ?> values) {
+        extensions.putAll(values);
         return this;
     }
 
@@ -131,6 +160,10 @@ public final class GraphQLTestRequest {
 
     Map<String, Object> variables() {
         return variables;
+    }
+
+    Map<String, Object> extensions() {
+        return extensions;
     }
 
     Map<String, Object> context() {
