@@ -1,0 +1,585 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.codegen.download
+
+import graphql.schema.idl.SchemaGenerator
+import graphql.schema.idl.SchemaParser
+import io.micronaut.graphql.tools.codegen.GraphQLCodeGenerator
+import io.micronaut.graphql.tools.codegen.Mode
+import io.micronaut.graphql.tools.codegen.Options
+import spock.lang.AutoCleanup
+import spock.lang.Specification
+import spock.lang.TempDir
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+
+/**
+ * The download against a local endpoint: the SDL that comes out of a graphql-java server, the order of that SDL, and every way in
+ * which the answer can fail, with messages that name the endpoint without its query and never hold a header value.
+ */
+class SchemaDownloadSpec extends Specification {
+
+    static final String BOOKS_SDL = '''\
+        schema {
+          query: Query
+          mutation: Mutation
+        }
+
+        directive @auth(role: String! = "USER") on OBJECT | FIELD_DEFINITION
+
+        directive @tag(name: String!) on OBJECT | INTERFACE
+
+        interface Node {
+          id: ID!
+        }
+
+        union SearchResult = Author | Book
+
+        type Author implements Node {
+          books: [Book!]!
+          id: ID!
+          name: String!
+        }
+
+        "A book."
+        type Book implements Node {
+          author: Author!
+          format: Format!
+          id: ID!
+          publishedAt: DateTime
+          subtitle: String @deprecated(reason : "Use title.")
+          title: String!
+        }
+
+        type Mutation {
+          addBook(input: BookInput!): Book!
+        }
+
+        "The root of every query."
+        type Query {
+          authors: [Author!]!
+          book(id: ID!): Book
+          search(after: String, first: Int = 10, term: String!): [SearchResult!]!
+        }
+
+        enum Format {
+          AUDIO
+          EBOOK
+          HARDCOVER
+          PAPERBACK
+        }
+
+        scalar DateTime
+
+        input BookInput {
+          authorId: ID!
+          format: Format = PAPERBACK
+          title: String!
+        }
+        '''.stripIndent()
+
+    @AutoCleanup FakeGraphQLServer server = new FakeGraphQLServer()
+
+    @TempDir Path dir
+
+    /** The SDL of the download without the engine directives of graphql-java, which depend on its version. */
+    private String sdl(SchemaDownloadRequest request = request()) {
+        Schemas.withoutEngineDirectives(SchemaDownload.fetch(request))
+    }
+
+    private SchemaDownloadRequest request(Map<String, String> headers = [:], String path = '/graphql',
+                                          Duration connect = null, Duration read = null) {
+        SchemaDownloadRequest.of(server.url(path), headers, connect, read)
+    }
+
+    def "the schema of a graphql-java server comes out as SDL, with the lists sorted and the built-in directives left out"() {
+        expect:
+        sdl() == BOOKS_SDL
+    }
+
+    def "the request is a POST of the standard introspection query as JSON"() {
+        when:
+        SchemaDownload.fetch(request(['X-Api-Key': 'k-1']))
+        def received = server.only()
+
+        then:
+        received.method == 'POST'
+        received.uri == '/graphql'
+        received.header('Content-Type') == 'application/json'
+        received.header('Accept').contains('application/json')
+        received.header('X-Api-Key') == 'k-1'
+        def query = Json.parse(received.body).query
+        query.startsWith('query IntrospectionQuery')
+        query.contains('__schema')
+        query.contains('...FullType')
+    }
+
+    def "the query asks for nothing that a server of an older specification does not answer"() {
+        when:
+        SchemaDownload.fetch(request())
+        def query = Json.parse(server.only().body).query
+
+        then:
+        ['isOneOf', 'specifiedByURL', 'isRepeatable', 'args(includeDeprecated', 'inputFields(includeDeprecated']
+                .findAll { query.contains(it) } == []
+        query.contains('description')
+    }
+
+    def "a configured header replaces a default of the same name in any case"() {
+        when:
+        SchemaDownload.fetch(request(['content-type': 'application/json; charset=utf-8', 'ACCEPT': 'application/json']))
+        def received = server.only()
+
+        then:
+        received.headers.findAll { name, value -> name.equalsIgnoreCase('Content-Type') }.values().flatten() ==
+                ['application/json; charset=utf-8']
+        received.headers.findAll { name, value -> name.equalsIgnoreCase('Accept') }.values().flatten() == ['application/json']
+    }
+
+    def "the same schema in another declaration order gives the same bytes"() {
+        given:
+        def first = SchemaDownload.fetch(request())
+        server.graphql(Schemas.BOOKS_REORDERED)
+
+        expect:
+        SchemaDownload.fetch(request()) == first
+    }
+
+    def "the same schema served twice gives the same bytes"() {
+        expect:
+        SchemaDownload.fetch(request()) == SchemaDownload.fetch(request())
+    }
+
+    def "the SDL has one line feed at the end, no carriage return and no trailing space"() {
+        when:
+        def sdl = SchemaDownload.fetch(request())
+
+        then:
+        sdl.endsWith('}\n')
+        !sdl.endsWith('\n\n')
+        !sdl.contains('\r')
+        !sdl.readLines().any { it.endsWith(' ') }
+    }
+
+    def "a schema with only a query, no custom type and a subscription root is converted"() {
+        given:
+        server.graphql('type Query { hello: String } type Subscription { ticks: Int }')
+
+        expect:
+        sdl() == '''\
+            schema {
+              query: Query
+              subscription: Subscription
+            }
+
+            type Query {
+              hello: String
+            }
+
+            type Subscription {
+              ticks: Int
+            }
+            '''.stripIndent()
+    }
+
+    def "a root type with another name keeps its name"() {
+        given:
+        server.graphql('schema { query: RootQuery } type RootQuery { hello: String }')
+
+        expect:
+        sdl().startsWith('schema {\n  query: RootQuery\n}\n')
+    }
+
+    def "the SDL is read back by graphql-java, prints the same, and the code generator accepts it"() {
+        given:
+        def sdl = SchemaDownload.fetch(request())
+        def schemaFile = dir.resolve('remote.graphqls')
+        Files.writeString(schemaFile, sdl)
+        def operation = dir.resolve('Search.graphql')
+        Files.writeString(operation, 'query Search($term: String!) { search(term: $term) { __typename ... on Book { title } } }\n')
+
+        when:
+        def registry = new SchemaParser().parse(sdl)
+        new SchemaGenerator().makeExecutableSchema(registry, graphql.schema.idl.RuntimeWiring.MOCKED_WIRING)
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(schemaFile).withOperationFiles(operation)
+                .withOutputDirectory(dir.resolve('out'))
+                .withOptions(Options.builder().mode(Mode.CLIENT).packageName('example.remote').build()).build().generate()
+
+        then:
+        result.diagnostics().findAll { it.isError() }.empty
+        result.files().any { it.path().endsWith('Search.java') || it.content().contains('SearchResult') }
+    }
+
+    def "a status other than 200 fails with the status, and the text of the body when it is no GraphQL answer"() {
+        given:
+        server.canned(status, body, 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("The GraphQL endpoint ${server.url()} answered with HTTP status ${status}")
+        e.message.contains(expected)
+
+        where:
+        status | body                                  | expected
+        500    | 'upstream\n   exploded'               | ': upstream exploded'
+        404    | 'Not Found'                           | ': Not Found'
+        401    | 'token expired'                       | 'the server refused the request'
+        403    | ''                                    | 'check the headers'
+        202    | '{"data":{}}'                         | 'HTTP status 202'
+    }
+
+    def "a redirect is not followed and the message says so"() {
+        given:
+        def target = new FakeGraphQLServer()
+        target.graphql(Schemas.BOOKS)
+        server.canned(302, '', 'text/plain', [Location: target.url()])
+
+        when:
+        SchemaDownload.fetch(request(['Authorization': 'Bearer s3cret']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('HTTP status 302')
+        e.message.contains('redirects are not followed')
+        !e.message.contains(target.url())
+        target.requests.empty
+
+        cleanup:
+        target.close()
+    }
+
+    def "an excerpt of a long body is cut and has no control character"() {
+        given:
+        server.canned(502, 'x' * 500 + '\u0007', 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.endsWith(': ' + 'x' * 200 + '...')
+    }
+
+    def "GraphQL errors fail the download, with their messages, even when the status is 200 and there is data"() {
+        given:
+        server.canned(200, '{"errors":[{"message":"boom"},{"message":"two\\nlines"},{"extensions":{}}],"data":{"__schema":{}}}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} answered with errors:\n  - boom\n  - two lines\n  - (an error without a message)"
+    }
+
+    def "only the first errors are listed"() {
+        given:
+        server.canned(200, '{"errors":[' + (1..8).collect { '{"message":"e' + it + '"}' }.join(',') + ']}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('  - e5\n  - and 3 more')
+        !e.message.contains('e6')
+    }
+
+    def "errors of a GraphQL-over-HTTP answer with a 4xx status are reported with the status"() {
+        given:
+        server.canned(400, '{"errors":[{"message":"bad request"}]}', 'application/graphql-response+json')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message == "The GraphQL endpoint ${server.url()} answered with HTTP status 400:\n  - bad request"
+    }
+
+    def "a graphql-java server with introspection turned off is reported as such"() {
+        given:
+        server.graphql(Schemas.BOOKS, false)
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('answered with errors (the server seems to have introspection disabled')
+        e.message.contains('__schema')
+    }
+
+    def "the message that servers give for disabled introspection is recognised"() {
+        given:
+        server.canned(200, '{"errors":[{"message":"GraphQL introspection is not allowed by Apollo Server"}]}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('introspection disabled')
+    }
+
+    def "an answer without a schema is reported"() {
+        given:
+        server.canned(200, body)
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message ==
+                "The answer of ${server.url()} has no data.__schema. The server may have introspection disabled, or the endpoint is not a GraphQL endpoint."
+
+        where:
+        body << ['{"data":null}', '{"data":{}}', '{"data":{"__schema":null}}', '{"data":[]}', '{}']
+    }
+
+    def "an answer that is not a JSON object is reported with an excerpt"() {
+        given:
+        server.canned(200, body, 'text/html')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("The answer of ${server.url()} is not a JSON object.")
+        e.message.endsWith(excerpt)
+
+        where:
+        body                          | excerpt
+        '<html>\n<body>Hi</body>'     | ': <html> <body>Hi</body>'
+        '[1, 2]'                      | ': [1, 2]'
+        '{"data": '                   | ': {"data":'
+        ''                            | 'POST with a JSON body.'
+    }
+
+    def "an introspection result that is no valid schema is reported"() {
+        given:
+        server.canned(200, '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"a","args":[],"type":{"kind":"OBJECT","name":"Missing"}}],"interfaces":[]}],"directives":[]}}}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("The introspection result of ${server.url()} does not describe a valid schema: ")
+    }
+
+    def "a malformed result map is reported, not thrown as a runtime exception"() {
+        given:
+        server.canned(200, '{"data":{"__schema":{"types":"none"}}}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('does not describe a valid schema')
+    }
+
+    def "the query of the endpoint is kept for the request and left out of the messages"() {
+        given:
+        server.canned(500, 'down', 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request([:], '/graphql?token=s3cret-in-query'))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        server.only().uri == '/graphql?token=s3cret-in-query'
+        e.message.contains(server.url())
+        !e.message.contains('s3cret')
+    }
+
+    def "no header value is in a message or in the text of the request"() {
+        given:
+        server.canned(500, 'down', 'text/plain')
+        def request = request(['Authorization': 'Bearer s3cret-token', 'X-Other': 'other-secret'])
+
+        when:
+        SchemaDownload.fetch(request)
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        !e.message.contains('s3cret')
+        !e.message.contains('other-secret')
+        !request.toString().contains('s3cret')
+        request.toString().contains('Authorization')
+        request.toString().contains('X-Other')
+    }
+
+    def "a closed port is reported as unreachable"() {
+        given:
+        def closed = new FakeGraphQLServer()
+        def url = closed.url('/graphql')
+        closed.close()
+
+        when:
+        SchemaDownload.fetch(SchemaDownloadRequest.of(url, [:], Duration.ofSeconds(2), null))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("Cannot reach the GraphQL endpoint ${url}: ")
+    }
+
+    def "an endpoint that answers late fails at the read timeout"() {
+        given:
+        server.slow(2000)
+
+        when:
+        def started = System.nanoTime()
+        SchemaDownload.fetch(request([:], '/graphql', null, Duration.ofMillis(300)))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.startsWith("The GraphQL endpoint ${server.url()} did not answer in time")
+        e.message.contains('read timeout PT0.3S')
+        Duration.ofNanos(System.nanoTime() - started) < Duration.ofMillis(1500)
+    }
+
+    def "a body that stops in the middle fails at the read timeout"() {
+        given:
+        server.handler = { exchange, received ->
+            exchange.sendResponseHeaders(200, 100000)
+            exchange.responseBody.write('{"data":'.bytes)
+            exchange.responseBody.flush()
+            Thread.sleep(3000)
+        }
+
+        when:
+        def started = System.nanoTime()
+        SchemaDownload.fetch(request([:], '/graphql', Duration.ofMillis(200), Duration.ofMillis(500)))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('did not answer in time')
+        Duration.ofNanos(System.nanoTime() - started) < Duration.ofMillis(2500)
+    }
+
+    def "the SDL keeps non-ASCII descriptions as UTF-8"() {
+        given:
+        server.graphql('"Caf\u00e9 \u2615" type Query { hello: String }')
+
+        expect:
+        SchemaDownload.fetch(request()).contains('"Caf\u00e9 \u2615"')
+    }
+
+    def "a server that echoes the headers in the body of a 401 does not get them into the message"() {
+        given:
+        server.handler = { exchange, received ->
+            FakeGraphQLServer.respond(exchange, 401, 'text/plain', 'rejected ' + received.headers.collect { name, values -> "$name=${values.join(',')}" }.join('; '))
+        }
+        def request = request(['Authorization': 'Bearer s3cret-token-9', 'X-Api-Key': 'key-s3cret-77'])
+
+        when:
+        SchemaDownload.fetch(request)
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('HTTP status 401')
+        e.message.contains('rejected')
+        e.message.contains(Redaction.MASK)
+        !e.message.contains('s3cret')
+    }
+
+    def "a server that echoes the headers in an error message does not get them into the message, on any status"() {
+        given:
+        server.handler = { exchange, received ->
+            def echoed = 'invalid credentials ' + received.header('Authorization') + ' and ' + received.header('X-Api-Key')
+            FakeGraphQLServer.respond(exchange, status, 'application/json', '{"errors":[{"message":' + Json.quote(echoed) + '}]}')
+        }
+
+        when:
+        SchemaDownload.fetch(request(['Authorization': 'Bearer s3cret-token-9', 'X-Api-Key': 'key-s3cret-77']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('invalid credentials')
+        e.message.contains(Redaction.MASK)
+        !e.message.contains('s3cret')
+
+        where:
+        status << [200, 400, 401]
+    }
+
+    def "a part of a header value, a decoded credential and an escaped value are hidden as well"() {
+        given:
+        def basic = 'Basic ' + Base64.encoder.encodeToString('alice:p4ssw0rd-s3cret'.getBytes('UTF-8'))
+        server.canned(500, body, 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request(['Authorization': basic, 'X-Quoted': 'q"uo\\ted-s3cret']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        !e.message.contains('s3cret')
+        !e.message.contains('p4ssw0rd')
+
+        where:
+        body << ['user alice p4ssw0rd-s3cret', 'the password p4ssw0rd-s3cret', 'json {"v":"q\\"uo\\\\ted-s3cret"}', 'raw q"uo\\ted-s3cret']
+    }
+
+    def "a short header value such as a flag is not a secret: the message keeps its text"() {
+        given:
+        server.canned(500, 'failed 1 of 10 checks', 'text/plain')
+
+        when:
+        SchemaDownload.fetch(request(['X-Debug': '1']))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('failed 1 of 10 checks')
+        !e.message.contains(Redaction.MASK)
+    }
+
+    def "the query of the endpoint is hidden when a server echoes the URL"() {
+        given:
+        server.handler = { exchange, received ->
+            FakeGraphQLServer.respond(exchange, 500, 'text/plain', 'failed for ' + received.uri + ' key ' + received.uri.substring(received.uri.indexOf('=') + 1))
+        }
+
+        when:
+        SchemaDownload.fetch(request([:], '/graphql?apikey=qk-s3cret-1234&x=y'))
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('failed for /graphql?')
+        !e.message.contains('s3cret')
+        !e.message.contains('apikey=')
+    }
+
+    def "a number that no parser can read is an answer that is no JSON object, not an unchecked exception"() {
+        given:
+        server.canned(200, '{"data":1e99999999999}')
+
+        when:
+        SchemaDownload.fetch(request())
+
+        then:
+        def e = thrown(SchemaDownloadException)
+        e.message.contains('is not a JSON object')
+    }
+}

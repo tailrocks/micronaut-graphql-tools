@@ -8,7 +8,8 @@ Gradle project `:micronaut-graphql-tools-gradle-plugin`, folder `graphql-tools-g
 The Gradle plugin for GraphQL code generation and bound-schema export. It maps the `graphqlTools { codegen { } }` extension onto
 the options of `micronaut-graphql-tools-codegen`, runs the generator in an isolated worker, and passes the schema directories to
 the compile-time processor. The `exportGraphQLSchema` task starts the application on its runtime class path and
-writes the bound schema as SDL and introspection JSON. It has no compile dependency on the Micronaut Gradle plugin, so it works
+writes the bound schema as SDL and introspection JSON, and the opt-in task `downloadGraphQLSchema` writes the SDL of a remote
+endpoint, by introspection, for the client generation to read. It has no compile dependency on the Micronaut Gradle plugin, so it works
 in a project that does not apply it.
 
 ```kotlin
@@ -38,6 +39,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
 - `SchemaExportWiring`: registers `exportGraphQLSchema` when the Java plugin is applied. It runs after the main classes are built
   with the project Java toolchain and the application's runtime class path. It clears previous export files before starting and writes
   `build/graphql-schema/schema.graphqls` and `build/graphql-schema/introspection.json` only after the bound schema is rendered.
+- `SchemaDownloadWiring`, `DownloadGraphQLSchemaTask` and `DownloadSchemaAction` (#1831): registers the opt-in task `downloadGraphQLSchema`, which posts the introspection query to `endpoint` and writes the SDL to `outputFile` (default `remote-schema.graphqls` in the first schema directory of the spec `main`). Nothing depends on it; every generation task only `mustRunAfter` it. The task is `@UntrackedTask` because its result is the state of a server, `headers` is `@Internal` (values are read when the task runs, so a provider keeps a secret out of the configuration cache entry), and the work runs in a `classLoaderIsolation` worker with `graphqlToolsCodegenClasspath` so graphql-java stays off the build class path. The defaults are set for every task of the type, so a second task works with no more wiring.
 - `SchemaIndexWiring` and `WriteSchemaIndexTask` (#1638): when a native image plugin (`org.graalvm.buildtools.native`, `io.micronaut.graalvm` or
   `io.micronaut.application`) and the Java plugin are applied, in any order, `graphqlSchemaIndex` writes
   `META-INF/micronaut-graphql-tools/schema-index.txt` (the format that `SchemaIndex` of the runtime reads) for the `*.graphqls` files of the
@@ -147,6 +149,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
 - `src/functionalTest/.../SchemaIndexFunctionalSpec`: the index for the default and a custom schema folder, in the resources and the jar, for each native
   image plugin id (stood in for by a `buildSrc` plugin with those ids), the plugin order, up to date and rerun, the configuration cache, no index
   without a native image plugin, the opt-out and a build that keeps the hand-written task. `WriteSchemaIndexTaskSpec` (`src/test`) covers the task action.
+- `test-suite-build/samples/gradle-plugin-download`: the download task of the guide with a header taken from a Gradle property, in both DSLs; `GradlePluginDownloadSampleTest` runs it against a local endpoint. `DownloadSchemaFunctionalSpec` covers the ordering, the configuration cache, the failures and the timeouts on Gradle 9.1 and the current Gradle.
 - `test-suite-build/samples/schema-export-gradle`: a Java application that runs `exportGraphQLSchema` and verifies that both files
   include the schema customizer's change (`GradleSchemaExportSampleTest` in `test-suite-build`).
 - `src/functionalTest`: Gradle TestKit scenarios on the lowest supported Gradle (9.1) and the current one

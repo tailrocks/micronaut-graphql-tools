@@ -8,7 +8,8 @@ Gradle project `:micronaut-graphql-tools-maven-plugin`, folder `graphql-tools-ma
 The Maven plugin for GraphQL code generation and bound-schema export. The goal `graphql-tools:generate` maps a `<configuration>` one
 to one onto the options of `graphql-tools-codegen`, writes the generated sources, and adds the source directory of the language
 to the project. The `graphql-tools:export-schema` goal starts the application with its runtime class path after classes are compiled and writes the
-bound schema as SDL and introspection JSON.
+bound schema as SDL and introspection JSON. The `graphql-tools:download-schema` goal asks a remote GraphQL endpoint for its schema by
+introspection and writes it as SDL for the `generate` goal to read; it has no default phase and needs the network.
 
 ## Export the bound schema
 
@@ -59,6 +60,10 @@ executable when a compiler-local toolchain chooses a different JDK.
   separate JVM with the project's runtime class path so Micronaut discovers the same compiled beans and runtime dependencies as the
   application, then writes both schema documents. `skip`, `outputDirectory` and `javaExecutable` are its parameters. The executable
   override takes precedence over the active Maven JDK toolchain, which takes precedence over the JVM running Maven.
+- `DownloadSchemaMojo`: `@Mojo(name = "download-schema", requiresOnline = true, threadSafe = true)`, with no default phase. It builds a
+  `SchemaDownloadRequest` of `codegen` from `endpoint`, `headers`, `connectTimeout` and `readTimeout` (ISO-8601 durations, because Plexus has no
+  `Duration` converter), calls `SchemaDownload.download` and writes `outputFile` only when the text differs. A failure is a
+  `MojoExecutionException` with the reason and no header value; `skip` skips the goal.
 - Client mode: the goal gives the generator the operation directories by label (`withOperationDirectories`; the label is the path of the
   directory relative to the project, so the diagnostic of two operations of one name shows `src/main/graphql/Books.graphql` and
   `../shared-operations/Books.graphql`), and the fingerprint also holds the path and content of each selected document. Two executions
@@ -81,7 +86,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 
 | Package | Audience | Holds |
 | --- | --- | --- |
-| `io.micronaut.graphql.tools.maven` | Build-tool surface | The goals `generate`, `verify` and `export-schema` and their parameters are supported; the mojo classes `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are internals; the other types are package-private |
+| `io.micronaut.graphql.tools.maven` | Build-tool surface | The goals `generate`, `verify`, `export-schema` and `download-schema` and their parameters are supported; the mojo classes `GenerateMojo`, `VerifyMojo`, `ExportSchemaMojo` and `DownloadSchemaMojo` are internals; the other types are package-private |
 
 ## Who uses it
 
@@ -89,8 +94,8 @@ A Maven build that generates sources from a schema or exports its bound runtime 
 
 ## Public and internal
 
-- The supported surface is the goals `graphql-tools:generate`, `graphql-tools:verify` and `graphql-tools:export-schema` and their
-  parameters, as described on the Maven plugin page of the codegen guide. `GenerateMojo`, `VerifyMojo` and `ExportSchemaMojo` are
+- The supported surface is the goals `graphql-tools:generate`, `graphql-tools:verify`, `graphql-tools:export-schema` and `graphql-tools:download-schema` and their
+  parameters, as described on the Maven plugin page of the codegen guide. `GenerateMojo`, `VerifyMojo`, `ExportSchemaMojo` and `DownloadSchemaMojo` are
   build-tool internals, not frozen for 1.0; `api/micronaut-graphql-tools-maven-plugin.api` lists them as they are (`apiCheck`).
 - The Maven API (`maven-plugin-api`, `maven-core`, the annotations) is compile-only: the running Maven provides it, so the published
   POM names only `graphql-tools-codegen`. The plugin is compiled against Maven 3.9.11 and runs on Maven 3.9 and later.
@@ -107,12 +112,12 @@ Run from the repository root:
 
 ```
 ./gradlew :micronaut-graphql-tools-maven-plugin:check
-./gradlew :test-suite-build:buildToolsTest --tests '*MavenPluginSampleTest' --tests '*MavenPluginClientSampleTest' --tests '*MavenSchemaExportSampleTest' --tests '*MavenReactorMappingsSampleTest'
+./gradlew :test-suite-build:buildToolsTest --tests '*MavenPluginSampleTest' --tests '*MavenPluginClientSampleTest' --tests '*MavenSchemaExportSampleTest' --tests '*MavenReactorMappingsSampleTest' --tests '*MavenPluginDownloadSampleTest'
 ```
 
 The first command compiles with `--release 17`, so it also runs on JDK 17. `GenerateMojoSpec` binds a pom `<configuration>` to the mojo
 with the Maven plugin testing harness (so it reads the hand-written `plugin.xml`) and asserts the options, the defaults and the source
-root of each language; `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
+root of each language; `DownloadSchemaMojoSpec` runs the goal against a local endpoint (headers, timeouts, skip, failures, the descriptor); `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
 deletion of a stale file, and `SchemaFileSelectorSpec` of the code generator covers the file selection; `PluginDescriptorSpec` is the parity of the descriptor. `GenerateMojoSpec` also covers the dependency mappings (a jar of the compile class path, the option off, the project's own classes left out) and the
 resource root, and `MavenReactorMappingsSampleTest` uses a multi-module Maven build to verify reactor mappings at `generate-sources`, hand-authored mappings, compilation and mapping removal after `clean`. The second command needs `mvn` and the network: it
 builds the samples `maven-plugin-java` and `maven-plugin-groovy` of `test-suite-build` with the published plugin;

@@ -1,0 +1,158 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.codegen.download;
+
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Replaces the secrets of a request in the text that a server sent back, before the text goes into a message. A server can echo the
+ * headers of a request, or its URL, in an error body, and the message of a failed build reaches logs. The secrets are every header
+ * value, the parts of a value (the token of {@code Bearer <token>}, the user and the password of a {@code Basic} credential), and the
+ * query and the fragment of the endpoint with their parameter values. Each is replaced in its plain, JSON-escaped and
+ * URL-encoded form.
+ */
+final class Redaction {
+
+    /** What replaces a secret. */
+    static final String MASK = "***";
+
+    /**
+     * A value, or a part of one, shorter than this is too common to hide: a header such as {@code X-Debug: 1} would turn every
+     * {@code 1} of a message into the mask, garbling it and hiding nothing.
+     */
+    private static final int MIN_PART_LENGTH = 4;
+
+    private static final Set<String> SCHEMES = Set.of("bearer", "basic", "token", "digest", "negotiate");
+
+    private final List<String> secrets;
+
+    private Redaction(List<String> secrets) {
+        this.secrets = secrets;
+    }
+
+    /**
+     * Collects the secrets of a request.
+     *
+     * @param request the request
+     * @return the redaction of that request
+     */
+    static Redaction of(SchemaDownloadRequest request) {
+        Set<String> plain = new LinkedHashSet<>();
+        request.headers().values().forEach(value -> addValue(plain, value));
+        URI endpoint = request.endpoint();
+        addWhole(plain, endpoint.getRawQuery());
+        addWhole(plain, endpoint.getQuery());
+        addWhole(plain, endpoint.getRawFragment());
+        addWhole(plain, endpoint.getFragment());
+        if (endpoint.getRawQuery() != null) {
+            for (String pair : endpoint.getRawQuery().split("&")) {
+                int equals = pair.indexOf('=');
+                String value = equals < 0 ? pair : pair.substring(equals + 1);
+                addPart(plain, value);
+                addPart(plain, decode(value));
+            }
+        }
+        Set<String> all = new LinkedHashSet<>();
+        for (String secret : plain) {
+            all.add(secret);
+            all.add(Json.quote(secret).substring(1, Json.quote(secret).length() - 1));
+            all.add(URLEncoder.encode(secret, StandardCharsets.UTF_8));
+        }
+        all.removeIf(String::isEmpty);
+        List<String> ordered = new ArrayList<>(all);
+        ordered.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));
+        return new Redaction(List.copyOf(ordered));
+    }
+
+    /**
+     * Replaces every secret in the text.
+     *
+     * @param text the text, may be {@code null}
+     * @return the text with {@value #MASK} in the place of each secret
+     */
+    String apply(String text) {
+        if (text == null) {
+            return null;
+        }
+        String result = text;
+        for (String secret : secrets) {
+            result = result.replace(secret, MASK);
+        }
+        return result;
+    }
+
+    private static void addValue(Set<String> secrets, String value) {
+        addWhole(secrets, value);
+        String stripped = value.strip();
+        addWhole(secrets, stripped);
+        String[] words = stripped.split("[\\s,;=]+");
+        for (String word : words) {
+            addPart(secrets, word);
+        }
+        if (words.length == 2 && "basic".equals(words[0].toLowerCase(Locale.ROOT))) {
+            String credential = decodeBase64(words[1]);
+            if (credential != null) {
+                addWhole(secrets, credential);
+                for (String part : credential.split(":")) {
+                    addPart(secrets, part);
+                }
+            }
+        }
+    }
+
+    private static void addWhole(Set<String> secrets, String text) {
+        if (text != null && text.length() >= MIN_PART_LENGTH) {
+            secrets.add(text);
+        }
+    }
+
+    private static void addPart(Set<String> secrets, String text) {
+        if (text != null && text.length() >= MIN_PART_LENGTH && !SCHEMES.contains(text.toLowerCase(Locale.ROOT))) {
+            secrets.add(text);
+        }
+    }
+
+    private static String decode(String text) {
+        try {
+            return URLDecoder.decode(text, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String decodeBase64(String text) {
+        try {
+            byte[] bytes = Base64.getDecoder().decode(text);
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (IllegalArgumentException | CharacterCodingException e) {
+            return null;
+        }
+    }
+}

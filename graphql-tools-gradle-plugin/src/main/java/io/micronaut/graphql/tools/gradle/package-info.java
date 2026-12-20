@@ -16,7 +16,8 @@
 /**
  * The Gradle plugin of the GraphQL code generator: the plugin ({@link io.micronaut.graphql.tools.gradle.GraphQLToolsPlugin}), the
  * {@code graphqlTools} extension with its named code generation specs, the cacheable generation task and the worker action that runs
- * the generator in an isolated class loader, and the {@code exportGraphQLSchema} task that exports the bound runtime schema. The
+ * the generator in an isolated class loader, the {@code exportGraphQLSchema} task that exports the bound runtime schema and the
+ * untracked {@code downloadGraphQLSchema} task that downloads the schema of a remote server. The
  * generator is never on the build-script classpath or on the application's classpath.
  *
  * <p><b>Audience.</b> Build-tool surface. A build script applies the plugin by its id, {@code io.micronaut.graphql.tools}, and

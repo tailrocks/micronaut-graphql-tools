@@ -295,7 +295,8 @@ class GraphQLToolsPluginSpec extends Specification {
         expect:
         project.sourceSets.main.java.srcDirs.contains(generate.outputDirectory.get().asFile)
         ['compileJava', 'sourcesJar'].every { project.tasks.getByName(it).taskDependencies.getDependencies(null).contains(generate) }
-        generate.mustRunAfter.getDependencies(generate).isEmpty()
+        // the generation runs after the opt-in download when both are requested, and after nothing else
+        generate.mustRunAfter.getDependencies(generate)*.name == ['downloadGraphQLSchema']
         project.tasks.every { it.mustRunAfter.getDependencies(it).every { dependency -> dependency != generate } }
     }
 

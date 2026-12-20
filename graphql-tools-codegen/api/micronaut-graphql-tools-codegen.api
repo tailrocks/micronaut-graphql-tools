@@ -521,6 +521,30 @@ public final class io.micronaut.graphql.tools.codegen.UnmappedScalars extends ja
   public static io.micronaut.graphql.tools.codegen.UnmappedScalars[] values();
 }
 
+public final class io.micronaut.graphql.tools.codegen.download.SchemaDownload {
+  public static boolean download(io.micronaut.graphql.tools.codegen.download.SchemaDownloadRequest, java.nio.file.Path);
+}
+
+public final class io.micronaut.graphql.tools.codegen.download.SchemaDownloadException extends java.lang.RuntimeException {
+  public io.micronaut.graphql.tools.codegen.download.SchemaDownloadException(java.lang.String);
+  public io.micronaut.graphql.tools.codegen.download.SchemaDownloadException(java.lang.String, java.lang.Throwable);
+}
+
+public final class io.micronaut.graphql.tools.codegen.download.SchemaDownloadRequest extends java.lang.Record {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public io.micronaut.graphql.tools.codegen.download.SchemaDownloadRequest(java.net.URI, java.util.Map<java.lang.String, java.lang.String>, java.time.Duration, java.time.Duration);
+  public java.lang.String toString();
+  public java.net.URI endpoint();
+  public java.time.Duration connectTimeout();
+  public java.time.Duration readTimeout();
+  public java.util.Map<java.lang.String, java.lang.String> headers();
+  public static final java.time.Duration DEFAULT_CONNECT_TIMEOUT;
+  public static final java.time.Duration DEFAULT_READ_TIMEOUT;
+  public static final java.time.Duration MAX_TIMEOUT;
+  public static io.micronaut.graphql.tools.codegen.download.SchemaDownloadRequest of(java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.time.Duration, java.time.Duration);
+}
+
 public final class io.micronaut.graphql.tools.codegen.ir.AbstractType extends java.lang.Record {
   public boolean sealed();
   public final boolean equals(java.lang.Object);

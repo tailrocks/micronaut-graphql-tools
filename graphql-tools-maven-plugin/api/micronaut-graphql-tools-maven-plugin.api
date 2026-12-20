@@ -1,3 +1,8 @@
+public final class io.micronaut.graphql.tools.maven.DownloadSchemaMojo extends org.apache.maven.plugin.AbstractMojo {
+  public io.micronaut.graphql.tools.maven.DownloadSchemaMojo();
+  public void execute() throws org.apache.maven.plugin.MojoExecutionException;
+}
+
 public final class io.micronaut.graphql.tools.maven.ExportSchemaMojo extends org.apache.maven.plugin.AbstractMojo {
   public io.micronaut.graphql.tools.maven.ExportSchemaMojo();
   public void execute() throws org.apache.maven.plugin.MojoExecutionException;
