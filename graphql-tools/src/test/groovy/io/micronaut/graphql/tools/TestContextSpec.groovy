@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools
 
 import io.micronaut.configuration.graphql.ws.apollo.GraphQLApolloWsKeepAlive
+import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsKeepAlive
 
 class TestContextSpec extends AbstractSpec {
 
@@ -25,6 +26,7 @@ class TestContextSpec extends AbstractSpec {
 
         then:
         !applicationContext.containsBean(GraphQLApolloWsKeepAlive)
+        !applicationContext.containsBean(LibraryGraphQLApolloWsKeepAlive)
     }
 
 }

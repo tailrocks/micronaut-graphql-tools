@@ -61,6 +61,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     private final Executor requestExecutor;
     private volatile boolean cancelled;
     private volatile boolean subscription;
+    private volatile boolean refusesMutations;
     @Nullable
     private DisconnectWatcher disconnectWatcher;
     private boolean watching;
@@ -171,6 +172,21 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     @Nullable
     public Executor requestExecutor() {
         return requestExecutor;
+    }
+
+    /**
+     * Marks an operation of the deprecated Apollo WebSocket protocol, which never runs a mutation: the guard against a mutation checks
+     * the {@code ExecutionInput} that is executed, after the customizer of the application, so it cannot be rewritten into one.
+     */
+    public void refuseMutations() {
+        refusesMutations = true;
+    }
+
+    /**
+     * @return whether a mutation of this operation is refused
+     */
+    public boolean refusesMutations() {
+        return refusesMutations;
     }
 
     @Override

@@ -18,8 +18,9 @@ package io.micronaut.graphql.tools.internal.protection;
 import io.micronaut.core.annotation.Internal;
 
 /**
- * Raised before the execution when a {@code GET} request selects a mutation. The HTTP endpoint answers it with {@code 405} and
- * {@code Allow: POST}. It carries no stack trace: it is a response, not a failure.
+ * Raised before the execution when a {@code GET} request, or an operation of the deprecated Apollo WebSocket protocol, selects a
+ * mutation. The HTTP endpoint answers the first with {@code 405} and {@code Allow: POST}; the Apollo handler answers the second with an
+ * {@code error} message. It carries no stack trace: it is a response, not a failure.
  */
 @Internal
 public final class MutationOverGetException extends RuntimeException {
@@ -30,8 +31,19 @@ public final class MutationOverGetException extends RuntimeException {
      * @param operationName the name of the mutation, or null when it is anonymous
      */
     public MutationOverGetException(String operationName) {
-        super(operationName == null
-                ? "A mutation cannot be executed over GET. Send it with POST."
-                : "The mutation '" + operationName + "' cannot be executed over GET. Send it with POST.", null, false, false);
+        this(operationName, "GET");
+    }
+
+    private MutationOverGetException(String operationName, String over) {
+        super((operationName == null ? "A mutation" : "The mutation '" + operationName + "'")
+                + " cannot be executed over " + over + ". Send it with POST.", null, false, false);
+    }
+
+    /**
+     * @param operationName the name of the mutation, or null when it is anonymous
+     * @return the refusal of a mutation over the Apollo WebSocket protocol
+     */
+    public static MutationOverGetException overApollo(String operationName) {
+        return new MutationOverGetException(operationName, "the Apollo protocol");
     }
 }

@@ -35,8 +35,10 @@ import java.util.function.Function;
 /**
  * The library's {@link PreparsedDocumentProvider} when the endpoint serves {@code GET}: the document that the execution
  * parses (or takes from the {@link DocumentCache}) is the one whose operation type is checked, so nothing is parsed twice. A
- * {@code GET} or {@code HEAD} request whose selected operation is a mutation fails with {@link MutationOverGetException} before any
- * resolver runs. Every other request, and every operation of another transport, takes the delegate's path unchanged.
+ * {@code GET} or {@code HEAD} request, or an operation of the Apollo WebSocket protocol, whose selected operation is a mutation fails
+ * with {@link MutationOverGetException} before any resolver runs; what is checked is the {@code ExecutionInput} that is executed, after
+ * a {@code GraphQLExecutionInputCustomizer} changed it. Every other request, and every operation of another transport, takes the
+ * delegate's path unchanged.
  */
 @Internal
 public final class GetMutationGuard implements PreparsedDocumentProvider {
@@ -54,7 +56,9 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
     @Override
     public CompletableFuture<PreparsedDocumentEntry> getDocumentAsync(ExecutionInput executionInput,
                                                                       Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
-        if (!isGet(executionInput)) {
+        ExecutionState state = ExecutionState.of(executionInput.getGraphQLContext());
+        boolean apollo = state != null && state.refusesMutations();
+        if (!apollo && !isGet(state)) {
             return delegate == null
                     ? CompletableFuture.completedFuture(parseAndValidate.apply(executionInput))
                     : delegate.getDocumentAsync(executionInput, parseAndValidate);
@@ -63,21 +67,33 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
                 ? CompletableFuture.completedFuture(parseAndValidate.apply(executionInput))
                 : delegate.getDocumentAsync(executionInput, parseAndValidate);
         if (parsed.isDone() && !parsed.isCompletedExceptionally()) {
-            return check(parsed.join(), executionInput, parsed);
+            return check(parsed.join(), executionInput, parsed, apollo);
         }
-        return parsed.thenCompose(entry -> check(entry, executionInput, CompletableFuture.completedFuture(entry)));
+        return parsed.thenCompose(entry -> check(entry, executionInput, CompletableFuture.completedFuture(entry), apollo));
     }
 
     private static CompletableFuture<PreparsedDocumentEntry> check(PreparsedDocumentEntry entry, ExecutionInput input,
-                                                                   CompletableFuture<PreparsedDocumentEntry> same) {
+                                                                   CompletableFuture<PreparsedDocumentEntry> same, boolean apollo) {
         Document document = entry.getDocument();
         if (document != null) {
-            OperationDefinition operation = select(document, input.getOperationName());
-            if (operation != null && operation.getOperation() == OperationDefinition.Operation.MUTATION) {
-                return CompletableFuture.failedFuture(new MutationOverGetException(operation.getName()));
+            OperationDefinition mutation = selectedMutation(document, input.getOperationName());
+            if (mutation != null) {
+                return CompletableFuture.failedFuture(apollo ? MutationOverGetException.overApollo(mutation.getName())
+                        : new MutationOverGetException(mutation.getName()));
             }
         }
         return same;
+    }
+
+    /**
+     * @param document      the parsed document
+     * @param operationName the requested operation name, or null
+     * @return the mutation that the request selects, or null when it selects another kind of operation or none
+     */
+    @Nullable
+    public static OperationDefinition selectedMutation(Document document, @Nullable String operationName) {
+        OperationDefinition operation = select(document, operationName);
+        return operation != null && operation.getOperation() == OperationDefinition.Operation.MUTATION ? operation : null;
     }
 
     @Nullable
@@ -100,8 +116,7 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
         return operationName == null || operationName.isEmpty() ? only : null;
     }
 
-    private static boolean isGet(ExecutionInput input) {
-        ExecutionState state = ExecutionState.of(input.getGraphQLContext());
+    private static boolean isGet(@Nullable ExecutionState state) {
         if (state == null || state.getTransport() != GraphQLTransport.HTTP) {
             return false;
         }

@@ -15,8 +15,10 @@
  */
 package example.tck
 
+import graphql.ErrorClassification
 import graphql.GraphQLError
 import graphql.execution.DataFetcherResult
+import graphql.language.SourceLocation
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -97,8 +99,18 @@ class TickFailureMapper : GraphQLExceptionMapper<TickFailure> {
 class StreamCustomizer : GraphQLErrorsCustomizer {
 
     override fun customize(errors: List<GraphQLError>): List<GraphQLError> = errors.map { error ->
-        MappedError(error.message, error.path ?: emptyList(), error.locations?.firstOrNull(), (error.extensions ?: emptyMap()) + ("stream" to "customized"))
+        StreamError(error, (error.extensions ?: emptyMap()) + ("stream" to "customized"))
     }
+}
+
+// Keeps the type, the path and the locations of the error, as the Java and Groovy customizers do. GraphqlErrorBuilder is not used:
+// its self-referencing generics overflow the Kotlin compiler on graphql-java 26.2.
+private class StreamError(private val error: GraphQLError, private val data: Map<String, Any>) : GraphQLError {
+    override fun getMessage(): String = error.message
+    override fun getLocations(): List<SourceLocation>? = error.locations
+    override fun getErrorType(): ErrorClassification = error.errorType
+    override fun getPath(): List<Any>? = error.path
+    override fun getExtensions(): Map<String, Any> = data
 }
 
 @GraphQLType

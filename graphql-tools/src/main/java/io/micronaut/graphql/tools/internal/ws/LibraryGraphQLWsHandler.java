@@ -36,7 +36,6 @@ import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
-import io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.json.JsonMapper;
@@ -62,8 +61,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -101,9 +98,7 @@ public class LibraryGraphQLWsHandler {
     private final GraphQLWsConfiguration configuration;
     private final TaskScheduler scheduler;
     private final JsonMapper json;
-    private final List<GraphQLConnectionInterceptor> interceptors;
-    @Nullable
-    private final Executor interceptorExecutor;
+    private final ConnectionInterceptors interceptors;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
@@ -123,10 +118,7 @@ public class LibraryGraphQLWsHandler {
         this.configuration = configuration;
         this.scheduler = scheduler;
         this.json = json;
-        this.interceptors = interceptors;
-        // the interceptors may block, so they run on the execution executor whichever invocation the application uses
-        this.interceptorExecutor = invocation instanceof LibraryGraphQLInvocation library ? library.executor()
-                : LibraryGraphQLInvocation.resolveExecutor(toolsConfiguration.getExecution().getExecutor(), executorSelector, beanContext);
+        this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
     /**
@@ -202,40 +194,8 @@ public class LibraryGraphQLWsHandler {
         }
         state.cancelInitTimeout();
         Map<String, Object> payload = message.get("payload") instanceof Map<?, ?> map ? castMap(map) : Map.of();
-        if (interceptors.isEmpty()) {
-            acknowledge(session, state, GraphQLConnectionResult.accept());
-            return;
-        }
-        GraphQLConnectionRequest request = new GraphQLConnectionRequest(payload, state.upgradeRequest());
-        Runnable intercept = () -> acknowledge(session, state, intercept(request));
-        Executor executor = interceptorExecutor;
-        if (executor == null) {
-            intercept.run();
-            return;
-        }
-        try {
-            executor.execute(intercept);
-        } catch (RejectedExecutionException e) {
-            LOG.warn("The executor rejected the interceptors of a connection: {}", e.toString());
-            session.close(new CloseReason(1013, "Try again later."));
-        }
-    }
-
-    private GraphQLConnectionResult intercept(GraphQLConnectionRequest request) {
-        Map<String, Object> attributes = new LinkedHashMap<>();
-        try {
-            for (GraphQLConnectionInterceptor interceptor : interceptors) {
-                GraphQLConnectionResult result = interceptor.intercept(request);
-                if (!result.isAccepted()) {
-                    return result;
-                }
-                attributes.putAll(result.getAttributes());
-            }
-        } catch (RuntimeException e) {
-            LOG.warn("A GraphQLConnectionInterceptor failed, so the connection is rejected: {}", e.toString());
-            return GraphQLConnectionResult.reject();
-        }
-        return GraphQLConnectionResult.accept(attributes);
+        interceptors.decide(payload, state.upgradeRequest(), result -> acknowledge(session, state, result),
+                () -> session.close(new CloseReason(1013, "Try again later.")), failure -> session.close(CloseReason.INTERNAL_ERROR));
     }
 
     private void acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result) {
