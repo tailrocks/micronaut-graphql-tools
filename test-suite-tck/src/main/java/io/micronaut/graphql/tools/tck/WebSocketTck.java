@@ -87,9 +87,22 @@ public final class WebSocketTck {
             "publisher-error-unmapped",
             "publisher-error-mapped",
             "event-errors-customized",
-            "subscription-loader-caching-off");
+            "subscription-loader-caching-off",
+            "shared-path",
+            "shared-path-get-disabled",
+            "shared-path-apollo-get-disabled",
+            "get-disabled-upgrade-headers-without-handler");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
+    private static final String GRAPHQL_PATH = "/graphql";
+    private static final String QUERY = "?query=%7B%20number%20%7D";
+    private static final String KEY = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==";
+    private static final String VERSION = "Sec-WebSocket-Version: 13";
+    private static final List<List<String>> NOT_A_HANDSHAKE = List.of(
+            List.of("Upgrade: websocket"),
+            List.of("Connection: Upgrade"),
+            List.of("Connection: Upgrade", "Upgrade: h2c"),
+            List.of("Connection: keep-alive", "Upgrade: websocket"));
 
     private WebSocketTck() {
     }
@@ -102,6 +115,15 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
         } else if ("server-ping".equals(check)) {
             properties.put("micronaut.graphql.tools.graphql-ws.ping-interval", "100ms");
+        } else if (check.startsWith("shared-path")) {
+            // the WebSocket endpoint is served at graphql.path, next to the GET route of the library
+            properties.put(check.contains("apollo") ? "graphql.graphql-apollo-ws.path" : "graphql.graphql-ws.path", GRAPHQL_PATH);
+            if (check.contains("apollo")) {
+                properties.put("graphql.graphql-apollo-ws.enabled", true);
+            }
+        }
+        if (check.contains("get-disabled")) {
+            properties.put("micronaut.graphql.tools.http.get.enabled", false);
         }
         return properties;
     }
@@ -126,7 +148,7 @@ public final class WebSocketTck {
              HttpClient client = HttpClient.newHttpClient()) {
             EmbeddedServer server = context.getBean(EmbeddedServer.class).start();
             Env env = new Env(client, context.getBean(JsonMapper.class), server.getHost() + ":" + server.getPort(),
-                    "configured-path".equals(check) ? CONFIGURED_PATH : "/graphql-ws");
+                    "configured-path".equals(check) ? CONFIGURED_PATH : check.startsWith("shared-path") ? GRAPHQL_PATH : "/graphql-ws");
             switch (check) {
                 case "subscribe-and-receive" -> subscribeAndReceive(env);
                 case "subscription-return-types" -> subscriptionReturnTypes(env);
@@ -154,6 +176,10 @@ public final class WebSocketTck {
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
                 case "publisher-error-mapped" -> publisherErrorMapped(env);
                 case "event-errors-customized" -> eventErrorsCustomized(env);
+                case "shared-path" -> sharedPath(env, true);
+                case "shared-path-get-disabled" -> sharedPath(env, false);
+                case "shared-path-apollo-get-disabled" -> sharedPathApollo(env);
+                case "get-disabled-upgrade-headers-without-handler" -> upgradeHeadersWithoutHandler(env);
                 default -> protocolErrors(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -729,11 +755,118 @@ public final class WebSocketTck {
         }
     }
 
+
+    // graphql.graphql-ws.path equal to graphql.path: the handshake is a GET at the route of the library, so with the GET route off it must
+    // still be accepted, and a subscription must run. A plain GET of a query at the same path is served as the switch says.
+    private static void sharedPath(Env env, boolean getEnabled) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            socket.subscribe("1", "subscription { ticks(count: 2) { number } }");
+            for (int i = 0; i < 2; i++) {
+                Map<String, Object> next = socket.next();
+                expect("next", next.get("type"), next);
+                expect(i, path(next, "payload", "data", "ticks", "number"), next);
+            }
+            expect("complete", socket.next().get("type"), "the completion on the shared path");
+        }
+        expectPlainGet(env, getEnabled);
+        if (!getEnabled) {
+            expectGetsAreRefused(env);
+            // both headers but no handshake: the server answers it itself, and the query does not run
+            expectNoQueryRan(env.rawGet(GRAPHQL_PATH + QUERY, List.of("Connection: Upgrade", "Upgrade: websocket")), "a GET with both upgrade headers and no handshake");
+        }
+    }
+
+    // The same for the deprecated Apollo sub-protocol, whose handler is the second one that serves graphql.path.
+    private static void sharedPathApollo(Env env) throws Exception {
+        try (Socket socket = env.connect("graphql-ws", Map.of())) {
+            socket.send(Map.of("type", "connection_init"));
+            socket.send(Map.of("id", "1", "type", "start", "payload", Map.of("query", "{ number }")));
+            Map<String, Object> message;
+            do {
+                message = socket.next();
+            } while ("ka".equals(message.get("type")));
+            expect("data", message.get("type"), message);
+            expect(1, path(message, "payload", "data", "number"), message);
+        }
+        expectPlainGet(env, false);
+        expectGetsAreRefused(env);
+    }
+
+    // The headers alone do not make a GET a handshake. A request with one of the two, or with another upgrade, is refused like any other GET
+    // wherever it goes; a request with both but no handshake (no key, no version) never runs the query either, whether or not an endpoint is
+    // at the path, and a complete handshake request at a path with no endpoint is not served.
+    private static void upgradeHeadersWithoutHandler(Env env) throws Exception {
+        expectGetsAreRefused(env);
+        expectNoQueryRan(env.rawGet(GRAPHQL_PATH + QUERY, List.of("Connection: Upgrade", "Upgrade: websocket", KEY, VERSION,
+                "Sec-WebSocket-Protocol: graphql-transport-ws")), "a complete handshake request at a path without an endpoint");
+    }
+
+    private static void expectGetsAreRefused(Env env) throws IOException {
+        for (List<String> headers : NOT_A_HANDSHAKE) {
+            RawReply reply = env.rawGet(GRAPHQL_PATH + QUERY, headers);
+            expect(405, reply.status(), "a GET with " + headers + ": " + reply);
+            expectNoQueryRan(reply, "a GET with " + headers);
+        }
+    }
+
+    private static void expectPlainGet(Env env, boolean getEnabled) throws Exception {
+        HttpResponse<String> response = env.client.send(HttpRequest.newBuilder(URI.create("http://" + env.authority + GRAPHQL_PATH + QUERY))
+                .header("Accept", "application/json").GET().build(), HttpResponse.BodyHandlers.ofString());
+        if (getEnabled) {
+            expect(200, response.statusCode(), response.body());
+            expect(1, path(env.json.readValue(response.body(), OBJECT), "data", "number"), response.body());
+        } else {
+            expect(405, response.statusCode(), response.body());
+            expect("POST", response.headers().firstValue("Allow").orElse(null), response.body());
+            expect(false, env.json.readValue(response.body(), OBJECT).containsKey("data"), "a refused GET runs no operation: " + response.body());
+        }
+    }
+
+    // A request that is not a handshake must not run the query: whatever else it gets, its answer has no data and is not a success.
+    private static void expectNoQueryRan(RawReply reply, String what) {
+        expect(true, reply.status() >= 400, what + " is not a success: " + reply);
+        expect(false, reply.text().contains("\"data\""), what + " runs no operation: " + reply);
+    }
+
+    private record RawReply(int status, String text) {
+    }
+
     private record Env(HttpClient client, JsonMapper json, String authority, String path) {
 
         Socket connect(Map<String, String> headers) throws Exception {
+            return connect(SUBPROTOCOL, headers);
+        }
+
+        /** A GET over a plain socket, so that the request carries exactly the headers given (the JDK client sets its own Connection and Upgrade). */
+        RawReply rawGet(String target, List<String> headers) throws IOException {
+            int separator = authority.lastIndexOf(':');
+            try (java.net.Socket socket = new java.net.Socket(authority.substring(0, separator), Integer.parseInt(authority.substring(separator + 1)))) {
+                StringBuilder request = new StringBuilder("GET ").append(target).append(" HTTP/1.1\r\nHost: ").append(authority)
+                        .append("\r\nAccept: application/json\r\n");
+                headers.forEach(header -> request.append(header).append("\r\n"));
+                socket.getOutputStream().write(request.append("\r\n").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                socket.getOutputStream().flush();
+                StringBuilder text = new StringBuilder();
+                byte[] buffer = new byte[4096];
+                try {
+                    // the server closes the connection after a refusal of a handshake and keeps it for a plain answer: read what arrives in a moment
+                    socket.setSoTimeout(500);
+                    for (int read = socket.getInputStream().read(buffer); read > 0; read = socket.getInputStream().read(buffer)) {
+                        text.append(new String(buffer, 0, read, java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                } catch (java.net.SocketTimeoutException done) {
+                    // the answer is complete: the connection stays open
+                }
+                String all = text.toString();
+                String[] statusLine = all.split(" ", 3);
+                return new RawReply(statusLine.length > 1 ? Integer.parseInt(statusLine[1]) : 0, all);
+            }
+        }
+
+        Socket connect(String subprotocol, Map<String, String> headers) throws Exception {
             Socket socket = new Socket(json);
-            WebSocket.Builder builder = client.newWebSocketBuilder().subprotocols(SUBPROTOCOL);
+            WebSocket.Builder builder = client.newWebSocketBuilder().subprotocols(subprotocol);
             headers.forEach(builder::header);
             socket.webSocket = builder.buildAsync(URI.create("ws://" + authority + path), socket.listener)
                     .get(SECONDS, TimeUnit.SECONDS);
