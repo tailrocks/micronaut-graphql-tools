@@ -43,6 +43,7 @@ import io.micronaut.graphql.tools.internal.LibraryBeanSelection;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ExecutionConfiguration;
 import io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics;
 import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
+import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
@@ -52,6 +53,7 @@ import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.executor.ExecutorConfiguration;
@@ -135,6 +137,10 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final Duration timeout;
     @Nullable
     private final TimeoutScheduler scheduler;
+    @Nullable
+    private final HttpStatus timeoutStatus;
+    @Nullable
+    private final HttpStatus rejectedStatus;
 
     LibraryGraphQLInvocation(GraphQL graphQL, GraphQLExecutionInputCustomizer customizer, GraphQLToolsConfiguration configuration,
                              ExecutorSelector executorSelector, BeanContext beanContext, DataLoaderTable loaders,
@@ -162,6 +168,13 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.executor = selected ? resolveExecutor(executorName, executorSelector, beanContext) : null;
         this.timeout = selected ? configuration.getExecution().getTimeout() : null;
         this.scheduler = timeout == null ? null : beanContext.getBean(TimeoutScheduler.class);
+        this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
+        this.rejectedStatus = httpStatus(configuration.getHttp().getExecutionRejectedStatus());
+    }
+
+    @Nullable
+    private static HttpStatus httpStatus(@Nullable Integer code) {
+        return code == null ? null : HttpStatus.valueOf(code);
     }
 
     /**
@@ -323,17 +336,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 .data(null)
                 .addError(GraphqlErrorBuilder.newError()
                         .message("The operation could not be prepared: an internal error occurred.")
-                        .extensions(Map.of("code", "INTERNAL_ERROR"))
-                        .build())
-                .build();
-    }
-
-    private static ExecutionResult rejected() {
-        return ExecutionResultImpl.newExecutionResult()
-                .data(null)
-                .addError(GraphqlErrorBuilder.newError()
-                        .message("The server could not accept the request: its executor rejected it.")
-                        .extensions(Map.of("code", "EXECUTION_REJECTED"))
+                        .extensions(Map.of("code", GraphQLExecutionErrors.INTERNAL_ERROR))
                         .build())
                 .build();
     }
@@ -343,19 +346,37 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 .data(null)
                 .addError(GraphqlErrorBuilder.newError()
                         .message("The operation was cancelled before it started.")
-                        .extensions(Map.of("code", "EXECUTION_CANCELLED"))
+                        .extensions(Map.of("code", GraphQLExecutionErrors.EXECUTION_CANCELLED))
                         .build())
                 .build();
     }
 
-    private static ExecutionResult timedOut(Duration timeout) {
-        return ExecutionResultImpl.newExecutionResult()
-                .data(null)
-                .addError(GraphqlErrorBuilder.newError()
-                        .message("The operation did not finish within " + timeout + " and was cancelled.")
-                        .extensions(Map.of("code", "EXECUTION_TIMEOUT"))
-                        .build())
-                .build();
+    /**
+     * The result of an operation-level failure: one error with the code, and no result of any field. When the failure has an
+     * HTTP status and the response still has the status {@code 200}, the response takes the status and the result has no
+     * {@code data} entry at all, because a response with a {@code data} entry, also {@code null}, is a response of an
+     * execution that ran (GraphQL over HTTP asks a {@code 2xx} for it under {@code application/graphql-response+json}). Without
+     * a status, with no response (a WebSocket operation) or with a status that something else set, the result is the one of
+     * every release before the option: {@code data} of {@code null}.
+     *
+     * @param code     the {@code extensions.code} of the error
+     * @param message  the message of the error
+     * @param status   the configured status of this failure, or null
+     * @param response the response of the HTTP request, or null
+     * @return the result
+     */
+    private static ExecutionResult operationFailure(String code, String message, @Nullable HttpStatus status,
+                                                    @Nullable MutableHttpResponse<?> response) {
+        boolean answered = status != null && response != null && response.status() == HttpStatus.OK;
+        if (answered) {
+            response.status(status);
+        }
+        ExecutionResultImpl.Builder result = ExecutionResultImpl.newExecutionResult();
+        if (!answered) {
+            // a builder that never sets data has no data entry in the specification map
+            result.data(null);
+        }
+        return result.addError(GraphqlErrorBuilder.newError().message(message).extensions(Map.of("code", code)).build()).build();
     }
 
     /**
@@ -431,7 +452,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 return;
             }
             state.markCancelled();
-            Runnable completion = () -> inContext(() -> super.complete(timedOut(timeout)));
+            Runnable completion = () -> inContext(() -> super.complete(operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
+                    "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response())));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
             // a worker runs disposes after the completion. The timer thread never runs the callbacks of the application.
@@ -651,7 +673,10 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         void reject(RejectedExecutionException e) {
             LOG.warn("The executor '{}' rejected an operation, which is answered with EXECUTION_REJECTED: {}", executorName, e.toString());
-            complete(rejected());
+            // when the timeout has claimed the outcome already, it answers, and the status of the rejection must not be set
+            boolean owns = claim == null || claim.completes();
+            complete(operationFailure(GraphQLExecutionErrors.EXECUTION_REJECTED, "The server could not accept the request: its executor rejected it.",
+                    owns ? rejectedStatus : null, state.response()));
         }
     }
 

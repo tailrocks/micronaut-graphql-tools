@@ -61,7 +61,9 @@ public final class HttpTck {
             "request-errors-status",
             "request-errors-status-without-upload",
             "multipart-media-type",
-            "get-mutation-method-not-allowed");
+            "get-mutation-method-not-allowed",
+            "operation-failure-status",
+            "operation-failure-status-default");
 
     private static final Argument<Map<String, Object>> OBJECT = Argument.mapOf(String.class, Object.class);
 
@@ -71,6 +73,14 @@ public final class HttpTck {
     }
 
     private static Map<String, Object> properties(String check) {
+        if (check.startsWith("operation-failure-status")) {
+            // the fixtures of the scenario protection: a stalled field that only the execution timeout ends
+            Map<String, Object> failing = Tck.applicationProperties("protection");
+            if (check.equals("operation-failure-status")) {
+                failing.put("micronaut.graphql.tools.http.execution-timeout-status", 504);
+            }
+            return failing;
+        }
         Map<String, Object> properties = Tck.applicationProperties("http");
         if ("configured-path".equals(check)) {
             properties.put("graphql.path", CONFIGURED_PATH);
@@ -110,6 +120,8 @@ public final class HttpTck {
                 case "request-errors-status", "request-errors-status-without-upload" -> requestErrorsStatus(env);
                 case "multipart-media-type" -> multipartMediaType(env);
                 case "get-mutation-method-not-allowed" -> getMutationMethodNotAllowed(env);
+                case "operation-failure-status" -> operationFailureStatus(env, true);
+                case "operation-failure-status-default" -> operationFailureStatus(env, false);
                 default -> concurrentRequestsAreIsolated(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -314,6 +326,52 @@ public final class HttpTck {
             expect("changed", data(done.body(env)).get("httpMutate"), done);
         }
         expect(3, data(env.send("GET", null, count).body(env)).get("httpMutationCount"), "the three POST mutations ran and no GET did");
+    }
+
+    // An operation that times out has no data. By default it answers 200 under every media type, with data of null; with
+    // http.execution-timeout-status it answers that status, with no data entry, under every media type. An operation that
+    // finishes keeps 200, and a request error keeps its own status.
+    private static void operationFailureStatus(Env env, boolean configured) throws Exception {
+        String stalled = "{ protectedStalled }";
+        // the multipart route of the upload module has a controller of its own and answers the same
+        for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+            String expectedType = GRAPHQL_RESPONSE_JSON.equals(accept) ? GRAPHQL_RESPONSE_JSON : JSON;
+            Reply reply = env.multipart(accept, stalled, true);
+            String what = "multipart of an operation that times out, Accept <" + accept + ">, status configured " + configured + ": " + reply;
+            expect(configured ? 504 : 200, reply.status(), what);
+            expect(expectedType, reply.mediaType(), what);
+            Map<String, Object> body = reply.body(env);
+            // the serializer of the multipart route leaves out a null, so the default response is only asserted to have no data
+            expect(false, configured && body.containsKey("data"), what);
+            expect(null, body.get("data"), what);
+            expect(true, body.get("errors") instanceof List<?> errors && errors.size() == 1
+                    && errors.get(0) instanceof Map<?, ?> error && error.get("extensions") instanceof Map<?, ?> extensions
+                    && "EXECUTION_TIMEOUT".equals(extensions.get("code")), what);
+        }
+        for (String method : new String[] {"GET", "POST"}) {
+            for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+                String expectedType = GRAPHQL_RESPONSE_JSON.equals(accept) ? GRAPHQL_RESPONSE_JSON : JSON;
+                Reply reply = env.send(method, accept, stalled);
+                String what = method + " of an operation that times out, Accept <" + accept + ">, status configured " + configured + ": " + reply;
+                expect(configured ? 504 : 200, reply.status(), what);
+                expect(expectedType, reply.mediaType(), what);
+                Map<String, Object> body = reply.body(env);
+                expect(configured, !body.containsKey("data"), what);
+                if (!configured) {
+                    expect(null, body.get("data"), what);
+                }
+                expect(true, body.get("errors") instanceof List<?> errors && errors.size() == 1
+                        && errors.get(0) instanceof Map<?, ?> error && error.get("extensions") instanceof Map<?, ?> extensions
+                        && "EXECUTION_TIMEOUT".equals(extensions.get("code")), what);
+            }
+            Reply finished = env.send(method, GRAPHQL_RESPONSE_JSON, "{ protectedChain { name next { name } } }");
+            expect(200, finished.status(), method + " of an operation that finishes: " + finished);
+            expect(true, finished.body(env).get("data") instanceof Map<?, ?>, finished);
+            Reply invalid = env.send(method, GRAPHQL_RESPONSE_JSON, VALIDATION_ERROR);
+            expect(400, invalid.status(), method + " of a request error under " + GRAPHQL_RESPONSE_JSON + ": " + invalid);
+            Reply invalidJson = env.send(method, JSON, VALIDATION_ERROR);
+            expect(200, invalidJson.status(), method + " of a request error under " + JSON + ": " + invalidJson);
+        }
     }
 
     @SuppressWarnings("unchecked")
