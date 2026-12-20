@@ -376,7 +376,7 @@ class ArchitectureRulesSpec extends Specification {
             void check(JavaClass item, ConditionEvents events) {
                 item.directDependenciesFromSelf.findAll {
                     ('internal' in it.targetClass.packageName.split('\\.').toList()) && !bindingOfAnnotation(item, it.targetClass) &&
-                            !builderFactory(item, it.targetClass)
+                            !builderFactory(item, it.targetClass) && !testerInvocationData(item, it.targetClass)
                 }.each { events.add(SimpleConditionEvent.satisfied(item, it.description)) }
             }
         }
@@ -385,6 +385,12 @@ class ArchitectureRulesSpec extends Specification {
     private static boolean builderFactory(JavaClass owner, JavaClass target) {
         owner.name == 'io.micronaut.graphql.tools.client.GraphQLHttpClient' &&
                 target.name == 'io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder'
+    }
+
+    /** The tester builds the invocation data of a request with extensions as the transport does; the data type is the only carrier the invocation reads them from. */
+    private static boolean testerInvocationData(JavaClass owner, JavaClass target) {
+        owner.name == 'io.micronaut.graphql.tools.testing.GraphQLTester' &&
+                target.name == 'io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData'
     }
 
     private static DescribedPredicate<JavaClass> publicApi() {

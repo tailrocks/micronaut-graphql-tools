@@ -1,5 +1,9 @@
 scalar Big
+scalar Instant
+scalar DateTime
 
 type Query {
   total: Big!
+  updatedAt: Instant!
+  startsAt: DateTime!
 }

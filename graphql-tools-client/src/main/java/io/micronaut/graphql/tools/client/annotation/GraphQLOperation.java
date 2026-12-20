@@ -59,6 +59,16 @@ public @interface GraphQLOperation {
     Payload payload() default Payload.AUTO;
 
     /**
+     * @return the deadline of a call of the operation, as a Micronaut duration such as {@code 5s} or {@code 500ms}, and it may be a property
+     * placeholder such as {@code ${my.timeout:5s}}; empty for none, so that only the settings of the transport bound the call. The deadline is
+     * independent of those settings and can only shorten them. When it passes, the call fails with a
+     * {@link io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException} that is a timeout, and the HTTP exchange is cancelled. A
+     * subscription has no deadline, so a subscription method must leave this empty.
+     * @since 2.0.0
+     */
+    String timeout() default "";
+
+    /**
      * The HTTP methods of a GraphQL request.
      */
     enum Method {

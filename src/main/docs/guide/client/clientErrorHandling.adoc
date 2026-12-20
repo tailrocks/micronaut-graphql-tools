@@ -160,6 +160,9 @@ Data and errors can coexist in a GraphQL response, so the three ways to read the
 | `GraphQLResponse.isPartial()`
 | `true` when the response has data and errors.
 
+| `GraphQLResponse.outcome()`
+| A `GraphQLResponse.Outcome`: `Success`, `Partial` or `Failure`, derived from the data and the errors; see below.
+
 | `GraphQLResponse.requireData()`
 | The data, never `null`, also when there are errors: the data of a partial result, with the failed fields `null`. It is the non-null replacement for `data()`, like a Kotlin `data!!` with a typed exception. It throws `GraphQLErrorsException` (with the response) when the data is `null` or absent and there are errors, and `GraphQLClientException` with the code `no-data` when the data is `null` or absent and there are no errors. `dataOrThrow()` is the strict reading: it throws on any error.
 
@@ -187,6 +190,33 @@ A partial result has data and errors. `requireData()` returns the data with the 
 
 snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="partial", indent="0"]
 
+`outcome()` is the same reading as a value that a `switch` (Java, with pattern matching) or a `when` (Kotlin) handles case by case, with no default branch because the type is sealed. It has no state of its own: it is derived from `data()` and `errors()`, the fields that `hasErrors()`, `isPartial()` and `requireData()` read, so it always agrees with them.
+
+[cols="2,3,4", options="header"]
+|===
+| Response | `outcome()` | Notes
+
+| Data, no errors (`errors()` empty)
+| `GraphQLResponse.Outcome.Success`
+| `data` is never `null`.
+
+| Data and errors: `isPartial()`
+| `GraphQLResponse.Outcome.Partial`
+| `data` is never `null`, with the failed fields `null` in it; `errors` is never empty.
+
+| `data` is `null` or the response has no `data` entry, with or without errors
+| `GraphQLResponse.Outcome.Failure`
+| `errors` is the `errors()` of the response, empty when it has none, for example a response without a body. `requireData()` throws for exactly these responses. `hasData()` still tells `"data": null` from no `data` entry.
+|===
+
+The `data` of a `Success` and of a `Partial` is never `null`, and `errors` is an unmodifiable list. A `Success` or a `Partial` cannot be built with a `null` data, and a `Partial` cannot be built without errors. The record components are properties in Kotlin and Groovy (`outcome.data`, `outcome.errors`), and a `when` smart-casts to the case, so the data needs no `!!`:
+
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="outcome", indent="0"]
+
+A response whose status was an error and whose body holds GraphQL errors is a `Failure` with them:
+
+snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="outcome-failure", indent="0"]
+
 An error with an `extensions.code` is found by its code, and any other extension is read with its type:
 
 snippet::example.client.ResponseHelpersTest[project-base="test-suite", source="serdeTest", tags="error-code", indent="0"]
@@ -211,7 +241,7 @@ snippet::example.client.ServiceClientTest[project-base="test-suite", source="ser
 
 Do not retry a mutation whose response was lost: it might run twice. The compile-time check `client-retry-mutation` fails the build when an interface with a retry annotation on the type declares a mutation (see <<clientChecks,the checks>>); a retry annotation on a single method is your decision about that method.
 
-A call that is stopped by a timeout is a `GraphQLTransportException` with `isTimeout()` set. The timeouts are the Micronaut ones, see <<clientServer,Configuration and discovery>>.
+A call that is stopped by a timeout is a `GraphQLTransportException` with `isTimeout()` set. The timeouts are the Micronaut ones, see <<clientServer,Configuration and discovery>>, and the deadline of one call, which ends the same way, see <<clientTimeouts,Deadlines>>.
 
 == Failures that are mistakes in the code
 
