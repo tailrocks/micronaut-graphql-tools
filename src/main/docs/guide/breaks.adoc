@@ -85,7 +85,7 @@ Not numbered: the canonical constructor of the code generator `Options` has new 
 
 == 1.0.0-RC4
 
-No breaking change follows 1.0.0-RC3. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page.
+No breaking change of the public API follows 1.0.0-RC3. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. The deprecated Apollo WebSocket sub-protocol, when it is enabled, is now served by the library, which changes how its operations run; the <<releaseHistory,Release History>> of 1.0.0-RC4 lists what changes.
 
 == 1.0.0-RC3
 
