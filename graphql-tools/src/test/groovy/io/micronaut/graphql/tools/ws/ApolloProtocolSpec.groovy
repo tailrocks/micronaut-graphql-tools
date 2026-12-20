@@ -63,6 +63,8 @@ class ApolloProtocolSpec extends Specification {
     boolean sendFails = false
     /** The initialisation timeouts that the handler scheduled: the delay, the task and whether it was cancelled. */
     List<Map> timers = []
+    /** Runs while a session closes, after the close is recorded: what another thread does in the gap of a close. */
+    Closure<?> whileClosing = null
     List<WeakReference<Map>> parsedRefs = []
 
     def "connection_init is answered with connection_ack and, with the keep-alive on, ka"() {
@@ -546,6 +548,30 @@ class ApolloProtocolSpec extends Specification {
         closed*.code == [4408]
     }
 
+    def "an interceptor that accepts after the 4408 timeout fired runs none of the waiting messages, with no report of the close"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        (1..10).each { handler.onMessage(startOf(it), session) }
+
+        when: 'the wait passes, and the interceptor accepts before the server reports the close'
+        fire(timers[0])
+        release.countDown()
+        init.join(10_000)
+
+        then: 'no message of the closed connection runs and nothing is acknowledged'
+        !init.alive
+        sent.isEmpty()
+        closed*.code == [4408]
+    }
+
     def "the overflow close with 4429 cancels the timer, so the wait does not close the connection a second time"() {
         given:
         def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
@@ -564,6 +590,31 @@ class ApolloProtocolSpec extends Specification {
 
         then:
         timers[0].cancelled
+        closed*.code == [4429]
+
+        cleanup:
+        release.countDown()
+        init.join(10_000)
+    }
+
+    def "the timer that fires while the overflow closes the session cannot close it a second time"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        (1..64).each { handler.onMessage(startOf(it), session) }
+        whileClosing = { CloseReason reason -> if (reason.code == 4429) { timers[0].task.run() } }
+
+        when: 'the wait passes in the very moment the session is being closed for the overflow'
+        handler.onMessage(startOf(65), session)
+
+        then:
         closed*.code == [4429]
 
         cleanup:
@@ -749,7 +800,7 @@ class ApolloProtocolSpec extends Specification {
         session.get(_, _) >> { CharSequence key, Class type -> Optional.ofNullable(attributes[key.toString()]) }
         session.remove(_) >> { CharSequence key -> attributes.remove(key.toString()); null }
         session.send(_) >> { if (sendFails) { throw new IllegalStateException('the socket is gone') }; Mono.empty() }
-        session.close(_) >> { CloseReason reason -> closed << reason; null }
+        session.close(_) >> { CloseReason reason -> closed << reason; whileClosing?.call(reason); null }
         handler.onOpen(session, Mock(HttpRequest))
         [handler, session]
     }
