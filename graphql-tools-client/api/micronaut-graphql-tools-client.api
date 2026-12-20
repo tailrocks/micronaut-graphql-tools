@@ -110,6 +110,7 @@ public final class io.micronaut.graphql.tools.client.GraphQLResponse<D> extends 
   public final boolean equals(java.lang.Object);
   public final int hashCode();
   public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> outcome();
   public io.micronaut.graphql.tools.client.GraphQLResponse(D, boolean, java.util.List<io.micronaut.graphql.tools.client.GraphQLError>, java.util.Map<java.lang.String, java.lang.Object>, io.micronaut.http.HttpResponse<?>);
   public io.micronaut.graphql.tools.client.GraphQLResponse<D> requireSuccessStatus();
   public io.micronaut.graphql.tools.client.GraphQLResponse<D> withHttpResponse(io.micronaut.http.HttpResponse<?>);
@@ -118,6 +119,34 @@ public final class io.micronaut.graphql.tools.client.GraphQLResponse<D> extends 
   public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errorsWithCode(java.lang.String);
   public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> getErrors();
   public java.util.Map<java.lang.String, java.lang.Object> extensions();
+}
+
+public static interface io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> permits io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure, io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial, io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success {
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Failure(java.util.List<io.micronaut.graphql.tools.client.GraphQLError>);
+  public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errors();
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public D data();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Partial(D, java.util.List<io.micronaut.graphql.tools.client.GraphQLError>);
+  public java.util.List<io.micronaut.graphql.tools.client.GraphQLError> errors();
+}
+
+public static final class io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success<D> extends java.lang.Record implements io.micronaut.graphql.tools.client.GraphQLResponse$Outcome<D> {
+  public D data();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public final java.lang.String toString();
+  public io.micronaut.graphql.tools.client.GraphQLResponse$Outcome$Success(D);
 }
 
 public interface io.micronaut.graphql.tools.client.GraphQLSession extends io.micronaut.graphql.tools.client.GraphQLHttpClient {
