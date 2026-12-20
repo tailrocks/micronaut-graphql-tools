@@ -65,4 +65,14 @@ abstract class TesterHandlingSpec {
             .assertPath("testerWhoAmI", "alice")
     }
     // end::context[]
+    // tag::extensions[]
+    @Test
+    fun `extensions reach the contributor`() {
+        tester.request("{ testerQueryHash }")
+            .extension("persistedQuery", mapOf("version" to 1, "sha256Hash" to "abc123"))
+            .execute()
+            .assertNoErrors()
+            .assertPath("testerQueryHash", "abc123")
+    }
+    // end::extensions[]
 }

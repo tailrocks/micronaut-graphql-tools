@@ -1,9 +1,9 @@
 package com.example.resolver;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.resolver.SubscriptionResolver;
 import java.util.List;
 import javax.annotation.processing.Generated;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 /**

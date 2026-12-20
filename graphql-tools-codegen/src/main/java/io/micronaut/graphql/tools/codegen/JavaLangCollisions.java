@@ -58,6 +58,9 @@ final class JavaLangCollisions {
             if (options.generateInterface()) {
                 addGenerated(options.packageName(), options.clientInterface());
             }
+            if (options.generateClientClass()) {
+                addGenerated(options.packageName(), options.effectiveClientClass());
+            }
         }
     }
 

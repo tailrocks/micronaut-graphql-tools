@@ -226,8 +226,7 @@ final class Lowering {
         contracts.addAll(typeContracts());
         List<NameClass> nameClasses = nameClasses();
         if (options.generateBindingIndex()) {
-            units.add(new Unit(options.effectiveResolverPackage(), "GraphQLGeneratedBindingsIndex",
-                    "the generated binding index", null));
+            units.add(new Unit(options.effectiveResolverPackage(), "GraphQLGeneratedBindingsIndex", "the generated binding index", null));
         }
         collisions();
         DirectiveAnnotationCheck.check(options, enums, inputs, models, abstractTypes, contracts, nonRepeatable, diagnostics);
@@ -258,11 +257,13 @@ final class Lowering {
         if (options.generateInterface()) {
             units.add(new Unit(options.packageName(), options.clientInterface(), "client interface", null));
         }
+        if (options.generateClientClass()) {
+            units.add(new Unit(options.packageName(), options.effectiveClientClass(), "client class", null));
+        }
         fragmentModelRenames = client.fragmentModelRenames(units.stream().map(Unit::folded));
         collisions();
         checkOptionEntries();
-        return new Ir(enums, inputs, result.models(), result.abstractTypes(), scalars, List.of(), List.of(), result.operations(),
-                result.fragments());
+        return new Ir(enums, inputs, result.models(), result.abstractTypes(), scalars, List.of(), List.of(), result.operations(), result.fragments());
     }
 
     Options options() {
@@ -1586,8 +1587,7 @@ final class Lowering {
             error(Diagnostic.RESERVED_NAME, source + description + " '" + simple + "', which is a " + problem + ".", origin);
         }
         units.add(new Unit(contractNames.packageName(), simple, description, origin));
-        return new ResolverContract(operation, contractNames, operation == null ? TYPE_RESOLVER : MARKERS.get(operation), sourceType,
-                methods, origin);
+        return new ResolverContract(operation, contractNames, operation == null ? TYPE_RESOLVER : MARKERS.get(operation), sourceType, methods, origin);
     }
 
     // the fields of an object or interface type that stay record components or accessors; the others move into a type contract
@@ -1729,8 +1729,7 @@ final class Lowering {
                     + generated.simpleName() + ": it is a " + problem + ". Rename it in the schema or set typeNamePrefix or typeNameSuffix.",
                     type.origin);
         }
-        units.add(new Unit(generated.packageName(), generated.simpleName(), "the " + kindName + " '" + type.name + "' (" + type.origin + ")",
-                type.origin));
+        units.add(new Unit(generated.packageName(), generated.simpleName(), "the " + kindName + " '" + type.name + "' (" + type.origin + ")", type.origin));
     }
 
     private List<NameClass> nameClasses() {

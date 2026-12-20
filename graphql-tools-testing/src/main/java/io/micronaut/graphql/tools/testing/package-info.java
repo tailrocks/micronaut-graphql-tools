@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 /**
- * The in-process tester: {@link io.micronaut.graphql.tools.testing.GraphQLTester} runs a document with variables, a context and
- * headers through the application's GraphQL invocation and returns a
+ * The in-process tester: {@link io.micronaut.graphql.tools.testing.GraphQLTester} runs a document with variables, extensions, a context
+ * and headers through the application's GraphQL invocation and returns a
  * {@link io.micronaut.graphql.tools.testing.GraphQLTestResponse} with data, errors and extensions and fluent assertions on paths
  * and errors.
  *
