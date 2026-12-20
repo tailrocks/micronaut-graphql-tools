@@ -54,6 +54,7 @@ import reactor.core.Disposable;
 import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -304,7 +305,7 @@ public class LibraryGraphQLWsHandler {
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
                 .then(Mono.defer(() -> failed.get() ? Mono.empty() : WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete"))))));
         handle.update(operation
-                .onErrorResume(SubscriptionFailure.class, failure -> finish(state, id, handle, () -> errorOrComplete(session, id, failure.errors(), request)))
+                .onErrorResume(SubscriptionFailure.class, failure -> finish(state, id, handle, () -> inOperationContext(request, () -> errorOrComplete(session, id, failure.errors(), request))))
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
                     return finish(state, id, handle, () -> support.send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
@@ -366,6 +367,25 @@ public class LibraryGraphQLWsHandler {
             LOG.warn("The executor rejected the answer to an operation past the limit of a connection: {}", e.toString());
             session.close(new CloseReason(1013, "Try again later."));
         }
+    }
+
+    /**
+     * Runs {@code terminal} where the customizers of the errors of an operation run for every other error of it: on the executor of the
+     * operations, in the context of the operation (its request, its propagated elements). The error that ends the events of a
+     * subscription is raised on the thread that completes the last write, which may be the event loop, so it is not customized there.
+     * With {@code executor: none} the operations run on the calling thread, and so does this.
+     */
+    private Mono<Void> inOperationContext(AtomicReference<GraphQLExecutionRequest> request, Supplier<Mono<Void>> terminal) {
+        Mono<Void> inContext = Mono.defer(() -> {
+            if (request.get() instanceof ExecutionState operation) {
+                try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                    return terminal.get();
+                }
+            }
+            return terminal.get();
+        });
+        Executor executor = interceptors.executor();
+        return executor == null ? inContext : inContext.subscribeOn(Schedulers.fromExecutor(executor));
     }
 
     /**
