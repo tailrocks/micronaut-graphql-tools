@@ -18,8 +18,12 @@ package io.micronaut.graphql.tools.internal.ws;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.scheduling.TaskScheduler;
+import io.micronaut.websocket.CloseReason;
+import io.micronaut.websocket.WebSocketSession;
 import reactor.core.Disposable;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -39,6 +43,7 @@ import java.util.function.Consumer;
 final class WsSessionState {
 
     static final String KEY = "graphql-tools.ws-session-state";
+    private static final CloseReason INIT_TIMEOUT = new CloseReason(4408, "Connection initialisation timeout.");
 
     private final HttpRequest<?> upgradeRequest;
     private final AtomicBoolean initReceived = new AtomicBoolean();
@@ -65,7 +70,21 @@ final class WsSessionState {
         return initReceived.compareAndSet(false, true);
     }
 
-    void initTimeout(Future<?> timeout) {
+    /**
+     * Bounds the wait for {@code connection_init}, for both sub-protocols: when the wait passes and the connection is neither
+     * acknowledged nor closed, the connection is closed with {@code 4408}. The caller cancels the timer when the connection is
+     * decided or closed or, for the Apollo protocol without an interceptor, on the first valid {@code start}.
+     *
+     * @param scheduler schedules the timeout
+     * @param wait      how long the client may take
+     * @param session   the session to close
+     */
+    void startInitTimeout(TaskScheduler scheduler, Duration wait, WebSocketSession session) {
+        Future<?> timeout = scheduler.schedule(wait, () -> {
+            if (!acknowledged && !closed) {
+                session.close(INIT_TIMEOUT);
+            }
+        });
         initTimeout = timeout;
         if (closed) {
             timeout.cancel(false);

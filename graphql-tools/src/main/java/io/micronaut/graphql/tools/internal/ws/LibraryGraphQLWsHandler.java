@@ -129,11 +129,7 @@ public class LibraryGraphQLWsHandler {
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
         WsSessionState state = new WsSessionState(request);
         session.put(WsSessionState.KEY, state);
-        state.initTimeout(scheduler.schedule(configuration.getConnectionInitWaitTimeout(), () -> {
-            if (!state.acknowledged() && !state.closed()) {
-                session.close(new CloseReason(4408, "Connection initialisation timeout."));
-            }
-        }));
+        state.startInitTimeout(scheduler, configuration.getConnectionInitWaitTimeout(), session);
     }
 
     /**
