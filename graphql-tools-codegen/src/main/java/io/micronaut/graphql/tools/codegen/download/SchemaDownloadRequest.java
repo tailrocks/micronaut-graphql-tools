@@ -52,7 +52,7 @@ public record SchemaDownloadRequest(URI endpoint, Map<String, String> headers, D
 
     /**
      * The default of the limit of the response: 16 MiB, which holds the introspection result of a schema of about 800 types of 25 fields
-     * each, with arguments and descriptions. What is parsed is bounded too, by a number of values that the limit does not change.
+     * each, with arguments and descriptions. What is parsed is bounded too, to one value per 8 bytes of the limit.
      */
     public static final long DEFAULT_MAX_RESPONSE_BYTES = 16L * 1024 * 1024;
 
