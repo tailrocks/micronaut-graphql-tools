@@ -48,10 +48,12 @@ import io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
+import io.micronaut.graphql.tools.internal.execution.persisted.PersistedQueries;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
@@ -141,6 +143,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final HttpStatus timeoutStatus;
     @Nullable
     private final HttpStatus rejectedStatus;
+    @Nullable
+    private final PersistedQueries persisted;
 
     LibraryGraphQLInvocation(GraphQL graphQL, GraphQLExecutionInputCustomizer customizer, GraphQLToolsConfiguration configuration,
                              ExecutorSelector executorSelector, BeanContext beanContext, DataLoaderTable loaders,
@@ -170,6 +174,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.scheduler = timeout == null ? null : beanContext.getBean(TimeoutScheduler.class);
         this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
         this.rejectedStatus = httpStatus(configuration.getHttp().getExecutionRejectedStatus());
+        // null for mode off, so that the request path pays one null check
+        this.persisted = selected ? PersistedQueries.create(configuration, beanContext) : null;
     }
 
     @Nullable
@@ -385,7 +391,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      */
     private final class Execution extends CompletableFuture<ExecutionResult> implements Runnable, BiConsumer<ExecutionResult, Throwable> {
 
-        private final GraphQLInvocationData data;
+        /** The request; a persisted-query request that names a stored text is replaced by one with that text, before the input is built. */
+        private GraphQLInvocationData data;
         private final ExecutionState state;
         private volatile Disposable customizerSubscription;
         @Nullable
@@ -514,10 +521,51 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         private void start() {
             try {
+                if (persisted != null && !resolvePersisted()) {
+                    return;
+                }
                 executeAsync(baseInput());
             } catch (Throwable e) {
                 completeExceptionally(e);
             }
+        }
+
+        /**
+         * Turns a persisted-query request into the text that runs, or answers it with a request error.
+         *
+         * @return false when the operation is answered already
+         */
+        private boolean resolvePersisted() {
+            if (!persisted.applies(data)) {
+                return true;
+            }
+            PersistedQueries.Resolution resolution;
+            try {
+                resolution = persisted.resolve(data);
+            } catch (RuntimeException e) {
+                LOG.error("The PersistedQueryStore failed; the operation is answered with an error", e);
+                complete(contributorFailed());
+                return false;
+            }
+            if (resolution instanceof PersistedQueries.Resolution.Query resolved) {
+                if (!resolved.text().equals(data.getQuery())) {
+                    data = data instanceof ExtensionsInvocationData withExtensions
+                            ? new ExtensionsInvocationData(resolved.text(), data.getOperationName(), data.getVariables(), withExtensions.getExtensions())
+                            : new GraphQLInvocationData(resolved.text(), data.getOperationName(), data.getVariables());
+                }
+                return true;
+            }
+            PersistedQueries.Resolution.Failure failure = (PersistedQueries.Resolution.Failure) resolution;
+            if (state.response() != null) {
+                // a cache must not keep the answer to a hash, which a later request with the text turns into a hit
+                state.response().header(HttpHeaders.CACHE_CONTROL, "no-store");
+            }
+            // no data entry: the operation did not start, so this is a request error (400 under application/graphql-response+json,
+            // and an error message of the WebSocket protocols)
+            complete(ExecutionResultImpl.newExecutionResult()
+                    .addError(GraphqlErrorBuilder.newError().message(failure.message()).extensions(Map.of("code", failure.code())).build())
+                    .build());
+            return false;
         }
 
         private ExecutionInput baseInput() {
@@ -545,10 +593,37 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             return input;
         }
 
-        /** Subscribes the customizer on the subscribing thread, with the subscriber's context; the rest hops. */
-        @SuppressWarnings("unchecked")
+        /**
+         * Subscribes the customizer on the subscribing thread, with the subscriber's context; the rest hops. A request that
+         * persisted queries judge hops first, so that the store is never called on that thread.
+         */
         void startCustomized(ContextView context) {
+            if (persisted != null && executor != null && persisted.applies(data)) {
+                // the store may block, so its lookup does not run on the subscribing thread, which is the event loop for HTTP
+                try {
+                    executor.execute(() -> {
+                        if (state.isCancelled()) {
+                            complete(cancelled());
+                        } else {
+                            inContext(() -> subscribeCustomizer(context));
+                        }
+                    });
+                } catch (RejectedExecutionException e) {
+                    reject(e);
+                } catch (RuntimeException e) {
+                    completeExceptionally(e);
+                }
+                return;
+            }
+            subscribeCustomizer(context);
+        }
+
+        @SuppressWarnings("unchecked")
+        private void subscribeCustomizer(ContextView context) {
             try {
+                if (persisted != null && !resolvePersisted()) {
+                    return;
+                }
                 ExecutionInput input = baseInput();
                 Disposable subscription = Mono.from(customizer.customize(input, state.getHttpRequest(), (MutableHttpResponse<String>) state.response()))
                         .switchIfEmpty(Mono.error(() -> new IllegalStateException("The GraphQLExecutionInputCustomizer "

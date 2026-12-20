@@ -76,7 +76,7 @@ Clients that send the same text with different literals fill the cache with dist
 
 === Guarding the parsed document without losing the cache
 
-An application that wants its own rule over the parsed document, such as a size limit, or that resolves the text of a query before the lookup, such as a persisted-query hash, declares a api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[] bean. It is a link in a chain that ends at the library's cache (or, when `document-cache-size` is `0`, at a lookup that parses and validates every time): it receives the `ExecutionInput` and a function `next` that calls the following link, and returns the future of the entry. Do not set a `PreparsedDocumentProvider` in a `GraphQLBuilderCustomizer` for this: that provider replaces the cache and the decorators, and every request is then parsed and validated again.
+An application that wants its own rule over the parsed document, such as a size limit, or that resolves the text of a query before the lookup, such as a persisted-query hash of your own scheme, declares a api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[] bean. It is a link in a chain that ends at the library's cache (or, when `document-cache-size` is `0`, at a lookup that parses and validates every time): it receives the `ExecutionInput` and a function `next` that calls the following link, and returns the future of the entry. Do not set a `PreparsedDocumentProvider` in a `GraphQLBuilderCustomizer` for this: that provider replaces the cache and the decorators, and every request is then parsed and validated again.
 
 snippet::example.decorator.DocumentDecoratorFactory[project-base="test-suite", source="test", tags="decorator", indent="0"]
 

@@ -108,6 +108,7 @@ Two build settings of the suites come from past failures. The suites build their
 | Client, WebSocket pending-result bound | `example.client.SubscriptionClientTest` | | Java, Kotlin |
 | Shared DataLoader cache | `example.tck.SharedDataLoaderTest` | `shared-data-loader` | Java, Kotlin |
 | Field timeouts | `example.tck.GraphQLToolsTckTest` | `field-timeout` | Java, Kotlin |
+| Persisted queries | `example.persistedqueries.PersistedQueriesTest` | | Java, Kotlin |
 <!-- native-coverage:end -->
 
 The three schemas (`src/main/resources/schema.graphqls`) are copies; `./gradlew :test-suite-java:checkSuiteSchemaParity` (part of `check`) fails when they differ.
@@ -294,6 +295,7 @@ This section tells you which package holds what, which packages you may import f
 | Consume the generated server binding index | `io.micronaut.graphql.tools.generated` (`GraphQLGeneratedBindings`, experimental; normally used by generated code) |
 | Add values to the GraphQL context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLContextContributor`, `GraphQLExecutionRequest`, `GraphQLTransport`, `DataLoaderBatchStatistics`, `GraphQLDataLoaderOptionsCustomizer`) |
 | Set the locale, execution id, root or local context of each operation | `io.micronaut.graphql.tools.execution` (`GraphQLExecutionInputContributor`, experimental) |
+| Keep persisted queries in your own store (`micronaut.graphql.tools.persisted-queries`) | `io.micronaut.graphql.tools.execution` (`PersistedQueryStore`) |
 | Wrap the data fetchers of selected fields | `io.micronaut.graphql.tools.execution` (`GraphQLFieldFetcherDecorator`, `FieldDescriptor`, `FieldExecutionKind`) |
 
 Do not import any type annotated `@Internal`, and nothing from a package named `internal`.
@@ -321,7 +323,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.input` | graphql-tools | Public API | `ArgumentValue` |
 | `io.micronaut.graphql.tools.manifest` | graphql-tools | Public API | `BindingManifest` |
 | `io.micronaut.graphql.tools.generated` | graphql-tools | Public API | Experimental SPI implemented by generated server code; consumed by startup binding |
-| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
+| `io.micronaut.graphql.tools.execution` | graphql-tools | Public API | `GraphQLContextContributor`, the experimental `GraphQLExecutionInputContributor`, the read-only `GraphQLExecutionRequest` that they receive, the `GraphQLTransport` kinds, the `GraphQLExecutionErrors` codes of the execution's own errors, the `PersistedQueryStore` of the persisted-query modes, the `DataLoaderBatchStatistics` of an execution, the `GraphQLDataLoaderOptionsCustomizer` of one batch loader, and `GraphQLFieldFetcherDecorator` with its `FieldDescriptor` and `FieldExecutionKind` |
 | `io.micronaut.graphql.tools.annotation` | graphql-tools | Public API | The annotations of resolver classes, methods, parameters and input classes |
 | `io.micronaut.graphql.tools.resolver` | graphql-tools | Public API | The marker interfaces of resolver contracts: `QueryResolver`, `MutationResolver`, `SubscriptionResolver` and `TypeResolver<T>` |
 | `io.micronaut.graphql.tools.websocket` | graphql-tools | Public API | The connection hook of the `graphql-transport-ws` endpoint: `GraphQLConnectionInterceptor`, the request it receives and the result it returns |
@@ -345,6 +347,7 @@ This is the layout of the code now. `graphql-tools` is the library, `graphql-too
 | `io.micronaut.graphql.tools.internal.error` | graphql-tools | Internal | The default `DataFetcherExceptionHandler` that hides messages and runs the exception mappers, and the mapper of `ConstraintViolationException` |
 | `io.micronaut.graphql.tools.internal.execution` | graphql-tools | Internal | The library's GraphQL invocation: the executor hop, the per-execution state, the lazy DataLoader registry, the wrapper of a subscription stream and the step-aside rules |
 | `io.micronaut.graphql.tools.internal.execution.disconnect` | graphql-tools | Internal | The watcher that tells an execution its client disconnected, and its Netty implementation, active only when the Netty server classes are on the classpath |
+| `io.micronaut.graphql.tools.internal.execution.persisted` | graphql-tools | Internal | The rules of the persisted-query modes (`apq`, `allow-list`) and the default store of the queries |
 | `io.micronaut.graphql.tools.internal.http` | graphql-tools | Internal | The HTTP endpoint that replaces the controller of `micronaut-graphql`, and the negotiation of the response media type and status that the multipart route shares |
 | `io.micronaut.graphql.tools.internal.execution.shared` | graphql-tools | Internal | The cache that executions share for a batch loader: the store with its in-flight entries and the validation of its configuration |
 | `io.micronaut.graphql.tools.internal.execution.timeout` | graphql-tools | Internal | The scheduler of the operation and field timeout timers, which drops a cancelled timer at once, and the per-field timeout instrumentation; it starts no thread until a timeout is configured and a timer is scheduled, and its timer thread only submits the completion and the cancellation of a timed-out operation to the executor of the operations or to its own bounded pool |
