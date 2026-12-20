@@ -746,22 +746,26 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         /**
-         * One tick of the dispatch fallback. The timer thread touches no loader: it only hands the check to the bounded pool
-         * of the scheduler, and does nothing while the hand-off of the previous tick is still pending, so ticks never pile up
-         * behind a slow check or batch. The check runs on that pool: it does nothing after the timeout fired or the client
-         * went away, and when no loader of the registry has a queued key, so an idle execution adds no task to the executor
-         * of the operations; otherwise it submits the dispatch to that executor, or runs it on the pool when there is none.
+         * One tick of the dispatch fallback. The timer thread touches no loader: it only starts the check of the execution on
+         * a virtual thread, and does nothing while the check of the previous tick is still running, so ticks never pile up
+         * behind a slow check or batch. The check does nothing after the timeout fired or the client went away, and when no
+         * loader of the registry has a queued key, so an idle execution adds no task to the executor of the operations;
+         * otherwise it submits the dispatch to that executor, or runs it on its own thread when there is none.
          * The check can block: on java-dataloader 3 the depth of a loader takes the monitor that {@code load} holds
-         * while it runs the load function of a loader with batching disabled. That delays the fallback of this execution only,
-         * never the timers, which is why the check is not made on the timer thread. A subscription is covered only until its
+         * while it runs the load function of a loader with batching disabled. A virtual thread does not pin its carrier on
+         * that monitor (JDK 24 and later), and the {@code submitted} flag allows one check per execution, so a blocked check
+         * delays the fallback of this execution only. It takes nothing from the bounded pool of the scheduler, which the
+         * work of timed-out operations shares, and never delays the timers. A subscription is covered only until its
          * publisher is returned: the result completes then and the timer stops, so a chained load inside an event is not
          * dispatched.
          */
         private final class DispatchFallback implements Runnable {
 
+            private static final String CHECK_THREAD = "graphql-tools-dispatch-fallback";
+
             private final DataLoaderRegistry registry;
             /**
-             * True from the hand-off of a tick until its check, and the dispatch it submitted, end. An executor that accepts a
+             * True from the start of a check until it, and the dispatch it submitted, end. An executor that accepts a
              * task and silently drops it, without throwing, leaves this set, and no further tick of this execution hands off.
              */
             private final AtomicBoolean submitted = new AtomicBoolean();
@@ -776,10 +780,10 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     return;
                 }
                 try {
-                    scheduler.blocking().execute(this::check);
+                    Thread.ofVirtual().name(CHECK_THREAD).start(this::check);
                 } catch (RuntimeException e) {
                     submitted.set(false);
-                    LOG.debug("The scheduler pool did not take the DataLoader dispatch fallback: {}", e.toString());
+                    LOG.debug("The DataLoader dispatch fallback could not start its check: {}", e.toString());
                 }
             }
 

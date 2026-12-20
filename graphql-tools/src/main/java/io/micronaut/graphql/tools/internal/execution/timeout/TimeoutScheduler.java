@@ -33,8 +33,8 @@ import java.util.concurrent.TimeUnit;
  * that finishes in time cancels its timer, and a long timeout would otherwise keep every such timer queued until its
  * deadline. The timer thread only hands work off: the work of a timed-out operation goes to the executor of the
  * operations, and to the bounded pool of this class ({@link #blocking}: 2 to 64 daemon threads) when there is none or
- * the executor does not take it; each tick of the DataLoader dispatch fallback goes to that pool, which checks the
- * loaders off the timer thread. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
+ * the executor does not take it. The DataLoader dispatch fallback does not use that pool: its check, which can block on
+ * a loader, runs on a virtual thread of its own, so that blocked checks cannot exhaust the pool. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
  * the first timer is scheduled, which happens only when an execution timeout, a field timeout or the DataLoader dispatch fallback is configured; its threads are daemon
  * threads that end after a minute without work.
  */
@@ -99,8 +99,8 @@ public class TimeoutScheduler {
 
     /**
      * @return the bounded pool for the work of a timed-out operation when the operations have no executor, or the
-     *         executor does not take it, and for the check of the dispatch fallback, which may block on a loader; it
-     *         rejects the work when its 64 threads are busy
+     *         executor does not take it; it rejects the work when its 64 threads are busy. The check of the dispatch
+     *         fallback does not use it
      */
     public ExecutorService blocking() {
         return blocking;

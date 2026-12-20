@@ -863,7 +863,7 @@ public class GraphQLToolsConfiguration {
          * library dispatches the registry of the execution after this delay and then every
          * {@link #getDataLoaderDispatchFallbackPeriod() period} until the result of the execution is complete, failed, timed
          * out or cancelled. Each dispatch runs on the executor of the operations, with the propagated context of the request
-         * (on the scheduler's bounded pool when the executor is {@code none}), and only when some loader has a queued key. The
+         * (on a virtual thread of its own when the executor is {@code none}), and only when some loader has a queued key. The
          * timer is the one of {@code execution.timeout}. It stops when the result is returned, so a subscription is covered
          * until its publisher is returned, not for the loads inside its events.
          * A dispatch also sends the loads that graphql-java would batch with later ones, so a delay shorter than the usual

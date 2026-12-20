@@ -44,6 +44,7 @@ import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -119,7 +120,7 @@ type Query {
     private static Map<String, Object> seen(List<String> keys) {
         [keys  : new ArrayList<String>(keys),
          marker: PropagatedContext.getOrEmpty().find(Marker).map { it.id() }.orElse('none'),
-         thread: Thread.currentThread().name]
+         thread: Thread.currentThread().name, virtual: Thread.currentThread().virtual]
     }
 
     private ExecutionResult invokeWithMarker(String query) {
@@ -213,7 +214,7 @@ type Query {
         !BATCHES[1].thread.startsWith('graphql-tools-timeout')
     }
 
-    void "the fallback dispatches on the scheduler pool when the operations run on the calling thread, still with the context"() {
+    void "the fallback dispatches on its own virtual thread when the operations run on the calling thread, still with the context"() {
         given:
         startContext(SCHEMA, SPEC, [(KEY): '50ms', 'micronaut.graphql.tools.execution.executor': 'none'])
 
@@ -223,7 +224,8 @@ type Query {
         then:
         result.data == [twice: 'a/1/2']
         BATCHES[1].marker == 'request-1'
-        BATCHES[1].thread.startsWith('graphql-tools-timeout-worker')
+        BATCHES[1].thread == 'graphql-tools-dispatch-fallback'
+        BATCHES[1].virtual
     }
 
     void "without the option no timer is scheduled for an execution with loaders"() {
@@ -399,6 +401,34 @@ type Query {
         cleanup:
         release.countDown()
         blocked?.get(10, TimeUnit.SECONDS)
+    }
+
+    void "the fallback still dispatches the chained load of an execution while every thread of the scheduler pool is busy"() {
+        given: 'blocked checks, or any other work, hold all 64 threads of the shared pool, which then rejects every task'
+        startContext(SCHEMA, SPEC, [(KEY): '20ms'])
+        def pool = applicationContext.getBean(TimeoutScheduler).blocking()
+        int size = 64
+        def parked = new CountDownLatch(size)
+        def freed = new CountDownLatch(1)
+        size.times {
+            pool.execute {
+                parked.countDown()
+                freed.await()
+            }
+        }
+        assert parked.await(10, TimeUnit.SECONDS)
+        assert (pool as ThreadPoolExecutor).activeCount == size
+
+        when: 'another execution chains a second load, which only the fallback dispatches'
+        def pending = invokeAsync('{ twice(key: "a") }').toFuture()
+        ExecutionResult result = pending.get(5, TimeUnit.SECONDS)
+
+        then: 'its checks do not depend on the full pool'
+        result.errors.isEmpty()
+        result.data == [twice: 'a/1/2']
+
+        cleanup:
+        freed.countDown()
     }
 
     void "a delay or a period that is not positive fails the startup"() {
