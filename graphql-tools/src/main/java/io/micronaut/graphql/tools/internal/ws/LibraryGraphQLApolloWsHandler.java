@@ -24,6 +24,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
@@ -93,14 +94,14 @@ public class LibraryGraphQLApolloWsHandler {
      * @param json               reads the messages
      * @param configuration      the Apollo settings
      * @param interceptors       the connection interceptors, in order
-     * @param toolsConfiguration the library's configuration, which names the execution executor
+     * @param toolsConfiguration the library's configuration, which names the execution executor and says whether a persisted-query mode is on
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
     public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
                                          List<GraphQLConnectionInterceptor> interceptors, GraphQLToolsConfiguration toolsConfiguration,
                                          ExecutorSelector executorSelector, BeanContext beanContext) {
-        this.support = new WsSupport(invocation, json);
+        this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.json = json;
         this.configuration = configuration;
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
@@ -245,7 +246,9 @@ public class LibraryGraphQLApolloWsHandler {
             support.send(session, Map.of("type", "error")).subscribe();
             return;
         }
-        if (!(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query) || query.isEmpty()) {
+        Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
+        String query = payload == null ? null : support.queryOf(payload);
+        if (query == null || query.isEmpty() && !support.carriesHash(payload)) {
             LOG.info("Payload was null or query empty for operation {}", id);
             support.send(session, typed(id, "error")).subscribe();
             return;
@@ -253,16 +256,17 @@ public class LibraryGraphQLApolloWsHandler {
         GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
-        if (!state.register(id, handle)) {
+        if (state.register(id, handle, 0) != WsSessionState.Registration.REGISTERED) {
             LOG.info("Already subscribed to operation {}", id);
             return;
         }
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
+        AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(support.execute(data, state, request))
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? WsSupport.asResults(events).map(event -> support.customizeErrors(event, request)).concatMap(event -> result(session, id, event))
+                        ? WsSupport.asResults(events, endedBy).map(event -> support.customizeErrors(event, request)).concatMap(event -> result(session, id, event))
                         : result(session, id, result))
-                .then(Mono.defer(() -> finish(state, id, handle, () -> complete(session, id))));
+                .then(Mono.defer(() -> WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> complete(session, id)))));
         handle.update(operation
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());

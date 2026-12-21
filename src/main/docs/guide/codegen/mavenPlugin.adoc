@@ -50,7 +50,7 @@ The test {tests}/JavaMavenPluginSampleTest.java[JavaMavenPluginSampleTest] asser
 [[codegenMavenPluginClient]]
 == Client mode
 
-With `mode` set to `CLIENT` the goal also reads operation documents and generates the client models of the guide page on code generation. The documents are the files of the `operationDirectories` that match `operationIncludes` and not `operationExcludes`; a directory can be outside the project, and without one the goal reads the documents from `schemaDirectory`. Each execution of a project is one generation unit: it has its own `<id>`, `schemaDirectory`, `packageName` and `outputDirectory`, which holds the manifest of the execution, so an execution whose schema and documents did not change is skipped while another one runs. A module has one type mappings file, so all executions but one set `publishTypeMappings` to `false`; otherwise the resource roots of the executions copy the file over each other. The sample has a catalog client with a directory of operations beside the project an inventory client with its own schema, and the inventory schema again as a client in the legacy style (`clientStyle` `APOLLO_LEGACY`), with its own package:
+With `mode` set to `CLIENT` the goal also reads operation documents and generates the client models of the guide page on code generation. The documents are the files of the `operationDirectories` that match `operationIncludes` and not `operationExcludes`; a directory can be outside the project, and without one the goal reads the documents from `schemaDirectory`. Each execution of a project is one generation unit: it has its own `<id>`, `schemaDirectory`, `packageName` and `outputDirectory`, which holds the manifest of the execution, so an execution whose schema and documents did not change is skipped while another one runs. A module has one type mappings file, so all executions but one set `publishTypeMappings` to `false`; otherwise the resource roots of the executions copy the file over each other. An execution with `publishTypeMappings` set to `false` writes no stamp either, so a client of that execution has no stamped packages: its builder needs `modelPackages(...)` or `objectMapper(...)` (see <<clientStampedMapper,A client without a mapper>>). The sample has a catalog client with a directory of operations beside the project an inventory client with its own schema, and the inventory schema again as a client in the legacy style (`clientStyle` `APOLLO_LEGACY`), with its own package:
 
 [source,xml]
 ----
@@ -81,7 +81,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `publishTypeMappings` | `micronaut.graphql.tools.codegen.publish.type.mappings` | `true`
 | `outputDirectory` | `micronaut.graphql.tools.codegen.output.directory` | `${project.build.directory}/generated-sources/graphql-tools`
 | `language` | `micronaut.graphql.tools.codegen.language` | `JAVA`
-| `compatibility` | `micronaut.graphql.tools.codegen.compatibility` | `NONE`
+| `compatibility` | `micronaut.graphql.tools.codegen.compatibility` | `NONE`; `THIRD_PARTY_CODEGEN` or `GENERATED_TYPES_CLIENT`, the <<codegenClientPreset,client preset>>
 | `mode` | `micronaut.graphql.tools.codegen.mode` | `SERVER`
 | `packageName` | `micronaut.graphql.tools.codegen.package.name` | required
 | `modelPackage` | `micronaut.graphql.tools.codegen.model.package` | `<packageName>.model`
@@ -128,7 +128,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `referenceDirectory` | `micronaut.graphql.tools.codegen.reference.directory` | unset (off); a directory relative to the project base directory; the goal checks the generated files against it
 | `refresh` | `micronaut.graphql.tools.codegen.refresh` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory`
 | `scalarWireForms` | none (a map) | empty, plus the presets of client mode
-| `unmappedScalars` | `micronaut.graphql.tools.codegen.unmapped.scalars` | `ERROR`
+| `unmappedScalars` | `micronaut.graphql.tools.codegen.unmapped.scalars` | `ERROR`, `OBJECT` with the client preset
 | `scalarCompatibility` | `micronaut.graphql.tools.codegen.scalar.compatibility` | `NONE`; `GRAPHQL_JAVA_DATETIME` is the wire of a server with the scalars profile of the same name; client mode only
 | `scalarCodecs` | none (a map) | empty
 | `nameConstants` | `micronaut.graphql.tools.codegen.name.constants` | `FIELDS`
@@ -142,9 +142,9 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `generateInterface` | `micronaut.graphql.tools.codegen.generate.interface` | `false`
 | `generateClientClass` | `micronaut.graphql.tools.codegen.generate.client.class` | `false`
 | `clientClass` | `micronaut.graphql.tools.codegen.client.class` | empty: `<clientInterface>Operations`
-| `clientStyle` | `micronaut.graphql.tools.codegen.client.style` | `DEFAULT`
-| `clientPackageLayout` | `micronaut.graphql.tools.codegen.client.package.layout` | `FLAT`
-| `operationPackages` | `micronaut.graphql.tools.codegen.operation.packages` | `MODEL`
+| `clientStyle` | `micronaut.graphql.tools.codegen.client.style` | `DEFAULT`, `APOLLO_LEGACY` with the client preset
+| `clientPackageLayout` | `micronaut.graphql.tools.codegen.client.package.layout` | `FLAT`, `SPLIT` with the client preset
+| `operationPackages` | `micronaut.graphql.tools.codegen.operation.packages` | `MODEL`, `SOURCE` with the client preset
 | `typePackage` | `micronaut.graphql.tools.codegen.type.package` | empty: `<modelPackage>.type`
 | `fragmentPackage` | `micronaut.graphql.tools.codegen.fragment.package` | empty: `<modelPackage>.fragment`
 | `clientInterface` | `micronaut.graphql.tools.codegen.client.interface` | `Client`
@@ -152,7 +152,7 @@ A parameter is a component of `Options` of the generator, with the same name and
 | `clientSchema` | `micronaut.graphql.tools.codegen.client.schema` | empty
 | `duplicateTypes` | `micronaut.graphql.tools.codegen.duplicate.types` | `ERROR`
 | `duplicateOperations` | `micronaut.graphql.tools.codegen.duplicate.operations` | `ERROR`
-| `deprecatedRequiredInputs` | `micronaut.graphql.tools.codegen.deprecated.required.inputs` | `ERROR`
+| `deprecatedRequiredInputs` | `micronaut.graphql.tools.codegen.deprecated.required.inputs` | `ERROR`, `ALLOW` with the client preset
 |===
 
 `includes` and `excludes` are globs relative to `schemaDirectory`; the selected files are read in the order of their relative path. `operationIncludes` and `operationExcludes` select the operation documents of client mode in the same way, from each of the `operationDirectories`. An empty element is an absent value in Maven, which has the default, so the options that name a class and are empty for none (`generatedAnnotation` and `nullableAnnotation`) take the word `none` for no annotation. A list is written as child elements and a map by key: `<excludes><exclude>**/draft/**</exclude></excludes>` is a list of one glob, `<typeMappings><Date>java.time.LocalDate</Date></typeMappings>` is a map of one entry, and `<generatedAnnotation>none</generatedAnnotation>` writes no `@Generated`.
@@ -176,7 +176,7 @@ include::{samples}/maven-plugin-groovy/pom.xml[tags=groovy-sources]
 
 A module that depends on another module that ran the generator needs no `typeMappings` entry for the types of that module. With `typeMappingsFromDependencies` on (the default), the goal resolves the compile dependencies and reads `META-INF/micronaut-graphql-tools/type-mappings.properties` from their jars and class directories, below the `typeMappings` parameter. For a mapped project in the same reactor, it reads the producer's generated resource root directly, so the mapping is available during `generate-sources`, before Maven makes the producer's classes available at `compile`. With `false` the dependencies are not read, and a type that the schema does not define and no `typeMappings` entry maps is the error `[unknown-type]`.
 
-The goal writes the file of the module itself to `<outputDirectory>/resources/META-INF/micronaut-graphql-tools/type-mappings.properties` and adds `<outputDirectory>/resources` to the resources of the project, so it is in the jar of the module and the modules that depend on it read it. The file lists the types that the module generates and the custom scalars it maps, and exists only when there is one. The goal also writes `META-INF/micronaut-graphql-tools/codegen.properties` to the same resource root: it holds the version of the generator, and the client compares it with its own version at startup (see <<clientVersionCheck,Version check>>). With `publishTypeMappings` set to `false` the goal writes neither file and adds no resource root, which an execution of a module that has several clients does.
+The goal writes the file of the module itself to `<outputDirectory>/resources/META-INF/micronaut-graphql-tools/type-mappings.properties` and adds `<outputDirectory>/resources` to the resources of the project, so it is in the jar of the module and the modules that depend on it read it. The file lists the types that the module generates and the custom scalars it maps, and exists only when there is one. The goal also writes `META-INF/micronaut-graphql-tools/codegen.properties` to the same resource root: it holds the version of the generator and the packages of the generated models, inputs, enums, scalar codecs and operation variables, and the client compares the version with its own version at startup (see <<clientVersionCheck,Version check>>). One execution publishes the type mappings and the stamp, and that stays the layout to use: a module has one type mappings file, and the clients of the executions that do not publish need `modelPackages(...)`. When several executions do publish, the stamp is the union: each one writes its packages and those of the executions before it, and only the resource root of the last of them supplies the stamp to the resources goal, so the jar holds the union whatever the order in which Maven copies the roots and whichever execution changed. An execution that finds a stamp of another generator version fails, as the Gradle plugin does for its specs. With `publishTypeMappings` set to `false` the goal writes neither file and adds no resource root, which an execution of a module that has several clients does.
 
 Maven's standard resources goal can leave an old copy under `target/classes` when a generated mapping is removed. Run `mvn clean` before compiling, packaging or running the producer after removing a mapping, so the compile class path cannot read that stale copy. {tests}/MavenReactorMappingsSampleTest.java[MavenReactorMappingsSampleTest] verifies generation before compile, compilation of the reactor and removal of a mapping after clean.
 

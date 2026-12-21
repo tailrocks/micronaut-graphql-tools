@@ -54,7 +54,8 @@ public abstract class GraphQLToolsExtension {
 
     /**
      * Whether the plugin adds the library that the generated code uses to {@code implementation}: {@code micronaut-graphql-tools}
-     * for the mode {@code SERVER}, {@code micronaut-graphql-tools-client} for {@code CLIENT}. The default is {@code true}.
+     * for the mode {@code SERVER}, {@code micronaut-graphql-tools-client} for {@code CLIENT}. The default is {@code true}, and
+     * {@code false} under the client convention {@code io.micronaut.graphql.tools.client}.
      *
      * @return the property
      */

@@ -26,13 +26,13 @@ import java.util.stream.Collectors
 import java.util.stream.Stream
 
 /**
- * Every Java package of the library, binding, processor, scalars, micrometer, opentelemetry, upload, security, testing, client, codegen, Maven plugin, Gradle plugin and TCK modules is documented by a package-info.java, is small
+ * Every Java package of the library, binding, processor, scalars, micrometer, opentelemetry, upload, security, testing, client, client testing, codegen, Maven plugin, Gradle plugin and TCK modules is documented by a package-info.java, is small
  * enough to have one responsibility, and is listed in the API map (CONTRIBUTING.md, section API map) with an audience that
  * agrees with the @Internal marker of the package. The checks read the sources, so they hold on every JDK.
  */
 class PackageDocumentationSpec extends Specification {
 
-    static final List<String> MODULES = ['graphql-tools', 'graphql-tools-binding', 'graphql-tools-processor', 'graphql-tools-scalars', 'graphql-tools-micrometer', 'graphql-tools-opentelemetry', 'graphql-tools-upload', 'graphql-tools-security', 'graphql-tools-testing', 'graphql-tools-client', 'graphql-tools-codegen', 'graphql-tools-maven-plugin', 'graphql-tools-gradle-plugin', 'test-suite-tck']
+    static final List<String> MODULES = ['graphql-tools', 'graphql-tools-binding', 'graphql-tools-processor', 'graphql-tools-scalars', 'graphql-tools-micrometer', 'graphql-tools-opentelemetry', 'graphql-tools-upload', 'graphql-tools-security', 'graphql-tools-testing', 'graphql-tools-client', 'graphql-tools-client-testing', 'graphql-tools-codegen', 'graphql-tools-maven-plugin', 'graphql-tools-gradle-plugin', 'test-suite-tck']
     static final int MAX_TYPES = 15
 
     /** A package over the limit needs an entry here, with the reason and the issue that removes it. */

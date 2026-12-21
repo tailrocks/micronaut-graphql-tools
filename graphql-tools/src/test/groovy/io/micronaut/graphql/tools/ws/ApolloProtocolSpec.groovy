@@ -24,6 +24,7 @@ import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.BeanContext
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
+import io.micronaut.graphql.tools.config.PersistedQueryMode
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData
 import io.micronaut.graphql.tools.internal.ws.ApolloWsConfiguration
 import io.micronaut.graphql.tools.internal.ws.LibraryGraphQLApolloWsHandler
@@ -56,6 +57,7 @@ class ApolloProtocolSpec extends Specification {
     List<CloseReason> closed = []
     List<GraphQLConnectionInterceptor> interceptors = []
     boolean keepAlive = true
+    PersistedQueryMode persistedMode = PersistedQueryMode.OFF
     boolean sendFails = false
     List<WeakReference<Map>> parsedRefs = []
 
@@ -101,6 +103,53 @@ class ApolloProtocolSpec extends Specification {
         then:
         sent*.type == ['error', 'complete', 'error']
         sent*.id == ['7', '7', '8']
+    }
+
+    def "a start with a persistedQuery extension and an empty or no query reaches the invocation, and one without the extension is an error"() {
+        given:
+        persistedMode = mode
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage('{"id":"7","type":"start","payload":{' + member + '"extensions":{"persistedQuery":{"version":1,"sha256Hash":"' + '0' * 64 + '"}}}}', session)
+
+        then:
+        sent*.type == ['data', 'complete']
+        received.size() == 1
+        received[0].query == ''
+        received[0] instanceof ExtensionsInvocationData
+        received[0].extensions.persistedQuery.sha256Hash == '0' * 64
+
+        when: 'an empty query without the extension, or with a null one, is refused as before'
+        sent.clear()
+        handler.onMessage('{"id":"8","type":"start","payload":{"query":"","extensions":{"persistedQuery":null}}}', session)
+        handler.onMessage('{"id":"9","type":"start","payload":{"query":""}}', session)
+
+        then:
+        sent*.type == ['error', 'error']
+        received.size() == 1
+
+        where:
+        [mode, member] << [[PersistedQueryMode.APQ, PersistedQueryMode.ALLOW_LIST], ['"query":"",', '']].combinations()
+    }
+
+    def "with persisted queries off a start without a query is an error, whatever its extensions say"() {
+        given:
+        def hash = '{"persistedQuery":{"version":1,"sha256Hash":"' + '0' * 64 + '"}}'
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+        sent.clear()
+        handler.onMessage('{"id":"7","type":"start","payload":{"extensions":' + hash + '}}', session)
+        handler.onMessage('{"id":"8","type":"start","payload":{"query":"","extensions":' + hash + '}}', session)
+
+        then:
+        sent*.type == ['error', 'error']
+        sent*.id == ['7', '8']
+        received.isEmpty()
     }
 
     def "a subscription sends data for each event and complete at its end, and stop cancels it with a complete"() {
@@ -503,6 +552,7 @@ class ApolloProtocolSpec extends Specification {
         ApolloWsConfiguration configuration = new ApolloWsConfiguration()
         configuration.keepAliveEnabled = keepAlive
         GraphQLToolsConfiguration toolsConfiguration = new GraphQLToolsConfiguration()
+        toolsConfiguration.persistedQueries.mode = persistedMode
         toolsConfiguration.execution.executor = 'none'
         def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, interceptors, toolsConfiguration,
                 Mock(ExecutorSelector), Mock(BeanContext))

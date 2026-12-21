@@ -2,7 +2,7 @@
 
 NOTE: These artifacts are milestone previews from this repository. They are not affiliated with, and not published by, the Micronaut Foundation or the Micronaut team, even though the group id is `io.micronaut.graphql.tools`.
 
-The Gradle plugin has the id `io.micronaut.graphql.tools` and the version of the library. Nothing is published to the Gradle Plugin Portal or to Maven Central, so a build resolves the plugin from a repository that it declares in `pluginManagement`, from Maven Local, or from an included build (<<distribution,Distribution>>). Without a GitHub Packages token, see <<prereleaseWithoutCredentials,Resolving a pre-release without credentials>>.
+The Gradle plugin has the id `io.micronaut.graphql.tools` and the version of the library. A second id, `io.micronaut.graphql.tools.client`, is the <<codegenGradlePluginClientConvention,client convention>> of a module that only generates a client, with the same version and from the same repository. Nothing is published to the Gradle Plugin Portal or to Maven Central, so a build resolves the plugin from a repository that it declares in `pluginManagement`, from Maven Local, or from an included build (<<distribution,Distribution>>). Without a GitHub Packages token, see <<prereleaseWithoutCredentials,Resolving a pre-release without credentials>>.
 
 [[codegenGradlePluginSetup]]
 == Apply the plugin
@@ -69,6 +69,36 @@ include::{samples}/gradle-dsl/groovy/build.gradle.groovy[tags=imports;assignment
 ----
 
 The schema directory of the samples holds a file `draft/Draft.graphqls` that does not parse, so the build passes only when `excludes` keeps it out. `GradleDslSamplesTest` builds both samples, and appends each unsupported form of the table to a copy of the sample to check that it fails.
+
+[[codegenGradlePluginClientConvention]]
+== The client convention plugin
+
+A module that only generates a client repeats the same setup: the mode `CLIENT`, the client library as an `api` dependency, so that a module that depends on this one sees the library that the generated types name, the BOM, and no server runtime. The plugin `io.micronaut.graphql.tools.client` does it. It is a plugin of its own, not a switch of `graphqlTools`, because it changes the project (the plugins it applies and the dependencies it declares), which an extension property is a poor place for; it applies `io.micronaut.graphql.tools`, so a build applies one of the two ids and the extension, the specs and the tasks are the ones of this page.
+
+The plugin does this when it is applied:
+
+* It applies `java-library` and `io.micronaut.graphql.tools`.
+* Every spec has the mode `CLIENT` (a spec that sets `mode = Mode.SERVER` keeps it), and the spec `main` exists without a call of `codegen { }`.
+* `modelPackage` is `packageName` unless it is set, so the generated request classes and models are in the package that you name.
+* `micronaut-graphql-tools-client` is an `api` dependency, and `micronaut-graphql-tools-bom` at the version of the plugin is imported to `api` and to `annotationProcessor`, so the artifacts of this library need no version. The plugin's own `implementation` dependency is off (`addRuntimeDependency` is `false` until the build sets it), and the server runtime is never added.
+
+It does not add Micronaut Serialization. The application that runs the client brings the implementation (`io.micronaut.serde:micronaut-serde-jackson`), and the module declares what compiling the generated types needs: the processor of Micronaut Serialization in `annotationProcessor` (`kapt` and `ksp` count too), and the Jackson module, which brings the Jackson annotations that the generated types use, in `api`, `implementation`, `compileOnly` or `runtimeOnly`; `compileOnly` is enough when the application declares it. When the project declares neither the processor nor a Serialization module, the plugin logs one warning that names each missing dependency and does not fail the build. The warning is logged while Gradle configures the project, so with the configuration cache it appears on the run that stores the cache entry.
+
+[source,kotlin]
+----
+include::{samples}/client-convention/client/build.gradle.kts[tags=imports;convention]
+----
+
+The preset in the snippet is optional. It is the <<codegenClientPreset,preset of a generated-types client>>, which sets the five options of a migrated client as defaults. A module that depends on this one declares nothing about the client library:
+
+[source,kotlin]
+----
+include::{samples}/client-convention/app/build.gradle.kts[tags=app]
+----
+
+The marker of the plugin id `io.micronaut.graphql.tools.client` has the group `io.micronaut.graphql.tools.client`, as the marker of every plugin has the group of its id. A repository filter that lists only the group `io.micronaut.graphql.tools`, which holds the artifacts of the library, does not match it: use `includeGroupAndSubgroups("io.micronaut.graphql.tools")` in `pluginManagement`. `PublishingFunctionalSpec` resolves the id from a repository through its marker.
+
+`ClientConventionFunctionalSpec` checks the plugin with TestKit, with the configuration cache, on Gradle 9.1 and on the current Gradle, and `ClientConventionSampleTest` builds the sample above.
 
 [[codegenGradlePluginSpecs]]
 == The container of specs
@@ -206,4 +236,4 @@ The server-only contract options (`rootContracts`, `typeContracts`, `resolverFie
 
 The option `modelInterfaces` is a list of fully qualified interface names, set as `modelInterfaces = listOf("java.io.Serializable")` in the Kotlin DSL or `modelInterfaces = ['java.io.Serializable']` in the Groovy DSL; the default is empty. Every generated record, bean, Kotlin class and input type of the spec implements the listed interfaces besides the schema's own, and the generator checks each name against the compile class path of the project, so a name that is a class fails the task with a message that names `modelInterfaces`. The compile class path is an input of the task, empty while the list is empty, so a changed interface class or jar re-runs the task, and the up-to-date check covers the list itself as an option. The same option is documented for Maven in the Maven plugin page and in the <<generatorOptions,options page>>.
 
-Two properties of a spec exist for builds with several clients. `enabled = false` turns a spec off: the spec `main` is in every build, so a build with only named specs disables it, and a disabled spec skips its task, adds no source directory and no dependency, and needs no package. `publishTypeMappings = false` keeps the type mappings file and the version stamp `codegen.properties` of a spec out of the resources of the module (the client compares the stamp with its own version at startup, see <<clientVersionCheck,Version check>>). The plugin merges the resources of all enabled specs that publish them into one module resource root. Identical mappings are coalesced; a different class for the same GraphQL type fails with a diagnostic naming both specs. The guide page on code generation shows the two layouts, one canonical schema and set of operations for several modules and one spec for each client in one module. `ClientModeFunctionalSpec`, `ClientLayoutsFunctionalSpec` and `ClientSourceSetsFunctionalSpec` run them on Gradle 9.1 and the current Gradle.
+Two properties of a spec exist for builds with several clients. `enabled = false` turns a spec off: the spec `main` is in every build, so a build with only named specs disables it, and a disabled spec skips its task, adds no source directory and no dependency, and needs no package. `publishTypeMappings = false` keeps the type mappings file and the version stamp `codegen.properties` of a spec out of the resources of the module (the client compares the stamp with its own version at startup, see <<clientVersionCheck,Version check>>); a client of such a spec has no stamped packages, so its builder needs `modelPackages(...)` or `objectMapper(...)`, see <<clientStampedMapper,A client without a mapper>>. The plugin merges the resources of all enabled specs that publish them into one module resource root: the specs must stamp one version, and the stamp of the module lists the packages of all of them. Identical mappings are coalesced; a different class for the same GraphQL type fails with a diagnostic naming both specs. The guide page on code generation shows the two layouts, one canonical schema and set of operations for several modules and one spec for each client in one module. `ClientModeFunctionalSpec`, `ClientLayoutsFunctionalSpec` and `ClientSourceSetsFunctionalSpec` run them on Gradle 9.1 and the current Gradle.

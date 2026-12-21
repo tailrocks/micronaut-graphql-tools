@@ -95,7 +95,7 @@ class ClosedClientSpec extends Specification {
     /** What the builder does for a client that owns its transport, with the transport that the test chooses. */
     private GraphQLHttpClient.Managed owning(HttpClient transport) {
         GraphQLHttpClientFactory.createManaged(transport, GraphQLCodec.create(mapper), "$base/graphql".toString(), '/graphql',
-                CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.EMPTY_OBSERVERS, null, [:], java.time.Clock.systemUTC(), false, transport)
+                CookieJar.Limits.DEFAULT, DefaultGraphQLHttpClient.EMPTY_OBSERVERS, null, [:], java.time.Clock.systemUTC(), false, transport, null)
     }
 
     private GraphQLHttpClient.Managed borrowing(HttpClient transport) {

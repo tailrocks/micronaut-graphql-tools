@@ -43,6 +43,12 @@ gradlePlugin {
             displayName = "Micronaut GraphQL Tools"
             description = "Generates Java, Kotlin or Groovy sources from GraphQL schema files and wires the compile-time checks."
         }
+        register("graphqlToolsClient") {
+            id = "io.micronaut.graphql.tools.client"
+            implementationClass = "io.micronaut.graphql.tools.gradle.ClientConventionPlugin"
+            displayName = "Micronaut GraphQL Tools client"
+            description = "Sets up a module that only generates a GraphQL client: the client mode, the client library as an api dependency and the BOM."
+        }
     }
 }
 
@@ -99,7 +105,11 @@ tasks.register<Test>("functionalTest") {
     // generator repository, so they run one after the other.
     maxParallelForks = 1
     systemProperty("junit.jupiter.execution.parallel.enabled", "false")
-    dependsOn(":micronaut-graphql-tools-codegen:publishAllPublicationsToBuildRepository", "publishAllPublicationsToBuildRepository")
+    // every module that a scenario resolves from the build repository: the generator, the plugin, and the library, its processor (with
+    // the binding rules it depends on), the client and the BOM. The task publishes them itself, so it runs on its own (the CI leg `plugin`).
+    dependsOn(listOf(":micronaut-graphql-tools", ":micronaut-graphql-tools-binding", ":micronaut-graphql-tools-processor", ":micronaut-graphql-tools-bom",
+        ":micronaut-graphql-tools-client", ":micronaut-graphql-tools-codegen").map { "$it:publishAllPublicationsToBuildRepository" })
+    dependsOn("publishAllPublicationsToBuildRepository")
     inputs.dir(functionalTestRepository).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repository")
     systemProperty("plugin.repository", functionalTestRepository.get().asFile.absolutePath)
     systemProperty("plugin.version", project.version.toString())
@@ -114,8 +124,9 @@ tasks.register<Test>("functionalTest") {
     // the root build's download retry settings, which each scenario repeats in its gradle.properties (the root's file is not read there)
     systemProperty("plugin.plugin-repositories", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.pluginRepositoriesProperty())
     systemProperty("plugin.download-retry", io.micronaut.graphql.tools.nestedbuild.NestedBuildProperties.downloadRetryProperty(rootProject.file("gradle.properties").readText()))
-    // the client scenarios resolve the client library that the generated client code uses
-    dependsOn(":micronaut-graphql-tools-client:publishAllPublicationsToBuildRepository")
+    // the client scenarios resolve the client library that the generated client code uses, and the convention plugin imports the BOM
+    dependsOn(":micronaut-graphql-tools-client:publishAllPublicationsToBuildRepository",
+        ":micronaut-graphql-tools-bom:publishAllPublicationsToBuildRepository")
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true
