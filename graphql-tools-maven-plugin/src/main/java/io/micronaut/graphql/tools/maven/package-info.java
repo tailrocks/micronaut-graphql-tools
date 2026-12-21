@@ -19,9 +19,11 @@
  * generator, writes the generated files, removes the files that an earlier run generated and the current run does not, skips a
  * run whose inputs did not change, and registers the generated source directory of the language with the project. The
  * {@code export-schema} goal ({@link io.micronaut.graphql.tools.maven.ExportSchemaMojo}) starts the application on its runtime
- * class path and writes the bound schema as SDL and introspection JSON.
+ * class path and writes the bound schema as SDL and introspection JSON. The {@code download-schema} goal
+ * ({@link io.micronaut.graphql.tools.maven.DownloadSchemaMojo}) has no default phase: it asks a GraphQL endpoint for its schema by
+ * introspection and writes it as SDL for the generation to read.
  *
- * <p><b>Audience.</b> Build-tool surface. The goals generate, verify and export-schema and their parameters are supported; the
+ * <p><b>Audience.</b> Build-tool surface. The goals generate, verify, export-schema and download-schema and their parameters are supported; the
  * mojo classes are build-tool internals, not frozen for 1.0. Every
  * other type of the package is package-private. An application never has the plugin on its class path.</p>
  */

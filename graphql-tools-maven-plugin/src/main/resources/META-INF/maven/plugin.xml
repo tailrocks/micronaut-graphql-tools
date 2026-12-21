@@ -6,7 +6,7 @@
 -->
 <plugin>
   <name>Micronaut GraphQL Tools Maven Plugin</name>
-  <description>Generates sources from GraphQL schema files, verifies the compiled application, and exports the bound schema.</description>
+  <description>Generates sources from GraphQL schema files, verifies the compiled application, exports the bound schema, and downloads the schema of a remote server.</description>
   <groupId>io.micronaut.graphql.tools</groupId>
   <artifactId>micronaut-graphql-tools-maven-plugin</artifactId>
   <version>@version@</version>
@@ -821,6 +821,81 @@
         <javaExecutable implementation="java.io.File">${micronaut.graphql.tools.verify.java-executable}</javaExecutable>
         <manifestFile implementation="java.io.File" default-value="${project.build.directory}/reports/graphql-tools/binding.manifest">${micronaut.graphql.tools.verify.manifest-file}</manifestFile>
         <skip implementation="boolean" default-value="false">${micronaut.graphql.tools.verify.skip}</skip>
+      </configuration>
+    </mojo>
+    <mojo>
+      <goal>download-schema</goal>
+      <description>Posts the standard introspection query to a GraphQL endpoint and writes the schema as SDL to a file that the generate goal reads. It is not bound to a phase, so a build reads the network only when the goal is run or bound on purpose.</description>
+      <requiresDirectInvocation>false</requiresDirectInvocation>
+      <requiresProject>true</requiresProject>
+      <requiresReports>false</requiresReports>
+      <aggregator>false</aggregator>
+      <requiresOnline>true</requiresOnline>
+      <inheritedByDefault>true</inheritedByDefault>
+      <implementation>io.micronaut.graphql.tools.maven.DownloadSchemaMojo</implementation>
+      <language>java</language>
+      <instantiationStrategy>per-lookup</instantiationStrategy>
+      <executionStrategy>once-per-session</executionStrategy>
+      <threadSafe>true</threadSafe>
+      <parameters>
+        <parameter>
+          <name>skip</name>
+          <type>boolean</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>Skips the goal.</description>
+        </parameter>
+        <parameter>
+          <name>endpoint</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The URL of the GraphQL endpoint, http or https, without user info. Required. Its path and query are sent and never shown: a message names the endpoint as its origin followed by (path not shown).</description>
+        </parameter>
+        <parameter>
+          <name>headers</name>
+          <type>java.util.Map</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The headers to send, by name. A value can use a Maven expression such as ${env.API_TOKEN}.</description>
+        </parameter>
+        <parameter>
+          <name>outputFile</name>
+          <type>java.io.File</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The file that receives the SDL; its directories are created.</description>
+        </parameter>
+        <parameter>
+          <name>connectTimeout</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The longest time to wait for the connection, an ISO-8601 duration such as PT10S.</description>
+        </parameter>
+        <parameter>
+          <name>readTimeout</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The longest time to wait for the answer of the server, an ISO-8601 duration such as PT30S.</description>
+        </parameter>
+        <parameter>
+          <name>maxResponseBytes</name>
+          <type>java.lang.String</type>
+          <required>false</required>
+          <editable>true</editable>
+          <description>The most bytes of the response of the server that are read, a whole number such as 16777216; the largest value is 268435456.</description>
+        </parameter>
+      </parameters>
+      <configuration>
+        <skip implementation="boolean" default-value="false">${micronaut.graphql.tools.schema.download.skip}</skip>
+        <endpoint implementation="java.lang.String">${micronaut.graphql.tools.schema.download.endpoint}</endpoint>
+        <headers implementation="java.util.Map"/>
+        <outputFile implementation="java.io.File" default-value="${project.basedir}/src/main/resources/graphql/remote-schema.graphqls">${micronaut.graphql.tools.schema.download.output.file}</outputFile>
+        <connectTimeout implementation="java.lang.String" default-value="PT10S">${micronaut.graphql.tools.schema.download.connect.timeout}</connectTimeout>
+        <readTimeout implementation="java.lang.String" default-value="PT30S">${micronaut.graphql.tools.schema.download.read.timeout}</readTimeout>
+        <maxResponseBytes implementation="java.lang.String" default-value="16777216">${micronaut.graphql.tools.schema.download.max.response.bytes}</maxResponseBytes>
       </configuration>
     </mojo>
   </mojos>

@@ -13,6 +13,7 @@ dependencies {
     compileOnly(libs.maven.plugin.annotations)
 
     testImplementation(mnTest.micronaut.test.spock)
+    testImplementation(mn.groovy.json)
     testImplementation("org.spockframework:spock-junit4")
     testImplementation(libs.maven.plugin.api)
     testImplementation(libs.maven.core)

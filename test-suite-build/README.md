@@ -55,6 +55,7 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   unchanged execution skipped while the other runs again after an edit of a document beside the project, the include and exclude rules, one
   `[duplicate-operation]` error that names both files (identical documents, different selections, different arguments), and the same
   output for any order of files and directories.
+- `samples/gradle-plugin-download` and `samples/maven-plugin-download`: the download task and the download goal of the guide, with a client spec or execution that generates from the downloaded file (the Gradle one also in the Groovy DSL under `modes/groovy-dsl`). `GradlePluginDownloadSampleTest` and `MavenPluginDownloadSampleTest` run them against `IntrospectionServer`, a local endpoint that answers with `src/test/resources/introspection/catalog.json`, and assert the written SDL, the generation from it, that a build that does not name the task or goal asks no server, that no output shows the header value, and a failed download (the Maven test also an offline build).
 - `samples/gradle-plugin-client`: a consumer that applies `io.micronaut.graphql.tools` by its marker, with only `build/repo` and Maven Central as repositories. It imports
   the Micronaut platform and the library BOM and declares the runtime, the processor and a CLIENT-mode spec. `GradlePluginConsumerTest` builds it: the generator,
   the client library, the runtime, the processor and the BOM resolve at the version of the plugin (`toolsVersions` lists them), the generated client

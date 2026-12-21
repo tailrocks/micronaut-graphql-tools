@@ -71,7 +71,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * generator (the bucket {@value #CODEGEN_CONFIGURATION} and the resolvable {@value #CODEGEN_CLASSPATH_CONFIGURATION}), one
  * {@link GenerateGraphQLTask} per {@link CodegenSpec}, wires its sources to the source set of its language, and wires the merged
  * resources to the main resource source set. When the Java plugin is applied, it registers {@code verifyGraphQL} to verify the compiled
- * application and {@code exportGraphQLSchema} to write the bound runtime schema.
+ * application and {@code exportGraphQLSchema} to write the bound runtime schema. {@code downloadGraphQLSchema} downloads the schema of a
+ * remote server, and no other task depends on it.
  */
 public class GraphQLToolsPlugin implements Plugin<Project> {
 
@@ -133,6 +134,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         extension.getCodegenSpecs().all(spec -> configure(project, extension, spec));
         PostCompileVerificationWiring.wire(project, version);
         SchemaExportWiring.wire(project);
+        SchemaDownloadWiring.wire(project, extension);
         CompileTimeWiring.wire(project, extension);
         SchemaIndexWiring.wire(project, extension);
 

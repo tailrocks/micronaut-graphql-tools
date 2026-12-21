@@ -95,6 +95,33 @@ public abstract class io.micronaut.graphql.tools.gradle.CodegenSpec implements o
   public void scalars(org.gradle.api.Action<? super org.gradle.api.NamedDomainObjectContainer<io.micronaut.graphql.tools.gradle.ScalarSpec>>);
 }
 
+public abstract class io.micronaut.graphql.tools.gradle.DownloadGraphQLSchemaTask extends org.gradle.api.DefaultTask {
+  protected abstract org.gradle.workers.WorkerExecutor getWorkerExecutor();
+  public abstract org.gradle.api.file.ConfigurableFileCollection getGeneratorClasspath();
+  public abstract org.gradle.api.file.RegularFileProperty getOutputFile();
+  public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getHeaders();
+  public abstract org.gradle.api.provider.Property<java.lang.Long> getMaxResponseBytes();
+  public abstract org.gradle.api.provider.Property<java.lang.String> getEndpoint();
+  public abstract org.gradle.api.provider.Property<java.time.Duration> getConnectTimeout();
+  public abstract org.gradle.api.provider.Property<java.time.Duration> getReadTimeout();
+  public io.micronaut.graphql.tools.gradle.DownloadGraphQLSchemaTask();
+  public void download();
+}
+
+public abstract class io.micronaut.graphql.tools.gradle.DownloadSchemaAction implements org.gradle.workers.WorkAction<io.micronaut.graphql.tools.gradle.DownloadSchemaAction$Parameters> {
+  public io.micronaut.graphql.tools.gradle.DownloadSchemaAction();
+  public void execute();
+}
+
+public static interface io.micronaut.graphql.tools.gradle.DownloadSchemaAction$Parameters extends org.gradle.workers.WorkParameters {
+  public abstract org.gradle.api.file.RegularFileProperty getOutputFile();
+  public abstract org.gradle.api.provider.MapProperty<java.lang.String, java.lang.String> getHeaders();
+  public abstract org.gradle.api.provider.Property<java.lang.Long> getMaxResponseBytes();
+  public abstract org.gradle.api.provider.Property<java.lang.String> getEndpoint();
+  public abstract org.gradle.api.provider.Property<java.time.Duration> getConnectTimeout();
+  public abstract org.gradle.api.provider.Property<java.time.Duration> getReadTimeout();
+}
+
 public abstract class io.micronaut.graphql.tools.gradle.GenerateAction implements org.gradle.workers.WorkAction<io.micronaut.graphql.tools.gradle.GenerateParameters> {
   public io.micronaut.graphql.tools.gradle.GenerateAction();
   public void execute();

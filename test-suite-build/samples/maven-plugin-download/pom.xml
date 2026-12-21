@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>example</groupId>
+  <artifactId>maven-plugin-download</artifactId>
+  <version>0.1</version>
+
+  <properties>
+    <micronaut.graphql.tools.version>1.0.0-SNAPSHOT</micronaut.graphql.tools.version>
+  </properties>
+
+  <pluginRepositories>
+    <pluginRepository>
+      <id>graphql-tools</id>
+      <!-- the library under test: the test passes its location -->
+      <url>${graphql.tools.repository}</url>
+      <snapshots>
+        <enabled>true</enabled>
+      </snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </pluginRepository>
+  </pluginRepositories>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>io.micronaut.graphql.tools</groupId>
+        <artifactId>micronaut-graphql-tools-maven-plugin</artifactId>
+        <version>${micronaut.graphql.tools.version}</version>
+        <!-- tag::download[] -->
+        <executions>
+          <execution>
+            <!-- not bound to a phase: mvn graphql-tools:download-schema@download runs it -->
+            <id>download</id>
+            <goals>
+              <goal>download-schema</goal>
+            </goals>
+            <configuration>
+              <endpoint>${schema.endpoint}</endpoint>
+              <headers>
+                <!-- a Maven expression: -Dschema.token=..., a property of a profile, or ${env.SCHEMA_API_TOKEN} -->
+                <Authorization>Bearer ${schema.token}</Authorization>
+              </headers>
+              <outputFile>${project.basedir}/src/main/graphql/remote/remote-schema.graphqls</outputFile>
+              <connectTimeout>PT5S</connectTimeout>
+              <readTimeout>PT20S</readTimeout>
+            </configuration>
+          </execution>
+          <execution>
+            <!-- the client is generated from the SDL file that the download goal writes into its schema directory -->
+            <id>generate</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <mode>CLIENT</mode>
+              <packageName>example.remote</packageName>
+              <schemaDirectory>${project.basedir}/src/main/graphql/remote</schemaDirectory>
+            </configuration>
+          </execution>
+        </executions>
+        <!-- end::download[] -->
+      </plugin>
+    </plugins>
+  </build>
+</project>

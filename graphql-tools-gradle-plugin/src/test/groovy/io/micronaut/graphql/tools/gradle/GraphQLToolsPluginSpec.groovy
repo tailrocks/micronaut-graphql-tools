@@ -40,6 +40,24 @@ class GraphQLToolsPluginSpec extends Specification {
                 ["io.micronaut.graphql.tools:micronaut-graphql-tools-codegen:${System.getProperty('plugin.version')}"]
     }
 
+    def "the download task has the defaults of the timeouts and of the limit of the response, which a build can set"() {
+        given:
+        def project = ProjectBuilder.builder().build()
+        project.pluginManager.apply('io.micronaut.graphql.tools')
+        def task = project.tasks.named('downloadGraphQLSchema', DownloadGraphQLSchemaTask).get()
+
+        expect:
+        task.connectTimeout.get() == java.time.Duration.ofSeconds(10)
+        task.readTimeout.get() == java.time.Duration.ofSeconds(30)
+        task.maxResponseBytes.get() == 16L * 1024 * 1024
+
+        when:
+        task.maxResponseBytes = 1_000_000L
+
+        then:
+        task.maxResponseBytes.get() == 1_000_000L
+    }
+
     def "the generator configurations are a bucket and a resolvable classpath"() {
         given:
         def project = ProjectBuilder.builder().build()
@@ -295,7 +313,8 @@ class GraphQLToolsPluginSpec extends Specification {
         expect:
         project.sourceSets.main.java.srcDirs.contains(generate.outputDirectory.get().asFile)
         ['compileJava', 'sourcesJar'].every { project.tasks.getByName(it).taskDependencies.getDependencies(null).contains(generate) }
-        generate.mustRunAfter.getDependencies(generate).isEmpty()
+        // the generation runs after the opt-in download when both are requested, and after nothing else
+        generate.mustRunAfter.getDependencies(generate)*.name == ['downloadGraphQLSchema']
         project.tasks.every { it.mustRunAfter.getDependencies(it).every { dependency -> dependency != generate } }
     }
 

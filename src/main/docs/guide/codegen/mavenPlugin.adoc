@@ -66,6 +66,56 @@ include::{samples}/maven-plugin-client/pom.xml[tags=dependencies]
 
 Two operations with one name in two files fail the build with one `[duplicate-operation]` error that names both files, whether or not their selections or arguments differ, and the generated sources do not depend on the order of the files and the directories. {tests}/MavenPluginClientSampleTest.java[MavenPluginClientSampleTest] builds the sample with each of these cases.
 
+[[codegenMavenPluginDownload]]
+== Download a remote schema
+
+The goal `graphql-tools:download-schema` posts the introspection query to a GraphQL endpoint and writes the schema as SDL, with every list sorted by name, to a file that the `generate` goal reads: the use case is a client project that generates from the schema of a server it does not own. The goal has no default phase and needs the network (`requiresOnline`: an offline build, `mvn -o`, refuses it), so a build reads the network only when the goal is run on purpose or bound by the project. Give the execution an id and run it by that id, then generate from the file; the file is committed, so `mvn compile` stays offline and reproducible:
+
+[source,xml]
+----
+include::{samples}/maven-plugin-download/pom.xml[tags=download]
+----
+
+[source,shell]
+----
+mvn graphql-tools:download-schema@download -Dschema.endpoint=https://api.example.com/graphql -Dschema.token=...
+----
+
+[cols="1,1,3"]
+|===
+|Parameter |Property |Meaning
+
+|`endpoint`
+|`micronaut.graphql.tools.schema.download.endpoint`
+|The URL of the GraphQL endpoint, `http` or `https`, without user info. Required. The path and the query of the URL are sent and are never shown: every message names the endpoint as its origin followed by `(path not shown)`, so a token in the path (a capability URL) stays out of the build log. Maven's own debug output (`-X`) prints the parameters of every goal, the endpoint included.
+
+|`headers`
+|none
+|The headers to send, by name, as child elements. A value can use a Maven expression, such as `${env.SCHEMA_API_TOKEN}`, a `-D` property or a property of a profile in `settings.xml`. The goal never logs a value; Maven's own debug output (`-X`) prints the configuration of every goal, so do not share it when a header holds a secret.
+
+|`outputFile`
+|`micronaut.graphql.tools.schema.download.output.file`
+|The file that receives the SDL; its directories are created. The default is `${project.basedir}/src/main/resources/graphql/remote-schema.graphqls`, the default schema directory of the `generate` goal; set it when `schemaDirectory` is another directory.
+
+|`connectTimeout`
+|`micronaut.graphql.tools.schema.download.connect.timeout`
+|The longest time to wait for the connection, an ISO-8601 duration of at most one hour. The default is `PT10S`.
+
+|`readTimeout`
+|`micronaut.graphql.tools.schema.download.read.timeout`
+|The longest time to wait for the answer, an ISO-8601 duration of at most one hour, counted from the request to the last byte of the response. The default is `PT30S`. The connection and the answer together are cut off after the sum of the two timeouts.
+
+|`maxResponseBytes`
+|`micronaut.graphql.tools.schema.download.max.response.bytes`
+|The most bytes of the answer that are read, a whole number of bytes such as `16777216`, greater than zero. The default is `16777216` (16 MiB), which holds the introspection result of a schema of about 800 types of 25 fields each, with arguments and descriptions; the largest value is 256 MiB (268435456 bytes). A longer answer ends the download before it is parsed. The answer is also parsed with a limit of one JSON value (an object, array, string, number or literal) per 8 bytes of this setting, 2,097,152 values at the default: an introspection result holds 66,000 to 72,000 values per MiB, and the limit keeps a small document of millions of tiny values, which a byte limit does not bound, from exhausting the memory of the build. A limit far above the default also raises what the build may hold in memory: the answer is buffered whole and its values are parsed into objects, so a limit of 256 MiB can need several GiB of heap for a hostile answer; raise it only as far as the schema needs.
+
+|`skip`
+|`micronaut.graphql.tools.schema.download.skip`
+|Skips the goal. The default is `false`.
+|===
+
+The goal writes the file only when the text differs, so a schema that did not change leaves the file and its modification time alone, and a failed download leaves the previous file. A file that is replaced keeps its permissions, and a symbolic link is written through. The request, the failures and the limits of introspection are those of the Gradle task: see <<codegenGradlePluginDownload,Download a remote schema>> on the Gradle plugin page. A failure is a `MojoExecutionException` with the reason, such as `answered with HTTP status 500` or `the server seems to have introspection disabled`, and never a header value of four or more characters, nor the path of the endpoint (the message names the endpoint as `https://api.example.com (path not shown)`, and a text of the server that echoes the path has it replaced by `***`). When the request carries a secret (a header value of four or more characters, a query, or a path segment of eight or more characters), the message leaves the body of an answer out and says so, with the status and the content type (a common one by name, any other as `another content type`); the messages of the GraphQL errors are left out as well and counted (`2 GraphQL errors (their messages are omitted because the request carried credentials)`). {tests}/MavenPluginDownloadSampleTest.java[MavenPluginDownloadSampleTest] runs the sample with the real `mvn` against a local endpoint, and `DownloadSchemaMojoSpec` binds the parameters through the descriptor.
+
 [[codegenMavenPluginParameters]]
 == Parameters
 
