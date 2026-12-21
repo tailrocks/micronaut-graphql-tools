@@ -12,7 +12,7 @@ abstract-types
 interface-inheritance
 dictionary-customizers
 dictionary-java-interface
-interface-field-resolver
+interface-field-resolver interface-accessors
 errors
 data-loader
 data-loader-options
@@ -63,4 +63,3 @@ suffixed-models
 schema-comments-as-descriptions
 comment-descriptions
 errors-customizer-request
-interface-accessors
