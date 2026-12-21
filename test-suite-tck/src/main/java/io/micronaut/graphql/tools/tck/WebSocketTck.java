@@ -99,6 +99,7 @@ public final class WebSocketTck {
             "apollo-start-before-acknowledgement",
             "apollo-start-without-init-refused",
             "apollo-second-init-closes",
+            "apollo-init-timeout-configured",
             "shared-path",
             "shared-path-get-disabled",
             "shared-path-apollo-get-disabled",
@@ -140,6 +141,9 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+            if ("apollo-init-timeout-configured".equals(check)) {
+                properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
+            }
         } else if (check.startsWith("shared-path")) {
             // the WebSocket endpoint is served at graphql.path, next to the GET route of the library
             properties.put(check.contains("apollo") ? "graphql.graphql-apollo-ws.path" : "graphql.graphql-ws.path", GRAPHQL_PATH);
@@ -214,6 +218,7 @@ public final class WebSocketTck {
                 case "apollo-start-before-acknowledgement" -> apolloStartBeforeAcknowledgement(env);
                 case "apollo-start-without-init-refused" -> apolloStartWithoutInitRefused(env);
                 case "apollo-second-init-closes" -> apolloSecondInitCloses(env);
+                case "apollo-init-timeout-configured" -> apolloInitTimeoutConfigured(env);
                 case "shared-path" -> sharedPath(env, true);
                 case "shared-path-get-disabled", "shared-path-context-path-get-disabled" -> sharedPath(env, false);
                 case "shared-path-apollo-get-disabled", "shared-path-context-path-apollo-get-disabled" -> sharedPathApollo(env);
@@ -442,6 +447,13 @@ public final class WebSocketTck {
             socket.init(TOKEN);
             socket.sendInit(TOKEN);
             expect(4429, socket.awaitClose(), "a second connection_init");
+        }
+    }
+
+    // The Apollo protocol bounds the wait for connection_init with the setting of graphql-transport-ws, and closes the same way: 4408.
+    private static void apolloInitTimeoutConfigured(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            expect(4408, socket.awaitClose(), "an Apollo connection that never sent connection_init, with a timeout of 1s");
         }
     }
 

@@ -376,7 +376,7 @@ type Subscription {
         def handler = protocol == 'ws'
                 ? new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler), json, [], configuration,
                         Mock(ExecutorSelector), Mock(BeanContext))
-                : new LibraryGraphQLApolloWsHandler(invocation, json, new ApolloWsConfiguration(), [], configuration,
+                : new LibraryGraphQLApolloWsHandler(invocation, json, new ApolloWsConfiguration(), java.time.Duration.ofSeconds(15), Mock(TaskScheduler), [], configuration,
                         Mock(ExecutorSelector), Mock(BeanContext))
         handler.onOpen(session, Mock(HttpRequest))
         handler.onMessage('{"type":"connection_init"}', session)

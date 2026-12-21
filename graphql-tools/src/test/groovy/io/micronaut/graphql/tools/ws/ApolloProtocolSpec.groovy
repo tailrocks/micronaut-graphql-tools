@@ -22,6 +22,7 @@ import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
 import io.micronaut.context.BeanContext
+import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.core.type.Argument
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.graphql.tools.config.PersistedQueryMode
@@ -33,6 +34,7 @@ import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.json.JsonMapper
+import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.scheduling.executor.ExecutorSelector
 import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
@@ -41,8 +43,10 @@ import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import spock.lang.Specification
 
+import java.time.Duration
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -59,6 +63,10 @@ class ApolloProtocolSpec extends Specification {
     boolean keepAlive = true
     PersistedQueryMode persistedMode = PersistedQueryMode.OFF
     boolean sendFails = false
+    /** The initialisation timeouts that the handler scheduled: the delay, the task and whether it was cancelled. */
+    List<Map> timers = []
+    /** Runs while a session closes, after the close is recorded: what another thread does in the gap of a close. */
+    Closure<?> whileClosing = null
     List<WeakReference<Map>> parsedRefs = []
 
     def "connection_init is answered with connection_ack and, with the keep-alive on, ka"() {
@@ -503,6 +511,267 @@ class ApolloProtocolSpec extends Specification {
         sent.isEmpty()
     }
 
+    def "a connection that sends no connection_init is closed with 4408 and the reason of graphql-transport-ws after the configured wait"() {
+        when:
+        def (handler, session) = connect()
+
+        then: 'one timer, of the same setting as graphql-transport-ws'
+        timers*.delay == [Duration.ofSeconds(5)]
+
+        when:
+        timers[0].task.run()
+
+        then:
+        closed*.code == [4408]
+        closed*.reason == ['Connection initialisation timeout.']
+        sent.isEmpty()
+    }
+
+    def "a connection whose decision never completes is closed with 4408 when the wait passes"() {
+        given:
+        def entered = new CountDownLatch(1)
+        def release = new CountDownLatch(1)
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when: 'the interceptor never returns, so there is no decision'
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        handler.onMessage(START, session)
+        timers[0].task.run()
+
+        then:
+        closed*.code == [4408]
+        closed*.reason == ['Connection initialisation timeout.']
+
+        when: 'the connection is gone and the interceptor returns late: nothing is answered'
+        handler.onClose(session)
+        release.countDown()
+        init.join(10_000)
+
+        then:
+        !init.alive
+        sent.isEmpty()
+        closed.size() == 1
+    }
+
+    def "the timeout while messages wait for the decision closes with 4408 once, and the close releases the waiting messages"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        parsedRefs.clear()
+        (1..10).each { handler.onMessage(startOf(it), session) }
+
+        when: 'the wait passes with the messages below the limit still waiting'
+        fire(timers[0])
+
+        then:
+        closed*.code == [4408]
+
+        when: 'the server reports the close, as it does for every close of a session'
+        handler.onClose(session)
+
+        then: 'the waiting messages are released with the interceptor still hung'
+        liveParsed() == 0
+
+        when: 'the interceptor answers late'
+        release.countDown()
+        init.join(10_000)
+        fire(timers[0])
+
+        then: 'nothing runs and the connection is not closed a second time'
+        !init.alive
+        sent.isEmpty()
+        closed*.code == [4408]
+    }
+
+    def "an interceptor that accepts after the 4408 timeout fired runs none of the waiting messages, with no report of the close"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        (1..10).each { handler.onMessage(startOf(it), session) }
+
+        when: 'the wait passes, and the interceptor accepts before the server reports the close'
+        fire(timers[0])
+        release.countDown()
+        init.join(10_000)
+
+        then: 'no message of the closed connection runs and nothing is acknowledged'
+        !init.alive
+        sent.isEmpty()
+        closed*.code == [4408]
+    }
+
+    def "the overflow close with 4429 cancels the timer, so the wait does not close the connection a second time"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+
+        when:
+        (1..65).each { handler.onMessage(startOf(it), session) }
+        fire(timers[0])
+
+        then:
+        timers[0].cancelled
+        closed*.code == [4429]
+
+        cleanup:
+        release.countDown()
+        init.join(10_000)
+    }
+
+    def "the timer that fires while the overflow closes the session cannot close it a second time"() {
+        given:
+        def (entered, release) = [new CountDownLatch(1), new CountDownLatch(1)]
+        interceptors = [{
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            GraphQLConnectionResult.accept()
+        } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+        def init = Thread.start { handler.onMessage('{"type":"connection_init"}', session) }
+        entered.await(10, TimeUnit.SECONDS)
+        (1..64).each { handler.onMessage(startOf(it), session) }
+        whileClosing = { CloseReason reason -> if (reason.code == 4429) { timers[0].task.run() } }
+
+        when: 'the wait passes in the very moment the session is being closed for the overflow'
+        handler.onMessage(startOf(65), session)
+
+        then:
+        closed*.code == [4429]
+
+        cleanup:
+        release.countDown()
+        init.join(10_000)
+    }
+
+    def "the decision cancels the timer, so a connection that was accepted or rejected is not closed with 4408"() {
+        given:
+        interceptors = [{ result } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when:
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        timers[0].cancelled
+        !(4408 in closed*.code)
+
+        where:
+        result << [GraphQLConnectionResult.accept(), GraphQLConnectionResult.reject(4403, 'Forbidden')]
+    }
+
+    def "without an interceptor connection_init cancels the timer"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init"}', session)
+
+        then:
+        timers[0].cancelled
+        closed.isEmpty()
+    }
+
+    def "connection_terminate does not end the wait: a client that terminates and then idles is closed with 4408"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_terminate"}', session)
+
+        then:
+        !timers[0].cancelled
+
+        when: 'the client sends nothing more'
+        fire(timers[0])
+
+        then:
+        closed*.code == [4408]
+        closed*.reason == ['Connection initialisation timeout.']
+    }
+
+    def "the close of the connection cancels the timer"() {
+        when:
+        def (handler, session) = connect()
+        handler.onClose(session)
+
+        then:
+        timers[0].cancelled
+    }
+
+    def "without an interceptor the first valid start cancels the timer, so a client that never sends connection_init keeps working"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(START, session)
+
+        then:
+        timers[0].cancelled
+        sent*.type == ['data', 'complete']
+
+        when: 'the wait passes'
+        fire(timers[0])
+        handler.onMessage(START, session)
+
+        then:
+        closed.isEmpty()
+        sent*.type == ['data', 'complete', 'data', 'complete']
+    }
+
+    def "without an interceptor a start that is not valid or a message that is not a start leaves the timer running, so the wait still ends with 4408"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(message, session)
+
+        then:
+        !timers[0].cancelled
+
+        when: 'the wait passes'
+        fire(timers[0])
+
+        then:
+        closed*.code == [4408]
+        closed*.reason == ['Connection initialisation timeout.']
+
+        where:
+        message << ['{"type":"start","payload":{"query":""}}', '{"type":"start"}', '{"id":"7","type":"start","payload":{"query":""}}',
+                    '{"type":"nope"}', 'not json']
+    }
+
+    def "with an interceptor a start before connection_init is refused with 4401 and leaves the timer running"() {
+        given:
+        interceptors = [{ GraphQLConnectionResult.accept() } as GraphQLConnectionInterceptor]
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage(START, session)
+
+        then:
+        closed*.code == [4401]
+        !timers[0].cancelled
+    }
+
     def "the extensions of a start payload reach the invocation data, and a member that is not an object is ignored"() {
         when:
         def (handler, session) = connect()
@@ -538,6 +807,13 @@ class ApolloProtocolSpec extends Specification {
         message << ['{"type":"nope"}', '{"id":"1"}', 'not json']
     }
 
+    /** What a scheduler does when the delay passes: it runs the task, unless the timer was cancelled. */
+    private static void fire(Map timer) {
+        if (!timer.cancelled) {
+            timer.task.run()
+        }
+    }
+
     private List connect() {
         JsonMapper json = Mock(JsonMapper)
         json.readValue(_ as String, _ as Argument) >> { String text, Argument type -> Map parsed = new JsonSlurper().parseText(text); parsedRefs << new WeakReference<Map>(parsed); parsed }
@@ -554,8 +830,18 @@ class ApolloProtocolSpec extends Specification {
         GraphQLToolsConfiguration toolsConfiguration = new GraphQLToolsConfiguration()
         toolsConfiguration.persistedQueries.mode = persistedMode
         toolsConfiguration.execution.executor = 'none'
-        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, interceptors, toolsConfiguration,
-                Mock(ExecutorSelector), Mock(BeanContext))
+        GraphQLWsConfiguration wsConfiguration = new GraphQLWsConfiguration()
+        wsConfiguration.connectionInitWaitTimeout = Duration.ofSeconds(5)
+        TaskScheduler scheduler = Mock(TaskScheduler)
+        scheduler.schedule(_ as Duration, _ as Runnable) >> { Duration delay, Runnable task ->
+            Map timer = [delay: delay, task: task, cancelled: false]
+            ScheduledFuture future = Mock(ScheduledFuture)
+            future.cancel(_) >> { timer.cancelled = true; true }
+            timers << timer
+            future
+        }
+        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, wsConfiguration.connectionInitWaitTimeout, scheduler, interceptors,
+                toolsConfiguration, Mock(ExecutorSelector), Mock(BeanContext))
         def attributes = [:]
         WebSocketSession session = Mock(WebSocketSession)
         session.isOpen() >> true
@@ -563,7 +849,7 @@ class ApolloProtocolSpec extends Specification {
         session.get(_, _) >> { CharSequence key, Class type -> Optional.ofNullable(attributes[key.toString()]) }
         session.remove(_) >> { CharSequence key -> attributes.remove(key.toString()); null }
         session.send(_) >> { if (sendFails) { throw new IllegalStateException('the socket is gone') }; Mono.empty() }
-        session.close(_) >> { CloseReason reason -> closed << reason; null }
+        session.close(_) >> { CloseReason reason -> closed << reason; whileClosing?.call(reason); null }
         handler.onOpen(session, Mock(HttpRequest))
         [handler, session]
     }
