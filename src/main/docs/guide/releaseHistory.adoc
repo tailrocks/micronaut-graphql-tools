@@ -12,7 +12,7 @@ The fifth release candidate of the 1.0 line, on `1.0.x`. It carries one fix foun
 === What this release changes
 
 * Apollo `connection_init` timeout (#1857, part of #1812): the Apollo handler starts the same connection-init timer as `graphql-transport-ws` when a connection opens, and closes it with `4408` (`Connection initialisation timeout`) when no `connection_init` has been accepted in time. The timer is cancelled when the connection interceptors decide (accept, reject or fail) and when the connection closes, so a decision that never comes is bounded by the timer too, and a late acceptance finds the connection closed. The setting is `graphql.graphql-ws.connection-init-wait-timeout`, which applies even when `graphql.graphql-ws.enabled` is `false`. See <<subscriptions,Subscriptions>>.
-* Docs: a new guide page, "Migrating from Apollo Kotlin", maps the build, generated types, scalars, error handling, transports, sessions and tests of Apollo Kotlin to this library's client (#1848). The README, the Quick Start and the compatibility page name 1.0.0-RC4 (#1853) and now 1.0.0-RC5.
+* Docs: a new guide page, "Migrating from Apollo Kotlin", maps the build, generated types, scalars, error handling, transports, sessions and tests of Apollo Kotlin to this library's client (#1848). The README, the Quick Start and the compatibility page name 1.0.0-RC4 (#1853).
 
 === Known limitations
 
