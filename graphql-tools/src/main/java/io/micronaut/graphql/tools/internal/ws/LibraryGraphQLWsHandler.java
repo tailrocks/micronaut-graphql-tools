@@ -32,6 +32,7 @@ import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.graphql.tools.internal.execution.SubscriptionFailure;
@@ -141,7 +142,7 @@ public class LibraryGraphQLWsHandler {
         this.configuration = configuration;
         this.scheduler = scheduler;
         this.json = json;
-        this.support = new WsSupport(invocation, json);
+        this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
         GraphQLToolsConfiguration.WsConfiguration ws = toolsConfiguration.getGraphqlWs();
         this.pingInterval = ws.getPingInterval() == null || ws.getPingInterval().isZero() ? null : ws.getPingInterval();
@@ -270,8 +271,9 @@ public class LibraryGraphQLWsHandler {
     }
 
     private void subscribe(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
-        if (!(message.get("id") instanceof String id) || id.isEmpty()
-                || !(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query)) {
+        Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
+        String query = payload == null ? null : support.queryOf(payload);
+        if (!(message.get("id") instanceof String id) || id.isEmpty() || query == null) {
             invalid(session);
             return;
         }

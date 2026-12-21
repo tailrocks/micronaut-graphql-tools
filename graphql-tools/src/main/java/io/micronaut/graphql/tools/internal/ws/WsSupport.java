@@ -51,10 +51,17 @@ final class WsSupport {
 
     private final GraphQLInvocation invocation;
     private final JsonMapper json;
+    private final boolean persistedQueries;
 
-    WsSupport(GraphQLInvocation invocation, JsonMapper json) {
+    /**
+     * @param invocation       the invocation of the application
+     * @param json             reads and writes the messages
+     * @param persistedQueries whether a persisted-query mode is on, which lets a payload name its query by the hash alone
+     */
+    WsSupport(GraphQLInvocation invocation, JsonMapper json, boolean persistedQueries) {
         this.invocation = invocation;
         this.json = json;
+        this.persistedQueries = persistedQueries;
     }
 
     /**
@@ -72,6 +79,30 @@ final class WsSupport {
         return payload.get("extensions") instanceof Map<?, ?> extensions && !extensions.isEmpty()
                 ? new ExtensionsInvocationData(query, name, variables, (Map<String, Object>) extensions)
                 : new GraphQLInvocationData(query, name, variables);
+    }
+
+    /**
+     * The query of a {@code subscribe} or {@code start} payload. Both protocols require a {@code query} member. With a persisted-query
+     * mode on, a client names the query by its hash, so a payload with {@code extensions.persistedQuery} and no {@code query} member has
+     * the empty query; with the mode {@code off} the rule is the strict one.
+     *
+     * @param payload the payload of the message
+     * @return the text, or null for a payload that is refused
+     */
+    @Nullable
+    String queryOf(Map<?, ?> payload) {
+        if (payload.get("query") instanceof String query) {
+            return query;
+        }
+        return carriesHash(payload) ? "" : null;
+    }
+
+    /**
+     * @param payload the payload of the message
+     * @return whether a persisted-query mode is on and the payload has a {@code persistedQuery} extension, which names the query by its hash
+     */
+    boolean carriesHash(Map<?, ?> payload) {
+        return persistedQueries && payload.get("extensions") instanceof Map<?, ?> extensions && extensions.get("persistedQuery") != null;
     }
 
     /**

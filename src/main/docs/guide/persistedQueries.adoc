@@ -1,0 +1,86 @@
+A persisted query is a query that the server knows by its hash, so that a request can carry the hash instead of the text. The library has two opt-in modes of it, both off by default: `apq`, the automatic persisted queries of Apollo clients, and `allow-list`, which runs only the queries that the store holds. `micronaut.graphql.tools.persisted-queries.mode` chooses; `off` reads no extension, creates no store and adds nothing to the request path.
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      persisted-queries:
+        mode: apq               # off (default), apq or allow-list
+        store-size: 1000        # queries that the default store learns, least recently used out first
+        store-max-characters: 4194304 # the characters of all of them together
+        max-query-length: 65536 # the longest text, in characters, that apq mode stores
+        location: classpath:graphql/persisted-queries.json   # optional: queries of the default store, never dropped
+----
+
+The keys are `micronaut.graphql.tools.persisted-queries.mode`, `micronaut.graphql.tools.persisted-queries.store-size` (default `1000`), `micronaut.graphql.tools.persisted-queries.store-max-characters` (default `4194304`), `micronaut.graphql.tools.persisted-queries.max-query-length` (default `65536`) and `micronaut.graphql.tools.persisted-queries.location` (default none). `store-size` and `store-max-characters` bound the default store only. `max-query-length` also decides which texts `apq` mode offers to an application store, and the startup fails when it is more than `store-max-characters` while the default store is in use. `location` loads the default store and fails the startup together with an application store bean.
+
+== The request
+
+A client names a query by `extensions.persistedQuery`, with `version` `1` and `sha256Hash`, the SHA-256 of the UTF-8 text of the query as 64 hexadecimal digits (a hash in capital letters is the same hash). The extension travels where every request extension does: in the JSON body of a `POST`, in the `extensions` query parameter of a `GET`, and in the payload of a WebSocket message (see <<request-extensions,Request extensions>>).
+
+[cols="2,3,3"]
+|===
+|Request |`apq` |`allow-list`
+
+|no `persistedQuery` extension
+|runs the text, as with `off`
+|`PERSISTED_QUERY_NOT_ALLOWED`
+
+|a hash and no text
+|runs the stored text, or `PERSISTED_QUERY_NOT_FOUND` when the store does not know the hash
+|runs the stored text, or `PERSISTED_QUERY_NOT_ALLOWED`
+
+|a hash and a text
+|checks that the text has that hash, stores it and runs it; `PERSISTED_QUERY_HASH_MISMATCH` when it does not, and then nothing is stored
+|runs the stored text when the sent text is the same, else `PERSISTED_QUERY_NOT_ALLOWED`
+
+|a `version` other than `1`, a hash that is not 64 hexadecimal digits, or `"persistedQuery": null` with no text (`null` with a text runs the text, as if it were absent)
+|`PERSISTED_QUERY_NOT_SUPPORTED`
+|`PERSISTED_QUERY_NOT_SUPPORTED`
+|===
+
+An Apollo client sends the hash alone first. On `PERSISTED_QUERY_NOT_FOUND` it sends the text with the hash once, and from then on the hash alone works for every client of that server. The four codes are constants of api:io.micronaut.graphql.tools.execution.GraphQLExecutionErrors[]. The message of `PERSISTED_QUERY_NOT_FOUND` is `PersistedQueryNotFound` and the one of `PERSISTED_QUERY_NOT_SUPPORTED` is `PersistedQueryNotSupported`, the strings that the link of an Apollo client matches besides the code. The response is a request error: one error with the code in `extensions.code`, and no `data` entry, because the operation did not start. Under `application/graphql-response+json` that is the status `400`, as for every response without `data`; under `application/json` it is `200`. Over HTTP the response also has `Cache-Control: no-store`, so that a CDN does not keep the answer to a hash that a later request makes known. A WebSocket operation gets an `error` message.
+
+`allow-list` has its own code for a refusal, `PERSISTED_QUERY_NOT_ALLOWED`, and not `PERSISTED_QUERY_NOT_FOUND`: an Apollo client answers the second by sending the text, which the allow-list refuses again, and it answers `PERSISTED_QUERY_NOT_SUPPORTED` by dropping hashes for good. An unknown code is shown to the caller and nothing else happens.
+
+== The store
+
+The queries live in a api:io.micronaut.graphql.tools.persisted.PersistedQueryStore[]: `find(hash)` returns the text or `null`, and `put(hash, query)` remembers one (the default of `put` does nothing, which suits a read-only store). The hash that the library passes is always in lower case. Both methods run on the executor of the operations, in the propagated context of the request, so a store may block, for example to ask a shared cache; with `execution.executor: none` they run on the thread that received the request. A store that throws makes the operation fail with the generic `INTERNAL_ERROR`, and the failure is logged.
+
+The library's default store is a bean that a `PersistedQueryStore` bean of the application replaces. It keeps the queries that clients registered in a bounded least-recently-used map, the structure of the parsed-document cache, bounded by `store-size` entries and by `store-max-characters`, the characters of all their texts added up, and it holds the queries of `location` in an immutable map beside it. An `apq` store that is full forgets the query that was used least, and the next client request with the hash gets `PERSISTED_QUERY_NOT_FOUND` and sends the text again.
+
+A client may send any text together with the hash that it computed, so `apq` mode bounds what it stores: at most `store-size` queries and `store-max-characters` characters of text in all (4 Mi characters by default, which is a few megabytes of heap whatever the texts are), and no text longer than `max-query-length` characters (a longer one runs, and its client has to send the text every time; the startup fails when it is longer than the whole budget). A client that registers many queries therefore pushes out the ones that were learned before, and those clients send their text again. A query that must always be answered by its hash belongs in `location`, whose entries are never evicted. The store holds a text after its hash matched, before the text is parsed, so a text that does not validate is stored as well; every execution still parses and validates the text it takes from the store (through the parsed-document cache) and counts against the limits of <<protection,Protection>>. The mode `allow-list` never writes to the store at run time.
+
+=== An allow-list
+
+The allow-list needs its entries before the first request. There are two sources, and the file is the one for a client build that produces a manifest:
+
+* `persisted-queries.location` is a JSON object of hash to text, for example `{ "29be...": "{ viewer { name } }" }`, at a `classpath:` or `file:` location. The default store reads it at startup. A missing file, a key that is not a SHA-256 hash, a value that is not a text, or an `allow-list` with no entries fails the startup with a message that names the key. In a native image the file is a resource that the image has to include.
+* A api:io.micronaut.graphql.tools.persisted.PersistedQueryStore[] bean of the application holds its own queries, from wherever it loads them; setting `location` as well fails the startup, because the file would be ignored.
+
+snippet::example.persistedqueries.PersistedQueryFixtures[project-base="test-suite", source="test", tags="store", indent="0"]
+
+The file also seeds the store in `apq` mode, so a server can start warm.
+
+== GET and CDNs
+
+The point of a hash on its own is a short `GET` that a CDN can cache. A `GET` of `/graphql?extensions={"persistedQuery":{"version":1,"sha256Hash":"..."}}` with no `query` parameter reaches the execution when the mode is not `off`. With `off`, a `GET` without `query` is the `400` of a missing parameter, as before. The rule that a mutation does not run over `GET` applies to the stored text as well: it is checked on the parsed document, so a mutation that a `POST` registered still gets `405` when a `GET` names it by its hash. The library sets no cache headers on a successful response: set `Cache-Control` for the queries that may be cached with a `GraphQLExecutionInputCustomizer` or in your own filter.
+
+== WebSocket
+
+The same rules apply to a `subscribe` message of `graphql-transport-ws` and a `start` message of the Apollo protocol, so an allow-list cannot be avoided by opening a WebSocket. Both protocols require a `query` member in the payload, and both accept a payload that has a `persistedQuery` extension and an empty `query` or none at all, so a client sends the hash alone. A payload without that extension and without a query is refused as before. An Apollo client that uses APQ over HTTP and a WebSocket link for subscriptions sends the full text on the WebSocket, which `apq` mode accepts like any text. In `allow-list` mode the text must be the stored one, or empty.
+
+== How it fits in
+
+The mode is handled by the library's `GraphQLInvocation`, before the `ExecutionInput` is built. A `GraphQLExecutionInputCustomizer`, the context contributors, the instrumentations and the `GraphQLDocumentProviderDecorator` beans therefore all see the real text of the query (see <<execution,Execution>>), and the parsed-document cache is keyed by that text, so a query that arrives by hash and the same query that arrives as text share one parsed document. One limit follows: only the library's invocation applies the modes. An application whose own `GraphQLInvocation` replaces it gets no persisted queries from the library (it reads `extensions` itself), so a mode other than `off` there fails the startup with a message that names `micronaut.graphql.tools.persisted-queries.mode`, whatever `eager-init` says: an `allow-list` that runs every document would be worse than no allow-list.
+
+graphql-java has its own `PersistedQuerySupport`, `ApolloPersistedQuerySupport` and `InMemoryPersistedQueryCache`, a `PreparsedDocumentProvider` that an application can still install with a `GraphQLDocumentProviderDecorator` (see <<protection,Protection>>) with `mode` `off`. The library does not build on it, for reasons that matter here: the provider runs after the customizers and the contributors, which then see an empty query; on a hit of the parsed-document cache the execution continues with the original, empty query; it would be one more decorator that every request passes through, also those without a hash, and so would be skipped when an application replaces the `GraphQL` bean or sets its own `preparsedDocumentProvider`, which an allow-list cannot accept; its in-memory cache has no bound, and parses inside `Map.compute`; it reads the hash without checking the version and cannot refuse a text that has no hash. It also needs no code of ours for the part it does well: the hash is the same SHA-256 that Apollo clients send, so a client works against either.
+
+== Cost
+
+With `mode` `off` the invocation holds no persisted-query object: the request path has one `null` check, and no store bean is created. With `apq`, a request without `persistedQuery` costs an `instanceof` and one map lookup. A hash that the store knows costs one `find`; the hash of a text is computed only for a text that arrives with a hash that the store does not hold already, because a text that equals the stored one was verified when it was stored.
+
+== Testing
+
+api:io.micronaut.graphql.tools.testing.GraphQLTester[] sends the text of a document and no request extensions, so in `allow-list` mode every request of a test is `PERSISTED_QUERY_NOT_ALLOWED`. Test the documents with the mode `off` (or `apq`) in the test environment, and the allow-list itself with an HTTP client that sends the extension, as the tests of this page's examples do.

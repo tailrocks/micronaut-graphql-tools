@@ -102,7 +102,7 @@ The three methods of one call never overlap, and each happens before the next ev
 
 A `RuntimeException` that a method throws is logged and does not fail the call or hide it from the other observers. An `Error` is not caught. An `Error` from `start` propagates to the caller of the client, the call is not sent, and the observers that had already started get no `end`. An `Error` from `responseReceived` fails the call, which still ends with `ERROR`; the observers after it do not see the response.
 
-A bean of type `GraphQLClientObserver` feeds every injected client and every declarative client in the same way. The metrics module is such a bean: it records `graphql.client.requests` for them (see <<observability,Observability>>). The two sets are separate: the observers of the builder apply to the client that it builds only, and the beans apply to injected clients only.
+A bean of type `GraphQLClientObserver` feeds every injected client, every declarative client and every client of the registry or of a named client (<<clientRuntimeEndpoint,A client for an endpoint that is known at run time>>) in the same way: the beans are read when the client is created. The metrics module is such a bean: it records `graphql.client.requests` for them (see <<observability,Observability>>). The two sets are separate: the observers of the builder apply to the client that it builds only, and the beans apply to injected clients and to the clients of the registry only.
 
 [[clientTraceContext]]
 ==== Trace context and baggage
@@ -123,7 +123,32 @@ An injected client is not affected: with `micronaut-tracing-opentelemetry-http` 
 [[clientRuntimeEndpoint]]
 === A client for an endpoint that is known at run time
 
-`@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, create the client with the builder:
+`@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, ask the registry, api:io.micronaut.graphql.tools.client.registry.GraphQLHttpClients[], for the client. It is a bean, so inject it:
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-injection", indent="0"]
+
+`forService(serviceIdOrUrl)` and `forService(serviceIdOrUrl, endpoint)` return the client of that key:
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-call", indent="0"]
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-endpoint", indent="0"]
+
+The client of the registry is the client that `@GraphQLClient("<id>")` injects, because both are built by the same code: the transport comes from the HTTP client registry of Micronaut for the service id, so `micronaut.http.services.<id>.*`, the filters of the service id and TLS apply; the endpoint goes under the base path of the service; the `GraphQLClientObserver` beans of the application see each call, with its HTTP response, as they do for an injected client; the session cookie limits are those of `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes`; and a service URL with a path is the same `ConfigurationException`.
+
+* A key is the service id or URL and the endpoint. The service id or URL is trimmed, and the trailing slash of a URL is dropped; the endpoint is normalized as for the annotation, so `forService("shop-a")`, `forService("shop-a", "/graphql")` and `forService("shop-a", "graphql")` are one key. A service id and the URL of the same server are two keys.
+* A client is cached per key: a second call returns the same instance, and threads that ask for one key at once get one client, created once.
+* A client is created by the first call that asks for its key. The registry costs nothing at startup, and nothing is created for a key that no call asks for. A call that fails, for a service URL with a path for example, caches nothing.
+* A named client of <<clientNamed,the configuration>> is the registry's client for the same key.
+* The registry owns the clients, and the application context closes them: after the context closes, `forService` throws an `IllegalStateException`, and a client that was handed out sends nothing and fails each call, and each call of its sessions, with an `IllegalStateException`, as a client from the builder does after `close()`. A client of the registry has no `close()`; do not keep it beyond the context.
+* A `null` argument is a `NullPointerException`, and a blank one an `IllegalArgumentException`. This includes an empty `endpoint`: `forService(id, "")` is rejected, unlike `@GraphQLClient(endpoint = "")`, and `forService(id)` is the call for the default endpoint, see <<clientNamed,the configuration>> for the reason.
+
+The registry keeps the client of a key until the context closes, so a key for each value of an unbounded input, such as a URL that a caller sends, grows it. Use it for the targets of your own configuration or data.
+
+A registry client and an injected client of the same service are two clients with two transports. An application that injects `@GraphQLClient("x")` and also calls `forService("x")` has two transports for the service, so two connection pools, and the context closes both. The keys of the registry for one service, such as `forService("x")` and `forService("x", "/admin")`, share one transport, because the registry of Micronaut hands out one HTTP client for a service id.
+
+The registry is lazy already, so a call needs no `Provider`. To resolve a client lazily from the configuration, put a `Provider<GraphQLHttpClient>` or a `BeanProvider<GraphQLHttpClient>` with `@Named` on the injection point, <<clientNamed,as above>>; one with no `@Named` and no `@GraphQLClient` fails with a message that names these ways.
+
+For a client that must not belong to an application context, or that needs a transport of its own, use the builder. Create the client with the builder:
 
 . Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI, and `objectMapper(...)` if you need a mapper of your own; without it the builder creates one, see <<clientStampedMapper>>. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
 . To set timeouts, redirects or other transport settings, pass an `HttpClientConfiguration` of your own to `httpClientConfiguration(...)`: the builder creates the transport from it and the managed client owns and closes it, see <<clientOwnedTransport>>.
@@ -131,12 +156,12 @@ An injected client is not affected: with `micronaut-tracing-opentelemetry-http` 
 . Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. A transport that you supplied with `httpClient(...)` is yours: closing the managed client does not close it, so close it too.
 . Every `build()` without `objectMapper(...)` creates a mapper of its own, with its own context, and that is costly. A service that builds clients in bulk, such as one for each tenant, creates one mapper (for example `ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client", "<the packages of your generated code>")`), passes it to every builder with `objectMapper(...)`, and closes it when the last client is closed: a mapper that you pass is yours.
 
-A client from the builder differs from an injected one in what it does not carry:
+A client from the builder differs from an injected one, and from one of the registry, in what it does not carry:
 
-* It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client reports each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
+* It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client and a client of the registry report each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
 * It adds no trace or baggage headers unless its builder is asked to (<<clientTraceContext,Trace context and baggage>>), it makes no client span, and the `@ClientFilter` filters of a service id do not apply to it. Without those settings a call to any host carries the trace context of the caller only when the application sets those headers, for example in `requestCustomizer`.
 * It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates, from the configuration that you give it or with the default above, or that you supply.
-* The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
+* The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients and to the clients of the registry only.
 
 == A typed request
 
