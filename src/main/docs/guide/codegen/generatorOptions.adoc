@@ -9,7 +9,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `language` | `JAVA`, `KOTLIN` or `GROOVY` | `JAVA`
 
-| `compatibility` | `NONE` or `THIRD_PARTY_CODEGEN` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`); an explicit option wins; mode `SERVER`
+| `compatibility` | `NONE`, `THIRD_PARTY_CODEGEN` or `GENERATED_TYPES_CLIENT` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`) and needs mode `SERVER`; `GENERATED_TYPES_CLIENT` changes the defaults of `clientStyle` (`APOLLO_LEGACY`), `clientPackageLayout` (`SPLIT`), `operationPackages` (`SOURCE`), `unmappedScalars` (`OBJECT`) and `deprecatedRequiredInputs` (`ALLOW`) and needs mode `CLIENT`; an explicit option wins
 
 | `mode` | `SERVER` or `CLIENT` | `SERVER`; `CLIENT` generates Java only
 
@@ -90,7 +90,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `scalarWireForms` | map from an SDL scalar name to `STRING`, `NUMBER`, `NUMBER_OR_STRING`, `EPOCH_MILLIS`, `EPOCH_SECONDS` or `UTC_INSTANT` | empty, plus the wire form presets below; client mode only
 
-| `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning
+| `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`, `OBJECT` with the preset; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning
 
 | `scalarCompatibility` | `NONE` or `GRAPHQL_JAVA_DATETIME` | `NONE`; client mode only: `GRAPHQL_JAVA_DATETIME` gives a `LocalDateTime` and a `java.util.Date` the wire of graphql-java-datetime (an instant in UTC, `2026-12-24T10:15:30Z`), read from the shapes of a server with `micronaut.graphql.tools.scalars.compatibility=graphql-java-datetime`, and the other date and time classes their ISO text; an entry of `scalarWireForms` or `scalarCodecs` wins for its scalar
 
@@ -114,11 +114,11 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `clientClass` | simple Java name | empty: `<clientInterface>Operations`, which is `ClientOperations` unless the interface is named; needs `generateClientClass`
 
-| `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case
+| `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`, `APOLLO_LEGACY` with the preset `GENERATED_TYPES_CLIENT` of `compatibility`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case
 
-| `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style)
+| `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`, `SPLIT` with the preset; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style)
 
-| `operationPackages` | `MODEL` or `SOURCE` | `MODEL`; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory
+| `operationPackages` | `MODEL` or `SOURCE` | `MODEL`, `SOURCE` with the preset; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory
 
 | `typePackage`, `fragmentPackage` | package names | `<modelPackage>.type` and `<modelPackage>.fragment`; `clientPackageLayout` `SPLIT` only
 
@@ -130,7 +130,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `duplicateOperations` | `ERROR` or `DEDUPLICATE` | `ERROR`; client mode only: `DEDUPLICATE` drops identical definitions of one operation or fragment across documents, and one that differs is still an error naming both files
 
-| `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it
+| `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`, `ALLOW` with the preset; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it
 
 | `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.`
 

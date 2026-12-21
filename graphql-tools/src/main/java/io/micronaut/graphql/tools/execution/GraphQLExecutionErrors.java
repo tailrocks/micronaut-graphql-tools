@@ -25,6 +25,9 @@ package io.micronaut.graphql.tools.execution;
  * {@link #EXECUTION_REJECTED} and {@link #EXECUTION_CANCELLED}. Over HTTP the first two can have their own status (see the
  * {@code micronaut.graphql.tools.http.execution-timeout-status} and
  * {@code micronaut.graphql.tools.http.execution-rejected-status} options of the guide).</p>
+ *
+ * <p>The four {@code PERSISTED_QUERY_*} codes are request errors of the optional persisted-query modes: one error and no
+ * {@code data} entry, because the operation did not start.</p>
  */
 public final class GraphQLExecutionErrors {
 
@@ -52,6 +55,28 @@ public final class GraphQLExecutionErrors {
      * A field did not complete within its configured field timeout: {@value}.
      */
     public static final String FIELD_TIMEOUT = "FIELD_TIMEOUT";
+
+    /**
+     * A persisted-query request has a hash that the store does not know and no text ({@code apq} mode): the client sends the
+     * text and the hash again: {@value}.
+     */
+    public static final String PERSISTED_QUERY_NOT_FOUND = "PERSISTED_QUERY_NOT_FOUND";
+
+    /**
+     * The {@code persistedQuery} extension has a version other than {@code 1}, or a hash that is not 64 hexadecimal digits: {@value}.
+     */
+    public static final String PERSISTED_QUERY_NOT_SUPPORTED = "PERSISTED_QUERY_NOT_SUPPORTED";
+
+    /**
+     * The text of a persisted-query request does not have the SHA-256 hash that the request names; nothing was stored: {@value}.
+     */
+    public static final String PERSISTED_QUERY_HASH_MISMATCH = "PERSISTED_QUERY_HASH_MISMATCH";
+
+    /**
+     * The {@code allow-list} mode does not run this request: its hash is not in the store, or it has no hash, or its text is not
+     * the stored one: {@value}.
+     */
+    public static final String PERSISTED_QUERY_NOT_ALLOWED = "PERSISTED_QUERY_NOT_ALLOWED";
 
     private GraphQLExecutionErrors() {
     }

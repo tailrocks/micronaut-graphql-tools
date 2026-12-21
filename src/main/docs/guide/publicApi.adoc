@@ -6,7 +6,7 @@ A type is public API when it is a top-level `public` type of a package whose nam
 
 The three build-tool modules, `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin`, are the exception to this rule: their Java types are build-tool internals, and their supported surface is listed in the <<stability,stability contract>>.
 
-The modules `micronaut-graphql-tools-opentelemetry` and `micronaut-graphql-tools-bom` have no public type: the first one is configured by the keys of the <<observability,Observability>> page, and the second one holds versions. The test module `test-suite-tck` is not published.
+The module `micronaut-graphql-tools-bom` has no public type: it holds versions. The test module `test-suite-tck` is not published.
 
 Configuration keys are listed on the <<configuration,Configuration>> page, the one public exception is described on the <<exceptions,Exceptions>> page, and the compile-time options are on the <<compileTimeOptions,Options>> page of the compile-time checks.
 
@@ -20,7 +20,7 @@ A file lists every `public` and `protected` member, with its generic types and i
 [[stability]]
 == The stability contract
 
-The binary-compatible contract for 1.0 covers exactly the types in the tables of the modules below, together with the client surface of its own section. A type marked `(experimental)` is in those tables and may still change within the 1.0 line, as described <<experimentalMarks,below>>; the other types are frozen. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
+The binary-compatible contract for 1.0 covers exactly the types in the tables of the modules below, together with the client surface of its own section. A type marked `(experimental)` is in those tables and may still change within its line, as described <<experimentalMarks,below>>; the other types are frozen. A type that is not on that list is internal, and the rule of this page for the library modules is the one stated above. Changing an internal type needs no entry on the <<breaks,Breaking Changes>> page.
 
 The modules `micronaut-graphql-tools-codegen`, `micronaut-graphql-tools-gradle-plugin` and `micronaut-graphql-tools-maven-plugin` are build tools, and they are not on that list. The Java types of their packages, nested types included, are build-tool internals: they may change between releases, and they are not a compatibility commitment. Their supported surface is these names:
 
@@ -43,16 +43,17 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
-|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
+|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `PersistedQueryMode`, `SharedDataLoaderConfiguration`
 |`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLDocumentProviderDecorator`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionInputContributor` (experimental), `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLProtectionListener` (experimental), `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionErrors`, `GraphQLExecutionInputContributor` (experimental), `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLProtectionListener` (experimental), `GraphQLRequestObserver` (experimental), `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
 |`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
+|`io.micronaut.graphql.tools.persisted` |`PersistedQueryStore`
 |`io.micronaut.graphql.tools.resolver` |`MutationResolver`, `QueryResolver`, `SubscriptionResolver`, `TypeResolver`
 |`io.micronaut.graphql.tools.websocket` |`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`
 |===
@@ -89,8 +90,18 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.micrometer` |`GraphQLMetrics`
+|`io.micronaut.graphql.tools.micrometer` |`GraphQLMeterTags` (experimental), `GraphQLMetrics`
 |===
+
+=== micronaut-graphql-tools-opentelemetry
+
+[cols="3,5", options="header"]
+|===
+|Package |Types
+|`io.micronaut.graphql.tools.opentelemetry` |`GraphQLServerRequest` (experimental)
+|===
+
+The configuration of the module is in the keys of the <<observability,Observability>> page.
 
 === micronaut-graphql-tools-upload
 
@@ -114,6 +125,15 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.testing` |`GraphQLTestRequest`, `GraphQLTestResponse`, `GraphQLTester`
+|===
+
+=== micronaut-graphql-tools-client-testing
+
+[cols="3,5", options="header"]
+|===
+|Package |Types
+|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures`, `GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`, `WireAssertions`
+|`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension`
 |===
 
 === micronaut-graphql-tools-client

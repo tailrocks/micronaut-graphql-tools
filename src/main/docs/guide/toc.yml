@@ -31,6 +31,7 @@ subscriptions: Subscriptions
 context: Context
 execution: Execution
 protection: Protection
+persistedQueries: Persisted Queries
 transport: Transports
 customization: Customization
 federation: Federation

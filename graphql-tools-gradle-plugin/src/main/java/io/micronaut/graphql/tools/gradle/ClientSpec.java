@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.client.ClientPackageLayout;
 import io.micronaut.graphql.tools.gradle.options.client.ClientStyle;
 import io.micronaut.graphql.tools.gradle.options.client.DeprecatedRequiredInputs;
@@ -24,6 +25,7 @@ import io.micronaut.graphql.tools.gradle.options.client.ScalarCompatibility;
 import io.micronaut.graphql.tools.gradle.options.client.UnmappedScalars;
 import org.gradle.api.Action;
 import org.gradle.api.provider.Property;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Nested;
 
 import javax.inject.Inject;
@@ -46,13 +48,11 @@ public abstract class ClientSpec {
     static final Map<String, String> PATHS = paths();
 
     /**
-     * Creates the options with the defaults of the generator as conventions.
+     * Creates the options with the defaults of the generator as conventions, except the five that the preset of the spec sets, which
+     * {@link #followPreset(Provider)} sets.
      */
     @Inject
     public ClientSpec() {
-        getStyle().convention(ClientStyle.DEFAULT);
-        getPackageLayout().convention(ClientPackageLayout.FLAT);
-        getOperationPackages().convention(OperationPackages.MODEL);
         getTypePackage().convention("");
         getFragmentPackage().convention("");
         getInterfaceName().convention(DEFAULT_INTERFACE_NAME);
@@ -62,9 +62,45 @@ public abstract class ClientSpec {
         getGenerateClass().convention(false);
         getClassName().convention("");
         getDuplicateOperations().convention(DuplicateOperations.ERROR);
-        getDeprecatedRequiredInputs().convention(DeprecatedRequiredInputs.ERROR);
-        getUnmappedScalars().convention(UnmappedScalars.ERROR);
         getScalarCompatibility().convention(ScalarCompatibility.NONE);
+    }
+
+    /**
+     * Makes the conventions of the five options that the preset {@code GENERATED_TYPES_CLIENT} of {@code compatibility} sets follow it.
+     * The spec calls this once, as the preset is a property of the spec and not of the client block.
+     *
+     * @param compatibility the preset of the spec
+     */
+    void followPreset(Provider<Compatibility> compatibility) {
+        getStyle().convention(compatibility.map(ClientSpec::styleOf));
+        getPackageLayout().convention(compatibility.map(ClientSpec::packageLayoutOf));
+        getOperationPackages().convention(compatibility.map(ClientSpec::operationPackagesOf));
+        getUnmappedScalars().convention(compatibility.map(ClientSpec::unmappedScalarsOf));
+        getDeprecatedRequiredInputs().convention(compatibility.map(ClientSpec::deprecatedRequiredInputsOf));
+    }
+
+    private static boolean typesClient(Compatibility compatibility) {
+        return compatibility == Compatibility.GENERATED_TYPES_CLIENT;
+    }
+
+    private static ClientStyle styleOf(Compatibility compatibility) {
+        return typesClient(compatibility) ? ClientStyle.APOLLO_LEGACY : ClientStyle.DEFAULT;
+    }
+
+    private static ClientPackageLayout packageLayoutOf(Compatibility compatibility) {
+        return typesClient(compatibility) ? ClientPackageLayout.SPLIT : ClientPackageLayout.FLAT;
+    }
+
+    private static OperationPackages operationPackagesOf(Compatibility compatibility) {
+        return typesClient(compatibility) ? OperationPackages.SOURCE : OperationPackages.MODEL;
+    }
+
+    private static UnmappedScalars unmappedScalarsOf(Compatibility compatibility) {
+        return typesClient(compatibility) ? UnmappedScalars.OBJECT : UnmappedScalars.ERROR;
+    }
+
+    private static DeprecatedRequiredInputs deprecatedRequiredInputsOf(Compatibility compatibility) {
+        return typesClient(compatibility) ? DeprecatedRequiredInputs.ALLOW : DeprecatedRequiredInputs.ERROR;
     }
 
     private static Map<String, String> paths() {
@@ -91,7 +127,8 @@ public abstract class ClientSpec {
     }
 
     /**
-     * The shapes of the generated client: {@code DEFAULT} (the default) or {@code APOLLO_LEGACY}.
+     * The shapes of the generated client: {@code DEFAULT} (the default) or {@code APOLLO_LEGACY}, the default of the preset
+     * {@code GENERATED_TYPES_CLIENT}.
      *
      * @return the property
      */
@@ -99,7 +136,8 @@ public abstract class ClientSpec {
 
     /**
      * Where the generated types of an {@code APOLLO_LEGACY} client are written: {@code FLAT} (the default) or {@code SPLIT}, which writes
-     * the inputs, the enums and the scalar codecs to {@link #getTypePackage()} and the fragments to {@link #getFragmentPackage()}.
+     * the inputs, the enums and the scalar codecs to {@link #getTypePackage()} and the fragments to {@link #getFragmentPackage()}. {@code SPLIT} is the
+     * default of the preset {@code GENERATED_TYPES_CLIENT}.
      *
      * @return the property
      */
@@ -107,7 +145,8 @@ public abstract class ClientSpec {
 
     /**
      * The package of the request classes of an {@code APOLLO_LEGACY} client: {@code MODEL} (the default) or {@code SOURCE}, which adds the
-     * dotted directory of the operation document, relative to its operation directory.
+     * dotted directory of the operation document, relative to its operation directory. {@code SOURCE} is the default of the preset
+     * {@code GENERATED_TYPES_CLIENT}.
      *
      * @return the property
      */
@@ -181,7 +220,7 @@ public abstract class ClientSpec {
 
     /**
      * What to do with a deprecated required input field or argument: {@code ERROR} (the default), or {@code ALLOW} to pass it with a
-     * warning.
+     * warning, the default of the preset {@code GENERATED_TYPES_CLIENT}.
      *
      * @return the property
      */
@@ -189,7 +228,7 @@ public abstract class ClientSpec {
 
     /**
      * What to do with a custom scalar that has no Java class: {@code ERROR} (the default) or {@code OBJECT}, which makes it
-     * {@code Object} with a warning.
+     * {@code Object} with a warning, the default of the preset {@code GENERATED_TYPES_CLIENT}.
      *
      * @return the property
      */
@@ -222,14 +261,16 @@ public abstract class ClientSpec {
     }
 
     /**
-     * Puts non-default client options into the generator's options map under the generator's keys.
+     * Puts non-default client options into the generator's options map under the generator's keys. The default of an option that the
+     * preset sets is the value of the preset, as the generator resolves it.
      *
      * @param map the generator's options to fill
+     * @param compatibility the preset of the spec
      */
-    void putInto(Map<String, String> map) {
-        CodegenSpec.put(map, "clientStyle", getStyle(), ClientStyle.DEFAULT);
-        CodegenSpec.put(map, "clientPackageLayout", getPackageLayout(), ClientPackageLayout.FLAT);
-        CodegenSpec.put(map, "operationPackages", getOperationPackages(), OperationPackages.MODEL);
+    void putInto(Map<String, String> map, Compatibility compatibility) {
+        CodegenSpec.put(map, "clientStyle", getStyle(), styleOf(compatibility));
+        CodegenSpec.put(map, "clientPackageLayout", getPackageLayout(), packageLayoutOf(compatibility));
+        CodegenSpec.put(map, "operationPackages", getOperationPackages(), operationPackagesOf(compatibility));
         CodegenSpec.put(map, "typePackage", getTypePackage(), "");
         CodegenSpec.put(map, "fragmentPackage", getFragmentPackage(), "");
         CodegenSpec.put(map, "clientInterface", getInterfaceName(), DEFAULT_INTERFACE_NAME);
@@ -239,8 +280,8 @@ public abstract class ClientSpec {
         CodegenSpec.put(map, "generateClientClass", getGenerateClass(), false);
         CodegenSpec.put(map, "clientClass", getClassName(), "");
         CodegenSpec.put(map, "duplicateOperations", getDuplicateOperations(), DuplicateOperations.ERROR);
-        CodegenSpec.put(map, "deprecatedRequiredInputs", getDeprecatedRequiredInputs(), DeprecatedRequiredInputs.ERROR);
-        CodegenSpec.put(map, "unmappedScalars", getUnmappedScalars(), UnmappedScalars.ERROR);
+        CodegenSpec.put(map, "deprecatedRequiredInputs", getDeprecatedRequiredInputs(), deprecatedRequiredInputsOf(compatibility));
+        CodegenSpec.put(map, "unmappedScalars", getUnmappedScalars(), unmappedScalarsOf(compatibility));
         CodegenSpec.put(map, "scalarCompatibility", getScalarCompatibility(), ScalarCompatibility.NONE);
         CodegenSpec.putList(map, "operationIncludes", getOperations().getIncludes(), OperationsSpec.DEFAULT_INCLUDES);
         CodegenSpec.putList(map, "operationExcludes", getOperations().getExcludes());
@@ -249,11 +290,12 @@ public abstract class ClientSpec {
     /**
      * The paths in the build script of the options that are set, in the order of the generator's keys.
      *
+     * @param compatibility the preset of the spec
      * @return the paths
      */
-    List<String> setPaths() {
+    List<String> setPaths(Compatibility compatibility) {
         Map<String, String> options = new java.util.TreeMap<>();
-        putInto(options);
+        putInto(options, compatibility);
         List<String> set = new ArrayList<>();
         PATHS.forEach((key, path) -> {
             if (options.containsKey(key) || options.containsKey(key + ".size") || key.equals("operationDirs") && !getOperations().getDirs().isEmpty()) {

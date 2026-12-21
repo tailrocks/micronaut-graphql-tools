@@ -63,6 +63,21 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link HttpConfiguration#getExecutionRejectedStatus()}: {@value}. */
     public static final String HTTP_EXECUTION_REJECTED_STATUS = PREFIX + ".http.execution-rejected-status";
 
+    /** The key of {@link PersistedQueriesConfiguration#getMode()}: {@value}. */
+    public static final String PERSISTED_QUERIES_MODE = PREFIX + ".persisted-queries.mode";
+
+    /** The key of {@link PersistedQueriesConfiguration#getStoreSize()}: {@value}. */
+    public static final String PERSISTED_QUERIES_STORE_SIZE = PREFIX + ".persisted-queries.store-size";
+
+    /** The key of {@link PersistedQueriesConfiguration#getStoreMaxCharacters()}: {@value}. */
+    public static final String PERSISTED_QUERIES_STORE_MAX_CHARACTERS = PREFIX + ".persisted-queries.store-max-characters";
+
+    /** The key of {@link PersistedQueriesConfiguration#getMaxQueryLength()}: {@value}. */
+    public static final String PERSISTED_QUERIES_MAX_QUERY_LENGTH = PREFIX + ".persisted-queries.max-query-length";
+
+    /** The key of {@link PersistedQueriesConfiguration#getLocation()}: {@value}. */
+    public static final String PERSISTED_QUERIES_LOCATION = PREFIX + ".persisted-queries.location";
+
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
 
@@ -83,6 +98,7 @@ public class GraphQLToolsConfiguration {
     private ExecutionConfiguration execution = new ExecutionConfiguration();
     private ErrorsConfiguration errors = new ErrorsConfiguration();
     private ProtectionConfiguration protection = new ProtectionConfiguration();
+    private PersistedQueriesConfiguration persistedQueries = new PersistedQueriesConfiguration();
     private WsConfiguration graphqlWs = new WsConfiguration();
 
     /**
@@ -344,6 +360,24 @@ public class GraphQLToolsConfiguration {
     }
 
     /**
+     * @return the options of the persisted queries, under {@value #PREFIX}.persisted-queries
+     * @since 2.0.0
+     */
+    @NonNull
+    public PersistedQueriesConfiguration getPersistedQueries() {
+        return persistedQueries;
+    }
+
+    /**
+     * @param persistedQueries the options of the persisted queries
+     * @since 2.0.0
+     */
+    public void setPersistedQueries(@NonNull PersistedQueriesConfiguration persistedQueries) {
+        ArgumentUtils.requireNonNull("persistedQueries", persistedQueries);
+        this.persistedQueries = persistedQueries;
+    }
+
+    /**
      * @return the options of the {@code graphql-transport-ws} handler of the library, under {@value #PREFIX}.graphql-ws
      * @since 2.0.0
      */
@@ -545,6 +579,141 @@ public class GraphQLToolsConfiguration {
          */
         public void setIntrospection(boolean introspection) {
             this.introspection = introspection;
+        }
+
+    }
+
+    /**
+     * Options of the persisted queries, under {@value GraphQLToolsConfiguration#PREFIX}{@code .persisted-queries}.
+     *
+     * @since 2.0.0
+     */
+    @ConfigurationProperties("persisted-queries")
+    public static class PersistedQueriesConfiguration {
+
+        /** The default of {@link #getStoreSize()}. */
+        public static final int DEFAULT_STORE_SIZE = 1000;
+
+        /** The default of {@link #getStoreMaxCharacters()}: 4 Mi characters. */
+        public static final int DEFAULT_STORE_MAX_CHARACTERS = 4_194_304;
+
+        /** The default of {@link #getMaxQueryLength()}. */
+        public static final int DEFAULT_MAX_QUERY_LENGTH = 65_536;
+
+        private PersistedQueryMode mode = PersistedQueryMode.OFF;
+        private int storeSize = DEFAULT_STORE_SIZE;
+        private int storeMaxCharacters = DEFAULT_STORE_MAX_CHARACTERS;
+        private int maxQueryLength = DEFAULT_MAX_QUERY_LENGTH;
+        @Nullable
+        private String location;
+
+        /**
+         * @return what the library does with a request that carries {@code extensions.persistedQuery}
+         */
+        @NonNull
+        public PersistedQueryMode getMode() {
+            return mode;
+        }
+
+        /**
+         * Sets what the library does with a persisted-query request. {@code off} reads no extension and adds nothing to the
+         * request path. {@code apq} serves the automatic persisted queries of Apollo clients: a hash without text is answered
+         * from the store or with {@code PERSISTED_QUERY_NOT_FOUND}, and a hash with its text is verified and stored.
+         * {@code allow-list} runs only the queries that the store holds and never writes to it. Default: {@code off}.
+         *
+         * @param mode the mode
+         */
+        public void setMode(@NonNull PersistedQueryMode mode) {
+            ArgumentUtils.requireNonNull("mode", mode);
+            this.mode = mode;
+        }
+
+        /**
+         * @return the most queries that the default store learns, at least {@code 1}
+         */
+        public int getStoreSize() {
+            return storeSize;
+        }
+
+        /**
+         * Sets how many queries the default store keeps that it learned from requests ({@code apq} mode); the least recently
+         * used one goes when it is full. The memory is bounded by this and by {@link #getStoreMaxCharacters()}, whichever is reached first,
+         * so a client that registers many queries evicts the ones that were learned before. The entries of {@link #getLocation()} are
+         * not counted and are never dropped: keep the queries that must stay in that file. An application store has its own limits.
+         * Default: {@code 1000}.
+         *
+         * @param storeSize the maximum number of queries, at least {@code 1}
+         */
+        public void setStoreSize(int storeSize) {
+            if (storeSize < 1) {
+                throw new IllegalArgumentException(PERSISTED_QUERIES_STORE_SIZE + " must be at least 1: " + storeSize);
+            }
+            this.storeSize = storeSize;
+        }
+
+        /**
+         * @return the most characters of query text that the default store learns, in all
+         */
+        public int getStoreMaxCharacters() {
+            return storeMaxCharacters;
+        }
+
+        /**
+         * Sets the most characters of query text that the default store keeps of the queries that clients registered, added up over
+         * all of them, in {@code apq} mode. The least recently used queries go when a new one does not fit, so the heap that the store
+         * takes is bounded however long the texts are. It must not be less than {@link #getMaxQueryLength()}, which the startup checks.
+         * Default: {@code 4194304} (4 Mi characters, about 4 to 8 MB).
+         *
+         * @param storeMaxCharacters the budget, at least {@code 1}
+         */
+        public void setStoreMaxCharacters(int storeMaxCharacters) {
+            if (storeMaxCharacters < 1) {
+                throw new IllegalArgumentException(PERSISTED_QUERIES_STORE_MAX_CHARACTERS + " must be at least 1: " + storeMaxCharacters);
+            }
+            this.storeMaxCharacters = storeMaxCharacters;
+        }
+
+        /**
+         * @return the longest query text that {@code apq} mode stores, in characters
+         */
+        public int getMaxQueryLength() {
+            return maxQueryLength;
+        }
+
+        /**
+         * Sets the longest query text, in characters, that {@code apq} mode stores. A client may send any text whose hash it
+         * computed, so without a bound a few requests could fill the store with very long texts. A longer text still runs, but
+         * the client has to send it every time. Default: {@code 65536}.
+         *
+         * @param maxQueryLength the length, at least {@code 1}
+         */
+        public void setMaxQueryLength(int maxQueryLength) {
+            if (maxQueryLength < 1) {
+                throw new IllegalArgumentException(PERSISTED_QUERIES_MAX_QUERY_LENGTH + " must be at least 1: " + maxQueryLength);
+            }
+            this.maxQueryLength = maxQueryLength;
+        }
+
+        /**
+         * @return where the default store loads its queries from, or {@code null} for none
+         */
+        @Nullable
+        public String getLocation() {
+            return location;
+        }
+
+        /**
+         * Sets the location of a JSON file that the default store reads at startup: one object of the SHA-256 hash (64 hexadecimal
+         * digits) to the text of the query, for example {@code classpath:graphql/persisted-queries.json} or
+         * {@code file:/etc/app/persisted-queries.json}. These entries are in the store for good, in {@code apq} mode as well as in
+         * {@code allow-list} mode. A missing file, a malformed entry or an application {@link io.micronaut.graphql.tools.persisted.PersistedQueryStore}
+         * bean (which holds its own queries) fails the startup. In a native image the file is a resource that the image must
+         * include. Default: none.
+         *
+         * @param location the location of the file, or {@code null}
+         */
+        public void setLocation(@Nullable String location) {
+            this.location = location == null || location.isBlank() ? null : location.trim();
         }
 
     }
@@ -866,7 +1035,8 @@ public class GraphQLToolsConfiguration {
     /**
      * Options of the library's {@code graphql-transport-ws} handler that the transport of {@code micronaut-graphql} does
      * not have, under {@value GraphQLToolsConfiguration#PREFIX}{@code .graphql-ws}. The switch, the path and the
-     * initialisation timeout stay under {@code graphql.graphql-ws}.
+     * initialisation timeout stay under {@code graphql.graphql-ws}. The bound of the pending events of a subscription
+     * ({@link #getMaxPendingEvents()}) also covers the subscriptions that the deprecated Apollo endpoint serves.
      *
      * @since 2.0.0
      */
@@ -882,6 +1052,9 @@ public class GraphQLToolsConfiguration {
         @Nullable
         private Duration pingInterval;
         private Duration pongTimeout = DEFAULT_PONG_TIMEOUT;
+        private int maxOperations;
+        private int maxPendingEvents;
+        private OverflowPolicy overflowPolicy = OverflowPolicy.ERROR;
 
         /**
          * @return how often the server sends a {@code ping} to an acknowledged connection, or {@code null} for never
@@ -936,6 +1109,99 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".graphql-ws.pong-timeout must be positive and at most 1d: " + pongTimeout);
             }
             this.pongTimeout = pongTimeout;
+        }
+
+        /**
+         * @return the most operations that one connection may run at the same time, {@code 0} for no limit
+         */
+        public int getMaxOperations() {
+            return maxOperations;
+        }
+
+        /**
+         * Sets the most operations that one {@code graphql-transport-ws} connection may run at the same time: a
+         * subscription that has not ended and a query or a mutation that has not answered all count. A {@code subscribe}
+         * that would exceed it is answered with an {@code error} message whose error has the code
+         * {@code TOO_MANY_OPERATIONS}; the connection stays open and the id of the rejected operation is not in use, so the
+         * client may send it again once an operation of the connection ended. A {@code subscribe} with an id that is
+         * already running still closes the connection with {@code 4409}, also at the limit. The deprecated Apollo endpoint
+         * has no limit. {@code 0} means no limit. Default: {@code 0}.
+         *
+         * @param maxOperations the limit, which must not be negative
+         * @since 2.0.0
+         */
+        public void setMaxOperations(int maxOperations) {
+            if (maxOperations < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-operations must not be negative: " + maxOperations);
+            }
+            this.maxOperations = maxOperations;
+        }
+
+        /**
+         * @return the most events that the library holds for one subscription while the client has not read them, {@code 0}
+         * for no bound
+         */
+        public int getMaxPendingEvents() {
+            return maxPendingEvents;
+        }
+
+        /**
+         * Sets the most events that the library holds for one subscription of a WebSocket connection while the client has not
+         * read them. The bound sits between the source that the resolver returns and the hop to the executor of the
+         * operation; the pipeline after it keeps a few events of its own (a queue of 256 at the hop and a handful at the
+         * writer), which this number does not count. Past the bound {@link #getOverflowPolicy()} decides.
+         *
+         * <p>With a bound, the source is asked for all the events it has and the library holds the ones the client has not
+         * read, so a source that can produce faster than the client reads (a cold stream of many rows) reaches the bound by
+         * design: set it for hot sources, such as an event feed. It covers the subscriptions of the deprecated Apollo
+         * endpoint too. {@code 0} means no bound, and the stream then takes the demand of the client as it always did.
+         * Default: {@code 0}.</p>
+         *
+         * @param maxPendingEvents the bound, which must not be negative
+         * @since 2.0.0
+         */
+        public void setMaxPendingEvents(int maxPendingEvents) {
+            if (maxPendingEvents < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-pending-events must not be negative: " + maxPendingEvents);
+            }
+            this.maxPendingEvents = maxPendingEvents;
+        }
+
+        /**
+         * @return what happens to an event that finds {@link #getMaxPendingEvents()} events waiting
+         */
+        @NonNull
+        public OverflowPolicy getOverflowPolicy() {
+            return overflowPolicy;
+        }
+
+        /**
+         * Sets what happens to an event that finds {@link #getMaxPendingEvents()} events waiting for the client:
+         * {@code error} (the default) ends that subscription with an {@code error} message whose error has the code
+         * {@code SUBSCRIPTION_OVERFLOW} after the events that were held, and cancels its source at once, and {@code drop-latest} drops the new event and keeps the
+         * subscription. It has an effect only with a bound. Default: {@code error}.
+         *
+         * @param overflowPolicy the policy
+         * @since 2.0.0
+         */
+        public void setOverflowPolicy(@NonNull OverflowPolicy overflowPolicy) {
+            ArgumentUtils.requireNonNull("overflowPolicy", overflowPolicy);
+            this.overflowPolicy = overflowPolicy;
+        }
+
+        /**
+         * What happens to an event of a subscription when the bound of its pending events is reached.
+         *
+         * @since 2.0.0
+         */
+        public enum OverflowPolicy {
+
+            /** End the subscription with an {@code error} message and cancel its source. */
+            ERROR,
+
+            /** Drop the new event and keep the subscription. */
+            DROP_LATEST
+
         }
 
     }

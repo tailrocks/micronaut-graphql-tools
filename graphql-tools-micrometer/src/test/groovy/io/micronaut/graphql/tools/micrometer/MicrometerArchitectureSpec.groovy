@@ -36,7 +36,7 @@ class MicrometerArchitectureSpec extends Specification {
     void "OpenTelemetry types stay out of the module, and Micrometer types stay in the classes that record"() {
         expect: 'a class loads without OpenTelemetry, so that an application with only Micrometer works'
         noClasses().should().dependOnClassesThat(resideInAPackage('io.opentelemetry..')).check(classes)
-        noClasses().that().haveNameNotMatching('.*(Micrometer|GraphQLMetrics).*')
+        noClasses().that().haveNameNotMatching('.*(Micrometer|GraphQLMetrics|GraphQLMeterTags).*')
                 .should().dependOnClassesThat(resideInAPackage('io.micrometer..')).check(classes)
     }
 
