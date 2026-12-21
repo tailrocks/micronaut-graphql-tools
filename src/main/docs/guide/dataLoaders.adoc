@@ -80,32 +80,7 @@ Set one of them for every execution in an api:io.micronaut.graphql.tools.executi
 * graphql-java selects a strategy only for an execution whose registry is not its shared empty one. A contributor bean makes the library set a new registry for each execution, so the flag takes effect without a loader bean (see <<registryPerExecution,One registry for each execution>>).
 * The legs of the library run graphql-java 23.1 (floor), 26.0 (default, the version that `micronaut-graphql` manages) and 26.2 (ceiling). The default and ceiling legs have both strategies, so an application on the managed version needs no change of version. An application that runs graphql-java 23 or 24, which the library supports, raises graphql-java itself to 25.0 or later to use one.
 * The tests of the library do not enable either strategy, so this page makes no claim about which loads they cover. Read the graphql-java documentation of the release you use, and test the access pattern of your resolvers.
-* The library adds no timer that dispatches the registry when loads wait, unless you turn on the fallback below, a stopgap for graphql-java before 25.
-
-[[dispatchFallback]]
-==== A fallback dispatch for graphql-java before 25
-
-Before graphql-java 25 nothing dispatches a load that is queued after the dispatch of its level, for example from the continuation of an asynchronous resolver or a `thenCompose` on an earlier load. The load waits until the operation timeout, or for ever without one. The opt-in strategies above fix that from graphql-java 25.0 on. For an application that has to stay on graphql-java 23 or 24, the library has a stopgap, off by default:
-
-[source,yaml]
-----
-micronaut:
-  graphql:
-    tools:
-      execution:
-        data-loader-dispatch-fallback: 50ms
-        data-loader-dispatch-fallback-period: 50ms
-----
-
-* `micronaut.graphql.tools.execution.data-loader-dispatch-fallback` is the delay before the first dispatch. Unset (the default), the library schedules nothing and an execution allocates nothing for it.
-* `micronaut.graphql.tools.execution.data-loader-dispatch-fallback-period` is the interval between the next dispatches. Default: the delay. Without the delay key it does nothing. Both must be positive, or the startup fails.
-* An execution gets the timer only when it has loaders: an application with a batch loader bean, or a loader that a contributor registered. An execution without loaders gets none.
-* Each tick dispatches the whole registry of the execution (`DataLoaderRegistry#dispatchAll`), on the executor of the operations with the propagated context of the request, as a batch function that graphql-java dispatches sees it. With the executor `none` it runs on the bounded pool of the library's timeout scheduler. The timer thread itself touches no loader: it hands each tick to that pool, and the pool checks whether any loader of the registry has a queued key. A tick does nothing when none has, so an idle execution adds no task to the executor of the operations, and it does nothing when the previous tick is still running, the pool or the executor is full, or the operation timed out; the next tick tries again. An executor that accepts a task and drops it without an exception stops the ticks of that execution.
-* That check can block: on java-dataloader 3 (the floor leg; 5 and 6 read the queue without a lock) a loader with batching disabled holds its monitor while `load` runs the load function, and the check waits for it. The wait delays the fallback of that execution and holds one thread of the scheduler pool (at most 64 threads, shared with the work of timed-out operations). The timer thread never waits, so the deadlines of other requests still fire; only when blocked checks fill the whole pool does the work of a timed-out operation run on the timer thread instead.
-* Subscriptions are not covered. The timer stops when the result of the execution completes, and for a subscription that is when the publisher is returned, so a load that an event chains after graphql-java dispatched its level is not dispatched by the fallback. See <<subscriptionBatching,Batching in a subscription event>>.
-* The timer is the one that `execution.timeout` uses. It stops when the result is complete, failed, timed out or cancelled, and it leaves nothing in the scheduler.
-* A dispatch sends the loads that graphql-java would have batched with later ones. Choose a delay a little above the usual latency of a resolver, so that the dispatch of graphql-java usually comes first; a shorter delay makes smaller batches, never a wrong result.
-* Use the strategies of graphql-java 25 instead where you can. If a contributor turns one of them on and this key is set too, both work: the strategy dispatches as it does, the timer dispatches as well, and a dispatch at a tick can split a batch that exhausted dispatching would have built. The library does not turn either off and cannot warn at startup, because graphql-java reads the flags from the context of each execution. Leave this key unset on graphql-java 25 and later.
+* The library adds no timer that dispatches the registry when loads wait.
 
 [[loaderExecutor]]
 == A batch function on an executor
@@ -353,15 +328,12 @@ CAUTION: A cache that the whole JVM shares hands the value that one caller loade
 
 A loader that a subscription operation creates has caching off. The loader of a query keeps the default, caching on. The cache of a `DataLoader` lives as long as the loader, and a subscription lives as long as its connection, so a cache would serve the value of the first event to every later one. A `GraphQLDataLoaderOptionsCustomizer` can turn caching back on for a loader. The options that it gets already hold the default of the library, so on java-dataloader 6.x, which copies the field values in `transform`, set the value that you want explicitly instead of relying on the options you received. Return new options that enable caching: on java-dataloader 3.x a customizer that only calls `setCachingEnabled(true)` on the options it was given is ignored in a subscription, because the options that the library passes keep caching off whatever the setter stores.
 
-[[subscriptionBatching]]
 == Batching in a subscription event
 
 The loaders of a subscription live as long as the subscription, and each event dispatches the loads that it makes while its fields execute. Loads of one event batch together only as far as graphql-java dispatches them together, which depends on its line, and an event can dispatch more than one batch. Loads of events that finish one after the other are never in one batch; events whose fields still run when the next event arrives (an async field that has not completed) execute at the same time and can share a batch, because they use the same loader. For one event, graphql-java behaves as follows:
 
 * On graphql-java 23.1 (the floor leg) graphql-java dispatches the registry after every data fetcher returns: the subscription execution selects `FallbackDataLoaderDispatchStrategy`. Three `load` calls in three fetchers of one event reach the batch function as three batches of one key. `SubscriptionBatchSpec` checks this on the floor leg.
 * On graphql-java 26.0 and 26.2 (the default and ceiling legs), which no longer have `FallbackDataLoaderDispatchStrategy`, the per-level dispatch also covers the events, and the same three calls reach the batch function as one batch of three keys. `SubscriptionBatchSpec` checks this on those legs. A query batches the loads of one level on every leg.
-
-The dispatch fallback does not cover events: its timer stops when the publisher is returned, so a load that an event chains (a `thenCompose` on an earlier load) is not dispatched by it. Use graphql-java 25 or later with one of its strategies for that.
 
 The library does not change this: the dispatch is graphql-java's, and the library only makes the loaders visible to it. To get one batch on every line, load all the keys of an event in one fetcher with `DataLoader#loadMany`, for example in the fetcher of the list field of the event payload, or resolve the data before the publisher emits the event. The loads inside one fetcher are queued before graphql-java dispatches, so `loadMany` gives one batch per event.
 
