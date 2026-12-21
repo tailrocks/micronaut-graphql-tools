@@ -18,9 +18,9 @@ package io.micronaut.graphql.tools.internal.ws;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
-import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
@@ -48,6 +48,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +97,7 @@ public class LibraryGraphQLApolloWsHandler {
     private final WsSupport support;
     private final JsonMapper json;
     private final ApolloWsConfiguration configuration;
-    private final GraphQLWsConfiguration wsConfiguration;
+    private final Duration initTimeout;
     private final TaskScheduler scheduler;
     private final ConnectionInterceptors interceptors;
 
@@ -104,7 +105,8 @@ public class LibraryGraphQLApolloWsHandler {
      * @param invocation         the invocation of the application
      * @param json               reads the messages
      * @param configuration      the Apollo settings
-     * @param wsConfiguration    the {@code graphql-transport-ws} settings, whose initialisation timeout the Apollo protocol shares
+     * @param initTimeout        the initialisation timeout, {@code graphql.graphql-ws.connection-init-wait-timeout}, which the Apollo protocol
+     *                           shares; read as a property so that it applies with the {@code graphql-transport-ws} endpoint off
      * @param scheduler          schedules the connection initialisation timeout
      * @param interceptors       the connection interceptors, in order
      * @param toolsConfiguration the library's configuration, which names the execution executor and says whether a persisted-query mode is on
@@ -112,13 +114,13 @@ public class LibraryGraphQLApolloWsHandler {
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
     public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
-                                         GraphQLWsConfiguration wsConfiguration, TaskScheduler scheduler,
+                                         @Value("${graphql.graphql-ws.connection-init-wait-timeout:15s}") Duration initTimeout, TaskScheduler scheduler,
                                          List<GraphQLConnectionInterceptor> interceptors, GraphQLToolsConfiguration toolsConfiguration,
                                          ExecutorSelector executorSelector, BeanContext beanContext) {
         this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.json = json;
         this.configuration = configuration;
-        this.wsConfiguration = wsConfiguration;
+        this.initTimeout = initTimeout;
         this.scheduler = scheduler;
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
@@ -131,7 +133,7 @@ public class LibraryGraphQLApolloWsHandler {
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
         WsSessionState state = new WsSessionState(request);
         session.put(WsSessionState.KEY, state);
-        state.startInitTimeout(scheduler, wsConfiguration.getConnectionInitWaitTimeout(), session);
+        state.startInitTimeout(scheduler, initTimeout, session);
     }
 
     /**

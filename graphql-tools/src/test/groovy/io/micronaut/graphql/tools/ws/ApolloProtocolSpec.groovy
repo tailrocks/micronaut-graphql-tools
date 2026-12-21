@@ -840,7 +840,7 @@ class ApolloProtocolSpec extends Specification {
             timers << timer
             future
         }
-        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, wsConfiguration, scheduler, interceptors,
+        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, wsConfiguration.connectionInitWaitTimeout, scheduler, interceptors,
                 toolsConfiguration, Mock(ExecutorSelector), Mock(BeanContext))
         def attributes = [:]
         WebSocketSession session = Mock(WebSocketSession)
