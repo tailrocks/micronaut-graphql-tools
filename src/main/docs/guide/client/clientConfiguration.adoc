@@ -1,5 +1,5 @@
 [[clientConfiguration]]
-The client adds configuration keys of its own: `micronaut.graphql.tools.client.version-check` (see <<clientVersionCheck,Version check>>), and `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` and `micronaut.graphql.tools.client.subscriptions.max-pending-results` (see <<clientSubscriptions,Subscriptions>>), and `micronaut.graphql.tools.client.max-session-cookies` and `micronaut.graphql.tools.client.max-session-cookie-bytes` (see <<clientLowLevel,The low-level client>>). It is otherwise configured with the keys of the Micronaut HTTP client for the service id, and with two options of the annotation processor at build time. This page lists where each setting lives.
+The client adds configuration keys of its own: `micronaut.graphql.tools.client.version-check` (see <<clientVersionCheck,Version check>>), and `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout` and `micronaut.graphql.tools.client.subscriptions.max-pending-results` (see <<clientSubscriptions,Subscriptions>>), and `micronaut.graphql.tools.client.max-session-cookies` and `micronaut.graphql.tools.client.max-session-cookie-bytes` (see <<clientLowLevel,The low-level client>>), and the named clients under `micronaut.graphql.tools.client.clients` (see <<clientNamed,Named clients>>). It is otherwise configured with the keys of the Micronaut HTTP client for the service id, and with two options of the annotation processor at build time. This page lists where each setting lives.
 
 [[clientServer]]
 == The server
@@ -15,6 +15,56 @@ The id can also be a URL: `@GraphQLClient("https://books.example.com")` calls th
 == The endpoint
 
 The path of the endpoint is the `endpoint` member of `@GraphQLClient`, and `/graphql` when it is empty. The endpoint goes under the base path of the service, `micronaut.http.services.<id>.path`, with exactly one slash between them, whether or not `endpoint` is set: with the path `/shops/acme` and the endpoint `/admin/api/graphql.json`, the client calls `/shops/acme/admin/api/graphql.json`. A path in the service URL fails the client with a `ConfigurationException` that tells you to move it to `micronaut.http.services.<id>.path`: `The URL of the service 'shop' has the path /shops/foo: move /shops/foo to micronaut.http.services.shop.path`. `webSocketEndpoint` names the path of subscriptions, which `GraphQLWebSocketClient` uses (see <<clientSubscriptions,Subscriptions>>).
+
+[[clientNamed]]
+== Named clients
+
+An application with many endpoints of one kind, or with endpoints that come from configuration, names its clients under `micronaut.graphql.tools.client.clients.<name>` and injects each with `@Named("<name>")`, so no annotation literal and no factory method for each endpoint is needed:
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      client:
+        clients:
+          shop-a:
+            service-id: shop-a
+            endpoint: /graphql
+          tenant-b:
+            url: https://tenant-b.example.com
+            endpoint: /api/graphql
+            fail-on-error-status: true
+----
+
+The keys of one client are:
+
+* `micronaut.graphql.tools.client.clients.*.service-id` is the service id of `micronaut.http.services.<id>`, with its URLs, path, timeouts, TLS settings and client filters. Set it or `url`, never both.
+* `micronaut.graphql.tools.client.clients.*.url` is the URL of the server, with the scheme `http` or `https` and a host, for a server that needs no `micronaut.http.services` entry. Like the URL of `@GraphQLClient`, its path is the base path of the client.
+* `micronaut.graphql.tools.client.clients.*.endpoint` is the path of the GraphQL endpoint, `/graphql` by default, and goes under the base path of the service as the `endpoint` of `@GraphQLClient` does.
+* `micronaut.graphql.tools.client.clients.*.fail-on-error-status` is the `failOnErrorStatus` member of `@GraphQLClient`: `true` makes a 4xx or 5xx response with a GraphQL body fail the call, see <<clientFailOnErrorStatus,Failing on an error status>>. It is `false` by default.
+
+An empty `endpoint` is rejected, as is a blank one: leave the key out for `/graphql`. This differs from `@GraphQLClient(endpoint = "")`, where the empty string is the default of the member and means `/graphql`, because an annotation member always has a value and the empty string is how it stays unset. In configuration, and in an argument of `forService`, an empty value is more likely a placeholder that resolved to nothing than a choice, and accepting it would send the calls to `/graphql` that nobody asked for. So the startup fails and names the key, and `GraphQLHttpClients.forService(id, "")` throws an `IllegalArgumentException`: call `forService(id)` for the default endpoint.
+
+The name is the key under `clients`, in kebab case. It needs a letter or a digit, and an empty name, as in the key `clients..service-id`, stops the startup.
+
+The configuration is checked when the application starts, and a mistake stops the startup with a message that names the key, for example `micronaut.graphql.tools.client.clients.shop-a: set exactly one of service-id and url, not both`. The checks are on the shape only: a service id that has no `micronaut.http.services` entry is found at the first call, not when the client is created: the client is created and injected, and its first call fails with a `GraphQLTransportException` whose cause is a `NoAvailableServiceException`. This matches `@GraphQLClient`, and the clients of the registry behave the same. A client is created when it is first injected or resolved, not at startup, and the startup creates no transport.
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="named-configuration", indent="0"]
+
+A named client is a bean with the qualifier `@Named("<name>")`. It is injected as itself, or behind a `jakarta.inject.Provider` or an `io.micronaut.context.BeanProvider`, which resolves it when `get()` is called:
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="named-injection", indent="0"]
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="named-call", indent="0"]
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="named-provider", indent="0"]
+
+A named client is the client of the <<clientRuntimeEndpoint,registry>> for the same service id or URL, endpoint and `fail-on-error-status`, so the two are one instance. A client with `fail-on-error-status: true` is another client than one without it:
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="named-status", indent="0"]
+
+A plain injection point of `GraphQLHttpClient` stays unambiguous: it resolves to the client of `@GraphQLClient`, as it did before any client was named, and the named clients are the secondary candidates. An injection point that has neither `@GraphQLClient` nor `@Named`, such as an unqualified `Provider<GraphQLHttpClient>`, fails with a `ConfigurationException` that names the three ways to get a client: `@GraphQLClient("<service id>")`, `@Named("<name>")` for a configured client, and `GraphQLHttpClients.forService(...)`.
 
 == Settings of the HTTP client
 

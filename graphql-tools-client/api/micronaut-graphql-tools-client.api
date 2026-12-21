@@ -377,3 +377,8 @@ public final class io.micronaut.graphql.tools.client.observer.GraphQLClientOutco
   public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome[] values();
 }
+
+public interface io.micronaut.graphql.tools.client.registry.GraphQLHttpClients {
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String);
+  public abstract io.micronaut.graphql.tools.client.GraphQLHttpClient forService(java.lang.String, java.lang.String);
+}
