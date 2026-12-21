@@ -64,6 +64,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration getExecution();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration getHttp();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ManifestConfiguration getManifest();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration getPersistedQueries();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence getPrecedence();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration getProtection();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration getSchema();
@@ -82,6 +83,11 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public static final java.lang.String HTTP_EXECUTION_TIMEOUT_STATUS = "micronaut.graphql.tools.http.execution-timeout-status";
   public static final java.lang.String HTTP_GET_ENABLED = "micronaut.graphql.tools.http.get.enabled";
   public static final java.lang.String MANIFEST_ENABLED = "micronaut.graphql.tools.manifest.enabled";
+  public static final java.lang.String PERSISTED_QUERIES_LOCATION = "micronaut.graphql.tools.persisted-queries.location";
+  public static final java.lang.String PERSISTED_QUERIES_MAX_QUERY_LENGTH = "micronaut.graphql.tools.persisted-queries.max-query-length";
+  public static final java.lang.String PERSISTED_QUERIES_MODE = "micronaut.graphql.tools.persisted-queries.mode";
+  public static final java.lang.String PERSISTED_QUERIES_STORE_MAX_CHARACTERS = "micronaut.graphql.tools.persisted-queries.store-max-characters";
+  public static final java.lang.String PERSISTED_QUERIES_STORE_SIZE = "micronaut.graphql.tools.persisted-queries.store-size";
   public static final java.lang.String PREFIX = "micronaut.graphql.tools";
   public static final java.lang.String SCHEMA_COMMENT_DESCRIPTIONS = "micronaut.graphql.tools.schema.comment-descriptions";
   public static final java.lang.String SCHEMA_EXPECTED = "micronaut.graphql.tools.schema.expected";
@@ -94,6 +100,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public void setGraphqlWs(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration);
   public void setHttp(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration);
   public void setManifest(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ManifestConfiguration);
+  public void setPersistedQueries(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration);
   public void setPrecedence(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence);
   public void setProtection(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration);
   public void setResolverAccessorPrefixes(boolean);
@@ -173,6 +180,23 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setPath(java.lang.String);
 }
 
+public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration {
+  public int getMaxQueryLength();
+  public int getStoreMaxCharacters();
+  public int getStoreSize();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$PersistedQueriesConfiguration();
+  public io.micronaut.graphql.tools.config.PersistedQueryMode getMode();
+  public java.lang.String getLocation();
+  public static final int DEFAULT_MAX_QUERY_LENGTH = 65536;
+  public static final int DEFAULT_STORE_MAX_CHARACTERS = 4194304;
+  public static final int DEFAULT_STORE_SIZE = 1000;
+  public void setLocation(java.lang.String);
+  public void setMaxQueryLength(int);
+  public void setMode(io.micronaut.graphql.tools.config.PersistedQueryMode);
+  public void setStoreMaxCharacters(int);
+  public void setStoreSize(int);
+}
+
 public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence extends java.lang.Enum<io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence> {
   public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence FAIL;
   public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence PROPERTY_FIRST;
@@ -212,12 +236,33 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration {
+  public int getMaxOperations();
+  public int getMaxPendingEvents();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy getOverflowPolicy();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration();
   public java.time.Duration getPingInterval();
   public java.time.Duration getPongTimeout();
   public static final java.time.Duration DEFAULT_PONG_TIMEOUT;
+  public void setMaxOperations(int);
+  public void setMaxPendingEvents(int);
+  public void setOverflowPolicy(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy);
   public void setPingInterval(java.time.Duration);
   public void setPongTimeout(java.time.Duration);
+}
+
+public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy extends java.lang.Enum<io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy> {
+  public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy ERROR;
+  public static final io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy DROP_LATEST;
+  public static io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy[] values();
+}
+
+public final class io.micronaut.graphql.tools.config.PersistedQueryMode extends java.lang.Enum<io.micronaut.graphql.tools.config.PersistedQueryMode> {
+  public static final io.micronaut.graphql.tools.config.PersistedQueryMode OFF;
+  public static final io.micronaut.graphql.tools.config.PersistedQueryMode APQ;
+  public static final io.micronaut.graphql.tools.config.PersistedQueryMode ALLOW_LIST;
+  public static io.micronaut.graphql.tools.config.PersistedQueryMode valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.config.PersistedQueryMode[] values();
 }
 
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
@@ -374,6 +419,10 @@ public final class io.micronaut.graphql.tools.execution.GraphQLExecutionErrors {
   public static final java.lang.String EXECUTION_TIMEOUT = "EXECUTION_TIMEOUT";
   public static final java.lang.String FIELD_TIMEOUT = "FIELD_TIMEOUT";
   public static final java.lang.String INTERNAL_ERROR = "INTERNAL_ERROR";
+  public static final java.lang.String PERSISTED_QUERY_HASH_MISMATCH = "PERSISTED_QUERY_HASH_MISMATCH";
+  public static final java.lang.String PERSISTED_QUERY_NOT_ALLOWED = "PERSISTED_QUERY_NOT_ALLOWED";
+  public static final java.lang.String PERSISTED_QUERY_NOT_FOUND = "PERSISTED_QUERY_NOT_FOUND";
+  public static final java.lang.String PERSISTED_QUERY_NOT_SUPPORTED = "PERSISTED_QUERY_NOT_SUPPORTED";
 }
 
 public interface io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor {
@@ -544,6 +593,11 @@ public final class io.micronaut.graphql.tools.mapping.TypeMappingContext impleme
   public java.lang.String getMappedMethod();
   public java.lang.String getMessage(java.lang.String);
   public java.util.Optional<graphql.language.InputValueDefinition> getInputValueDefinition();
+}
+
+public interface io.micronaut.graphql.tools.persisted.PersistedQueryStore {
+  public abstract java.lang.String find(java.lang.String);
+  public default void put(java.lang.String, java.lang.String);
 }
 
 public interface io.micronaut.graphql.tools.resolver.MutationResolver {

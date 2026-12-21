@@ -20,9 +20,9 @@ The service id is the Micronaut one, see <<clientServer,Configuration and discov
 
 == A programmatic client
 
-Use `GraphQLHttpClient.builder()` to create a client without an `ApplicationContext`. Set an absolute HTTP(S) endpoint URI and a Micronaut Serialization `ObjectMapper`. The endpoint must include a host and must not have a query or fragment.
+Use `GraphQLHttpClient.builder()` to create a client without an `ApplicationContext`. Set an absolute HTTP(S) endpoint URI. The endpoint must include a host and must not have a query or fragment. Without `objectMapper(...)` the client creates its own mapper, see <<clientStampedMapper,A client without a mapper>>; set `objectMapper(...)` only when you need a mapper of your own.
 
-When you create the mapper outside an `ApplicationContext`, include the client package so Micronaut Serialization can load the client's codecs. For example, use `ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client")`. Descriptor decoding of a scalar root or a list-of-scalar root that a scalar codec reads needs this package too. Without it the decode fails with a `GraphQLClientException` that names the package. Other results decode with a mapper that has only the model package.
+When you create the mapper yourself outside an `ApplicationContext`, include the client package so Micronaut Serialization can load the client's codecs. For example, use `ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client")`. Descriptor decoding of a scalar root or a list-of-scalar root that a scalar codec reads needs this package too. Without it the decode fails with a `GraphQLClientException` that names the package. Other results decode with a mapper that has only the model package.
 
 `sessionHeaders` sets default headers for new sessions. Headers passed to `newSession(Map<String, String>)` replace defaults with the same name, regardless of case. Each session stores its own cookies.
 
@@ -30,7 +30,7 @@ When you create the mapper outside an `ApplicationContext`, include the client p
 
 `failOnErrorStatus(true)` makes a 4xx or 5xx response whose body is a GraphQL response end the call with a `GraphQLTransportException`, the same as the member of `@GraphQLClient` that sets it for an injected client. It defaults to `false`, see <<clientFailOnErrorStatus,Failing on an error status>>. The default method of the `Builder` interface throws `UnsupportedOperationException`; the builder of `GraphQLHttpClient.builder()` supports it.
 
-A programmatic client sends requests to the exact endpoint URI. If you supply an `HttpClient`, configure it without a context-path prefix. `build()` returns a `GraphQLHttpClient.Managed`. A managed client closes the transport it creates. If you supply an `HttpClient`, you own that transport and close it separately. The supplied transport remains open and usable after the managed client closes. After `close()`, every call of the managed client and of its sessions fails with an `IllegalStateException` and sends no request, whether the client owns its transport or borrows it: a blocking call throws it, and an asynchronous or reactive call returns a failed future or an error publisher. The client refuses the call itself because closing the JDK transport of Micronaut does not shut down the `java.net.http.HttpClient` below it (on Micronaut 4.10.x and 5.3.x).
+A programmatic client sends requests to the exact endpoint URI. If you supply an `HttpClient`, configure it without a context-path prefix. `build()` returns a `GraphQLHttpClient.Managed`. A managed client closes the transport and the mapper it creates. If you supply an `HttpClient`, you own that transport and close it separately; the same holds for a mapper that you pass to `objectMapper(...)`. The supplied transport remains open and usable after the managed client closes. After `close()`, every call of the managed client and of its sessions fails with an `IllegalStateException` and sends no request, whether the client owns its transport or borrows it: a blocking call throws it, and an asynchronous or reactive call returns a failed future or an error publisher. The client refuses the call itself because closing the JDK transport of Micronaut does not shut down the `java.net.http.HttpClient` below it (on Micronaut 4.10.x and 5.3.x).
 
 In the example, both endpoint variables are absolute URIs, the mapper is configured as above, and `borrowedTransport` is a separately supplied `HttpClient`.
 
@@ -40,10 +40,28 @@ After the last request, close both managed clients:
 
 snippet::example.client.ProgrammaticClientTest[project-base="test-suite", source="serdeTest", tags="programmatic-close", indent="0"]
 
+[[clientStampedMapper]]
+=== A client without a mapper
+
+A mapper that you create outside an `ApplicationContext` needs the client package and the packages of the Serde beans of generated code: the codecs of scalars and the custom serdes of the generated types. A plain `@Serdeable` model or input is found through the shared introspection metadata, whichever packages the mapper lists, so the list does not decide whether such a model decodes. A mapper that lacks the package of a codec does not find it, and the first request that has to encode a variable of that scalar fails with a `GraphQLClientException`. The generator writes the packages of the generated models, inputs, enums, scalar codecs and operation variables (not those of the resolver contracts or the name constants of a server), with its version, into the stamp `META-INF/micronaut-graphql-tools/codegen.properties` of the module (the line `packages`, one sorted, comma separated list; a stamp of an older generator has none). When you do not call `objectMapper(...)`, `build()` reads the stamp of every module that the context class loader of the calling thread sees, and creates one mapper limited to the client package and the packages that the stamps name. A mapper is costly to create, so the builder creates one for each client it builds, never one for each call. The managed client owns the mapper and closes it in `close()`, after its transport. Creating the mapper starts a context and blocks, so call `build()` without `objectMapper(...)` outside an event-loop thread, for example at startup or on a virtual or worker thread.
+
+snippet::example.client.StampedClientTest[project-base="test-suite", source="serdeTest", tags="stamped-client", indent="0"]
+
+`modelPackages(...)` lists the packages yourself instead of reading the stamps, for code that was not generated or whose stamp lacks the packages. The packages are checked when you call the method, and the client package is added to them. Each entry selects the bean definitions of the mapper by name prefix, as Micronaut Serialization filters them, so a package that equals the root package of your application brings in every bean under it: name the package of the models itself, not one above it. A list that lacks the package of a codec fails like a mapper without it: on the first request that has to encode a variable of that scalar.
+
+snippet::example.client.StampedClientTest[project-base="test-suite", source="serdeTest", tags="model-packages", indent="0"]
+
+`build()` fails with an `IllegalStateException` that names `objectMapper(...)` and `modelPackages(...)` when no stamp names a package and you gave neither. It also fails when you call both: the list limits the mapper that the client creates, so it has no meaning for a mapper of your own, and the builder rejects the combination instead of ignoring the list. The stamp is a resource, so the read works in a native image.
+
+A module has no stamp, or one that lacks the packages of a client, in these cases, and its clients need `modelPackages(...)` (or `objectMapper(...)`):
+
+* The Gradle plugin writes no stamp for a spec with `publishTypeMappings = false`, and the Maven plugin writes none for an execution with `publishTypeMappings` set to `false`. The stamp of a module lists the packages of the specs or executions that publish the module resources.
+* A shaded or shadow jar that keeps only one `META-INF/micronaut-graphql-tools/codegen.properties` loses the packages of the other modules. Merge the files with a transformer that merges properties, or list the packages with `modelPackages(...)`.
+
 [[clientOwnedTransport]]
 === A transport that the client creates
 
-Without `httpClient(...)`, the builder creates the transport for the endpoint and the managed client owns it and `close()` closes it. A build that fails for a missing endpoint, for both `httpClient(...)` and `httpClientConfiguration(...)`, or for a propagation setting without OpenTelemetry on the class path creates none.
+Without `httpClient(...)`, the builder creates the transport for the endpoint and the managed client owns it and `close()` closes it. A build that fails for a missing endpoint, for both `httpClient(...)` and `httpClientConfiguration(...)`, for both `objectMapper(...)` and `modelPackages(...)`, or for a propagation setting without OpenTelemetry on the class path creates none. A build that fails after it created the transport or the mapper closes what it created.
 
 Without a configuration, the builder creates that transport with `followRedirects` off, where Micronaut has it on; every other setting is the default of Micronaut. A redirect is an answer of the server, so a 3xx status ends the call with a `GraphQLTransportException` that carries the status and the headers of the answer, `Location` included, and nothing is sent a second time. A transport that follows a redirect sends the request again (for a 307 or 308, the same POST), with its headers, to the host that the answer names.
 
@@ -84,7 +102,7 @@ The three methods of one call never overlap, and each happens before the next ev
 
 A `RuntimeException` that a method throws is logged and does not fail the call or hide it from the other observers. An `Error` is not caught. An `Error` from `start` propagates to the caller of the client, the call is not sent, and the observers that had already started get no `end`. An `Error` from `responseReceived` fails the call, which still ends with `ERROR`; the observers after it do not see the response.
 
-A bean of type `GraphQLClientObserver` feeds every injected client and every declarative client in the same way. The metrics module is such a bean: it records `graphql.client.requests` for them (see <<observability,Observability>>). The two sets are separate: the observers of the builder apply to the client that it builds only, and the beans apply to injected clients only.
+A bean of type `GraphQLClientObserver` feeds every injected client, every declarative client and every client of the registry or of a named client (<<clientRuntimeEndpoint,A client for an endpoint that is known at run time>>) in the same way: the beans are read when the client is created. The metrics module is such a bean: it records `graphql.client.requests` for them (see <<observability,Observability>>). The two sets are separate: the observers of the builder apply to the client that it builds only, and the beans apply to injected clients and to the clients of the registry only.
 
 [[clientTraceContext]]
 ==== Trace context and baggage
@@ -105,19 +123,45 @@ An injected client is not affected: with `micronaut-tracing-opentelemetry-http` 
 [[clientRuntimeEndpoint]]
 === A client for an endpoint that is known at run time
 
-`@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, create the client with the builder:
+`@GraphQLClient` takes a service id or a URL, and an annotation member is a constant: the value is fixed for each injection point. When the service id or the URL comes from data at run time, such as a setting of each tenant, ask the registry, api:io.micronaut.graphql.tools.client.registry.GraphQLHttpClients[], for the client. It is a bean, so inject it:
 
-. Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI and `objectMapper(...)`. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-injection", indent="0"]
+
+`forService(serviceIdOrUrl)` and `forService(serviceIdOrUrl, endpoint)` return the client of that key:
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-call", indent="0"]
+
+snippet::example.client.NamedClientsTest[project-base="test-suite", source="serdeTest", tags="registry-endpoint", indent="0"]
+
+The client of the registry is the client that `@GraphQLClient("<id>")` injects, because both are built by the same code: the transport comes from the HTTP client registry of Micronaut for the service id, so `micronaut.http.services.<id>.*`, the filters of the service id and TLS apply; the endpoint goes under the base path of the service; the `GraphQLClientObserver` beans of the application see each call, with its HTTP response, as they do for an injected client; the session cookie limits are those of `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes`; and a service URL with a path is the same `ConfigurationException`.
+
+* A key is the service id or URL and the endpoint. The service id or URL is trimmed, and the trailing slash of a URL is dropped; the endpoint is normalized as for the annotation, so `forService("shop-a")`, `forService("shop-a", "/graphql")` and `forService("shop-a", "graphql")` are one key. A service id and the URL of the same server are two keys.
+* A client is cached per key: a second call returns the same instance, and threads that ask for one key at once get one client, created once.
+* A client is created by the first call that asks for its key. The registry costs nothing at startup, and nothing is created for a key that no call asks for. A call that fails, for a service URL with a path for example, caches nothing.
+* A named client of <<clientNamed,the configuration>> is the registry's client for the same key.
+* The registry owns the clients, and the application context closes them: after the context closes, `forService` throws an `IllegalStateException`, and a client that was handed out sends nothing and fails each call, and each call of its sessions, with an `IllegalStateException`, as a client from the builder does after `close()`. A client of the registry has no `close()`; do not keep it beyond the context.
+* A `null` argument is a `NullPointerException`, and a blank one an `IllegalArgumentException`. This includes an empty `endpoint`: `forService(id, "")` is rejected, unlike `@GraphQLClient(endpoint = "")`, and `forService(id)` is the call for the default endpoint, see <<clientNamed,the configuration>> for the reason.
+
+The registry keeps the client of a key until the context closes, so a key for each value of an unbounded input, such as a URL that a caller sends, grows it. Use it for the targets of your own configuration or data.
+
+A registry client and an injected client of the same service are two clients with two transports. An application that injects `@GraphQLClient("x")` and also calls `forService("x")` has two transports for the service, so two connection pools, and the context closes both. The keys of the registry for one service, such as `forService("x")` and `forService("x", "/admin")`, share one transport, because the registry of Micronaut hands out one HTTP client for a service id.
+
+The registry is lazy already, so a call needs no `Provider`. To resolve a client lazily from the configuration, put a `Provider<GraphQLHttpClient>` or a `BeanProvider<GraphQLHttpClient>` with `@Named` on the injection point, <<clientNamed,as above>>; one with no `@Named` and no `@GraphQLClient` fails with a message that names these ways.
+
+For a client that must not belong to an application context, or that needs a transport of its own, use the builder. Create the client with the builder:
+
+. Call `GraphQLHttpClient.builder().endpoint(uri)` with the endpoint URI, and `objectMapper(...)` if you need a mapper of your own; without it the builder creates one, see <<clientStampedMapper>>. Without `httpClient(...)`, the builder creates a transport for the endpoint and the managed client owns it.
 . To set timeouts, redirects or other transport settings, pass an `HttpClientConfiguration` of your own to `httpClientConfiguration(...)`: the builder creates the transport from it and the managed client owns and closes it, see <<clientOwnedTransport>>.
 . Alternatively, create the transport yourself with `HttpClient.create(url, configuration)` and pass it to `httpClient(...)`, as the `borrowedTransport` of the example above. The URL of that transport has the scheme, host and port of the endpoint and no path: a supplied transport must not have a context-path prefix.
 . Keep the `GraphQLHttpClient.Managed` for each key (a tenant, a service) in a map of your own, and close it when its owner ends. A transport that you supplied with `httpClient(...)` is yours: closing the managed client does not close it, so close it too.
+. Every `build()` without `objectMapper(...)` creates a mapper of its own, with its own context, and that is costly. A service that builds clients in bulk, such as one for each tenant, creates one mapper (for example `ObjectMapper.create(Map.of(), "io.micronaut.graphql.tools.client", "<the packages of your generated code>")`), passes it to every builder with `objectMapper(...)`, and closes it when the last client is closed: a mapper that you pass is yours.
 
-A client from the builder differs from an injected one in what it does not carry:
+A client from the builder differs from an injected one, and from one of the registry, in what it does not carry:
 
-* It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client reports each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
+* It reports to the observers that its builder was given (<<clientWideSettings,Settings for every call>>), and to no observer bean. An injected client and a client of the registry report each request to the observers that the application declares and that its modules register, and the metrics module uses that hook to record `graphql.client.requests` (see <<observability,Observability>>). A client from the builder therefore records no `graphql.client.requests` timer, whatever transport it uses, unless you add an observer that does.
 * It adds no trace or baggage headers unless its builder is asked to (<<clientTraceContext,Trace context and baggage>>), it makes no client span, and the `@ClientFilter` filters of a service id do not apply to it. Without those settings a call to any host carries the trace context of the caller only when the application sets those headers, for example in `requestCustomizer`.
 * It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates, from the configuration that you give it or with the default above, or that you supply.
-* The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
+* The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients and to the clients of the registry only.
 
 == A typed request
 

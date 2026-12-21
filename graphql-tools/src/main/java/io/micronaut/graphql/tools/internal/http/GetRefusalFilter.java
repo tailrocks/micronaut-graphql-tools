@@ -31,6 +31,7 @@ import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.server.HttpServerConfiguration;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -57,13 +58,16 @@ public final class GetRefusalFilter {
     private final GraphQLJsonSerializer serializer;
     private final Set<String> webSocketPaths = new HashSet<>();
 
-    GetRefusalFilter(GraphQLJsonSerializer serializer, GraphQLWsConfiguration graphQLWs, ApolloWsConfiguration apolloWs) {
+    GetRefusalFilter(GraphQLJsonSerializer serializer, GraphQLWsConfiguration graphQLWs, ApolloWsConfiguration apolloWs,
+                     HttpServerConfiguration server) {
         this.serializer = serializer;
+        // request.getPath() includes micronaut.server.context-path, the configured paths of the endpoints do not
+        String contextPath = server.getContextPath() == null || "/".equals(server.getContextPath()) ? "" : withoutTrailingSlash(server.getContextPath());
         if (graphQLWs.isEnabled()) {
-            webSocketPaths.add(withoutTrailingSlash(graphQLWs.getPath()));
+            webSocketPaths.add(withoutTrailingSlash(contextPath + graphQLWs.getPath()));
         }
         if (apolloWs.isEnabled()) {
-            webSocketPaths.add(withoutTrailingSlash(apolloWs.getPath()));
+            webSocketPaths.add(withoutTrailingSlash(contextPath + apolloWs.getPath()));
         }
     }
 

@@ -26,6 +26,9 @@ import io.micronaut.context.annotation.Replaces;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.core.type.Argument;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -38,6 +41,7 @@ import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.web.router.exceptions.UnsatisfiedQueryValueRouteException;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 
@@ -68,16 +72,19 @@ public final class LibraryGraphQLController {
     private final GraphQLInvocation invocation;
     private final GraphQLExecutionResultHandler resultHandler;
     private final GraphQLJsonSerializer serializer;
+    private final boolean persistedQueries;
 
     LibraryGraphQLController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
-                             GraphQLJsonSerializer serializer) {
+                             GraphQLJsonSerializer serializer, GraphQLToolsConfiguration configuration) {
         this.invocation = invocation;
         this.resultHandler = resultHandler;
         this.serializer = serializer;
+        this.persistedQueries = configuration.getPersistedQueries().getMode() != PersistedQueryMode.OFF;
     }
 
     /**
-     * @param query         the document
+     * @param query         the document; it may be absent only when persisted queries are on, for a request that names the
+     *                      query by its hash in {@code extensions}
      * @param operationName the name of the operation to run, or null
      * @param variables     the variables as a JSON object, or null
      * @param extensions    the request extensions as a JSON object, or null
@@ -85,7 +92,7 @@ public final class LibraryGraphQLController {
      * @return the response
      */
     @Get(produces = MediaType.ALL, single = true)
-    public Publisher<MutableHttpResponse<String>> get(@QueryValue("query") String query,
+    public Publisher<MutableHttpResponse<String>> get(@Nullable @QueryValue("query") String query,
                                                       @Nullable @QueryValue("operationName") String operationName,
                                                       @Nullable @QueryValue("variables") String variables,
                                                       @Nullable @QueryValue("extensions") String extensions,
@@ -93,6 +100,13 @@ public final class LibraryGraphQLController {
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
+        }
+        if (query == null) {
+            if (!persistedQueries) {
+                // the answer of a required parameter that is absent, as before the parameter was nullable
+                throw new UnsatisfiedQueryValueRouteException("query", Argument.of(String.class, "query"));
+            }
+            query = "";
         }
         return executeParameters(query, operationName, variables, extensions, request, type);
     }

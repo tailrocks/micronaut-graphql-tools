@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * What the WebSocket handlers of the library share: running an operation through the invocation of the application, applying
@@ -50,10 +51,17 @@ final class WsSupport {
 
     private final GraphQLInvocation invocation;
     private final JsonMapper json;
+    private final boolean persistedQueries;
 
-    WsSupport(GraphQLInvocation invocation, JsonMapper json) {
+    /**
+     * @param invocation       the invocation of the application
+     * @param json             reads and writes the messages
+     * @param persistedQueries whether a persisted-query mode is on, which lets a payload name its query by the hash alone
+     */
+    WsSupport(GraphQLInvocation invocation, JsonMapper json, boolean persistedQueries) {
         this.invocation = invocation;
         this.json = json;
+        this.persistedQueries = persistedQueries;
     }
 
     /**
@@ -74,6 +82,30 @@ final class WsSupport {
     }
 
     /**
+     * The query of a {@code subscribe} or {@code start} payload. Both protocols require a {@code query} member. With a persisted-query
+     * mode on, a client names the query by its hash, so a payload with {@code extensions.persistedQuery} and no {@code query} member has
+     * the empty query; with the mode {@code off} the rule is the strict one.
+     *
+     * @param payload the payload of the message
+     * @return the text, or null for a payload that is refused
+     */
+    @Nullable
+    String queryOf(Map<?, ?> payload) {
+        if (payload.get("query") instanceof String query) {
+            return query;
+        }
+        return carriesHash(payload) ? "" : null;
+    }
+
+    /**
+     * @param payload the payload of the message
+     * @return whether a persisted-query mode is on and the payload has a {@code persistedQuery} extension, which names the query by its hash
+     */
+    boolean carriesHash(Map<?, ?> payload) {
+        return persistedQueries && payload.get("extensions") instanceof Map<?, ?> extensions && extensions.get("persistedQuery") != null;
+    }
+
+    /**
      * @param data      the operation
      * @param state     the state of the connection
      * @param operation receives the operation when it is subscribed, for {@link #customizeErrors(ExecutionResult, AtomicReference)}
@@ -85,6 +117,21 @@ final class WsSupport {
             return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes, operation);
         }
         return invocation.invoke(data, state.upgradeRequest(), null);
+    }
+
+    /**
+     * The operation of a {@code subscribe} that is answered without running, for the customizers of the error that rejects it.
+     *
+     * @param data  the operation
+     * @param state the state of the connection
+     * @return a holder with the view of the operation, or an empty one when the invocation is not the library's and so customizes nothing
+     */
+    AtomicReference<GraphQLExecutionRequest> rejected(GraphQLInvocationData data, WsSessionState state) {
+        AtomicReference<GraphQLExecutionRequest> operation = new AtomicReference<>();
+        if (invocation instanceof LibraryGraphQLInvocation library) {
+            operation.set(library.rejected(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), ConvertibleValues.of(state.attributes())));
+        }
+        return operation;
     }
 
     /**
@@ -102,14 +149,41 @@ final class WsSupport {
         return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build(), operation).getErrors();
     }
 
+    /**
+     * The events of a subscription as results. An error of the source does not travel through the operators after this one, which
+     * end at once on an error and would discard the events that are queued in front of a slow write and cancel the write in
+     * progress: it ends the events as a completion and is kept in {@code endedBy}, for {@link #endOf} to raise once every event
+     * is written. Cancelling the operation is not affected. The cost is one holder and one operator for each subscription,
+     * and nothing for each event.
+     *
+     * @param events  the events of the subscription
+     * @param endedBy receives the error that ends the events, if one does
+     * @return the events as results
+     */
     @SuppressWarnings("unchecked")
-    static Flux<ExecutionResult> asResults(Publisher<?> events) {
-        return Flux.from((Publisher<Object>) events).map(event -> {
+    static Flux<ExecutionResult> asResults(Publisher<?> events, AtomicReference<Throwable> endedBy) {
+        return Flux.from((Publisher<Object>) events).onErrorResume(failure -> {
+            endedBy.compareAndSet(null, failure);
+            return Flux.empty();
+        }).map(event -> {
             if (event instanceof ExecutionResult result) {
                 return result;
             }
             throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
         });
+    }
+
+    /**
+     * What ends an operation after its events: the error that ended them, or else {@code complete}. Call it when the operation
+     * subscribes to it, after the events, as {@code Mono.defer} does.
+     *
+     * @param endedBy  what {@link #asResults} kept
+     * @param complete ends an operation whose events completed
+     * @return the end of the operation
+     */
+    static Mono<Void> endOf(AtomicReference<Throwable> endedBy, Supplier<Mono<Void>> complete) {
+        Throwable failure = endedBy.get();
+        return failure != null ? Mono.error(failure) : complete.get();
     }
 
     Mono<Void> send(WebSocketSession session, Map<String, Object> message) {

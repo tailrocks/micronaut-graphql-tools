@@ -37,14 +37,14 @@ class NotFoundException(val id: Int) : RuntimeException("no item $id")
 // GraphqlErrorBuilder is not used: its self-referencing generics overflow the Kotlin compiler on graphql-java 26.2.
 class MappedError(
     private val text: String,
-    private val errorPath: List<Any>,
+    private val errorPath: List<Any>?,
     private val location: SourceLocation?,
     private val data: Map<String, Any>
 ) : GraphQLError {
     override fun getMessage(): String = text
     override fun getLocations(): List<SourceLocation> = listOfNotNull(location)
     override fun getErrorType(): ErrorType = ErrorType.DataFetchingException
-    override fun getPath(): List<Any> = errorPath
+    override fun getPath(): List<Any>? = errorPath
     override fun getExtensions(): Map<String, Any> = data
 }
 

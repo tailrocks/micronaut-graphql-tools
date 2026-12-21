@@ -40,6 +40,7 @@ public final class io.micronaut.graphql.tools.codegen.ClientStyle extends java.l
 public final class io.micronaut.graphql.tools.codegen.Compatibility extends java.lang.Enum<io.micronaut.graphql.tools.codegen.Compatibility> {
   public static final io.micronaut.graphql.tools.codegen.Compatibility NONE;
   public static final io.micronaut.graphql.tools.codegen.Compatibility THIRD_PARTY_CODEGEN;
+  public static final io.micronaut.graphql.tools.codegen.Compatibility GENERATED_TYPES_CLIENT;
   public static io.micronaut.graphql.tools.codegen.Compatibility valueOf(java.lang.String);
   public static io.micronaut.graphql.tools.codegen.Compatibility[] values();
 }
@@ -1012,10 +1013,13 @@ public final class io.micronaut.graphql.tools.codegen.schema.ClientIdentifiers {
 }
 
 public final class io.micronaut.graphql.tools.codegen.schema.CodegenVersionFile {
+  public static final java.lang.String PACKAGES_KEY = "packages";
   public static final java.lang.String PATH = "META-INF/micronaut-graphql-tools/codegen.properties";
   public static final java.lang.String VERSION_KEY = "version";
   public static io.micronaut.graphql.tools.codegen.GeneratedFile of();
   public static io.micronaut.graphql.tools.codegen.GeneratedFile of(java.lang.String);
+  public static io.micronaut.graphql.tools.codegen.GeneratedFile of(java.lang.String, java.util.Collection<java.lang.String>);
+  public static io.micronaut.graphql.tools.codegen.GeneratedFile of(java.util.Collection<java.lang.String>);
   public static java.lang.String version();
 }
 
