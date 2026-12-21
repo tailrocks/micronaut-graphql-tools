@@ -303,7 +303,7 @@ final class OperationPlan {
         }
         DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(endpoints.transportMetadata(metadata)), codec,
                 endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, null, Map.of(), Clock.systemUTC(),
-                endpoints.failOnErrorStatus(metadata));
+                endpoints.failOnErrorStatus(metadata), null);
         return new OperationPlan(context, client, codec, conversionService, document, transports);
     }
 

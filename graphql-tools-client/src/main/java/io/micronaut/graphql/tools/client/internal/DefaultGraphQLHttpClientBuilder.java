@@ -158,30 +158,8 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
 
     @Override
     public GraphQLHttpClient.Builder header(String name, String value) {
-        if (name == null || !isToken(name)) {
-            throw new IllegalArgumentException("A header name must be a non-empty HTTP token");
-        }
-        if (name.equalsIgnoreCase("Content-Type")) {
-            throw new IllegalArgumentException("The header Content-Type cannot be set client-wide: the client sets the content type of each call");
-        }
-        if (name.equalsIgnoreCase("Cookie")) {
-            throw new IllegalArgumentException("The header Cookie cannot be set client-wide: the cookie jar of a session owns the cookies");
-        }
-        if (value == null) {
-            throw new IllegalArgumentException("The value of the header " + name + " must not be null");
-        }
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c < ' ' && c != '\t' || c >= 0x7f && c <= 0x9f) {
-                throw new IllegalArgumentException("The value of the header " + name + " must not contain a control character (found U+"
-                        + String.format("%04X", (int) c) + " at index " + i + ")");
-            }
-            if (c > 0xff) {
-                int codePoint = value.codePointAt(i);
-                throw new IllegalArgumentException("The value of the header " + name + " must be ISO-8859-1 text, but it contains U+"
-                        + String.format("%04X", codePoint) + " at index " + i);
-            }
-        }
+        HeaderRules.requireName(name, HeaderRules.CLIENT_WIDE);
+        HeaderRules.requireValue(name, value);
         headers.keySet().removeIf(existing -> existing.equalsIgnoreCase(name));
         headers.put(name, value);
         return this;
@@ -287,20 +265,6 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
         } catch (Exception | Error closeFailure) {
             failure.addSuppressed(closeFailure);
         }
-    }
-
-    private static boolean isToken(String name) {
-        if (name.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < name.length(); i++) {
-            char c = name.charAt(i);
-            boolean token = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
-            if (!token) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**

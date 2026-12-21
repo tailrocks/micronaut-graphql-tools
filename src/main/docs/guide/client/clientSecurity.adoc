@@ -30,7 +30,7 @@ The filter reads the request attributes `graphql.operation.name` and `graphql.op
 
 == Headers and trace context
 
-A header of one call is a `@Header` parameter of a declarative method, or the customizer of a low-level call, as described under Headers. A session starts with fixed headers, which `newSession(Map)` takes, and it keeps its own cookies:
+A header of one call is a `@Header` parameter of a declarative method, or the customizer of a low-level call, as described under Headers. A session starts with the headers that `newSession(Map)` takes, changes them with `setHeader` while it lives, and keeps its own cookies:
 
 snippet::example.client.SeededSessionTest[project-base="test-suite", source="serdeTest", tags="seed", indent="0"]
 
@@ -44,4 +44,4 @@ TLS, a proxy, the HTTP version and the timeouts are the settings of `micronaut.h
 
 == WebSocket and subscriptions
 
-A subscription is not an HTTP operation: the HTTP client rejects it, and `GraphQLWebSocketClient` runs it over a WebSocket (see <<clientSubscriptions,Subscriptions>>). The credentials of that connection are the payload of `connection_init`, or a header that a customizer adds to the handshake request. A server of this library authenticates a WebSocket connection with the connection interceptors described on the <<subscriptions,Subscriptions>> page.
+A subscription is not an HTTP operation: the HTTP client rejects it, and `GraphQLWebSocketClient` runs it over a WebSocket (see <<clientSubscriptions,Subscriptions>>). The credentials of that connection are the payload of `connection_init`, or a header that a customizer adds to the handshake request, or the headers and the cookies of a session, through `GraphQLSession#webSocket()` (see <<clientSessionSubscriptions,Subscriptions of a session>>). A server of this library authenticates a WebSocket connection with the connection interceptors described on the <<subscriptions,Subscriptions>> page.

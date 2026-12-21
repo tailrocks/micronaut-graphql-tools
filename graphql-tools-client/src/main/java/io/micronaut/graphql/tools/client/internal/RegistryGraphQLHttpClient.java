@@ -34,7 +34,7 @@ final class RegistryGraphQLHttpClient extends DefaultGraphQLHttpClient {
 
     RegistryGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                               GraphQLClientObserver[] observers, boolean failOnErrorStatus, BooleanSupplier closed) {
-        super(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), failOnErrorStatus);
+        super(transport, codec, endpoint, path, cookieLimits, observers, null, Map.of(), Clock.systemUTC(), failOnErrorStatus, null);
         this.closed = closed;
     }
 

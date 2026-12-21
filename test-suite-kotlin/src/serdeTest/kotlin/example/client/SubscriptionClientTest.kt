@@ -17,8 +17,10 @@ package example.client
 
 import io.micronaut.context.BeanContext
 import io.micronaut.context.annotation.Property
+import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.GraphQLSession
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
@@ -69,7 +71,8 @@ class SubscriptionClientTest(
     // tag::client[]
     @GraphQLClient(id = "/", webSocketEndpoint = "/subscriptions") private val client: GraphQLWebSocketClient,
     // end::client[]
-    @GraphQLClient(id = "/", webSocketEndpoint = "/legacy-subscriptions") private val legacy: GraphQLWebSocketClient
+    @GraphQLClient(id = "/", webSocketEndpoint = "/legacy-subscriptions") private val legacy: GraphQLWebSocketClient,
+    @GraphQLClient(id = "/", webSocketEndpoint = "/subscriptions") private val http: GraphQLHttpClient
 ) {
 
     @Inject
@@ -115,6 +118,33 @@ class SubscriptionClientTest(
         assertEquals(listOf(Tick(1), Tick(2), Tick(3)), results.map { it.data() })
         // end::authenticated[]
         assertEquals("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", SubscriptionServer.connection(label).received[0])
+    }
+
+    @Test
+    fun aSubscriptionOfASessionCarriesTheHeadersAndTheCookiesOfTheSession() {
+        // tag::session-subscription[]
+        val session = http.newSession(mapOf("X-Tenant" to "books"))
+        session.setHeader("Authorization", "Bearer login-token")
+        session.addCookie(GraphQLSession.Cookie.of("sid", "abc"))
+
+        // the handshake of each subscription carries the headers and the cookies that match its path
+        val socket = session.webSocket()
+        val label = UUID.randomUUID().toString()
+        val results = Flux.from(socket.subscribe(ticks(false, label), Credentials("secret")))
+            .collectList().block(WAIT)!!
+        // end::session-subscription[]
+
+        assertEquals(3, results.size)
+        val handshake = SubscriptionServer.connection(label).headers
+        assertEquals("books", handshake["x-tenant"])
+        assertEquals("Bearer login-token", handshake["authorization"])
+        assertEquals("sid=abc", handshake["cookie"])
+
+        session.setHeader("X-Tenant", "films")
+        val next = UUID.randomUUID().toString()
+        Flux.from(socket.subscribe(ticks(false, next), Credentials("secret"))).collectList().block(WAIT)
+        assertEquals("films", SubscriptionServer.connection(next).headers["x-tenant"])
+        assertEquals("books", SubscriptionServer.connection(label).headers["x-tenant"])
     }
 
     @Test

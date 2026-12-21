@@ -50,7 +50,7 @@ A caller always receives generated records, sealed interfaces and enums, never a
 | <<codegenClientScalars,Custom scalars>>
 
 | HTTP client and interceptors
-| The Micronaut HTTP client under `GraphQLHttpClient`. A `@ClientFilter` of the service id adds headers, and the settings of the service id apply. A session keeps cookies and fixed headers.
+| The Micronaut HTTP client under `GraphQLHttpClient`. A `@ClientFilter` of the service id adds headers, and the settings of the service id apply. A session keeps cookies and headers, which it can change.
 | <<clientSecurity,Security>>
 
 | The call that executes a request
@@ -256,7 +256,7 @@ Locations have `getLine()` and `getColumn()` alongside `line()` and `column()`.
 
 snippet::example.client.LegacyEnvelopeTest[project-base="test-suite", source="serdeTest", tags="envelope", indent="0"]
 
-The library keeps no cookies and no state of an application in its client, because one client is shared by every caller. What an application adds on top, such as the headers of a tenant, the cookies of a login and the mapping of GraphQL errors to its own exceptions, is a wrapper that the application owns. It holds a `GraphQLSession`, which sends its fixed headers on every call and stores the cookies that the responses set, and it decides what an error becomes. A wrapper that must set or drop one cookie between calls, for example to present another login cookie, calls `addCookie` or `removeCookie` on the session instead of keeping its own cookie map, see <<clientLowLevel,the low-level client>>:
+The library keeps no cookies and no state of an application in its client, because one client is shared by every caller. What an application adds on top, such as the headers of a tenant, the cookies of a login and the mapping of GraphQL errors to its own exceptions, is a wrapper that the application owns. It holds a `GraphQLSession`, which sends the headers of the session on its calls and stores the cookies that the responses set, and it decides what an error becomes. A wrapper that must set or drop one cookie between calls, for example to present another login cookie, calls `addCookie` or `removeCookie` on the session instead of keeping its own cookie map, see <<clientLowLevel,the low-level client>>:
 
 snippet::example.client.LibraryApi[project-base="test-suite", source="serdeTest", tags="wrapper", indent="0"]
 

@@ -61,9 +61,10 @@ final class GraphQLHttpClientFactory {
     static DefaultGraphQLHttpClient create(HttpClient transport, GraphQLCodec codec, String endpoint, String path,
                                            CookieJar.Limits cookieLimits, GraphQLClientObserver[] observers,
                                            @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
-                                           Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus) {
+                                           Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
+                                           @Nullable SessionWebSockets webSockets) {
         return new DefaultGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
-                sessionClock, failOnErrorStatus);
+                sessionClock, failOnErrorStatus, webSockets);
     }
 
     static GraphQLHttpClient.Managed createManaged(HttpClient transport, GraphQLCodec codec, String endpoint, String path,

@@ -148,6 +148,21 @@ class NamedClientsSpec extends ClientServerSpec {
         how << ['a named client', 'a client of the registry']
     }
 
+    void "a session of #how refuses a WebSocket, because the client has no WebSocket transport"() {
+        given:
+        def client = how == 'a named client' ? named('shop-a') : clients.forService('shop-a')
+
+        when:
+        client.newSession().webSocket()
+
+        then:
+        def e = thrown(IllegalStateException)
+        e.message.startsWith('This client has no WebSocket transport')
+
+        where:
+        how << ['a named client', 'a client of the registry']
+    }
+
     void "an injection point of @GraphQLClient is unchanged by the named clients"() {
         given:
         def annotated = context.getBean(Injections.Annotated)

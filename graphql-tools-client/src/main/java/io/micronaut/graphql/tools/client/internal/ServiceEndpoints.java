@@ -138,6 +138,17 @@ public final class ServiceEndpoints {
     }
 
     /**
+     * Returns the path of the handshake on the server, which the cookies of a session are matched against when it opens a WebSocket:
+     * the base path of the service and {@link #webSocketPath(AnnotationMetadata)}.
+     *
+     * @param metadata the annotation metadata of the client
+     * @return the path, which starts with a slash
+     */
+    public String serverWebSocketPath(AnnotationMetadata metadata) {
+        return join(basePath(id(metadata)), webSocketPath(metadata));
+    }
+
+    /**
      * Returns the path of the endpoint on the server for a client that has no annotation, as {@link #serverPath(AnnotationMetadata)}
      * does.
      *
@@ -146,8 +157,11 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String serverPath(String serviceIdOrUrl, @Nullable String endpoint) {
-        String basePath = service(serviceIdOrUrl).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(serviceIdOrUrl));
-        return join(basePath, endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint);
+        return join(basePath(serviceIdOrUrl), endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint);
+    }
+
+    private String basePath(String id) {
+        return service(id).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(id));
     }
 
     private static String urlPath(String id) {

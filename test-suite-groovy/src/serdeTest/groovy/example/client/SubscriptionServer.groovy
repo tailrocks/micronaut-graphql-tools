@@ -15,11 +15,13 @@
  */
 package example.client
 
+import io.micronaut.http.HttpRequest
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
 import io.micronaut.websocket.annotation.OnClose
 import io.micronaut.websocket.annotation.OnMessage
+import io.micronaut.websocket.annotation.OnOpen
 import io.micronaut.websocket.annotation.ServerWebSocket
 
 import java.util.concurrent.CompletableFuture
@@ -42,6 +44,7 @@ class SubscriptionServer {
     static class Connection {
         final List<String> received = new CopyOnWriteArrayList<>()
         final CompletableFuture<Integer> closed = new CompletableFuture<>()
+        volatile Map<String, String> headers = [:]
     }
 
     private static final Map<String, Connection> SESSIONS = new ConcurrentHashMap<>()
@@ -59,6 +62,13 @@ class SubscriptionServer {
             throw new AssertionError("No connection subscribed with the label " + label)
         }
         connection
+    }
+
+    @OnOpen
+    void onOpen(WebSocketSession session, HttpRequest<?> request) {
+        Map<String, String> headers = [:]
+        request.headers.forEach { name, values -> headers[name.toLowerCase(Locale.ROOT)] = values.join(',') }
+        SESSIONS.computeIfAbsent(session.id) { new Connection() }.headers = headers
     }
 
     @OnMessage
