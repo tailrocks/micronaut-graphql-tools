@@ -83,6 +83,10 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
 
+== 1.0.0-RC5
+
+No breaking change of the public API follows 1.0.0-RC4. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. A client of the deprecated Apollo WebSocket sub-protocol that sends no `connection_init` in time is now disconnected with `4408`; the <<releaseHistory,Release History>> of 1.0.0-RC5 has the details.
+
 == 1.0.0-RC4
 
 No breaking change of the public API follows 1.0.0-RC3. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. The deprecated Apollo WebSocket sub-protocol, when it is enabled, is now served by the library, which changes how its operations run; the <<releaseHistory,Release History>> of 1.0.0-RC4 lists what changes.

@@ -1,5 +1,24 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC5
+
+The fifth release candidate of the 1.0 line, on `1.0.x`. It carries one fix found since 1.0.0-RC4: the deprecated Apollo WebSocket protocol now closes a connection that sends no `connection_init` in time. The guide also gains a migration page for clients that move from Apollo Kotlin. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 1.0.0-RC4. The public API is unchanged. Every breaking change of the 1.0 line, BC-01 to BC-75, is listed by release on the <<breaks,Breaking Changes>> page.
+* A client of the deprecated Apollo sub-protocol (when `graphql.graphql-apollo-ws.enabled` is `true`) that opens a connection and sends no accepted `connection_init` within `graphql.graphql-ws.connection-init-wait-timeout` (default `15s`) is now disconnected with `4408`. Before, such a connection stayed open with no limit.
+
+=== What this release changes
+
+* Apollo `connection_init` timeout (#1857, part of #1812): the Apollo handler starts the same connection-init timer as `graphql-transport-ws` when a connection opens, and closes it with `4408` (`Connection initialisation timeout`) when no `connection_init` has been accepted in time. The timer is cancelled when the connection interceptors decide (accept, reject or fail) and when the connection closes, so a decision that never comes is bounded by the timer too, and a late acceptance finds the connection closed. The setting is `graphql.graphql-ws.connection-init-wait-timeout`, which applies even when `graphql.graphql-ws.enabled` is `false`. See <<subscriptions,Subscriptions>>.
+* Docs: a new guide page, "Migrating from Apollo Kotlin", maps the build, generated types, scalars, error handling, transports, sessions and tests of Apollo Kotlin to this library's client (#1848). The README, the Quick Start and the compatibility page name 1.0.0-RC4 (#1853) and now 1.0.0-RC5.
+
+=== Known limitations
+
+* The three limitations of 1.0.0-RC3 are unchanged: a redirect without a `Location` header on the JDK HTTP client of Micronaut core 4.10.16 has no status, headers or body in its `GraphQLTransportException`; the 1.0 <<performance,performance report>> of this line keeps its wording for #1533 and #1534; and closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient`.
+* The Apollo limitation of 1.0.0-RC4 (no time limit for `connection_init`, #1812) is fixed in this release candidate.
+
 == 1.0.0-RC4
 
 The fourth release candidate of the 1.0 line, on `1.0.x`. It carries three fixes found since 1.0.0-RC3: a document guard that keeps the library's document cache, the status of a response that the JDK transport rejects, and the `connection_init` payload of the deprecated Apollo WebSocket protocol. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
