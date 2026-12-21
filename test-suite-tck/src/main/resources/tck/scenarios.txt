@@ -12,7 +12,8 @@ abstract-types
 interface-inheritance
 dictionary-customizers
 dictionary-java-interface
-interface-field-resolver interface-accessors
+interface-field-resolver
+interface-accessors
 errors
 data-loader
 data-loader-options
