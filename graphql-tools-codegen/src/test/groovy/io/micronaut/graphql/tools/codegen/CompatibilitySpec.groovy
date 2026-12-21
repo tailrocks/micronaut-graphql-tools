@@ -72,6 +72,8 @@ type Mutation {
 
         expect:
         options.modelStyle() == ModelStyle.BEAN
+        // the preset leaves the accessors of an open interface to the default, which follows its model style
+        options.interfaceAccessors() == InterfaceAccessors.FOLLOW_MODEL_STYLE
         options.resolverReturnType() == 'COMPLETION_STAGE'
         options.environmentParameter()
         options.throwsException()

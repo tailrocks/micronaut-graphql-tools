@@ -1,0 +1,4 @@
+# Makes the open interface reachable: the test runs it next to the library schema of this suite.
+extend type Query {
+  countries: [Country!]!
+}

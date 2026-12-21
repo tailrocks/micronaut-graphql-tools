@@ -54,7 +54,7 @@ The Groovy DSL is the same: `codegen { packageName = 'example' }`. An option tha
 - `CodegenSpec`: the options of one generation. Each option has the name of a component of the generator's `Options` record
   and the type the record has: `Property<String>` for free text, `Property<Boolean>`, `ListProperty<String>`, `MapProperty<String, String>`,
   and `Property<E>` for an enum component, where `E` is the public enum of the package `options` (`options.client` for the options that only the client mode reads) with the same name and constants
-  (`Language`, `Mode`, `Compatibility`, `ModelStyle`, `SealedAbstractTypes`, `InputOmission`, `RootContracts`, `TypeContracts`,
+  (`Language`, `Mode`, `Compatibility`, `ModelStyle`, `InterfaceAccessors`, `SealedAbstractTypes`, `InputOmission`, `RootContracts`, `TypeContracts`,
   `UnmappedScalars`, `NameConstants`, `ClientStyle`, `ClientPackageLayout`, `OperationPackages`, `DuplicateTypes`, `DuplicateOperations`,
   `DeprecatedRequiredInputs`); the plugin cannot use the generator's enums, which run behind a class loader boundary, so it mirrors them
   and converts a constant to its name for the option map of the task. The Kotlin DSL assigns the constant (`client { style = ClientStyle.APOLLO_LEGACY }`);

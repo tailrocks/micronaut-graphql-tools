@@ -54,6 +54,7 @@ final class OptionsForm {
         put(map, "namesPackage", o.namesPackage(), defaults.namesPackage());
         put(map, "generatedAnnotation", o.generatedAnnotation(), defaults.generatedAnnotation());
         put(map, "modelStyle", o.modelStyle(), defaults.modelStyle());
+        put(map, "interfaceAccessors", o.interfaceAccessors(), defaults.interfaceAccessors());
         putList(map, "interfaceTypes", o.interfaceTypes(), defaults.interfaceTypes());
         put(map, "sealedAbstractTypes", o.sealedAbstractTypes(), defaults.sealedAbstractTypes());
         put(map, "inputOmission", o.inputOmission(), defaults.inputOmission());
@@ -152,6 +153,7 @@ final class OptionsForm {
         reader.string("namesPackage", b::namesPackage);
         reader.string("generatedAnnotation", b::generatedAnnotation);
         reader.enumValue("modelStyle", ModelStyle.values(), b::modelStyle);
+        reader.enumValue("interfaceAccessors", InterfaceAccessors.values(), b::interfaceAccessors);
         reader.list("interfaceTypes", b::interfaceTypes);
         reader.enumValue("sealedAbstractTypes", SealedAbstractTypes.values(), b::sealedAbstractTypes);
         reader.enumValue("inputOmission", InputOmission.values(), b::inputOmission);

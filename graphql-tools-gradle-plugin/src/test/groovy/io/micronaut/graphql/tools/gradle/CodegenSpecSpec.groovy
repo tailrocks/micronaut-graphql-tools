@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.codegen.DuplicateOperations
 import io.micronaut.graphql.tools.codegen.DuplicateTypes
 import io.micronaut.graphql.tools.codegen.InputOmission
 import io.micronaut.graphql.tools.codegen.InputStyle
+import io.micronaut.graphql.tools.codegen.InterfaceAccessors
 import io.micronaut.graphql.tools.codegen.Language
 import io.micronaut.graphql.tools.codegen.Mode
 import io.micronaut.graphql.tools.codegen.ModelStyle
@@ -41,6 +42,7 @@ import io.micronaut.graphql.tools.gradle.options.Compatibility as PluginCompatib
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes as PluginDuplicateTypes
 import io.micronaut.graphql.tools.gradle.options.InputOmission as PluginInputOmission
 import io.micronaut.graphql.tools.gradle.options.InputStyle as PluginInputStyle
+import io.micronaut.graphql.tools.gradle.options.InterfaceAccessors as PluginInterfaceAccessors
 import io.micronaut.graphql.tools.gradle.options.Language as PluginLanguage
 import io.micronaut.graphql.tools.gradle.options.Mode as PluginMode
 import io.micronaut.graphql.tools.gradle.options.ModelStyle as PluginModelStyle
@@ -230,6 +232,7 @@ class CodegenSpecSpec extends Specification {
         spec.generatedAnnotation.set('com.example.Gen')
         spec.modelStyle.set(PluginModelStyle.BEAN)
         spec.interfaceTypes.set(['Node', 'Entity'])
+        spec.interfaceAccessors.set(PluginInterfaceAccessors.FLUENT)
         spec.openInterfaceTypes.set(['Node'])
         spec.sealedAbstractTypes.set(PluginSealedAbstractTypes.NEVER)
         spec.inputOmission.set(PluginInputOmission.ARGUMENT_VALUE)
@@ -296,7 +299,7 @@ class CodegenSpecSpec extends Specification {
         result.options() == Options.builder()
                 .language(Language.KOTLIN).compatibility(Compatibility.THIRD_PARTY_CODEGEN).mode(Mode.SERVER).packageName('com.example').modelPackage('com.example.m')
                 .resolverPackage('com.example.r').namesPackage('com.example.n').generatedAnnotation('com.example.Gen')
-                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
+                .modelStyle(ModelStyle.BEAN).interfaceTypes(['Node', 'Entity']).interfaceAccessors(InterfaceAccessors.FLUENT).openInterfaceTypes(['Node']).sealedAbstractTypes(SealedAbstractTypes.NEVER).inputOmission(InputOmission.ARGUMENT_VALUE)
                 .omissionFields(['Pet.*', '*.note']).typeNamePrefix('Pre')
                 .typeNameSuffix('Suf').nullableAnnotation('com.example.Nullable').rootContracts(RootContracts.NONE)
                 .contractNameTemplate('{Field}Contract').typeContractNameTemplate('{Type}Contract').kotlinSuspend(true)

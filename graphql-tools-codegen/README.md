@@ -77,6 +77,7 @@ reference; this is the summary.
 | `referenceDirectory` | a directory, relative to the project | none (off); the plugin checks the generated files against it, file by file, and fails with a unified diff when one differs; `refresh` writes it instead |
 | `refresh` | `true` or `false` | `false`; `true` rewrites the reference directory instead of checking it; needs `referenceDirectory` |
 | `interfaceTypes` | list of selectors: an SDL object type name, or `@directive` for every object type that applies the directive | empty |
+| `interfaceAccessors` | `FOLLOW_MODEL_STYLE`, `FLUENT` or `BEAN` | `FOLLOW_MODEL_STYLE`; the accessor names of an object type that `interfaceTypes` writes as an interface, independent of `modelStyle`: `FLUENT` writes `name()` (Java and Groovy add `@AccessorsStyle(readPrefixes = "")`), so a hand-written record implements it, and `BEAN` writes `getName()`, the names of the `BEAN` model style (a boolean too: `getActive()`). An SDL interface and a union keep following `modelStyle`, so a selected type that implements an SDL interface with fields must have the same style, or the generation fails with `invalid-option-combination`. Kotlin declares properties in every case and ignores the option; server mode only |
 | `sealedAbstractTypes` | `AUTO` or `NEVER` | `AUTO`; `NEVER` writes plain interfaces |
 | `openInterfaceTypes` | list of SDL interface type names; a named interface is plain (non-sealed), and every other interface and union keeps `sealedAbstractTypes`. With `NEVER` every interface is already plain, so the option changes nothing | empty |
 | `inputOmission` | `NONE` or `ARGUMENT_VALUE` | `NONE`; `ARGUMENT_VALUE` writes an `ArgumentValue` component for each selected nullable input field; server mode only |
@@ -470,8 +471,8 @@ and a class implements it directly.
 leading `@` (`@open`), which selects every object type that applies the directive; an entry that selects nothing is the warning
 `unused-interface-type`, and a type that two entries select is written once. A selected type is not a record: it is an interface with the
 annotations and the accessors above, and it extends the interfaces that it implements. It is `non-sealed` when a sealed interface permits
-it, so a hand-written class or a record implements it. The accessors follow the model style: the fluent accessors of the `RECORD` style
-(`name()`, with `@AccessorsStyle(readPrefixes = "")`) are what the generator writes today, and the `BEAN` style writes `getName()` and no `@AccessorsStyle`. A getter that only an implementation declares is not a property of the GraphQL type. The marker directive is
+it, so a hand-written class or a record implements it. The accessors follow the model style by default: the fluent accessors of the `RECORD` style
+(`name()`, with `@AccessorsStyle(readPrefixes = "")`), and the `BEAN` style writes `getName()` and no `@AccessorsStyle`. The option `interfaceAccessors` sets them apart from `modelStyle`: `FLUENT` gives a server with `BEAN` models interfaces that a hand-written record implements, and `BEAN` the reverse. A getter that only an implementation declares is not a property of the GraphQL type. The marker directive is
 declared in the schema, and the runtime lists it in `micronaut.graphql.tools.allow.inert-directives`, because nothing wires it.
 
 **Name constants.** With `nameConstants` other than `NONE`, the rules emit name classes in `namesPackage`. Each object, interface and input

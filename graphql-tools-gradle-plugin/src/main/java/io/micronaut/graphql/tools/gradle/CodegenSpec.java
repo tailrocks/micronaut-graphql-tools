@@ -20,6 +20,7 @@ import io.micronaut.graphql.tools.gradle.options.Compatibility;
 import io.micronaut.graphql.tools.gradle.options.DuplicateTypes;
 import io.micronaut.graphql.tools.gradle.options.InputOmission;
 import io.micronaut.graphql.tools.gradle.options.InputStyle;
+import io.micronaut.graphql.tools.gradle.options.InterfaceAccessors;
 import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import io.micronaut.graphql.tools.gradle.options.ModelFinality;
@@ -117,6 +118,7 @@ public abstract class CodegenSpec implements Named {
         getWarningsAsErrors().convention(false);
         getBeanConstructor().convention(BeanConstructor.NONE);
         getInputStyle().convention(InputStyle.RECORD);
+        getInterfaceAccessors().convention(InterfaceAccessors.FOLLOW_MODEL_STYLE);
         getNameConstants().convention(NameConstants.FIELDS);
         getIncludes().convention(DEFAULT_INCLUDES);
         getCommentsAsDescriptions().convention(false);
@@ -263,6 +265,17 @@ public abstract class CodegenSpec implements Named {
      * @return the property
      */
     public abstract ListProperty<String> getInterfaceTypes();
+
+    /**
+     * {@code FOLLOW_MODEL_STYLE} (the default), {@code FLUENT} or {@code BEAN}: the accessor names of an object type that
+     * {@code interfaceTypes} generates as an interface, independent of {@code modelStyle}. {@code FLUENT} writes {@code id()} (and, in
+     * Java and Groovy, {@code @AccessorsStyle(readPrefixes = "")}), so that a hand-written record implements the interface while the
+     * models stay beans; {@code BEAN} writes {@code getId()}. An SDL interface and a union keep following {@code modelStyle}, and Kotlin
+     * declares properties in every case. Server mode only.
+     *
+     * @return the property
+     */
+    public abstract Property<InterfaceAccessors> getInterfaceAccessors();
 
     /**
      * The SDL interface types that are generated as plain interfaces, not sealed, while every other interface and union keeps
@@ -650,6 +663,7 @@ public abstract class CodegenSpec implements Named {
         put(map, "generatedAnnotation", getGeneratedAnnotation(), DEFAULT_GENERATED_ANNOTATION);
         put(map, "modelStyle", getModelStyle(), modelStyleOf(compatibility));
         putList(map, "interfaceTypes", getInterfaceTypes());
+        put(map, "interfaceAccessors", getInterfaceAccessors(), InterfaceAccessors.FOLLOW_MODEL_STYLE);
         putList(map, "openInterfaceTypes", getOpenInterfaceTypes());
         put(map, "sealedAbstractTypes", getSealedAbstractTypes(), SealedAbstractTypes.AUTO);
         put(map, "inputOmission", getInputOmission(), InputOmission.NONE);

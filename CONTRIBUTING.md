@@ -85,7 +85,7 @@ Two build settings of the suites come from past failures. The suites build their
 | --- | --- | --- | --- |
 | Inputs | `example.tck.GraphQLToolsTckTest` | `arguments`, `input-errors` | Java, Kotlin |
 | Enums | `example.enums.EnumValuesTest` | `enums` | Java, Kotlin |
-| Interfaces and unions | `example.tck.GraphQLToolsTckTest` | `abstract-types, dictionary-customizers, dictionary-java-interface, interface-field-resolver, interface-inheritance` | Java, Kotlin |
+| Interfaces and unions | `example.tck.GraphQLToolsTckTest` | `abstract-types, dictionary-customizers, dictionary-java-interface, interface-accessors, interface-field-resolver, interface-inheritance` | Java, Kotlin |
 | Standard scalar mappings | `example.scalars.ScalarsTest` | | Java, Kotlin |
 | Custom scalar mappings | `example.tck.GraphQLToolsTckTest` | `scalar-mappings`, `scalar-mappings-renamed` | Java, Kotlin |
 | Subscription | `example.tck.WebSocketTest` | `websocket` | Java, Kotlin |

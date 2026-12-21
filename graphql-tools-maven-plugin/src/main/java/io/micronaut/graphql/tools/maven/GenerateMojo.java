@@ -162,6 +162,13 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter
     private List<String> interfaceTypes;
 
+    /**
+     * The accessor names of an object type that {@code interfaceTypes} generates as an interface, independent of {@code modelStyle}:
+     * {@code FOLLOW_MODEL_STYLE}, {@code FLUENT} or {@code BEAN}.
+     */
+    @Parameter(property = PROPERTY + "interface.accessors", defaultValue = "FOLLOW_MODEL_STYLE")
+    private String interfaceAccessors;
+
     /** The SDL interface types that are generated as plain interfaces, not sealed. */
     @Parameter
     private List<String> openInterfaceTypes;
@@ -706,6 +713,7 @@ public class GenerateMojo extends AbstractMojo {
         putClassName(map, "generatedAnnotation", generatedAnnotation);
         put(map, "modelStyle", modelStyle);
         putList(map, "interfaceTypes", interfaceTypes);
+        put(map, "interfaceAccessors", interfaceAccessors);
         putList(map, "openInterfaceTypes", openInterfaceTypes);
         put(map, "sealedAbstractTypes", sealedAbstractTypes);
         put(map, "inputOmission", inputOmission);

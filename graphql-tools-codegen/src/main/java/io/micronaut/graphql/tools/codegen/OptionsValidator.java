@@ -367,6 +367,10 @@ final class OptionsValidator {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "beanConstructor",
                     "The option beanConstructor " + options.beanConstructor() + " applies to the models of a server, not to mode CLIENT."));
         }
+        if (options.mode() == Mode.CLIENT && options.interfaceAccessors() != InterfaceAccessors.FOLLOW_MODEL_STYLE) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "interfaceAccessors",
+                    "The option interfaceAccessors " + options.interfaceAccessors() + " applies to the interfaces of a server, not to mode CLIENT."));
+        }
         if (options.mode() == Mode.CLIENT && options.inputStyle() != InputStyle.RECORD) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "inputStyle",
                     "The option inputStyle " + options.inputStyle() + " applies to the inputs of a server, not to mode CLIENT."));
