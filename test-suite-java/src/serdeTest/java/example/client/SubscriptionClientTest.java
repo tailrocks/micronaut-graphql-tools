@@ -17,8 +17,10 @@ package example.client;
 
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Property;
+import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
+import io.micronaut.graphql.tools.client.GraphQLSession;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException;
@@ -91,6 +93,10 @@ class SubscriptionClientTest {
     GraphQLWebSocketClient legacy;
 
     @Inject
+    @GraphQLClient(id = "/", webSocketEndpoint = "/subscriptions")
+    GraphQLHttpClient http;
+
+    @Inject
     GraphQLClientConfiguration.Subscriptions subscriptions;
 
     @Inject
@@ -137,6 +143,33 @@ class SubscriptionClientTest {
         assertEquals(List.of(new Tick(1), new Tick(2), new Tick(3)), results.stream().map(GraphQLResponse::data).toList());
         // end::authenticated[]
         assertEquals("{\"type\":\"connection_init\",\"payload\":{\"token\":\"secret\"}}", SubscriptionServer.connection(label).received.get(0));
+    }
+
+    @Test
+    void aSubscriptionOfASessionCarriesTheHeadersAndTheCookiesOfTheSession() {
+        // tag::session-subscription[]
+        GraphQLSession session = http.newSession(Map.of("X-Tenant", "books"));
+        session.setHeader("Authorization", "Bearer login-token");
+        session.addCookie(GraphQLSession.Cookie.of("sid", "abc"));
+
+        // the handshake of each subscription carries the headers and the cookies that match its path
+        GraphQLWebSocketClient socket = session.webSocket();
+        String label = UUID.randomUUID().toString();
+        List<GraphQLResponse<Tick>> results = Flux.from(socket.subscribe(ticks(false, label), new Credentials("secret")))
+                .collectList().block(WAIT);
+        // end::session-subscription[]
+
+        assertEquals(3, results.size());
+        Map<String, String> handshake = SubscriptionServer.connection(label).headers;
+        assertEquals("books", handshake.get("x-tenant"));
+        assertEquals("Bearer login-token", handshake.get("authorization"));
+        assertEquals("sid=abc", handshake.get("cookie"));
+
+        session.setHeader("X-Tenant", "films");
+        String next = UUID.randomUUID().toString();
+        Flux.from(socket.subscribe(ticks(false, next), new Credentials("secret"))).collectList().block(WAIT);
+        assertEquals("films", SubscriptionServer.connection(next).headers.get("x-tenant"));
+        assertEquals("books", SubscriptionServer.connection(label).headers.get("x-tenant"));
     }
 
     @Test

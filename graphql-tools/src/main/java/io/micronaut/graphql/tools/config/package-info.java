@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 /**
- * The configuration class of the library, bound to {@code micronaut.graphql.tools.*}. Key types: {@link io.micronaut.graphql.tools.config.GraphQLToolsConfiguration}.
+ * The configuration class of the library, bound to {@code micronaut.graphql.tools.*}. Key types: {@link io.micronaut.graphql.tools.config.GraphQLToolsConfiguration}, {@link io.micronaut.graphql.tools.config.PersistedQueryMode}.
  *
  * <p><b>Audience.</b> Public API. Application code reads or sets it.</p>
  */

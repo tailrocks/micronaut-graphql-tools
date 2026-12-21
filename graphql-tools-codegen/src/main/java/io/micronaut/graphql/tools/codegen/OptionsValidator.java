@@ -224,9 +224,14 @@ final class OptionsValidator {
                     "The option generateBindingIndex emits a runtime index for a server, so it needs mode SERVER, not "
                             + options.mode() + "."));
         }
-        if (options.mode() == Mode.CLIENT && options.compatibility() != Compatibility.NONE) {
+        if (options.mode() == Mode.CLIENT && options.compatibility() == Compatibility.THIRD_PARTY_CODEGEN) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "compatibility",
                     "The option compatibility " + options.compatibility() + " is a preset of the code of a server, so it needs mode SERVER, not CLIENT."));
+        }
+        if (options.mode() != Mode.CLIENT && options.compatibility() == Compatibility.GENERATED_TYPES_CLIENT) {
+            found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "compatibility",
+                    "The option compatibility " + options.compatibility() + " is a preset of the code of a client, so it needs mode CLIENT, not "
+                            + options.mode() + "."));
         }
         if (options.mode() == Mode.CLIENT && options.inputOmission() != InputOmission.NONE) {
             found.add(Diagnostic.optionError(Diagnostic.INVALID_OPTION_COMBINATION, "inputOmission",

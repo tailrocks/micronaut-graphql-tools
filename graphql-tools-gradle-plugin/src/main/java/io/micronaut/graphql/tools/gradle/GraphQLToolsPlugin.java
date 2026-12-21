@@ -94,13 +94,14 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
      */
     public static final String DEPENDENCY_CLASSPATH_CONFIGURATION = "graphqlToolsDependencyClasspath";
 
+    static final String GROUP = "io.micronaut.graphql.tools";
+    static final String CLIENT_ARTIFACT = "micronaut-graphql-tools-client";
+
     private static final String DEPENDENCY_RESOURCES_CONFIGURATION = "graphqlToolsDependencyResources";
     private static final String DEPENDENCY_RESOURCE_PROJECTS_CONFIGURATION = "graphqlToolsDependencyResourceProjects";
 
-    private static final String GROUP = "io.micronaut.graphql.tools";
     private static final String CODEGEN_ARTIFACT = "micronaut-graphql-tools-codegen";
     private static final String RUNTIME_ARTIFACT = "micronaut-graphql-tools";
-    private static final String CLIENT_ARTIFACT = "micronaut-graphql-tools-client";
 
     @Override
     public void apply(Project project) {
@@ -344,7 +345,8 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             task.getReferenceInput().set(spec.getReferenceDirectory().map(path -> project.getLayout().getProjectDirectory().dir(path))
                     .filter(directory -> directory.getAsFile().isDirectory()));
             task.getClientOptionsSetInServerMode().set(project.provider(() ->
-                    spec.getMode().get() == Mode.CLIENT ? List.<String>of() : spec.getClient().setPaths()));
+                    spec.getMode().get() == Mode.CLIENT ? List.<String>of()
+                    : spec.getClient().setPaths(spec.getCompatibility().get())));
             task.getTypeMappingKeys().set(spec.getTypeMappings().map(Map::keySet).orElse(Set.of()));
             task.getPluginVersion().set(pluginVersion());
             task.getResolvedToolsArtifacts().set(project.provider(() -> VersionAlignment.resolved(project)));
@@ -604,7 +606,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         project.getDependencies().addProvider("implementation", notation);
     }
 
-    private static String coordinate(String artifact, String version) {
+    static String coordinate(String artifact, String version) {
         return GROUP + ":" + artifact + ":" + version;
     }
 
@@ -628,7 +630,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         });
     }
 
-    private static String pluginVersion() {
+    static String pluginVersion() {
         Properties properties = new Properties();
         try (InputStream in = GraphQLToolsPlugin.class.getResourceAsStream("plugin-version.properties")) {
             if (in == null) {

@@ -1,0 +1,5 @@
+﻿{
+  "data": {"order": {"id": "1", "note": null}},
+  "errors": [{"message": "the note is unavailable", "path": ["order", "note"]}],
+  "extensions": {"cost": 3}
+}

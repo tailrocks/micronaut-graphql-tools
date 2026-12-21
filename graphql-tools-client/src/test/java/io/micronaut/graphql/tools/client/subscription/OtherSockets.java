@@ -15,9 +15,14 @@
  */
 package io.micronaut.graphql.tools.client.subscription;
 
+import io.micronaut.http.HttpRequest;
 import io.micronaut.websocket.WebSocketSession;
 import io.micronaut.websocket.annotation.OnMessage;
+import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Servers that speak another subprotocol, and none.
@@ -30,6 +35,23 @@ public final class OtherSockets {
     /** A WebSocket endpoint on a legacy path that negotiates the graphql-ws subprotocol. */
     @ServerWebSocket(value = "/legacy", subprotocols = "graphql-ws")
     public static class Legacy {
+
+        private static volatile Map<String, String> handshake = Map.of();
+
+        /**
+         * @return the headers of the last handshake, by lower-case name
+         */
+        public static Map<String, String> handshake() {
+            return handshake;
+        }
+
+        @OnOpen
+        public void onOpen(HttpRequest<?> request) {
+            Map<String, String> headers = new TreeMap<>();
+            request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(java.util.Locale.ROOT), String.join(",", values)));
+            handshake = headers;
+        }
+
         @OnMessage
         public void onMessage(String message, WebSocketSession session) {
         }

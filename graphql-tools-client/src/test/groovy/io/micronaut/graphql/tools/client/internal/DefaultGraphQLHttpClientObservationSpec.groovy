@@ -535,7 +535,7 @@ class DefaultGraphQLHttpClientObservationSpec extends Specification {
             }
         }
         def client = new DefaultGraphQLHttpClient(transport, codec, '/graphql', '/graphql', CookieJar.Limits.DEFAULT,
-                [observer] as GraphQLClientObserver[], null, [:], java.time.Clock.systemUTC(), true)
+                [observer] as GraphQLClientObserver[], null, [:], java.time.Clock.systemUTC(), true, null)
 
         when:
         client.executeAsync(request('Lookup', OperationType.QUERY)).get(1, TimeUnit.SECONDS)

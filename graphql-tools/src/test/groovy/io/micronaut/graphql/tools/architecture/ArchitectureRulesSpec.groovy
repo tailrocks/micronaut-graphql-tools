@@ -73,6 +73,8 @@ class ArchitectureRulesSpec extends Specification {
                               'io.micronaut.graphql.tools.opentelemetry.internal.ClientSpanAttributesExtractor'],
             'scalars'      : ['io.micronaut.graphql.tools.scalars.StandardScalar', 'io.micronaut.graphql.tools.scalars.internal.StandardScalarsFactory'],
             'testing'      : ['io.micronaut.graphql.tools.testing.GraphQLTester', 'io.micronaut.graphql.tools.testing.internal.TestContextContributor'],
+            'client-testing': ['io.micronaut.graphql.tools.client.testing.GraphQLStubServer', 'io.micronaut.graphql.tools.client.testing.GraphQLFixtures',
+                               'io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension'],
     ]
 
     /**
@@ -99,11 +101,13 @@ class ArchitectureRulesSpec extends Specification {
      * Methods without a parameter that return a value but are not accessors of state: they run an action. A method that
      * implements a method of a type outside the library keeps the name of that type and is exempt as well. The method
      * {@code __typename} of {@code OtherType} is exempt too: it is the component that every generated result record has, so that the
-     * records implement the marker.
+     * records implement the marker. {@code cookieHeader} matches the cookies of a session against its endpoint at the moment of the
+     * call, and {@code webSocket} binds a new client to the session (#1800).
      */
     static final String OTHER_TYPE = 'io.micronaut.graphql.tools.client.OtherType'
 
-    static final Set<String> ACCESSOR_RULE_EXEMPT = ['hashCode', 'toString', 'build', 'render', 'execute', 'assertNoErrors', 'generate'] as Set
+    static final Set<String> ACCESSOR_RULE_EXEMPT = ['hashCode', 'toString', 'build', 'render', 'execute', 'assertNoErrors', 'generate',
+                                                      'cookieHeader', 'webSocket'] as Set
 
     @Shared JavaClasses classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

@@ -18,8 +18,12 @@ package io.micronaut.graphql.tools.internal.ws;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.scheduling.TaskScheduler;
+import io.micronaut.websocket.CloseReason;
+import io.micronaut.websocket.WebSocketSession;
 import reactor.core.Disposable;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
@@ -42,9 +46,10 @@ import java.util.concurrent.atomic.AtomicLong;
 final class WsSessionState {
 
     static final String KEY = "graphql-tools.ws-session-state";
-
     /** How many messages may wait for the decision of the interceptors at once; a client that sends more is closed. */
     static final int MAX_WAITING = 64;
+
+    private static final CloseReason INIT_TIMEOUT = new CloseReason(4408, "Connection initialisation timeout.");
 
     /** The value of {@link #unansweredSince} when every ping was answered. */
     private static final long NONE = Long.MIN_VALUE;
@@ -83,7 +88,23 @@ final class WsSessionState {
         return initReceived.compareAndSet(false, true);
     }
 
-    void initTimeout(Future<?> timeout) {
+    /**
+     * Bounds the wait for {@code connection_init}, for both sub-protocols: when the wait passes and the connection is neither
+     * acknowledged nor closed, the connection is closed with {@code 4408}. The caller cancels the timer when the connection is
+     * decided or closed or, for the Apollo protocol without an interceptor, on the first valid {@code start}.
+     *
+     * @param scheduler schedules the timeout
+     * @param wait      how long the client may take
+     * @param session   the session to close
+     */
+    void startInitTimeout(TaskScheduler scheduler, Duration wait, WebSocketSession session) {
+        Future<?> timeout = scheduler.schedule(wait, () -> {
+            if (!acknowledged && !closed) {
+                // the state first: an interceptor that accepts now must find the connection closed, as it does after onClose
+                close();
+                session.close(INIT_TIMEOUT);
+            }
+        });
         initTimeout = timeout;
         if (closed) {
             timeout.cancel(false);
@@ -216,21 +237,42 @@ final class WsSessionState {
         return attributes;
     }
 
+    /** How {@link #register} answered. */
+    enum Registration {
+
+        /** The operation is registered. */
+        REGISTERED,
+
+        /** An operation with this id already runs on the connection. */
+        DUPLICATE,
+
+        /** The connection runs as many operations as it may, and this id is not one of them. */
+        LIMIT
+
+    }
+
     /**
-     * @param id     the operation id
-     * @param handle cancels the operation
-     * @return false when an operation with this id already runs on this connection; when the connection is closed, the
-     * handle is disposed
+     * Messages of one connection arrive one after the other and an operation only ever leaves the map meanwhile, so the
+     * count that the limit is checked against can only be too high, never too low.
+     *
+     * @param id            the operation id
+     * @param handle        cancels the operation
+     * @param maxOperations the most operations the connection may run at once, {@code 0} for no limit
+     * @return {@link Registration#DUPLICATE} when an operation with this id already runs on this connection, which wins
+     * over {@link Registration#LIMIT}; when the connection is closed, the handle is disposed
      */
-    boolean register(String id, Disposable handle) {
+    Registration register(String id, Disposable handle, int maxOperations) {
+        if (maxOperations > 0 && operations.size() >= maxOperations && !operations.containsKey(id)) {
+            return Registration.LIMIT;
+        }
         if (operations.putIfAbsent(id, handle) != null) {
-            return false;
+            return Registration.DUPLICATE;
         }
         if (closed) {
             operations.remove(id, handle);
             handle.dispose();
         }
-        return true;
+        return Registration.REGISTERED;
     }
 
     /**

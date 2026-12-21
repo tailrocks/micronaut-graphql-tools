@@ -43,7 +43,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |===
 |Package |Types
 |`io.micronaut.graphql.tools.annotation` |`GraphQLArgument`, `GraphQLContextValue`, `GraphQLField`, `GraphQLIgnore`, `GraphQLInput`, `GraphQLModels`, `GraphQLRootResolver`, `GraphQLSchemaCoordinate`, `GraphQLType`, `GraphQLTypeResolver`
-|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `SharedDataLoaderConfiguration`
+|`io.micronaut.graphql.tools.config` |`CheckSeverity`, `GraphQLToolsConfiguration`, `PersistedQueryMode`, `SharedDataLoaderConfiguration`
 |`io.micronaut.graphql.tools.customizer` |`GraphQLBuilderCustomizer`, `GraphQLDocumentProviderDecorator`, `GraphQLErrorsCustomizer`, `GraphQLRuntimeWiringCustomizer`, `GraphQLSchemaCustomizer`, `GraphQLSchemaMappingDictionaryCustomizer`, `GraphQLTypeDefinitionRegistryCustomizer`
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
@@ -53,6 +53,7 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
+|`io.micronaut.graphql.tools.persisted` |`PersistedQueryStore`
 |`io.micronaut.graphql.tools.resolver` |`MutationResolver`, `QueryResolver`, `SubscriptionResolver`, `TypeResolver`
 |`io.micronaut.graphql.tools.websocket` |`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`
 |===
@@ -126,6 +127,15 @@ The configuration of the module is in the keys of the <<observability,Observabil
 |`io.micronaut.graphql.tools.testing` |`GraphQLTestRequest`, `GraphQLTestResponse`, `GraphQLTester`
 |===
 
+=== micronaut-graphql-tools-client-testing
+
+[cols="3,5", options="header"]
+|===
+|Package |Types
+|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures`, `GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`, `WireAssertions`
+|`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension`
+|===
+
 === micronaut-graphql-tools-client
 
 [cols="3,5", options="header"]
@@ -133,6 +143,7 @@ The configuration of the module is in the keys of the <<observability,Observabil
 |Package |Types
 |`io.micronaut.graphql.tools.client` |`GraphQLClientAttributes`, `GraphQLError`, `GraphQLHttpClient`, `GraphQLMediaTypes`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLWebSocketClient`, `InputValue`, `OperationDescriptor`, `OperationType`, `OtherType`, `ScalarCodec`, `Upload`
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
+|`io.micronaut.graphql.tools.client.registry` |`GraphQLHttpClients`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
 |`io.micronaut.graphql.tools.client.observer` |`GraphQLClientObserver`, `GraphQLClientOutcome`
 |===
@@ -146,6 +157,6 @@ The review of the client module keeps every type in the table above as stable: n
 * The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
 * The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#ofNullable`, `InputValue#presentIfNotNull`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`, `InputValue#orElse`, `InputValue#asOptional`, `InputValue#ifPresent`, `InputValue#map`.
 * The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
-* The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
+* The session API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`, and the 2.0 additions `GraphQLSession#setHeader`, `GraphQLSession#getHeaders`, `GraphQLSession#cookieHeader` and `GraphQLSession#webSocket`.
 
 The client exceptions are described in the <<clientErrors,client errors>> section of the <<exceptions,Exceptions>> page, and the types of the client in the pages of the <<client,Client>> section.

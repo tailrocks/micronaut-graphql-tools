@@ -20,7 +20,7 @@ This page is a checklist for an application that calls a GraphQL server with ano
 | <<clientResponses,Responses>>
 
 | A network interceptor or a header provider
-| A Micronaut `@ClientFilter` of the service id, or the fixed headers of a `GraphQLSession`.
+| A Micronaut `@ClientFilter` of the service id, or the headers of a `GraphQLSession`.
 | <<clientSecurity,Security>>
 
 | A custom scalar adapter
@@ -65,7 +65,7 @@ A reply with a 2xx status, or with a 4xx or 5xx status other than 404, that carr
 [[otherClientsHeaders]]
 == Headers, authentication, cookies, timeouts and logging
 
-* Headers and tokens: a `@ClientFilter` of the service id, or the fixed headers of a `GraphQLSession`. The <<clientSecurity,Security>> page lists both, and <<migrationEnvelope,the wrapper example>> holds a session for a tenant.
+* Headers and tokens: a `@ClientFilter` of the service id, or the headers of a `GraphQLSession`. The <<clientSecurity,Security>> page lists both, and <<migrationEnvelope,the wrapper example>> holds a session for a tenant.
 * Cookies: a `GraphQLSession` stores the cookies that responses set, and sends them on the next call, and it can start with cookies that the application already holds. The library keeps no cookies in the shared client. The tests are in <<migrationEnvelope,the wrapper example>>.
 * Timeouts, retries, proxies and logging: the Micronaut HTTP client settings of the service id and its loggers, see <<clientServer,The server>>.
 * Discovery: the service id resolves the server address through Micronaut service discovery, or a fixed URL.

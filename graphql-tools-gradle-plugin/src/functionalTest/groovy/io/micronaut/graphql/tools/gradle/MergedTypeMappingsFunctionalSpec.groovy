@@ -114,6 +114,32 @@ Zeta=example.zeta.types.Zeta
         gradle << GRADLE_VERSIONS
     }
 
+    def "two specs in one build leave one stamp with the version once and the packages of both on Gradle #gradle"() {
+        given:
+        mappedSpecs()
+
+        when:
+        runner(gradle, 'processResources', CONFIGURATION_CACHE)
+                .withEnvironment(System.getenv() + [PUBLISH_GRAPHQL: 'true'])
+                .build()
+
+        then:
+        project.resolve("build/resources/main/$VERSION_STAMP").text ==
+                "# The version of the generator that wrote the code of this module.\nversion=$VERSION\npackages=example.alpha.types,example.zeta.types\n"
+
+        when: 'one spec stops publishing, so its packages leave the stamp'
+        runner(gradle, 'processResources', CONFIGURATION_CACHE)
+                .withEnvironment(System.getenv() + [PUBLISH_GRAPHQL: 'false'])
+                .build()
+
+        then:
+        project.resolve("build/resources/main/$VERSION_STAMP").text ==
+                "# The version of the generator that wrote the code of this module.\nversion=$VERSION\npackages=example.alpha.types\n"
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
     def "conflicting type mappings fail with both spec names and classes on Gradle #gradle"() {
         given:
         mappedSpecs('example.alpha.Money', 'example.zeta.Money')

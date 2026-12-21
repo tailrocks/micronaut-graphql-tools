@@ -13,6 +13,7 @@ interface-inheritance
 dictionary-customizers
 dictionary-java-interface
 interface-field-resolver
+interface-accessors
 errors
 data-loader
 data-loader-options
@@ -64,4 +65,3 @@ schema-comments-as-descriptions
 comment-descriptions
 errors-customizer-request
 data-loader-dispatch-fallback
-interface-accessors

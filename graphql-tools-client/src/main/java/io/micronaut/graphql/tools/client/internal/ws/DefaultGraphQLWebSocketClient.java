@@ -23,6 +23,7 @@ import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.internal.Outcome;
+import io.micronaut.graphql.tools.client.internal.SessionHandshake;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.internal.serde.OperationRequest;
 import io.micronaut.http.HttpRequest;
@@ -52,6 +53,7 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
     private final Duration ackTimeout;
     private final int maxPendingResults;
     private final String path;
+    private final @Nullable Consumer<MutableHttpRequest<?>> handshake;
 
     /**
      * Creates a client.
@@ -65,12 +67,31 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
      */
     public DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
                                          int maxPendingResults, String path) {
+        this(transport, codec, scheduler, ackTimeout, maxPendingResults, path, null);
+    }
+
+    private DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
+                                          int maxPendingResults, String path, @Nullable Consumer<MutableHttpRequest<?>> handshake) {
         this.transport = transport;
         this.codec = codec;
         this.scheduler = scheduler;
         this.ackTimeout = ackTimeout;
         this.maxPendingResults = maxPendingResults;
         this.path = path;
+        this.handshake = handshake;
+    }
+
+    /**
+     * Returns a client of the same connection settings whose handshake request first goes through the step of a session, then through the
+     * customizer of the subscription.
+     *
+     * @param serverPath the path of the handshake on the server, which the cookies of the session are matched against
+     * @param session    what the session adds to the handshake request
+     * @return the client
+     */
+    public GraphQLWebSocketClient bound(String serverPath, SessionHandshake session) {
+        return new DefaultGraphQLWebSocketClient(transport, codec, scheduler, ackTimeout, maxPendingResults, path,
+                http -> session.apply(http, serverPath));
     }
 
     @Override
@@ -149,6 +170,9 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
                         : "{\"type\":\"connection_init\",\"payload\":" + codec.encodeConnectionPayload(connectionPayload) + "}";
                 String subscribe = "{\"id\":\"" + SubscriptionConnection.ID + "\",\"type\":\"subscribe\",\"payload\":" + body.get() + "}";
                 MutableHttpRequest<?> http = HttpRequest.GET(path);
+                if (handshake != null) {
+                    handshake.accept(http);
+                }
                 if (customizer != null) {
                     customizer.accept(http);
                 }

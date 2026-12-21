@@ -64,7 +64,7 @@ reference; this is the summary.
 | Option | String form | Default |
 | --- | --- | --- |
 | `language` | `JAVA`, `KOTLIN` or `GROOVY` | `JAVA` |
-| `compatibility` | `NONE` or `THIRD_PARTY_CODEGEN` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`); an explicit option wins; mode `SERVER` |
+| `compatibility` | `NONE`, `THIRD_PARTY_CODEGEN` or `GENERATED_TYPES_CLIENT` | `NONE`; `THIRD_PARTY_CODEGEN` changes the defaults of `modelStyle` (`BEAN`), `resolverReturnType` (`COMPLETION_STAGE`), `environmentParameter` and `throwsException` (`true`) and needs mode `SERVER`; `GENERATED_TYPES_CLIENT` changes the defaults of `clientStyle` (`APOLLO_LEGACY`), `clientPackageLayout` (`SPLIT`), `operationPackages` (`SOURCE`), `unmappedScalars` (`OBJECT`) and `deprecatedRequiredInputs` (`ALLOW`) and needs mode `CLIENT`; an explicit option wins |
 | `mode` | `SERVER` or `CLIENT` | `SERVER`; `CLIENT` generates Java only |
 | `generateBindingIndex` | `true` or `false` | `false`; server mode only: emits a typed runtime binding index and the expected candidate manifest at `META-INF/micronaut-graphql-tools/binding-index/<resolver-package path>/binding-index.expected`, where the effective resolver package uses `/` in place of `.` |
 | `packageName` | string | required (empty, and `validate()` reports it) |
@@ -106,7 +106,7 @@ reference; this is the summary.
 | `typeMappings` | map from an SDL name or `Type.field` to a class | empty, plus the scalar presets below |
 | `typeMappingsFromDependencies` | `true` or `false` | `true`; reads the mappings of the dependency jars the caller gives the generator |
 | `scalarWireForms` | map from an SDL scalar name to `STRING`, `NUMBER`, `NUMBER_OR_STRING`, `EPOCH_MILLIS`, `EPOCH_SECONDS` or `UTC_INSTANT` | empty, plus the wire form presets below; client mode only |
-| `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning |
+| `unmappedScalars` | `ERROR` or `OBJECT` | `ERROR`, `OBJECT` with the preset; client mode only: `OBJECT` makes an unmapped custom scalar `Object` and the error a warning |
 | `scalarCompatibility` | `NONE` or `GRAPHQL_JAVA_DATETIME` | `NONE`; client mode only: `GRAPHQL_JAVA_DATETIME` gives a `LocalDateTime` and a `java.util.Date` the wire of graphql-java-datetime (an instant in UTC, `2026-12-24T10:15:30Z`), read from the shapes of a server with `micronaut.graphql.tools.scalars.compatibility=graphql-java-datetime`, and the other date and time classes their ISO text; an entry of `scalarWireForms` or `scalarCodecs` wins for its scalar |
 | `scalarCodecs` | map from an SDL scalar name to the class of a `ScalarCodec` subclass | empty; client mode only: replaces the generated wire codec of the scalar |
 | `identifierMappings` | map from `Type.name` (an object, interface or input field, or an enum value) or `Type.field.argument` (a field argument) to the generated identifier | empty; mode `SERVER`; generates a member whose name is a keyword of the output language, which keeps its SDL name through `@GraphQLField`; a keyword name without an entry is the error `reserved-name` |
@@ -120,15 +120,15 @@ reference; this is the summary.
 | `generateInterface` | `true` or `false` | `false`; client mode only: also writes a `@GraphQLClient` interface with one method for each query and mutation, in `packageName`; a subscription has no method (the declarative client does not run subscriptions yet) and gets the warning `subscription-not-in-interface`, while its request class and result types are still generated |
 | `generateClientClass` | `true` or `false` | `false`; client mode only: also writes a plain class, `<clientInterface>Operations` or `clientClass`, in `packageName`, whose constructor takes a `GraphQLHttpClient` and whose methods are the methods of the generated interface (a blocking method that returns the payload, and the same name with the suffix `Async` that returns a `CompletableFuture` of it), each sending the generated request class with that client, so the client is chosen at run time; it needs no interface, and a subscription has no method and gets the warning `subscription-not-in-interface`, as for the interface |
 | `clientClass` | simple Java name | empty: `<clientInterface>Operations`, which is `ClientOperations` unless the interface is named; needs `generateClientClass` |
-| `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
-| `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style) |
-| `operationPackages` | `MODEL` or `SOURCE` | `MODEL`; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory |
+| `clientStyle` | `DEFAULT` or `APOLLO_LEGACY` | `DEFAULT`, `APOLLO_LEGACY` with the preset `GENERATED_TYPES_CLIENT` of `compatibility`; client mode only: `APOLLO_LEGACY` names the request classes `<Operation>Query`, `<Operation>Mutation` or `<Operation>Subscription` and nests `Variables`, `Data` and the result types in them (see below); read in any case |
+| `clientPackageLayout` | `FLAT` or `SPLIT` | `FLAT`, `SPLIT` with the preset; `clientStyle` `APOLLO_LEGACY` only: `SPLIT` keeps the request classes in `modelPackage` and writes the inputs, the enums and the scalar codecs to `typePackage` and the fragments to `fragmentPackage` (see the package layout of the legacy style) |
+| `operationPackages` | `MODEL` or `SOURCE` | `MODEL`, `SOURCE` with the preset; `clientStyle` `APOLLO_LEGACY` only: `SOURCE` writes a request class to `modelPackage` and the dotted directory of its document, relative to its operation directory |
 | `typePackage`, `fragmentPackage` | package names | `<modelPackage>.type` and `<modelPackage>.fragment`; `clientPackageLayout` `SPLIT` only |
 | `clientInterface` | simple Java name | `Client` |
 | `clientId`, `clientSchema` | string | empty: the `id` and `schema` members of `@GraphQLClient` are left out |
 | `duplicateTypes` | `ERROR` or `MERGE` | `ERROR`; `MERGE` merges identical definitions of one type across schema files, and a definition that differs is still an error naming both files |
 | `duplicateOperations` | `ERROR` or `DEDUPLICATE` | `ERROR`; client mode only: `DEDUPLICATE` drops identical definitions of one operation or fragment across documents, and one that differs is still an error naming both files |
-| `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it |
+| `deprecatedRequiredInputs` | `ERROR` or `ALLOW` | `ERROR`, `ALLOW` with the preset; client mode only: `ALLOW` passes a deprecated required input field or argument with a `deprecated-required-input` warning that names it |
 
 An unmapped custom scalar is a diagnostic: there is no silent fallback to `String`. Client mode alone has the explicit choice `unmappedScalars` `OBJECT` (below).
 
@@ -232,8 +232,13 @@ no class name are the warning `dependency-type-mappings`.
 
 **Version stamp.** Every successful `generate()` also returns `META-INF/micronaut-graphql-tools/codegen.properties` (`CodegenVersionFile`),
 a resource with the line `version=<version of the generator>`; the generator takes the version from a resource that its build writes. The
-client reads it at startup and compares it with its own version (`micronaut.graphql.tools.client.version-check`). `GeneratedFile.isResource()`
-tells a build plugin to write a file under its resource root; both plugins use it, so neither has a writer of its own.
+client reads it at startup and compares it with its own version (`micronaut.graphql.tools.client.version-check`). A second line,
+`packages=<a,b>`, lists the packages of the generated types that a mapper of Micronaut Serialization has to know: the models, inputs, enums
+and abstract types, and in client mode the scalar codecs and the variables records of the operations (`StampedPackages`). It leaves out
+the packages that hold only other output (the resolver contracts, the name constants, the request classes, the client interface); a
+client built without a mapper reads it. The list is sorted, has no repeats and is left out when empty, and a stamp of an older generator
+has none. `GeneratedFile.isResource()` tells a build plugin to write a file under its resource root; both plugins use it, so neither has
+a writer of its own.
 
 The string form of a list is `name.size` followed by `name.0`, `name.1` and so on (an empty list is `name.size=0`); the
 string form of a map is `name.<key>`, for example `typeMappings.Date=java.time.LocalDate`. An absent key has its default.
@@ -420,6 +425,8 @@ The generator writes no type dictionary and no index of the generated contracts.
 A bound input is a new object for each request and the library does not cache or share it, but a bean input has value-based `equals` and `hashCode`, like a record. An input that is used as a key of a data loader and is changed after `load` is no longer found under its key, and a cache that outlives the request keeps the stale entry: treat a bound input as read-only and copy it before you change it.
 
 **Compatibility preset.** `compatibility` `THIRD_PARTY_CODEGEN` is a set of defaults, not a mode of the emitters: the builder gives `modelStyle`, `resolverReturnType`, `environmentParameter` and `throwsException` the values `BEAN`, `COMPLETION_STAGE`, `true` and `true` when they are not set, whatever the order of the calls. A value that is set wins, also when it equals the default of the option. `toMap()` writes `compatibility` and, of those four, only the values that differ from the preset, so `fromMap(toMap(options))` gives back equal options; the Maven parameters and the Gradle properties of the four are therefore unset by default, which is how an explicit value is told from none. The preset needs mode `SERVER`.
+
+**Client preset.** `compatibility` `GENERATED_TYPES_CLIENT` works the same way for client mode: the builder gives `clientStyle`, `clientPackageLayout`, `operationPackages`, `unmappedScalars` and `deprecatedRequiredInputs` the values `APOLLO_LEGACY`, `SPLIT`, `SOURCE`, `OBJECT` and `ALLOW` when they are not set, whatever the order of the calls, and a value that is set wins, also when it equals the default of the option. `toMap()` writes `compatibility` and only the values that differ from the preset. The preset needs mode `CLIENT`; `THIRD_PARTY_CODEGEN` needs `SERVER`, and each reports `invalid-option-combination` in the other mode.
 
 **Inputs.** The Java emitter writes one record for each input type in `modelPackage`, whatever the `modelStyle`: an input is a record unless `inputStyle` is `BEAN` (see Input beans). The record has `@Generated` (no date) and `@Introspected`, which is all the library needs to build it through its canonical constructor. A
 `@GraphQLInput` annotation is not needed and is not written. The documentation rules and the type rules of the object model records apply, with these differences.

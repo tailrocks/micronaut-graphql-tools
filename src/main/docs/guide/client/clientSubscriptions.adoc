@@ -44,6 +44,15 @@ snippet::example.client.SubscriptionClientTest[project-base="test-suite", source
 
 A subscription has no deadline: `GraphQLRequest.Builder#timeout` and `@GraphQLOperation(timeout = ...)` are refused for it, see <<clientTimeouts,Deadlines>>.
 
+[[clientSessionSubscriptions]]
+== Subscriptions of a session
+
+A user who logged in with a session, with a cookie or a token header, opens a subscription as the same user with `GraphQLSession#webSocket()`. It returns a `GraphQLWebSocketClient` bound to the session: the handshake request of each subscription carries the headers of the session and the `Cookie` header of its cookies, and the connection, the payload of `connection_init`, the timeouts and the limits are those of every other subscription of this page.
+
+snippet::example.client.SubscriptionClientTest[project-base="test-suite", source="serdeTest", tags="session-subscription", indent="0"]
+
+The client reads the session when a subscription starts, so one client follows the changes of the session: a header set later reaches the next subscription, and a connection that is already open keeps the handshake that opened it. Keep the returned client for many subscriptions; each call of `webSocket()` creates a new one, which follows the session in the same way. The customizer of a subscription runs after the session and wins. The cookies are matched against the path of the handshake, which is `webSocketEndpoint` of `@GraphQLClient`, else its `endpoint`, under the base path of the service. A cookie whose path covers the HTTP endpoint only is not sent to a WebSocket endpoint outside it, as RFC 6265 says, so `cookieHeader()`, which matches the HTTP endpoint, can differ from the cookie header of the handshake when the two endpoints have different paths. As for `cookieHeader()`, the handshake does not interpret the `Domain` or `Secure` attribute of a cookie, and a `Set-Cookie` header on the handshake response is not stored: only the responses of the calls of the session set its cookies. The session needs a client that the container creates: the HTTP client is injected with the same `@GraphQLClient` id and `webSocketEndpoint` as the subscriptions need, and the Micronaut WebSocket client and the Netty HTTP client are on the class path. The `webSocket()` of a session of a client from `GraphQLHttpClient.builder()`, from the registry or a named client throws an `IllegalStateException`, because that client has no WebSocket transport: the endpoint of a subscription is a bean of the application context, and these clients have no `@GraphQLClient` annotation to take it from. Only `graphql-transport-ws` is implemented, so a server of the legacy `graphql-ws` subprotocol receives the same handshake and fails the subscription with a `GraphQLSubprotocolException`, as on the page above.
+
 == Close codes and failures
 
 [cols="2,3", options="header"]

@@ -1,0 +1,26 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/**
+ * The registry of GraphQL HTTP clients, for the endpoints that an annotation cannot name: many endpoints of one kind, endpoints that
+ * come from configuration or from data at run time, and a client that is resolved lazily.
+ *
+ * <p>{@link io.micronaut.graphql.tools.client.registry.GraphQLHttpClients} returns the same kind of client that
+ * {@code @GraphQLClient} injects, and the named clients of {@code micronaut.graphql.tools.client.clients.<name>} are
+ * resolved through it, so one key is one client.</p>
+ *
+ * <p><b>Audience.</b> Public. An application that picks its endpoint at run time injects the registry from here.</p>
+ */
+package io.micronaut.graphql.tools.client.registry;

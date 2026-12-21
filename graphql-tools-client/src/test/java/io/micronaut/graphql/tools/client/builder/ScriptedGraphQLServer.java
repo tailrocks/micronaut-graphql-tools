@@ -43,7 +43,8 @@ import java.util.concurrent.Executors;
  *   <li>{@code slow}: data after a delay that a client with a short timeout does not wait for.</li>
  * </ul>
  *
- * Every answer carries {@code X-Server-Token}, whatever its status.
+ * Every answer carries {@code X-Server-Token}, whatever its status, and a {@code Set-Cookie} header for each {@code X-Set-Cookie}
+ * header of the request, so that a spec makes the server set cookies.
  */
 public final class ScriptedGraphQLServer implements AutoCloseable {
 
@@ -114,6 +115,10 @@ public final class ScriptedGraphQLServer implements AutoCloseable {
         byte[] answer = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", type);
         exchange.getResponseHeaders().add("X-Server-Token", "token-" + status);
+        List<String> setCookies = exchange.getRequestHeaders().get("X-Set-Cookie");
+        if (setCookies != null) {
+            setCookies.forEach(cookie -> exchange.getResponseHeaders().add("Set-Cookie", cookie));
+        }
         exchange.sendResponseHeaders(status, answer.length);
         exchange.getResponseBody().write(answer);
         exchange.close();
