@@ -207,7 +207,7 @@ public class LibraryGraphQLApolloWsHandler {
         Map<String, Object> payload = message.get("payload") instanceof Map<?, ?> map ? castMap(map) : Map.of();
         CompletableFuture<Boolean> decided = new CompletableFuture<>();
         state.awaitDecision(decided);
-        interceptors.decide(payload, state.upgradeRequest(), result -> decided.complete(acknowledge(session, state, result)),
+        interceptors.decide(payload, state.upgradeRequest(), result -> acknowledge(session, state, result, decided),
                 () -> closeAndRelease(session, state, new CloseReason(1013, "Try again later."), decided),
                 failure -> closeAndRelease(session, state, CloseReason.INTERNAL_ERROR, decided));
     }
@@ -222,23 +222,33 @@ public class LibraryGraphQLApolloWsHandler {
         }
     }
 
-    /** @return whether the connection is accepted */
-    private boolean acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result) {
+    /**
+     * Answers the decision and completes {@code decided} with it. On an acceptance the waiting messages run only once
+     * {@code connection_ack} is written: the decision may be made on another thread than the one that reads the connection, and a
+     * write from another thread is queued behind the writes of that thread, so an answer to a waiting {@code start} could otherwise
+     * reach the client before the acknowledgement. A failed write closes the connection with {@code 1011} and drops the waiting messages.
+     */
+    private void acknowledge(WebSocketSession session, WsSessionState state, GraphQLConnectionResult result, CompletableFuture<Boolean> decided) {
         state.cancelInitTimeout();
         if (state.closed()) {
-            return false;
+            decided.complete(false);
+            return;
         }
         if (!result.isAccepted()) {
             reject(session, result.getCloseCode(), result.getReason());
-            return false;
+            decided.complete(false);
+            return;
         }
         state.acknowledge(result.getAttributes());
-        support.send(session, Map.of("type", "connection_ack")).subscribe();
+        Mono<Void> answer = support.send(session, Map.of("type", "connection_ack"));
         if (configuration.isKeepAliveEnabled()) {
             state.keepAlive(true);
-            support.send(session, Map.of("type", "ka")).subscribe();
+            answer = answer.then(Mono.defer(() -> support.send(session, Map.of("type", "ka"))));
         }
-        return true;
+        answer.subscribe(null, failure -> {
+            LOG.debug("The acknowledgement of a connection could not be written, so it is closed: {}", failure.toString());
+            closeAndRelease(session, state, CloseReason.INTERNAL_ERROR, decided);
+        }, () -> decided.complete(true));
     }
 
     /** The protocol's refusal of a connection: {@code connection_error} with the reason, then the close. */
