@@ -15,25 +15,61 @@
  */
 package io.micronaut.graphql.tools.micrometer
 
+import graphql.ExecutionInput
 import io.micrometer.core.annotation.Timed
+import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.MutableHttpResponse
+import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
+import reactor.core.publisher.Mono
 
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /** The resolvers and the batch loader of the specs: one root resolver, a model with a property, and one loader. */
 class MicrometerFixtures {
 
     static final String SPECS = 'Micrometer.*'
+
+    static final String CUSTOMIZER = 'MicrometerFixtures.customizer'
+
+    /** An executor that was shut down, so that it rejects every operation. */
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Factory
+    static class RejectingExecutor {
+        @Bean
+        @Singleton
+        @Named('metrics-rejecting')
+        ExecutorService rejecting() {
+            def executor = Executors.newSingleThreadExecutor()
+            executor.shutdown()
+            executor
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Requires(property = MicrometerFixtures.CUSTOMIZER)
+    @Singleton
+    static class Customizer implements GraphQLExecutionInputCustomizer {
+        @Override
+        Publisher<ExecutionInput> customize(ExecutionInput input, HttpRequest request, MutableHttpResponse<String> response) {
+            Mono.just(input)
+        }
+    }
 
     @Requires(property = 'spec.name', pattern = SPECS)
     @Singleton

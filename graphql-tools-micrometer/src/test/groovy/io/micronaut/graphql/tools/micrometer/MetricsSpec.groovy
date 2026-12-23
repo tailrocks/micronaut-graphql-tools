@@ -59,6 +59,23 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.find(GraphQLMetrics.REQUEST_TIMER).tags('outcome', 'success').timer() == null
     }
 
+    void "a request that the executor rejects #path is recorded with the error outcome"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.executor': 'metrics-rejecting'] + config)
+
+        when:
+        def result = run('query Refused { hello }', 'Refused')
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_REJECTED']
+        meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Refused', 'outcome', 'error').timer().count() == 1
+
+        where:
+        path                 | config
+        'before it starts'   | [:]
+        'after a customizer' | [(MicrometerFixtures.CUSTOMIZER): true]
+    }
+
     void "a request that fails validation is recorded with the error outcome"() {
         given:
         start('MicrometerMetrics')

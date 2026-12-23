@@ -28,6 +28,7 @@ import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperat
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import jakarta.inject.Singleton;
 
 import java.util.List;
@@ -39,6 +40,7 @@ import java.util.concurrent.CompletableFuture;
  * {@link RequestObserver} bean, which the metrics and the tracing modules contribute. It implements the request-level hooks and
  * nothing at field level, so an execution with it installed pays nothing per field: graphql-java gets the no-op field hooks of
  * {@link SimplePerformantInstrumentation}. However many observers are on, the library adds one instrumentation to the chain.
+ * A request that graphql-java never gets reaches the observers through {@link #observeUnreached}.
  */
 @Internal
 @Singleton
@@ -84,6 +86,24 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
             observers[i].operationStarted(request.tokens[i], context, request.operationName, request.operationType);
         }
         return new Dispatch(request);
+    }
+
+    /**
+     * Observes a request that is answered without graphql-java running it: {@code start} and then {@code end} of every
+     * observer, with no operation type.
+     *
+     * @param context       the GraphQL context of the request
+     * @param operationName the operation name of the request, or null
+     * @param result        the answer
+     */
+    public void observeUnreached(GraphQLContext context, @Nullable String operationName, ExecutionResult result) {
+        Object[] tokens = new Object[observers.length];
+        for (int i = 0; i < observers.length; i++) {
+            tokens[i] = observers[i].start(context);
+        }
+        for (int i = 0; i < observers.length; i++) {
+            observers[i].end(tokens[i], operationName, null, result, null, context);
+        }
     }
 
     /**

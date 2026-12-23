@@ -30,6 +30,8 @@ The library collects every `Instrumentation` bean and installs them before the a
 
 The library adds exactly one `Instrumentation` bean for observers, whichever modules are on the classpath. It lives in `graphql-tools` and exists only when an observer bean does: each module contributes one observer (the Micrometer module a `RequestObserver` that records the timer, the OpenTelemetry module one that starts the request span) when its technology is on the classpath and its bean (`MeterRegistry` or `OpenTelemetry`) exists. Two instrumentations in the chain would cost every field about 550 bytes on graphql-java 21, which is why the modules share one. It implements the request hooks only and nothing at field level, so an execution that it observes pays nothing for each field. The library itself uses no `Instrumentation`: an operation's fields run through the data fetchers that the binding created, and the spans of the OpenTelemetry module wrap only the fields that you select. `RequestObserver` is `@Internal`: it is not an extension point for applications, whose own `Instrumentation` beans are chained as above.
 
+An operation that the <<execution,executor of the operations>> rejects (`EXECUTION_REJECTED`) never reaches graphql-java, and both modules record it all the same: the request timer with the outcome `error` and a duration near zero, and a request span with the status `ERROR`, no operation type and the operation name of the request. Context contributors do not run for it. No other request that is answered before graphql-java starts is recorded, for example one that a `GraphQLContextContributor` rejects, one whose `GraphQLExecutionInputCustomizer` fails, or a timeout or a cancellation before the start.
+
 == Metrics
 
 The module is `graphql-tools-micrometer`.
@@ -87,7 +89,7 @@ The span and its attributes follow the OpenTelemetry semantic conventions for Gr
 [cols="2,5", options="header"]
 |===
 | Name | Value
-| Span name | The operation type: `query`, `mutation` or `subscription`. The name of the operation is part of the span name only when `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` is `true`, which gives `query GetUser`: a client chooses the operation name, so the default keeps it out of the span name, whose values should be few. A request that never reaches an operation (it does not parse or validate) is named `GraphQL Operation`.
+| Span name | The operation type: `query`, `mutation` or `subscription`. The name of the operation is part of the span name only when `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` is `true`, which gives `query GetUser`: a client chooses the operation name, so the default keeps it out of the span name, whose values should be few. A request that never reaches an operation (it does not parse or validate, or the executor rejects it) is named `GraphQL Operation`.
 | `graphql.operation.type` | `query`, `mutation` or `subscription`. Absent when the request never reaches an operation.
 | `graphql.operation.name` | The name of the operation. Absent for an anonymous operation.
 | Status | `ERROR` when the execution failed or its result has an error. Each GraphQL error of the result is recorded as an `exception` event with `exception.type` (the error classification) and `exception.message`.
