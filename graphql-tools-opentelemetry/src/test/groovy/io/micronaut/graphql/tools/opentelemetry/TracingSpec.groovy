@@ -91,6 +91,23 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         attribute(span, 'graphql.operation.type') == null
     }
 
+    void "a request that the executor rejects is a span with an error status"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.executor': 'tracing-rejecting'])
+
+        when:
+        def result = run('query Refused { hello }', 'Refused')
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_REJECTED']
+        finished().size() == 1
+        def span = finished()[0]
+        span.name == 'GraphQL Operation'
+        span.status.statusCode == StatusCode.ERROR
+        attribute(span, 'graphql.operation.name') == 'Refused'
+        attribute(span, 'graphql.operation.type') == null
+    }
+
     void "a result with an error marks the span and records one exception event for each error"() {
         given:
         start('OpenTelemetryTracing')

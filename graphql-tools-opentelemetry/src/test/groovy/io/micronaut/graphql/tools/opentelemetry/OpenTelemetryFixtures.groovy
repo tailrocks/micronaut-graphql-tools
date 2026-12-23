@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.opentelemetry
 
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -24,6 +26,7 @@ import io.micronaut.scheduling.TaskExecutors
 import io.micronaut.scheduling.annotation.ExecuteOn
 import io.micronaut.tracing.annotation.NewSpan
 import io.micronaut.tracing.annotation.SpanTag
+import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Flux
@@ -32,11 +35,27 @@ import org.dataloader.MappedBatchLoader
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /** The resolvers and the batch loader of the specs: one root resolver, a model with a property, and one loader. */
 class OpenTelemetryFixtures {
 
     static final String SPECS = 'OpenTelemetry.*'
+
+    /** An executor that was shut down, so that it rejects every operation. */
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Factory
+    static class RejectingExecutor {
+        @Bean
+        @Singleton
+        @Named('tracing-rejecting')
+        ExecutorService rejecting() {
+            def executor = Executors.newSingleThreadExecutor()
+            executor.shutdown()
+            executor
+        }
+    }
 
     @Requires(property = 'spec.name', pattern = SPECS)
     @Singleton
