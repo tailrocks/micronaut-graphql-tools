@@ -48,6 +48,7 @@ import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSet
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
+import io.micronaut.graphql.tools.internal.observer.ObserverInstrumentation;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
@@ -89,6 +90,7 @@ import java.util.function.BiConsumer;
  * application's customizer (skipped when it is the transport's default); put the state back when the customizer built a
  * fresh input; call the {@code GraphQLContextContributor} beans; run graphql-java. The propagated context is captured once on the calling thread and
  * installed in the hop only when the executing thread does not hold it already.
+ * An operation that the executor rejects never reaches graphql-java, so the invocation reports it to the request observers itself.
  * It is captured when {@link #execute} is called, not when the returned publisher is subscribed, so a subscriber on
  * another thread does not lose it.</p>
  *
@@ -130,11 +132,16 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final Duration timeout;
     @Nullable
     private final TimeoutScheduler scheduler;
+    /** Null when there is no {@code RequestObserver} bean. */
+    @Nullable
+    private final ObserverInstrumentation observers;
 
     LibraryGraphQLInvocation(GraphQL graphQL, GraphQLExecutionInputCustomizer customizer, GraphQLToolsConfiguration configuration,
                              ExecutorSelector executorSelector, BeanContext beanContext, DataLoaderTable loaders,
                              List<GraphQLContextContributor> contributors,
-                             List<GraphQLErrorsCustomizer> errorsCustomizers, @Nullable DisconnectWatcher disconnectWatcher) {
+                             List<GraphQLErrorsCustomizer> errorsCustomizers, @Nullable DisconnectWatcher disconnectWatcher,
+                             @Nullable ObserverInstrumentation observers) {
+        this.observers = observers;
         this.disconnectWatcher = disconnectWatcher;
         this.errorsCustomizers = errorsCustomizers.isEmpty() ? null : errorsCustomizers.toArray(new GraphQLErrorsCustomizer[0]);
         this.graphQL = graphQL.getPreparsedDocumentProvider() instanceof GetMutationGuard ? graphQL
@@ -243,7 +250,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             try {
                 executor.execute(execution);
             } catch (RejectedExecutionException e) {
-                execution.reject(e);
+                execution.reject(e, null);
             } catch (RuntimeException e) {
                 execution.completeExceptionally(e);
             }
@@ -572,7 +579,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 try {
                     executor.execute(() -> inContext(() -> executeCustomized(customized)));
                 } catch (RejectedExecutionException e) {
-                    reject(e);
+                    reject(e, customized);
                 } catch (RuntimeException e) {
                     completeExceptionally(e);
                 }
@@ -640,9 +647,28 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
         }
 
-        void reject(RejectedExecutionException e) {
+        /**
+         * @param e          what the executor threw
+         * @param customized the input of the application's customizer when it returned one already, else null
+         */
+        void reject(RejectedExecutionException e, @Nullable ExecutionInput customized) {
             LOG.warn("The executor '{}' rejected an operation, which is answered with EXECUTION_REJECTED: {}", executorName, e.toString());
-            complete(rejected());
+            ExecutionResult result = rejected();
+            // before the completion, as for an execution: the observers have seen the request when the client gets the answer.
+            // Not when the timeout has claimed the outcome already, because it answers then. The contributors do not run: they
+            // are application code, and this can be the thread that receives the requests.
+            if (observers != null && !isDone() && (claim == null || claim.completes())) {
+                // an observer that throws must not change the answer: the client still gets the rejection
+                try {
+                    inContext(() -> {
+                        ExecutionInput input = customized != null ? customized : baseInput();
+                        observers.observeUnreached(input.getGraphQLContext(), input.getOperationName(), result);
+                    });
+                } catch (RuntimeException failure) {
+                    LOG.warn("A request observer failed on a rejected operation; the rejection is answered", failure);
+                }
+            }
+            complete(result);
         }
     }
 
