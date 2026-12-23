@@ -16,6 +16,8 @@
 package io.micronaut.graphql.tools.micrometer
 
 import io.micrometer.core.annotation.Timed
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import graphql.schema.DataFetchingEnvironment
@@ -35,6 +37,8 @@ import reactor.core.publisher.Flux
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The resolvers and the batch loader of the specs: one root resolver, a model with a property, and one loader. */
@@ -47,6 +51,20 @@ class MicrometerFixtures {
 
     /** The batches that {@code sharedLengths} has started. */
     static final AtomicInteger SHARED_BATCHES = new AtomicInteger()
+
+    /** An executor that was shut down, so that it rejects every operation. */
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Factory
+    static class RejectingExecutor {
+        @Bean
+        @Singleton
+        @Named('metrics-rejecting')
+        ExecutorService rejecting() {
+            def executor = Executors.newSingleThreadExecutor()
+            executor.shutdown()
+            executor
+        }
+    }
 
     @Requires(property = 'spec.name', pattern = SPECS)
     @Singleton

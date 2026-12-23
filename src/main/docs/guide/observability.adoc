@@ -38,7 +38,19 @@ An application that records requests in its own system, or that needs to see eac
 * `start(context)` runs when the execution begins and returns the token of the request, which goes back to every later call on the same observer, so that the observer keeps no state of its own. The token is opaque to the library: it can be any object, or `null`.
 * `operationStarted(token, context, name, type)` runs on the thread that runs the operation, after parsing and validation and before the first field. `name` is `null` for an anonymous operation, and `type` is `query`, `mutation` or `subscription`. A request that fails validation never gets here.
 * `dispatched(token)` runs on the same thread when the operation returned its future. The fields that wait for a value continue later, on whichever thread completes them.
-* `end(token, name, type, result, failure, context)` runs once, with the result or the failure, also when the operation was never reached (`type` is `null` then). A request that a `GraphQLContextContributor` or a `GraphQLExecutionInputContributor` rejects is answered before graphql-java starts, so no observer is called for it.
+* `end(token, name, type, result, failure, context)` runs once, with the result or the failure, also when the operation was never reached (`type` is `null` then).
+
+An operation that the <<execution,executor of the operations>> rejects (`EXECUTION_REJECTED`) never reaches graphql-java, and the observers get it all the same: `start`, then `end` with the operation name of the request, a `null` type, the rejection as the result and no failure. Both run on the thread that the executor refused, which can be the one that receives the requests. Context contributors do not run for it, so the context has none of their entries. The Micrometer timer records it with the outcome `error` and a duration near zero, and the OpenTelemetry module records a request span with the status `ERROR`.
+
+No observer is called for any other request that is answered before graphql-java starts:
+
+* a request that a `GraphQLContextContributor` or a `GraphQLExecutionInputContributor` rejects;
+* a refused persisted query, or a failed lookup of one;
+* a `GraphQLExecutionInputCustomizer` that fails;
+* a timeout or a cancellation before the start;
+* an executor whose `execute` fails with anything but a `RejectedExecutionException`;
+* a WebSocket operation past the limit of its connection;
+* a request that the transport refuses.
 
 Every observer bean is called next to the ones of the modules. `start`, `operationStarted` and `end` run in bean order (`@Order`, lowest first), and `dispatched` in the opposite order. An observer must not block: it runs on the request path. An observer that throws cannot hurt the request: the library logs the exception at warn level, with the class of the observer, and ignores it. It logs the stack trace once for each observer class and step, and one line for each later failure, so an observer that fails on every request does not flood the log. The request answers as it would without the observer, every other observer still gets all of its calls, and `dispatched` and `end` are still called on an observer whose `operationStarted` threw, so that it can remove what it installed. When `start` throws, the library makes no later call to that observer for the request, because there is no token to pass. It costs nothing for each field, because the library adds one `Instrumentation` for all observers and it implements no field hook.
 

@@ -23,15 +23,27 @@ import graphql.ExecutionInput
 import graphql.ExecutionResult
 import graphql.GraphQLContext
 import graphql.GraphqlErrorException
+import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Property
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.core.annotation.Order
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.internal.execution.ExecutionState
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.MutableHttpResponse
+import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+import org.reactivestreams.Publisher
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Mono
+
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /** The public request observer: an application bean is called for every request, with what the request knows at each step. */
 class GraphQLRequestObserverSpec extends AbstractSpec {
@@ -41,7 +53,10 @@ class GraphQLRequestObserverSpec extends AbstractSpec {
     static final String THROWS_IN = 'GraphQLRequestObserverSpecThrowsIn'
     static final String INPUT_CONTRIBUTOR = 'GraphQLRequestObserverSpecInputContributor'
 
+    static final String CUSTOMIZER = 'GraphQLRequestObserverSpecCustomizer'
+
     static final List<String> CALLS = Collections.synchronizedList([])
+    static volatile GraphQLContext ENDED
 
     @Language('GraphQL')
     static final String SCHEMA = """
@@ -61,6 +76,7 @@ type Mutation {
 
     void setup() {
         CALLS.clear()
+        ENDED = null
     }
 
     void "an application observer sees start, operationStarted, dispatched and end of a request, with its token"() {
@@ -212,9 +228,55 @@ type Mutation {
         CALLS.isEmpty()
     }
 
+    void "an operation that the executor rejects #path starts and ends with the rejection and no type"() {
+        given:
+        startContext(SCHEMA, SPEC, [(WITH_OBSERVERS): true, 'micronaut.graphql.tools.execution.executor': 'observer-rejecting'] + config)
+
+        when:
+        def result = invoke('query Greet { hello }', [:], 'Greet')
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_REJECTED']
+        CALLS == [
+                'first start',
+                'second start',
+                'first end token=first-token name=Greet type=null result=errors failure=none',
+                'second end token=second-token name=Greet type=null result=errors failure=none',
+        ]
+        ExecutionState.of(ENDED).executionInput.operationName == 'Greet'
+
+        where:
+        path                  | config
+        'before it starts'    | [:]
+        'after a customizer'  | [(CUSTOMIZER): true]
+    }
+
     static String describe(@Nullable ExecutionResult result, @Nullable Throwable failure) {
         String outcome = result == null ? 'none' : !result.errors.isEmpty() ? 'errors' : result.<Map<String, Object>> getData().values().first()
         "result=$outcome failure=${failure == null ? 'none' : failure.class.simpleName}"
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC)
+    @Factory
+    static class RejectingExecutor {
+        @Bean
+        @Singleton
+        @Named('observer-rejecting')
+        ExecutorService rejecting() {
+            def executor = Executors.newSingleThreadExecutor()
+            executor.shutdown()
+            executor
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = SPEC)
+    @Requires(property = CUSTOMIZER)
+    @Singleton
+    static class Customizer implements GraphQLExecutionInputCustomizer {
+        @Override
+        Publisher<ExecutionInput> customize(ExecutionInput input, HttpRequest request, MutableHttpResponse<String> response) {
+            Mono.just(input)
+        }
     }
 
     @Requires(property = 'spec.name', pattern = SPEC)
@@ -253,6 +315,7 @@ type Mutation {
         @Override
         void end(Object token, @Nullable String operationName, @Nullable String operationType, @Nullable ExecutionResult result,
                  @Nullable Throwable failure, GraphQLContext context) {
+            ENDED = context
             CALLS << "${label()} end token=$token name=$operationName type=$operationType ${describe(result, failure)}".toString()
         }
     }

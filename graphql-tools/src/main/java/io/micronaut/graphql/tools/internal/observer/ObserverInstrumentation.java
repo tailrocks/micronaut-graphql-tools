@@ -28,6 +28,7 @@ import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperat
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
@@ -45,7 +46,8 @@ import java.util.concurrent.CompletableFuture;
  * library adds one instrumentation to the chain. An observer that throws is logged at warn level and skipped for that call: it
  * never fails the request, and the other observers still get every call of theirs. The stack trace of an observer that fails
  * on every request is logged once for each observer class and step; the later failures log one line. The calls that follow a failed
- * {@code start} are skipped for that observer, which has no token.
+ * {@code start} are skipped for that observer, which has no token. A request that graphql-java never gets reaches the observers
+ * through {@link #observeUnreached}.
  */
 @Internal
 @Singleton
@@ -97,6 +99,24 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
             operationStarted(observers[i], request.tokens[i], context, request.operationName, request.operationType);
         }
         return new Dispatch(request);
+    }
+
+    /**
+     * Observes a request that is answered without graphql-java running it: {@code start} and {@code end} of every observer, in
+     * the order of an execution, with no operation type and the same handling of an observer that throws.
+     *
+     * @param context       the GraphQL context of the request
+     * @param operationName the operation name of the request, or null
+     * @param result        the answer
+     */
+    public void observeUnreached(GraphQLContext context, @Nullable String operationName, ExecutionResult result) {
+        Object[] tokens = new Object[observers.length];
+        for (int i = 0; i < observers.length; i++) {
+            tokens[i] = start(observers[i], context);
+        }
+        for (int i = 0; i < observers.length; i++) {
+            end(observers[i], tokens[i], operationName, null, result, null, context);
+        }
     }
 
     private Object start(GraphQLRequestObserver observer, GraphQLContext context) {

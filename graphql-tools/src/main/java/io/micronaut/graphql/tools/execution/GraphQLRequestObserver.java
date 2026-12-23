@@ -43,7 +43,20 @@ import io.micronaut.core.annotation.Nullable;
  *
  * <p>{@code start} and {@code end} run on the thread that starts and completes the execution, which can differ.
  * {@code operationStarted} and {@code dispatched} run on the thread that runs the operation. A subscription is observed until
- * its stream is set up, not until it completes. A test observes a request with the observer as a bean of the test application
+ * its stream is set up, not until it completes.</p>
+ *
+ * <p>An operation that the executor of the operations rejects ({@code EXECUTION_REJECTED}) never reaches graphql-java and is
+ * observed all the same: {@code start}, then {@code end} with a null operation type, the operation name of the request, the
+ * rejection as the result and no failure. Both run on the thread that the executor refused, which can be the one that receives
+ * the requests. The contributors do not run for it, so its context has none of their entries.</p>
+ *
+ * <p>No observer is called for a request that is otherwise answered before graphql-java starts: one that a
+ * {@code GraphQLContextContributor} or a {@code GraphQLExecutionInputContributor} rejects, a refused persisted query or a failed
+ * lookup of one, a {@code GraphQLExecutionInputCustomizer} that fails, a timeout or a cancellation before the start, an executor
+ * whose {@code execute} fails with anything but a {@code RejectedExecutionException}, a WebSocket operation past the limit of
+ * its connection, and a request that the transport refuses.</p>
+ *
+ * <p>A test observes a request with the observer as a bean of the test application
  * and reads what it recorded, with no access to the library's internal types.</p>
  */
 @Experimental
