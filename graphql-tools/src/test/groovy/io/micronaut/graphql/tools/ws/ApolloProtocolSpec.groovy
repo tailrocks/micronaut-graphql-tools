@@ -45,6 +45,7 @@ import spock.lang.Specification
 
 import java.time.Duration
 import java.lang.ref.WeakReference
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -67,6 +68,8 @@ class ApolloProtocolSpec extends Specification {
     List<Map> timers = []
     /** Runs while a session closes, after the close is recorded: what another thread does in the gap of a close. */
     Closure<?> whileClosing = null
+    /** When set, answers a write with the publisher of the write, given the message as JSON text. */
+    Closure<Publisher<?>> writes = null
     List<WeakReference<Map>> parsedRefs = []
 
     def "connection_init is answered with connection_ack and, with the keep-alive on, ka"() {
@@ -403,6 +406,60 @@ class ApolloProtocolSpec extends Specification {
         then: 'only the start that began before the close was executed'
         !init.alive
         executed.get() == 1
+    }
+
+    def "a start that waited for the decision is answered only after connection_ack is written"() {
+        given: 'connection_ack stays unwritten until the test lets it go, as when the decision is made off the thread that reads the connection'
+        keepAlive = false
+        def ackWritten = new CompletableFuture<Void>()
+        def written = Collections.synchronizedList([])
+        writes = { String text ->
+            String type = new JsonSlurper().parseText(text).type
+            Mono.defer {
+                written << type
+                type == 'connection_ack' ? Mono.fromFuture(ackWritten) : Mono.empty()
+            }
+        }
+        interceptors = [{ GraphQLConnectionResult.accept() } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when:
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage(startOf(1), session)
+
+        then: 'the start waits for the write of connection_ack'
+        written == ['connection_ack']
+
+        when:
+        ackWritten.complete(null)
+
+        then:
+        written == ['connection_ack', 'data', 'complete']
+        closed.isEmpty()
+    }
+
+    def "a connection_ack that cannot be written closes the connection with 1011 and drops the messages that waited for it"() {
+        given:
+        keepAlive = false
+        def written = Collections.synchronizedList([])
+        writes = { String text ->
+            String type = new JsonSlurper().parseText(text).type
+            Mono.defer {
+                written << type
+                type == 'connection_ack' ? Mono.error(new IllegalStateException('the socket is gone')) : Mono.empty()
+            }
+        }
+        interceptors = [{ GraphQLConnectionResult.accept() } as GraphQLConnectionInterceptor]
+        def (handler, session) = connect()
+
+        when:
+        handler.onMessage('{"type":"connection_init"}', session)
+        handler.onMessage(startOf(1), session)
+
+        then:
+        written == ['connection_ack']
+        received.isEmpty()
+        closed*.code == [1011]
     }
 
     def "every message up to the limit that waited for an accepting interceptor runs, in order"() {
@@ -848,7 +905,7 @@ class ApolloProtocolSpec extends Specification {
         session.put(_, _) >> { CharSequence key, Object value -> attributes[key.toString()] = value; null }
         session.get(_, _) >> { CharSequence key, Class type -> Optional.ofNullable(attributes[key.toString()]) }
         session.remove(_) >> { CharSequence key -> attributes.remove(key.toString()); null }
-        session.send(_) >> { if (sendFails) { throw new IllegalStateException('the socket is gone') }; Mono.empty() }
+        session.send(_) >> { args -> if (sendFails) { throw new IllegalStateException('the socket is gone') }; writes != null ? writes(args[0] as String) : Mono.empty() }
         session.close(_) >> { CloseReason reason -> closed << reason; whileClosing?.call(reason); null }
         handler.onOpen(session, Mock(HttpRequest))
         [handler, session]
