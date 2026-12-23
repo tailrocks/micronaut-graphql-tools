@@ -1,5 +1,24 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC6
+
+The sixth release candidate of the 1.0 line, on `1.0.x`. It carries two fixes found since 1.0.0-RC5: the order of `connection_ack` and the first answers of the deprecated Apollo WebSocket protocol, and the request metrics and spans of operations that the executor rejects. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 1.0.0-RC5. The public API is unchanged. Every breaking change of the 1.0 line, BC-01 to BC-75, is listed by release on the <<breaks,Breaking Changes>> page.
+* With the Micrometer or OpenTelemetry module, an operation that the executor of the operations rejects (`EXECUTION_REJECTED`) is now recorded: the `graphql.request` timer counts it with outcome `error`, and its request span ends with status `ERROR`. Before, such an operation was not recorded at all.
+
+=== What this release changes
+
+* The deprecated Apollo `graphql-ws` protocol answers a `start` that the client sent before the acknowledgement only after `connection_ack` is written (#1863, #1866). Before, when a connection interceptor decided on an executor thread, the `data` of such a `start` could reach the client before `connection_ack`. If `connection_ack` cannot be written, the connection is closed with `1011` and the messages that waited for it are dropped. See <<subscriptions,Subscriptions>>.
+* Executor rejections in the request metrics and spans (#1813, #1867): an operation that the executor rejects, before it starts or after the input customizer, is reported to the request observers before the rejection is answered, so the Micrometer timer and the OpenTelemetry span see it. An observer that throws there is logged, and the client still gets the rejection. See <<observability,Observability>>.
+* Docs: the README, the Quick Start and the compatibility page name 1.0.0-RC5 (#1862).
+
+=== Known limitations
+
+* The three limitations of 1.0.0-RC3 are unchanged: a redirect without a `Location` header on the JDK HTTP client of Micronaut core 4.10.16 has no status, headers or body in its `GraphQLTransportException`; the 1.0 <<performance,performance report>> of this line keeps its wording for #1533 and #1534; and closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient`.
+
 == 1.0.0-RC5
 
 The fifth release candidate of the 1.0 line, on `1.0.x`. It carries one fix found since 1.0.0-RC4: the deprecated Apollo WebSocket protocol now closes a connection that sends no `connection_init` in time. The guide also gains a migration page for clients that move from Apollo Kotlin. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
