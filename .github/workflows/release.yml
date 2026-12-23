@@ -93,7 +93,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
       # mise only, with no cache: the composite setup-build action restores caches, and nothing restored may end up in a published artifact.
       - name: Install the JDK with mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.5.0
         with:
           install: true
           install_args: java
@@ -167,7 +167,7 @@ jobs:
           persist-credentials: false
       # mise only, with no cache: the composite setup-build action restores caches, and nothing restored may end up in a published artifact.
       - name: Install the JDK with mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.5.0
         with:
           install: true
           install_args: java

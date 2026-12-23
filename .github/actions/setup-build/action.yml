@@ -54,7 +54,7 @@ runs:
       env:
         INPUT_JDK: ${{ inputs.jdk }}
     - name: Install tools with mise
-      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.5.0
       with:
         install: true
         install_args: ${{ inputs.tools }}
@@ -63,7 +63,7 @@ runs:
         cache_key_prefix: mise-${{ inputs.jdk != '' && format('jdk{0}', inputs.jdk) || 'default' }}-${{ inputs.tools }}
     - name: Set up Gradle
       if: inputs.gradle == 'true'
-      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.4.1
       with:
         cache-read-only: ${{ github.event_name != 'push' || inputs.gradle-cache-write != 'true' || (github.ref != 'refs/heads/2.0.x' && github.ref != 'refs/heads/1.0.x') }}
         # The local build cache was two entries of 3.4 GB of the 10.5 GB the repository holds (the limit is 10 GB): GitHub evicted the
