@@ -1,4 +1,4 @@
-The library's `GraphQL` bean protects the server from operations that cost more than they should. Four settings under `micronaut.graphql.tools.protection` and one under `micronaut.graphql.tools.execution` do it. Another one, `protection.max-fragments`, is a limit on the number of fragment definitions of a document. All of them apply to the `GraphQL` bean that the library builds; an application that provides its own `GraphQL` bean sets its own limits (see <<customization,Customization>>).
+The library's `GraphQL` bean protects the server from operations that cost more than they should. Five settings under `micronaut.graphql.tools.protection` and one under `micronaut.graphql.tools.execution` do it. Another one, `protection.max-fragments`, is a limit on the number of fragment definitions of a document. All of them apply to the `GraphQL` bean that the library builds; an application that provides its own `GraphQL` bean sets its own limits (see <<customization,Customization>>).
 
 [source,yaml]
 ----
@@ -12,6 +12,7 @@ micronaut:
         max-complexity: 500
         max-depth-observe-only: false
         max-complexity-observe-only: false
+        count-fragments: expanded
         introspection: false
       execution:
         timeout: 10s
@@ -39,6 +40,10 @@ micronaut:
 |`protection.max-complexity`
 |`0` (no limit)
 |The highest complexity that an operation may have. Every selected field counts 1, unless a `FieldComplexityCalculator` bean weights it. See <<weighted-complexity,Weighted complexity>>.
+
+|`protection.count-fragments`
+|`expanded`
+|How the two limits count a fragment that is spread more than once: `expanded` or `deduplicated`. See <<count-fragments,Counting fragments>>.
 
 |`protection.max-depth-observe-only`
 |`false`
@@ -102,36 +107,48 @@ The library checks every document that graphql-java parses for its `GraphQL` bea
 
 == Depth and complexity
 
-An operation over `max-depth` or `max-complexity` is rejected before any resolver runs. The response has no `data` and one error, with `extensions.classification` `ExecutionAborted`, and its message says the limit and the measured value. Nesting counts one per selected field level, so `{ a { b { c } } }` has depth 3 and complexity 3. A fragment spread and an inline fragment add no level and no field of their own. The fields of a named fragment count once for each operation, where the fragment is spread first, so the execution can resolve more fields than the limits measure. Do not rely on `max-depth` and `max-complexity` alone when clients that you do not control send documents: also count every spread, see <<fragment-bound,Counting every spread>>. A `+__typename+` field adds no complexity, but it counts for depth. An introspection query nests about a dozen levels, so a low `max-depth` rejects the introspection query of a client tool.
+An operation over `max-depth` or `max-complexity` is rejected before any resolver runs. The response has no `data` and one error, with `extensions.classification` `ExecutionAborted`, and its message says the limit and the measured value. Nesting counts one per selected field level, so `{ a { b { c } } }` has depth 3 and complexity 3. A fragment spread and an inline fragment add no level and no field of their own, and which spreads of a named fragment count depends on `count-fragments` (see <<count-fragments,Counting fragments>>). A `+__typename+` field adds no complexity, but it counts for depth. An introspection query nests about a dozen levels, so a low `max-depth` rejects the introspection query of a client tool.
 
-An operation that cannot be measured, for example because a variable is `null` where an argument requires a value, is rejected in the same way, with a message that names the limit and says that the operation could not be measured.
+An operation that cannot be measured is rejected in the same way, with a message that names the limit and says that the operation could not be measured.
 
-graphql-java has limits of its own. Its parser accepts at most 15,000 grammar tokens in a document by default, and the library does not change `ParserOptions` for operations. From 26.0, its validation also accepts by default at most 100,000 fields once fragments are expanded. `execution.timeout` and the field timeouts bound how long a client waits; a resolver that is already running is not interrupted (see <<field-timeout,Field timeouts>>).
+graphql-java has limits of its own. Its parser accepts at most 15,000 grammar tokens in a document by default. From 26.0, its validation also accepts by default at most 100 levels and at most 100,000 fields once fragments are expanded. `execution.timeout` and the field timeouts bound how long a client waits; a resolver that is already running is not interrupted (see <<field-timeout,Field timeouts>>).
+
+[[count-fragments]]
+=== Counting fragments
+
+An operation can spread one named fragment in several places. `micronaut.graphql.tools.protection.count-fragments` says how the limits and the <<measuring-limits,listeners>> count that:
+
+`expanded` (the default):: every spread counts where it stands, so the numbers are those of the operation with each spread replaced by the fields of its fragment. `{ a: book { ...F } b: book { ...F } } fragment F on Book { title }` has complexity 4. A field that is written twice counts twice, although the execution resolves it once: the numbers are an upper bound of the fields that an operation selects. The complexity stops at 2147483647. Without a `FieldComplexityCalculator` no argument of a field is read (a `null` condition of `@skip` or `@include` still cannot be measured), so the limits also measure an operation whose variable is `null` where an argument requires a value, and the execution of that field reports the error.
+`deduplicated`:: the definition of a fragment counts once in an operation, at its first spread, as graphql-java's own limits count and as this library counted before 2.0.0. A later spread adds no depth and no complexity.
+
+Keep `expanded` when `max-depth` and `max-complexity` should count every field that an operation selects; set `deduplicated` to keep the numbers of 1.x. To move a limit that is enforced, first set the two observe-only settings, read the logged values from your traffic, raise the limits where they need it, and then remove the observe-only settings. While the settings are observe-only, the limit rejects nothing.
+
+[source,yaml]
+----
+micronaut:
+  graphql:
+    tools:
+      protection:
+        count-fragments: expanded
+        max-depth: 15
+        max-complexity: 500
+        max-depth-observe-only: true
+        max-complexity-observe-only: true
+----
 
 [[observe-only]]
 === Observe-only limits
 
 To choose a limit from real traffic, set `max-depth-observe-only` or `max-complexity-observe-only` to `true`. The limit is still measured with the same rules, but an operation over it runs and returns its data. The library logs one INFO line per operation over the limit, from the logger `io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits`, with the operation name (`<anonymous>` when there is none, cut to 256 characters when it is longer), the measured value and the limit. The line never contains the text of the document. An operation that cannot be measured runs and is answered as without the limit; the library logs that at WARN, at most once a minute for each limit, with the operation name, cut in the same way, and the class of the exception. Each flag applies to its own limit and does nothing while that limit is `0`. With the flag `false`, the default, the limit rejects as described above.
 
-[[fragment-bound]]
-=== Counting every spread
-
-The limits count the fields of a named fragment once. A api:io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator[] can count the fields that an operation selects once every fragment spread is expanded, and reject a document above a bound:
-
-snippet::example.protection.ExpandedFieldBound[project-base="test-suite", source="test", tags="bound", indent="0"]
-
-The count of a selection set is the sum over its selections: a field counts 1 plus the count of its own selection set, an inline fragment counts its selection set, and a fragment spread counts the fragment definition it names. The count of a definition is computed once and kept (memoised), so each definition is visited once. The sum stops at a large constant, so it cannot overflow. The decorator takes the largest operation of the document, and it leaves alone an entry that carries errors, because only a validated document is free of unknown and cyclic fragments, which the recursion relies on.
-
-The count is an upper bound: a fragment that is spread twice under one parent is counted twice and executed once. On graphql-java 26.0 and later, choose a bound well below that 100,000, or the validation rejects the document before the decorator sees it. Choose the bound above what your honest clients send (the `measured` numbers of a <<measuring-limits,listener>> show their sizes) and well below what an execution can afford. The decorator runs on every execution, after the cache, so it costs one pass over the document each time.
-
 [[weighted-complexity]]
 === Weighted complexity
 
-Every selected field counts 1 and its children. To count more for a field, for example a list that costs its page size times what one item costs, declare a bean of graphql-java's `graphql.analysis.FieldComplexityCalculator`. The library passes it to the complexity limit, enforced or observe-only, and to the measurement of a api:io.micronaut.graphql.tools.execution.GraphQLProtectionListener[] (see <<measuring-limits,Measuring the limits>>), so the three agree. The calculator receives the field, its resolved arguments and the complexity of its children; `max-complexity` then judges the weighted total. Declare one bean: with several, mark one `@Primary`. A bean of this type that an application declares for another purpose takes effect on the library's complexity limit too.
+Every selected field counts 1 and its children. To count more for a field, for example a list that costs its page size times what one item costs, declare a bean of graphql-java's `graphql.analysis.FieldComplexityCalculator`. The library passes it to the complexity limit, enforced or observe-only, and to the measurement of a api:io.micronaut.graphql.tools.execution.GraphQLProtectionListener[] (see <<measuring-limits,Measuring the limits>>), so the three agree. The calculator receives the field, its resolved arguments and the complexity of its children; `max-complexity` then judges the weighted total. With `count-fragments: expanded` the calculator runs once for each field of a fragment definition, not once for each spread, and the parent environment of such a field is the one of the first spread: a calculator that reads the field, its arguments and the child complexity counts right; one that reads the parent environment sees the first spread only. Declare one bean: with several, mark one `@Primary`. A bean of this type that an application declares for another purpose takes effect on the library's complexity limit too.
 
 snippet::example.protection.ProtectionExtensionsFactory[project-base="test-suite", source="test", tags="calculator", indent="0"]
 
-The calculator runs on every execution, after the cache, for each selected field, so keep it free of I/O. It does not change the depth limit. A calculator must not overflow and must not return a negative cost. A page size is client input: an `int` product such as `limit * childComplexity` wraps (a `limit` of `2147483647` can come out negative and pass the limit), and a negative `limit` would lower the total. As the example does, clamp the size at 0, compute in `long` and cap the result of one field. Cap it well below `Integer.MAX_VALUE`, not at it, because graphql-java adds the costs of the siblings in an `int`, so a few fields at the maximum wrap their sum. The rule is that the cap times the largest number of siblings that a document can hold must stay below 2^31. graphql-java's parser accepts at most 15,000 grammar tokens in a document by default, and the library does not change `ParserOptions` for operations, so a larger document fails to parse. With the example's cap of `1 << 20`, at most about 1,666 unaliased capped siblings parse under the default parser, and they measure about 1.75e9, 81% of 2^31; wrapping needs 2,048 of them. Raising the parser's token limit, or a cap of `1 << 22`, breaks that margin, so recompute it then. Floor a negative result at 0, as the example does.
+The calculator runs on every execution, after the cache, for each selected field, so keep it free of I/O. It does not change the depth limit. A calculator must not overflow and must not return a negative cost. A page size is client input: an `int` product such as `limit * childComplexity` wraps (a `limit` of `2147483647` can come out negative), and a negative `limit` would lower the total. As the example does, clamp the size at 0, compute in `long`, cap the result of one field and floor a negative result at 0. With `count-fragments: expanded` the library adds the costs of siblings in a `long`, stops at 2147483647 and takes a negative cost as 0, and a field whose children reached that value keeps it without a call of the calculator. With `deduplicated`, graphql-java adds in an `int`, so cap one field well below `Integer.MAX_VALUE`: the cap times the largest number of siblings that a document can hold must stay below 2^31. graphql-java's parser accepts at most 15,000 grammar tokens in a document by default, so with the example's cap of `1 << 20`, at most about 1,666 unaliased capped siblings parse, and they measure about 1.75e9, 81% of 2^31; wrapping needs 2,048 of them.
 
 [[measuring-limits]]
 === Measuring the limits
@@ -140,11 +157,11 @@ A limit chosen without data is a guess. Declare a api:io.micronaut.graphql.tools
 
 snippet::example.protection.MeasurementLog[project-base="test-suite", source="test", tags="listener", indent="0"]
 
-* `measured` runs for every executed operation, before the limits judge it, so an operation that a limit rejects is measured too. It does not depend on a limit: with `max-depth` and `max-complexity` at `0` it still runs, so the numbers exist before the first limit is set, and in observe-only mode it shows what an operation measures without rejecting it. The numbers are counted as the limits count them, with the same calculator. The complexity comes from graphql-java's `int` calculation, so it is at most `Integer.MAX_VALUE`, and a negative value, which only a calculator that overflows can produce, is reported as `0`.
+* `measured` runs for every executed operation, before the limits judge it, so an operation that a limit rejects is measured too. It does not depend on a limit: with `max-depth` and `max-complexity` at `0` it still runs, so the numbers exist before the first limit is set, and in observe-only mode it shows what an operation measures without rejecting it. The numbers are counted as the limits count them, with the same `count-fragments` value and the same calculator. The complexity is at most `Integer.MAX_VALUE`, and a negative value, which only an overflowing calculator can produce with `deduplicated`, is reported as `0`.
 * `rejected` runs when an enforced limit rejects an operation; it names the limit (`max-depth` or `max-complexity`) and its value. An observe-only limit rejects nothing, so it never calls `rejected`.
 * The operation name is `null` for an anonymous operation. It is chosen by the client, so bound the number of names before you use it as a metric tag.
 * Every listener bean is called, in bean order. A runtime exception that a listener throws is logged at WARN and ignored: it does not fail the operation and does not turn a rejection into a success. The first failure of each kind is logged with its stack trace; later failures of that kind are logged as one line, at most once a minute, with the number of failures since the last line, so a listener or a calculator that fails on every request does not flood the log (a failure of the measurement itself, such as a calculator that throws, is handled the same way, and the listeners are then not called for that operation). An operation that fails validation is not measured.
-* The cost is paid only by an application that declares a listener: with no listener bean the library installs no instrumentation, so the request path has no extra work and no extra allocation. With a listener, each executed operation gets two more traversals of its selection, one for the depth and one for the complexity, because graphql-java computes the complexity inside its own calculator and one traversal for both would copy its rules. The `FieldComplexityCalculator` therefore runs once for each field in the measurement, and once more in the complexity limit when `max-complexity` is set; a depth limit traverses once more as well. The listeners belong to the library's `GraphQL` bean; an application `GraphQL` bean gets no calls.
+* The cost is paid only by an application that declares a listener: with no listener bean and no limit the library installs no instrumentation. With `count-fragments: expanded`, one pass over the operation gives the numbers to the listeners and to both limits. With `deduplicated`, each executed operation gets two more traversals of its selection, one for the depth and one for the complexity, because graphql-java computes the complexity inside its own calculator, and the `FieldComplexityCalculator` runs once for each field in the measurement and once more in the complexity limit. The listeners belong to the library's `GraphQL` bean; an application `GraphQL` bean gets no calls.
 
 == Introspection
 
@@ -201,4 +218,4 @@ An unknown type or field, a name that is not a `Type.field` coordinate, and a du
 
 == Evidence
 
-`example.protection.ProtectionExtensionsTest` runs the calculator and the listener of the two snippets above through HTTP in the three example suites (and in the native images of the Java and Kotlin suites; neither needs native-image metadata, because both are beans found at compile time). `ProtectionMeasurementSpec` in the library module pins how the limits count fragments, inline fragments, aliases and repeated fields, and checks that a listener hears exactly the numbers of graphql-java's own counting. `example.tck.ProtectionScenario` serves the `protection` scenario of the TCK in the three example suites (and in the native images of the Java and Kotlin suites): an operation within the limits, one over the depth limit, one over the complexity limit, a repeated query text, a disabled introspection and a stalled field that times out. The `field-timeout` scenario serves the field timeouts the same way: a slow nullable field that returns `null` with one `FIELD_TIMEOUT` error beside its sibling, a late result that is not returned and a non-null field whose `null` propagates. `FieldTimeoutSpec` in the library module covers the rest: no timer when the keys are unset or the result is already complete, an entry over the default, a mutation whose resolver still commits its write after the timeout, invalid configuration and the cancelled timer. `FieldTimeoutDataLoaderSpec` covers the batch-backed field whose dispatch is delayed by a sibling, and `FieldTimeoutRaceSpec` the claim of the outcome. `ProtectionSpec` in the library module counts the parses to show that a query text is parsed once.
+`example.protection.ProtectionExtensionsTest` runs the calculator and the listener of the two snippets above through HTTP in the three example suites (and in the native images of the Java and Kotlin suites; neither needs native-image metadata, because both are beans found at compile time). `FragmentCountingSpec` in the library module compares the two values of `count-fragments` with graphql-java's own counting. `ProtectionMeasurementSpec` in the library module pins how the limits count fragments, inline fragments, aliases and repeated fields, and checks that a listener hears exactly the numbers of the limits. `example.tck.ProtectionScenario` serves the `protection` scenario of the TCK in the three example suites (and in the native images of the Java and Kotlin suites): an operation within the limits, one over the depth limit, one over the complexity limit, a repeated query text, a disabled introspection and a stalled field that times out. The `field-timeout` scenario serves the field timeouts the same way: a slow nullable field that returns `null` with one `FIELD_TIMEOUT` error beside its sibling, a late result that is not returned and a non-null field whose `null` propagates. `FieldTimeoutSpec` in the library module covers the rest: no timer when the keys are unset or the result is already complete, an entry over the default, a mutation whose resolver still commits its write after the timeout, invalid configuration and the cancelled timer. `FieldTimeoutDataLoaderSpec` covers the batch-backed field whose dispatch is delayed by a sibling, and `FieldTimeoutRaceSpec` the claim of the outcome. `ProtectionSpec` in the library module counts the parses to show that a query text is parsed once.

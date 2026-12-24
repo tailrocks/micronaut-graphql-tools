@@ -19,6 +19,7 @@ import graphql.analysis.FieldComplexityCalculator;
 import graphql.execution.instrumentation.Instrumentation;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.config.FragmentCounting;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ProtectionConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
 
@@ -26,7 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The instrumentations of the {@code protection} limits, in the order they run: the measurement for the
+ * The instrumentations of the {@code protection} limits. With {@code count-fragments: expanded} it is one,
+ * {@link ExpandedLimits}. With {@code deduplicated} they are, in the order they run: the measurement for the
  * {@link GraphQLProtectionListener} beans (only when there is a bean), then the depth limit and the complexity limit
  * (each only when its limit is set). Without a listener bean the limits are {@link EnforcedLimits} and {@link ObserveOnlyLimits}.
  */
@@ -49,6 +51,10 @@ public final class ProtectionInstrumentations {
                                                List<GraphQLProtectionListener> listeners) {
         FieldComplexityCalculator weights = calculator == null ? UNWEIGHTED : calculator;
         ProtectionListeners notify = listeners.isEmpty() ? null : new ProtectionListeners(listeners);
+        if (protection.getCountFragments() == FragmentCounting.EXPANDED) {
+            return notify == null && protection.getMaxDepth() == 0 && protection.getMaxComplexity() == 0 ? List.of()
+                    : List.of(ExpandedLimits.create(protection, calculator, notify));
+        }
         List<Instrumentation> instrumentations = new ArrayList<>(3);
         if (notify != null) {
             instrumentations.add(notify.measuring(weights));

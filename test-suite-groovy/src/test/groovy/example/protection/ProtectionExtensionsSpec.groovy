@@ -33,13 +33,10 @@ class ProtectionExtensionsSpec extends Specification {
         HttpClient client = server.applicationContext.createBean(HttpClient, server.URL)
         MeasurementLog log = server.applicationContext.getBean(MeasurementLog)
 
-        when: '1 + 2 * 1 is within the limit, 1 + 50 * 1 is over it, a page size of Integer.MAX_VALUE is capped and rejected, a chain of fragments that expands to 2^15 fields (under the 100,000 that graphql-java 26 allows) is rejected, and a field without a limit costs 1 and its children'
+        when: '1 + 2 * 1 is within the limit, 1 + 50 * 1 is over it, a page size of Integer.MAX_VALUE is capped and rejected, and a field without a limit costs 1 and its children'
         String small = post(client, 'query Small { recentBooks(limit: 2) { id } }')
         String large = post(client, 'query Large { recentBooks(limit: 50) { id } }')
         String huge = post(client, 'query Huge { recentBooks(limit: 2147483647) { id } }')
-        String chain = 'query Chain { ...F0 }' + (0..<14).collect { " fragment F${it} on Query { ...F${it + 1} ...F${it + 1} }" }.join('') +
-                ' fragment F14 on Query { allBooks { id } }'
-        String expanded = post(client, chain)
         String shelf = post(client, 'query Shelf { allBooks { id } }')
 
         then:
@@ -47,8 +44,6 @@ class ProtectionExtensionsSpec extends Specification {
         !large.contains('"data"')
         large.contains('51')
         !huge.contains('"data"')
-        !expanded.contains('"data"')
-        expanded.contains('expands to more than')
         shelf.contains('"allBooks"')
         log.lines() == ['measured Small depth=2 complexity=3',
                         'measured Large depth=2 complexity=51',

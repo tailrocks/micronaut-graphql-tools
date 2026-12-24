@@ -42,16 +42,6 @@ class ProtectionExtensionsTest {
                 assertTrue(large.contains("51"), large)
                 // a page size of Int.MAX_VALUE does not wrap the cost: it is capped, so the limit still rejects it
                 assertFalse(post(client, "query Huge { recentBooks(limit: 2147483647) { id } }").contains("\"data\""))
-                // a chain of fragments that each spread the next one twice doubles its fields at every step: 15 steps expand to 2^15 fields,
-                // more than the bound and less than the 100,000 that graphql-java 26 rejects in validation, so the decorator is what rejects it
-                val chain = StringBuilder("query Chain { ...F0 }")
-                for (i in 0 until 14) {
-                    chain.append(" fragment F$i on Query { ...F${i + 1} ...F${i + 1} }")
-                }
-                chain.append(" fragment F14 on Query { allBooks { id } }")
-                val expanded = post(client, chain.toString())
-                assertFalse(expanded.contains("\"data\""), expanded)
-                assertTrue(expanded.contains("expands to more than"), expanded)
                 // a field without a limit costs 1 and its children
                 assertTrue(post(client, "query Shelf { allBooks { id } }").contains("\"allBooks\""))
 

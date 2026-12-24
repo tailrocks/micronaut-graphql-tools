@@ -126,6 +126,9 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Clients that send a document with more than 200 fragment definitions; it is answered with an error of the classification `ExecutionAborted`.
 | Raise the value, or set it to `0` for no limit. See <<protection,Protection>>.
 
+| `micronaut.graphql.tools.protection.count-fragments` is `expanded` by default: every spread of a named fragment counts towards `max-depth` and `max-complexity`. 1.x counts a fragment once in an operation (`deduplicated`, its default).
+| Applications that set `max-depth` or `max-complexity` and have clients that spread a fragment more than once. Their operations measure more and can be rejected.
+| Before the move, or with the observe-only settings after it, set `count-fragments: expanded` and read the logged values, then raise the limits where they need it. `count-fragments: deduplicated` keeps the 1.x numbers. See <<count-fragments,Counting fragments>>.
 |===
 
 [[inputValuePresence]]

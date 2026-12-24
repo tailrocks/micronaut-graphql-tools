@@ -144,9 +144,20 @@ public final class ProtectionListeners {
             // graphql-java computes the complexity in an int, which a calculator can overflow: a negative value is reported as 0
             complexity = Math.max(0, complexity(context, calculator));
         } catch (RuntimeException e) {
-            warn("GraphQL protection measurement failed, so the listeners were not called for this operation", e);
+            failed(e);
             return;
         }
+        measured(context, depth, complexity);
+    }
+
+    /**
+     * Tells the listeners what an operation measured.
+     *
+     * @param context    the operation
+     * @param depth      its depth
+     * @param complexity its complexity
+     */
+    void measured(ExecutionContext context, int depth, long complexity) {
         String name = context.getOperationDefinition().getName();
         for (GraphQLProtectionListener listener : listeners) {
             try {
@@ -155,6 +166,15 @@ public final class ProtectionListeners {
                 warn("GraphQLProtectionListener " + listener.getClass().getName() + " failed in measured and is ignored", e);
             }
         }
+    }
+
+    /**
+     * An operation that could not be measured: the listeners are not called for it.
+     *
+     * @param e why
+     */
+    void failed(RuntimeException e) {
+        warn("GraphQL protection measurement failed, so the listeners were not called for this operation", e);
     }
 
     /**
@@ -185,7 +205,14 @@ public final class ProtectionListeners {
         }
     }
 
-    private void rejected(ExecutionContext context, String limit, int max) {
+    /**
+     * Tells the listeners that an enforced limit rejects an operation.
+     *
+     * @param context the operation
+     * @param limit   the name of the limit
+     * @param max     its value
+     */
+    void rejected(ExecutionContext context, String limit, int max) {
         String name = context.getOperationDefinition().getName();
         for (GraphQLProtectionListener listener : listeners) {
             try {
