@@ -1,0 +1,1 @@
+* With an opt-in DataLoader dispatch strategy of graphql-java 25 or later, a load through a `DataLoader` parameter or `DataLoaderKey.get(environment)` is now dispatched (#1985). Before, the library returned the loader itself, which the strategy does not see, and the operation waited until the operation timeout, or for ever without one.
