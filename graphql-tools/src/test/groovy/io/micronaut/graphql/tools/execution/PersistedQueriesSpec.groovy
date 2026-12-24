@@ -425,6 +425,22 @@ type Mutation {
         causeOf(failure, MutationOverGetException) != null
     }
 
+    void "apq: a stored document whose first operation is a mutation is refused over GET with an empty operation name"() {
+        given:
+        start([(MODE): 'apq'])
+        def document = "$MUTATION query Other { __typename }".toString()
+        def hash = sha256(document)
+        run(document, persisted(hash), HttpRequest.POST('/graphql', ''))
+
+        when:
+        Mono.from(applicationContext.getBean(GraphQLInvocation)
+                .invoke(new ExtensionsInvocationData('', '', [:], persisted(hash)), HttpRequest.GET('/graphql'), null)).block(INVOKE_TIMEOUT)
+
+        then:
+        def failure = thrown(Exception)
+        causeOf(failure, MutationOverGetException) != null
+    }
+
     void "a persisted-query failure goes through the errors customizers, with the request of the operation"() {
         given:
         start([(MODE): 'allow-list', (LOCATION): ALLOWED, 'spec.errors': true])

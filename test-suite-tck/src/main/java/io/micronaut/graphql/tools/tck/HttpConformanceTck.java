@@ -202,12 +202,35 @@ public final class HttpConformanceTck {
         Reply write = endpoint.send("GET", null, document, "Write");
         expect(405, write.status(), "GET that selects the mutation of a document: " + write);
         expect("POST", write.allow(), write);
+        emptyOrUnknownOperationName(endpoint);
         for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
             Reply done = endpoint.send("POST", accept, MUTATION);
             expect(200, done.status(), "POST of a mutation with Accept <" + accept + ">: " + done);
             expect("changed", path(done.body(endpoint), "data", "confMutate"), done);
         }
         expect(3, path(endpoint.send("GET", null, COUNT).body(endpoint), "data", "confMutationCount"), "three POST mutations ran and no GET did");
+    }
+
+    // An empty operationName is not a missing one: graphql-java runs the first operation of the document, so that operation decides.
+    // With an unknown name, or none and several operations, nothing runs.
+    private static void emptyOrUnknownOperationName(Endpoint endpoint) throws Exception {
+        String mutationFirst = "mutation Write { confMutate(value: \"written\") } query Read { confEcho(value: \"read\") }";
+        String queryFirst = "query Read { confEcho(value: \"read\") } mutation Write { confMutate(value: \"written\") }";
+        for (String document : new String[] {mutationFirst, MUTATION}) {
+            Reply refused = endpoint.send("GET", null, document, "");
+            expect(405, refused.status(), "GET with an empty operationName of " + document + ": " + refused);
+            expect("POST", refused.allow(), refused);
+        }
+        for (String document : new String[] {queryFirst, "{ confEcho(value: \"read\") }"}) {
+            Reply read = endpoint.send("GET", null, document, "");
+            expect(200, read.status(), "GET with an empty operationName of " + document + ": " + read);
+            expect("read", path(read.body(endpoint), "data", "confEcho"), read);
+        }
+        endpoint.send("GET", null, mutationFirst, "Unknown");
+        endpoint.send("GET", null, MUTATION, "Unknown");
+        endpoint.send("GET", null, mutationFirst);
+        Reply count = endpoint.send("GET", null, COUNT);
+        expect(0, path(count.body(endpoint), "data", "confMutationCount"), "no GET ran a mutation: " + count);
     }
 
     // With the upload module on the classpath and enabled, a multipart request that follows the multipart request specification is
