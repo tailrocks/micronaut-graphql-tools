@@ -44,12 +44,15 @@ import java.util.concurrent.TimeUnit;
 public final class DisconnectTck {
 
     private static final String OPERATION = "{ slowParent { child } }";
+    private static final String MUTATION = "mutation { slowWrite laterWrite }";
     private static final long SECONDS = 10;
     private static final long SETTLE_MILLIS = 1500;
 
     private static final List<String> CHECKS = List.of(
             "connected-client-runs-later-fields",
-            "disconnect-stops-later-fields");
+            "disconnect-stops-later-fields",
+            "connected-client-runs-later-mutation-fields",
+            "disconnect-stops-later-mutation-fields");
 
     private static final Argument<Map<String, Object>> OBJECT = Argument.mapOf(String.class, Object.class);
 
@@ -76,10 +79,11 @@ public final class DisconnectTck {
              HttpClient client = HttpClient.newHttpClient()) {
             EmbeddedServer server = context.getBean(EmbeddedServer.class).start();
             Env env = new Env(client, context.getBean(JsonMapper.class), server.getHost(), server.getPort());
-            if (check.equals("connected-client-runs-later-fields")) {
-                connectedClientRunsLaterFields(env);
-            } else {
-                disconnectStopsLaterFields(env);
+            switch (check) {
+                case "connected-client-runs-later-fields" -> connectedClientRuns(env, OPERATION, "childRuns");
+                case "disconnect-stops-later-fields" -> disconnectStops(env, OPERATION, "childRuns");
+                case "connected-client-runs-later-mutation-fields" -> connectedClientRuns(env, MUTATION, "laterWrites");
+                default -> disconnectStops(env, MUTATION, "laterWrites");
             }
         } catch (AssertionError | RuntimeException e) {
             throw e;
@@ -91,19 +95,18 @@ public final class DisconnectTck {
         }
     }
 
-    private static void connectedClientRunsLaterFields(Env env) throws Exception {
-        HttpResponse<String> response = env.post(OPERATION);
+    private static void connectedClientRuns(Env env, String operation, String counter) throws Exception {
+        HttpResponse<String> response = env.post(operation);
         expect(200, response.statusCode(), response.body());
-        expect(1, env.count("childRuns"), "child fields that ran for a client that stayed connected");
+        expect(1, env.count(counter), "later fields that ran for a client that stayed connected");
     }
 
-    // The client sends the request and closes the connection while the first field is pending. Netty cancels the
-    // subscription to the response, which cancels the execution, and the first field's completion then aborts the
-    // execution instead of starting the child field.
-    private static void disconnectStopsLaterFields(Env env) throws Exception {
+    // The client sends the request and closes the connection while the first field is pending. The library cancels the
+    // execution, and no resolver that has not started runs: not a child of that field, not a later mutation field.
+    private static void disconnectStops(Env env, String operation, String counter) throws Exception {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(env.host, env.port), (int) TimeUnit.SECONDS.toMillis(SECONDS));
-            byte[] body = ("{\"query\":\"" + OPERATION + "\"}").getBytes(StandardCharsets.UTF_8);
+            byte[] body = ("{\"query\":\"" + operation + "\"}").getBytes(StandardCharsets.UTF_8);
             String head = "POST /graphql HTTP/1.1\r\nHost: " + env.host + ":" + env.port + "\r\n"
                     + "Content-Type: application/json\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
             OutputStream out = socket.getOutputStream();
@@ -113,7 +116,7 @@ public final class DisconnectTck {
             awaitStarts(env, 1);
         }
         Thread.sleep(SETTLE_MILLIS);
-        expect(0, env.count("childRuns"), "child fields that ran after the client disconnected");
+        expect(0, env.count(counter), "later fields that ran after the client disconnected");
     }
 
     private static void awaitStarts(Env env, int expected) throws Exception {

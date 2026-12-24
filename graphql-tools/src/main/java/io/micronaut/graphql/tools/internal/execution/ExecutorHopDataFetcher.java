@@ -61,6 +61,10 @@ public final class ExecutorHopDataFetcher implements DataFetcher<Object> {
         } catch (RejectedExecutionException e) {
             result.completeExceptionally(e);
         }
+        if (state != null && !result.isDone()) {
+            // a method with a plain return type has no async boundary, and the operation waits for it all the same
+            state.awaitingResult();
+        }
         return result;
     }
 
