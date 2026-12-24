@@ -44,6 +44,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -75,6 +77,7 @@ public final class SharedDataLoaderScenario {
         final AtomicInteger misses = new AtomicInteger();
         // the keys whose load has gone wrong once
         final Set<String> failedOnce = ConcurrentHashMap.newKeySet();
+        final CountDownLatch meeting = new CountDownLatch(2);
 
         @Override
         public void lookup(String loader, int hitCount, int coalescedCount, int missCount) {
@@ -189,6 +192,27 @@ public final class SharedDataLoaderScenario {
         }
     }
 
+    @GraphQLType
+    public static class SharedBox {
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SharedBox.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SharedBoxFields {
+
+        private final Probe probe;
+
+        public SharedBoxFields(Probe probe) {
+            this.probe = probe;
+        }
+
+        public boolean met(SharedBox box) throws InterruptedException {
+            probe.meeting.countDown();
+            return probe.meeting.await(3, TimeUnit.SECONDS);
+        }
+    }
+
     static Map<String, String> values(Set<String> keys) {
         Map<String, String> values = new LinkedHashMap<>();
         for (String key : keys) {
@@ -279,6 +303,10 @@ public final class SharedDataLoaderScenario {
 
         public Publisher<SharedEvent> sharedEvents(int count) {
             return Flux.range(0, count).map(number -> new SharedEvent());
+        }
+
+        public CompletionStage<SharedBox> sharedBox(String key, @Named("sharedValueLoader") DataLoader<String, String> loader) {
+            return loader.load(key).thenApply(value -> new SharedBox());
         }
     }
 }

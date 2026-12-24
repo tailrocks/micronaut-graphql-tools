@@ -36,6 +36,8 @@ import reactor.core.publisher.Flux
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -68,6 +70,7 @@ class SharedProbe implements GraphQLSharedLoaderListener {
     final AtomicInteger hits = new AtomicInteger()
     final AtomicInteger coalesced = new AtomicInteger()
     final AtomicInteger misses = new AtomicInteger()
+    final CountDownLatch meeting = new CountDownLatch(2)
 
     @Override
     void lookup(String loader, int hitCount, int coalescedCount, int missCount) {
@@ -225,6 +228,10 @@ class SharedDataLoaderQueries {
         return probe.misses.get()
     }
 
+    CompletionStage<SharedBox> sharedBox(String key, @Named('sharedValueLoader') DataLoader<String, String> loader) {
+        return loader.load(key).thenApply { new SharedBox() }
+    }
+
     Publisher<SharedEvent> sharedEvents(int count) {
         return Flux.range(0, count).map { new SharedEvent() }
     }
@@ -247,6 +254,11 @@ class SharedEvent {
 }
 
 @CompileStatic
+@GraphQLType
+class SharedBox {
+}
+
+@CompileStatic
 @Singleton
 @GraphQLTypeResolver(SharedEvent)
 @Requires(property = 'tck.scenario', value = 'shared-data-loader')
@@ -254,5 +266,23 @@ class SharedEventFields {
 
     CompletionStage<String> value(SharedEvent event, DataFetchingEnvironment environment) {
         return environment.<String, String> getDataLoader('sharedValueLoader').load('k')
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SharedBox)
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedBoxFields {
+
+    private final SharedProbe probe
+
+    SharedBoxFields(SharedProbe probe) {
+        this.probe = probe
+    }
+
+    boolean met(SharedBox box) {
+        probe.meeting.countDown()
+        return probe.meeting.await(3, TimeUnit.SECONDS)
     }
 }

@@ -61,7 +61,8 @@ public final class SharedDataLoaderTck {
             "partitioned-map-keeps-its-lookup-rules",
             "contributor-loader-caches-nothing-in-a-subscription",
             "failed-value-is-not-cached",
-            "failed-result-map-fails-the-load");
+            "failed-result-map-fails-the-load",
+            "joined-executions-go-on-in-parallel");
 
     // The checks that prove the loader beans, the DataLoader parameters and the invalidation bean bind from the language of a suite:
     // the rest test the store, which does not depend on the language, and run in the Java suite only. The time to live is not checked
@@ -72,7 +73,8 @@ public final class SharedDataLoaderTck {
             "invalidation-drops-keys-and-loaders",
             "invalidation-during-a-load-stores-nothing",
             "reset-empties-every-shared-cache",
-            "contributor-loader-caches-nothing-in-a-subscription");
+            "contributor-loader-caches-nothing-in-a-subscription",
+            "joined-executions-go-on-in-parallel");
 
     private SharedDataLoaderTck() {
     }
@@ -117,6 +119,7 @@ public final class SharedDataLoaderTck {
                 case "contributor-loader-caches-nothing-in-a-subscription" -> subscriptionContributorLoader(invocation);
                 case "failed-value-is-not-cached" -> failedValueIsNotCached(invocation);
                 case "failed-result-map-fails-the-load" -> failedResultMap(invocation);
+                case "joined-executions-go-on-in-parallel" -> joinedExecutionsGoOnInParallel(invocation);
                 default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
@@ -227,6 +230,20 @@ public final class SharedDataLoaderTck {
         expect(false, runPlain(invocation, "{ sharedGet(keys: [\"failed-map\"]) }").getErrors().isEmpty(), "the load fails");
         expect(List.of("v:failed-map"), get(invocation, "failed-map"), "the next request loads again");
         expect(2, count(invocation, "sharedBatches"), "batch calls");
+    }
+
+    private static void joinedExecutionsGoOnInParallel(GraphQLInvocation invocation) throws InterruptedException {
+        run(invocation, "{ sharedHold(on: true) }");
+        String query = "{ sharedBox(key: \"k\") { met } }";
+        CompletableFuture<ExecutionResult> owner = Mono.from(invoke(invocation, query, Map.of())).toFuture();
+        awaitCount(invocation, "sharedPending", 1);
+        CompletableFuture<ExecutionResult> joiner = Mono.from(invoke(invocation, query, Map.of())).toFuture();
+        awaitCount(invocation, "sharedCoalesced", 1);
+        run(invocation, "{ sharedRelease(fail: false) }");
+        for (CompletableFuture<ExecutionResult> execution : List.of(owner, joiner)) {
+            Map<String, Object> data = await(execution).getData();
+            expect(Map.of("met", true), data.get("sharedBox"), "the field below the value ran while that of the other execution ran");
+        }
     }
 
     private static void partitionsDoNotShare(GraphQLInvocation invocation) {
