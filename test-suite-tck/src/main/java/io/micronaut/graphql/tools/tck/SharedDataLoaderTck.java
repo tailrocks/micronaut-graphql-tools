@@ -56,7 +56,8 @@ public final class SharedDataLoaderTck {
             "partitions-do-not-share-values",
             "invalidation-drops-keys-and-loaders",
             "invalidation-during-a-load-stores-nothing",
-            "reset-empties-every-shared-cache");
+            "reset-empties-every-shared-cache",
+            "partitioned-map-keeps-its-lookup-rules");
 
     // The checks that prove the loader beans, the DataLoader parameters and the invalidation bean bind from the language of a suite:
     // the rest test the store, which does not depend on the language, and run in the Java suite only. The time to live is not checked
@@ -107,6 +108,7 @@ public final class SharedDataLoaderTck {
                 case "invalidation-drops-keys-and-loaders" -> invalidationDropsKeys(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 case "invalidation-during-a-load-stores-nothing" -> invalidationDuringALoad(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 case "reset-empties-every-shared-cache" -> resetEmptiesEveryCache(invocation, context.getBean(GraphQLSharedLoaderCache.class));
+                case "partitioned-map-keeps-its-lookup-rules" -> partitionedLookupRules(invocation);
                 default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
@@ -191,6 +193,10 @@ public final class SharedDataLoaderTck {
         run(invocation, "{ sharedHold(on: false) }");
         expect(List.of("v:k"), get(invocation, "k"), "nothing was cached, so the next request loads again");
         expect(2, count(invocation, "sharedBatches"), "batch calls");
+    }
+
+    private static void partitionedLookupRules(GraphQLInvocation invocation) {
+        expect(List.of("v:Mixed"), part(invocation, "one", "Mixed"), "the map answers the key in any case");
     }
 
     private static void partitionsDoNotShare(GraphQLInvocation invocation) {

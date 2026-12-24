@@ -29,8 +29,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -117,7 +119,10 @@ public final class SharedDataLoaderScenario {
         public CompletionStage<Map<String, String>> load(Set<String> keys) {
             probe.partBatches.incrementAndGet();
             probe.partSeen.addAll(keys);
-            return CompletableFuture.completedFuture(values(keys));
+            // a map with lookup rules of its own: it holds the keys in lower case and answers in any case
+            Map<String, String> values = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            keys.forEach(key -> values.put(key.toLowerCase(Locale.ROOT), "v:" + key));
+            return CompletableFuture.completedFuture(values);
         }
     }
 
