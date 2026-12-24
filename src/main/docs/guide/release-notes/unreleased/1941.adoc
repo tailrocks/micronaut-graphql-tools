@@ -1,0 +1,1 @@
+* The `ka` of the deprecated Apollo `graphql-ws` protocol no longer stops for every connection when one client does not read: it is sent without waiting for the writes, and a connection that cannot take a message is left out. Before, the `ka` of all connections waited for the slowest one.
