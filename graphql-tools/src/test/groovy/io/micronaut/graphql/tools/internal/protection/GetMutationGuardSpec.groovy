@@ -70,6 +70,11 @@ class GetMutationGuardSpec extends Specification {
         '{ a }'  | null   | true
         DOCUMENT | 'Read' | false
         DOCUMENT | 'Read' | true
+        '{ a }'  | ''     | false
+        DOCUMENT | ''     | false
+        DOCUMENT | ''     | true
+        DOCUMENT | 'Unknown' | false
+        DOCUMENT | null   | false
     }
 
     void "GET of a mutation is refused before execution (cache #cached)"() {
@@ -90,6 +95,9 @@ class GetMutationGuardSpec extends Specification {
         'mutation { b }'           | null    | true
         DOCUMENT                   | 'Write' | false
         DOCUMENT                   | 'Write' | true
+        'mutation { b }'           | ''      | false
+        'mutation Write { b } query Read { a }' | '' | false
+        'mutation Write { b } query Read { a }' | '' | true
     }
 
     void "the cache keeps the parse that the guard checked"() {
@@ -149,6 +157,7 @@ class GetMutationGuardSpec extends Specification {
         'mutation { b }' | null    | false  | 'A mutation cannot be executed over the Apollo protocol. Send it with POST.'
         'mutation { b }' | null    | true   | 'A mutation cannot be executed over the Apollo protocol. Send it with POST.'
         DOCUMENT         | 'Write' | false  | "The mutation 'Write' cannot be executed over the Apollo protocol. Send it with POST."
+        'mutation Write { b } query Read { a }' | '' | false | "The mutation 'Write' cannot be executed over the Apollo protocol. Send it with POST."
     }
 
     void "a query of a WebSocket operation that refuses mutations runs"() {
