@@ -328,7 +328,7 @@ class SchemaDiscoverySpec extends Specification {
         then:
         def e = thrown(SchemaBindingException)
         e.code == BindingCode.SCHEMA_NOT_FOUND
-        e.message.contains('micronaut.graphql.tools.schema.expected')
+        e.message.contains('micronaut.graphql.tools.schema.expected-files')
         e.message.contains('missing [lib.graphqls]')
         !e.message.contains('unexpected')
     }
@@ -497,7 +497,7 @@ class SchemaDiscoverySpec extends Specification {
         then:
         def e = thrown(SchemaBindingException)
         e.code == BindingCode.SCHEMA_NOT_FOUND
-        e.message.contains('Invalid schema file name in micronaut.graphql.tools.schema.expected')
+        e.message.contains('Invalid schema file name in micronaut.graphql.tools.schema.expected-files')
 
         where:
         entry << ['', '  ', '/', 'classpath:graphql/a.graphqls', 'file:/etc/a.graphqls', 'C:/a.graphqls', 'graphql/*.graphqls', 'graphql/a?.graphqls']
@@ -509,13 +509,13 @@ class SchemaDiscoverySpec extends Specification {
         def location = ['micronaut.graphql.tools.schema.locations': ["file:${dir}/*.graphqls".toString()]]
 
         when:
-        context = start(location + ['micronaut.graphql.tools.schema.expected': ['query.graphqls']], getClass().classLoader)
+        context = start(location + ['micronaut.graphql.tools.schema.expected-files': ['query.graphqls']], getClass().classLoader)
 
         then:
         run('{ hello }') == [hello: 'hello']
 
         when:
-        start(location + ['micronaut.graphql.tools.schema.expected': ['query.graphqls', 'lost.graphqls']], getClass().classLoader)
+        start(location + ['micronaut.graphql.tools.schema.expected-files': ['query.graphqls', 'lost.graphqls']], getClass().classLoader)
 
         then:
         def e = thrown(BeanInstantiationException)

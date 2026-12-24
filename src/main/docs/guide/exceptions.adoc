@@ -1424,7 +1424,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 [[example-schema-not-found]]
 === `schema-not-found`
 
-*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. A difference between the files found and `micronaut.graphql.tools.schema.expected` has the same code: the message then names every missing and every unexpected file (see <<expectedFiles,Expected files>>). The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
+*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. A difference between the files found and `micronaut.graphql.tools.schema.expected-files` has the same code: the message then names every missing and every unexpected file (see <<expectedFiles,Expected files>>). The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
 
 // corpus: startup/schema-not-found
 [source,text]

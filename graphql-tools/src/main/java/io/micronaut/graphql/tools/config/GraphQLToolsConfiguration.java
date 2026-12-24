@@ -39,8 +39,8 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
-    /** The key of {@link SchemaConfiguration#getExpected()}: {@value}. */
-    public static final String SCHEMA_EXPECTED = PREFIX + ".schema.expected";
+    /** The key of {@link SchemaConfiguration#getExpectedFiles()}: {@value}. */
+    public static final String SCHEMA_EXPECTED_FILES = PREFIX + ".schema.expected-files";
 
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
@@ -734,7 +734,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
-        private List<String> expected = List.of();
+        private List<String> expectedFiles = List.of();
         private Integer maxTokens;
         private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
@@ -765,8 +765,8 @@ public class GraphQLToolsConfiguration {
          * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
          */
         @NonNull
-        public List<String> getExpected() {
-            return expected;
+        public List<String> getExpectedFiles() {
+            return expectedFiles;
         }
 
         /**
@@ -779,11 +779,11 @@ public class GraphQLToolsConfiguration {
          * application provides a {@code TypeDefinitionRegistry} bean, because no file is read then. Default: empty, which
          * checks nothing.
          *
-         * @param expected the names of the expected schema files
+         * @param expectedFiles the names of the expected schema files
          */
-        public void setExpected(@NonNull List<String> expected) {
-            ArgumentUtils.requireNonNull("expected", expected);
-            this.expected = List.copyOf(expected);
+        public void setExpectedFiles(@NonNull List<String> expectedFiles) {
+            ArgumentUtils.requireNonNull("expectedFiles", expectedFiles);
+            this.expectedFiles = List.copyOf(expectedFiles);
         }
 
         /**
