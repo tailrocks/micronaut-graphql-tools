@@ -22,6 +22,7 @@ import io.micronaut.core.type.Executable;
 import io.micronaut.core.util.KotlinUtils;
 import io.micronaut.graphql.tools.internal.execution.SuspendInvoker;
 import io.micronaut.http.bind.binders.HttpCoroutineContextFactory;
+import io.micronaut.graphql.tools.internal.execution.AsyncBoundaryDataFetcher;
 import jakarta.inject.Singleton;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.CoroutineContext;
@@ -93,7 +94,7 @@ final class KotlinSuspendInvoker implements SuspendInvoker {
     }
 
     /** The result of the coroutine. Cancelling it cancels the job, which cancels the coroutine at its next suspension point. */
-    private static final class SuspendFuture extends CompletableFuture<Object> {
+    private static final class SuspendFuture extends CompletableFuture<Object> implements AsyncBoundaryDataFetcher.LibraryFuture {
 
         private final CompletableJob job;
 

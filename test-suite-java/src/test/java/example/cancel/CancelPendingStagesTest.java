@@ -30,9 +30,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Runs on the JVM and as a native binary (nativeTest): cancelling an execution cancels its pending async stages.
+// Runs on the JVM and as a native binary (nativeTest): a cancelled execution leaves the future of its resolver alone.
 class CancelPendingStagesTest {
 
     private ApplicationContext context;
@@ -54,7 +55,7 @@ class CancelPendingStagesTest {
     }
 
     @Test
-    void cancellingAnExecutionCancelsItsPendingStageAndLeavesAnotherExecutionAlone() throws Exception {
+    void cancellingAnExecutionLeavesTheFutureOfItsResolverAndAnotherExecutionAlone() throws Exception {
         CompletableFuture<ExecutionResult> cancelled = execute("{ held }");
         assertTrue(CancelFixtures.heldStarted.await(10, TimeUnit.SECONDS));
         CompletableFuture<String> heldStage = CancelFixtures.held;
@@ -62,12 +63,8 @@ class CancelPendingStagesTest {
 
         assertTrue(cancelled.cancel(true));
 
-        // the stage may not be registered yet when the cancel arrives; it is then aborted as soon as it registers
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!heldStage.isCancelled() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
-        assertTrue(heldStage.isCancelled());
+        // the future belongs to the application: the library neither cancels nor completes it
+        assertFalse(heldStage.isDone());
         ExecutionResult result = other.get(10, TimeUnit.SECONDS);
         assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
         assertEquals(Map.of("quick", "quick"), result.getData());

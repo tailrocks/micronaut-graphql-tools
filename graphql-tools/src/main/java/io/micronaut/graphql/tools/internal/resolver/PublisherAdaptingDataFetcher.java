@@ -20,6 +20,7 @@ import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.convert.ConversionService;
+import io.micronaut.graphql.tools.internal.execution.AsyncBoundaryDataFetcher;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
@@ -76,7 +77,7 @@ public final class PublisherAdaptingDataFetcher implements DataFetcher<Object> {
      * The subscriber and the future in one object. Cancelling the future (graphql-java does on a timeout or an
      * instrumentation cancel) cancels the subscription.
      */
-    private static final class Collector extends CompletableFuture<Object> implements Subscriber<Object> {
+    private static final class Collector extends CompletableFuture<Object> implements Subscriber<Object>, AsyncBoundaryDataFetcher.LibraryFuture {
 
         private final boolean many;
         private volatile Subscription subscription;

@@ -21,6 +21,7 @@ import graphql.GraphQLContext
 import graphql.GraphqlErrorException
 import graphql.execution.ExecutionId
 import graphql.schema.DataFetchingEnvironment
+import io.micronaut.graphql.tools.internal.execution.ExecutionState
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Order
 import io.micronaut.core.propagation.PropagatedContext
@@ -57,6 +58,7 @@ class ExecutionInputContributorSpec extends AbstractSpec {
     static final List<String> RESOLVED = Collections.synchronizedList([])
     static final AtomicInteger BATCHES = new AtomicInteger()
     static final List<CompletableFuture<String>> HANGING_FUTURES = Collections.synchronizedList([])
+    static final List<ExecutionState> HANGING_STATES = Collections.synchronizedList([])
     static volatile CountDownLatch entered = new CountDownLatch(1)
     static volatile CountDownLatch release = new CountDownLatch(1)
 
@@ -91,6 +93,7 @@ extend type Query {
         RESOLVED.clear()
         BATCHES.set(0)
         HANGING_FUTURES.clear()
+        HANGING_STATES.clear()
         entered = new CountDownLatch(1)
         release = new CountDownLatch(1)
     }
@@ -186,13 +189,19 @@ extend type Query {
         result.errors.isEmpty()
         result.data == [inputLocale: 'it', inputRoot: 'alone']
 
-        when: 'the timeout fires on a field that never completes: the state that the library keeps in the context cancels it'
+        when: 'the timeout fires on a field that never completes'
         def timedOut = run('{ hang }')
 
         then:
         timedOut.errors.size() == 1
         timedOut.errors[0].extensions.code == 'EXECUTION_TIMEOUT'
-        new PollingConditions(timeout: 10).eventually { assert HANGING_FUTURES.size() == 1 && HANGING_FUTURES[0].isCancelled() }
+
+        and: 'the state that the library keeps in the context ends the field, and the future of the resolver is left alone'
+        new PollingConditions(timeout: 10).eventually {
+            assert HANGING_STATES.size() == 1 && HANGING_STATES[0].cancelled && HANGING_STATES[0].pendingStages() == 0
+        }
+        HANGING_FUTURES.size() == 1
+        !HANGING_FUTURES[0].done
     }
 
     void "a fresh input keeps the operation name and the variables that it carries"() {
@@ -507,7 +516,8 @@ extend type Query {
 
         String inputLegacyContext(DataFetchingEnvironment environment) { environment.context }
 
-        CompletionStage<String> hang() {
+        CompletionStage<String> hang(DataFetchingEnvironment environment) {
+            HANGING_STATES << ExecutionState.of(environment.graphQlContext)
             def future = new CompletableFuture<String>()
             HANGING_FUTURES << future
             future
