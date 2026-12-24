@@ -80,14 +80,16 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
         return same;
     }
 
+    // An empty name is not a missing one: graphql-java runs the first operation of the document for it, several included, so that
+    // is the operation to check. A missing name selects only a single operation.
     @Nullable
     private static OperationDefinition select(Document document, @Nullable String operationName) {
         OperationDefinition only = null;
         List<Definition> definitions = document.getDefinitions();
         for (int i = 0; i < definitions.size(); i++) {
             if (definitions.get(i) instanceof OperationDefinition operation) {
-                if (operationName != null && !operationName.isEmpty()) {
-                    if (operationName.equals(operation.getName())) {
+                if (operationName != null) {
+                    if (operationName.isEmpty() || operationName.equals(operation.getName())) {
                         return operation;
                     }
                 } else if (only == null) {
@@ -97,7 +99,7 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
                 }
             }
         }
-        return operationName == null || operationName.isEmpty() ? only : null;
+        return operationName == null ? only : null;
     }
 
     private static boolean isGet(ExecutionInput input) {
