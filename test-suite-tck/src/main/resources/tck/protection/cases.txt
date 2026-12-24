@@ -7,3 +7,4 @@ repeated-query-text
 introspection-disabled
 typename-still-works
 timeout
+fragment-reuse-over-limit

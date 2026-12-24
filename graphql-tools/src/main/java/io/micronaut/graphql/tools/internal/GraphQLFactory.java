@@ -29,12 +29,14 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.manifest.BindingManifest;
 import io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer;
 import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator;
+import io.micronaut.graphql.tools.config.FragmentCounting;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.EnforcedLimits;
+import io.micronaut.graphql.tools.internal.protection.ExpandedLimits;
 import io.micronaut.graphql.tools.internal.protection.FragmentDefinitionLimit;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
@@ -130,14 +132,7 @@ public final class GraphQLFactory {
         if (fragmentLimit != null) {
             chain.add(fragmentLimit);
         }
-        if (protection.getMaxDepth() > 0) {
-            chain.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(protection.getMaxDepth())
-                    : EnforcedLimits.depth(protection.getMaxDepth()));
-        }
-        if (protection.getMaxComplexity() > 0) {
-            chain.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(protection.getMaxComplexity())
-                    : EnforcedLimits.complexity(protection.getMaxComplexity()));
-        }
+        addLimits(chain, protection);
         FieldTimeoutInstrumentation fieldTimeouts = FieldTimeoutInstrumentation.create(graphQLSchema, configuration.getExecution(), timeoutScheduler);
         if (fieldTimeouts != null) {
             chain.add(fieldTimeouts);
@@ -156,6 +151,23 @@ public final class GraphQLFactory {
         // the limit is answered around whichever provider the customizers left
         PreparsedDocumentProvider guarded = new GetMutationGuard(fragmentLimit == null ? provider : fragmentLimit.answering(provider));
         return graphQL.transform(transformed -> transformed.preparsedDocumentProvider(guarded));
+    }
+
+    private static void addLimits(List<Instrumentation> chain, GraphQLToolsConfiguration.ProtectionConfiguration protection) {
+        if (protection.getCountFragments() == FragmentCounting.EXPANDED) {
+            if (protection.getMaxDepth() > 0 || protection.getMaxComplexity() > 0) {
+                chain.add(ExpandedLimits.create(protection));
+            }
+            return;
+        }
+        if (protection.getMaxDepth() > 0) {
+            chain.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(protection.getMaxDepth())
+                    : EnforcedLimits.depth(protection.getMaxDepth()));
+        }
+        if (protection.getMaxComplexity() > 0) {
+            chain.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(protection.getMaxComplexity())
+                    : EnforcedLimits.complexity(protection.getMaxComplexity()));
+        }
     }
 
     /**

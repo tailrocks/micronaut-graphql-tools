@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "message": "maximum query complexity exceeded 6 > 5",
+      "extensions": {
+        "classification": "ExecutionAborted"
+      }
+    }
+  ]
+}
