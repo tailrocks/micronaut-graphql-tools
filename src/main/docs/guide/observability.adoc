@@ -42,12 +42,14 @@ An application that records requests in its own system, or that needs to see eac
 
 An operation that the <<execution,executor of the operations>> rejects (`EXECUTION_REJECTED`) never reaches graphql-java, and the observers get it all the same: `start`, then `end` with the operation name of the request, a `null` type, the rejection as the result and no failure. Both run on the thread that the executor refused, which can be the one that receives the requests. Context contributors do not run for it, so the context has none of their entries. The Micrometer timer records it with the outcome `error` and a duration near zero, and the OpenTelemetry module records a request span with the status `ERROR`.
 
+When <<execution,`execution.timeout`>> ends an operation before it has started, for example while it waits for a thread, the observers get it as a rejected one: `start`, then `end` with the operation name of the request, a `null` type and the timeout result. When it ends a running operation, the observers end at that moment, with the timeout result (`EXECUTION_TIMEOUT`), also while a resolver still blocks: the timer records `error` and the request span ends with `ERROR`, once. What the resolver does afterwards is not recorded, and the DataLoader counters are those of that moment. `end` then runs on another thread than the operation, and it can run before `dispatched`, which still runs on the thread of the operation.
+
 No observer is called for any other request that is answered before graphql-java starts:
 
 * a request that a `GraphQLContextContributor` or a `GraphQLExecutionInputContributor` rejects;
 * a refused persisted query, or a failed lookup of one;
 * a `GraphQLExecutionInputCustomizer` that fails;
-* a timeout or a cancellation before the start;
+* a cancellation before the start;
 * an executor whose `execute` fails with anything but a `RejectedExecutionException`;
 * a WebSocket operation past the limit of its connection;
 * a request that the transport refuses.

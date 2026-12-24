@@ -41,6 +41,12 @@ import io.micronaut.core.annotation.Nullable;
  * installs something for the thread in {@code operationStarted} and then throws gets its {@code dispatched} call all the same, so
  * that it can remove it.</p>
  *
+ * <p>When {@code micronaut.graphql.tools.execution.timeout} ends an operation before it has started, for example while it waits
+ * for a thread, the observer gets it as a rejected one: {@code start}, then {@code end} with a null operation type and the
+ * timeout result. When the timeout ends a running operation, {@code end} runs at that moment, once, with
+ * the timeout result, also while a resolver still blocks. It then runs on another thread than the operation and can run before
+ * {@code dispatched}, which still runs on the thread of the operation.</p>
+ *
  * <p>{@code start} and {@code end} run on the thread that starts and completes the execution, which can differ.
  * {@code operationStarted} and {@code dispatched} run on the thread that runs the operation. A subscription is observed until
  * its stream is set up, not until it completes.</p>
@@ -52,7 +58,7 @@ import io.micronaut.core.annotation.Nullable;
  *
  * <p>No observer is called for a request that is otherwise answered before graphql-java starts: one that a
  * {@code GraphQLContextContributor} or a {@code GraphQLExecutionInputContributor} rejects, a refused persisted query or a failed
- * lookup of one, a {@code GraphQLExecutionInputCustomizer} that fails, a timeout or a cancellation before the start, an executor
+ * lookup of one, a {@code GraphQLExecutionInputCustomizer} that fails, a cancellation before the start, an executor
  * whose {@code execute} fails with anything but a {@code RejectedExecutionException}, a WebSocket operation past the limit of
  * its connection, and a request that the transport refuses.</p>
  *
