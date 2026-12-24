@@ -51,8 +51,8 @@ import java.util.concurrent.TimeUnit;
  * one for each number, because graphql-java computes the complexity inside its own calculator, and a single traversal that
  * produced both would copy that calculator's rules; the {@link FieldComplexityCalculator} therefore runs once for each field
  * in the measurement, and once more in the complexity limit when one is set. The enforced limits are
- * graphql-java's own instrumentations, subclassed only to report the {@link AbortExecutionException} that they throw as a
- * rejection.</p>
+ * graphql-java's own instrumentations, subclassed to report the {@link AbortExecutionException} that they throw as a
+ * rejection, and to reject an operation that they cannot measure, as {@link EnforcedLimits} does.</p>
  */
 @Internal
 public final class ProtectionListeners {
@@ -94,6 +94,7 @@ public final class ProtectionListeners {
      * @return graphql-java's depth limit, which also reports a rejection to the listeners
      */
     public Instrumentation depth(int maxDepth) {
+        MeasurementFailures unmeasurable = new MeasurementFailures();
         return new MaxQueryDepthInstrumentation(maxDepth) {
             @Override
             public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
@@ -103,6 +104,9 @@ public final class ProtectionListeners {
                 } catch (AbortExecutionException e) {
                     rejected(parameters.getExecutionContext(), "max-depth", maxDepth);
                     throw e;
+                } catch (RuntimeException e) {
+                    rejected(parameters.getExecutionContext(), "max-depth", maxDepth);
+                    throw EnforcedLimits.unmeasured(unmeasurable, parameters, "max-depth", e);
                 }
             }
         };
@@ -114,6 +118,7 @@ public final class ProtectionListeners {
      * @return graphql-java's complexity limit, which also reports a rejection to the listeners
      */
     public Instrumentation complexity(int maxComplexity, FieldComplexityCalculator calculator) {
+        MeasurementFailures unmeasurable = new MeasurementFailures();
         return new MaxQueryComplexityInstrumentation(maxComplexity, calculator) {
             @Override
             public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
@@ -123,6 +128,9 @@ public final class ProtectionListeners {
                 } catch (AbortExecutionException e) {
                     rejected(parameters.getExecutionContext(), "max-complexity", maxComplexity);
                     throw e;
+                } catch (RuntimeException e) {
+                    rejected(parameters.getExecutionContext(), "max-complexity", maxComplexity);
+                    throw EnforcedLimits.unmeasured(unmeasurable, parameters, "max-complexity", e);
                 }
             }
         };
