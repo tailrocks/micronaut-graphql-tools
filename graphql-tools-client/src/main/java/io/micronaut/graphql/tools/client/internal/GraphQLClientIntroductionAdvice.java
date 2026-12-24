@@ -43,9 +43,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * request, sends it with the Micronaut HTTP client and returns the response as the declared type. Any other method of the
  * interface goes on to the Micronaut HTTP client advice.
  *
- * <p>Each method gets one {@link OperationPlan} on its first call, from the metadata that the annotation processor wrote and
- * the signature of the method, both known at compile time. The plan is cached, and a call parses no GraphQL and reads no
- * annotation.</p>
+ * <p>Each method of each client gets one {@link OperationPlan} on its first call, from the metadata that the annotation
+ * processor wrote and the signature of the method, both known at compile time. The plan is cached, and a call parses no GraphQL
+ * and reads no annotation. The plan belongs to the client type as well as to the method: an interface that extends a client
+ * inherits its methods, and an inherited method is equal to the one of the parent, while the client has its own service, headers
+ * and compiled operations.</p>
  */
 @Internal
 @Singleton
@@ -59,7 +61,7 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
     private final GraphQLClientObserver[] observers;
     @Nullable
     private final SubscriptionTransports transports;
-    private final ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan> plans = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Class<?>, ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan>> plans = new ConcurrentHashMap<>();
 
     GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, ServiceEndpoints endpoints, GraphQLCodec codec,
                                     ConversionService conversionService, List<GraphQLClientObserver> observers,
@@ -124,10 +126,16 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
 
     private OperationPlan plan(MethodInvocationContext<Object, Object> context) {
         ExecutableMethod<Object, Object> method = context.getExecutableMethod();
-        OperationPlan plan = plans.get(method);
+        // the class that implements the client interface, one for each client
+        Class<?> client = context.getTarget().getClass();
+        ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan> methods = plans.get(client);
+        if (methods == null) {
+            methods = plans.computeIfAbsent(client, type -> new ConcurrentHashMap<>());
+        }
+        OperationPlan plan = methods.get(method);
         if (plan == null) {
             plan = OperationPlan.of(context, registry, endpoints, codec, conversionService, observers, transports);
-            OperationPlan existing = plans.putIfAbsent(method, plan);
+            OperationPlan existing = methods.putIfAbsent(method, plan);
             if (existing != null) {
                 plan = existing;
             }

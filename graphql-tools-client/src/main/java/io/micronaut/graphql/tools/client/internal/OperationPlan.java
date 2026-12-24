@@ -314,7 +314,8 @@ final class OperationPlan {
             throw new GraphQLClientException(GraphQLClientException.MISSING_OPERATION, method.getDeclaringType().getName() + "#" + method.getMethodName()
                     + " is annotated with @GraphQLOperation and has no compiled operation. Apply the annotation processor "
                     + "io.micronaut.graphql.tools:micronaut-graphql-tools-processor to the module that declares the client (annotationProcessor, ksp or kapt), "
-                    + "and make sure that it ran on this interface.");
+                    + "and make sure that it ran on this interface. An operation that a client inherits from another interface is not compiled for it: "
+                    + "declare it on the client interface itself.");
         }
         DefaultGraphQLHttpClient client = GraphQLHttpClientFactory.create(registry.getClient(endpoints.transportMetadata(metadata)), codec,
                 endpoints.httpPath(metadata), endpoints.serverPath(metadata), CookieJar.Limits.DEFAULT, observers, null, Map.of(), Clock.systemUTC(),
