@@ -19,8 +19,6 @@ import graphql.GraphQL;
 import graphql.execution.preparsed.NoOpPreparsedDocumentProvider;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
 import graphql.execution.instrumentation.ChainedInstrumentation;
-import graphql.analysis.MaxQueryComplexityInstrumentation;
-import graphql.analysis.MaxQueryDepthInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.visibility.NoIntrospectionGraphqlFieldVisibility;
@@ -36,6 +34,7 @@ import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrum
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
+import io.micronaut.graphql.tools.internal.protection.EnforcedLimits;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
 import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHandler;
@@ -127,11 +126,11 @@ public final class GraphQLFactory {
         List<Instrumentation> chain = new ArrayList<>(instrumentations);
         if (protection.getMaxDepth() > 0) {
             chain.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(protection.getMaxDepth())
-                    : new MaxQueryDepthInstrumentation(protection.getMaxDepth()));
+                    : EnforcedLimits.depth(protection.getMaxDepth()));
         }
         if (protection.getMaxComplexity() > 0) {
             chain.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(protection.getMaxComplexity())
-                    : new MaxQueryComplexityInstrumentation(protection.getMaxComplexity()));
+                    : EnforcedLimits.complexity(protection.getMaxComplexity()));
         }
         FieldTimeoutInstrumentation fieldTimeouts = FieldTimeoutInstrumentation.create(graphQLSchema, configuration.getExecution(), timeoutScheduler);
         if (fieldTimeouts != null) {
