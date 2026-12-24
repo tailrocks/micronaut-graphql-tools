@@ -466,7 +466,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (claim == null || !claim.timesOut()) {
                 return;
             }
-            state.markCancelled();
+            state.markTimedOut();
             Runnable completion = () -> inContext(() -> super.complete(timedOut(timeout)));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
@@ -508,7 +508,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void run() {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }
@@ -590,7 +590,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeCustomized(ExecutionInput customized) {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }

@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.internal.resolver;
 import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
+import graphql.execution.AbortExecutionException;
 import graphql.execution.DataFetcherResult;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
@@ -166,8 +167,7 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         // a suspend method has one more parameter than the field has arguments: the continuation, which the invoker fills
         Object[] arguments = suspendInvoker != null ? new Object[size + 1] : size == 0 ? NO_ARGUMENTS : new Object[size];
 
-        // read only by a plan that has a request, response or principal parameter: any other field touches no state
-        ExecutionState state = needsState ? ExecutionState.of(environment.getGraphQlContext()) : null;
+        ExecutionState state = ExecutionState.of(environment.getGraphQlContext());
         int i = 0;
         try {
             for (; i < size; i++) {
@@ -189,6 +189,7 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         if (target == null) {
             target = perCall != null ? perCall.supplier().get() : environment.getSource();
         }
+        stopIfCancelled(state);
         return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
     }
 
@@ -202,6 +203,7 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
      */
     protected final Object invokeGenerated(DataFetchingEnvironment environment,
                                            GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
+        stopIfCancelled(ExecutionState.of(environment.getGraphQlContext()));
         Object target = instance;
         if (target == null) {
             target = perCall != null ? perCall.supplier().get() : environment.getSource();
@@ -214,6 +216,16 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
             return responseUnavailable(environment, ExecutionState.of(environment.getGraphQlContext()));
         } catch (ArgumentReadFailure e) {
             return inputConversionFailure(environment, names[e.index()], (RuntimeException) e.getCause());
+        }
+    }
+
+    /**
+     * The one place that every resolver method goes through, so that none starts after its execution was cancelled: not a
+     * synchronous one, not one behind the executor hop. It costs one lookup in the GraphQL context and allocates nothing.
+     */
+    private static void stopIfCancelled(@Nullable ExecutionState state) {
+        if (state != null && state.isCancelled()) {
+            throw new AbortExecutionException("The execution was cancelled");
         }
     }
 

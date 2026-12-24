@@ -6,6 +6,16 @@ extend type Query {
   slowStarts: Int!
   # how many fields of the slow parent ran, which a cancelled execution must not start
   childRuns: Int!
+  # how many fields of the mutation after the slow one ran
+  laterWrites: Int!
+}
+
+extend type Mutation {
+  # completes after a delay, as slowParent does; counts in slowStarts
+  # nullable, so that its failure does not end the mutation by itself
+  slowWrite: String
+  # a synchronous write after it, which a cancelled execution must not start
+  laterWrite: String
 }
 
 type SlowParent {
