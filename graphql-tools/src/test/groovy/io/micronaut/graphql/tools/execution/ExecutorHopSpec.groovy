@@ -28,6 +28,10 @@ import io.micronaut.graphql.tools.internal.execution.ExecutionState
 import io.micronaut.graphql.tools.execution.GraphQLTransport
 import io.micronaut.graphql.tools.internal.execution.ExecutorHopDataFetcher
 import io.micronaut.graphql.tools.internal.execution.FieldExecutionPlanner
+import org.dataloader.BatchLoader
+import org.dataloader.DataLoader
+import org.dataloader.DataLoaderFactory
+import org.dataloader.DataLoaderRegistry
 import spock.lang.Specification
 
 import java.util.concurrent.CompletableFuture
@@ -157,5 +161,90 @@ class ExecutorHopSpec extends Specification {
 
         then:
         source.isCancelled()
+    }
+
+    private static DataFetchingEnvironment environment(GraphQLContext graphQlContext, DataLoaderRegistry registry) {
+        DataFetchingEnvironmentImpl.newDataFetchingEnvironment().graphQLContext(graphQlContext).dataLoaderRegistry(registry).build()
+    }
+
+    private static DataLoader<String, String> echo() {
+        DataLoaderFactory.newDataLoader({ keys -> CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>)
+    }
+
+    void 'the loads that wait are dispatched when the last hop of an execution has run (execution of the library: #library)'() {
+        given:
+        DataLoaderRegistry registry = new DataLoaderRegistry()
+        registry.register('echo', echo())
+        // java-dataloader 4 and later register a copy of the loader, so load through the one that the registry holds
+        DataLoader<String, String> loader = registry.getDataLoader('echo')
+        GraphQLContext graphQlContext = GraphQLContext.newContext().build()
+        if (library) {
+            new ExecutionState(PropagatedContext.empty(), GraphQLTransport.HTTP, null, null, ConvertibleValues.empty(), null, null)
+                    .storeIn(graphQlContext)
+        }
+        List<Runnable> queued = []
+        Executor queue = { Runnable task -> queued << task } as Executor
+        DataFetcher<Object> fetcher = new ExecutorHopDataFetcher(queue, { env -> loader.load(env.graphQlContext.get('key')) } as DataFetcher<Object>)
+
+        when:
+        graphQlContext.put('key', 'a')
+        def first = (CompletableFuture) fetcher.get(environment(graphQlContext, registry))
+        def second = (CompletableFuture) fetcher.get(environment(graphQlContext, registry))
+        queued[0].run()
+
+        then: 'the second hop is on its way, so the load of the first waits for it'
+        !first.isDone()
+
+        when:
+        graphQlContext.put('key', 'b')
+        queued[1].run()
+
+        then:
+        first.getNow(null) == 'a'
+        second.getNow(null) == 'b'
+
+        where:
+        library << [true, false]
+    }
+
+    void 'a hop that is #end does not keep the loads of the others waiting'() {
+        given:
+        DataLoaderRegistry registry = new DataLoaderRegistry()
+        registry.register('echo', echo())
+        // java-dataloader 4 and later register a copy of the loader, so load through the one that the registry holds
+        DataLoader<String, String> loader = registry.getDataLoader('echo')
+        GraphQLContext graphQlContext = GraphQLContext.newContext().build()
+        ExecutionState state = new ExecutionState(PropagatedContext.empty(), GraphQLTransport.HTTP, null, null, ConvertibleValues.empty(), null, null)
+        state.storeIn(graphQlContext)
+        List<Runnable> queued = []
+        boolean reject = false
+        Executor queue = { Runnable task ->
+            if (reject) {
+                throw new RejectedExecutionException('full')
+            }
+            queued << task
+        } as Executor
+        DataFetcher<Object> loading = new ExecutorHopDataFetcher(queue, { env -> loader.load('a') } as DataFetcher<Object>)
+        DataFetcher<Object> other = new ExecutorHopDataFetcher(queue, { env -> 'never' } as DataFetcher<Object>)
+        def first = (CompletableFuture) loading.get(environment(graphQlContext, registry))
+
+        when: 'the other hop is refused by the executor, or its task finds that nothing is to be done'
+        reject = end == 'rejected'
+        def second = (CompletableFuture) other.get(environment(graphQlContext, registry))
+        queued[0].run()
+        if (end == 'skipped') {
+            second.cancel(true)
+        } else if (end == 'cancelled') {
+            state.cancel()
+        }
+        if (end != 'rejected') {
+            queued[1].run()
+        }
+
+        then:
+        first.getNow(null) == 'a'
+
+        where:
+        end << ['skipped', 'cancelled', 'rejected']
     }
 }
