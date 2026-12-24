@@ -21,6 +21,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.context.BeanContext
 import io.micronaut.core.type.Argument
@@ -77,7 +78,7 @@ class PingPongSpec extends Specification {
             }
         }
         def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler),
-                json, [], configuration, Mock(ExecutorSelector), Mock(BeanContext))
+                json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, [], configuration, Mock(ExecutorSelector), Mock(BeanContext))
         def attributes = [:]
         WebSocketSession session = Mock(WebSocketSession)
         session.isOpen() >> true
