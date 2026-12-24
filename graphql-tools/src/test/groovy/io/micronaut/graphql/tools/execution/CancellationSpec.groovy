@@ -105,6 +105,22 @@ type First {
         state.cancelled
     }
 
+    void "the state tells a timeout from a client that went away, and the first cause stays"() {
+        given:
+        ExecutionState timedOut = state()
+        ExecutionState left = state()
+
+        when:
+        timedOut.markTimedOut()
+        timedOut.cancel()
+        left.cancel()
+        left.markTimedOut()
+
+        then:
+        timedOut.cancelled && timedOut.timedOut
+        left.cancelled && !left.timedOut
+    }
+
     void "cancelling the response of an HTTP operation that is still queued skips its hop task"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'queued'])

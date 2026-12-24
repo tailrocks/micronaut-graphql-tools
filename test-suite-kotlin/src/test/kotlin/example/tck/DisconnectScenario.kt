@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class DisconnectCounters {
     val starts = AtomicInteger()
     val childRuns = AtomicInteger()
+    val laterWrites = AtomicInteger()
 }
 
 @GraphQLType
@@ -53,6 +54,24 @@ class DisconnectQueries(private val counters: DisconnectCounters) {
     fun slowStarts(): Int = counters.starts.get()
 
     fun childRuns(): Int = counters.childRuns.get()
+
+    fun laterWrites(): Int = counters.laterWrites.get()
+}
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "disconnect")
+class DisconnectMutations(private val counters: DisconnectCounters) {
+
+    fun slowWrite(): CompletionStage<String> {
+        counters.starts.incrementAndGet()
+        return CompletableFuture.supplyAsync({ "written" }, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS))
+    }
+
+    fun laterWrite(): String {
+        counters.laterWrites.incrementAndGet()
+        return "written"
+    }
 }
 
 @Singleton

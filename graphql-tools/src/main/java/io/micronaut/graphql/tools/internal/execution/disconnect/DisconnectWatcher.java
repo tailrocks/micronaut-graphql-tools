@@ -36,4 +36,12 @@ public interface DisconnectWatcher {
      */
     Runnable watch(HttpRequest<?> request, Runnable onClose);
 
+    /**
+     * A look at the connection that registers nothing, for an operation that waited for its executor and was not watched.
+     *
+     * @param request the request of the execution
+     * @return whether the connection of the request is closed
+     */
+    boolean isGone(HttpRequest<?> request);
+
 }
