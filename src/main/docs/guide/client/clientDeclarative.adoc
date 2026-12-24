@@ -71,7 +71,7 @@ Each parameter is one of these:
 * A header: `@Header("X-Request-Id") String requestId`. `@Header` without a name names the header after the parameter in the hyphenated form (`requestId` is `request-id`). A `null` value sends no header.
 * A cookie: `@CookieValue("session") String session`. A `null` value sends no cookie.
 
-`@Header` on the method or on the interface adds a header to the request with `name` and `value`, as it does for the Micronaut HTTP client. A parameter that another HTTP annotation binds (`@Body`, `@QueryValue` and the like) is refused with a `GraphQLClientException` of the code `unsupported-signature`, naming the parameter, on the first call of the method, and so is a parameter that binds a variable that the operation does not declare.
+`@Header` on the method or on the interface adds a header to the request with `name` and `value`, as it does for the Micronaut HTTP client. A request carries one value for a header name, compared without case: the value of a parameter (of the last one that is not `null`, when several parameters have the name), else of the method, else of the client interface, else of an interface that it extends. When one element names a header twice, the first value counts. A parameter that another HTTP annotation binds (`@Body`, `@QueryValue` and the like) is refused with a `GraphQLClientException` of the code `unsupported-signature`, naming the parameter, on the first call of the method, and so is a parameter that binds a variable that the operation does not declare.
 
 A header and a cookie of a call come from the parameters of the method:
 
