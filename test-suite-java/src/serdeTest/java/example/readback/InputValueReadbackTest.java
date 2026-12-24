@@ -31,7 +31,9 @@ import java.time.YearMonth;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
 class InputValueReadbackTest {
@@ -128,6 +130,13 @@ class InputValueReadbackTest {
         assertEquals(InputValue.of(YearMonth.of(2024, 3)), valid.month());
 
         assertThrows(Exception.class, () -> read("{\"month\":\"March\"}", InputValueReadbackInput.class));
+    }
+
+    @Test
+    void onlyASentNonNullValueHasAValue() {
+        assertFalse(InputValue.omitted().hasValue());
+        assertFalse(InputValue.nullValue().hasValue());
+        assertTrue(InputValue.of("a").hasValue());
     }
 
     private <T> T read(String json, Class<T> type) throws IOException {

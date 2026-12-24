@@ -24,7 +24,9 @@ import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.YearMonth
 import java.util.Arrays
@@ -106,6 +108,13 @@ class InputValueReadbackTest(private val mapper: ObjectMapper) {
         assertEquals(InputValue.of(YearMonth.of(2024, 3)), valid.month())
 
         assertThrows(Exception::class.java) { read("{\"month\":\"March\"}", InputValueReadbackInput::class.java) }
+    }
+
+    @Test
+    fun onlyASentNonNullValueHasAValue() {
+        assertFalse(InputValue.omitted<String>().hasValue())
+        assertFalse(InputValue.nullValue<String>().hasValue())
+        assertTrue(InputValue.of("a").hasValue())
     }
 
     private fun <T> read(json: String, type: Class<T>): T = mapper.readValue(json, Argument.of(type))

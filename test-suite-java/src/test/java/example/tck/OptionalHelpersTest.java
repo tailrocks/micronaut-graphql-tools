@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OptionalHelpersTest {
 
@@ -36,6 +38,13 @@ class OptionalHelpersTest {
         ArgumentsScenario.rememberIfPresent(ArgumentValue.ofNullable(null), seen);
         ArgumentsScenario.rememberIfPresent(ArgumentValue.ofNullable("a"), seen);
         assertEquals(List.of("a"), seen);
+    }
+
+    @Test
+    void onlyAProvidedNonNullValueHasAValue() {
+        assertFalse(ArgumentValue.<String>omitted().hasValue());
+        assertFalse(ArgumentValue.<String>ofNullable(null).hasValue());
+        assertTrue(ArgumentValue.ofNullable("a").hasValue());
     }
 
 }
