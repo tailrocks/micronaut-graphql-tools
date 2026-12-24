@@ -785,7 +785,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         /** Starts the timer that dispatches the registry until this execution is done, however it ends. */
         private void scheduleDispatchFallback(DataLoaderRegistry registry) {
-            ScheduledFuture<?> timer = scheduler.scheduleRepeating(new DispatchFallback(registry), fallbackDelayNanos, fallbackPeriodNanos);
+            DispatchFallback fallback = new DispatchFallback(registry);
+            ScheduledFuture<?> timer = scheduler.scheduleRepeating(fallback, fallbackDelayNanos, fallbackPeriodNanos);
+            fallback.timer = timer;
             whenComplete((result, failure) -> timer.cancel(false));
         }
 
@@ -918,6 +920,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
              * task and silently drops it, without throwing, leaves this set, and no further tick of this execution hands off.
              */
             private final AtomicBoolean submitted = new AtomicBoolean();
+            /** Set right after the timer is scheduled; a tick that comes before leaves the end to the next one. */
+            @Nullable
+            private volatile ScheduledFuture<?> timer;
 
             DispatchFallback(DataLoaderRegistry registry) {
                 this.registry = registry;
@@ -925,7 +930,15 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             @Override
             public void run() {
-                if (isDone() || state.isCancelled() || !submitted.compareAndSet(false, true)) {
+                if (isDone() || state.isCancelled()) {
+                    // a method that does not return keeps the result of a cancelled execution open, so the tick ends itself
+                    ScheduledFuture<?> own = timer;
+                    if (own != null) {
+                        own.cancel(false);
+                    }
+                    return;
+                }
+                if (!submitted.compareAndSet(false, true)) {
                     return;
                 }
                 try {

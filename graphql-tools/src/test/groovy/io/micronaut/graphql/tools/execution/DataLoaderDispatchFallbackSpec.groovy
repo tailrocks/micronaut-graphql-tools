@@ -24,7 +24,10 @@ import io.micronaut.core.propagation.PropagatedContext
 import io.micronaut.core.propagation.PropagatedContextElement
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.internal.execution.ExecutionState
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.annotation.ExecuteOn
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import jakarta.inject.Named
@@ -74,6 +77,8 @@ class DataLoaderDispatchFallbackSpec extends AbstractSpec {
     static final CountingExecutor COUNTING = new CountingExecutor()
     /** The context key of the graphql-java 25 strategy that the contributor of {@link #STRATEGY} enables; a line before 25 ignores it. */
     static volatile String strategyKey
+    /** The state of the last operation that fetched {@code gated}. */
+    static volatile ExecutionState operation
 
     @Language('GraphQL')
     static final String SCHEMA = """
@@ -88,6 +93,7 @@ type Query {
   thrice(key: String!): String
   blocked(key: String!): String
   gated: String
+  held: String
 }
 
 type Subscription {
@@ -115,6 +121,7 @@ type Query {
         gate = new CompletableFuture<>()
         entered = new CountDownLatch(1)
         release = new CountDownLatch(1)
+        operation = null
     }
 
     private static Map<String, Object> seen(List<String> keys) {
@@ -431,6 +438,23 @@ type Query {
         freed.countDown()
     }
 
+    void "the tick ends the timer of a cancelled execution whose result stays open"() {
+        given: 'no execution timeout, and a method on its own thread that does not return'
+        startContext(SCHEMA, SPEC, [(KEY): '200ms'])
+
+        when:
+        def pending = invokeAsync('{ gated held }').toFuture()
+        new PollingConditions(timeout: 10).eventually { assert operation != null && queued() == 1 }
+        operation.cancel()
+
+        then:
+        new PollingConditions(timeout: 10, initialDelay: 0.5).eventually { assert queued() == 0 }
+        !pending.isDone()
+
+        cleanup:
+        release.countDown()
+    }
+
     void "a delay or a period that is not positive fails the startup"() {
         when:
         startContext(SCHEMA, SPEC, config)
@@ -493,8 +517,16 @@ type Query {
             environment.getDataLoader('chainLoader').load(key)
         }
 
-        CompletionStage<String> gated() {
+        CompletionStage<String> gated(DataFetchingEnvironment environment) {
+            operation = ExecutionState.of(environment.graphQlContext)
             gate
+        }
+
+        // runs on a thread of its own and returns no stage, so a cancelled execution cannot end it
+        @ExecuteOn(TaskExecutors.BLOCKING)
+        String held() {
+            release.await()
+            'done'
         }
 
         Publisher<String> watched() {
