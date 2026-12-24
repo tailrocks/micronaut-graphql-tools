@@ -132,11 +132,12 @@ public final class LibraryDataFetcherExceptionHandler implements DataFetcherExce
         }
         boolean hasPath = error.getPath() != null && !error.getPath().isEmpty();
         boolean hasLocations = error.getLocations() != null && !error.getLocations().isEmpty();
-        if (hasPath && hasLocations) {
+        String message = error.getMessage();
+        if (hasPath && hasLocations && message != null) {
             return error;
         }
         GraphqlErrorBuilder<?> builder = GraphqlErrorBuilder.newError()
-                .message(error.getMessage())
+                .message(message == null ? GENERIC_MESSAGE : message)
                 .errorType(error.getErrorType() == null ? ErrorType.DataFetchingException : error.getErrorType())
                 .extensions(error.getExtensions());
         if (hasPath) {

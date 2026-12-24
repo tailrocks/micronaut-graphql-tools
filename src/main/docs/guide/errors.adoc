@@ -2,10 +2,10 @@ A resolver that throws does not fail the response. The field becomes `null`, one
 
 == What the client sees by default
 
-The library installs its own `DataFetcherExceptionHandler` when it builds the `GraphQL` bean. It treats the exception that a resolver threw as follows. A `CompletionException` or `ExecutionException` around it is removed first, so a failure of a `CompletionStage` or a `Mono` is handled as the exception you threw.
+The library installs its own `DataFetcherExceptionHandler` when it builds the `GraphQL` bean. It treats the exception that a resolver threw as follows. An `Error` of a resolver method, such as a `StackOverflowError`, is treated like any other exception, whether the method throws it or fails its future with it (an `Error` that a property getter of a model throws is not: it fails the request); only an error of the virtual machine other than a stack overflow, such as an `OutOfMemoryError`, that a method throws stays fatal and fails the request. A `CompletionException` or `ExecutionException` around it is removed first, so a failure of a `CompletionStage` or a `Mono` is handled as the exception you threw.
 
 . A mapper bean for the exception type returns the error: see <<exceptionMappers,Exception mappers>>.
-. An exception that is a `graphql.GraphQLError` (for example `GraphqlErrorException`) is the error as it is: your message, your extensions. The path and the location of the field are added when it has none: a missing path or location list and an empty one count the same, and an error that has a path or a location keeps it.
+. An exception that is a `graphql.GraphQLError` (for example `GraphqlErrorException`) is the error as it is: your message, your extensions. An error without a message keeps its extensions and gets the message `Internal server error`, as the response needs one. The path and the location of the field are added when it has none: a missing path or location list and an empty one count the same, and an error that has a path or a location keeps it.
 . Any other exception gets the generic error, and its message never reaches the client:
 
 [source,json]

@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import io.micronaut.graphql.tools.internal.input.InputConversionException;
 import io.micronaut.graphql.tools.internal.input.ValueConverter;
 import io.micronaut.graphql.tools.internal.input.ValueConverters;
@@ -185,12 +186,16 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
             return inputConversionFailure(environment, names[i], e);
         }
 
-        Object target = instance;
-        if (target == null) {
-            target = perCall != null ? perCall.supplier().get() : environment.getSource();
+        try {
+            stopIfCancelled(state);
+            Object target = instance;
+            if (target == null) {
+                target = perCall != null ? perCall.supplier().get() : environment.getSource();
+            }
+            return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
+        } catch (Error e) {
+            return failedField(e);
         }
-        stopIfCancelled(state);
-        return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
     }
 
     /**
@@ -204,11 +209,11 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
     protected final Object invokeGenerated(DataFetchingEnvironment environment,
                                            GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
         stopIfCancelled(ExecutionState.of(environment.getGraphQlContext()));
-        Object target = instance;
-        if (target == null) {
-            target = perCall != null ? perCall.supplier().get() : environment.getSource();
-        }
         try {
+            Object target = instance;
+            if (target == null) {
+                target = perCall != null ? perCall.supplier().get() : environment.getSource();
+            }
             return resolverCall(generatedBinding).invoke(target, environment, this);
         } catch (DataLoaderUnavailableException e) {
             return dataLoaderUnavailable(environment, e);
@@ -216,6 +221,8 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
             return responseUnavailable(environment, ExecutionState.of(environment.getGraphQlContext()));
         } catch (ArgumentReadFailure e) {
             return inputConversionFailure(environment, names[e.index()], (RuntimeException) e.getCause());
+        } catch (Error e) {
+            return failedField(e);
         }
     }
 
@@ -227,6 +234,18 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         if (state != null && state.isCancelled()) {
             throw new AbortExecutionException("The execution was cancelled");
         }
+    }
+
+    /**
+     * An {@link Error} of a resolver fails its field, as the same one of a failed future does, so that it reaches the error
+     * handling: graphql-java catches only an {@code Exception} that a fetcher throws. An error of the virtual machine stays
+     * fatal, except a stack overflow, which leaves the machine usable.
+     */
+    private static CompletableFuture<Object> failedField(Error error) {
+        if (error instanceof VirtualMachineError && !(error instanceof StackOverflowError)) {
+            throw error;
+        }
+        return CompletableFuture.failedFuture(error);
     }
 
     @SuppressWarnings("unchecked")
