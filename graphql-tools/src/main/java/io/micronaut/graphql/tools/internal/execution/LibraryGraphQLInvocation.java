@@ -76,6 +76,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -830,10 +831,16 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         @Override
         public void accept(ExecutionResult executionResult, Throwable failure) {
             state.finished();
-            if (failure != null) {
-                completeExceptionally(failure);
-            } else {
+            if (failure == null) {
                 complete(executionResult);
+                return;
+            }
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+            if (cause instanceof GraphQLError error) {
+                // a fault of the request, such as an unknown operation name: a result with no data entry, like a validation error
+                complete(ExecutionResultImpl.newExecutionResult().addError(error).build());
+            } else {
+                completeExceptionally(failure);
             }
         }
 
