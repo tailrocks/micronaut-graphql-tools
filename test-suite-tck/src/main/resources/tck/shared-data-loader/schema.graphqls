@@ -26,3 +26,17 @@ extend type Query {
   # the keys that reached the batch function of sharedPartGet, in order
   sharedPartSeen: [String!]!
 }
+
+type SharedEvent {
+  # loads one key with the loader of sharedGet, which a contributor of the scenario has looked up before
+  value: String!
+}
+
+# The example schema has a schema definition, which does not name a subscription type.
+extend schema {
+  subscription: Subscription
+}
+
+type Subscription {
+  sharedEvents(count: Int!): SharedEvent!
+}
