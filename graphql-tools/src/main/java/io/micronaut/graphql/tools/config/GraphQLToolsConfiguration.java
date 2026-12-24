@@ -44,6 +44,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
+    /** The key of {@link SchemaConfiguration#getCommentDescriptions()}: {@value}. */
+    public static final String SCHEMA_COMMENT_DESCRIPTIONS = PREFIX + ".schema.comment-descriptions";
+
     /** The key of {@link ManifestConfiguration#isEnabled()}: {@value}. */
     public static final String MANIFEST_ENABLED = PREFIX + ".manifest.enabled";
 
@@ -570,6 +573,7 @@ public class GraphQLToolsConfiguration {
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
         private List<String> expectedFiles = List.of();
         private Integer maxTokens;
+        private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
@@ -642,6 +646,30 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(SCHEMA_MAX_TOKENS + " must be positive: " + maxTokens);
             }
             this.maxTokens = maxTokens;
+        }
+
+        /**
+         * @return what the schema does with the {@code #} comment lines before a definition that has no {@code """}
+         * description
+         */
+        @NonNull
+        public CommentDescriptions getCommentDescriptions() {
+            return commentDescriptions;
+        }
+
+        /**
+         * Sets what the schema does with the {@code #} comment lines before a definition that has no {@code """}
+         * description: {@code raw} serves them as graphql-java reads them, {@code trimmed} as graphql-java-tools reads
+         * them (see {@link CommentDescriptions#TRIMMED}), {@code none} serves no description from a comment. A {@code """}
+         * description is never changed. It is decided once at startup and costs nothing per request. The code generator
+         * option {@code commentsAsDescriptions} decides whether generated docs carry the comments. Default:
+         * {@link CommentDescriptions#RAW}.
+         *
+         * @param commentDescriptions the policy
+         */
+        public void setCommentDescriptions(@NonNull CommentDescriptions commentDescriptions) {
+            ArgumentUtils.requireNonNull("commentDescriptions", commentDescriptions);
+            this.commentDescriptions = commentDescriptions;
         }
 
     }
