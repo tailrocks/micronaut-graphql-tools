@@ -15,6 +15,9 @@ plugins {
 dependencies {
     api(mn.micronaut.http.client.core)
     api(mnSerde.micronaut.serde.api)
+    // the decoder of a JSON tree, which ScalarCodec tells apart from the decoder of a JSON text: on the run time class path of
+    // every Micronaut Serialization mapper
+    compileOnly(mnSerde.micronaut.serde.support)
     // the nullable annotation that the generated client models use by default (#671): an annotation-only jar with no dependencies
     api(mn.jspecify)
     compileOnly(mn.micronaut.websocket)
