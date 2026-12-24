@@ -1,0 +1,25 @@
+directive @asInterface on OBJECT
+
+"Generated as an open interface (the option interfaceTypes); a hand-written class implements it."
+type AccessorDevice @asInterface {
+  iOSVersion: String
+  aB: String
+  Upper: String
+  X: String
+  Uri: String
+  URL: String
+  xIndex: String
+  iPadVersion: String
+}
+
+interface AccessorTagged {
+  iOSVersion: String
+  aB: String
+  Upper: String
+}
+
+type AccessorPhone implements AccessorTagged {
+  iOSVersion: String
+  aB: String
+  Upper: String
+}

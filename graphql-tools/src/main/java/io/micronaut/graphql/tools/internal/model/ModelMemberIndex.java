@@ -15,15 +15,18 @@
  */
 package io.micronaut.graphql.tools.internal.model;
 
+import io.micronaut.core.annotation.AccessorsStyle;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.beans.BeanProperty;
+import io.micronaut.core.naming.NameUtils;
 import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -56,6 +59,9 @@ public final class ModelMemberIndex {
                 accessorRenames.put(property, declared);
                 continue;
             }
+            if (declared != null && isFluentAccessor(introspection, method, declared)) {
+                continue;
+            }
             methods.computeIfAbsent(FieldNames.ofMember(method.getName(), declared), it -> new ArrayList<>())
                     .add(method);
         }
@@ -67,6 +73,20 @@ public final class ModelMemberIndex {
             properties.computeIfAbsent(FieldNames.ofMember(property.getName(), declared), it -> new ArrayList<>())
                     .add(property);
         }
+    }
+
+    // with readPrefixes "" an accessor is introspected twice, as a method and as the read method of a property that carries the
+    // same annotation; the property may have another name than the method, as Upper() reads the property upper
+    private static boolean isFluentAccessor(BeanIntrospection<Object> introspection, BeanMethod<Object, ?> method, String declared) {
+        if (method.getArguments().length != 0
+                || !Arrays.asList(introspection.getAnnotationMetadata().stringValues(AccessorsStyle.class, "readPrefixes")).contains("")) {
+            return false;
+        }
+        return introspection.getProperty(method.getName())
+                .or(() -> introspection.getProperty(NameUtils.decapitalize(method.getName())))
+                .filter(property -> declared.equals(declared(property.getAnnotationMetadata()))
+                        && property.getType() == method.getReturnType().getType())
+                .isPresent();
     }
 
     public List<BeanProperty<Object, Object>> properties(String fieldName) {
