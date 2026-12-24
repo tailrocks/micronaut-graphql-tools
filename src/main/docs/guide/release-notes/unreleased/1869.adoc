@@ -1,0 +1,1 @@
+* A `GET` request with an empty `operationName` and a document of several operations now checks the first operation, the one that graphql-java runs: when it is a mutation, the answer is `405`, as for any other mutation over `GET`. The same check of the Apollo WebSocket protocol is corrected too. See <<get-mutation,A mutation over GET>>.
