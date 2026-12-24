@@ -99,6 +99,8 @@ Each connection keeps its own state, in the attributes of its `WebSocketSession`
 | `4429` | More than one `connection_init`, or (Apollo protocol) more than 64 messages waiting for the decision of the interceptors. With the Apollo protocol, both only when an interceptor exists.
 |===
 
+A message carries a result as the body of an HTTP response does, written by the `GraphQLJsonSerializer` of the application: empty lists, strings and objects and `null` values keep their keys, whatever the serialization inclusion of the application is.
+
 An operation that does not parse or validate is answered with an `error` message and ends. A result of an executed operation, also one with field errors, is a `next` message; the operation ends with `complete` (the client's own `complete` is not answered). If the publisher of a subscription fails, the client receives an `error` message whose payload is the list of errors that the default error handling makes of the exception, the same as for a query (see the Errors page); an exception that no mapper handles is the generic `INTERNAL_ERROR` error without its message, and the library logs the cause.
 
 == Cancellation
@@ -116,4 +118,4 @@ The recommended way to carry data from the connection to the resolvers is the `p
 
 == Native image
 
-The handler uses no reflection: it reads and writes the messages as maps through the `JsonMapper` of the application, and the same end-to-end checks run in the native test of the Java and Kotlin example suites.
+The handler uses no reflection: it reads the messages as maps through the `JsonMapper` of the application, writes them as response bodies through its `GraphQLJsonSerializer`, and the same end-to-end checks run in the native test of the Java and Kotlin example suites.

@@ -21,6 +21,8 @@ import graphql.GraphQLError;
 import io.micronaut.configuration.graphql.GraphQLConfiguration;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
+import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration;
 import io.micronaut.configuration.graphql.ws.GraphQLWsHandler;
 import io.micronaut.context.BeanContext;
@@ -39,7 +41,6 @@ import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.json.JsonMapper;
-import io.micronaut.json.tree.JsonNode;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.scheduling.executor.ExecutorSelector;
 import io.micronaut.websocket.CloseReason;
@@ -57,7 +58,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,26 +98,30 @@ public class LibraryGraphQLWsHandler {
     private final GraphQLWsConfiguration configuration;
     private final TaskScheduler scheduler;
     private final JsonMapper json;
+    private final GraphQLJsonSerializer serializer;
     private final ConnectionInterceptors interceptors;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
      * @param configuration the configuration of the graphql-ws support
      * @param scheduler    schedules the connection initialisation timeout
-     * @param json         reads and writes the messages
+     * @param json         reads the messages
+     * @param serializer   writes the messages, as it writes the responses over HTTP
      * @param interceptors the connection interceptors, in order
      * @param toolsConfiguration the library's configuration, which names the execution executor
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
     public LibraryGraphQLWsHandler(GraphQLInvocation invocation, GraphQLWsConfiguration configuration, TaskScheduler scheduler,
-                                   JsonMapper json, List<GraphQLConnectionInterceptor> interceptors,
+                                   JsonMapper json, GraphQLJsonSerializer serializer,
+                                   List<GraphQLConnectionInterceptor> interceptors,
                                    GraphQLToolsConfiguration toolsConfiguration, ExecutorSelector executorSelector,
                                    BeanContext beanContext) {
         this.invocation = invocation;
         this.configuration = configuration;
         this.scheduler = scheduler;
         this.json = json;
+        this.serializer = serializer;
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -321,58 +325,21 @@ public class LibraryGraphQLWsHandler {
         if (!session.isOpen()) {
             return Mono.empty();
         }
+        String text;
         try {
-            return Mono.from(session.send(write(message))).then();
-        } catch (IOException e) {
+            text = write(message);
+        } catch (RuntimeException e) {
             return Mono.error(e);
         }
+        return Mono.from(session.send(text)).then();
     }
 
     /**
-     * The mapper may omit a null map value, and then the map that holds nothing else, so a data object with only a null
-     * field would lose its payload. A message that holds a null map value is written as a tree, which keeps every null;
-     * any other message goes to the mapper as it is, without a copy.
+     * A message is written as the body of an HTTP response is, by the same serializer: the JSON mapper of the application may leave out
+     * the empty values of a map (the default of Micronaut does), and {@link GraphQLResponseBody} keeps them, as it does over HTTP.
      */
-    private String write(Map<String, Object> message) throws IOException {
-        return json.writeValueAsString(holdsNullMapValue(message) ? tree(message) : message);
-    }
-
-    private static boolean holdsNullMapValue(@Nullable Object value) {
-        if (value instanceof Map<?, ?> map) {
-            for (Object entry : map.values()) {
-                if (entry == null || holdsNullMapValue(entry)) {
-                    return true;
-                }
-            }
-        } else if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (holdsNullMapValue(item)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private JsonNode tree(@Nullable Object value) throws IOException {
-        if (value == null) {
-            return JsonNode.nullNode();
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, JsonNode> fields = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                fields.put(String.valueOf(entry.getKey()), tree(entry.getValue()));
-            }
-            return JsonNode.createObjectNode(fields);
-        }
-        if (value instanceof List<?> list) {
-            List<JsonNode> items = new ArrayList<>(list.size());
-            for (Object item : list) {
-                items.add(tree(item));
-            }
-            return JsonNode.createArrayNode(items);
-        }
-        return json.writeValueToTree(value);
+    private String write(Map<String, Object> message) {
+        return serializer.serialize(new GraphQLResponseBody(message));
     }
 
     private static void invalid(WebSocketSession session) {
