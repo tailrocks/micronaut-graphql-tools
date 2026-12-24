@@ -1,0 +1,1 @@
+* Every upload is answered: with `graphql-tools-upload`, a multipart request that had run its operation was now and then closed without a response, in particular with large files kept in memory, so a client that sent the upload again ran the operation twice. The module closed each file while Micronaut 5 closed it too; it now leaves the parts to Micronaut.
