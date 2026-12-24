@@ -35,7 +35,7 @@ import java.util.function.Supplier;
 @Internal
 @Singleton
 @RequiresMetrics
-@Requires(classes = MeterRegistry.class)
+@Requires(classes = {MeterRegistry.class, BatchObserver.class})
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
 final class MicrometerBatchObserver implements BatchObserver {
 

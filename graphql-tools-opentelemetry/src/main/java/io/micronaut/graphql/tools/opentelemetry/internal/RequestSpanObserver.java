@@ -46,7 +46,7 @@ import java.util.concurrent.CompletionException;
  */
 @Internal
 @Singleton
-@Requires(classes = {OpenTelemetry.class, Instrumenter.class})
+@Requires(classes = {OpenTelemetry.class, Instrumenter.class, RequestObserver.class})
 @Requires(beans = OpenTelemetry.class)
 @Requires(property = "micronaut.otel.enabled", notEquals = StringUtils.FALSE)
 @Requires(property = GraphQLTracingConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
