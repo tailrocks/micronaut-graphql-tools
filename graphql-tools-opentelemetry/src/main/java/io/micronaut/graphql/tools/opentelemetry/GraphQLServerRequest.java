@@ -44,7 +44,8 @@ public interface GraphQLServerRequest {
     GraphQLContext getContext();
 
     /**
-     * @return the name of the operation, or null for an anonymous operation or while the operation is not known
+     * @return the name of the operation, cut to 256 characters when it is longer, or null for an anonymous operation or while
+     * the operation is not known
      */
     @Nullable
     String getOperationName();

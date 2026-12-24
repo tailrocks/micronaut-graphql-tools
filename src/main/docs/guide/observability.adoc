@@ -70,11 +70,11 @@ The server request timer is `graphql.request`, from the start of the execution t
 [cols="2,5", options="header"]
 |===
 | Tag | Value
-| `operation` | The operation name, from the operation of the document or from the request. A request without a name is `anonymous`. A client chooses the name, so the module keeps at most `micronaut.metrics.binders.graphql.max-operations` distinct names (default 100); every name beyond the cap is `other`. The cap is exact under concurrent requests.
+| `operation` | The operation name, from the operation of the document or from the request. A request without a name is `anonymous`. A client chooses the name, so the module keeps at most `micronaut.metrics.binders.graphql.max-operations` distinct names (default 100); every name beyond the cap is `other`. A name of more than 256 characters is `other` too, and takes no place under the cap. The cap is exact under concurrent requests.
 | `outcome` | `success`, or `error` when the execution failed or its result has an error.
 |===
 
-When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. An application can see the same calls with its own `GraphQLClientObserver` bean, or on a client from the builder with `Builder#observer(...)` (see <<clientWideSettings,Settings for every call>>); the timer itself is recorded for injected and declarative clients and for the clients of the registry. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above.
+When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. An application can see the same calls with its own `GraphQLClientObserver` bean, or on a client from the builder with `Builder#observer(...)` (see <<clientWideSettings,Settings for every call>>); the timer itself is recorded for injected and declarative clients and for the clients of the registry. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above, including for a name of more than 256 characters.
 
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 
@@ -85,7 +85,7 @@ snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite
 
 A bean of api:io.micronaut.graphql.tools.micrometer.GraphQLMeterTags[] adds tags to `graphql.request`. The interface is experimental (see <<experimentalTypes,Types that are marked `@Experimental`>>). Every bean is asked once for each request, when the request ends, and receives the operation name, the operation type (`null` when the operation was never reached), the result (`null` when the execution failed) and the `GraphQLContext`, where a `GraphQLContextContributor` can put a client name or a tenant that it read from the request. It returns the `Tag`s to add.
 
-The built-in `operation` and `outcome` tags, and the cap on the operation names, stay as they are: a tag of a bean with one of those keys is ignored, and the cap applies to the built-in tag only. The bean receives the operation name as the client sent it, so it keeps the cardinality of its own tags bounded: each distinct combination of tag values is a meter. The module adds no `type` tag of its own, because a new tag on an existing meter changes it for every dashboard that reads it. A bean adds it when the application wants it, as the example does. With no bean, the timer has exactly the two built-in tags.
+The built-in `operation` and `outcome` tags, and the cap on the operation names, stay as they are: a tag of a bean with one of those keys is ignored, and the cap applies to the built-in tag only. The bean receives the operation name as the client sent it, at its full length, so it keeps the cardinality of its own tags bounded: each distinct combination of tag values is a meter. The module adds no `type` tag of its own, because a new tag on an existing meter changes it for every dashboard that reads it. A bean adds it when the application wants it, as the example does. With no bean, the timer has exactly the two built-in tags.
 
 A bean that throws, or that returns a `Tag` that Micrometer rejects (`Tag.of` throws on a `null` value), loses its own tags for that request: the module logs the exception at warn level and records the timer with the tags of the other beans and the built-in ones. The stack trace is logged once for each bean class, and one line for each later failure. If the registry rejects the timer itself, the module logs that too (the stack trace once, then one line for each request), still records the DataLoader counters, and the request answers as usual.
 
@@ -152,7 +152,7 @@ The span and its attributes follow the OpenTelemetry semantic conventions for Gr
 | Name | Value
 | Span name | The operation type: `query`, `mutation` or `subscription`. The name of the operation is part of the span name only when `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` is `true`, which gives `query GetUser`: a client chooses the operation name, so the default keeps it out of the span name, whose values should be few. A request that never reaches an operation (it does not parse or validate) is named `GraphQL Operation`.
 | `graphql.operation.type` | `query`, `mutation` or `subscription`. Absent when the request never reaches an operation.
-| `graphql.operation.name` | The name of the operation. Absent for an anonymous operation.
+| `graphql.operation.name` | The name of the operation, cut to 256 characters when it is longer (the span name, `GraphQLServerRequest`, the client span and the recorded error messages hold the same cut name). Absent for an anonymous operation.
 | Status | `ERROR` when the execution failed or its result has an error. Each GraphQL error of the result is recorded as an `exception` event with `exception.type` (the error classification) and `exception.message`.
 |===
 
@@ -244,7 +244,7 @@ A selected field pays for its span (a cost of the OpenTelemetry module only; the
 |===
 | Key | Default | Meaning
 | `micronaut.metrics.binders.graphql.enabled` | `true` | Turns the GraphQL metrics off. `micronaut.metrics.enabled=false` turns them off too, with the rest of the Micronaut metrics.
-| `micronaut.metrics.binders.graphql.max-operations` | `100` | The most distinct operation names the timer is tagged with.
+| `micronaut.metrics.binders.graphql.max-operations` | `100` | The most distinct operation names the timer is tagged with. A name of more than 256 characters is always `other`.
 | `micronaut.metrics.binders.graphql.shared-cache.enabled` | `true` | Turns the shared cache meters (`graphql.dataloader.cache.lookups` and `.evictions`) off, with the rest of the GraphQL metrics left on.
 | `micronaut.graphql.tools.tracing.enabled` | `true` | Turns the tracing off. `micronaut.otel.enabled=false` turns it off too, with the rest of Micronaut Tracing.
 | `micronaut.graphql.tools.tracing.fields` | empty | The fields that get a span, as `Type.field` or `Type.*`.

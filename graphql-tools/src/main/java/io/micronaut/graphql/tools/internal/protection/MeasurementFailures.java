@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class MeasurementFailures {
 
     private static final long INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+    private static final int MAX_NAME_LENGTH = 256;
 
     private final AtomicLong nextLine = new AtomicLong(System.nanoTime());
 
@@ -42,6 +43,17 @@ final class MeasurementFailures {
         }
         String name = parameters.getExecutionContext().getOperationDefinition().getName();
         log.warn("GraphQL operation {} could not be measured against the {} limit ({}), so {}. Further failures are not logged for a minute",
-                name == null ? "<anonymous>" : name, limit, e.getClass().getName(), outcome);
+                shown(name), limit, e.getClass().getName(), outcome);
+    }
+
+    /**
+     * @param name the name of an operation, or null for an anonymous one
+     * @return the name as a log line shows it, cut when it is long
+     */
+    static String shown(String name) {
+        if (name == null) {
+            return "<anonymous>";
+        }
+        return name.length() > MAX_NAME_LENGTH ? name.substring(0, MAX_NAME_LENGTH) : name;
     }
 }
