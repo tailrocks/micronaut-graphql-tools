@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Internal
 @Singleton
 @RequiresMetrics
-@Requires(classes = MeterRegistry.class)
+@Requires(classes = {MeterRegistry.class, GraphQLSharedLoaderListener.class})
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
 @Requires(property = MicrometerSharedLoaderListener.ENABLED, notEquals = StringUtils.FALSE)
 final class MicrometerSharedLoaderListener implements GraphQLSharedLoaderListener {

@@ -52,7 +52,8 @@ Applications that use `micronaut-graphql-tools` and want request metrics.
 
 ## Relation to other modules
 
-- Depends on `graphql-tools` (`api`), and optionally `graphql-tools-client` (`compileOnly`). Micronaut Micrometer (which brings
+- Compiles against `graphql-tools` (`compileOnly`: an application declares the server itself, so that one with only the client
+  starts without a schema; `checkNoServer` and `testWithoutServer` guard that), and optionally `graphql-tools-client` (`compileOnly`). Micronaut Micrometer (which brings
   Micrometer) is `compileOnly`. It does not depend on `graphql-tools-opentelemetry`.
 - The test suites (`test-suite-java`, `-kotlin`, `-groovy`) depend on it and test the timer from the schema to the meter
   registry, on the JVM and, for Java and Kotlin, as a native binary.
