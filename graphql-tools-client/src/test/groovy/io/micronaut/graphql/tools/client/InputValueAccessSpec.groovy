@@ -19,7 +19,7 @@ import spock.lang.Specification
 
 /**
  * The accessors of {@link InputValue} that the server's {@code ArgumentValue} has too, and {@code presentIfNotNull} and {@code map}.
- * An omitted value and an explicit null both have no value, so {@code orElse}, {@code asOptional} and {@code ifPresent} treat them alike.
+ * An explicit null is present, so {@code orElse} returns it; it has no value, so {@code asOptional} and {@code ifPresent} ignore it.
  */
 class InputValueAccessSpec extends Specification {
 
@@ -31,11 +31,18 @@ class InputValueAccessSpec extends Specification {
         !InputValue.presentIfNotNull(null).null
     }
 
-    def "orElse returns the value, and the other for an omitted value and for an explicit null"() {
+    def "isPresent is true for every value that is sent, and hasValue only for one that is not null"() {
+        expect:
+        InputValue.of('a').isPresent() && InputValue.of('a').hasValue()
+        InputValue.nullValue().isPresent() && !InputValue.nullValue().hasValue()
+        !InputValue.omitted().isPresent() && !InputValue.omitted().hasValue()
+    }
+
+    def "orElse returns the value or the explicit null, and the other for an omitted value"() {
         expect:
         InputValue.of('a').orElse('b') == 'a'
         InputValue.omitted().orElse('b') == 'b'
-        InputValue.nullValue().orElse('b') == 'b'
+        InputValue.nullValue().orElse('b') == null
         InputValue.omitted().orElse(null) == null
     }
 

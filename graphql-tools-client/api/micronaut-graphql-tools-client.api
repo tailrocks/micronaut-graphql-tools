@@ -199,6 +199,7 @@ public final class io.micronaut.graphql.tools.client.InputValue<T> {
   public T getValue();
   public T orElse(T);
   public boolean equals(java.lang.Object);
+  public boolean hasValue();
   public boolean isNull();
   public boolean isOmitted();
   public boolean isPresent();

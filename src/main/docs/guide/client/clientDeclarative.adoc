@@ -108,7 +108,7 @@ A nullable variable, or a nullable field of an input type, has three states for 
 * `InputValue.of(value)` sends the encoded value.
 * `InputValue.presentIfNotNull(value)` sends the encoded value, and leaves the key out for a `null` value: the choice for a value that is absent when it is `null`, such as a field of a patch that was not given. The generated builders of the legacy style have the matching setter `xIfNotNull(value)`, which changes nothing for `null`.
 
-An `InputValue` shares three accessors with the server's `ArgumentValue`: `orElse(other)`, `asOptional()` and `ifPresent(action)`, which see no value for an omitted value and for an explicit `null`. Two members are the client's own: `map(function)` changes a value and keeps an omitted value omitted and an explicit `null` `null`, and `presentIfNotNull(value)` makes an omitted value from `null`.
+An `InputValue` shares its reading methods with the server's `ArgumentValue`. `isPresent()` is `true` for a value that is sent, an explicit `null` included, `hasValue()` only for a value that is not `null`, and `orElse(other)` returns `other` only for an omitted value. `asOptional()` and `ifPresent(action)` see no value for an omitted value and for an explicit `null`. Two members are the client's own: `map(function)` changes a value and keeps an omitted value omitted and an explicit `null` `null`, and `presentIfNotNull(value)` makes an omitted value from `null`.
 
 In this schema the argument `limit` of `recentBooks` has the default `3`, and the operation passes its variable `$limit` to it:
 
