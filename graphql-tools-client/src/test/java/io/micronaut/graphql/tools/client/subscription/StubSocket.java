@@ -166,6 +166,11 @@ public class StubSocket {
                     case "next-errors" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"errors\":[{\"message\":\"bad\"}],\"data\":null}}");
                     case "next-no-payload" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\"}");
                     case "close" -> session.close(new CloseReason(1000, "done"));
+                    case "amount-number", "amount-string" -> {
+                        String amount = end.equals("amount-string") ? "\"10.00\"" : "10.00";
+                        session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"amount\":" + amount + "}}}");
+                        session.sendSync("{\"id\":\"" + id + "\",\"type\":\"complete\"}");
+                    }
                     default -> {
                     }
                 }

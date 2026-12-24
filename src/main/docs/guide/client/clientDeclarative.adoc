@@ -119,7 +119,7 @@ The same type is a property or a component of an input class, a record or a data
 
 == Scalars
 
-A scalar maps to the Java type that its position declares, and Micronaut Serialization encodes it. A `java.time` value and a `Long` with more digits than a JavaScript number holds round-trip exactly:
+A scalar maps to the Java type that its position declares, and Micronaut Serialization encodes it. A `java.time` value and a `Long` with more digits than a JavaScript number holds round-trip exactly (for a `BigDecimal`, see <<clientDecimals,Decimals as JSON numbers>>):
 
 snippet::example.client.ExampleClient[project-base="test-suite", source="serdeTest", tags="scalars", indent="0"]
 
