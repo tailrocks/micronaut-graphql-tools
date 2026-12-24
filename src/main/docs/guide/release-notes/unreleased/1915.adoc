@@ -1,0 +1,1 @@
+* A request whose resolver throws an `Error` no longer leaves its request span current on the thread that ran the operation (#1915). Before, on a pool that reuses its threads, later work on that thread saw the span of the finished request.

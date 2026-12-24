@@ -57,6 +57,18 @@ class OpenTelemetryFixtures {
         }
     }
 
+    /** One thread, so that a later task runs on the thread that ran the operation. */
+    @Requires(property = 'spec.name', pattern = SPECS)
+    @Factory
+    static class SingleThreadExecutor {
+        @Bean(preDestroy = 'shutdown')
+        @Singleton
+        @Named('tracing-single')
+        ExecutorService single() {
+            Executors.newSingleThreadExecutor()
+        }
+    }
+
     @Requires(property = 'spec.name', pattern = SPECS)
     @Singleton
     @GraphQLRootResolver
@@ -100,6 +112,11 @@ class OpenTelemetryFixtures {
         @NewSpan('resolver.tagged')
         String tagged(@SpanTag('value') String value) {
             return value
+        }
+
+        // an OutOfMemoryError is not turned into a field error: it leaves graphql-java on the thread that runs the operation
+        String outOfMemory() {
+            throw new OutOfMemoryError('thrown on purpose')
         }
 
         CompletionStage<Book> later() {
