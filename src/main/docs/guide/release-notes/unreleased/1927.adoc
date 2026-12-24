@@ -1,0 +1,1 @@
+* A subscription sent over HTTP (`POST`, `GET` or a multipart request) is answered with one error and no `data`, with status `200` under `application/json` and `400` under `application/graphql-response+json`. Before, it was answered with `200` and empty `data`, and no event followed.
