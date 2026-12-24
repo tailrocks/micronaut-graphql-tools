@@ -69,6 +69,27 @@ class TokenInterceptor implements GraphQLConnectionInterceptor {
 }
 // end::ws-interceptor[]
 
+@Requires(property = 'tck.websocket.origin-check')
+// tag::ws-origin[]
+/** Rejects the connection of a page of another origin. */
+@CompileStatic
+@Singleton
+class OriginInterceptor implements GraphQLConnectionInterceptor {
+
+    private static final Set<String> ALLOWED = ['https://app.example.com'] as Set
+
+    @Override
+    GraphQLConnectionResult intercept(GraphQLConnectionRequest request) {
+        String origin = request.httpRequest().headers.get('Origin')
+        // a browser always sends Origin on a WebSocket
+        if (origin == null || ALLOWED.contains(origin)) {
+            return GraphQLConnectionResult.accept()
+        }
+        return GraphQLConnectionResult.reject()
+    }
+}
+// end::ws-origin[]
+
 @CompileStatic
 @Singleton
 @Requires(property = 'tck.scenario', value = 'websocket')
