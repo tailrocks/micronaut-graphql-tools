@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.subscription;
 
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLOperation;
@@ -47,4 +48,9 @@ public interface TickClient {
     @GraphQLOperation(DOCUMENT)
     @GraphQLOperationMetadata(document = DOCUMENT, operationName = "Ticks", operationType = "subscription", variables = {"count", "end", "label"}, payload = "field")
     Publisher<Integer> withHeader(Integer count, String end, String label, @Header("X-Probe") String probe);
+
+    @GraphQLOperation(DOCUMENT)
+    @GraphQLOperationMetadata(document = DOCUMENT, operationName = "Ticks", operationType = "subscription", variables = {"count", "end", "label"}, payload = "field")
+    @Header(name = "x-fixed", value = "method")
+    Publisher<Integer> replacingHeader(Integer count, String end, String label, @Nullable @Header("X-FIXED") String fixed);
 }

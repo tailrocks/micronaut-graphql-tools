@@ -1,0 +1,1 @@
+* A declarative client sends one value for a header name, as the Micronaut HTTP client does: a `@Header` parameter replaces a static `@Header` of the same name, the method replaces the interface, and the interface replaces one that it extends, with the name compared without case. Before, the request carried every value. See <<clientDeclarative,Declarative client>>.

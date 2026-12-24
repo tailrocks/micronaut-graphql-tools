@@ -72,6 +72,20 @@ class DeclarativeSubscriptionSpec extends Specification {
         collect(ticks.data(2, null, label())) == [new Tick(1), new Tick(2)]
     }
 
+    void "the opening request carries one value for a header name"() {
+        given:
+        def first = label()
+        def second = label()
+
+        when:
+        collect(ticks.replacingHeader(1, null, first, null))
+        collect(ticks.replacingHeader(1, null, second, 'parameter'))
+
+        then:
+        StubSocket.connection(first).headers['x-fixed'] == 'method'
+        StubSocket.connection(second).headers['x-fixed'] == 'parameter'
+    }
+
     void "a stream of GraphQLResponse keeps the response of each result"() {
         when:
         def results = collect(ticks.responses(2, null, label()))

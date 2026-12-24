@@ -73,6 +73,7 @@ final class OperationPlan {
     private static final Set<String> STREAMS = Set.of("org.reactivestreams.Publisher", "reactor.core.publisher.Flux",
             "kotlinx.coroutines.flow.Flow");
     private static final Argument<Object> DYNAMIC = Argument.OBJECT_ARGUMENT;
+    private static final int[] NONE = new int[0];
 
     /**
      * How a method returns its result.
@@ -113,6 +114,9 @@ final class OperationPlan {
     private final String[] staticHeaderValues;
     private final String[] headerNames;
     private final int[] headerArguments;
+    // for each header, the arguments that replace it when they have a value: those of the header parameters of the same name
+    private final int[][] staticHeaderReplacements;
+    private final int[][] headerReplacements;
     private final String[] cookieNames;
     private final int[] cookieArguments;
     private final ConversionService conversionService;
@@ -137,6 +141,8 @@ final class OperationPlan {
         this.staticHeaderValues = new String[0];
         this.headerNames = new String[0];
         this.headerArguments = new int[0];
+        this.staticHeaderReplacements = new int[0][];
+        this.headerReplacements = new int[0][];
         this.cookieNames = new String[0];
         this.cookieArguments = new int[0];
         this.conversionService = null;
@@ -221,13 +227,22 @@ final class OperationPlan {
         for (AnnotationValue<Header> header : metadata.getAnnotationValuesByType(Header.class)) {
             String name = header.stringValue("name").orElse("");
             String value = header.stringValue().orElse("");
-            if (!name.isEmpty() && !value.isEmpty()) {
+            // the metadata lists the method first, then the interface, then those that it extends: the first value of a name counts
+            if (!name.isEmpty() && !value.isEmpty() && staticNames.stream().noneMatch(name::equalsIgnoreCase)) {
                 staticNames.add(name);
                 staticValues.add(value);
             }
         }
         this.staticHeaderNames = staticNames.toArray(new String[0]);
         this.staticHeaderValues = staticValues.toArray(new String[0]);
+        this.staticHeaderReplacements = new int[staticHeaderNames.length][];
+        for (int i = 0; i < staticHeaderNames.length; i++) {
+            staticHeaderReplacements[i] = parametersNamed(staticHeaderNames[i], 0);
+        }
+        this.headerReplacements = new int[headerNames.length][];
+        for (int i = 0; i < headerNames.length; i++) {
+            headerReplacements[i] = parametersNamed(headerNames[i], i + 1);
+        }
 
         InterceptedMethod intercepted = InterceptedMethod.of(context, conversionService);
         Argument<?> result;
@@ -345,11 +360,13 @@ final class OperationPlan {
         }
         return http -> {
             for (int i = 0; i < staticHeaderNames.length; i++) {
-                http.header(staticHeaderNames[i], staticHeaderValues[i]);
+                if (!anyValue(values, staticHeaderReplacements[i])) {
+                    http.header(staticHeaderNames[i], staticHeaderValues[i]);
+                }
             }
             for (int i = 0; i < headerNames.length; i++) {
                 Object value = values[headerArguments[i]];
-                if (value != null) {
+                if (value != null && !anyValue(values, headerReplacements[i])) {
                     http.header(headerNames[i], text(value));
                 }
             }
@@ -360,6 +377,27 @@ final class OperationPlan {
                 }
             }
         };
+    }
+
+    // the arguments of the header parameters of a name, compared without case, from the header parameter at an index on
+    private int[] parametersNamed(String name, int from) {
+        int[] found = NONE;
+        for (int i = from; i < headerNames.length; i++) {
+            if (headerNames[i].equalsIgnoreCase(name)) {
+                found = Arrays.copyOf(found, found.length + 1);
+                found[found.length - 1] = headerArguments[i];
+            }
+        }
+        return found;
+    }
+
+    private static boolean anyValue(Object[] values, int[] arguments) {
+        for (int argument : arguments) {
+            if (values[argument] != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String text(Object value) {
