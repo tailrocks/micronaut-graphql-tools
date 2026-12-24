@@ -16,7 +16,9 @@
 package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 
+import org.dataloader.Try;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +60,17 @@ public interface SharedLoaderStore<K, V> {
 
     /** Drops every key, and detaches every load in progress. */
     void invalidateAll();
+
+    /**
+     * Whether a value of a batch result is one that a later call can be answered with. java-dataloader takes a
+     * {@code Throwable} and a failed {@code Try} in a result for the failure of that one key.
+     *
+     * @param value the value of a key, or null when the result has none
+     * @return false for null and for a failure
+     */
+    static boolean cacheable(@Nullable Object value) {
+        return value != null && !(value instanceof Throwable) && !(value instanceof Try<?> attempt && attempt.isFailure());
+    }
 
     /**
      * @param failure a failure of a stage

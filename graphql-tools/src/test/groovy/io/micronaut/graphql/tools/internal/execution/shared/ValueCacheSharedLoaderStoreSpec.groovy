@@ -983,4 +983,28 @@ class ValueCacheSharedLoaderStoreSpec extends Specification {
         cleanup:
         pool.shutdownNow()
     }
+
+    def "a value that stands for the failure of its key is handed on and never given to the cache: #failure.class.simpleName"() {
+        given:
+        def cache = new FakeCache()
+        def store = new ValueCacheSharedLoaderStore<String, String>('names', cache, [])
+        List<List<String>> calls = []
+        def loader = { List<String> keys ->
+            calls.add(new ArrayList<>(keys))
+            CompletableFuture.completedFuture(keys.collectEntries { [(it): it == 'bad' && calls.size() == 1 ? failure : it.toUpperCase()] })
+        }
+
+        when:
+        def first = store.resolve(['good', 'bad'], loader).toCompletableFuture().get(10, TimeUnit.SECONDS)
+        def second = store.resolve(['good', 'bad'], loader).toCompletableFuture().get(10, TimeUnit.SECONDS)
+
+        then:
+        first.bad.is(failure)
+        second == [good: 'GOOD', bad: 'BAD']
+        calls == [['good', 'bad'], ['bad']]
+        cache.sets == [[good: 'GOOD'], [bad: 'BAD']]
+
+        where:
+        failure << [new IllegalStateException('down'), Try.failed(new IllegalStateException('down'))]
+    }
 }

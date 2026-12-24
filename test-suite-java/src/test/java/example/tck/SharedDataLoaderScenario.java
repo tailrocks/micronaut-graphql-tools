@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -72,6 +73,8 @@ public final class SharedDataLoaderScenario {
         final AtomicInteger hits = new AtomicInteger();
         final AtomicInteger coalesced = new AtomicInteger();
         final AtomicInteger misses = new AtomicInteger();
+        // the keys whose load has gone wrong once
+        final Set<String> failedOnce = ConcurrentHashMap.newKeySet();
 
         @Override
         public void lookup(String loader, int hitCount, int coalescedCount, int missCount) {
@@ -108,7 +111,25 @@ public final class SharedDataLoaderScenario {
                 probe.held.add(new Held(future, keys));
                 return future;
             }
-            return CompletableFuture.completedFuture(values(keys));
+            Map<String, String> values = values(keys);
+            if (keys.contains("failed-value") && probe.failedOnce.add("failed-value")) {
+                // a failure as the value of a key
+                putRaw(values, "failed-value", new IllegalStateException("the value of the key is a failure"));
+            }
+            if (keys.contains("failed-map") && probe.failedOnce.add("failed-map")) {
+                return CompletableFuture.completedFuture(new LinkedHashMap<>(values) {
+                    @Override
+                    public String get(Object key) {
+                        throw new IllegalStateException("the result map failed");
+                    }
+                });
+            }
+            return CompletableFuture.completedFuture(values);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private static void putRaw(Map<String, String> values, String key, Object value) {
+            ((Map) values).put(key, value);
         }
     }
 
