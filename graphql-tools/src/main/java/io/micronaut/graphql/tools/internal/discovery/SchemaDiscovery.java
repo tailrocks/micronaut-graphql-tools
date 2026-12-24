@@ -43,7 +43,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -91,8 +93,23 @@ public final class SchemaDiscovery {
      * @return the schema and the names of the files read and skipped
      */
     public static SchemaSources.Loaded discover(List<String> locations, ClassLoader loader, boolean useIndex, Integer maxTokens) {
+        return discover(locations, loader, useIndex, maxTokens, List.of());
+    }
+
+    /**
+     * @param locations the locations
+     * @param loader    the class loader that holds the classpath locations
+     * @param useIndex  whether a wildcard classpath location is resolved from the index instead of listing directories
+     * @param maxTokens the most tokens that one file may have, or {@code null} for the default of the SDL parser
+     * @param expected  the classpath-relative names of the files that the locations must find, empty to compare nothing
+     * @return the schema and the names of the files read and skipped
+     */
+    public static SchemaSources.Loaded discover(List<String> locations, ClassLoader loader, boolean useIndex, Integer maxTokens,
+                                                List<String> expected) {
         List<Source> sources = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        // with an expected list, a literal location that finds no file is reported with every other difference
+        Map<String, SchemaDiscoveryException> absent = new LinkedHashMap<>();
         for (String text : locations) {
             SchemaLocation location;
             try {
@@ -105,9 +122,18 @@ public final class SchemaDiscovery {
                 for (Source source : find(location, loader, useIndex, seen)) {
                     sources.add(source);
                 }
+            } catch (SchemaDiscoveryException e) {
+                if (expected.isEmpty() || location.isPattern()) {
+                    throw e;
+                }
+                absent.put(text, e);
             } catch (IOException | UncheckedIOException | InvalidPathException e) {
                 throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "Cannot read the schema location " + location + ": " + e.getMessage(), e);
             }
+        }
+        checkExpected(expected, sources, locations, absent.keySet());
+        if (!absent.isEmpty()) {
+            throw absent.values().iterator().next();
         }
         if (sources.isEmpty()) {
             throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "No GraphQL schema files found for micronaut.graphql.tools.schema.locations="
@@ -125,6 +151,68 @@ public final class SchemaDiscovery {
                     + locations + ": every file that matched is empty or holds only operations, skipped: " + loaded.skipped() + ".");
         }
         return loaded;
+    }
+
+    /**
+     * Compares the classpath-relative names of the files found with the expected ones, as sets: the order, a repeated name and
+     * a file that two classpath entries hold do not count.
+     */
+    private static void checkExpected(List<String> expected, List<Source> sources, List<String> locations, Set<String> absent) {
+        if (expected.isEmpty()) {
+            return;
+        }
+        Set<String> wanted = new TreeSet<>();
+        for (String name : expected) {
+            try {
+                wanted.add(expectedName(name));
+            } catch (IllegalArgumentException e) {
+                throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "Invalid schema file name in "
+                        + GraphQLToolsConfiguration.SCHEMA_EXPECTED_FILES + ": " + e.getMessage(), e);
+            }
+        }
+        Set<String> found = new TreeSet<>();
+        for (Source source : sources) {
+            int bang = source.name().indexOf("!/");
+            found.add(bang < 0 ? source.name() : source.name().substring(bang + 2));
+        }
+        Set<String> missing = new TreeSet<>(wanted);
+        missing.removeAll(found);
+        Set<String> unexpected = new TreeSet<>(found);
+        unexpected.removeAll(wanted);
+        if (missing.isEmpty() && unexpected.isEmpty()) {
+            return;
+        }
+        StringBuilder message = new StringBuilder("The schema files found for " + GraphQLToolsConfiguration.PREFIX + ".schema.locations="
+                + locations + " differ from " + GraphQLToolsConfiguration.SCHEMA_EXPECTED_FILES + ":");
+        String separator = " ";
+        if (!missing.isEmpty()) {
+            message.append(separator).append("missing ").append(missing);
+            separator = "; ";
+        }
+        if (!unexpected.isEmpty()) {
+            message.append(separator).append("unexpected ").append(unexpected);
+            separator = "; ";
+        }
+        if (!absent.isEmpty()) {
+            message.append(separator).append("no file at ").append(absent);
+        }
+        message.append(". Fix the packaging, the locations or the expected list.");
+        throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, message.toString());
+    }
+
+    private static String expectedName(String entry) {
+        String name = entry.trim().replace('\\', '/').replaceFirst("^/+", "");
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("'" + entry + "' names no file");
+        }
+        if (name.indexOf(':') >= 0) {
+            throw new IllegalArgumentException("'" + entry + "' has a scheme; name the file by its classpath path, as in graphql/schema"
+                    + SchemaSources.EXTENSION);
+        }
+        if (name.indexOf('*') >= 0 || name.indexOf('?') >= 0) {
+            throw new IllegalArgumentException("'" + entry + "' has a wildcard; name each file");
+        }
+        return name;
     }
 
     private static List<Source> find(SchemaLocation location, ClassLoader loader, boolean useIndex, Set<String> seen)
