@@ -25,6 +25,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.BeanContext
@@ -409,7 +410,7 @@ class ServerPingSpec extends Specification {
                 Mono.just(ExecutionResultImpl.newExecutionResult().build())
             }
         }
-        def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), scheduler, json, [], configuration,
+        def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), scheduler, json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, [], configuration,
                 Mock(ExecutorSelector), Mock(BeanContext))
         WebSocketSession session = Mock(WebSocketSession)
         def client = new Client(handler, session)

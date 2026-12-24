@@ -21,6 +21,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.context.BeanContext
 import io.micronaut.core.type.Argument
@@ -203,7 +204,7 @@ class OperationLimitSpec extends Specification {
                 sink.asMono()
             }
         }
-        def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler), json, [], configuration,
+        def handler = new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler), json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, [], configuration,
                 Mock(ExecutorSelector), Mock(BeanContext))
         WebSocketSession session = Mock(WebSocketSession)
         def client = new Client(handler, session)

@@ -17,7 +17,11 @@ package io.micronaut.graphql.tools.tck;
 
 import graphql.ExecutionResult;
 import graphql.GraphQL;
+import graphql.execution.instrumentation.InstrumentationState;
+import graphql.execution.instrumentation.SimplePerformantInstrumentation;
+import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.runtime.server.EmbeddedServer;
@@ -36,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -72,6 +77,9 @@ public final class WebSocketTck {
             "accepting-interceptor-attributes",
             "transport-per-entry",
             "null-only-data-keeps-payload",
+            "empty-values-like-http",
+            "apollo-empty-values-like-http",
+            "empty-values-under-non-default-inclusion",
             "events-off-event-loop-with-context",
             "blocking-resolver-off-event-loop",
             "operations-of-one-connection-share-the-upgrade-request",
@@ -119,11 +127,35 @@ public final class WebSocketTck {
             List.of("Connection: Upgrade", "Upgrade: h2c"),
             List.of("Connection: keep-alive", "Upgrade: websocket"));
 
+    /** A header with an empty value, which {@code requestHeader} answers: the upgrade request and the HTTP request send it. */
+    private static final Map<String, String> EMPTY_HEADER = Map.of("X-Tck", "");
+
+    /** Operations whose results hold empty lists, strings and objects, and the answer to each; every result has empty extensions. */
+    private static final Map<String, String> EMPTY_VALUE_ANSWERS = emptyValueAnswers();
+
+    private static Map<String, String> emptyValueAnswers() {
+        Map<String, String> answers = new LinkedHashMap<>();
+        answers.put("{ cancelledOperations }", "{\"data\":{\"cancelledOperations\":[]},\"extensions\":{}}");
+        answers.put("{ requestHeader }", "{\"data\":{\"requestHeader\":\"\"},\"extensions\":{}}");
+        answers.put("{ nothing @skip(if: true) }", "{\"data\":{},\"extensions\":{}}");
+        answers.put("{ __schema { queryType { name @skip(if: true) } } }", "{\"data\":{\"__schema\":{\"queryType\":{}}},\"extensions\":{}}");
+        answers.put("{ nothing cancelledOperations requestHeader __type(name: \"Query\") { interfaces { name } enumValues { name } } }",
+                "{\"data\":{\"nothing\":null,\"cancelledOperations\":[],\"requestHeader\":\"\",\"__type\":{\"interfaces\":[],\"enumValues\":null}},"
+                        + "\"extensions\":{}}");
+        return answers;
+    }
+
     private WebSocketTck() {
     }
 
     private static Map<String, Object> properties(String check) {
         Map<String, Object> properties = Tck.applicationProperties("websocket");
+        if (check.startsWith("empty-values-under-non-default")) {
+            properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
+            properties.put("graphql.graphql-apollo-ws.enabled", true);
+            properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
+            properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+        }
         if ("configured-path".equals(check)) {
             properties.put("graphql.graphql-ws.path", CONFIGURED_PATH);
         } else if ("init-timeout-configured".equals(check)) {
@@ -176,7 +208,11 @@ public final class WebSocketTck {
         if (!CHECKS.contains(check)) {
             throw new IllegalArgumentException("No such check: " + check);
         }
-        try (ApplicationContext context = ApplicationContext.builder().properties(properties(check)).start();
+        ApplicationContextBuilder application = ApplicationContext.builder().properties(properties(check));
+        if (check.contains("empty-values")) {
+            application.singletons(new EmptyExtensions());
+        }
+        try (ApplicationContext context = application.start();
              HttpClient client = HttpClient.newHttpClient()) {
             EmbeddedServer server = context.getBean(EmbeddedServer.class).start();
             String prefix = check.contains("context-path") ? CONTEXT_PATH : "";
@@ -192,6 +228,12 @@ public final class WebSocketTck {
                 case "accepting-interceptor-attributes" -> acceptingInterceptorAttributes(env);
                 case "transport-per-entry" -> transportPerEntry(env);
                 case "null-only-data-keeps-payload" -> nullOnlyDataKeepsPayload(env);
+                case "empty-values-like-http" -> emptyValuesLikeHttp(env);
+                case "apollo-empty-values-like-http" -> apolloEmptyValuesLikeHttp(env);
+                case "empty-values-under-non-default-inclusion" -> {
+                    emptyValuesLikeHttp(env);
+                    apolloEmptyValuesLikeHttp(env);
+                }
                 case "events-off-event-loop-with-context" -> eventsOffEventLoopWithContext(env);
                 case "operations-of-one-connection-share-the-upgrade-request" -> operationsShareUpgradeRequest(env);
                 case "blocking-resolver-off-event-loop" -> blockingResolverOffEventLoop(env);
@@ -371,6 +413,65 @@ public final class WebSocketTck {
             expect("next", second.next().get("type"), "first event of the second connection");
             expect("next", second.next().get("type"), "second event of the second connection");
             expect("complete", second.next().get("type"), "completion of the second connection");
+        }
+    }
+
+    // An empty value is not a missing value: each message carries the result as the HTTP answer of the same operation does.
+    private static void emptyValuesLikeHttp(Env env) throws Exception {
+        try (Socket socket = env.connect(EMPTY_HEADER)) {
+            socket.init(TOKEN);
+            for (Map.Entry<String, String> operation : EMPTY_VALUE_ANSWERS.entrySet()) {
+                Map<String, Object> answer = env.json().readValue(operation.getValue(), OBJECT);
+                expect(answer, env.post(operation.getKey(), EMPTY_HEADER), "over HTTP: " + operation.getKey());
+                socket.subscribe("1", operation.getKey());
+                Map<String, Object> next = socket.next();
+                expect(answer, next.get("payload"), operation.getKey());
+                expect("complete", socket.next().get("type"), operation.getKey());
+            }
+            socket.subscribe("2", "subscription { ticks(count: 1) { number @skip(if: true) } }");
+            expect(env.json().readValue("{\"data\":{\"ticks\":{}},\"extensions\":{}}", OBJECT), socket.next().get("payload"), "an event");
+            expect("complete", socket.next().get("type"), "completion");
+
+            socket.subscribe("3", "{ unknown }");
+            Map<String, Object> error = socket.next();
+            expect("error", error.get("type"), error);
+            expect(env.post("{ unknown }", EMPTY_HEADER).get("errors"), error.get("payload"), "the errors of a request error");
+
+            // written by hand: the mapper of the test leaves empty values out, as the one of the application does
+            socket.sendRaw("{\"type\":\"ping\",\"payload\":{\"list\":[],\"text\":\"\",\"object\":{}}}");
+            Map<String, Object> pong = socket.next();
+            expect(Map.of("list", List.of(), "text", "", "object", Map.of()), pong.get("payload"), pong);
+        }
+    }
+
+    private static void apolloEmptyValuesLikeHttp(Env env) throws Exception {
+        try (Socket socket = env.connectApollo(EMPTY_HEADER)) {
+            socket.init(TOKEN);
+            for (String query : EMPTY_VALUE_ANSWERS.keySet()) {
+                socket.start("1", query);
+                Map<String, Object> data = socket.next();
+                expect("data", data.get("type"), data);
+                expect(env.post(query, EMPTY_HEADER), data.get("payload"), query);
+                expect("complete", socket.next().get("type"), query);
+            }
+            socket.start("2", "subscription { ticks(count: 1) { number @skip(if: true) } }");
+            expect(env.json().readValue("{\"data\":{\"ticks\":{}},\"extensions\":{}}", OBJECT), socket.next().get("payload"), "an event");
+            expect("complete", socket.next().get("type"), "completion");
+
+            socket.start("3", "{ unknown }");
+            Map<String, Object> error = socket.next();
+            expect("error", error.get("type"), error);
+            expect(env.post("{ unknown }", EMPTY_HEADER), error.get("payload"), "a request error");
+        }
+    }
+
+    /** Gives every result, and every event of a subscription, empty extensions. */
+    private static final class EmptyExtensions extends SimplePerformantInstrumentation {
+
+        @Override
+        public CompletableFuture<ExecutionResult> instrumentExecutionResult(ExecutionResult result,
+                InstrumentationExecutionParameters parameters, InstrumentationState state) {
+            return CompletableFuture.completedFuture(result.transform(builder -> builder.extensions(Map.of())));
         }
     }
 
@@ -1056,7 +1157,22 @@ public final class WebSocketTck {
         }
 
         Socket connectApollo() throws Exception {
-            return open(Map.of(), APOLLO_SUBPROTOCOL, APOLLO_PATH);
+            return connectApollo(Map.of());
+        }
+
+        Socket connectApollo(Map<String, String> headers) throws Exception {
+            return open(headers, APOLLO_SUBPROTOCOL, APOLLO_PATH);
+        }
+
+        /** @return the answer of {@code POST /graphql} to the query, as {@code application/json} */
+        Map<String, Object> post(String query, Map<String, String> headers) throws Exception {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://" + authority + "/graphql"))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("query", query))));
+            headers.forEach(request::header);
+            String body = client.send(request.build(), HttpResponse.BodyHandlers.ofString()).body();
+            return json.readValue(body, OBJECT);
         }
 
         /** A GET over a plain socket, so that the request carries exactly the headers given (the JDK client sets its own Connection and Upgrade). */

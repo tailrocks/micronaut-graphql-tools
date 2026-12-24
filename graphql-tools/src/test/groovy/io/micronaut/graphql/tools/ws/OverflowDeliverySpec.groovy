@@ -25,6 +25,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.context.BeanContext
 import io.micronaut.context.annotation.Bean
@@ -374,9 +375,9 @@ type Subscription {
         configuration.execution.executor = 'none'
         WebSocketSession session = newSession()
         def handler = protocol == 'ws'
-                ? new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler), json, [], configuration,
+                ? new LibraryGraphQLWsHandler(invocation, new GraphQLWsConfiguration(), Mock(TaskScheduler), json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, [], configuration,
                         Mock(ExecutorSelector), Mock(BeanContext))
-                : new LibraryGraphQLApolloWsHandler(invocation, json, new ApolloWsConfiguration(), java.time.Duration.ofSeconds(15), Mock(TaskScheduler), [], configuration,
+                : new LibraryGraphQLApolloWsHandler(invocation, json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, new ApolloWsConfiguration(), java.time.Duration.ofSeconds(15), Mock(TaskScheduler), [], configuration,
                         Mock(ExecutorSelector), Mock(BeanContext))
         handler.onOpen(session, Mock(HttpRequest))
         handler.onMessage('{"type":"connection_init"}', session)
