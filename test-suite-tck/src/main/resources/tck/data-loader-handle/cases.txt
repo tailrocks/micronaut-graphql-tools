@@ -1,2 +1,4 @@
 handle-returns-the-loader
+handle-alone-is-dispatched
+parameter-alone-is-dispatched
 unknown-name-names-the-loaders

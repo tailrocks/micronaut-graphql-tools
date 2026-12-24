@@ -15,11 +15,14 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
 import graphql.schema.DataFetchingEnvironment
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.execution.DataLoaderKey
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import jakarta.inject.Singleton
 import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
@@ -41,6 +44,18 @@ class HandleLoader implements BatchLoader<String, String> {
     }
 }
 
+// turns on an opt-in dispatch strategy of graphql-java 25 and later, which reports each load of a wrapped loader
+@CompileStatic
+@Singleton
+@Requires(property = 'tck.scenario', value = 'data-loader-handle')
+class StrategyContributor implements GraphQLContextContributor {
+
+    @Override
+    void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+        context.put('__GJ_enable_data_loader_chaining', true)
+    }
+}
+
 @CompileStatic
 @Singleton
 @GraphQLRootResolver
@@ -57,6 +72,10 @@ class HandleQueries {
 
     CompletionStage<String> nameLoaded(DataFetchingEnvironment environment) {
         DataLoader<String, String> loader = environment.getDataLoader('handleLoader')
+        return loader.load('a')
+    }
+
+    CompletionStage<String> parameterLoaded(DataLoader<String, String> loader) {
         return loader.load('a')
     }
 

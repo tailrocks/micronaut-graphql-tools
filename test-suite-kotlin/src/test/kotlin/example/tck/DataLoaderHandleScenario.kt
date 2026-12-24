@@ -15,10 +15,13 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.execution.DataLoaderKey
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
+import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import jakarta.inject.Singleton
 import org.dataloader.BatchLoader
 import org.dataloader.DataLoader
@@ -33,6 +36,16 @@ import java.util.concurrent.CompletionStage
 class HandleLoader : BatchLoader<String, String> {
     override fun load(keys: List<String>): CompletionStage<List<String>> =
         CompletableFuture.completedFuture(keys.map { "handled:$it:${keys.size}" })
+}
+
+// turns on an opt-in dispatch strategy of graphql-java 25 and later, which reports each load of a wrapped loader
+@Singleton
+@Requires(property = "tck.scenario", value = "data-loader-handle")
+class StrategyContributor : GraphQLContextContributor {
+
+    override fun contribute(context: GraphQLContext, request: GraphQLExecutionRequest) {
+        context.put("__GJ_enable_data_loader_chaining", true)
+    }
 }
 
 @Singleton
@@ -50,6 +63,8 @@ class HandleQueries {
 
     fun nameLoaded(environment: DataFetchingEnvironment): CompletionStage<String> =
         environment.getDataLoader<String, String>("handleLoader")!!.load("a")
+
+    fun parameterLoaded(loader: DataLoader<String, String>): CompletionStage<String> = loader.load("a")
 
     fun unknownNameMessage(environment: DataFetchingEnvironment): String =
         try {
