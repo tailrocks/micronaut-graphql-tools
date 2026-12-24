@@ -15,13 +15,16 @@
  */
 package io.micronaut.graphql.tools.internal.execution.timeout;
 
+import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /**
  * The outcome of one operation, decided once: the result of the execution or the timeout claims it first, and the
- * other does nothing.
+ * other does nothing. It also decides who ends the request observers, once: the timeout, at the time it answers, or the
+ * execution. An operation without a timeout has no claim, so none of this costs it anything.
  */
 @Internal
 public final class TimeoutClaim {
@@ -31,6 +34,11 @@ public final class TimeoutClaim {
     private static final int TIMED_OUT = 2;
 
     private final AtomicInteger outcome = new AtomicInteger(RUNNING);
+
+    private Consumer<ExecutionResult> observers;
+    private ExecutionResult answer;
+    private boolean started;
+    private boolean reported;
 
     /**
      * @return true when the normal completion owns the outcome, which stays true for later calls of the same owner
@@ -44,5 +52,69 @@ public final class TimeoutClaim {
      */
     public boolean timesOut() {
         return outcome.compareAndSet(RUNNING, TIMED_OUT);
+    }
+
+    /**
+     * @return whether the timeout owns the outcome
+     */
+    public boolean isTimedOut() {
+        return outcome.get() == TIMED_OUT;
+    }
+
+    /**
+     * @return false when the timeout owns the outcome, so that the execution starts no observer
+     */
+    public synchronized boolean starts() {
+        started = !isTimedOut();
+        return started;
+    }
+
+    /**
+     * @param end ends the observers of the request with the answer of the timeout; it runs now when that answer exists already
+     */
+    public void observedBy(Consumer<ExecutionResult> end) {
+        ExecutionResult late;
+        synchronized (this) {
+            observers = end;
+            late = answer;
+        }
+        if (late != null) {
+            answeredByTimeout(late);
+        }
+    }
+
+    /**
+     * @param result the answer of the timeout, which ends the observers that have started and have not ended
+     * @return true when the execution started no observer and will start none: the caller observes the request as one that
+     * was never reached
+     */
+    public boolean answeredByTimeout(ExecutionResult result) {
+        Consumer<ExecutionResult> end;
+        synchronized (this) {
+            answer = result;
+            if (!started) {
+                return claimReport(false);
+            }
+            end = claimReport(true) ? observers : null;
+        }
+        if (end != null) {
+            end.accept(result);
+        }
+        return false;
+    }
+
+    /**
+     * @return true when the execution ends the observers of its request: the timeout does not own the outcome
+     */
+    public synchronized boolean reportsExecution() {
+        return !isTimedOut() && claimReport(false);
+    }
+
+    private synchronized boolean claimReport(boolean timeout) {
+        if (reported || timeout && observers == null) {
+            return false;
+        }
+        reported = true;
+        return true;
     }
 }

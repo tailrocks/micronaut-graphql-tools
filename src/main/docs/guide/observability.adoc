@@ -30,7 +30,7 @@ The library collects every `Instrumentation` bean and installs them before the a
 
 The library adds exactly one `Instrumentation` bean for observers, whichever modules are on the classpath. It lives in `graphql-tools` and exists only when an observer bean does: each module contributes one observer (the Micrometer module a `RequestObserver` that records the timer, the OpenTelemetry module one that starts the request span) when its technology is on the classpath and its bean (`MeterRegistry` or `OpenTelemetry`) exists. Two instrumentations in the chain would cost every field about 550 bytes on graphql-java 21, which is why the modules share one. It implements the request hooks only and nothing at field level, so an execution that it observes pays nothing for each field. The library itself uses no `Instrumentation`: an operation's fields run through the data fetchers that the binding created, and the spans of the OpenTelemetry module wrap only the fields that you select. `RequestObserver` is `@Internal`: it is not an extension point for applications, whose own `Instrumentation` beans are chained as above.
 
-An operation that the <<execution,executor of the operations>> rejects (`EXECUTION_REJECTED`) never reaches graphql-java, and both modules record it all the same: the request timer with the outcome `error` and a duration near zero, and a request span with the status `ERROR`, no operation type and the operation name of the request. Context contributors do not run for it. No other request that is answered before graphql-java starts is recorded, for example one that a `GraphQLContextContributor` rejects, one whose `GraphQLExecutionInputCustomizer` fails, or a timeout or a cancellation before the start.
+An operation that the <<execution,executor of the operations>> rejects (`EXECUTION_REJECTED`) never reaches graphql-java, and both modules record it all the same: the request timer with the outcome `error` and a duration near zero, and a request span with the status `ERROR`, no operation type and the operation name of the request. Context contributors do not run for it. No other request that is answered before graphql-java starts is recorded, for example one that a `GraphQLContextContributor` rejects, one whose `GraphQLExecutionInputCustomizer` fails, or a cancellation before the start. An operation that `execution.timeout` ends before it has started, for example while it waits for a thread, is recorded as a rejected one is.
 
 == Metrics
 
@@ -55,6 +55,8 @@ snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite
 A field has no timer of its own: see <<resolverTimers>> for how to time one. The meter names and tags are constants in api:io.micronaut.graphql.tools.micrometer.GraphQLMetrics[].
 
 A subscription is timed until its stream is set up, not until it completes.
+
+When <<execution,`execution.timeout`>> ends an operation, the observers end at that moment, with the timeout result (`EXECUTION_TIMEOUT`), also while a resolver still blocks: the timer records `error` and the request span ends with `ERROR`, once. What the resolver does afterwards is not recorded, and the DataLoader counters are those of that moment.
 
 === DataLoader metrics
 

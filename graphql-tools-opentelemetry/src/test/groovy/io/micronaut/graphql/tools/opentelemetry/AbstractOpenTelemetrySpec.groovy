@@ -45,6 +45,9 @@ schema {
 
 type Query {
   hello: String
+  held: String
+  pending: String
+  nested: String
   broken: String
   book: Book
   loaded: String

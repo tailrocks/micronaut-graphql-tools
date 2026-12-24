@@ -15,6 +15,13 @@
  */
 package io.micronaut.graphql.tools.opentelemetry
 
+import graphql.ExecutionInput
+import graphql.GraphQL
+import graphql.schema.DataFetchingEnvironment
+import io.micronaut.context.BeanProvider
+import jakarta.inject.Inject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -73,6 +80,33 @@ class OpenTelemetryFixtures {
     @Singleton
     @GraphQLRootResolver
     static class Query {
+
+        /** What the {@code held} resolver waits for, and what it opens when it returns. */
+        static volatile CountDownLatch release
+        static volatile CountDownLatch returned
+
+        @Inject
+        BeanProvider<GraphQL> graphQL
+
+        /** Runs another operation with a copy of the context of this one. */
+        String nested(DataFetchingEnvironment environment) {
+            ExecutionInput input = ExecutionInput.newExecutionInput('query Inner { hello }')
+                    .operationName('Inner')
+                    .graphQLContext({ builder -> builder.of(environment.graphQlContext) })
+                    .build()
+            return graphQL.get().execute(input).errors.isEmpty() ? 'ran' : 'failed'
+        }
+
+        String held() {
+            release.await(30, TimeUnit.SECONDS)
+            returned.countDown()
+            return 'late'
+        }
+
+        CompletionStage<String> pending() {
+            return new CompletableFuture<String>()
+        }
+
         String hello() {
             return 'world'
         }
