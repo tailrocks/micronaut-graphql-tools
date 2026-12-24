@@ -46,7 +46,7 @@ public final class SchemaDiscoveryFactory {
                                                                    GraphQLToolsConfiguration configuration) {
         GraphQLToolsConfiguration.SchemaConfiguration schema = configuration.getSchema();
         SchemaSources.Loaded loaded = SchemaDiscovery.discover(schema.getLocations(), beanContext.getClassLoader(),
-                NativeImageUtils.inImageCode(), schema.getMaxTokens(), schema.getExpected());
+                NativeImageUtils.inImageCode(), schema.getMaxTokens(), schema.getExpectedFiles());
         LOG.debug("Read the GraphQL schema from {}", loaded.read());
         if (!loaded.skipped().isEmpty()) {
             LOG.info("Skipped {}: only executable definitions or nothing, so no schema", loaded.skipped());

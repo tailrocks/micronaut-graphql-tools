@@ -167,7 +167,7 @@ public final class SchemaDiscovery {
                 wanted.add(expectedName(name));
             } catch (IllegalArgumentException e) {
                 throw new SchemaDiscoveryException(BindingCode.SCHEMA_NOT_FOUND, "Invalid schema file name in "
-                        + GraphQLToolsConfiguration.SCHEMA_EXPECTED + ": " + e.getMessage(), e);
+                        + GraphQLToolsConfiguration.SCHEMA_EXPECTED_FILES + ": " + e.getMessage(), e);
             }
         }
         Set<String> found = new TreeSet<>();
@@ -183,7 +183,7 @@ public final class SchemaDiscovery {
             return;
         }
         StringBuilder message = new StringBuilder("The schema files found for " + GraphQLToolsConfiguration.PREFIX + ".schema.locations="
-                + locations + " differ from " + GraphQLToolsConfiguration.SCHEMA_EXPECTED + ":");
+                + locations + " differ from " + GraphQLToolsConfiguration.SCHEMA_EXPECTED_FILES + ":");
         String separator = " ";
         if (!missing.isEmpty()) {
             message.append(separator).append("missing ").append(missing);

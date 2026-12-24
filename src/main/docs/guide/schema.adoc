@@ -127,16 +127,16 @@ micronaut:
   graphql:
     tools:
       schema:
-        expected:
+        expected-files:
           - graphql/schema.graphqls
           - graphql/orders.graphqls
 ----
 
-When `micronaut.graphql.tools.schema.expected` is set, a difference fails the startup with code `schema-not-found` and one message that names every expected file that is missing and every file found that is not expected, each list sorted:
+When `micronaut.graphql.tools.schema.expected-files` is set, a difference fails the startup with code `schema-not-found` and one message that names every expected file that is missing and every file found that is not expected, each list sorted:
 
 [source,text]
 ----
-[schema-not-found] The schema files found for micronaut.graphql.tools.schema.locations=[classpath*:graphql/**/*.graphqls] differ from micronaut.graphql.tools.schema.expected: missing [graphql/orders.graphqls]; unexpected [graphql/billing.graphqls]. Fix the packaging, the locations or the expected list.
+[schema-not-found] The schema files found for micronaut.graphql.tools.schema.locations=[classpath*:graphql/**/*.graphqls] differ from micronaut.graphql.tools.schema.expected-files: missing [graphql/orders.graphqls]; unexpected [graphql/billing.graphqls]. Fix the packaging, the locations or the expected list.
 ----
 
 Unset or empty, nothing is compared and nothing changes. The comparison runs when the application starts; the compile-time processor does not compare the list. The check works the same on the JVM and in a native image, where the files come from the schema index. A name is compared as follows:
