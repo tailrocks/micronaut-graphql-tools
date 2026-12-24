@@ -192,6 +192,35 @@ class DeclarativeClientSpec extends Specification {
         result.variables == [count: 3]
     }
 
+    def "one value is sent for a header name: of the method, the client, then an interface that it extends"() {
+        given:
+        HeaderClient headers = context.getBean(HeaderClient)
+
+        when:
+        def client = headers.fromClient(1).headers
+        def method = headers.fromMethod(1).headers
+
+        then:
+        client['x-key'] == ['client']
+        client['x-inherited'] == ['parent']
+        client['x-twice'] == ['client-first']
+        method['x-key'] == ['method']
+        method['x-twice'] == ['method-first']
+        method['x-inherited'] == ['parent']
+    }
+
+    def "a header parameter with a value replaces the static header of its name"() {
+        given:
+        HeaderClient headers = context.getBean(HeaderClient)
+
+        expect:
+        headers.fromParameter(1, 'parameter').headers['x-key'] == ['parameter']
+        headers.fromParameter(1, null).headers['x-key'] == ['method']
+        headers.fromParameters(1, 'first', 'second').headers['x-key'] == ['second']
+        headers.fromParameters(1, 'first', null).headers['x-key'] == ['first']
+        headers.fromParameters(1, null, null).headers['x-key'] == ['client']
+    }
+
     def "every cookie parameter reaches the server in one Cookie header"() {
         when:
         def result = books.echoCookies(1, 'x', 'y')
