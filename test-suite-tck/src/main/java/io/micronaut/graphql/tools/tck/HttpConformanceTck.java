@@ -130,12 +130,36 @@ public final class HttpConformanceTck {
             Reply reply = endpoint.send(method, null, QUERY);
             expect(405, reply.status(), method + " is not served: " + reply);
         }
+        operationSelection(endpoint);
         unparseable(endpoint);
         Reply plain = endpoint.post("text/plain", "{ confEcho(value: \"hello\") }");
         expect(422, plain.status(), "a POST that carries no GraphQL request: " + plain);
         Reply graphql = endpoint.post("application/graphql", QUERY);
         expect(200, graphql.status(), "a POST of an application/graphql body: " + graphql);
         expect("hello", path(graphql.body(endpoint), "data", "confEcho"), graphql);
+    }
+
+    // A request that selects no operation, with an unknown name or with none for several operations, fails before the execution: it
+    // is answered like a validation error, with the message of the error.
+    private static void operationSelection(Endpoint endpoint) throws Exception {
+        String two = "query A { confEcho(value: \"a\") } query B { confEcho(value: \"b\") }";
+        String[][] requests = {{two, "Unknown", "Unknown operation named 'Unknown'."},
+            {QUERY, "Unknown", "Unknown operation named 'Unknown'."},
+            {two, null, "Must provide operation name if query contains multiple operations."}};
+        for (String method : new String[] {"GET", "POST"}) {
+            for (String[] request : requests) {
+                for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+                    boolean strict = GRAPHQL_RESPONSE_JSON.equals(accept);
+                    Reply reply = endpoint.send(method, accept, request[0], request[1]);
+                    String what = method + " with the operation name <" + request[1] + "> and Accept <" + accept + ">: " + reply;
+                    expect(strict ? 400 : 200, reply.status(), what);
+                    expect(strict ? GRAPHQL_RESPONSE_JSON : JSON, reply.mediaType(), what);
+                    Map<String, Object> body = reply.body(endpoint);
+                    expect(false, body.containsKey("data"), what);
+                    expect(request[2], path(body, "errors", 0, "message"), what);
+                }
+            }
+        }
     }
 
     // A request that cannot be parsed is a client error: 400 with a GraphQL error body and no data, under both media types, and the

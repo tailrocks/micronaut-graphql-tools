@@ -170,6 +170,8 @@ A field that does not complete within its configured field timeout is a field er
 
 A context contributor (a api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[] bean) can reject an operation: if it throws a `GraphQLError` (for example `GraphqlErrorException`), that error is the only error of the response, `data` is `null` and no resolver runs. Any other exception from a contributor is logged at ERROR, and the response has the one generic `INTERNAL_ERROR` error, without the message. The customizers of the final list see these errors too.
 
+A request that graphql-java ends with a `GraphQLError` instead of a result, such as one whose `operationName` the document does not have, or that has none for a document with several operations, is answered with that error and no `data`: `200` under `application/json`, `400` under `application/graphql-response+json` (see <<transport,Transports>>), and an `error` message over `graphql-transport-ws`. An exception that is not a `GraphQLError` is not turned into such an answer.
+
 [[errorsMigration]]
 == Migrating from `@ExceptionHandler`
 

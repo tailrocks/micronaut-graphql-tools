@@ -34,7 +34,7 @@ graphql:
 |`200`
 
 |`application/graphql-response+json`
-|no `data`: the request failed before the execution (a parse error, a validation error or a variable coercion error)
+|no `data`: the request failed before the execution (a parse error, a validation error, a variable coercion error or an operation name that selects no operation)
 |`400`
 |===
 
