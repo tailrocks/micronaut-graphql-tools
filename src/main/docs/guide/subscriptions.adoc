@@ -86,6 +86,12 @@ The Apollo protocol has the same rule, but its client sends `start` right after 
 
 A WebSocket that the browser authenticates with cookies needs an `Origin` check or a token in `connection_init` that a api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] bean checks, because the library checks no origin and a page of another site can start the upgrade with the cookies of the user.
 
+The CORS settings of Micronaut alone do not do this: `micronaut.server.cors` with `allowed-origins` does not refuse the upgrade of a WebSocket. An interceptor that reads the `Origin` header does, on both endpoints:
+
+snippet::example.tck.WebSocketScenario[project-base="test-suite", source="test", tags="ws-origin", indent="0"]
+
+A request without `Origin` passes: a browser always sends it on a WebSocket, and another client does not carry the cookies of a browser.
+
 == The connection and its operations
 
 Each connection keeps its own state, in the attributes of its `WebSocketSession`: the acknowledgement, the connection attributes and the running operations by id. Two connections never see each other's operations: a `complete` for the id `1` completes the operation `1` of the connection that sends it, and nothing else. When the connection closes, every operation of it is cancelled and the state is released.
