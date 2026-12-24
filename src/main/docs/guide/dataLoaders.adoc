@@ -320,6 +320,7 @@ Application code reaches the registry of an execution through `request.getExecut
 * `unregister` of a name that a loader bean serves is rejected with an `IllegalArgumentException`, which names the name and the bean. `unregister` removes a loader that application code registered.
 * On java-dataloader 5 and later, the one-argument `register(DataLoader)` stores the loader under its own name without this check, so it can shadow a bean loader. The gap is tracked in #1391; until it is closed, use `register(String, DataLoader)`.
 * `computeIfAbsent` with a name that a loader bean serves returns the bean loader and does not call the mapping function.
+* The mapping function of `computeIfAbsent` may use the registry, and other threads use its loaders while it runs. Calls of `computeIfAbsent` on one registry run one at a time.
 * Each execution has its own registry, its own loaders, caches and batches.
 * Using the registry after its execution has ended is not supported.
 

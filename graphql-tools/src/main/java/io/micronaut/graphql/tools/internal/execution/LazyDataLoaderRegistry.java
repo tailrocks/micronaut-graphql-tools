@@ -176,7 +176,24 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     @Override
     public <K, V> DataLoader<K, V> computeIfAbsent(String key, Function<String, DataLoader<?, ?>> mappingFunction) {
         DataLoader<K, V> existing = find(key);
-        return existing != null ? existing : super.computeIfAbsent(key, mappingFunction);
+        if (existing != null) {
+            return existing;
+        }
+        // Not inside the map: the map would hold one of its bins while the function runs, and the function and other threads
+        // create bean loaders, which writes into the map under the monitor of this registry. The calls of this method run one
+        // at a time, on the monitor of the map, which nothing else takes.
+        synchronized (dataLoaders) {
+            existing = find(key);
+            if (existing == null) {
+                DataLoader<?, ?> made = mappingFunction.apply(key);
+                existing = find(key);
+                if (existing == null && made != null) {
+                    super.register(key, made);
+                    existing = super.getDataLoader(key);
+                }
+            }
+            return (DataLoader<K, V>) existing;
+        }
     }
 
     /**

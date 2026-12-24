@@ -1,0 +1,1 @@
+* The mapping function of `computeIfAbsent` on the registry of an execution no longer blocks a thread that makes the first use of a batch loader bean at the same time. Before, the two threads could block each other for good.
