@@ -55,6 +55,7 @@ type Query {
   list(p: String, keys: [String!]!): [String]
   global(p: String, keys: [String!]!): [String]
   named(p: String, keys: [String!]!): [String]
+  caseless(p: String, keys: [String!]!): [String]
 }
 """
 
@@ -65,6 +66,8 @@ type Query {
             'micronaut.graphql.tools.execution.shared-data-loaders.list-loader.max-size'  : 10,
             'micronaut.graphql.tools.execution.shared-data-loaders.global-loader.scope'   : 'global',
             'micronaut.graphql.tools.execution.shared-data-loaders.global-loader.max-size': 10,
+            'micronaut.graphql.tools.execution.shared-data-loaders.caseless-loader.scope'   : 'partitioned',
+            'micronaut.graphql.tools.execution.shared-data-loaders.caseless-loader.max-size': 10,
     ]
 
     void setup() {
@@ -329,6 +332,18 @@ type Query {
         throw new AssertionError("No shared-data-loader failure in ${e}")
     }
 
+    void "a partitioned mapped loader answers by the lookup rules of the map that its batch function returns"() {
+        given: 'a batch function that answers with a case-insensitive map of rows with keys in lower case'
+        startContext(SCHEMA, SPEC, CONFIG)
+
+        when:
+        def result = get('caseless', 'one', 'ABC')
+
+        then:
+        result.errors.isEmpty()
+        result.data.caseless == ['row abc']
+    }
+
     // ---- the beans
 
     @Requires(property = 'spec.name', pattern = WITH_PARTITIONER + '|' + SPEC + '\\.two')
@@ -398,6 +413,18 @@ type Query {
 
     @Requires(property = 'spec.name', pattern = ANY)
     @Singleton
+    @Named('caselessLoader')
+    static class CaselessLoader implements MappedBatchLoader<String, String> {
+        @Override
+        CompletionStage<Map<String, String>> load(Set<String> keys) {
+            Map<String, String> rows = new TreeMap<>(String.CASE_INSENSITIVE_ORDER)
+            keys.each { rows.put(it.toLowerCase(), 'row ' + it.toLowerCase()) }
+            CompletableFuture.completedFuture(rows)
+        }
+    }
+
+    @Requires(property = 'spec.name', pattern = ANY)
+    @Singleton
     @GraphQLRootResolver
     static class Query {
         CompletionStage<List<String>> mapped(String p, List<String> keys, @Named('mappedLoader') DataLoader<String, String> loader) {
@@ -410,6 +437,10 @@ type Query {
 
         CompletionStage<List<String>> named(String p, List<String> keys, DataFetchingEnvironment environment) {
             environment.<DataLoader<String, String>> getDataLoader('mappedLoader').loadMany(keys)
+        }
+
+        CompletionStage<List<String>> caseless(String p, List<String> keys, @Named('caselessLoader') DataLoader<String, String> loader) {
+            loader.loadMany(keys)
         }
 
         CompletionStage<List<String>> global(String p, List<String> keys, @Named('globalLoader') DataLoader<String, String> loader) {
