@@ -61,6 +61,10 @@ import java.util.Map;
  * {@code *}{@code /*} and answer {@code 406} themselves for an {@code Accept} that lists neither type: if the router judged
  * {@code Accept}, it would report {@code 415} from the multipart route when the upload module is on the classpath and
  * {@code 406} when it is not.</p>
+ *
+ * <p>With {@code micronaut.graphql.tools.http.get.enabled=false} the {@code GET} route answers {@code 405} with {@code Allow: POST}.
+ * The handshake of a WebSocket endpoint at the same path is not affected: the Netty server gives it to that endpoint, never to
+ * this route.</p>
  */
 @Internal
 @Controller("${graphql.path:/graphql}")
@@ -73,6 +77,7 @@ public final class LibraryGraphQLController {
     private final GraphQLExecutionResultHandler resultHandler;
     private final GraphQLJsonSerializer serializer;
     private final boolean persistedQueries;
+    private final boolean getAllowed;
 
     LibraryGraphQLController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
                              GraphQLJsonSerializer serializer, GraphQLToolsConfiguration configuration) {
@@ -80,6 +85,7 @@ public final class LibraryGraphQLController {
         this.resultHandler = resultHandler;
         this.serializer = serializer;
         this.persistedQueries = configuration.getPersistedQueries().getMode() != PersistedQueryMode.OFF;
+        this.getAllowed = configuration.getHttp().getGet().isEnabled();
     }
 
     /**
@@ -97,6 +103,11 @@ public final class LibraryGraphQLController {
                                                       @Nullable @QueryValue("variables") String variables,
                                                       @Nullable @QueryValue("extensions") String extensions,
                                                       HttpRequest<?> request) {
+        if (!getAllowed) {
+            // Checked here and not in a filter of the path, so it holds for every request that the router gives this route.
+            return Flux.just(GraphQLHttpResponses.methodNotAllowed(serializer, request,
+                    "GET is not allowed at this endpoint. Send the request with POST."));
+        }
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
