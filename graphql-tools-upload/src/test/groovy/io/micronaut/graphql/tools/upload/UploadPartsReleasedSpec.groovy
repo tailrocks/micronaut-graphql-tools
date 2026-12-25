@@ -50,11 +50,23 @@ class UploadPartsReleasedSpec extends Specification {
     static final String MAP = '{"0":["variables.file"]}'
     static final byte[] CONTENT = ('x' * 20_000).getBytes('UTF-8')
 
+    /** The default of {@code micronaut.server.multipart.threshold}: the largest part that a server in mixed mode keeps in memory. */
+    static final int MEMORY_THRESHOLD = 10 * 1024 * 1024
+    static final int FILE_LIMIT = 12 * 1024 * 1024
+
     @Shared @TempDir Path parts
     @Shared @AutoCleanup ApplicationContext context
     @Shared @AutoCleanup HttpClient client
 
     void setupSpec() {
+        context = start(['micronaut.server.multipart.disk'    : true,
+                         'micronaut.server.multipart.location': parts.toString(),
+                         'micronaut.server.max-request-size'  : '20MB',
+                         'micronaut.server.multipart.max-file-size': FILE_LIMIT])
+        client = context.createBean(HttpClient, context.getBean(EmbeddedServer).start().URL)
+    }
+
+    private static ApplicationContext start(Map properties) {
         TypeDefinitionRegistry registry = new TypeDefinitionRegistry()
         registry.merge(new SchemaParser().parse('''
 scalar Upload
@@ -62,23 +74,26 @@ schema { query: Query mutation: Mutation }
 type Query { ping: String }
 type Mutation { singleUpload(file: Upload!): String! }
 '''))
-        context = ApplicationContext.builder(
+        ApplicationContext.builder(
                 ['spec.name'                          : SPEC_NAME,
                  'micronaut.server.host'              : '127.0.0.1',
                  'micronaut.server.port'              : -1,
-                 'micronaut.server.multipart.disk'    : true,
-                 'micronaut.server.multipart.location': parts.toString(),
                  'graphql.graphql-ws.enabled'         : false,
-                 'graphql.graphiql.enabled'           : false], 'test')
+                 'graphql.graphiql.enabled'           : false] + properties, 'test')
                 .singletons(registry)
                 .start()
-        def server = context.getBean(EmbeddedServer).start()
-        client = context.createBean(HttpClient, server.URL)
+    }
+
+    List<String> earlier
+
+    /** A file that an earlier case left behind is the failure of that case, not of the next one. */
+    void setup() {
+        earlier = stored()
     }
 
     void "no part is left after #why"() {
         when:
-        def status = post(body.call(), accept)
+        def status = post(client, body.call(), accept)
 
         then:
         status == expected
@@ -98,6 +113,102 @@ type Mutation { singleUpload(file: Upload!): String! }
         'a batch of operations'            | HttpStatus.BAD_REQUEST    | MediaType.APPLICATION_JSON  | { file(MultipartBody.builder().addPart('operations', '[' + UPLOAD + ']').addPart('map', MAP), '0').build() }
         'a part sent twice'                | HttpStatus.BAD_REQUEST    | MediaType.APPLICATION_JSON  | { upload().addPart('map', MAP).build() }
         'a media type that is not served'  | HttpStatus.NOT_ACCEPTABLE | MediaType.TEXT_HTML         | { upload().build() }
+        'a file above the file limit'      | HttpStatus.REQUEST_ENTITY_TOO_LARGE | MediaType.APPLICATION_JSON | { MultipartBody.builder().addPart('operations', UPLOAD).addPart('map', MAP).addPart('0', '0.txt', MediaType.TEXT_PLAIN_TYPE, new byte[FILE_LIMIT + 1]).build() }
+    }
+
+    void "no part is left after a successful upload with an unused text part above the memory threshold"() {
+        given:
+        def body = upload().addPart('spare', 'y' * (MEMORY_THRESHOLD + 1)).build()
+
+        when:
+        def response = client.toBlocking().retrieve(HttpRequest.POST('/graphql', body)
+                .contentType(MediaType.MULTIPART_FORM_DATA_TYPE).header('Accept', MediaType.APPLICATION_JSON), String)
+
+        then: 'the operation ran'
+        response == '{"data":{"singleUpload":"0.txt|20000"}}'
+
+        and:
+        new PollingConditions(timeout: 10).eventually {
+            assert files() == []
+        }
+    }
+
+    void "no part is left after the connection is lost in the middle of a file"() {
+        given:
+        def sender = startUpload(context)
+
+        expect: 'the server holds on disk the operations, the map and the beginning of the file'
+        new PollingConditions(timeout: 10).eventually {
+            def starts = startsOnDisk()
+            assert starts.any { it.startsWith(UPLOAD) }
+            assert starts.any { it.startsWith(MAP) }
+            assert starts.any { it.startsWith('xxxx') }
+        }
+
+        when:
+        sender.close()
+
+        then:
+        new PollingConditions(timeout: 10).eventually {
+            assert files() == []
+        }
+
+        cleanup:
+        sender?.close()
+    }
+
+    void "no part is left after the idle limit cuts a sender that stops in the middle of a file"() {
+        given:
+        def impatient = start(['micronaut.server.multipart.disk'    : true,
+                               'micronaut.server.multipart.location': parts.toString(),
+                               'micronaut.server.idle-timeout'      : '2s'])
+        impatient.getBean(EmbeddedServer).start()
+        def sender = startUpload(impatient)
+        sender.soTimeout = 30_000
+
+        when: 'the sender stays silent until the server closes the connection'
+        sender.inputStream.readAllBytes()
+
+        then:
+        new PollingConditions(timeout: 10).eventually {
+            assert files() == []
+        }
+
+        cleanup:
+        sender?.close()
+        impatient?.close()
+    }
+
+    /** Sends the operations, the map and the beginning of the file, and leaves the rest of the request unsent. */
+    private static Socket startUpload(ApplicationContext context) {
+        def socket = new Socket('127.0.0.1', context.getBean(EmbeddedServer).port)
+        def body = ['--part', 'Content-Disposition: form-data; name="operations"', '', UPLOAD,
+                    '--part', 'Content-Disposition: form-data; name="map"', '', MAP,
+                    '--part', 'Content-Disposition: form-data; name="0"; filename="0.txt"', 'Content-Type: text/plain', '',
+                    'x' * 100_000].join('\r\n')
+        def head = ['POST /graphql HTTP/1.1', 'Host: 127.0.0.1', 'Content-Type: multipart/form-data; boundary=part',
+                    'Accept: application/json', 'Content-Length: 200000', '', ''].join('\r\n')
+        socket.outputStream.write((head + body).getBytes('UTF-8'))
+        socket.outputStream.flush()
+        socket
+    }
+
+    /** A part that two owners release can make a request of this size, now and then, end without a response. */
+    void "every upload of a long row of large files is answered"() {
+        given: 'the default of the server, which keeps a part in memory'
+        def memory = start([:])
+        def sender = memory.createBean(HttpClient, memory.getBean(EmbeddedServer).start().URL)
+        def large = ('x' * 900_000).getBytes('UTF-8')
+
+        expect:
+        (1..400).every {
+            post(sender, MultipartBody.builder().addPart('operations', UPLOAD).addPart('map', MAP)
+                    .addPart('0', '0.txt', MediaType.TEXT_PLAIN_TYPE, large).build(), MediaType.APPLICATION_JSON) == HttpStatus.OK
+        }
+
+        cleanup:
+        sender?.close()
+        memory?.close()
     }
 
     private static MultipartBody.Builder upload() {
@@ -108,7 +219,7 @@ type Mutation { singleUpload(file: Upload!): String! }
         builder.addPart(name, name + '.txt', MediaType.TEXT_PLAIN_TYPE, CONTENT)
     }
 
-    private HttpStatus post(MultipartBody body, String accept) {
+    private static HttpStatus post(HttpClient client, MultipartBody body, String accept) {
         try {
             client.toBlocking().exchange(HttpRequest.POST('/graphql', body)
                     .contentType(MediaType.MULTIPART_FORM_DATA_TYPE).header('Accept', accept), String).status()
@@ -117,7 +228,17 @@ type Mutation { singleUpload(file: Upload!): String! }
         }
     }
 
+    /** The files on disk that appeared since the current case started. */
     private List<String> files() {
+        stored() - earlier
+    }
+
+    /** The beginning of each file of the current case. */
+    private List<String> startsOnDisk() {
+        files().collect { name -> Files.newInputStream(parts.resolve(name)).withCloseable { new String(it.readNBytes(UPLOAD.length()), 'UTF-8') } }
+    }
+
+    private List<String> stored() {
         Files.walk(parts).withCloseable { paths -> paths.filter { Files.isRegularFile(it) }.map { it.fileName.toString() }.toList() }
     }
 
