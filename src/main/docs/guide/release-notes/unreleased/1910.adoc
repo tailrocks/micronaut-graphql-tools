@@ -1,0 +1,1 @@
+* A generated codec of a number scalar reads a number also in a union or interface whose document selects a field before `__typename`. Before, the whole response failed to decode with `Not a string`, for example for a `Long` or a `BigDecimal` that the server sends as a number. No client code has to be generated again. See <<clientDeclarative,Declarative client>>.

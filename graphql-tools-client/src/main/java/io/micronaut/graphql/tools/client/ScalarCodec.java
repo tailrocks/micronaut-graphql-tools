@@ -161,7 +161,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
             array.finishStructure();
             return items;
         }
-        return read(decoder);
+        return read(TextualNumberDecoder.of(decoder));
     }
 
     @Override
