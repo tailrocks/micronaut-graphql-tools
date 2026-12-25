@@ -134,6 +134,20 @@ public final class ExecuteOnScenario {
     }
     // end::execute-on-loader[]
 
+    @GraphQLType
+    public static class ExecuteOnShelf {
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(ExecuteOnShelf.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class ShelfFields {
+
+        public CompletionStage<String> loaded(ExecuteOnShelf shelf, DataLoader<String, String> loader) {
+            return loader.load("shelf");
+        }
+    }
+
     @Singleton
     @GraphQLRootResolver
     @Requires(property = "tck.scenario", value = SCENARIO)
@@ -178,6 +192,21 @@ public final class ExecuteOnScenario {
 
         public ExecuteOnCrate executeOnCrate() {
             return new ExecuteOnCrate();
+        }
+
+        @ExecuteOn(OTHER)
+        public CompletionStage<String> loadedOnHop(String key, DataLoader<String, String> loader) throws InterruptedException {
+            // the load is queued after the fields of the operation were fetched
+            Thread.sleep(50);
+            return loader.load(key);
+        }
+
+        public CompletionStage<String> loadedPlain(String key, DataLoader<String, String> loader) {
+            return loader.load(key);
+        }
+
+        public ExecuteOnShelf executeOnShelf() {
+            return new ExecuteOnShelf();
         }
 
         public int requestTasks() {

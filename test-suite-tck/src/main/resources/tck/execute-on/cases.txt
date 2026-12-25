@@ -3,4 +3,6 @@ method
 async
 type-resolver-and-model
 counts
+hop-loads
+hop-loads-beside-others
 loader

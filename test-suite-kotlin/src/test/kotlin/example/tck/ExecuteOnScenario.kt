@@ -89,6 +89,17 @@ class ExecuteOnCrate {
 }
 // end::execute-on-model[]
 
+@GraphQLType
+class ExecuteOnShelf
+
+@Singleton
+@GraphQLTypeResolver(ExecuteOnShelf::class)
+@Requires(property = "tck.scenario", value = "execute-on")
+class ExecuteOnShelfFields {
+
+    fun loaded(shelf: ExecuteOnShelf, loader: DataLoader<String, String>): CompletionStage<String> = loader.load("shelf")
+}
+
 @Singleton
 @GraphQLRootResolver
 @Requires(property = "tck.scenario", value = "execute-on")
@@ -112,6 +123,17 @@ class ExecuteOnQueries(private val request: ExecuteOnRequestExecutor, private va
     fun executeOnBox(): ExecuteOnBox = ExecuteOnBox()
 
     fun executeOnCrate(): ExecuteOnCrate = ExecuteOnCrate()
+
+    @ExecuteOn(EXECUTE_ON_OTHER)
+    fun loadedOnHop(key: String, loader: DataLoader<String, String>): CompletionStage<String> {
+        // the load is queued after the fields of the operation were fetched
+        Thread.sleep(50)
+        return loader.load(key)
+    }
+
+    fun loadedPlain(key: String, loader: DataLoader<String, String>): CompletionStage<String> = loader.load(key)
+
+    fun executeOnShelf(): ExecuteOnShelf = ExecuteOnShelf()
 
     fun requestTasks(): Int = request.tasks()
 
