@@ -40,7 +40,7 @@ final class ReservedNames {
             "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when",
             "while");
 
-    private static final Set<String> GROOVY = Set.of("as", "def", "in", "trait");
+    private static final Set<String> GROOVY = Set.of("as", "def", "in", "threadsafe", "trait");
 
     private ReservedNames() {
     }
