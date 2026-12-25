@@ -25,7 +25,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /**
  * Marks a member that binds no GraphQL field and that strict mode must not report: a resolver method, a getter or
  * property of a type or input class, or an enum constant. A member marked with it is never bound, and is listed as an
- * {@code ~ignored} line of the binding manifest.
+ * {@code ~ignored} line of the binding manifest, except a member of a model class whose name is no field of the GraphQL
+ * type of that class.
  *
  * <p>On an enum constant the annotation is read when the enum has a bean introspection ({@code @Introspected}).</p>
  */

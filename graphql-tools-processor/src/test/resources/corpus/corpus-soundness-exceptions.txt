@@ -1,5 +1,5 @@
 # The documented exceptions to the soundness rule: a compile error that the startup does not report with the same code
-# and coordinate. One line per case, language and finding, with one of the eight reasons (see SoundnessExceptions); an entry
+# and coordinate. One line per case, language and finding, with one of the nine reasons (see SoundnessExceptions); an entry
 # that is not needed any more is stale and fails, and the ceiling may only go down.
 max-entries: 14
 exception/conflicting-class-mapping java unmapped-input-property Filter.extra conflicting-class-mapping

@@ -128,7 +128,7 @@ class DeclarativeClientTest extends AbstractTest {
         GraphQLResponse<Partial> response = client.partial();
 
         assertFalse(response.errors().isEmpty());
-        assertEquals(List.of("unreliable"), response.errors().getFirst().path());
+        assertEquals(List.of("unreliable"), response.errors().get(0).path());
         assertEquals("introduced introduced", response.data().introduced());
         assertNull(response.data().unreliable());
 
