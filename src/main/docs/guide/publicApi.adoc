@@ -35,6 +35,13 @@ Renaming or removing one of these names is a change that users of the build tool
 
 A type marked `(experimental)` in the tables below carries `@Experimental` (`io.micronaut.core.annotation.Experimental`). The meaning of the mark is explained in <<experimentalTypes,Types that are marked `@Experimental`>>, and every type that carries it is listed in the tables. A type without the mark is stable.
 
+[[laterReleaseAdditions]]
+== What a later release may add
+
+A later release, also a fix release such as a `1.0.N`, may add constants to a public enum, such as `BindingCode`, `CheckSeverity`, `FieldExecutionKind`, `GraphQLTransport`, `OperationType` and `StandardScalar`, and new codes, such as a new value of `extensions.code` in an error: a fix can need one. Give a `switch` over such a value a `default` branch, and a Kotlin `when` an `else` branch. Without one, a new constant reaches no branch, and a `switch` expression or an exhaustive `when` that was compiled before fails at run time.
+
+A later release may also add `default` methods to interfaces. That holds for the interfaces that the library implements and hands to the application, which are not meant to be implemented by applications, except as test doubles: `GraphQLHttpClient` with its nested `Builder` and `Managed`, `GraphQLSession`, `GraphQLWebSocketClient`, `GraphQLExecutionRequest`, `GraphQLSharedLoaderCache`, `GraphQLExceptionContext`, `MappingContext`, `DataLoaderBatchStatistics` (experimental) and `GraphQLProtectionMeasurement` (experimental). It also holds for the interfaces that applications implement, such as the customizers and `GraphQLProtectionListener` (experimental): a method that is added to one of them always has a default.
+
 == The modules
 
 === micronaut-graphql-tools
