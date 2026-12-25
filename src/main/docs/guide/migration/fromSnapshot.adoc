@@ -13,7 +13,7 @@ Snippets are Java. The same changes apply to Kotlin and Groovy classes.
 | Change | What breaks | How to fix
 | BC-01 `List<CompletionStage<T>>` | Startup fails with `[unsupported-return-type]`. Before, the client received the future's `toString()`. | Return `CompletionStage<List<T>>`.
 | BC-02 wrapper, `Optional` and `Publisher` placement | Startup fails for `Optional` on a non-null type, misplaced or repeated wrappers, a `Publisher` of many values on a field that is not a list (a `Mono`, and a `Flux` on a list field, work since 1.0.0-M4), and a subscription field that does not return `Publisher`. | Remove `Optional` from non-null types. `Publisher` on other fields is adapted since 1.0.0-M4: return a `Mono` for a single value and a `Flux` on a list field; see the return types section of the Type System page.
-| BC-03 build and publishing | The library compiles to Java 17 bytecode, and nothing is published to Maven Central. The published POM and the extended-scalars version changed. | Run the library on Java 17 or newer. Build the full project on JDK 21 or newer, because the processor module needs it. Build and publish the library yourself. If you pin extended-scalars, pin the version your build resolves.
+| BC-03 build and publishing | The library compiles to Java 25 bytecode (the 1.x line to Java 17), and nothing is published to Maven Central. The published POM and the extended-scalars version changed. | Build and run on JDK 25 or newer (for the 1.x line, see the guide of 1.x). Build and publish the library yourself. If you pin extended-scalars, pin the version your build resolves.
 | BC-04 `@Inherited` resolver stereotypes | A subclass of a resolver bean is a resolver too, which can make two resolvers bind one field. | Annotate the subclass with `@Replaces(<original>.class)`.
 | BC-05 interface with its own introspection | A getter that only an implementation declares no longer binds. Startup fails. | Declare the getter on the interface.
 | BC-06 member mapped outside the declared Java type | Startup fails when a union member or implementation maps to a Java type that cannot be the field's Java interface. | Map the member to a class that fits the field's declared Java interface.
@@ -143,11 +143,11 @@ public Mono<String> greeting() {
 
 Before, the build required Java 21, and the published POM declared extended-scalars 21.0 (it was 20.2 before).
 
-Now the library compiles to Java 17 bytecode (`--release 17`). The project's CI builds it on JDK 21 and 25. Nothing is published to Maven Central or to a snapshot repository.
+Now the library compiles to Java 25 bytecode (`--release 25`), and the project's CI builds it on JDK 25. The 1.x line compiles to Java 17 bytecode. Nothing is published to Maven Central or to a snapshot repository.
 
 Status: not covered by #79.
 
-Fix: run the library on Java 17 or newer. Build the full project, including `graphql-tools-processor`, on JDK 21 or newer; on JDK 17 only the library module can be checked. To use the library, build and publish it to a local or private repository. If you pin `graphql-java-extended-scalars`, pin the version your build resolves: check it with `./gradlew dependencies`.
+Fix: build and run on JDK 25 or newer. To use the library, build and publish it to a local or private repository. If you pin `graphql-java-extended-scalars`, pin the version your build resolves: check it with `./gradlew dependencies`.
 
 === BC-04: `@Inherited` resolver stereotypes
 
@@ -820,7 +820,7 @@ micronaut:
 
 Then read the `!` lines of the binding manifest, and fix, annotate with `@GraphQLIgnore`, or allow each one. The compile-time visitor reads `@GraphQLIgnore` and applies the same rules.
 
-When the runtime findings are fixed, add `graphql-tools-processor` to the build. It needs its own build option, `-Amicronaut.graphql.tools.processor.schema.dirs=<directory of the SDL files>` (see the Compile-Time Verification page). It does not read the runtime settings above, and it needs JDK 21 or newer to build.
+When the runtime findings are fixed, add `graphql-tools-processor` to the build. It needs its own build option, `-Amicronaut.graphql.tools.processor.schema.dirs=<directory of the SDL files>` (see the Compile-Time Verification page). It does not read the runtime settings above.
 
 == Entries for 1.0.0-M4
 

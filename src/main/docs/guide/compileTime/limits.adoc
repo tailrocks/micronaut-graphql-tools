@@ -17,14 +17,14 @@ The visitor checks one resolver class at a time, with the per-class rules that t
 
 *One finding of a batch loader.* The visitor claims `@ExecuteOn`, so that it sees a batch loader that carries no other annotation of the library. A bean that implements `BatchLoader`, `BatchLoaderWithContext`, `MappedBatchLoader` or `MappedBatchLoaderWithContext` and has `@ExecuteOn` on its `load` method gets the warning `execute-on-load-method`, because the library reads the annotation from the class (<<loaderExecutor,A batch function on an executor>>). The check needs no schema directory. Any other class that carries `@ExecuteOn` is read like every other class the visitor sees, and a failure to read a class for this check never fails the build: the warning is only missing. Because the visitor claims `@ExecuteOn`, a module whose only annotation of the library is `@ExecuteOn` also gets the checks that the visitor makes when it starts: an option that is unknown or invalid, and a schema directory that does not exist, fail its build.
 
-Every compile-time check is the same in the three languages. The corpus compiles each case in each language the case has a directory for and compares the findings with one expected file; a language that differs needs an entry in {corpus}/corpus-language-differences.txt[`corpus-language-differences.txt`], and the list is empty and may only shrink ({repo}/graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/BindingCorpusSpec.groovy[`BindingCorpusSpec`]).
+Every compile-time check is the same in the three languages. The corpus compiles each case in each language the case has a directory for and compares the findings with one expected file; a language that differs needs an entry in {corpus}/corpus-language-differences.txt[`corpus-language-differences.txt`], and the list has one entry and may only shrink: the Groovy compiler stops at the first error of a compilation, so it shows one finding where Java and Kotlin show all ({repo}/graphql-tools-processor/src/test/groovy/io/micronaut/graphql/tools/corpus/BindingCorpusSpec.groovy[`BindingCorpusSpec`]).
 
 [[compileTimeSoundness]]
 === The soundness rule
 
-A compile-time error is a finding that the startup also reports at its default severity, with the same code and the same coordinate. The compile-time check never reads the severity settings (`strict`, `checks.<code>` and `allow.*` of the runtime): the five checks above are errors at compile time even where a runtime setting would relax them. A build that is rejected by a check a runtime setting relaxes is rejected on purpose, and the way out is an annotation (see below).
+A compile-time error is a finding that the startup also reports at its default severity, with the same code and the same coordinate. The compile-time check never reads the severity settings (`strict`, `checks.<code>` and `allow.*` of the runtime): the five checks above are errors at compile time even where a runtime setting would relax them. A build that is rejected by a check a runtime setting relaxes is rejected on purpose, and the way out is an annotation, except for `nullable-primitive` (see below).
 
-The corpus asserts the rule for every case and language (`BindingCorpusSpec`, rule 5 of the {repo}/graphql-tools-processor/src/test/resources/corpus/README.md[corpus README]). Nine documented exceptions remain, most of them cases where the build also fails at startup, but with another code first. They are in {corpus}/corpus-soundness-exceptions.txt[`corpus-soundness-exceptions.txt`] with a reason each, and the list may only shrink:
+The corpus asserts the rule for every case and language (`BindingCorpusSpec`, rule 5 of the {repo}/graphql-tools-processor/src/test/resources/corpus/README.md[corpus README]). Ten documented exceptions remain, most of them cases where the build also fails at startup, but with another code first. They are in {corpus}/corpus-soundness-exceptions.txt[`corpus-soundness-exceptions.txt`] with a reason each, and the list may only shrink:
 
 * two resolver classes bind one root field (the startup reports the ambiguity first);
 * a `GraphQLRuntimeWiringCustomizer` claims the field (the startup binds no method to it);
@@ -34,7 +34,8 @@ The corpus asserts the rule for every case and language (`BindingCorpusSpec`, ru
 * a `SchemaMappingDictionary` entry wins over two classes that match one object type by name (the startup passes, and the compile-time check reports `[ambiguous-type-class]`);
 * a `SchemaMappingDictionary` entry names the class of a union member or interface implementation that `@GraphQLType(name)` maps to a disjoint class (the startup lets the entry win and binds the member);
 * a `SchemaMappingDictionary` entry maps an object type to a class, and an unrelated Kotlin class named like the type implements a guarded interface without declaring the guard (the startup never binds that class and passes, and the compile-time check reports `[hand-written-guard-not-declared]`; see <<compileTimeHandWrittenDictionary,Hand-written Kotlin classes and the dictionary>>);
-* a Kotlin nullability mismatch, which only the compiler can see (see <<kotlinNullability,Kotlin nullability>>): the startup reports nothing.
+* a Kotlin nullability mismatch, which only the compiler can see (see <<kotlinNullability,Kotlin nullability>>): the startup reports nothing;
+* a Kotlin class under KSP inherits one property from two or more interface declarations, one of them guarded (`hand-written-repeated-declaration`): no KSP build of it passes, also not with `checks=false`, so the startup never sees it.
 
 === Kotlin nullability
 
@@ -95,7 +96,7 @@ A build that keeps resolver classes in feature modules applies the processor in 
 
 *What needs the whole program never fails at compile time*: a field that no resolver binds (the resolver may be in another module), two modules that resolve one field, a type that nothing reaches, the dictionary and the directives. The visitor never reports a field as unbound because no resolver is in the module. Startup or <<compileTimePostCompile,post-compile verification>>, which sees every module, reports these with the coordinate (`field-not-bound`, `multiple-methods-found`, and the other codes whose `Compile time` column says `no`).
 
-The schema is a directory of each module that applies the processor: the module sets `schema.dirs` to the directory that holds the schema, for example the source directory of the schema module. A schema that exists only inside a jar of the classpath (`classpath*:` at startup) cannot be read by a compiler plug-in, so a module with resolvers and no directory fails with `[processor-schema-not-configured]`; the explicit way out is `checks=false` there, and the startup still checks everything. Each module also sets `module.dir` to its own project directory (see <<compileTimeOptions,Options>>), as in these snippets:
+The schema is a directory of each module that applies the processor: the module sets `schema.dirs` to the directory that holds the schema, for example the source directory of the schema module. A schema that exists only inside a jar of the classpath (`classpath*:` at startup) cannot be read by a compiler plug-in, so a module with resolvers and no directory fails with `[processor-schema-not-configured]`; the explicit way out is `checks=false` there, and the startup still checks the resolvers. Each module also sets `module.dir` to its own project directory (see <<compileTimeOptions,Options>>), as in these snippets:
 
 [source,kotlin]
 ----
@@ -126,7 +127,7 @@ A customizer (a `GraphQLSchemaMappingDictionaryCustomizer`, a `GraphQLRuntimeWir
 
 === The escape hatches at compile time
 
-The way out of a compile-time check is an annotation on the code, not a setting: the compile-time check does not read `strict`, `checks.<code>` or `allow.*`. `@GraphQLArgument("<name>")` binds a parameter whose name is not the argument's, `@GraphQLSchemaCoordinate` binds a method to a field explicitly, `@GraphQLIgnore` takes a public method out of binding, and `@Introspected` on the class makes it introspected (see above). `checks=false` is the one switch for a whole compilation.
+The way out of a compile-time check is an annotation on the code, not a setting: the compile-time check does not read `strict`, `checks.<code>` or `allow.*`. `@GraphQLArgument("<name>")` binds a parameter whose name is not the argument's, `@GraphQLSchemaCoordinate` binds a method to a field explicitly, `@GraphQLIgnore` takes a public method out of binding, and `@Introspected` on the class makes it introspected (see above). `checks=false` is the one switch for a whole compilation. `nullable-primitive` has no such annotation: use the wrapper class or make the schema type non-null. A build that runs the checks cannot keep the primitive, also when `checks.nullable-primitive` is `warn` at startup.
 
 === Parameter names
 
