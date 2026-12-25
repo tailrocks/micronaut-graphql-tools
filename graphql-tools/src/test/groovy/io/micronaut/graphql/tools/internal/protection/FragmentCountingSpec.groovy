@@ -29,6 +29,8 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
@@ -155,6 +157,37 @@ type Node {
 
         cleanup:
         detach(appender)
+    }
+
+    void "a listener is told the numbers of #mode fragments"() {
+        given:
+        startContext(SCHEMA, 'FragmentCountingSpec', ['micronaut.graphql.tools.protection.count-fragments': mode,
+                                                      'spec.listener'                                     : true])
+        Listener.HEARD.clear()
+
+        when:
+        def result = executeQuery('{ node { ...F child { ...F } } } fragment F on Node { name }')
+
+        then:
+        result.errors.isEmpty()
+        Listener.HEARD == [[depth, complexity]]
+
+        where:
+        mode           || depth | complexity
+        'deduplicated' || 2     | 3
+        'expanded'     || 3     | 4
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'FragmentCountingSpec')
+    @Requires(property = 'spec.listener')
+    static class Listener implements GraphQLProtectionListener {
+        static final List<List> HEARD = Collections.synchronizedList([])
+
+        @Override
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            HEARD << [measurement.depth(), measurement.complexity()]
+        }
     }
 
     void "with expanded fragments the limits measure an operation with a null argument, and the field reports it"() {

@@ -46,6 +46,7 @@ An application `GraphQL` bean makes the library step aside: it does not create i
 |The limit on the number of fragment definitions of a document |`micronaut.graphql.tools.protection.max-fragments`
 |The parsed-document cache |`micronaut.graphql.tools.protection.document-cache-size`
 |The introspection switch |`micronaut.graphql.tools.protection.introspection`
+|The `GraphQLProtectionListener` beans |`micronaut.graphql.tools.protection` (see <<protection,Protection>>)
 |The field timeouts |`micronaut.graphql.tools.execution.field-timeout` and `field-timeouts`
 |The library's exception handler, with its mappers and details setting |see <<errors,Errors>>
 |The `Instrumentation` beans, and `ObserverInstrumentation`, the library's own bean that exists when a `RequestObserver` bean exists (the metrics and tracing modules add observers) |see <<observability,Observability>>
@@ -101,4 +102,4 @@ The chains and what the order means for each:
 [[experimentalTypes]]
 == Types that are marked `@Experimental`
 
-`io.micronaut.core.annotation.Experimental` marks an API that can still change within the 1.0 line. The <<publicApi,Public API>> page marks it. Two types of the library carry it: `DataLoaderBatchStatistics` and `GraphQLGeneratedBindings`. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.
+`io.micronaut.core.annotation.Experimental` marks an API that can still change within the 1.0 line. The <<publicApi,Public API>> page marks it. Four types of the library carry it: `DataLoaderBatchStatistics`, `GraphQLGeneratedBindings`, `GraphQLProtectionListener` and `GraphQLProtectionMeasurement`. A change to it is listed on the page of breaking changes like any other. `GraphQLContextContributor`, `GraphQLFieldFetcherDecorator`, `GraphQLConnectionInterceptor` and `GraphQLTransport` are stable since 1.0.0-M5, and the breaking-change policy covers them.
