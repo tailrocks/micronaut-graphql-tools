@@ -38,6 +38,7 @@ import reactor.core.publisher.Mono
 import reactor.core.scheduler.Schedulers
 import spock.lang.Shared
 
+import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
@@ -79,7 +80,7 @@ type Event {
 """
 
     static volatile ExecutorService fields
-    /** Completed when the client has every event of the operation; its source completes then. */
+    /** Completed when the client has every event of the operation; its source completes a short time later. */
     static final Map<String, CompletableFuture<Boolean>> delivered = new ConcurrentHashMap<>()
     Map<String, AtomicInteger> events = new ConcurrentHashMap<>()
 
@@ -110,7 +111,7 @@ type Event {
         subscribe(handler, session, '1', start, field)
 
         then:
-        await('1') || events['1'].get() == COUNT
+        await('1')
         def mine = written.findAll { it.id == '1' }
         mine*.type == [data] * (mine.size() - 1) + [end]
         List<Integer> numbers = mine.findAll { it.type == data }.collect { it.payload.data[field].late as int }
@@ -145,7 +146,7 @@ type Event {
         subscribe(handler, session, '2', start, 'events')
 
         then:
-        await('2') || events['2'].get() == COUNT
+        await('2')
         written.findAll { it.id == '2' && it.type == data }.collect { it.payload.data.events.late as int }.toSet() == (1..COUNT).toSet()
         List<Integer> first = written.findAll { it.id == '1' && it.type == data }.collect { it.payload.data.events.late as int }
         first.toSet().size() == first.size()
@@ -168,11 +169,13 @@ type Event {
         }
 
         /**
-         * Completes after the client has the last event: a source that completes while a field of its last event is just
-         * completing can leave the operation without an end in graphql-java before 26.
+         * Completes a short time after the client has the last event, on another thread than the one that writes it. A source
+         * that completes while the last field of an event is just completing can leave the operation without an end in
+         * graphql-java before 26, and the client can have that event while graphql-java is still completing its field.
          */
         Publisher<Event> events(String id) {
             Mono<Boolean> all = Mono.fromFuture(OverlappingEventsSpec.delivered.computeIfAbsent(id) { new CompletableFuture<Boolean>() })
+                    .delayElement(Duration.ofMillis(200))
             numbered().concatWith(all.then(Mono.<Event> empty()))
         }
 
