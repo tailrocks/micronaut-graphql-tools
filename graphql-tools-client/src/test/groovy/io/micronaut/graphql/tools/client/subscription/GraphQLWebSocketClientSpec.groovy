@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client.subscription
 import io.micronaut.context.ApplicationContext
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
+import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutException
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException
@@ -80,7 +81,7 @@ class GraphQLWebSocketClientSpec extends Specification {
         new DefaultGraphQLWebSocketClient(
                 context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$serverPort")), null, context),
                 context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
-                IMPATIENT, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults, '/subscriptions')
+                IMPATIENT, null, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults, '/subscriptions')
     }
 
     private static GraphQLRequest<Tick> ticks(Map variables = [:]) {
@@ -240,6 +241,80 @@ class GraphQLWebSocketClientSpec extends Specification {
     void "the server closing the connection normally after the results completes the stream"() {
         expect:
         collect(clients.stub.subscribe(ticks(end: 'close', count: 2), payload(label())))*.data() == [new Tick(1), new Tick(2)]
+    }
+
+    /** A context whose HTTP client closes a connection on which nothing is sent or received for two seconds. */
+    private ApplicationContext quietLimit(String key) {
+        ApplicationContext.run([
+                'micronaut.http.services.stub.url'                                   : "http://localhost:$port".toString(),
+                'micronaut.http.services.based.url'                                  : "http://localhost:$port".toString(),
+                'micronaut.http.services.based.path'                                 : '/ws-base/',
+                (key)                                                                : '2s',
+                'micronaut.graphql.tools.client.subscriptions.connection-ack-timeout': '30s',
+        ])
+    }
+
+    /**
+     * The core of the build reports its own close of an idle connection with the code 1000, like a close of the server, and the client
+     * turns that into a timeout. The floor of the core line reports 1006, which fails the stream by itself.
+     */
+    private static void assertIdleFailure(GraphQLClientException e) {
+        if (e instanceof GraphQLSubscriptionException) {
+            assert e.closeCode == 1006
+        } else {
+            assert e instanceof GraphQLTransportException
+            assert e.timeout
+            assert e.code == 'transport-timeout'
+            assert e.message.contains('read-idle-timeout')
+        }
+    }
+
+    void "a quiet subscription that the client closes after #key fails, and does not complete"() {
+        given: "a server that sends one result and then nothing"
+        def label = label()
+        def limited = quietLimit(key)
+        def seen = []
+
+        when:
+        Flux.from(limited.getBean(Clients).stub.subscribe(ticks(end: 'hang', count: 1), payload(label)))
+                .doOnNext { seen << it }.blockLast(Duration.ofSeconds(20))
+
+        then:
+        def e = thrown(GraphQLClientException)
+        assertIdleFailure(e)
+        seen*.data() == [new Tick(1)]
+
+        cleanup:
+        limited.close()
+
+        where:
+        key << ['micronaut.http.services.stub.read-idle-timeout', 'micronaut.http.client.read-idle-timeout']
+    }
+
+    void "a quiet declarative subscription that the client closes fails too"() {
+        given:
+        def limited = quietLimit('micronaut.http.services.based.read-idle-timeout')
+
+        when:
+        Flux.from(limited.getBean(BasedTicks.Default).field(1, 'hang', label())).blockLast(Duration.ofSeconds(20))
+
+        then:
+        def e = thrown(GraphQLClientException)
+        assertIdleFailure(e)
+
+        cleanup:
+        limited.close()
+    }
+
+    void "a server that closes the connection with 1000 within the idle timeout still completes the stream"() {
+        given:
+        def limited = quietLimit('micronaut.http.services.stub.read-idle-timeout')
+
+        expect:
+        collect(limited.getBean(Clients).stub.subscribe(ticks(end: 'close', count: 2), payload(label())))*.data() == [new Tick(1), new Tick(2)]
+
+        cleanup:
+        limited.close()
     }
 
     void "cancelling sends complete and closes the connection with 1000"() {
@@ -572,7 +647,7 @@ class GraphQLWebSocketClientSpec extends Specification {
                     } as org.reactivestreams.Publisher
                 } as java.lang.reflect.InvocationHandler)
         def client = new io.micronaut.graphql.tools.client.internal.ws.DefaultGraphQLWebSocketClient(heldTransport, base.@codec,
-                base.@scheduler, base.@ackTimeout, base.@maxPendingResults, base.@path)
+                base.@scheduler, base.@ackTimeout, base.@idleTimeout, base.@maxPendingResults, base.@path)
         def subscription = new CompletableFuture<Subscription>()
         def signals = new java.util.concurrent.CopyOnWriteArrayList<String>()
         client.subscribe(ticks(), null, { r -> r.header(StubSocket.HANDSHAKE_LABEL, label) } as java.util.function.Consumer).subscribe(new Subscriber<GraphQLResponse<Tick>>() {

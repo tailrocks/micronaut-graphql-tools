@@ -20,7 +20,9 @@ import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationMetadataDelegate;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.client.ServiceHttpClientConfiguration;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.inject.qualifiers.Qualifiers;
@@ -28,6 +30,7 @@ import jakarta.inject.Singleton;
 
 import java.lang.annotation.Annotation;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Optional;
 
 /**
@@ -158,6 +161,21 @@ public final class ServiceEndpoints {
                         + " to micronaut.http.services." + id + ".path");
             }
         }
+    }
+
+    /**
+     * Returns the {@code read-idle-timeout} of the configuration that the registry gives the transport of a client: the class of
+     * {@code @GraphQLClient(configuration)}, else the configuration named after the service id, else the default one.
+     *
+     * @param metadata the annotation metadata of the client
+     * @return the timeout, or {@code null} when the configuration has none
+     */
+    public @Nullable Duration readIdleTimeout(AnnotationMetadata metadata) {
+        HttpClientConfiguration configuration = metadata.classValue(Client.class, "configuration")
+                .map(type -> (HttpClientConfiguration) beanContext.getBean((Class<?>) type))
+                .or(() -> beanContext.findBean(HttpClientConfiguration.class, Qualifiers.byName(id(metadata))))
+                .orElseGet(() -> beanContext.getBean(HttpClientConfiguration.class));
+        return configuration.getReadIdleTimeout().orElse(null);
     }
 
     /**

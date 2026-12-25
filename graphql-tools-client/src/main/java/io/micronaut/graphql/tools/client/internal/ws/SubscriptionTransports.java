@@ -58,7 +58,7 @@ public final class SubscriptionTransports {
      */
     public DefaultGraphQLWebSocketClient create(AnnotationMetadata metadata) {
         return new DefaultGraphQLWebSocketClient(registry.getWebSocketClient(endpoints.transportMetadata(metadata)), codec,
-                scheduler, subscriptions.getConnectionAckTimeout(), subscriptions.getMaxPendingResults(),
+                scheduler, subscriptions.getConnectionAckTimeout(), endpoints.readIdleTimeout(metadata), subscriptions.getMaxPendingResults(),
                 endpoints.webSocketPath(metadata));
     }
 }

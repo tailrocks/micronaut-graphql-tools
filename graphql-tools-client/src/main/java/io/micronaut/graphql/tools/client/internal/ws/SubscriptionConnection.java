@@ -24,6 +24,7 @@ import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutExce
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLSubscriptionOverflowException;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.json.tree.JsonNode;
@@ -37,6 +38,7 @@ import org.reactivestreams.Subscription;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -68,6 +70,8 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private final GraphQLCodec codec;
     private final TaskScheduler scheduler;
     private final Duration ackTimeout;
+    /** The time without a frame after which the HTTP client closes the connection itself, or zero when it never does. */
+    private final long idleNanos;
     private final int maxPendingResults;
     private final String initMessage;
     private final String subscribeMessage;
@@ -88,16 +92,20 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private State state = State.CONNECTING;
     private WebSocketSession session;
     private ScheduledFuture<?> timer;
+    /** When the last message was received or sent, as {@link System#nanoTime()}. */
+    private volatile long lastMessage;
     private Subscription connecting;
 
     SubscriptionConnection(WebSocketClient client, MutableHttpRequest<?> handshake, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
-                           int maxPendingResults, String initMessage, String subscribeMessage, Function<JsonNode, GraphQLResponse<R>> decoder,
-                           Subscriber<? super GraphQLResponse<R>> subscriber) {
+                           @Nullable Duration idleTimeout, int maxPendingResults, String initMessage, String subscribeMessage,
+                           Function<JsonNode, GraphQLResponse<R>> decoder, Subscriber<? super GraphQLResponse<R>> subscriber) {
         this.client = client;
         this.handshake = handshake;
         this.codec = codec;
         this.scheduler = scheduler;
         this.ackTimeout = ackTimeout;
+        // whole milliseconds, as the idle handler of the HTTP client counts them: below one it installs no timer
+        this.idleNanos = idleTimeout == null ? 0 : TimeUnit.MILLISECONDS.toNanos(Math.max(0, idleTimeout.toMillis()));
         this.maxPendingResults = maxPendingResults;
         this.initMessage = initMessage;
         this.subscribeMessage = subscribeMessage;
@@ -188,6 +196,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
 
     @Override
     public void onMessage(String message) {
+        lastMessage = System.nanoTime();
         try {
             JsonNode root = codec.readTree(message);
             JsonNode type = root.isObject() ? root.get("type") : null;
@@ -239,11 +248,18 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         if (code == GraphQLConnectionRejectedException.CLOSE_CODE) {
             finish(new GraphQLConnectionRejectedException(text));
         } else if (code == NORMAL && current == State.ACTIVE) {
-            finish(null);
+            // the HTTP client closes a connection that was idle too long with the same code, and reports it here like a close of the server
+            finish(idleNanos > 0 && System.nanoTime() - lastMessage >= idleNanos ? idleFailure() : null);
         } else {
             finish(new GraphQLSubscriptionException("The server closed the connection with the close code " + code
                     + (text == null || text.isEmpty() ? "" : ": " + text), code, text));
         }
+    }
+
+    private GraphQLTransportException idleFailure() {
+        return new GraphQLTransportException("The connection timed out: nothing was received or sent for the read-idle-timeout of the HTTP client ("
+                + Duration.ofNanos(idleNanos) + "), and the server did not complete the subscription", GraphQLTransportException.NO_STATUS, null,
+                true, null);
     }
 
     @Override
@@ -413,6 +429,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             }
             return;
         }
+        lastMessage = System.nanoTime();
         try {
             current.sendAsync(message).whenComplete((sent, error) -> {
                 pendingPongs.decrementAndGet();
@@ -430,6 +447,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         if (current == null || !current.isOpen()) {
             return;
         }
+        lastMessage = System.nanoTime();
         try {
             current.sendAsync(message).whenComplete((sent, error) -> {
                 if (error != null) {
