@@ -225,6 +225,25 @@ sourceSets.main {
     resources.srcDir(sharedSchemaRoot)
 }
 
+// Open interfaces with field names whose accessor Micronaut introspects under another name (iOSVersion, aB, Upper): an application binds them.
+val generateAccessorNames = tasks.register<GenerateServerCode>("generateAccessorNames") {
+    description = "Generates the open interfaces and models with unusual accessor names."
+    schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/accessor-names/accessor-names-types"))
+    generatorOptions.set(listOf(
+        "packageName=example.accessornames",
+        "interfaceTypes.size=1", "interfaceTypes.0=@asInterface",
+        "identifierMappings.AccessorDevice.iPadVersion=ipadVersion"))
+    launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
+    generatorClasspath.from(serverCodegen)
+    sourcesDirectory.set(layout.buildDirectory.dir("generated/accessorNames/java"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/accessorNames/resources"))
+    doFirst { cleanOutputs() }
+}
+sourceSets.test {
+    java.srcDir(generateAccessorNames.flatMap { it.sourcesDirectory })
+    resources.srcDir(rootProject.layout.projectDirectory.dir("config/codegen-suites/accessor-names"))
+}
+
 abstract class GraphQLSchemaDirs : CommandLineArgumentProvider {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -247,7 +266,7 @@ tasks.named<JavaCompile>("compileJava") {
 
 tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgumentProviders.add(objects.newInstance<GraphQLSchemaDirs>().apply {
-        dirs.from(files(sharedSchema, rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/query"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/query")))
+        dirs.from(files(sharedSchema, rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/query"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/generator"), rootProject.layout.projectDirectory.dir("config/codegen-suites/data-loader-parameters/query"), rootProject.layout.projectDirectory.dir("config/codegen-suites/accessor-names/accessor-names-types"), rootProject.layout.projectDirectory.dir("config/codegen-suites/accessor-names/accessor-names-query")))
         moduleDir.set(layout.projectDirectory)
     })
 }
