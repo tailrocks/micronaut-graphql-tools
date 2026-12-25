@@ -263,7 +263,10 @@ final class JavaEmitter implements Emitter {
             boolean mappedDeprecated = DeprecatedAnnotationMapping.mapsTo(field.directives(), options,
                     DeprecatedAnnotationMapping.JAVA_ANNOTATION);
             documentation(accessor, field.docs(), mappedDeprecated);
-            if (!field.sdlName().equals(field.name())) {
+            // the introspection names the property after the accessor (getIOSVersion is IOSVersion, Upper() is upper), so an accessor
+            // that renames it says so
+            boolean renames = bean ? getterChangesPropertyName(field) : !field.name().equals(BeanAccessors.decapitalize(field.name()));
+            if (!field.sdlName().equals(field.name()) || renames) {
                 accessor.addAnnotation(graphQlField(field.sdlName()));
             }
             directiveAnnotations(field.directives(), options).forEach(accessor::addAnnotation);
