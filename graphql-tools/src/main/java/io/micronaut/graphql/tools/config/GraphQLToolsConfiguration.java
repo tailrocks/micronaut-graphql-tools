@@ -462,7 +462,11 @@ public class GraphQLToolsConfiguration {
         /** The default of {@link #getDocumentCacheSize()}. */
         public static final int DEFAULT_DOCUMENT_CACHE_SIZE = 1000;
 
+        /** The default of {@link #getMaxFragments()}. */
+        public static final int DEFAULT_MAX_FRAGMENTS = 200;
+
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
+        private int maxFragments = DEFAULT_MAX_FRAGMENTS;
         private int maxDepth;
         private int maxComplexity;
         private boolean maxDepthObserveOnly;
@@ -489,6 +493,26 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".protection.document-cache-size must not be negative: " + documentCacheSize);
             }
             this.documentCacheSize = documentCacheSize;
+        }
+
+        /**
+         * @return the most fragment definitions that a document may have, {@code 0} for no limit
+         */
+        public int getMaxFragments() {
+            return maxFragments;
+        }
+
+        /**
+         * Sets the most fragment definitions that a document may have. A document with more, used by an operation or not, is
+         * answered with a GraphQL error and none of its operations is run. {@code 0} means no limit. Default: {@code 200}.
+         *
+         * @param maxFragments the maximum number of fragment definitions
+         */
+        public void setMaxFragments(int maxFragments) {
+            if (maxFragments < 0) {
+                throw new IllegalArgumentException(PREFIX + ".protection.max-fragments must not be negative: " + maxFragments);
+            }
+            this.maxFragments = maxFragments;
         }
 
         /**

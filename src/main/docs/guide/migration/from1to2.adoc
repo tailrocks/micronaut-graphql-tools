@@ -122,6 +122,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | The transport that `GraphQLHttpClient.builder()` creates when it is given neither `httpClient(...)` nor `httpClientConfiguration(...)` no longer follows redirects. On 1.x it followed them, so the request was sent again, with its headers, to the host that the answer names (for a 307 or 308 the same POST).
 | Programmatic clients that are built with `GraphQLHttpClient.builder()` and call a server behind a redirecting gateway or an HTTP-to-HTTPS front. Clients injected with `@GraphQLClient` and transports that you supply with `httpClient(...)` are not changed.
 | To keep following redirects, pass an `HttpClientConfiguration` with `followRedirects` on to `httpClientConfiguration(...)`. Otherwise a 3xx status now ends the call with a `GraphQLTransportException` that carries the status and the `Location` header, so point the endpoint at the final URL. See <<clientOwnedTransport>>.
+| `protection.max-fragments`, a limit on the number of fragment definitions of a document, is `200` by default. On 1.x the default is `0`, no limit.
+| Clients that send a document with more than 200 fragment definitions; it is answered with an error of the classification `ExecutionAborted`.
+| Raise the value, or set it to `0` for no limit. See <<protection,Protection>>.
+
 |===
 
 [[inputValuePresence]]
