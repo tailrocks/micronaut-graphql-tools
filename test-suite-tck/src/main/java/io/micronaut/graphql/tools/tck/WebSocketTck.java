@@ -973,6 +973,18 @@ public final class WebSocketTck {
             Map<String, Object> error = socket.next();
             expect("error", error.get("type"), "a query that does not validate: " + error);
         }
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            String two = "query A { onEventLoop } query B { onEventLoop }";
+            socket.send(Map.of("id", "1", "type", "subscribe", "payload", Map.of("query", two, "operationName", "Unknown")));
+            Map<String, Object> unknown = socket.next();
+            expect("error", unknown.get("type"), "an unknown operation name: " + unknown);
+            expect("Unknown operation named 'Unknown'.", Wire.path(unknown, "payload", 0, "message"), unknown);
+            socket.subscribe("2", two);
+            Map<String, Object> missing = socket.next();
+            expect("error", missing.get("type"), "no operation name for two operations: " + missing);
+            expect("Must provide operation name if query contains multiple operations.", Wire.path(missing, "payload", 0, "message"), missing);
+        }
     }
 
     // A publisher that fails with an exception that has no mapper ends the operation with the generic error, which the
