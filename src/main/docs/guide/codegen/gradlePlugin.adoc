@@ -25,6 +25,8 @@ An option that is an enum in the generator is a property of an enum of the plugi
 
 The TestKit scenarios of the plugin build each way of getting the plugin with a sample project: `PublishingFunctionalSpec`: a repository through its marker, Maven Local filled by `publishToMavenLocal`, and the included build.
 
+The generation task reads each entry of `schemaDirs` that is a directory when it runs. It names each other entry in a warning and generates from the rest. When no entry is a directory, the task fails and names them.
+
 [[codegenGradlePluginDsl]]
 == Assignment in the two DSLs
 

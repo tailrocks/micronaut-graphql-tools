@@ -1,0 +1,1 @@
+* Gradle plugin: an entry of `schemaDirs` that is not a directory, such as a mistyped path, is named: in a warning when the generation reads other directories, and in the failure when it has none. It was left out without a message, so the generated code lacked its types.

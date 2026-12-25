@@ -182,6 +182,51 @@ type Library {
         !text.contains('Book')
     }
 
+    def "a configured schema directory that does not exist is named in a warning on Gradle #gradle"() {
+        given:
+        settings()
+        write('schema/books/schema.graphqls', SCHEMA)
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; schemaDirs.from("schema/books", "schema/typo") }'))
+
+        when:
+        def result = build(gradle, 'generateGraphQL', CONFIGURATION_CACHE)
+
+        then:
+        result.task(':generateGraphQL').outcome.name() == 'SUCCESS'
+        result.output.contains("The schema directory schema/typo of the spec 'main' is not a directory, so no schema is read from it.")
+        !result.output.contains('schema/books of the spec')
+        !cacheProblems(result)
+
+        where:
+        gradle << GRADLE_VERSIONS
+    }
+
+    def "the failure names the configured schema directories when none of them exists"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; schemaDirs.from("schema/typo", "src/main/resources/graphql/schema.graphqls") }'))
+
+        when:
+        def result = buildAndFail(CURRENT, 'generateGraphQL')
+
+        then:
+        result.output.contains('No GraphQL schema directory found. None of these is a directory: schema/typo, src/main/resources/graphql/schema.graphqls.')
+    }
+
+    def "no warning names the default schema directory of a project that has none"() {
+        given:
+        settings()
+        write('build.gradle.kts', kotlinBuild())
+
+        when:
+        def result = buildAndFail(CURRENT, 'generateGraphQL')
+
+        then:
+        result.output.contains('No GraphQL schema directory found. Put the schema in src/main/resources/graphql or set graphqlTools.schemaDirs.')
+        !result.output.contains('is not a directory')
+    }
+
     def "the compile-time wiring gets the schema directories of the spec main, else graphqlTools.schemaDirs, else the default"() {
         given:
         settings()
