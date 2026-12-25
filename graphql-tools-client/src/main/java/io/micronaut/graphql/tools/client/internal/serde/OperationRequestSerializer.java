@@ -58,7 +58,7 @@ final class OperationRequestSerializer implements Serializer<OperationRequest> {
         String[] names = value.variableNames();
         Encoder variables = encoder.encodeObject(MAP);
         for (int i = 0; i < names.length; i++) {
-            Object variable = value.variableValues()[i];
+            Object variable = OmittedEntries.remove(value.variableValues()[i]);
             if (variable instanceof InputValue<?> input && input.isOmitted()) {
                 continue;
             }
