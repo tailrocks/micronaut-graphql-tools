@@ -140,6 +140,9 @@ final class BindingIndexEmitter {
         }
         type.addMethod(register.build());
         String content = JavaFile.builder(packageName, type.build()).indent("    ").skipJavaLangImports(true).build().toString();
+        if (groovy) {
+            content = GroovyClasses.typeAnnotationsBeforeNames(content);
+        }
         String extension = groovy ? ".groovy" : ".java";
         return new GeneratedFile(path(packageName, CLASS_NAME, extension), content);
     }
