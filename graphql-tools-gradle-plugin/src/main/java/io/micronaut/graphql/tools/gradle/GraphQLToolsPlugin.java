@@ -253,8 +253,10 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
             String scope = input == owner ? "" : " of the spec '" + input.getName() + "'";
             FileCollection schemaDirs = effectiveSchemaDirs(project, extension, input);
             FileCollection operationDirs = input.getClient().getOperations().getDirs();
-            roots.add("the schema directory" + scope, schemaDirs);
-            roots.add("the operation directory" + scope, operationDirs);
+            roots.add("the schema directory" + scope, project.provider(() ->
+                    entries(project, schemaDirs, chosenSchemaDirs(project, extension, input))));
+            roots.add("the operation directory" + scope, project.provider(() ->
+                    entries(project, operationDirs, operationDirs)));
             if (input == owner) {
                 check.mustRunAfter(schemaDirs, operationDirs);
             } else {
@@ -304,19 +306,43 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                 .map(directory -> PathGuards.path(directory.getAsFile()));
     }
 
+    /** The whole collection, and each entry of what it was made from, which can be read although another one cannot. */
+    private static List<FileCollection> entries(Project project, FileCollection whole, Object source) {
+        List<FileCollection> entries = new ArrayList<>();
+        entries.add(whole);
+        addEntries(project, source, entries);
+        return entries;
+    }
+
+    private static void addEntries(Project project, Object source, List<FileCollection> entries) {
+        if (source instanceof ConfigurableFileCollection collection) {
+            collection.getFrom().forEach(entry -> addEntries(project, entry, entries));
+        } else if (source instanceof Iterable<?> many && !(source instanceof FileCollection) && !(source instanceof java.nio.file.Path)) {
+            many.forEach(entry -> addEntries(project, entry, entries));
+        } else if (source instanceof Object[] many) {
+            for (Object entry : many) {
+                addEntries(project, entry, entries);
+            }
+        } else {
+            entries.add(project.files(source));
+        }
+    }
+
     static FileCollection effectiveSchemaDirs(Project project, GraphQLToolsExtension extension, CodegenSpec spec) {
+        return project.files((Callable<Object>) () -> chosenSchemaDirs(project, extension, spec));
+    }
+
+    private static Object chosenSchemaDirs(Project project, GraphQLToolsExtension extension, CodegenSpec spec) {
         ConfigurableFileCollection specDirs = spec == null ? null : spec.getSchemaDirs();
         ConfigurableFileCollection extensionDirs = extension.getSchemaDirs();
         Directory conventionalDir = project.getLayout().getProjectDirectory().dir("src/main/resources/graphql");
-        return project.files((Callable<Object>) () -> {
-            if (specDirs != null && !specDirs.getFrom().isEmpty()) {
-                return specDirs;
-            }
-            if (!extensionDirs.getFrom().isEmpty()) {
-                return extensionDirs;
-            }
-            return conventionalDir;
-        });
+        if (specDirs != null && !specDirs.getFrom().isEmpty()) {
+            return specDirs;
+        }
+        if (!extensionDirs.getFrom().isEmpty()) {
+            return extensionDirs;
+        }
+        return conventionalDir;
     }
 
     private static void configure(Project project, GraphQLToolsExtension extension, CodegenSpec spec) {

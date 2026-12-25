@@ -17,6 +17,9 @@ package io.micronaut.graphql.tools.gradle
 
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
+import org.gradle.testkit.runner.UnexpectedBuildSuccess
+
+import java.nio.file.Files
 
 /**
  * Schema and operation directories that another task writes: a mapped output of that task, which does not exist and cannot be read
@@ -220,5 +223,164 @@ val writeSchema = tasks.register<WriteSchema>("writeSchema") {
         // kapt also runs on the oldest Gradle, which restores the options of its task from the configuration cache differently
         [compiler, cache, gradle, kotlin] << [['javac', 'groovy', 'KSP', 'kapt'], ['off', 'on'], [CURRENT], [System.getProperty('plugin.kotlin')]].combinations() +
                 [['kapt', 'on', LOWEST, '1.9.25']]
+    }
+
+    /** The result of a build that should fail, also when it does not, so that the files can be looked at first. */
+    private BuildResult attempt(String... arguments) {
+        try {
+            return buildAndFail(CURRENT, arguments)
+        } catch (UnexpectedBuildSuccess success) {
+            return success.buildResult
+        }
+    }
+
+    def "#directories are kept when an output of another spec is set to the static one, with the configuration cache #cache"() {
+        given:
+        settings()
+        schema()
+        write('shared/kept.graphqls', 'type Query { kept: String }')
+        write('build.gradle.kts', withProducer(kotlinBuild(extension.replace('OUTPUT', output))))
+        def arguments = ['generateGraphQL'] + (cache == 'on' ? [CONFIGURATION_CACHE] : [])
+
+        when:
+        def result = attempt(*arguments)
+
+        then:
+        exists('shared/kept.graphqls')
+        outcome(result, ':writeSchema') == null
+        // A combination cannot be read before its task ran: the path check does not know the directory, and the files are kept
+        directories == 'combined schema directories' && cache == 'off' ? result.output.contains('They are kept:')
+                : result.output.contains('BUILD FAILED') && result.output.contains("of the spec 'main'")
+
+        where:
+        [cache, testCase, outputProperty] << [['off', 'on'], [
+                ['schema directories of a spec', "codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); OUTPUT }\n codegen(\"other\") { packageName = \"example.other\"; schemaDirs.from(\"shared\", $SCHEMA_OUTPUT) }"],
+                ['schema directories of the extension', "schemaDirs.from(\"shared\", $SCHEMA_OUTPUT)\n codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); OUTPUT }\n codegen(\"other\") { packageName = \"example.other\" }"],
+                ['nested schema directories', "codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); OUTPUT }\n codegen(\"other\") { packageName = \"example.other\"; schemaDirs.from(listOf(files(\"shared\", $SCHEMA_OUTPUT))) }"],
+                ['combined schema directories', "codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); OUTPUT }\n codegen(\"other\") { packageName = \"example.other\"; schemaDirs.from(files(\"shared\").plus(files($SCHEMA_OUTPUT))) }"],
+                ['operation directories', "codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); OUTPUT }\n codegen(\"other\") { mode = Mode.CLIENT; packageName = \"example.other\"; client { operations { dirs.from(\"shared\", $OPERATION_OUTPUT) } } }"]],
+                ['outputDirectory', 'resourcesDirectory']].combinations()
+        directories = testCase[0]
+        extension = testCase[1]
+        output = "$outputProperty = layout.projectDirectory.dir(\"shared\")"
+    }
+
+    def "a static schema directory next to one from a task is kept when an output of the same spec is set to it, with the configuration cache #cache"() {
+        given:
+        settings()
+        write('shared/kept.graphqls', 'type Query { kept: String }')
+        write('build.gradle.kts', withProducer(kotlinBuild(
+                "codegen { packageName = \"example\"; schemaDirs.from(\"shared\", $SCHEMA_OUTPUT); outputDirectory = layout.projectDirectory.dir(\"shared\") }")))
+        def arguments = ['generateGraphQL'] + (cache == 'on' ? [CONFIGURATION_CACHE] : [])
+
+        when:
+        def result = attempt(*arguments)
+
+        then:
+        exists('shared/kept.graphqls')
+        result.output.contains('BUILD FAILED')
+        result.output.contains("The output directory of the spec 'main' (shared)")
+
+        where:
+        cache << ['off', 'on']
+    }
+
+    def "a schema file below META-INF is kept when the resources directory of another spec is set to its directory"() {
+        given:
+        settings()
+        schema()
+        write('shared/META-INF/graphql/kept.graphqls', 'type Query { kept: String }')
+        write('build.gradle.kts', withProducer(kotlinBuild("codegen { packageName = \"example\"; schemaDirs.from(\"src/main/resources/graphql\"); resourcesDirectory = layout.projectDirectory.dir(\"shared\") }\n codegen(\"other\") { packageName = \"example.other\"; schemaDirs.from(files(\"shared\").plus(files($SCHEMA_OUTPUT))) }")))
+
+        when:
+        attempt('generateGraphQL')
+
+        then:
+        exists('shared/META-INF/graphql/kept.graphqls')
+    }
+
+    def "#file in the output directory is kept and named in one warning, with the configuration cache #cache"() {
+        given:
+        settings()
+        schema()
+        write('kept/' + file, 'mine')
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; outputDirectory = layout.projectDirectory.dir("kept") }'))
+        def arguments = ['generateGraphQL'] + (cache == 'on' ? [CONFIGURATION_CACHE] : [])
+
+        when:
+        def result = attempt(*arguments)
+
+        then:
+        exists('kept/' + file)
+        generation(result) == TaskOutcome.SUCCESS
+        result.output.count('They are kept:') == 1
+        result.output.contains('They are kept: ' + file)
+
+        where:
+        [file, cache] << [['.gitkeep', 'notes/README.md'], ['off', 'on']].combinations()
+    }
+
+    def "a second generator in the same directory keeps its file and both builds succeed"() {
+        given:
+        settings()
+        schema()
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; outputDirectory = layout.buildDirectory.dir("generated/all") }') + '\n' +
+                'val api = layout.buildDirectory.file("generated/all/api.json")\n' +
+                'tasks.register("writeApi") { dependsOn("generateGraphQL"); outputs.file(api); doLast { api.get().asFile.writeText("{}") } }\n')
+        build(CURRENT, 'writeApi')
+
+        when:
+        def result = attempt('writeApi')
+
+        then:
+        exists('build/generated/all/api.json')
+        result.output.contains('BUILD SUCCESSFUL')
+    }
+
+    def "the sources and resources of types that are gone are deleted, also those of an earlier version of the plugin"() {
+        given:
+        settings()
+        schema(SCHEMA + 'type Extra { id: ID! }\n')
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; outputDirectory = layout.projectDirectory.dir("generated"); resourcesDirectory = layout.projectDirectory.dir("generated-resources") }'))
+        build(CURRENT, 'generateGraphQL')
+        def stale = ['generated/old/Gone.java', 'generated/old/Gone.kt', 'generated/old/Gone.groovy',
+                     'generated-resources/META-INF/micronaut-graphql-tools/binding-index/old.expected']
+        stale.each { write(it, 'stale') }
+        write('generated/.DS_Store', 'x')
+        def extra = Files.walk(project.resolve('generated')).withCloseable { paths -> paths.filter { it.fileName.toString() == 'Extra.java' }.findFirst().get() }
+
+        when:
+        schema()
+        def result = build(CURRENT, 'generateGraphQL')
+
+        then:
+        generation(result) == TaskOutcome.SUCCESS
+        !Files.exists(extra)
+        stale.every { !exists(it) }
+        !exists('generated/old')
+        exists('generated/.DS_Store')
+        !result.output.contains('They are kept:')
+    }
+
+    def "a symbolic link in the output directory is removed and its target is not touched"() {
+        given:
+        settings()
+        schema()
+        write('elsewhere/Hand.java', 'class Hand { }')
+        write('other/Hand.java', 'class Hand { }')
+        Files.createDirectories(project.resolve('generated'))
+        Files.createSymbolicLink(project.resolve('generated/linked'), project.resolve('elsewhere'))
+        Files.createSymbolicLink(project.resolve('linked-output'), project.resolve('other'))
+        write('build.gradle.kts', kotlinBuild("codegen { packageName = \"example\"; outputDirectory = layout.projectDirectory.dir(\"$output\") }"))
+
+        when:
+        build(CURRENT, 'generateGraphQL')
+
+        then:
+        exists('elsewhere/Hand.java')
+        exists('other/Hand.java')
+
+        where:
+        output << ['generated', 'linked-output']
     }
 }
