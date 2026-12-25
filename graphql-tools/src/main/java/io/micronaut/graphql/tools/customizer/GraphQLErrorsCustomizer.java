@@ -38,6 +38,11 @@ import java.util.List;
  * the transport request, the operation name and the locale. Its default calls {@link #customize(List)}, so a customizer that
  * implements only the latter keeps working; implement the former to map or redact errors per request.</p>
  *
+ * <p>Thread: with an executor for the operations ({@code micronaut.graphql.tools.execution.executor}, the default) a
+ * customizer runs on a thread that may block, so never on an event loop thread: the thread that completes the operation,
+ * or one of that executor. With {@code executor: none} it runs on the thread that has the result, which can be an event
+ * loop thread, and must not block there.</p>
+ *
  * <p>Implement {@link io.micronaut.core.order.Ordered} or use {@code @Order}; lower runs first.</p>
  */
 @FunctionalInterface

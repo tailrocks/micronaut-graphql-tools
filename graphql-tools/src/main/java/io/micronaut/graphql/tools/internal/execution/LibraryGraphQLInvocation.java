@@ -69,6 +69,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.NonBlocking;
 import reactor.util.context.ContextView;
 
 import java.time.Duration;
@@ -141,6 +142,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final String executorName;
     @Nullable
     private final GraphQLErrorsCustomizer[] errorsCustomizers;
+    /**
+     * The pool that runs the errors customizers when the executor does not take them, or null when they stay on the thread
+     * that has the result: there is no customizer, or no executor.
+     */
+    @Nullable
+    private final ExecutorService customizerFallback;
     @Nullable
     private final DisconnectWatcher disconnectWatcher;
     @Nullable
@@ -192,6 +199,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.fallbackDelayNanos = fallback == null ? 0 : fallback.toNanos();
         this.fallbackPeriodNanos = fallback == null ? 0 : (fallbackPeriod == null ? fallback : fallbackPeriod).toNanos();
         this.scheduler = timeout == null && fallback == null ? null : beanContext.getBean(TimeoutScheduler.class);
+        this.customizerFallback = this.errorsCustomizers == null || executor == null ? null
+                : beanContext.getBean(TimeoutScheduler.class).blocking();
         this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
         this.rejectedStatus = httpStatus(configuration.getHttp().getExecutionRejectedStatus());
         // null for mode off, so that the request path pays one null check
@@ -264,7 +273,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 }
             }
             Mono<ExecutionResult> outcome = Mono.fromFuture(execution);
-            return errorsCustomizers == null ? outcome : outcome.map(result -> customizeErrors(result, state, data));
+            // with an executor the execution customizes its own result before it completes, see Execution.deliver
+            return errorsCustomizers == null || customizerFallback != null ? outcome
+                    : outcome.map(result -> customizeErrors(result, state, data));
         });
     }
 
@@ -342,6 +353,66 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
         }
         return current == errors ? executionResult : ExecutionResultImpl.newExecutionResult().from(executionResult).errors(current).build();
+    }
+
+    /**
+     * @return whether {@link #customizeErrorsWhereAllowed} must be called for the events of a subscription: there is a
+     *         customizer and the operations have an executor
+     */
+    public boolean customizesAwayFromNonBlockingThreads() {
+        return customizerFallback != null;
+    }
+
+    /**
+     * As {@link #customizeErrors(ExecutionResult, GraphQLExecutionRequest)}, on a thread that may block: the calling one,
+     * or, when the calling thread is {@link NonBlocking} and the operations have an executor, one of that executor.
+     *
+     * @param result  the result
+     * @param request the operation that the result belongs to
+     * @return the customized result
+     */
+    public Mono<ExecutionResult> customizeErrorsWhereAllowed(ExecutionResult result, GraphQLExecutionRequest request) {
+        if (customizerFallback == null || !hasErrors(result) || !(Thread.currentThread() instanceof NonBlocking)) {
+            return Mono.just(customizeErrors(result, request));
+        }
+        PropagatedContext context = PropagatedContext.getOrEmpty();
+        return Mono.create(sink -> offLoad(() -> {
+            try (PropagatedContext.Scope ignored = context.propagate()) {
+                sink.success(customizeErrors(result, request));
+            } catch (Throwable e) {
+                sink.error(e);
+            }
+        }));
+    }
+
+    /**
+     * Runs the errors customizers away from the calling thread. When neither the executor of the operations nor the
+     * fallback pool takes the task, it runs here: the client must get its answer, with the errors as the customizers
+     * leave them.
+     */
+    private void offLoad(Runnable task) {
+        if (!submit(task, customizerFallback)) {
+            LOG.warn("No executor took the GraphQLErrorsCustomizer call, so it runs on the thread {}", Thread.currentThread().getName());
+            task.run();
+        }
+    }
+
+    /** Gives the task to the executor of the operations, else to the fallback; false when neither takes it. */
+    private boolean submit(Runnable task, ExecutorService fallbackPool) {
+        if (executor != null) {
+            try {
+                executor.execute(task);
+                return true;
+            } catch (RuntimeException e) {
+                LOG.debug("The executor of the operations did not take a task: {}", e.toString());
+            }
+        }
+        try {
+            fallbackPool.execute(task);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /**
@@ -518,7 +589,40 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public boolean complete(ExecutionResult result) {
-            return (claim == null || claim.completes()) && super.complete(result);
+            return (claim == null || claim.completes()) && deliver(result);
+        }
+
+        /**
+         * Completes with the result. With an executor the errors customizers run first, here and not where the result is
+         * subscribed to: an operation can be done before that, and the subscriber is often an event loop thread. A result
+         * that such a thread completes is handed to the executor for the customizers.
+         */
+        private boolean deliver(ExecutionResult result) {
+            if (customizerFallback == null || !hasErrors(result)) {
+                return super.complete(result);
+            }
+            if (isDone()) {
+                return false;
+            }
+            Runnable completion = () -> inContext(() -> completeCustomized(result));
+            if (Thread.currentThread() instanceof NonBlocking) {
+                offLoad(completion);
+            } else {
+                completion.run();
+            }
+            return true;
+        }
+
+        private void completeCustomized(ExecutionResult result) {
+            // cancelled while it waited for its thread: there is no response, so no customizer runs
+            if (isDone()) {
+                return;
+            }
+            try {
+                super.complete(customizeErrors(result, state, data));
+            } catch (Throwable e) {
+                super.completeExceptionally(e);
+            }
         }
 
         @Override
@@ -547,7 +651,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
                         "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response());
                 endObservers(result);
-                super.complete(result);
+                deliver(result);
             });
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
@@ -574,20 +678,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private boolean dispatch(Runnable task) {
-            if (executor != null) {
-                try {
-                    executor.execute(task);
-                    return true;
-                } catch (RuntimeException e) {
-                    LOG.debug("The executor of the operations did not take the timeout work: {}", e.toString());
-                }
-            }
-            try {
-                scheduler.blocking().execute(task);
-                return true;
-            } catch (RuntimeException e) {
-                return false;
-            }
+            return submit(task, scheduler.blocking());
         }
 
         private void cancelAfterTimeOut() {
