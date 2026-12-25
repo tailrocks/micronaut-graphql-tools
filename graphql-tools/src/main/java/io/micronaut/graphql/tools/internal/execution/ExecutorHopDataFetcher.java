@@ -55,7 +55,7 @@ public final class ExecutorHopDataFetcher implements DataFetcher<Object> {
         PropagatedContext captured = state == null ? PropagatedContext.getOrEmpty()
                 : PropagatedContext.exists() ? ExecutionState.withRequest(PropagatedContext.getOrEmpty(), state.getTransport(), state.getHttpRequest())
                 : state.propagatedContext();
-        CompletableFuture<Object> result = new CompletableFuture<>();
+        CompletableFuture<Object> result = new HopFuture();
         try {
             executor.execute(() -> run(environment, captured, result, state));
         } catch (RejectedExecutionException e) {
@@ -103,7 +103,7 @@ public final class ExecutorHopDataFetcher implements DataFetcher<Object> {
                         result.completeExceptionally(e);
                     }
                 });
-                if (stage instanceof CompletableFuture<?> source) {
+                if (stage instanceof AsyncBoundaryDataFetcher.LibraryFuture && stage instanceof CompletableFuture<?> source) {
                     result.whenComplete((v, failure) -> {
                         if (result.isCancelled()) {
                             source.cancel(true);
@@ -124,5 +124,9 @@ public final class ExecutorHopDataFetcher implements DataFetcher<Object> {
         } else {
             result.complete(value);
         }
+    }
+
+    /** The future of the hop. */
+    private static final class HopFuture extends CompletableFuture<Object> implements AsyncBoundaryDataFetcher.LibraryFuture {
     }
 }

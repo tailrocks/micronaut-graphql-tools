@@ -210,8 +210,9 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     /**
      * Marks the execution cancelled: its client went away (an HTTP disconnect, a WebSocket {@code complete} or close). Cancellation is
-     * cooperative: a hop task that has not started is skipped, every async boundary that is still pending has its source
-     * stage cancelled (which cancels the coroutine of a Kotlin {@code suspend} resolver) and completes with an abort, a later
+     * cooperative: a hop task that has not started is skipped, every async boundary that is still pending completes with an
+     * abort, after what the library made for its field is cancelled (the coroutine of a Kotlin {@code suspend} resolver, for
+     * one), while a future that the application returned is left alone, a later
      * async boundary completes with an abort and a stream is cancelled, but synchronous code that is running is never
      * interrupted. A stage that already completed is not changed.
      */
@@ -424,7 +425,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
         boolean listed;
 
         /**
-         * Cancels the source of this stage and completes the stage with an abort, because its execution was cancelled.
+         * Completes the stage with an abort, because its execution was cancelled, and cancels its source when the library made it.
          */
         abstract void abort();
     }
