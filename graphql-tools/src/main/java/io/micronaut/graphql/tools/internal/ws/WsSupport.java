@@ -33,6 +33,7 @@ import io.micronaut.websocket.WebSocketSession;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Operators;
 
 import java.util.List;
 import java.util.Map;
@@ -151,7 +152,11 @@ final class WsSupport {
      * end at once on an error and would discard the events that are queued in front of a slow write and cancel the write in
      * progress: it ends the events as a completion and is kept in {@code endedBy}, for {@link #endOf} to raise once every event
      * is written. Cancelling the operation is not affected. The cost is one holder and one operator for each subscription,
-     * and nothing for each event.
+     * and one uncontended lock for each event.
+     * <p>
+     * graphql-java hands on an event on the thread that completes its last field, so the events whose fields complete later
+     * arrive from several threads at once, which the operators after this one do not allow: without the serializing step they
+     * lose events. It comes first, right after graphql-java's publisher.
      *
      * @param events  the events of the subscription
      * @param endedBy receives the error that ends the events, if one does
@@ -159,15 +164,17 @@ final class WsSupport {
      */
     @SuppressWarnings("unchecked")
     static Flux<ExecutionResult> asResults(Publisher<?> events, AtomicReference<Throwable> endedBy) {
-        return Flux.from((Publisher<Object>) events).onErrorResume(failure -> {
-            endedBy.compareAndSet(null, failure);
-            return Flux.empty();
-        }).map(event -> {
-            if (event instanceof ExecutionResult result) {
-                return result;
-            }
-            throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
-        });
+        return Flux.from((Publisher<Object>) events)
+                .transform(Operators.<Object, Object>lift((source, actual) -> Operators.serialize(actual)))
+                .onErrorResume(failure -> {
+                    endedBy.compareAndSet(null, failure);
+                    return Flux.empty();
+                }).map(event -> {
+                    if (event instanceof ExecutionResult result) {
+                        return result;
+                    }
+                    throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
+                });
     }
 
     /**
