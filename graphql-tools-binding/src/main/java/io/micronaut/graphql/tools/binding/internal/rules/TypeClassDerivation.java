@@ -253,6 +253,9 @@ public final class TypeClassDerivation {
             }
         }
         type.writableProperties().forEach(it -> propertyNames.add(it.name()));
+        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(type.kind() == JClass.Kind.RECORD,
+                type.annotations().stringValues(AnnotationNames.ACCESSORS_STYLE, "readPrefixes"),
+                type.annotations().stringValues(AnnotationNames.INTROSPECTED, "accessKind"));
         List<JMethod> methods = new ArrayList<>();
         for (JMethod method : type.bindableMethods()) {
             if (!method.annotations().has(AnnotationNames.FIELD) || method.annotations().has(AnnotationNames.IGNORE)) {
@@ -263,7 +266,7 @@ public final class TypeClassDerivation {
                     "boolean".equals(method.genericReturnType().rawName()) || "java.lang.Boolean".equals(method.genericReturnType().rawName()));
             String declared = method.annotations().stringValue(AnnotationNames.FIELD, "value").orElse(null);
             if (accessed != null && propertyNames.contains(accessed)
-                    || declared != null && isKotlinAccessorOfOwnProperty(type, method, declared)) {
+                    || declared != null && kotlinAccessors && isKotlinAccessorOfOwnProperty(type, method, declared)) {
                 // the accessor of a property that carries the name renames the property, it binds no field itself
                 continue;
             }

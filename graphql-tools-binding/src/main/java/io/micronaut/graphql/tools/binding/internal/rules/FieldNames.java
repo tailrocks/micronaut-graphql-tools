@@ -78,6 +78,21 @@ public final class FieldNames {
     }
 
     /**
+     * Whether the properties of a class can have accessors with the names that Kotlin gives them. The accessor of a record
+     * component, also of a Kotlin {@code @JvmRecord} class, and an accessor read without a prefix have the name of the property
+     * itself, and a property read from its field has no accessor: a {@code getName} method beside such a property is a member
+     * of its own.
+     *
+     * @param record       whether the class is a record
+     * @param readPrefixes the read prefixes of its {@code @AccessorsStyle}
+     * @param accessKinds  the access kinds of its {@code @Introspected}
+     * @return whether a method of the class can be the Kotlin accessor of a property
+     */
+    public static boolean mayHaveKotlinAccessors(boolean record, List<String> readPrefixes, List<String> accessKinds) {
+        return !record && !readPrefixes.contains("") && !accessKinds.contains("FIELD");
+    }
+
+    /**
      * Whether Kotlin gives a property of this name such an accessor. KSP names a property as Kotlin does, where the JavaBeans rule
      * of {@link #accessedProperty} reads another name from the accessor, as from {@code getIOSVersion} of {@code iOSVersion}.
      *

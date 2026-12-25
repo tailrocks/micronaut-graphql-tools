@@ -37,6 +37,49 @@ type ComputedDevice { iOSVersion: String }
         e.message.contains('[multiple-methods-found]')
     }
 
+    void "a method that names the same field as the accessor of a property is a second member: #type"() {
+        when:
+        startContext("""
+type Query { device: ${type} }
+type ${type} { iOSVersion: String }
+""", "${SPEC_NAME}.${type}")
+        getGraphQLBean()
+
+        then:
+        Exception e = thrown()
+        e.message.contains('[multiple-methods-found]')
+
+        where:
+        type << ['AnnotatedComputedDevice', 'FluentComputedDevice', 'FieldComputedDevice']
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.AnnotatedComputedDevice')
+    @GraphQLRootResolver
+    static class RecordQuery {
+        AnnotatedComputedDevice device() {
+            new AnnotatedComputedDevice('raw')
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.FluentComputedDevice')
+    @GraphQLRootResolver
+    static class FluentQuery {
+        FluentComputedDevice device() {
+            new FluentComputedDevice()
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.FieldComputedDevice')
+    @GraphQLRootResolver
+    static class FieldQuery {
+        FieldComputedDevice device() {
+            new FieldComputedDevice()
+        }
+    }
+
     @Singleton
     @Requires(property = 'spec.name', value = SPEC_NAME)
     @GraphQLRootResolver
