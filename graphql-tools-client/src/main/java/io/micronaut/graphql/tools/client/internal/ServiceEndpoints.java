@@ -107,14 +107,14 @@ public final class ServiceEndpoints {
 
     /**
      * Returns the path of the endpoint on the server, which the cookies of a session are matched against: the base path of the
-     * service and {@link #httpPath(AnnotationMetadata)}.
+     * service and {@link #httpPath(AnnotationMetadata)}, without its query string and fragment.
      *
      * @param metadata the annotation metadata of the client
      * @return the path, which starts with a slash
      */
     public String serverPath(AnnotationMetadata metadata) {
         String basePath = service(metadata).map(configuration -> configuration.getPath().orElse("")).orElseGet(() -> urlPath(metadata));
-        return join(basePath, member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT));
+        return withoutQuery(join(basePath, member(metadata, "endpoint").orElse(DEFAULT_ENDPOINT)));
     }
 
     private static String urlPath(AnnotationMetadata metadata) {
@@ -128,6 +128,14 @@ public final class ServiceEndpoints {
 
     private static String id(AnnotationMetadata metadata) {
         return metadata.stringValue(Client.class, "id").filter(value -> !value.isEmpty()).orElse("");
+    }
+
+    /**
+     * Cuts the query string and the fragment off a path: they are part of the address of a request, and no part of the path that a
+     * cookie is matched against.
+     */
+    private static String withoutQuery(String path) {
+        return path.split("[?#]", 2)[0];
     }
 
     /**
