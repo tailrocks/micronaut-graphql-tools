@@ -19,16 +19,29 @@ import groovy.transform.CompileStatic
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentMap
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 
 /**
  * The runtime backend: starts the compiled case through the real application context (the library's own beans, the
  * schema read by the library's discovery from the case's schema files) and reads the startup failure. The application
- * runs in a class loader of its own, so that Micronaut's caches see only the classes of the case.
+ * runs in a class loader of its own, so that Micronaut's caches see only the classes of the case. Jars that know nothing of
+ * Micronaut or of the case (graphql-java, Groovy, Jackson and others) are loaded once for all cases, by a parent of that loader.
  */
 @CompileStatic
 final class RuntimeBinder implements Binder {
+
+    /**
+     * The jars that every case loads again: Micronaut and this library, whose static caches must see one case only, and what holds
+     * global hooks or needs classes of these jars (Reactor, RxJava, Kotlin). The Gradle API jar holds copies of other libraries, so it
+     * stays behind them. Directories of the class path are always loaded again.
+     */
+    private static final String LOADED_PER_CASE = /^(micronaut|graphql-tools|reactor|rxjava|kotlin|gradle).*/
+
+    /** The loaders of the other jars, by their class path: a case with {@code runtime.without} has a class path of its own. */
+    private static final ConcurrentMap<List<URI>, ClassLoader> SHARED = new ConcurrentHashMap<>()
 
     private final boolean introspect
     private final boolean executeCaseQuery
@@ -100,7 +113,15 @@ final class RuntimeBinder implements Binder {
 
     private Map<String, Object> startup(BindRequest request, List<URL> classpath, List<String> locations, List<Path> jarFiles) {
         CorpusCase corpusCase = request.corpusCase
-        List<URL> urls = new ArrayList<>(classpath)
+        List<List<URL>> parts = classpath.split { URL url ->
+            String name = new File(url.toURI()).name
+            name.endsWith('.jar') && !(name ==~ LOADED_PER_CASE)
+        }
+        List<URL> shared = parts[0]
+        List<URL> urls = parts[1]
+        ClassLoader parent = SHARED.computeIfAbsent(shared.collect { it.toURI() }) {
+            new URLClassLoader(shared as URL[], ClassLoader.platformClassLoader)
+        }
         if (!jarFiles.empty) {
             Files.createDirectories(request.work)
             Path jar = request.work.resolve('schema-dependency.jar')
@@ -115,7 +136,7 @@ final class RuntimeBinder implements Binder {
             }
             urls.add(jar.toUri().toURL())
         }
-        URLClassLoader loader = new URLClassLoader(urls as URL[], ClassLoader.platformClassLoader)
+        URLClassLoader loader = new URLClassLoader(urls as URL[], parent)
         Thread thread = Thread.currentThread()
         ClassLoader previous = thread.contextClassLoader
         try {
