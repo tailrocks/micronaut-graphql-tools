@@ -74,4 +74,8 @@ public class Clients {
     @Inject
     @GraphQLClient(id = "based", endpoint = "stream/graphql")
     public GraphQLHttpClient basedHttp;
+
+    @Inject
+    @GraphQLClient(id = "stub", webSocketEndpoint = "/subscriptions?tenant=a")
+    public GraphQLHttpClient queriedHttp;
 }
