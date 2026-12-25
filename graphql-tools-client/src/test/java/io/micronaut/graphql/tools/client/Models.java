@@ -63,6 +63,11 @@ final class Models {
         }
     }
 
+    @Serdeable
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Open(InputValue<Object> value) {
+    }
+
     enum Shelf {
         FICTION, REFERENCE
     }
