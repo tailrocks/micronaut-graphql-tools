@@ -60,7 +60,7 @@ enum Color { RED GREEN }
 
     private static AnnotationView view(Map<String, Map<String, String>> values = [:]) {
         [has: { String it -> values.containsKey(it) }, stringValue: { String a, String m -> Optional.ofNullable(values.get(a)?.get(m)) },
-         classValues: { String a, String m -> [] }] as AnnotationView
+         stringValues: { String a, String m -> [] }, classValues: { String a, String m -> [] }] as AnnotationView
     }
 
     private static JProperty property(String name) {
@@ -69,7 +69,8 @@ enum Color { RED GREEN }
     }
 
     private static JClass typeClass(List<JProperty> readable, List<JProperty> writable, List<JMethod> methods) {
-        [name: { 'a.Test' }, readableProperties: { readable }, writableProperties: { writable }, bindableMethods: { methods }] as JClass
+        [name: { 'a.Test' }, kind: { JClass.Kind.CLASS }, annotations: { view() }, readableProperties: { readable },
+         writableProperties: { writable }, bindableMethods: { methods }] as JClass
     }
 
     private static JClass inputClass(String name, List<String> settable) {

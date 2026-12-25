@@ -26,6 +26,8 @@ public final class AnnotationNames {
 
     /** Micronaut's marker for a method whose {@code Publisher} return emits at most one value. */
     public static final String SINGLE_RESULT = "io.micronaut.core.async.annotation.SingleResult";
+    public static final String ACCESSORS_STYLE = "io.micronaut.core.annotation.AccessorsStyle";
+    public static final String INTROSPECTED = "io.micronaut.core.annotation.Introspected";
 
     /**
      * The marker that the processor puts on a Kotlin class it visits, so that the startup knows the class is Kotlin without reading
