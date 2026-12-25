@@ -101,7 +101,7 @@ A mutation is sent the same way, and its variables are the typed object:
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="descriptor-mutation", indent="0"]
 
-A subscription is described by the same interface, and the client does not send it: `execute` of a subscription descriptor fails with an `IllegalArgumentException`, because a subscription needs a streaming transport. The decoder reads each payload that such a transport delivers, for example the `payload` of a `next` message, which has the shape of a response:
+A subscription is described by the same interface. `GraphQLHttpClient` does not send it: `execute` fails with an `IllegalArgumentException`. `GraphQLWebSocketClient.subscribe` runs it, see <<clientSubscriptions,Subscriptions>>. With a transport of your own, the decoder reads each payload that it delivers, for example the `payload` of a `next` message, which has the shape of a response:
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="descriptor-subscription", indent="0"]
 
@@ -114,7 +114,7 @@ snippet::example.client.DescriptorClientTest[project-base="test-suite", source="
 
 Nothing in this path uses the declarative client, the filters or the sessions of the client: the transport, its headers, its retries and its authentication are yours.
 
-A subscription runs the same way over a WebSocket of your own. The test opens a JDK `java.net.http.WebSocket` to the server with the subprotocol `graphql-transport-ws`, sends `connection_init` and waits for `connection_ack`, sends `subscribe` with the body that `encodeRequest(mapper)` writes as its `payload`, and decodes the `payload` of each `next` message with `decodePayload(mapper, json)` until the server sends `complete`. The client does not send a subscription descriptor itself, so `execute` of it still fails with an `IllegalArgumentException`:
+A subscription runs the same way over a WebSocket of your own. The test opens a JDK `java.net.http.WebSocket` to the server with the subprotocol `graphql-transport-ws`, sends `connection_init` and waits for `connection_ack`, sends `subscribe` with the body that `encodeRequest(mapper)` writes as its `payload`, and decodes the `payload` of each `next` message with `decodePayload(mapper, json)` until the server sends `complete`. `GraphQLHttpClient` does not send a subscription descriptor, so `execute` of it still fails with an `IllegalArgumentException`:
 
 snippet::example.client.DescriptorClientTest[project-base="test-suite", source="serdeTest", tags="own-subscription-transport", indent="0"]
 
