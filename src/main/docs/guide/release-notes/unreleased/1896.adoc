@@ -1,0 +1,1 @@
+* New setting `micronaut.graphql.tools.protection.max-fragments`: a limit on the number of fragment definitions of a document. A document with more is answered with one GraphQL error of the classification `ExecutionAborted`, and none of its operations is run. The default, `0`, is no limit. See <<protection,Protection>>.

@@ -35,6 +35,7 @@ import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.EnforcedLimits;
+import io.micronaut.graphql.tools.internal.protection.FragmentDefinitionLimit;
 import io.micronaut.graphql.tools.internal.protection.GetMutationGuard;
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits;
 import io.micronaut.graphql.tools.internal.error.LibraryDataFetcherExceptionHandler;
@@ -65,8 +66,8 @@ import java.util.List;
  * {@code ObserverInstrumentation}, which exists when a module contributes a {@code RequestObserver} bean (the metrics and
  * the tracing modules do), however many observers there are.</p>
  *
- * <p>The bean also applies the {@code protection} settings: the parsed-document cache, the depth and complexity limits (two
- * more instrumentations), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.
+ * <p>The bean also applies the {@code protection} settings: the parsed-document cache, the limit on fragment definitions and the depth and complexity limits (an
+ * instrumentation each), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.
  * The {@code GraphQLDocumentProviderDecorator} beans run in front of the document cache (or, with the cache off, a lookup that
  * parses every time), the lowest order first, before the customizers run; with no cache and no decorator the builder keeps its own provider.</p>
  *
@@ -124,6 +125,11 @@ public final class GraphQLFactory {
             builder.preparsedDocumentProvider(decorated ? new DecoratedDocumentProvider(documentProviderDecorators, documents) : documents);
         }
         List<Instrumentation> chain = new ArrayList<>(instrumentations);
+        FragmentDefinitionLimit fragmentLimit = protection.getMaxFragments() > 0
+                ? new FragmentDefinitionLimit(protection.getMaxFragments()) : null;
+        if (fragmentLimit != null) {
+            chain.add(fragmentLimit);
+        }
         if (protection.getMaxDepth() > 0) {
             chain.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(protection.getMaxDepth())
                     : EnforcedLimits.depth(protection.getMaxDepth()));
@@ -144,8 +150,12 @@ public final class GraphQLFactory {
         graphQLBuilderCustomizers.forEach(customizer -> customizer.customize(builder));
         GraphQL graphQL = builder.build();
         PreparsedDocumentProvider provider = graphQL.getPreparsedDocumentProvider();
-        return provider instanceof GetMutationGuard ? graphQL
-                : graphQL.transform(guarded -> guarded.preparsedDocumentProvider(new GetMutationGuard(provider)));
+        if (fragmentLimit == null && provider instanceof GetMutationGuard) {
+            return graphQL;
+        }
+        // the limit is answered around whichever provider the customizers left
+        PreparsedDocumentProvider guarded = new GetMutationGuard(fragmentLimit == null ? provider : fragmentLimit.answering(provider));
+        return graphQL.transform(transformed -> transformed.preparsedDocumentProvider(guarded));
     }
 
     /**

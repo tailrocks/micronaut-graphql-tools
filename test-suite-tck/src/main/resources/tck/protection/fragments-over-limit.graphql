@@ -1,0 +1,1 @@
+{ ...A } fragment A on Query { __typename } fragment B on Query { __typename } fragment C on Query { __typename }

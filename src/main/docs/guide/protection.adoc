@@ -1,4 +1,4 @@
-The library's `GraphQL` bean protects the server from operations that cost more than they should. Four settings under `micronaut.graphql.tools.protection` and one under `micronaut.graphql.tools.execution` do it. They apply to the `GraphQL` bean that the library builds; an application that provides its own `GraphQL` bean sets its own limits (see <<customization,Customization>>).
+The library's `GraphQL` bean protects the server from operations that cost more than they should. Four settings under `micronaut.graphql.tools.protection` and one under `micronaut.graphql.tools.execution` do it. Another one, `protection.max-fragments`, is a limit on the number of fragment definitions of a document. All of them apply to the `GraphQL` bean that the library builds; an application that provides its own `GraphQL` bean sets its own limits (see <<customization,Customization>>).
 
 [source,yaml]
 ----
@@ -7,6 +7,7 @@ micronaut:
     tools:
       protection:
         document-cache-size: 1000
+        max-fragments: 100
         max-depth: 15
         max-complexity: 500
         max-depth-observe-only: false
@@ -26,6 +27,10 @@ micronaut:
 |`protection.document-cache-size`
 |`1000`
 |How many parsed and validated documents are kept. `0` turns the cache off.
+
+|`protection.max-fragments`
+|`0` (no limit)
+|A limit on the number of fragment definitions of a document.
 
 |`protection.max-depth`
 |`0` (no limit)
@@ -85,6 +90,14 @@ Several decorators are ordered by `@Order` (or `Ordered`): the lowest order is t
 A decorator can call `next` with another `ExecutionInput`, and the cache is then keyed by the text of that input. The execution receives the changed input only when the document is parsed, which is a cache miss; on a cache hit it continues with the original input. So change only the query text that is looked up, such as the text behind a persisted-query hash. A change to the variables or the operation name does not reach the execution reliably.
 
 The decorators are not called when the application provides its own `GraphQL` bean.
+
+== Fragment definitions
+
+`max-fragments` is a limit on the number of fragment definitions of a document. Every `fragment Name on Type { ... }` of the document counts, whether an operation spreads it or not; inline fragments do not count. `0` means no limit.
+
+A document over the limit is answered like an operation over `max-depth`: the response has no `data` and one error, with `extensions.classification` `ExecutionAborted`, and the message says the number and the limit, for example `maximum number of fragment definitions exceeded 30 > 20`. None of its operations is run, and the document is not kept in the document cache.
+
+The library checks every document that graphql-java parses for its `GraphQL` bean, over every transport. That includes a stored document whose text a `GraphQLDocumentProviderDecorator` or an application's `PreparsedDocumentProvider` passes on to be parsed; it is checked when it is parsed. A provider that returns a document that it parsed itself is not checked. The limit has no observe-only mode.
 
 == Depth and complexity
 
