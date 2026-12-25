@@ -78,6 +78,25 @@ public final class FieldNames {
     }
 
     /**
+     * Whether Kotlin gives a property of this name such an accessor. KSP names a property as Kotlin does, where the JavaBeans rule
+     * of {@link #accessedProperty} reads another name from the accessor, as from {@code getIOSVersion} of {@code iOSVersion}.
+     *
+     * @param methodName     a method name
+     * @param parameterCount the number of parameters
+     * @param property       the name of a property, not empty
+     * @return whether the method is the Kotlin getter or setter of the property
+     */
+    public static boolean isKotlinAccessor(String methodName, int parameterCount, String property) {
+        // Kotlin keeps a name such as isOpen for the getter, and drops its is for the setter
+        boolean isName = property.length() > 2 && property.startsWith("is") && !Character.isLowerCase(property.charAt(2));
+        String suffix = Character.toUpperCase(property.charAt(0)) + property.substring(1);
+        if (parameterCount == 0) {
+            return methodName.equals(isName ? property : "get" + suffix);
+        }
+        return parameterCount == 1 && methodName.equals("set" + (isName ? property.substring(2) : suffix));
+    }
+
+    /**
      * @param methodName a method name
      * @return the name without a {@code get} or {@code is} prefix, in the form of a bean property name, or {@code null}
      * when the name has no such prefix followed by an upper-case letter

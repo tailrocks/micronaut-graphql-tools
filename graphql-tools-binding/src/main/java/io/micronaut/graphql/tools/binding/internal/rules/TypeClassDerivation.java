@@ -261,7 +261,9 @@ public final class TypeClassDerivation {
             String accessed = FieldNames.accessedProperty(method.name(), method.parameters().size(),
                     "void".equals(method.genericReturnType().rawName()) || "java.lang.Void".equals(method.genericReturnType().rawName()),
                     "boolean".equals(method.genericReturnType().rawName()) || "java.lang.Boolean".equals(method.genericReturnType().rawName()));
-            if (accessed != null && propertyNames.contains(accessed)) {
+            String declared = method.annotations().stringValue(AnnotationNames.FIELD, "value").orElse(null);
+            if (accessed != null && propertyNames.contains(accessed)
+                    || declared != null && isKotlinAccessorOfOwnProperty(type, method, declared)) {
                 // the accessor of a property that carries the name renames the property, it binds no field itself
                 continue;
             }
@@ -296,6 +298,17 @@ public final class TypeClassDerivation {
                 }
             }
         }
+    }
+
+    // the rule of the runtime's member index
+    private static boolean isKotlinAccessorOfOwnProperty(JClass type, JMethod method, String declared) {
+        int parameters = method.parameters().size();
+        return type.readableProperties().stream()
+                .anyMatch(property -> property.name().equals(declared)
+                        && property.annotations().stringValue(AnnotationNames.FIELD, "value").filter(declared::equals).isPresent()
+                        && FieldNames.isKotlinAccessor(method.name(), parameters, declared)
+                        && property.type().rawName().equals(parameters == 0 ? method.genericReturnType().rawName()
+                                : method.parameters().get(0).type().rawName()));
     }
 
     private static String fieldNameOf(JMethod method) {

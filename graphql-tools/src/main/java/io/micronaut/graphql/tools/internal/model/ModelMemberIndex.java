@@ -59,6 +59,10 @@ public final class ModelMemberIndex {
                 accessorRenames.put(property, declared);
                 continue;
             }
+            // a Kotlin accessor that carries the name of its own property, which the JavaBeans rule above does not recognise
+            if (declared != null && isKotlinAccessorOfOwnProperty(introspection, method, declared)) {
+                continue;
+            }
             if (declared != null && isFluentAccessor(introspection, method, declared)) {
                 continue;
             }
@@ -73,6 +77,18 @@ public final class ModelMemberIndex {
             properties.computeIfAbsent(FieldNames.ofMember(property.getName(), declared), it -> new ArrayList<>())
                     .add(property);
         }
+    }
+
+    // the property has the name that the accessor carries, carries it itself, as it does where the annotation is that of its
+    // accessor, and has the accessor's type: a method that is only named like one stays a member of its own
+    private static boolean isKotlinAccessorOfOwnProperty(BeanIntrospection<Object> introspection, BeanMethod<Object, ?> method,
+                                                         String declared) {
+        int parameters = method.getArguments().length;
+        return introspection.getProperty(declared)
+                .filter(property -> declared.equals(declared(property.getAnnotationMetadata()))
+                        && FieldNames.isKotlinAccessor(method.getName(), parameters, declared)
+                        && property.getType() == (parameters == 0 ? method.getReturnType().getType() : method.getArguments()[0].getType()))
+                .isPresent();
     }
 
     // with readPrefixes "" an accessor is introspected twice, as a method and as the read method of a property that carries the
