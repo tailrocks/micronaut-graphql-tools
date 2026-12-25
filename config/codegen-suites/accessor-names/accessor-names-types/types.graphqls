@@ -12,6 +12,17 @@ type AccessorDevice @asInterface {
   iPadVersion: String
 }
 
+type AccessorKeyword {
+  case: String
+  title: String
+  default: [String]
+  new: [AccessorEntry]
+}
+
+type AccessorEntry {
+  name: String
+}
+
 interface AccessorTagged {
   iOSVersion: String
   aB: String

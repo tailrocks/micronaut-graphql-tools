@@ -43,6 +43,8 @@ public final class ModelMemberIndex {
 
     private final Map<String, List<BeanProperty<Object, Object>>> properties = new HashMap<>();
     private final Map<String, List<BeanMethod<Object, ?>>> methods = new HashMap<>();
+    // the fields to which getters and setters renamed a property; of the renames of one property, only the last one binds
+    private final Set<String> accessorFields = new HashSet<>();
 
     public ModelMemberIndex(BeanIntrospection<Object> introspection) {
         Set<String> propertyNames = new HashSet<>();
@@ -61,6 +63,7 @@ public final class ModelMemberIndex {
             if (declared != null && property != null && propertyNames.contains(property)) {
                 // the accessor of a property that carries the name renames the property, it binds no field itself
                 accessorRenames.put(property, declared);
+                accessorFields.add(FieldNames.ofMember(property, declared));
                 continue;
             }
             // a Kotlin accessor that carries the name of its own property, which the JavaBeans rule above does not recognise
@@ -114,6 +117,14 @@ public final class ModelMemberIndex {
 
     public List<BeanMethod<Object, ?>> methods(String fieldName) {
         return methods.getOrDefault(fieldName, List.of());
+    }
+
+    /**
+     * @param fieldName the name of a field
+     * @return whether a getter or setter renamed a property to the field
+     */
+    public boolean renamedByAccessor(String fieldName) {
+        return accessorFields.contains(fieldName);
     }
 
     private static String declared(AnnotationMetadata metadata) {
