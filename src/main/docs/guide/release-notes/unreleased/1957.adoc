@@ -1,0 +1,1 @@
+* The code generation guide said that the scalar `Date` has a preset. It has none: map it with `typeMappings`, and in a client name its wire form with `scalarWireForms.Date=UTC_INSTANT`. The generated code is unchanged. See <<codegenScalars,Scalars and their generated types>>.
