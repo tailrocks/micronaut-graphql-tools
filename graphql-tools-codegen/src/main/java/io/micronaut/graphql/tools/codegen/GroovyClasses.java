@@ -39,6 +39,8 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The Groovy classes with properties that the Groovy emitter writes where Java has a record that the introspection cannot use.
@@ -57,9 +59,26 @@ final class GroovyClasses {
 
     private static final ClassName CANONICAL = ClassName.get("groovy.transform", "Canonical");
 
+    // a block comment or a string literal, else a qualifying name with the annotation that follows its dot
+    private static final Pattern ANNOTATION_IN_NAME = Pattern.compile(
+            "/\\*(?s:.*?)\\*/|\"(?:\\\\.|[^\"\\\\\n])*+\"|\\b((?:[\\w$]++\\.)++) (@(?:[\\w$]++\\.)*+[\\w$]++) ");
+
     private static final String DEPRECATED_DIRECTIVE = GroovyProperties.DEPRECATED_DIRECTIVE;
 
     private GroovyClasses() {
+    }
+
+    /**
+     * JavaPoet writes the annotation of a type that it names with its outer class or its package inside that name
+     * ({@code Kinds. @Nullable Cash}, {@code java.util. @Nullable List}), which Groovy does not parse; it stands in front of the
+     * name here. Comments and string literals are left as they are.
+     *
+     * @param source the source of a Groovy file, as JavaPoet writes it
+     * @return the source with every such annotation in front of the name
+     */
+    static String typeAnnotationsBeforeNames(String source) {
+        return ANNOTATION_IN_NAME.matcher(source).replaceAll(match -> Matcher.quoteReplacement(
+                match.group(1) == null ? match.group() : match.group(2) + " " + match.group(1)));
     }
 
     static TypeSpec.Builder model(ModelType type, Map<String, AbstractType> abstractsByName, Options options, boolean mutable) {
