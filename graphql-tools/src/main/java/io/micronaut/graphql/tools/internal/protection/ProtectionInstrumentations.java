@@ -16,8 +16,6 @@
 package io.micronaut.graphql.tools.internal.protection;
 
 import graphql.analysis.FieldComplexityCalculator;
-import graphql.analysis.MaxQueryComplexityInstrumentation;
-import graphql.analysis.MaxQueryDepthInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -30,7 +28,7 @@ import java.util.List;
 /**
  * The instrumentations of the {@code protection} limits, in the order they run: the measurement for the
  * {@link GraphQLProtectionListener} beans (only when there is a bean), then the depth limit and the complexity limit
- * (each only when its limit is set). Without a listener bean the result is exactly graphql-java's own instrumentations.
+ * (each only when its limit is set). Without a listener bean the limits are {@link EnforcedLimits} and {@link ObserveOnlyLimits}.
  */
 @Internal
 public final class ProtectionInstrumentations {
@@ -58,12 +56,12 @@ public final class ProtectionInstrumentations {
         int maxDepth = protection.getMaxDepth();
         if (maxDepth > 0) {
             instrumentations.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(maxDepth)
-                    : notify != null ? notify.depth(maxDepth) : new MaxQueryDepthInstrumentation(maxDepth));
+                    : notify != null ? notify.depth(maxDepth) : EnforcedLimits.depth(maxDepth));
         }
         int maxComplexity = protection.getMaxComplexity();
         if (maxComplexity > 0) {
             instrumentations.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(maxComplexity, weights)
-                    : notify != null ? notify.complexity(maxComplexity, weights) : new MaxQueryComplexityInstrumentation(maxComplexity, weights));
+                    : notify != null ? notify.complexity(maxComplexity, weights) : EnforcedLimits.complexity(maxComplexity, weights));
         }
         return instrumentations;
     }
