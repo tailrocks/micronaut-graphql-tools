@@ -1,0 +1,1 @@
+* Gradle plugin: the compile-time checks through kapt work with Kotlin 2.2 or later again. `kaptKotlin` failed with "KaptAnnotationProcessorOptions has no method arg for the plugin to call".
