@@ -479,11 +479,13 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
     private static Mappings dependencyMappings(Project project) {
         Configuration jars = project.getConfigurations().getByName(DEPENDENCY_CLASSPATH_CONFIGURATION);
         Configuration resources = project.getConfigurations().getByName(DEPENDENCY_RESOURCES_CONFIGURATION);
+        // For a file dependency (files(), localGroovy(), gradleApi()) Gradle stores the component filter below in the configuration
+        // cache, so it holds a provider of the root component and not the configuration.
+        Provider<ComponentIdentifier> self = jars.getIncoming().getResolutionResult().getRootComponent().map(ResolvedComponentResult::getId);
         ArtifactCollection fromJars = jars.getIncoming().artifactView(view -> {
             view.attributes(attributes -> attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, TypeMappingsTransform.ARTIFACT_TYPE));
             // A project of an included build has no resources variant in this build, so its jar is read as a module's is.
-            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier)
-                    || !isSameBuild(id, jars.getIncoming().getResolutionResult().getRoot().getId()));
+            view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier) || !isSameBuild(id, self.get()));
         }).getArtifacts();
         AtomicReference<Set<ComponentIdentifier>> compileProjects = new AtomicReference<>();
         ArtifactCollection fromProjects = resources.getIncoming().artifactView(view -> {
