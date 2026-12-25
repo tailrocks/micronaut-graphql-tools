@@ -83,7 +83,7 @@ public final class EnforcedLimits {
         };
     }
 
-    private static AbortExecutionException unmeasured(MeasurementFailures failures, InstrumentationExecuteOperationParameters parameters,
+    static AbortExecutionException unmeasured(MeasurementFailures failures, InstrumentationExecuteOperationParameters parameters,
                                                       String limit, RuntimeException e) {
         failures.warn(LOG, parameters, limit, e, "it was rejected");
         return new AbortExecutionException("The operation could not be measured against the " + limit

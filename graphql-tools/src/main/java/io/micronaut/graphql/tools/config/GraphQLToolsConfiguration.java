@@ -389,6 +389,7 @@ public class GraphQLToolsConfiguration {
         private boolean maxDepthObserveOnly;
         private boolean maxComplexityObserveOnly;
         private boolean introspection = true;
+        private FragmentCounting countFragments = FragmentCounting.DEDUPLICATED;
 
         /**
          * @return the number of parsed and validated documents that are kept, {@code 0} for none
@@ -508,6 +509,30 @@ public class GraphQLToolsConfiguration {
          */
         public void setMaxComplexityObserveOnly(boolean maxComplexityObserveOnly) {
             this.maxComplexityObserveOnly = maxComplexityObserveOnly;
+        }
+
+        /**
+         * @return how the depth and complexity limits count a fragment that is spread more than once
+         * @since 1.0.0
+         */
+        @NonNull
+        public FragmentCounting getCountFragments() {
+            return countFragments;
+        }
+
+        /**
+         * Sets how {@link #getMaxDepth()} and {@link #getMaxComplexity()} count a named fragment that an operation spreads more
+         * than once. {@code deduplicated} counts its definition once, at the first spread, as graphql-java does.
+         * {@code expanded} counts every spread where it stands: read its numbers with the observe-only
+         * settings before a limit is enforced with it. {@code expanded} is the default from 2.0.0. Has no
+         * effect while both limits are {@code 0}. Default: {@code deduplicated}.
+         *
+         * @param countFragments the counting
+         * @since 1.0.0
+         */
+        public void setCountFragments(@NonNull FragmentCounting countFragments) {
+            ArgumentUtils.requireNonNull("countFragments", countFragments);
+            this.countFragments = countFragments;
         }
 
         /**

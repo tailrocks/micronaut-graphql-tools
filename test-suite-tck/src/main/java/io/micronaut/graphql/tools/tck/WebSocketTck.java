@@ -98,6 +98,7 @@ public final class WebSocketTck {
             "publisher-error-mapped",
             "event-errors-customized",
             "subscription-loader-caching-off",
+            "fragments-counted-where-they-stand",
             "apollo-init-payload-reaches-interceptor",
             "apollo-rejecting-interceptor-closes",
             "apollo-start-before-acknowledgement",
@@ -145,7 +146,10 @@ public final class WebSocketTck {
         if (check.endsWith("fragment-definitions-over-limit")) {
             properties.put("micronaut.graphql.tools.protection.max-fragments", 1);
         }
-        if ("configured-path".equals(check)) {
+        if ("fragments-counted-where-they-stand".equals(check)) {
+            properties.put("micronaut.graphql.tools.protection.max-complexity", 3);
+            properties.put("micronaut.graphql.tools.protection.count-fragments", "expanded");
+        } else if ("configured-path".equals(check)) {
             properties.put("graphql.graphql-ws.path", CONFIGURED_PATH);
         } else if ("init-timeout-configured".equals(check)) {
             properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
@@ -214,6 +218,7 @@ public final class WebSocketTck {
                 case "init-timeout-configured" -> initTimeoutConfigured(env);
                 case "concurrent-subscriptions-are-isolated" -> concurrentSubscriptionsAreIsolated(env);
                 case "subscription-loader-caching-off" -> subscriptionLoaderCachingOff(env);
+                case "fragments-counted-where-they-stand" -> fragmentsCountedWhereTheyStand(env);
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
                 case "publisher-error-mapped" -> publisherErrorMapped(env);
                 case "event-errors-customized" -> eventErrorsCustomized(env);
@@ -332,6 +337,32 @@ public final class WebSocketTck {
         expect(true, eventData instanceof Map<?, ?>, event);
         if (eventData instanceof Map<?, ?> fields) {
             expect(expectedValue, fields.get(field), event);
+        }
+    }
+
+    // With a complexity limit of 3 and fragments counted at each spread, a fragment that is used twice counts twice, over a
+    // subscription and over a query alike.
+    private static void fragmentsCountedWhereTheyStand(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            expectSubscriptionEvents(socket, "within", "subscription { ticks(count: 1) { ...N again: number } } fragment N on Tick { number }",
+                    List.of(Map.of("ticks", Map.of("number", 0, "again", 0))));
+            expectRejected(socket, "subscription", "subscription { ticks(count: 1) { ...N again: eventLabel ...N } } fragment N on Tick { number }",
+                    "maximum query complexity exceeded 4 > 3");
+            expectRejected(socket, "query", "{ a: status(id: \"a\") ...Q ...Q ...Q } fragment Q on Query { number }",
+                    "maximum query complexity exceeded 4 > 3");
+        }
+    }
+
+    private static void expectRejected(Socket socket, String id, String query, String message) throws Exception {
+        socket.subscribe(id, query);
+        Map<String, Object> answer = socket.next();
+        expect(id, answer.get("id"), answer);
+        expect(true, String.valueOf(answer).contains(message), answer);
+        // a "next" message with the error is followed by the completion; an "error" message ends the operation
+        if ("next".equals(answer.get("type"))) {
+            Map<String, Object> complete = socket.next();
+            expect("complete", complete.get("type"), complete);
         }
     }
 
