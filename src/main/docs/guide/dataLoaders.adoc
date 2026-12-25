@@ -56,7 +56,7 @@ Loader creation takes a short monitor and does no I/O; a batch function is never
 
 === Dispatch on graphql-java
 
-The library does not dispatch loaders itself: graphql-java does, and the library only makes the loaders visible to it.
+graphql-java dispatches the loaders, and the library only makes them visible to it. The one exception is a field that `@ExecuteOn` moves to another executor, after which the library dispatches too (see <<executeOn,@ExecuteOn>>).
 
 * On the floor leg (graphql-java 21.x) the `DataLoaderDispatcherInstrumentation` of graphql-java tracks the registry that the execution input carries, and treats only its own empty registry instance as "no data loaders". The lazy registry is not that instance, so the loaders created during the execution are dispatched, level by level.
 * From graphql-java 22 the execution selects a `DataLoaderDispatchStrategy`: `NO_OP` for the empty registry (an application without loader beans), and the per-level strategy for any other registry. Newer lines of graphql-java can dispatch from a thread that is not the one that fetched the field. The batch function wrapper installs the context there.
@@ -302,7 +302,7 @@ The loaders of a subscription live as long as the subscription, and each event d
 * On graphql-java 21.5 and 22.4 (the floor and default legs) the subscription execution strategy is not the one that graphql-java batches per level, so graphql-java dispatches the registry after every data fetcher returns. Three `load` calls in three fetchers of one event reach the batch function as three batches of one key.
 * On graphql-java 26.2 (the ceiling leg) the per-level dispatch also covers the events, and the same three calls reach the batch function as one batch of three keys. A query batches the loads of one level on every line.
 
-The library does not change this: the dispatch is graphql-java's, and the library only makes the loaders visible to it. To get one batch on every line, load all the keys of an event in one fetcher with `DataLoader#loadMany`, for example in the fetcher of the list field of the event payload, or resolve the data before the publisher emits the event. The loads inside one fetcher are queued before graphql-java dispatches, so `loadMany` gives one batch per event.
+The library changes this only where a field of the event hops to another executor with `@ExecuteOn` (see <<executeOn,@ExecuteOn>>). To get one batch on every line, load all the keys of an event in one fetcher with `DataLoader#loadMany`, for example in the fetcher of the list field of the event payload, or resolve the data before the publisher emits the event. The loads inside one fetcher are queued before graphql-java dispatches, so `loadMany` gives one batch per event.
 
 == The context of a batch function
 

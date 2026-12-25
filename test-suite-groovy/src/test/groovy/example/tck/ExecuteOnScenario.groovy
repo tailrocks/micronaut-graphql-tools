@@ -24,6 +24,8 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.scheduling.annotation.ExecuteOn
 import jakarta.inject.Named
 import jakarta.inject.Singleton
+import org.dataloader.BatchLoader
+import org.dataloader.DataLoader
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -119,6 +121,32 @@ class ExecuteOnCrate {
 
 @Singleton
 @CompileStatic
+@Requires(property = 'tck.scenario', value = 'execute-on')
+class ExecuteOnLoader implements BatchLoader<String, String> {
+    @Override
+    CompletionStage<List<String>> load(List<String> keys) {
+        return CompletableFuture.completedFuture(keys.collect { String key -> 'loaded-' + key })
+    }
+}
+
+@CompileStatic
+@GraphQLType
+class ExecuteOnShelf {
+}
+
+@Singleton
+@CompileStatic
+@GraphQLTypeResolver(ExecuteOnShelf)
+@Requires(property = 'tck.scenario', value = 'execute-on')
+class ExecuteOnShelfFields {
+
+    CompletionStage<String> loaded(ExecuteOnShelf shelf, DataLoader<String, String> loader) {
+        return loader.load('shelf')
+    }
+}
+
+@Singleton
+@CompileStatic
 @GraphQLRootResolver
 @Requires(property = 'tck.scenario', value = 'execute-on')
 class ExecuteOnQueries {
@@ -158,6 +186,21 @@ class ExecuteOnQueries {
 
     ExecuteOnCrate executeOnCrate() {
         return new ExecuteOnCrate()
+    }
+
+    @ExecuteOn('tck-execute-on-other')
+    CompletionStage<String> loadedOnHop(String key, DataLoader<String, String> loader) {
+        // the load is queued after the fields of the operation were fetched
+        Thread.sleep(50)
+        return loader.load(key)
+    }
+
+    CompletionStage<String> loadedPlain(String key, DataLoader<String, String> loader) {
+        return loader.load(key)
+    }
+
+    ExecuteOnShelf executeOnShelf() {
+        return new ExecuteOnShelf()
     }
 
     int requestTasks() {
