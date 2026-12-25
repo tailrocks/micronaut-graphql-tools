@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.gradle
 
+import org.gradle.testkit.runner.TaskOutcome
+
 
 /**
  * The compile-time wiring: graphqlTools.schemaDirs reaches the processor for javac, the Groovy compiler, KSP and kapt, and only
@@ -146,6 +148,28 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
 
         then:
         output.contains("micronaut.graphql.tools.processor.schema.dirs=${project.toRealPath()}/src/main/resources/graphql")
+    }
+
+    def "kapt passes the schema directory to the processor with Kotlin #kotlin"() {
+        given:
+        settings()
+        schema()
+        write('src/main/kotlin/A.kt', 'class A')
+        write('gradle.properties', project.resolve('gradle.properties').toFile().text + 'kotlin.jvm.target.validation.mode=warning\n')
+        def stub = stubProcessorRepository(project.resolve('stub'))
+        write('build.gradle.kts', kotlinBuild('codegen { enabled = false }', "id(\"org.jetbrains.kotlin.jvm\") version \"$kotlin\"\n id(\"org.jetbrains.kotlin.kapt\") version \"$kotlin\"")
+                .replace('mavenCentral()', "mavenCentral()\n maven { url = uri(\"$stub\") }")
+                .replace('filter { includeGroup("io.micronaut.graphql.tools") }', 'filter { includeModule("io.micronaut.graphql.tools", "micronaut-graphql-tools-codegen") }')
+                + "\ndependencies { kapt(\"io.micronaut.graphql.tools:micronaut-graphql-tools-processor:$VERSION\") }\n")
+
+        when:
+        def result = build(CURRENT, 'kaptKotlin')
+
+        then:
+        outcome(result, ':kaptKotlin') == TaskOutcome.SUCCESS
+
+        where:
+        kotlin << [System.getProperty('plugin.kotlin'), '2.2.21', '2.3.20']
     }
 
     def "the language Kotlin makes the output a Kotlin source directory, and the default stays Java"() {
