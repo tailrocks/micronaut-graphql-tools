@@ -1,0 +1,1 @@
+* A subscription no longer loses events when fields of its events complete later, on other threads: graphql-java hands such events on from several threads at once, and events that overlapped were dropped without a word, while the subscription ended with `complete`.
