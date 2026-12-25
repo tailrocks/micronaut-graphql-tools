@@ -132,9 +132,18 @@ public final class InputValue<T> {
 
     /**
      * @return whether the value is sent and is not {@code null}
+     * @since 1.0.0
+     */
+    public boolean hasValue() {
+        return value != null;
+    }
+
+    /**
+     * @return whether the value is sent, an explicit {@code null} included; the opposite of {@link #isOmitted()}. Use
+     * {@link #hasValue()} for a value that is not {@code null}. In 1.x this method was {@code false} for an explicit {@code null}.
      */
     public boolean isPresent() {
-        return value != null;
+        return !omitted;
     }
 
     /**
@@ -158,16 +167,17 @@ public final class InputValue<T> {
     }
 
     /**
-     * @param other the value to return when there is none
-     * @return the value, or {@code other} if the value is omitted or an explicit {@code null}
+     * @param other the value to return when this one is omitted
+     * @return {@code other} if the value is omitted, and otherwise the value, which is {@code null} for an explicit {@code null}
      */
     @Nullable
     public T orElse(@Nullable T other) {
-        return value != null ? value : other;
+        return omitted ? other : value;
     }
 
     /**
-     * @return the value, or an empty optional if the value is omitted or an explicit {@code null}
+     * @return the value, or an empty optional if the value is omitted or an explicit {@code null}: this method goes on ignoring
+     * {@code null}, although {@link #isPresent()} is {@code true} for it
      */
     @NonNull
     public Optional<T> asOptional() {
@@ -176,6 +186,7 @@ public final class InputValue<T> {
 
     /**
      * Runs the action only for a value that is sent and is not {@code null}; an omitted value and an explicit {@code null} are skipped.
+     * This method goes on ignoring {@code null}, although {@link #isPresent()} is {@code true} for an explicit {@code null}.
      *
      * @param action the action to run with the value
      */
@@ -187,7 +198,8 @@ public final class InputValue<T> {
 
     /**
      * Changes the value that is sent. An omitted value stays omitted and an explicit {@code null} stays {@code null}, and the function
-     * is not called for either. A function that returns {@code null} gives an explicit {@code null}.
+     * is not called for either: this method goes on ignoring {@code null}, although {@link #isPresent()} is {@code true} for it. A
+     * function that returns {@code null} gives an explicit {@code null}.
      *
      * @param mapper the function that changes the value
      * @param <R>    the type of the result

@@ -60,6 +60,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 |===
 | Change | Who it affects | What to do
 
+| `InputValue.isPresent()` and `ArgumentValue.isPresent()` are `true` for an explicit `null`, and `orElse(other)` on both returns `null` for an explicit `null`. On 1.x `isPresent()` was `false` for it, and `ArgumentValue.orElse(other)` returned `other`; `InputValue` had no `orElse`. The code compiles unchanged.
+| Client code that reads an `InputValue`, and resolvers and input classes that read an `ArgumentValue`: a check such as `isPresent()` before a write now lets `null` through.
+| Replace `isPresent()` with `hasValue()`, or keep it where an explicit `null` counts. Replace `orElse(other)` with `asOptional().orElse(other)` to keep `other` for `null`. `ifPresent`, `asOptional` and `map` still ignore `null`. See <<inputValuePresence>>.
+
 | Micronaut 5's Jackson databind no longer reads `@Introspected` classes through bean introspection (Micronaut 4's `BeanIntrospectionModule` is gone). Jackson 3 reads a record or a bean by reflection.
 | Native images that use Jackson databind (not Micronaut Serialization) and return a record or a bean through the `JSON` scalar.
 | Annotate each such class with `@ReflectiveAccess`, or register it in reflection metadata. With Micronaut Serialization, `@Serdeable` is enough, as before.
@@ -119,6 +123,16 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Programmatic clients that are built with `GraphQLHttpClient.builder()` and call a server behind a redirecting gateway or an HTTP-to-HTTPS front. Clients injected with `@GraphQLClient` and transports that you supply with `httpClient(...)` are not changed.
 | To keep following redirects, pass an `HttpClientConfiguration` with `followRedirects` on to `httpClientConfiguration(...)`. Otherwise a 3xx status now ends the call with a `GraphQLTransportException` that carries the status and the `Location` header, so point the endpoint at the final URL. See <<clientOwnedTransport>>.
 |===
+
+[[inputValuePresence]]
+=== Find the calls of `isPresent()` and `orElse`
+
+Before the move, update to the last 1.x release and compile: it deprecates the methods whose meaning changes, so the compiler reports each use. Java needs `-Xlint:deprecation` to list them, and Kotlin reports them by default. Groovy does not report them, so search the sources as well. The command also finds the calls on other types, such as `Optional`, which do not change:
+
+[source,bash]
+----
+grep -rnE '(\.|::)(isPresent|orElse)\b|\.present\b' src
+----
 
 == Unchanged
 

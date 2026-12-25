@@ -33,7 +33,12 @@ class ArgumentOmissionSpec extends AbstractSpec {
         !ArgumentValue.ofNullable(null).isOmitted()
         ArgumentValue.ofNullable('a').isPresent()
         ArgumentValue.ofNullable('a').getRequired() == 'a'
-        ArgumentValue.ofNullable(null).orElse('b') == 'b'
+        ArgumentValue.ofNullable(null).isPresent()
+        ArgumentValue.ofNullable(null).orElse('b') == null
+        ArgumentValue.omitted().orElse('b') == 'b'
+        !ArgumentValue.omitted().hasValue()
+        !ArgumentValue.ofNullable(null).hasValue()
+        ArgumentValue.ofNullable('a').hasValue()
         ArgumentValue.ofNullable('a') == ArgumentValue.ofNullable('a')
         ArgumentValue.omitted() != ArgumentValue.ofNullable(null)
 

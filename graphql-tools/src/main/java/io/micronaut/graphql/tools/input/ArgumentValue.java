@@ -30,7 +30,8 @@ import java.util.function.Consumer;
  * <ul>
  *     <li>{@link #isOmitted()}: the client did not provide the value, and the schema declares no default for it;</li>
  *     <li>{@link #isNull()}: the client provided an explicit {@code null};</li>
- *     <li>{@link #isPresent()}: the client provided a value, or the schema's default applies.</li>
+ *     <li>{@link #isPresent()}: the client provided a value or an explicit {@code null}, or the schema's default applies;</li>
+ *     <li>{@link #hasValue()}: as {@code isPresent()}, but not for {@code null}.</li>
  * </ul>
  *
  * @param <T> the Java type of the value
@@ -74,8 +75,20 @@ public final class ArgumentValue<T> {
         return !omitted && value == null;
     }
 
-    public boolean isPresent() {
+    /**
+     * @return whether a value other than {@code null} is provided, by the client or by the schema's default
+     * @since 1.0.0
+     */
+    public boolean hasValue() {
         return value != null;
+    }
+
+    /**
+     * @return whether the value is provided, an explicit {@code null} included; the opposite of {@link #isOmitted()}. Use
+     * {@link #hasValue()} for a value that is not {@code null}. In 1.x this method was {@code false} for an explicit {@code null}.
+     */
+    public boolean isPresent() {
+        return !omitted;
     }
 
     @Nullable
@@ -95,13 +108,18 @@ public final class ArgumentValue<T> {
         return value;
     }
 
+    /**
+     * @param other the value to return when this one is omitted
+     * @return {@code other} if the value is omitted, and otherwise the value, which is {@code null} for an explicit {@code null}
+     */
     @Nullable
     public T orElse(@Nullable T other) {
-        return value != null ? value : other;
+        return omitted ? other : value;
     }
 
     /**
-     * @return the provided value, or an empty optional if the value is omitted or an explicit {@code null}
+     * @return the provided value, or an empty optional if the value is omitted or an explicit {@code null}: this method goes on
+     * ignoring {@code null}, although {@link #isPresent()} is {@code true} for it
      */
     @NonNull
     public Optional<T> asOptional() {
@@ -109,7 +127,8 @@ public final class ArgumentValue<T> {
     }
 
     /**
-     * Runs the action only for a provided, non-null value; an omitted value and an explicit {@code null} are skipped.
+     * Runs the action only for a provided, non-null value; an omitted value and an explicit {@code null} are skipped. This method
+     * goes on ignoring {@code null}, although {@link #isPresent()} is {@code true} for an explicit {@code null}.
      *
      * @param action the action to run with the provided value
      */

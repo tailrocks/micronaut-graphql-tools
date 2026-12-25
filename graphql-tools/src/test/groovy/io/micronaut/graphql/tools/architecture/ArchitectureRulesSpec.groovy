@@ -103,11 +103,12 @@ class ArchitectureRulesSpec extends Specification {
      * {@code __typename} of {@code OtherType} is exempt too: it is the component that every generated result record has, so that the
      * records implement the marker. {@code cookieHeader} matches the cookies of a session against its endpoint at the moment of the
      * call, and {@code webSocket} binds a new client to the session (#1800).
+     * {@code hasValue} asks whether an input value has one: {@code isPresent} counts an explicit {@code null}, and no bean property is meant.
      */
     static final String OTHER_TYPE = 'io.micronaut.graphql.tools.client.OtherType'
 
     static final Set<String> ACCESSOR_RULE_EXEMPT = ['hashCode', 'toString', 'build', 'render', 'execute', 'assertNoErrors', 'generate',
-                                                      'cookieHeader', 'webSocket'] as Set
+                                                      'cookieHeader', 'webSocket', 'hasValue'] as Set
 
     @Shared JavaClasses classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
