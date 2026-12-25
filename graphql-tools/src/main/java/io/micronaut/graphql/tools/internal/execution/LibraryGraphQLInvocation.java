@@ -542,7 +542,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (claim == null || !claim.timesOut()) {
                 return;
             }
-            state.markCancelled();
+            state.markTimedOut();
             Runnable completion = () -> inContext(() -> super.complete(operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
                     "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response())));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
@@ -585,7 +585,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void run() {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }
@@ -680,7 +680,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 // the store may block, so its lookup does not run on the subscribing thread, which is the event loop for HTTP
                 try {
                     executor.execute(() -> {
-                        if (state.isCancelled()) {
+                        if (state.cancelledBeforeStart()) {
                             complete(cancelled());
                         } else {
                             inContext(() -> subscribeCustomizer(context));
@@ -732,7 +732,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeCustomized(ExecutionInput customized) {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }

@@ -43,6 +43,7 @@ public final class DisconnectScenario {
 
         final AtomicInteger starts = new AtomicInteger();
         final AtomicInteger childRuns = new AtomicInteger();
+        final AtomicInteger laterWrites = new AtomicInteger();
     }
 
     @GraphQLType
@@ -73,6 +74,32 @@ public final class DisconnectScenario {
 
         public int childRuns() {
             return counters.childRuns.get();
+        }
+
+        public int laterWrites() {
+            return counters.laterWrites.get();
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class Mutations {
+
+        private final Counters counters;
+
+        public Mutations(Counters counters) {
+            this.counters = counters;
+        }
+
+        public CompletionStage<String> slowWrite() {
+            counters.starts.incrementAndGet();
+            return CompletableFuture.supplyAsync(() -> "written", CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        }
+
+        public String laterWrite() {
+            counters.laterWrites.incrementAndGet();
+            return "written";
         }
     }
 
