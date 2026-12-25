@@ -226,9 +226,9 @@ type Node {
         detachObserved(appender)
     }
 
-    void "without a listener bean the library adds no instrumentation"() {
+    void "without a listener bean and with max-fragments 0 the library adds no instrumentation"() {
         given:
-        startContext(SCHEMA, SPEC_NAME)
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-fragments': 0])
 
         expect:
         applicationContext.getBean(GraphQL).instrumentation.is(SimplePerformantInstrumentation.INSTANCE)

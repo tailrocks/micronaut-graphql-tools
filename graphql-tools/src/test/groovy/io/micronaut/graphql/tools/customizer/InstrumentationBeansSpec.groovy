@@ -98,9 +98,9 @@ type Book {
         CALLS == ['only:begin']
     }
 
-    void "without an Instrumentation bean the library sets no instrumentation"() {
+    void "without an Instrumentation bean and with max-fragments 0 the library sets no instrumentation"() {
         given:
-        startContext(SCHEMA, NONE)
+        startContext(SCHEMA, NONE, ['micronaut.graphql.tools.protection.max-fragments': 0])
         GraphQLSchema schema = applicationContext.getBean(GraphQLSchema)
 
         expect: 'the default of graphql-java is untouched'
