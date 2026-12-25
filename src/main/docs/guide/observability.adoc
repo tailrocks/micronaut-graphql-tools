@@ -15,7 +15,7 @@ implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry")
 
 The version of both modules comes from the `micronaut-graphql-tools-bom` import of the quick start.
 
-The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the two modules add no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
+The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. Neither brings the server (`micronaut-graphql-tools`) either, so that an application with only `graphql-tools-client` can add one and needs no schema; an application with a server declares the server itself, as the quick start does. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the two modules add no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
 
 snippet::example.observability.ObservabilityFixtures[project-base="test-suite", source="test", tags="beans", indent="0"]
 
@@ -42,11 +42,11 @@ The server request timer is `graphql.request`, from the start of the execution t
 [cols="2,5", options="header"]
 |===
 | Tag | Value
-| `operation` | The operation name, from the operation of the document or from the request. A request without a name is `anonymous`. A client chooses the name, so the module keeps at most `micronaut.metrics.binders.graphql.max-operations` distinct names (default 100); every name beyond the cap is `other`. The cap is exact under concurrent requests.
+| `operation` | The operation name, from the operation of the document or from the request. A request without a name is `anonymous`. A client chooses the name, so the module keeps at most `micronaut.metrics.binders.graphql.max-operations` distinct names (default 100); every name beyond the cap is `other`. A name of more than 256 characters is `other` too, and takes no place under the cap. The cap is exact under concurrent requests.
 | `outcome` | `success`, or `error` when the execution failed or its result has an error.
 |===
 
-When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above.
+When `graphql-tools-client` is on the classpath, each dispatched HTTP query or mutation also records `graphql.client.requests`, from dispatch through response classification. It uses the same `operation` and `outcome` tags, plus `type` (`query` or `mutation`). A transport failure, a response decode failure, cancellation or a GraphQL response with errors has outcome `error`. Both timers cap operation names separately at `micronaut.metrics.binders.graphql.max-operations` distinct values and use `anonymous` and `other` as described above, including for a name of more than 256 characters.
 
 snippet::example.client.ClientObservabilityTest[project-base="test-suite", source="serdeTest", tags="client-metrics", indent="0"]
 
@@ -91,7 +91,7 @@ The span and its attributes follow the OpenTelemetry semantic conventions for Gr
 | Name | Value
 | Span name | The operation type: `query`, `mutation` or `subscription`. The name of the operation is part of the span name only when `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` is `true`, which gives `query GetUser`: a client chooses the operation name, so the default keeps it out of the span name, whose values should be few. A request that never reaches an operation (it does not parse or validate, or the executor rejects it) is named `GraphQL Operation`.
 | `graphql.operation.type` | `query`, `mutation` or `subscription`. Absent when the request never reaches an operation.
-| `graphql.operation.name` | The name of the operation. Absent for an anonymous operation.
+| `graphql.operation.name` | The name of the operation, cut to 256 characters when it is longer (the span name, the client span and the recorded error messages hold the same cut name). Absent for an anonymous operation.
 | Status | `ERROR` when the execution failed or its result has an error. Each GraphQL error of the result is recorded as an `exception` event with `exception.type` (the error classification) and `exception.message`.
 |===
 
@@ -163,7 +163,7 @@ A selected field pays for its span (a cost of the OpenTelemetry module only; the
 |===
 | Key | Default | Meaning
 | `micronaut.metrics.binders.graphql.enabled` | `true` | Turns the GraphQL metrics off. `micronaut.metrics.enabled=false` turns them off too, with the rest of the Micronaut metrics.
-| `micronaut.metrics.binders.graphql.max-operations` | `100` | The most distinct operation names the timer is tagged with.
+| `micronaut.metrics.binders.graphql.max-operations` | `100` | The most distinct operation names the timer is tagged with. A name of more than 256 characters is always `other`.
 | `micronaut.graphql.tools.tracing.enabled` | `true` | Turns the tracing off. `micronaut.otel.enabled=false` turns it off too, with the rest of Micronaut Tracing.
 | `micronaut.graphql.tools.tracing.fields` | empty | The fields that get a span, as `Type.field` or `Type.*`.
 | `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` | `false` | Adds the operation name to the span name of a request: `query GetUser` instead of `query`.

@@ -45,4 +45,9 @@ final class NettyDisconnectWatcher implements DisconnectWatcher {
         channel.closeFuture().addListener(listener);
         return () -> channel.closeFuture().removeListener(listener);
     }
+
+    @Override
+    public boolean isGone(HttpRequest<?> request) {
+        return request instanceof NettyHttpRequest<?> netty && !netty.getChannelHandlerContext().channel().isActive();
+    }
 }

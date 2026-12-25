@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import graphql.GraphQLError;
+import graphql.execution.UnknownOperationException;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -33,6 +34,8 @@ import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.api.instrumenter.Instrumenter;
 import jakarta.inject.Singleton;
 
+import java.util.concurrent.CompletionException;
+
 /**
  * Starts one span for each request with an OpenTelemetry {@link Instrumenter}, a child of the span that is current when the
  * execution begins (the HTTP server span, when the application has the HTTP integration of micronaut-tracing), and ends it
@@ -43,7 +46,7 @@ import jakarta.inject.Singleton;
  */
 @Internal
 @Singleton
-@Requires(classes = {OpenTelemetry.class, Instrumenter.class})
+@Requires(classes = {OpenTelemetry.class, Instrumenter.class, RequestObserver.class})
 @Requires(beans = OpenTelemetry.class)
 @Requires(property = "micronaut.otel.enabled", notEquals = StringUtils.FALSE)
 @Requires(property = GraphQLTracingConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
@@ -82,21 +85,30 @@ final class RequestSpanObserver implements RequestObserver {
         if (span.context == null) {
             return;
         }
-        span.request.operation(operationName, operationType);
-        Span.fromContext(span.context).updateName(addOperationName && operationName != null
-                ? operationType + " " + operationName : operationType);
+        String name = OperationNameLimit.cut(operationName);
+        span.request.operation(name, operationType);
+        Span.fromContext(span.context).updateName(addOperationName && name != null
+                ? operationType + " " + name : operationType);
         SpanPropagatedContext element = new SpanPropagatedContext(span.context);
         ExecutionState state = ExecutionState.of(context);
         PropagatedContext propagated = state != null ? state.addToPropagatedContext(element)
                 : PropagatedContext.getOrEmpty().plus(element);
+        span.opener = Thread.currentThread();
         span.scope = propagated.propagate();
     }
 
     @Override
     public void dispatched(Object token) {
-        RequestSpan span = (RequestSpan) token;
+        closeScope((RequestSpan) token);
+    }
+
+    /**
+     * Closes the scope on the thread that opened it; a fast asynchronous result can end the request on another one. An
+     * {@code Error} leaves graphql-java without {@link #dispatched}, and the end of the request, on that thread, closes it then.
+     */
+    private static void closeScope(RequestSpan span) {
         PropagatedContext.Scope scope = span.scope;
-        if (scope != null) {
+        if (scope != null && span.opener == Thread.currentThread()) {
             span.scope = null;
             scope.close();
         }
@@ -109,15 +121,41 @@ final class RequestSpanObserver implements RequestObserver {
         if (span.context == null) {
             return;
         }
-        span.request.operation(operationName, operationType);
+        closeScope(span);
+        String name = OperationNameLimit.cut(operationName);
+        span.request.operation(name, operationType);
         if (result != null && !result.getErrors().isEmpty()) {
             Span current = Span.fromContext(span.context);
             for (GraphQLError error : result.getErrors()) {
                 current.addEvent("exception", Attributes.of(EXCEPTION_TYPE, String.valueOf(error.getErrorType()),
-                        EXCEPTION_MESSAGE, String.valueOf(error.getMessage())));
+                        EXCEPTION_MESSAGE, message(error.getMessage(), operationName, name)));
             }
         }
-        instrumenter.end(span.context, span.request, result, failure);
+        instrumenter.end(span.context, span.request, result, recorded(failure, operationName, name));
+    }
+
+    /** graphql-java puts the operation name of a request into some messages; a long one is cut there too. */
+    private static String message(@Nullable String message, @Nullable String operationName, @Nullable String name) {
+        String text = String.valueOf(message);
+        return operationName == name ? text : text.replace(operationName, name);
+    }
+
+    /** The span records the message and the stack trace of a failure, so a failure that names a long operation is copied. */
+    @Nullable
+    private static Throwable recorded(@Nullable Throwable failure, @Nullable String operationName, @Nullable String name) {
+        if (failure == null || operationName == name) {
+            return failure;
+        }
+        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+        String message = cause.getMessage();
+        if (message == null || !message.contains(operationName)) {
+            return failure;
+        }
+        String shortened = message.replace(operationName, name);
+        Throwable copy = cause instanceof UnknownOperationException
+                ? new UnknownOperationException(shortened) : new IllegalStateException(shortened);
+        copy.setStackTrace(cause.getStackTrace());
+        return copy;
     }
 
     /** The span of one request, and the scope that makes it current while the operation is dispatched. */
@@ -126,6 +164,7 @@ final class RequestSpanObserver implements RequestObserver {
         private final OperationRequest request;
         private final Context context;
         private PropagatedContext.Scope scope;
+        private Thread opener;
 
         private RequestSpan(OperationRequest request, @Nullable Context context) {
             this.request = request;

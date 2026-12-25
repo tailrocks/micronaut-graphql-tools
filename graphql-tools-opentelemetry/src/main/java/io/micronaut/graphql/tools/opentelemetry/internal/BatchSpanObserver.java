@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  */
 @Internal
 @Singleton
-@Requires(classes = {OpenTelemetry.class, Tracer.class})
+@Requires(classes = {OpenTelemetry.class, Tracer.class, BatchObserver.class})
 @Requires(beans = OpenTelemetry.class)
 @Requires(property = "micronaut.otel.enabled", notEquals = StringUtils.FALSE)
 @Requires(property = GraphQLTracingConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)

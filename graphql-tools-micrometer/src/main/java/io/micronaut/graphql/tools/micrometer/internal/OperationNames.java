@@ -24,10 +24,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Turns the operation name of a request into the value of a tag. A client picks the name, so an unbounded set of names would make an
  * unbounded set of timers: the first {@code max} distinct names keep their own value and every later name is
- * {@link GraphQLMetrics#OTHER_OPERATION}. The cap is exact, whatever the number of threads.
+ * {@link GraphQLMetrics#OTHER_OPERATION}. The cap is exact, whatever the number of threads. A name of more than
+ * {@value #MAX_NAME_LENGTH} characters is {@code other} too, is not kept and takes no place under the cap.
  */
 @Internal
 final class OperationNames {
+
+    private static final int MAX_NAME_LENGTH = 256;
 
     private final int max;
     private final ConcurrentHashMap<String, Boolean> known = new ConcurrentHashMap<>();
@@ -39,6 +42,9 @@ final class OperationNames {
     String tag(@Nullable String name) {
         if (name == null || name.isEmpty()) {
             return GraphQLMetrics.ANONYMOUS_OPERATION;
+        }
+        if (name.length() > MAX_NAME_LENGTH) {
+            return GraphQLMetrics.OTHER_OPERATION;
         }
         if (known.containsKey(name)) {
             return name;

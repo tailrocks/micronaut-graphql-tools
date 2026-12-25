@@ -20,6 +20,7 @@ import io.micronaut.configuration.graphql.GraphQLExecutionResultHandler;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
+import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
@@ -111,7 +112,10 @@ public final class GraphQLMultipartController {
         GraphQLInvocationData data = reader.read(byName);
         MutableHttpResponse<String> response = HttpResponse.status(HttpStatus.OK);
         return Mono.from(resultHandler.handleExecutionResult(invocation.invoke(data, (HttpRequest) request, response)))
-                .map(result -> GraphQLHttpResponses.prepare(response, type, result).body(serializer.serialize(result.getSpecification())));
+                .map(executed -> {
+                    GraphQLResponseBody result = GraphQLHttpResponses.overHttp(executed);
+                    return GraphQLHttpResponses.prepare(response, type, result).body(serializer.serialize(result.getSpecification()));
+                });
     }
 
     private MutableHttpResponse<String> invalid(InvalidMultipartRequestException e, MediaType type) {

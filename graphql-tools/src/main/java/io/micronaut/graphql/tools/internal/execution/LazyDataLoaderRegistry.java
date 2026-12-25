@@ -34,6 +34,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -55,6 +57,9 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     @Nullable
     private final BatchCounters counters;
     private volatile Created created = NONE;
+    // the threads that run the method of a field that hopped, and whether each looked a loader up; null until a field hops
+    @Nullable
+    private volatile Map<Thread, Boolean> hopThreads;
     private final Object partitionLock = new Object();
     @Nullable
     private volatile Object partition;
@@ -74,6 +79,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
      * @return the loader of this execution
      */
     public DataLoader<?, ?> loader(int index) {
+        noteLookup();
         Created snapshot = created;
         int[] indexes = snapshot.indexes;
         for (int i = 0; i < indexes.length; i++) {
@@ -82,6 +88,43 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
             }
         }
         return create(index);
+    }
+
+    /**
+     * @return whether a loader was created or registered, so that there is something to dispatch
+     */
+    boolean hasLoaders() {
+        return !dataLoaders.isEmpty();
+    }
+
+    /** Starts to note whether the current thread, which runs the method of a field that hopped, looks a loader up. */
+    void watchLookups() {
+        Map<Thread, Boolean> threads = hopThreads;
+        if (threads == null) {
+            synchronized (this) {
+                threads = hopThreads;
+                if (threads == null) {
+                    threads = new ConcurrentHashMap<>();
+                    hopThreads = threads;
+                }
+            }
+        }
+        threads.put(Thread.currentThread(), Boolean.FALSE);
+    }
+
+    /**
+     * @return whether the current thread looked a loader up or registered one since {@link #watchLookups()}
+     */
+    boolean lookedUp() {
+        Map<Thread, Boolean> threads = hopThreads;
+        return threads != null && Boolean.TRUE.equals(threads.remove(Thread.currentThread()));
+    }
+
+    private void noteLookup() {
+        Map<Thread, Boolean> threads = hopThreads;
+        if (threads != null) {
+            threads.replace(Thread.currentThread(), Boolean.TRUE);
+        }
     }
 
     /**
@@ -147,6 +190,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     @Override
     public DataLoaderRegistry register(String key, DataLoader<?, ?> dataLoader) {
         rejectBeanName(key);
+        noteLookup();
         return super.register(key, dataLoader);
     }
 
@@ -196,6 +240,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     @Nullable
     @SuppressWarnings("unchecked")
     private <K, V> DataLoader<K, V> find(String key) {
+        noteLookup();
         DataLoader<K, V> registered = super.getDataLoader(key);
         if (registered != null) {
             return registered;

@@ -56,12 +56,14 @@ import reactor.core.Disposable;
 import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Operators;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -232,10 +234,11 @@ public class LibraryGraphQLWsHandler {
             return;
         }
         AtomicBoolean failed = new AtomicBoolean();
+        AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(execute(data, state))
-                .flatMap(result -> result.getData() instanceof Publisher<?> events ? asResults(events).map(this::customizeErrors) : Flux.just(result))
+                .flatMap(result -> result.getData() instanceof Publisher<?> events ? asResults(events, endedBy).map(this::customizeErrors) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
-                .then(Mono.defer(() -> failed.get() ? Mono.empty() : finish(state, id, handle, () -> send(session, Map.of("id", id, "type", "complete")))));
+                .then(Mono.defer(() -> failed.get() ? Mono.empty() : endOf(endedBy, () -> finish(state, id, handle, () -> send(session, Map.of("id", id, "type", "complete"))))));
         handle.update(operation
                 .onErrorResume(SubscriptionFailure.class, failure -> {
                     List<Map<String, Object>> errors = customizeErrors(failure.errors()).stream().map(GraphQLError::toSpecification).toList();
@@ -268,13 +271,47 @@ public class LibraryGraphQLWsHandler {
         return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build()).getErrors();
     }
 
-    private static Flux<ExecutionResult> asResults(Publisher<?> events) {
-        return Flux.from((Publisher<Object>) events).map(event -> {
-            if (event instanceof ExecutionResult result) {
-                return result;
-            }
-            throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
-        });
+    /**
+     * The events of a subscription as results. An error of the source does not travel through the operators after this one, which
+     * end at once on an error and would discard the events that are queued in front of a slow write and cancel the write in
+     * progress: it ends the events as a completion and is kept in {@code endedBy}, for {@link #endOf} to raise once every event
+     * is written. Cancelling the operation is not affected. The cost is one holder and one operator for each subscription,
+     * and one uncontended lock for each event.
+     * <p>
+     * graphql-java hands on an event on the thread that completes its last field, so the events whose fields complete later
+     * arrive from several threads at once, which the operators after this one do not allow: without the serializing step they
+     * lose events. It comes first, right after graphql-java's publisher.
+     *
+     * @param events  the events of the subscription
+     * @param endedBy receives the error that ends the events, if one does
+     * @return the events as results
+     */
+    @SuppressWarnings("unchecked")
+    static Flux<ExecutionResult> asResults(Publisher<?> events, AtomicReference<Throwable> endedBy) {
+        return Flux.from((Publisher<Object>) events)
+                .transform(Operators.<Object, Object>lift((source, actual) -> Operators.serialize(actual)))
+                .onErrorResume(failure -> {
+                    endedBy.compareAndSet(null, failure);
+                    return Flux.empty();
+                }).map(event -> {
+                    if (event instanceof ExecutionResult result) {
+                        return result;
+                    }
+                    throw new IllegalArgumentException("A subscription event is a " + event.getClass().getName() + ", not an ExecutionResult");
+                });
+    }
+
+    /**
+     * What ends an operation after its events: the error that ended them, or else {@code complete}. Call it when the operation
+     * subscribes to it, after the events, as {@code Mono.defer} does.
+     *
+     * @param endedBy  what {@link #asResults} kept
+     * @param complete ends an operation whose events completed
+     * @return the end of the operation
+     */
+    static Mono<Void> endOf(AtomicReference<Throwable> endedBy, Supplier<Mono<Void>> complete) {
+        Throwable failure = endedBy.get();
+        return failure != null ? Mono.error(failure) : complete.get();
     }
 
     /**

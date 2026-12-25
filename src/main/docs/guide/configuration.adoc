@@ -5,6 +5,11 @@ The library reads its settings from `micronaut.graphql.tools`, in `application.y
 
 The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route; `micronaut.graphql.tools.http.enabled` (default `true`) is the exception under the library's prefix: `false` removes only the library's controllers at that path, so the application can serve it (see <<own-route,Serving the route yourself>>). `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists it. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
 
+[[invalidValues]]
+== Values that cannot be converted
+
+A value that the type of its setting cannot take fails the startup, and the message names the key and the value: a duration without a unit or with a word (`execution.timeout: 10`), a number that is not one, a name that is not a constant, an entry of a map such as `execution.field-timeouts` and a switch with a word other than `true`, `false`, `yes`, `no`, `on`, `off`, `y`, `n`, `1` or `0`. The switches `security.enabled` and `upload.enabled` take `true` or `false` only, because the beans of those modules compare the text. The check covers the settings of every module of the library. A setting that can be unset, a switch, a duration, an entry of `execution.field-timeouts` and the subscription settings of the client are checked at the start; the others fail where the library creates the bean that holds them, which is at the start too unless `eager-init` is `false`. An empty value leaves the setting unset where it can be unset, and so does a placeholder with an empty default (`${TIMEOUT:}`); a placeholder without a default whose variable is not set fails as before.
+
 == Keys at a glance
 
 The generated tables below list the type and the default of every key. This table adds the effect of each key and the page that explains it. Keys under `scalars` are on <<scalarSettings,Scalars>>.
@@ -37,7 +42,9 @@ The generated tables below list the type and the default of every key. This tabl
 |`errors.details` |`false` |Sends the message of an unmapped exception to the client. |<<errorSettings,Errors>>
 |`errors.stack-traces` |`false` |Logs the stack trace of an unmapped exception. |<<errorSettings,Errors>>
 |`protection.document-cache-size` |`1000` |The size of the cache of parsed documents; `0` switches it off. |<<protection,Protection>>
+|`protection.max-fragments` |`0` |A limit on the number of fragment definitions of a document; `0` is no limit. |<<protection,Protection>>
 |`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. `protection.max-depth-observe-only` and `protection.max-complexity-observe-only` (default `false`) log instead of reject. |<<protection,Protection>>
+|`protection.count-fragments` |`deduplicated` |How the two limits count a named fragment that is spread more than once: `deduplicated` or `expanded`. |<<count-fragments,Protection>>
 |`protection.introspection` |`true` |Whether `+__schema+` and `+__type+` answer. |<<protection,Protection>>
 |`client.version-check` |`WARN` |What the GraphQL client does at startup when the generator that wrote the code is of another line than the client: `OFF`, `WARN` or `FAIL`. |<<clientVersionCheck,Version check>>
 |===
@@ -78,7 +85,7 @@ include::{includedir}/configurationProperties/io.micronaut.graphql.tools.config.
 
 == Protection
 
-`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation; `micronaut.graphql.tools.execution.field-timeout` and `micronaut.graphql.tools.execution.field-timeouts` (default none) bound the wait for one field. See <<protection,Protection>>.
+`micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-fragments` (default `0`, `0` for no limit) is a limit on the number of fragment definitions of a document; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.count-fragments` (default `deduplicated`) says how they count a fragment that is spread more than once; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation; `micronaut.graphql.tools.execution.field-timeout` and `micronaut.graphql.tools.execution.field-timeouts` (default none) bound the wait for one field. See <<protection,Protection>>.
 
 [[renaming]]
 == Binding a field to a differently named member

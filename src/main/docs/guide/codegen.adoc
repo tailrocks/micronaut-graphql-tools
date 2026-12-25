@@ -783,4 +783,4 @@ A getter that only an implementation declares is not a property of the GraphQL t
 
 snippet::example.models.OpenModelFixtures[project-base="test-suite", source="test", tags="type-resolver", indent="0"]
 
-The accessors are fluent (`name()`, not `getName()`), which is what the `RECORD` model style writes, and the interface carries `@AccessorsStyle(readPrefixes = "")` for that reason. With the `BEAN` model style the accessors are `getName()` and the interface has no `@AccessorsStyle`.
+The accessors are fluent (`name()`, not `getName()`), which is what the `RECORD` model style writes, and the interface carries `@AccessorsStyle(readPrefixes = "")` for that reason. With the `BEAN` model style the accessors are `getName()` and the interface has no `@AccessorsStyle`. In both styles Micronaut names the property after the accessor, so an accessor that would rename it (`getIOSVersion` makes `IOSVersion`, `getUpper` and `Upper()` make `upper`) carries `@GraphQLField` with the schema name; a class that implements the interface declares the accessor as usual.

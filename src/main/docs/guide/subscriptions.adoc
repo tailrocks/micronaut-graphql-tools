@@ -1,5 +1,7 @@
 A field of the `Subscription` type streams its events to the client over a WebSocket. The library serves the `graphql-transport-ws` protocol itself, in its own handler, and runs every subscription through the same invocation as a query, so the execution model of the <<execution,Execution>> page holds for each event: no resolver runs on the event loop, and the context of the connection is there.
 
+HTTP has one response for a request, so it does not serve subscriptions. A subscription sent by `POST`, by `GET` or as a multipart request is answered with one error and no `data`: with status `200` under `application/json` and `400` under `application/graphql-response+json` (see <<media-types,Media types and status>>).
+
 == Enabling the endpoint
 
 The transport of `micronaut-graphql` owns the switch and the path, and the library keeps them:
@@ -101,7 +103,11 @@ Each connection keeps its own state, in the attributes of its `WebSocketSession`
 
 A message carries a result as the body of an HTTP response does, written by the `GraphQLJsonSerializer` of the application: empty lists, strings and objects and `null` values keep their keys, whatever the serialization inclusion of the application is.
 
-An operation that does not parse or validate is answered with an `error` message and ends. A result of an executed operation, also one with field errors, is a `next` message; the operation ends with `complete` (the client's own `complete` is not answered). If the publisher of a subscription fails, the client receives an `error` message whose payload is the list of errors that the default error handling makes of the exception, the same as for a query (see the Errors page); an exception that no mapper handles is the generic `INTERNAL_ERROR` error without its message, and the library logs the cause.
+An operation that does not parse or validate is answered with an `error` message and ends. A result of an executed operation, also one with field errors, is a `next` message; the operation ends with `complete` (the client's own `complete` is not answered). If the publisher of a subscription fails, the client receives an `error` message whose payload is the list of errors that the default error handling makes of the exception, the same as for a query (see the Errors page); an exception that no mapper handles is the generic `INTERNAL_ERROR` error without its message, and the library logs the cause. Of the events that the publisher emitted before it failed, those whose fields all have their values are written first, also when they still wait for a client that reads slowly.
+
+Each event of a subscription reaches the client once. When a field of an event completes later, for example a `CompletionStage` that another thread completes, the events that run at the same time finish in any order, and over `graphql-transport-ws` they are sent as they finish: the client can receive them in another order than the publisher emitted them. An event that must be read in order carries its own position, or its fields return their value at once. The Apollo protocol runs one event at a time and keeps the order. An error of the publisher ends the subscription without the events whose fields are still running.
+
+In rare cases, when the publisher ends at the same moment as the last asynchronous field, graphql-java before 26 does not report the end: the events are sent, but no `complete`. A client that needs the end sets a time limit of its own. graphql-java 26 does not have this fault.
 
 == Cancellation
 

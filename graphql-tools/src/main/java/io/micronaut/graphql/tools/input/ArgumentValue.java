@@ -30,7 +30,7 @@ import java.util.function.Consumer;
  * <ul>
  *     <li>{@link #isOmitted()}: the client did not provide the value, and the schema declares no default for it;</li>
  *     <li>{@link #isNull()}: the client provided an explicit {@code null};</li>
- *     <li>{@link #isPresent()}: the client provided a value, or the schema's default applies.</li>
+ *     <li>{@link #hasValue()}: the client provided a value other than {@code null}, or the schema's default applies.</li>
  * </ul>
  *
  * @param <T> the Java type of the value
@@ -74,6 +74,21 @@ public final class ArgumentValue<T> {
         return !omitted && value == null;
     }
 
+    /**
+     * @return whether a value other than {@code null} is provided, by the client or by the schema's default
+     * @since 1.0.0
+     */
+    public boolean hasValue() {
+        return value != null;
+    }
+
+    /**
+     * @return whether a value other than {@code null} is provided, by the client or by the schema's default
+     * @deprecated since 1.0.0, not for removal: the meaning changes in 2.0, where this method is {@code true} for an explicit
+     * {@code null} too. Use {@link #hasValue()} for a value that is sent and is not {@code null}, or {@code !isOmitted()} for a value
+     * that is sent.
+     */
+    @Deprecated(since = "1.0.0", forRemoval = false)
     public boolean isPresent() {
         return value != null;
     }
@@ -95,6 +110,13 @@ public final class ArgumentValue<T> {
         return value;
     }
 
+    /**
+     * @param other the value to return when there is none
+     * @return the provided value, or {@code other} if the value is omitted or an explicit {@code null}
+     * @deprecated since 1.0.0, not for removal: the meaning changes in 2.0, where an explicit {@code null} gives {@code null} and only an
+     * omitted value gives {@code other}. Use {@code asOptional().orElse(other)} to keep {@code other} for an explicit {@code null}.
+     */
+    @Deprecated(since = "1.0.0", forRemoval = false)
     @Nullable
     public T orElse(@Nullable T other) {
         return value != null ? value : other;

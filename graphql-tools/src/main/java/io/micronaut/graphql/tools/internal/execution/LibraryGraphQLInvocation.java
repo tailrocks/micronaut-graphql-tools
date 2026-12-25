@@ -69,6 +69,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -465,7 +466,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (claim == null || !claim.timesOut()) {
                 return;
             }
-            state.markCancelled();
+            state.markTimedOut();
             Runnable completion = () -> inContext(() -> super.complete(timedOut(timeout)));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
@@ -507,7 +508,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void run() {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }
@@ -589,7 +590,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeCustomized(ExecutionInput customized) {
-            if (state.isCancelled()) {
+            if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
             }
@@ -640,10 +641,16 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         @Override
         public void accept(ExecutionResult executionResult, Throwable failure) {
             state.finished();
-            if (failure != null) {
-                completeExceptionally(failure);
-            } else {
+            if (failure == null) {
                 complete(executionResult);
+                return;
+            }
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+            if (cause instanceof GraphQLError error) {
+                // a fault of the request, such as an unknown operation name: a result with no data entry, like a validation error
+                complete(ExecutionResultImpl.newExecutionResult().addError(error).build());
+            } else {
+                completeExceptionally(failure);
             }
         }
 

@@ -50,6 +50,10 @@ public final class ExecutionState implements GraphQLExecutionRequest {
         }
     };
 
+    private static final byte RUNNING = 0;
+    private static final byte CLIENT_GONE = 1;
+    private static final byte TIMED_OUT = 2;
+
     private volatile PropagatedContext propagatedContext;
     private final GraphQLTransport transport;
     @Nullable
@@ -59,7 +63,8 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     private final ConvertibleValues<Object> connectionAttributes;
     @Nullable
     private final Executor requestExecutor;
-    private volatile boolean cancelled;
+    // what ended the execution before its result: one field, so that the state of a request does not grow
+    private volatile byte ended;
     private volatile boolean subscription;
     private volatile boolean refusesMutations;
     @Nullable
@@ -220,8 +225,9 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     /**
      * Marks the execution cancelled: its client went away (an HTTP disconnect, a WebSocket {@code complete} or close). Cancellation is
-     * cooperative: a hop task that has not started is skipped, every async boundary that is still pending has its source
-     * stage cancelled (which cancels the coroutine of a Kotlin {@code suspend} resolver) and completes with an abort, a later
+     * cooperative: a hop task that has not started is skipped, every async boundary that is still pending completes with an
+     * abort, after what the library made for its field is cancelled (the coroutine of a Kotlin {@code suspend} resolver, for
+     * one), while a future that the application returned is left alone, a later
      * async boundary completes with an abort and a stream is cancelled, but synchronous code that is running is never
      * interrupted. A stage that already completed is not changed.
      */
@@ -255,7 +261,27 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * cancelled and aborts.
      */
     void markCancelled() {
-        cancelled = true;
+        if (ended == RUNNING) {
+            ended = CLIENT_GONE;
+        }
+    }
+
+    /**
+     * {@link #markCancelled()} for the timeout of the operation. The cause is recorded unless the execution was already
+     * cancelled, so that the first cause stays.
+     */
+    void markTimedOut() {
+        if (ended == RUNNING) {
+            ended = TIMED_OUT;
+        }
+    }
+
+    /**
+     * @return whether {@code execution.timeout} ended the operation; a cancelled execution for which this is false ended
+     * because its caller or client went away
+     */
+    public boolean isTimedOut() {
+        return ended == TIMED_OUT;
     }
 
     /**
@@ -264,7 +290,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      */
     boolean register(PendingStage stage) {
         synchronized (this) {
-            if (cancelled) {
+            if (isCancelled()) {
                 return false;
             }
             stage.next = pending;
@@ -312,7 +338,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @return whether {@link #cancel()} was called
      */
     public boolean isCancelled() {
-        return cancelled;
+        return ended != RUNNING;
     }
 
     /**
@@ -334,6 +360,20 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     }
 
     /**
+     * Called before an operation starts, which can be long after it arrived: nothing watches its connection while it
+     * waits for its executor. A connection that is closed by then cancels the execution.
+     *
+     * @return whether the execution is cancelled, so that the operation must not start
+     */
+    boolean cancelledBeforeStart() {
+        DisconnectWatcher watcher = disconnectWatcher;
+        if (!isCancelled() && watcher != null && watcher.isGone(request)) {
+            markCancelled();
+        }
+        return isCancelled();
+    }
+
+    /**
      * Called when a field returned a stage that is still pending, which is the time the operation waits and the client can
      * go away. The first call starts to watch the connection of the request, when there is a watcher; a synchronous
      * operation never pays for it.
@@ -343,7 +383,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
             return;
         }
         synchronized (this) {
-            if (watching || cancelled || disconnectWatcher == null) {
+            if (watching || isCancelled() || disconnectWatcher == null) {
                 return;
             }
             watching = true;
@@ -400,7 +440,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
         boolean listed;
 
         /**
-         * Cancels the source of this stage and completes the stage with an abort, because its execution was cancelled.
+         * Completes the stage with an abort, because its execution was cancelled, and cancels its source when the library made it.
          */
         abstract void abort();
     }

@@ -53,6 +53,7 @@ type Query {
   traced: String
   tracedOnExecutor: String
   tagged(value: String): String
+  outOfMemory: String
   later: Book
 }
 

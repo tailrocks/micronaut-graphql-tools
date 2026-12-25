@@ -138,6 +138,9 @@ class InputValueEncodingSpec extends Specification {
         InputValue.omitted().omitted
         InputValue.nullValue().null && !InputValue.nullValue().omitted
         InputValue.of('x').present && InputValue.of('x').value == 'x'
+        InputValue.of('x').hasValue()
+        !InputValue.omitted().hasValue() && !InputValue.nullValue().hasValue()
+        !InputValue.omitted().present && !InputValue.nullValue().present
         InputValue.ofNullable(null) == InputValue.nullValue()
         InputValue.ofNullable('x') == InputValue.of('x')
         InputValue.omitted() != InputValue.nullValue()

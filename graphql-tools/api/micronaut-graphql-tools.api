@@ -47,6 +47,13 @@ public final class io.micronaut.graphql.tools.config.CheckSeverity extends java.
   public static io.micronaut.graphql.tools.config.CheckSeverity[] values();
 }
 
+public final class io.micronaut.graphql.tools.config.FragmentCounting extends java.lang.Enum<io.micronaut.graphql.tools.config.FragmentCounting> {
+  public static final io.micronaut.graphql.tools.config.FragmentCounting DEDUPLICATED;
+  public static final io.micronaut.graphql.tools.config.FragmentCounting EXPANDED;
+  public static io.micronaut.graphql.tools.config.FragmentCounting valueOf(java.lang.String);
+  public static io.micronaut.graphql.tools.config.FragmentCounting[] values();
+}
+
 public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public boolean isEagerInit();
   public boolean isResolverAccessorPrefixes();
@@ -152,14 +159,18 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public int getDocumentCacheSize();
   public int getMaxComplexity();
   public int getMaxDepth();
+  public int getMaxFragments();
+  public io.micronaut.graphql.tools.config.FragmentCounting getCountFragments();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration();
   public static final int DEFAULT_DOCUMENT_CACHE_SIZE = 1000;
+  public void setCountFragments(io.micronaut.graphql.tools.config.FragmentCounting);
   public void setDocumentCacheSize(int);
   public void setIntrospection(boolean);
   public void setMaxComplexity(int);
   public void setMaxComplexityObserveOnly(boolean);
   public void setMaxDepth(int);
   public void setMaxDepthObserveOnly(boolean);
+  public void setMaxFragments(int);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {
@@ -393,6 +404,7 @@ public final class io.micronaut.graphql.tools.input.ArgumentValue<T> {
   public T getValue();
   public T orElse(T);
   public boolean equals(java.lang.Object);
+  public boolean hasValue();
   public boolean isNull();
   public boolean isOmitted();
   public boolean isPresent();

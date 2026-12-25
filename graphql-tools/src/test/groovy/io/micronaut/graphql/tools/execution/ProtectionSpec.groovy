@@ -211,6 +211,34 @@ type First {
         detachObserved(appender)
     }
 
+    void "observe-only limits cut an operation name of more than 256 characters in their log line"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 3,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true])
+        def appender = captureObserved()
+
+        when:
+        def over = executeQuery("query ${'n' * 300} { node { child { child { name } } } }")
+        def messages = appender.list*.formattedMessage
+
+        then:
+        over.errors.isEmpty()
+        messages.size() == 1
+        messages[0].contains('n' * 256 + ' measured')
+        !messages[0].contains('n' * 257)
+
+        cleanup:
+        detachObserved(appender)
+    }
+
+    void "the message of a refused mutation holds at most 256 characters of its name"() {
+        when:
+        def message = new io.micronaut.graphql.tools.internal.protection.MutationOverGetException('n' * 300).message
+
+        then:
+        message.contains("'" + 'n' * 256 + "'")
+    }
+
     void "observe-only complexity runs an operation over the limit, and logs its name, the measured complexity and the limit"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-complexity': 3,

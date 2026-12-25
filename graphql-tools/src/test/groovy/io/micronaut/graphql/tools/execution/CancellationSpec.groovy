@@ -105,6 +105,22 @@ type First {
         state.cancelled
     }
 
+    void "the state tells a timeout from a client that went away, and the first cause stays"() {
+        given:
+        ExecutionState timedOut = state()
+        ExecutionState left = state()
+
+        when:
+        timedOut.markTimedOut()
+        timedOut.cancel()
+        left.cancel()
+        left.markTimedOut()
+
+        then:
+        timedOut.cancelled && timedOut.timedOut
+        left.cancelled && !left.timedOut
+    }
+
     void "cancelling the response of an HTTP operation that is still queued skips its hop task"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.executor': 'queued'])
@@ -228,7 +244,8 @@ type First {
 
         then:
         state.pendingStages() == 0
-        cancelling.cancelled
+        third.cancelled
+        !cancelling.done
     }
 
     void "a stage that is already done is not registered"() {
@@ -242,7 +259,7 @@ type First {
         state.pendingStages() == 0
     }
 
-    void "cancelling an execution cancels its pending source stages, and no stage of another execution"() {
+    void "cancelling an execution ends its pending stages, leaves the futures of the resolvers alone and touches no other execution"() {
         given:
         ExecutionState other = state()
         ExecutionState state = state()
@@ -260,9 +277,10 @@ type First {
         when:
         state.cancel()
 
-        then: 'the pending sources are cancelled and the registry is empty'
-        mine.cancelled
-        mine2.cancelled
+        then: 'the stages of the execution ended, the futures of the resolvers are pending, and the registry is empty'
+        myStage.completedExceptionally
+        !mine.done
+        !mine2.done
         state.pendingStages() == 0
 
         and: 'the stage that completed before keeps its result'
@@ -289,7 +307,7 @@ type First {
         other.pendingStages() == 0
     }
 
-    void "an async boundary that starts after the cancel cancels its source at once"() {
+    void "an async boundary that starts after the cancel ends at once and leaves the future of the resolver alone"() {
         given:
         ExecutionState state = state()
         def source = new CompletableFuture<Object>()
@@ -300,7 +318,7 @@ type First {
         stage.get(5, TimeUnit.SECONDS)
 
         then:
-        source.cancelled
+        !source.done
         state.pendingStages() == 0
         def e = thrown(ExecutionException)
         e.cause instanceof AbortExecutionException
@@ -334,6 +352,26 @@ type First {
         stage.get(5, TimeUnit.SECONDS) == 'value'
         !source.cancelled
         state.pendingStages() == 0
+    }
+
+    void "a future of a resolver that never completes does not keep a cancelled execution in memory"() {
+        given:
+        def source = new CompletableFuture<Object>()
+        def references = abandoned(source)
+
+        expect:
+        new PollingConditions(timeout: 10).eventually {
+            System.gc()
+            assert references.get() == null
+        }
+        !source.done
+    }
+
+    private static java.lang.ref.WeakReference<ExecutionState> abandoned(CompletableFuture<Object> source) {
+        ExecutionState state = state()
+        boundary(state, source)
+        state.cancel()
+        new java.lang.ref.WeakReference<ExecutionState>(state)
     }
 
     void "a field hop task of a cancelled execution is skipped"() {

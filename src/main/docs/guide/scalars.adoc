@@ -174,6 +174,7 @@ The module does not change how a custom scalar is mapped. A scalar that is not i
 
 * **Output classes** are the classes the scalar's `serialize` accepts. A field of the scalar type may be backed by one of them or a subclass.
 * **Input classes** are the classes an argument or an input object field of the scalar type may be declared as, exactly one of them. They are normally the classes that `parseValue` and `parseLiteral` produce; a parsed value that is not an instance of the declared class is converted by the Micronaut `ConversionService`.
+* `parseValue` has to throw `CoercingParseValueException` for a value that it refuses, which is answered as a variable error. An exception that is not a `GraphQLError` ends the request with `500`.
 * A primitive matches its wrapper class. On the input side it is accepted only for a non-null GraphQL type (`Count!`), because `null` cannot be passed to it.
 
 The startup fails:
