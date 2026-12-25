@@ -15,6 +15,8 @@ There is one thread change per operation. A field hops only when you annotate it
 
 The `PropagatedContext` of the receiving thread (the request, and what your filters add, such as security and tracing elements) is captured once, when the library's `invoke` is called (not when the publisher is subscribed, so a subscriber on another thread does not lose it), and installed in the task when the executing thread does not hold it already, so `ServerRequestContext.currentRequest()`, `@RequestScope` beans and the security service work in your resolvers.
 
+The library needs the default context propagation of Micronaut, `micronaut.propagation=thread-local`. Do not set `scoped-value`: asynchronous fields then fail, or a request gets no answer.
+
 == The executor key
 
 [source,yaml]
@@ -73,7 +75,7 @@ To keep the operation on a blocking executor, keep the default `blocking` or nam
 The library runs, in this order (the hop to the executor comes after the customizer, or first when there is none):
 
 . when `micronaut.graphql.tools.persisted-queries.mode` is not `off`, replace the text of a persisted-query request by the stored text, or answer it with a request error (see <<persistedQueries,Persisted queries>>; this is the only step that the mode adds. It runs on the executor, also when there is a customizer: that request then hops first, so that a store may block, and the customizer already sees the stored text);
-. build the `ExecutionInput` from the query, the operation name, the variables and the request `extensions` (see <<request-extensions,Request extensions>>), put the library's per-execution state in its `GraphQLContext`, and set the lazy `DataLoaderRegistry` (only when the application has loader beans);
+. build the `ExecutionInput` from the query, the operation name, the variables and the request `extensions` (see <<request-extensions,Request extensions>>), put the library's per-execution state in its `GraphQLContext`, and set the lazy `DataLoaderRegistry` (only when the application has a loader bean or a `GraphQLContextContributor`);
 . call the application's `GraphQLExecutionInputCustomizer` (skipped when it is the transport's default one);
 . put the state back in the `GraphQLContext` when the customizer returned a fresh `ExecutionInput`;
 . call every api:io.micronaut.graphql.tools.execution.GraphQLContextContributor[], in order;

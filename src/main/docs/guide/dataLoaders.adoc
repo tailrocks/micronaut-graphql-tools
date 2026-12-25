@@ -386,7 +386,7 @@ Application code reaches the registry of an execution through `request.getExecut
 
 == Adding loaders from an execution-input customizer
 
-The supported route is a merge: the `ExecutionInput` that a `GraphQLExecutionInputCustomizer` receives already carries the library's registry when the application has loader beans, so the customizer registers its loaders in `input.getDataLoaderRegistry()` and returns the same input. The library adds no SPI for this, because the registry is already in the input and a second extension point would only repeat the customizer. The library's loaders and the loaders of the customizer then batch together in one execution, each loader in its own batch call.
+The supported route is a merge: the `ExecutionInput` that a `GraphQLExecutionInputCustomizer` receives already carries the library's registry when the application has a loader bean or a `GraphQLContextContributor`, so the customizer registers its loaders in `input.getDataLoaderRegistry()` and returns the same input. With neither, the input holds graphql-java's shared empty registry, which refuses `register`. The library adds no SPI for this, because the registry is already in the input and a second extension point would only repeat the customizer. The library's loaders and the loaders of the customizer then batch together in one execution, each loader in its own batch call. The testing module brings such a contributor, so a test does not show the difference: declare a contributor when the application has no loader bean.
 
 snippet::example.tck.CustomizerLoaderExample[project-base="test-suite", source="test", tags="customizer-loader", indent="0"]
 
