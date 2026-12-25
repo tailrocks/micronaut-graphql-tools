@@ -163,6 +163,27 @@ class DependencyMappingsFunctionalSpec extends PluginFunctionalSpec {
         gradle << GRADLE_VERSIONS
     }
 
+    def "the configuration cache stores and reuses a build with the file dependency #dependency on Gradle #gradle"() {
+        given:
+        settings()
+        schema(SCHEMA_WITH_MAPPED_TYPES)
+        jar('libs/types.jar', 'Pet=org.lib.Pet\nMoney=org.lib.Money\n')
+        write('build.gradle.kts', kotlinBuild('codegen { packageName = "example"; typeMappings.put("Pet", "org.app.Pet"); scalars { register("Money") { type = "org.app.Money" } } }')
+                + "\ndependencies { implementation($dependency) }\n")
+
+        when:
+        def first = build(gradle, 'generateGraphQL', CONFIGURATION_CACHE)
+        def second = build(gradle, 'generateGraphQL', CONFIGURATION_CACHE)
+
+        then:
+        first.output.contains('Configuration cache entry stored')
+        second.output.contains('Reusing configuration cache')
+        second.task(':generateGraphQL').outcome == TaskOutcome.UP_TO_DATE
+
+        where:
+        [dependency, gradle] << [['files("libs/types.jar")', 'localGroovy()', 'gradleApi()'], GRADLE_VERSIONS].combinations()
+    }
+
     private String generatedText() {
         def root = project.resolve('build/generated/sources/graphqlTools')
         Files.walk(root).withCloseable { paths ->

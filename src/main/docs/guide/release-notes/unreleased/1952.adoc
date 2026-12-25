@@ -1,0 +1,1 @@
+* The Gradle plugin works with the configuration cache in a project that has a file dependency, such as `localGroovy()`, `gradleApi()` or `files(...)`. Before, the build failed: a lambda of `generateGraphQL` could not be serialized.
