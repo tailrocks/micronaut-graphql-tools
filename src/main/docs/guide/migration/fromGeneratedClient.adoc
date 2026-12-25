@@ -62,7 +62,7 @@ A caller always receives generated records, sealed interfaces and enums, never a
 | <<clientErrorHandling,Errors>>
 
 | Subscriptions
-| A subscription operation has its request class and result records. The transport is not generated, and the legacy `graphql-ws` subprotocol is not supported (see below).
+| A subscription operation has its request class and result records, and `GraphQLWebSocketClient` runs it. The legacy `graphql-ws` subprotocol is not supported (see below).
 | <<migrationSubscriptions,Subscriptions>>
 
 | Normalized cache
@@ -299,7 +299,7 @@ See <<clientResponseHelpers,Helpers on the response and the errors>>.
 [[migrationSubscriptions]]
 == Subscriptions
 
-A subscription operation gets a request class and its result records like any other operation, and `OperationDescriptor` decodes the payloads that a transport delivers. The generated code has no transport, and the legacy `graphql-ws` subprotocol is not supported. Move a subscription in one of two ways: serve it from a server that enables `graphql-transport-ws` (see <<subscriptions,Subscriptions>>), or run the generated descriptor over a transport of your own, which reads the frames and decodes each payload with the descriptor (the <<clientLowLevelOwnTransport,low-level client>> page has a worked example with a WebSocket).
+A subscription operation gets a request class and its result records like any other operation, and `OperationDescriptor` decodes the payloads that a transport delivers. The generated code has no transport, and the legacy `graphql-ws` subprotocol is not supported. `GraphQLWebSocketClient.subscribe` runs the generated request class over `graphql-transport-ws` (see <<clientSubscriptions,Subscriptions>>); it needs the Netty HTTP client. For a server that speaks only the legacy subprotocol, enable `graphql-transport-ws` on it, or run the descriptor over a transport of your own (the <<clientLowLevelOwnTransport,low-level client>> page has a worked example).
 
 [[migrationDifferences]]
 == What is different on purpose

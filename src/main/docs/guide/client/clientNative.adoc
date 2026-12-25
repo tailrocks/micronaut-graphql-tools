@@ -1,11 +1,11 @@
 [[clientNative]]
-The client works in a native image without reflection and without runtime metadata of its own. This page says why, and what the repository verifies.
+The client works in a native image without reflection and with no configuration in the application. Its jar carries the metadata for its version files. This page says why, and what the repository verifies.
 
 == Why it works
 
 * The declarative client is implemented by Micronaut at compile time, with introduction advice and no `java.lang.reflect.Proxy`. The annotation processor compiles each operation into the annotation metadata of its method, so the runtime parses no GraphQL and reads no schema.
-* The request and the response are encoded and decoded by Micronaut Serialization, which builds its serializers at compile time for a `@Serdeable` type. The client does not use Jackson databind and no `ObjectMapper`.
-* The client adds no resource to read at run time: the documents are in the metadata, and the client directories are read by the compiler only.
+* The request and the response are encoded and decoded by Micronaut Serialization, which builds its serializers at compile time for a `@Serdeable` type. The client does not use Jackson databind; the `ObjectMapper` it uses is the one of Micronaut Serialization.
+* The only resources that the client reads at run time are the small version files of the <<clientVersionCheck,version check>>, which are in the native image. The documents are in the metadata, and the client directories are read by the compiler only.
 
 A type that the client decodes must be known to Micronaut Serialization at build time, which means `@Serdeable` (or a supported type) on the result and the input classes, as in every example of this guide. A dynamic request decodes into a `Map`, which needs nothing.
 
