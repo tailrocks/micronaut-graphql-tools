@@ -1,0 +1,1 @@
+* A query sent with GET to an endpoint that has a query string, such as `/graphql?tenant=a`, now adds its parameters with `&`. Before, the URL had two `?`, so the server read the parameter of the endpoint with the query glued to it, and no query.
