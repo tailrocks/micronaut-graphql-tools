@@ -235,7 +235,7 @@ type Node {
     }
 
     /**
-     * KNOWN LIMITATION: graphql-java's traverser expands each fragment definition once per operation, so a later spread of
+     * KNOWN LIMITATION of {@code count-fragments: deduplicated}: graphql-java's traverser expands each fragment definition once per operation, so a later spread of
      * the same fragment under another parent adds nothing. The real depth and complexity are the second number of each pair
      * below. When this fails, graphql-java counts the later uses: update "Depth and complexity" in protection.adoc.
      * The undercount is the same on every graphql-java leg (checked on the floor, default and ceiling); the spec pins it on the default one.
@@ -244,7 +244,8 @@ type Node {
     @Unroll
     void "known limitation: #description is undercounted as depth #depth and complexity #complexity"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, observeEverything() + ['spec.listener': true])
+        startContext(SCHEMA, SPEC_NAME, observeEverything() +
+                ['spec.listener': true, 'micronaut.graphql.tools.protection.count-fragments': 'deduplicated'])
         def appender = captureObserved()
 
         when:

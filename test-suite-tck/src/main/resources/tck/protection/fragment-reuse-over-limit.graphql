@@ -1,0 +1,1 @@
+{ a: protectedChain { ...N } b: protectedChain { ...N } c: protectedChain { ...N } } fragment N on ProtectedNode { name }

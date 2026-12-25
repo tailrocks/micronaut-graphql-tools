@@ -24,12 +24,12 @@ import io.micronaut.core.annotation.Nullable;
  * Observes what the depth and complexity limits measure, so that a limit can be chosen from metrics and so that rejections
  * can be counted. Register a bean of this type; every bean is called, in bean order. Every method has an empty default.
  *
- * <p>With no bean of this type the library does nothing here: it installs no instrumentation and the request path has no
- * extra work and no extra allocation. With one or more beans each executed operation is measured once more, a traversal of
- * the selection for each number, with the same counting as the limits (graphql-java's own, with the application's
- * {@code FieldComplexityCalculator} bean when there is one; it runs once for each field in the measurement and once more in
- * the complexity limit), so the cost is paid only by an application that asks for the numbers. The measurement does not depend on a limit: it happens with {@code max-depth} and {@code max-complexity} at
- * {@code 0}, so the numbers exist before the first limit is set.</p>
+ * <p>With no bean of this type the library does nothing here. With one or more beans each executed operation is measured, with
+ * the same counting as the limits ({@code protection.count-fragments} included) and with the application's
+ * {@code FieldComplexityCalculator} bean when there is one. With {@code count-fragments: expanded}, one pass gives the numbers
+ * to the listeners and to the limits; with {@code deduplicated}, graphql-java's own counting runs once more for the
+ * listeners, and the calculator with it. The measurement does not depend on a limit: it happens with {@code max-depth} and
+ * {@code max-complexity} at {@code 0}, so the numbers exist before the first limit is set.</p>
  *
  * <p>The methods run on the thread that executes the operation, before any resolver, and must not block. A runtime
  * exception that a method throws is logged at WARN (the first one of each kind with its stack trace, the later ones as one line, at most one a minute) and ignored: a faulty listener neither fails the operation nor turns a rejection into a

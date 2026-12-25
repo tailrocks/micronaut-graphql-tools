@@ -21,6 +21,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import graphql.ExecutionInput
 import graphql.ExecutionResult
+import graphql.analysis.FieldComplexityCalculator
+import graphql.analysis.FieldComplexityEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.graphql.tools.AbstractSpec
@@ -89,7 +91,7 @@ input Filter {
 
     void "an enforced #limit limit rejects an operation that it cannot measure, and runs no resolver: #name"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000])
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, (PROTECTION + 'count-fragments'): 'deduplicated'])
         RESOLVED.set(0)
 
         when:
@@ -111,7 +113,7 @@ input Filter {
 
     void "an enforced #limit limit that cannot measure an operation tells the listeners that it rejected"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, 'spec.listener': 'true'])
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, (PROTECTION + 'count-fragments'): 'deduplicated', 'spec.listener': 'true'])
         Listener.REJECTED.clear()
 
         when:
@@ -127,7 +129,8 @@ input Filter {
 
     void "a measurement that fails on every request is logged at WARN once, without the document or a value"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + 'max-depth'): 1000, (PROTECTION + 'max-depth-observe-only'): true])
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + 'max-depth'): 1000, (PROTECTION + 'max-depth-observe-only'): true,
+                                         (PROTECTION + 'count-fragments'): 'deduplicated'])
         Logger logger = (Logger) LoggerFactory.getLogger('io.micronaut.graphql.tools.internal.protection')
         def appender = new ListAppender<ILoggingEvent>()
         appender.start()
@@ -151,7 +154,8 @@ input Filter {
 
     void "the warning of a failed measurement cuts an operation name of more than 256 characters"() {
         given:
-        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + 'max-depth'): 1000, (PROTECTION + 'max-depth-observe-only'): true])
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + 'max-depth'): 1000, (PROTECTION + 'max-depth-observe-only'): true,
+                                         (PROTECTION + 'count-fragments'): 'deduplicated'])
         Logger logger = (Logger) LoggerFactory.getLogger('io.micronaut.graphql.tools.internal.protection')
         def appender = new ListAppender<ILoggingEvent>()
         appender.start()
@@ -168,6 +172,55 @@ input Filter {
 
         cleanup:
         logger.detachAppender(appender)
+    }
+
+    void "with expanded fragments and no calculator, an enforced #limit limit measures the operation: #name"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME)
+        Map unlimited = invoke(request.query, request.variables).toSpecification()
+        applicationContext.close()
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000])
+
+        expect:
+        invoke(request.query, request.variables).toSpecification() == unlimited
+
+        where:
+        [limit, name] << [['max-depth', 'max-complexity'],
+                          ['SKIPPED_FIELD', 'NULL_PARENT', 'NULL_ARGUMENT', 'NULL_INPUT_FIELD']].combinations()
+        request = MeasurementFailureSpec."$name"
+    }
+
+    void "with a calculator, an argument that cannot be read stops the complexity limit and not the depth limit: #name"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, 'spec.calculator': 'true'])
+        RESOLVED.set(0)
+
+        when:
+        ExecutionResult result = invoke(request.query, request.variables)
+
+        then:
+        (result.data == null) == rejected
+        (RESOLVED.get() == 0) == rejected
+        !rejected || result.errors[0].message.startsWith("The operation could not be measured against the $limit limit")
+
+        where:
+        limit            | name               || rejected
+        'max-depth'      | 'NULL_ARGUMENT'    || false
+        'max-complexity' | 'NULL_ARGUMENT'    || true
+        'max-complexity' | 'NULL_INPUT_FIELD' || true
+        // a field that is skipped is not read
+        'max-complexity' | 'SKIPPED_FIELD'    || false
+        request = MeasurementFailureSpec."$name"
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'MeasurementFailureSpec')
+    @Requires(property = 'spec.calculator', value = 'true')
+    static class OnePerField implements FieldComplexityCalculator {
+        @Override
+        int calculate(FieldComplexityEnvironment environment, int childComplexity) {
+            1 + childComplexity
+        }
     }
 
     @Singleton
