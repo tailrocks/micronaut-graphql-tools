@@ -17,6 +17,8 @@ dependencies {
     testImplementation(libs.jetbrains.annotations)
     testImplementation(libs.archunit)
     testImplementation(mnSecurity.micronaut.security)
+    // the Groovy test classes carry jakarta.annotation.security annotations, which the processor maps to @Secured
+    testCompileOnly(mnSecurity.micronaut.security.processor)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.http.client)
     testRuntimeOnly(mn.micronaut.jackson.databind)

@@ -35,6 +35,8 @@ import graphql.language.OperationDefinition;
 import jakarta.inject.Singleton;
 import org.reactivestreams.Publisher;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -131,6 +133,23 @@ public final class SecurityScenario {
         @Secured("#{1 == 1}")
         public String secGated() {
             return "gated";
+        }
+    }
+
+    /** A rule of the application: the annotation carries @Secured. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @Secured("ROLE_ADMIN")
+    public @interface AdminOnly {
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityOwnAnnotationQueries {
+
+        @AdminOnly
+        public String secOwn() {
+            return "own";
         }
     }
 

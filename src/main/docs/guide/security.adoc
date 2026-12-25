@@ -22,7 +22,7 @@ snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", 
 
 == Secured resolver methods
 
-`@Secured` on a resolver method, or on the resolver class, guards the fields that it serves. The values are those of Micronaut Security:
+`@Secured` on a resolver method, or on the resolver class, guards the fields that it serves. When both have one, the method replaces the class, as on a controller: its values alone decide, and they can be stricter or more open than those of the class. An annotation of your own that carries `@Secured` is a rule too. A field with no rule at all is open to every caller who reaches the endpoint, while a controller refuses a route with no rule. An annotation of your own without `@Inherited` gives no rule when it is only on a parent class, on an interface or on a method that is overridden. The values are those of Micronaut Security:
 
 [cols="2,5", options="header"]
 |===

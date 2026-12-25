@@ -39,8 +39,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Decides at startup, for each field, whether it is secured. A field whose resolver method (or class) carries no
- * {@code @Secured}, or one that allows anonymous callers, keeps the fetcher it was offered: the same instance, with nothing
+ * Decides at startup, for each field, whether it is secured. A {@code @Secured} of the resolver method replaces that of the class.
+ * A field with no {@code @Secured} on either, or with one that allows anonymous callers, keeps the fetcher it was offered: the same instance, with nothing
  * added to the call. A field with the annotation gets a {@link SecuredDataFetcher} that holds the decision, computed here.
  */
 @Internal
@@ -50,6 +50,7 @@ import java.util.stream.Collectors;
 final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
 
     private static final String EXPRESSION_PREFIX = "#{";
+    private static final String[] NO_VALUES = new String[0];
 
     // Micronaut Security reads these only after its annotation processor has mapped them to @Secured. @PermitAll is not listed:
     // without the mapping it asks for nothing that would be missing.
@@ -84,20 +85,27 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
             rejectExpression(field);
         }
         rejectUnmapped(field);
-        String[] values = field.annotationMetadata().stringValues(Secured.class);
+        // a stereotype counts: an annotation of the application that carries @Secured is a rule, as it is for a route
+        if (!field.annotationMetadata().hasStereotype(Secured.class)) {
+            return fetcher;
+        }
+        // the value of the method when it declares one, otherwise that of the class, never both together: as the rule of Micronaut
+        // Security reads them for a route
+        List<String> values = Arrays.asList(field.annotationMetadata().getValue(Secured.class, String[].class).orElse(NO_VALUES));
         for (String value : values) {
             if (value.startsWith(EXPRESSION_PREFIX)) {
                 rejectExpression(field);
             }
         }
-        if (values.length == 0 || Arrays.asList(values).contains(SecurityRule.IS_ANONYMOUS)) {
+        boolean denied = values.contains(SecurityRule.DENY_ALL);
+        if (!denied && values.contains(SecurityRule.IS_ANONYMOUS)) {
             return fetcher;
         }
         boolean authenticated = false;
         Set<String> roles = Set.of();
-        if (!Arrays.asList(values).contains(SecurityRule.DENY_ALL)) {
-            authenticated = Arrays.asList(values).contains(SecurityRule.IS_AUTHENTICATED);
-            roles = Arrays.stream(values)
+        if (!denied) {
+            authenticated = values.contains(SecurityRule.IS_AUTHENTICATED);
+            roles = values.stream()
                     .filter(value -> !SecurityRule.IS_AUTHENTICATED.equals(value))
                     .collect(Collectors.toUnmodifiableSet());
         }
