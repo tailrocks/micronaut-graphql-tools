@@ -1,0 +1,9 @@
+{
+  "data": {
+    "loadedPlain": "loaded-b",
+    "loadedOnHop": "loaded-c",
+    "executeOnShelf": {
+      "loaded": "loaded-shelf"
+    }
+  }
+}
