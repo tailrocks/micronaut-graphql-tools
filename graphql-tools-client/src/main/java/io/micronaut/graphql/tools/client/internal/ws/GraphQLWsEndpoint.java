@@ -39,6 +39,12 @@ public abstract class GraphQLWsEndpoint implements AutoCloseable {
     /** The subprotocol of the endpoint. */
     public static final String SUBPROTOCOL = "graphql-transport-ws";
 
+    /**
+     * The largest message that is accepted from a server, in bytes: the default {@code max-content-length} of the HTTP client. Without
+     * it Micronaut accepts 64 KiB.
+     */
+    static final int MAX_MESSAGE_BYTES = 10 * 1024 * 1024;
+
     private final Object lock = new Object();
     private final ArrayDeque<Object> early = new ArrayDeque<>();
     private WsListener listener;
@@ -63,7 +69,7 @@ public abstract class GraphQLWsEndpoint implements AutoCloseable {
      *
      * @param message the text
      */
-    @OnMessage
+    @OnMessage(maxPayloadLength = MAX_MESSAGE_BYTES)
     public void onMessage(String message) {
         dispatch(message);
     }

@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.client.subscription
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionRejectedException
@@ -37,6 +38,7 @@ import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 import reactor.core.publisher.Flux
 import spock.lang.AutoCleanup
+import spock.lang.IgnoreIf
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.util.concurrent.PollingConditions
@@ -283,6 +285,31 @@ class GraphQLWebSocketClientSpec extends Specification {
         connection.closed.get(5, TimeUnit.SECONDS) == 1000
         connection.received.every { !it.contains('"type":"subscribe"') }
         signals.isEmpty()
+    }
+
+    void "a message of #bytes bytes is delivered"() {
+        when:
+        def results = collect(clients.stub.subscribe(ticks(end: 'sized', count: 0, bytes: bytes), payload(label())).with {
+            Flux.from(it).take(1)
+        })
+
+        then:
+        results*.data() == [new Tick(1)]
+        results[0].extensions().pad.size() > bytes - 200
+
+        where:
+        bytes << [65537, 1_000_000, 10 * 1024 * 1024]
+    }
+
+    // the floor of the core line does not apply the limit to a compressed message, and the test server compresses
+    @IgnoreIf({ !VersionUtils.isAtLeastMicronautVersion('4.10.37') })
+    void "a message over 10 MB fails the stream"() {
+        when:
+        collect(clients.stub.subscribe(ticks(end: 'sized', count: 0, bytes: 10 * 1024 * 1024 + 1), payload(label())))
+
+        then: "the test server compresses its messages, so the client refuses the whole message, not a frame"
+        def e = thrown(GraphQLSubscriptionException)
+        e.closeCode == 1009
     }
 
     void "a ping is answered with a pong"() {
