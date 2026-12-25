@@ -24,6 +24,10 @@ import graphql.execution.instrumentation.InstrumentationState
 import graphql.execution.instrumentation.SimplePerformantInstrumentation
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters
 import graphql.language.Document
+import graphql.schema.GraphQLSchema
+import graphql.schema.idl.RuntimeWiring
+import graphql.schema.idl.SchemaGenerator
+import graphql.schema.idl.SchemaParser
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
@@ -370,6 +374,46 @@ type First {
         typename.data == [__typename: 'Query', hello: 'world']
     }
 
+    void "introspection that is turned off also refuses a selection of only __typename below __schema or __type: #query"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.introspection': false])
+
+        when:
+        def result = executeQuery(query)
+
+        then:
+        result.errors*.toSpecification()*.extensions*.classification == ['IntrospectionDisabled']
+        result.data == data
+
+        where:
+        query                                                             | data
+        '{ __schema { __typename } }'                                     | null
+        '{ __type(name: "Node") { __typename } }'                         | [__type: null]
+        '{ __type(name: "Nothing") { __typename } }'                      | [__type: null]
+        '{ hello found: __type(name: "Node") { __typename } }'            | [hello: 'world', found: null]
+        '{ ...F } fragment F on Query { __type(name: "Node") { __typename } }' | [__type: null]
+    }
+
+    void "introspection that is turned off refuses them on a field that returns the query type, also from a cached document: #query"() {
+        given:
+        startContext(null, SPEC_NAME, ['micronaut.graphql.tools.protection.introspection': false, 'spec.nested-root': true])
+
+        when:
+        def results = [executeQuery(query), executeQuery(query)]
+
+        then:
+        results*.data == [data, data]
+        results.each { assert it.errors*.path == (path == null ? [] : [path]) }
+        results.each { assert it.errors*.toSpecification()*.extensions*.classification == (path == null ? [] : ['IntrospectionDisabled']) }
+
+        where:
+        query                                                  | data                                          | path
+        '{ self { __schema { __typename } } hello }'           | [self: null, hello: 'world']                  | ['self', '__schema']
+        '{ self { __type(name: "Query") { __typename } hello } }'   | [self: [__type: null, hello: 'world']]   | ['self', '__type']
+        '{ self { __type(name: "Nothing") { __typename } hello } }' | [self: [__type: null, hello: 'world']]   | ['self', '__type']
+        '{ __typename self { __typename hello } }'             | [__typename: 'Query', self: [__typename: 'Query', hello: 'world']] | null
+    }
+
     void "a timeout answers a slow operation with an error and cancels it, so the later async fields do not run"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.timeout': '300ms'])
@@ -543,6 +587,21 @@ type First {
         @Named('held')
         ExecutorService held() {
             HELD
+        }
+    }
+
+    /** A schema of the application's own, with a field that returns the query type. */
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.nested-root')
+    @Factory
+    static class NestedRootSchema {
+        @Singleton
+        GraphQLSchema schema() {
+            def types = new SchemaParser().parse('type Query { hello: String self: Query }')
+            def wiring = RuntimeWiring.newRuntimeWiring()
+                    .type('Query') { it.dataFetcher('hello') { 'world' }.dataFetcher('self') { [:] } }
+                    .build()
+            new SchemaGenerator().makeExecutableSchema(types, wiring)
         }
     }
 
