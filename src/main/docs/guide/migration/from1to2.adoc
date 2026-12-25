@@ -226,6 +226,9 @@ In a Maven build, set the version of `micronaut-parent` to a Micronaut 5 platfor
 | Applications that set one of the two keys and have clients that recognise the answer by `data: null`.
 | Recognise the failure by the error code or the HTTP status, and do not require a `data` entry.
 
+| Micronaut Security 5 moved the mapping of `@RolesAllowed`, `@PermitAll` and `@DenyAll` from `micronaut-security-annotations` to `micronaut-security-processor`.
+| Applications that guard resolvers with these annotations.
+| Replace `micronaut-security-annotations` with `micronaut-security-processor` on the annotation processor path. Without the mapping the start fails for `@RolesAllowed` and `@DenyAll`.
 |===
 
 [[inputValuePresence]]

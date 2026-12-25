@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.security.internal;
 import graphql.schema.DataFetcher;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.exceptions.ConfigurationException;
+import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.execution.FieldDescriptor;
 import io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator;
@@ -33,6 +34,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,6 +50,12 @@ import java.util.stream.Collectors;
 final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
 
     private static final String EXPRESSION_PREFIX = "#{";
+
+    // Micronaut Security reads these only after its annotation processor has mapped them to @Secured. @PermitAll is not listed:
+    // without the mapping it asks for nothing that would be missing.
+    private static final List<String> STANDARD_ANNOTATIONS = List.of(
+            "jakarta.annotation.security.RolesAllowed", "jakarta.annotation.security.DenyAll",
+            "javax.annotation.security.RolesAllowed", "javax.annotation.security.DenyAll");
 
     private final RolesFinder rolesFinder;
 
@@ -75,6 +83,7 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
         if (field.annotationMetadata().getAnnotation(Secured.class) instanceof EvaluatedAnnotationValue<?>) {
             rejectExpression(field);
         }
+        rejectUnmapped(field);
         String[] values = field.annotationMetadata().stringValues(Secured.class);
         for (String value : values) {
             if (value.startsWith(EXPRESSION_PREFIX)) {
@@ -93,6 +102,20 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
                     .collect(Collectors.toUnmodifiableSet());
         }
         return new SecuredDataFetcher(fetcher, field.coordinates().toString(), authenticated, roles, rolesFinder);
+    }
+
+    // The method is checked on its own first: a @Secured of the class says nothing about an annotation of the method.
+    private static void rejectUnmapped(FieldDescriptor field) {
+        AnnotationMetadata metadata = field.annotationMetadata();
+        for (String annotation : STANDARD_ANNOTATIONS) {
+            if (metadata.hasDeclaredStereotype(annotation) && !metadata.hasDeclaredStereotype(Secured.class)
+                    || metadata.hasStereotype(annotation) && !metadata.hasStereotype(Secured.class)) {
+                throw new ConfigurationException("@" + annotation.substring(annotation.lastIndexOf('.') + 1) + " on the resolver member "
+                        + field.resolver() + " (field " + field.coordinates() + ") has no @Secured, so nothing would check it. Add "
+                        + "io.micronaut.security:micronaut-security-processor to the annotation processor path, which maps the jakarta.annotation.security annotations to "
+                        + "@Secured, or use @Secured");
+            }
+        }
     }
 
     private static void rejectExpression(FieldDescriptor field) {

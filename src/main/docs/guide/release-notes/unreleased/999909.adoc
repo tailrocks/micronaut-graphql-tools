@@ -1,0 +1,1 @@
+* With the security module, a resolver field that carries `@RolesAllowed` or `@DenyAll` and no `@Secured` fails the start, with a message that names the member and `io.micronaut.security:micronaut-security-processor`, the processor that maps the annotation. Before, the application started and nothing checked the annotation. See <<security,Security>>.
