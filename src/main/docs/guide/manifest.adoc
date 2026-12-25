@@ -27,17 +27,17 @@ Without `path` the manifest is recorded and can be read from the `BindingManifes
 [[manifestEndpoint]]
 == Management endpoint
 
-An application that has Micronaut Management on its classpath can read the manifest while it runs. Add `io.micronaut:micronaut-management`, set `micronaut.graphql.tools.manifest.enabled` to `true` and enable the endpoint with `endpoints.graphql-binding.enabled: true`: `GET /graphql-binding` answers with the manifest as JSON, read-only.
+An application that has Micronaut Management on its classpath can read the manifest while it runs. Add `io.micronaut:micronaut-management`, set `micronaut.graphql.tools.manifest.enabled` to `true` and enable the endpoint with `endpoints.graphql-binding.enabled: true`. `GET /graphql-binding` answers with the manifest as JSON, read-only. The endpoint is sensitive by default, and nobody can read it until you say who may. With Micronaut Security, add a rule for `/graphql-binding` to `micronaut.security.intercept-url-map`, for example with the access `isAuthenticated()`, or replace the bean `SensitiveEndpointRule`, which decides for all sensitive endpoints. Without Micronaut Security every request gets `401`. With `endpoints.graphql-binding.sensitive: false` everyone who can reach the listener can read it, unless a rule of Micronaut Security for the path refuses the caller.
 
 [source,json]
 ----
 {
-  "header": ["# graphql-binding-manifest 2", "# binder: micronaut-graphql-tools 1.0.0", "# graphql-java: 22.4", "# schema-sha256: 207c5aaec4894a775f03ae20eaa6b97ba4293ed6608936aa65c812af3a469469"],
+  "header": ["# graphql-binding-manifest 2", "# binder: micronaut-graphql-tools 1.0.0", "# graphql-java: 23.1", "# schema-sha256: 207c5aaec4894a775f03ae20eaa6b97ba4293ed6608936aa65c812af3a469469"],
   "lines": ["Query -> object ; - ; - ; -", "Query.version: String -> resolver ; example.graphql.query.VersionQuery#version() ; java.lang.String ; java.lang.String"]
 }
 ----
 
-The `header` and the `lines` are those of the text format below, so the file output and the endpoint never differ. The standard keys of Micronaut endpoints apply: `endpoints.graphql-binding.enabled` is `false` by default, because the manifest names every bound class and method and a reachable listener without Micronaut Security would expose it, and `endpoints.graphql-binding.sensitive` decides whether it needs authentication when Micronaut Security is present. Without Micronaut Management, without `manifest.enabled`, or without the explicit enabling, no endpoint is registered and the start is unchanged. The manifest is rendered when the endpoint is first read, on the blocking executor, so a request to the GraphQL endpoint never pays for it. The JSON is written by the JSON codec of the application: the library adds none.
+The `header` and the `lines` are those of the text format below, so the file output and the endpoint never differ. The standard keys of Micronaut endpoints apply: `endpoints.graphql-binding.enabled` is `false` by default, because the manifest names every bound class and method. `endpoints.graphql-binding.sensitive` is `true` by default, which closes the endpoint as described above. Set it to `false` only on a listener that clients cannot reach, or with a rule of Micronaut Security for the path. Without Micronaut Management, without `manifest.enabled`, or without the explicit enabling, no endpoint is registered and the start is unchanged. The manifest is rendered when the endpoint is first read, on the blocking executor, so a request to the GraphQL endpoint never pays for it. The JSON is written by the JSON codec of the application: the library adds none.
 
 == The format
 
@@ -152,7 +152,7 @@ A character outside `0x20` to `0x7e`, and the backslash, in a part is written as
 ----
 # graphql-binding-manifest 2
 # binder: micronaut-graphql-tools 1.0.0
-# graphql-java: 22.4
+# graphql-java: 23.1
 # schema-sha256: 207c5aaec4894a775f03ae20eaa6b97ba4293ed6608936aa65c812af3a469469
 !precedence-ambiguity Book.title ; example.data.Book#getTitle() | example.graphql.type.resolver.BookResolver#title(example.data.Book)
 !unreachable-type Legacy
@@ -169,7 +169,7 @@ Query.allBooks: [Book!]! -> root ; example.graphql.query.AllBooksQuery#allBooks(
 Query.version: String -> claimed ; example.config.VersionCustomizer ; - ; -
 SignUpInput.username: String! -> inputField ; example.graphql.input.SignUpInput#username ; java.lang.String ; java.lang.String
 String -> scalar ; String ; - ; -
-~ignored example.data.Book#internalNotes()
+~ignored example.graphql.query.AllBooksQuery#helper()
 ----
 
 A second example shows the escape of a character outside ASCII.

@@ -27,8 +27,8 @@ This page lists what a resolver method can take as a parameter besides the sourc
 |`Locale`
 |The locale of the execution.
 
-|`Principal`, or a subtype such as Micronaut Security's `Authentication`
-|The principal of the request, or `null` when the request has none. On a WebSocket operation it is the principal of the upgrade request.
+|`Principal`, or Micronaut Security's `Authentication`
+|The principal of the request, or `null` when the request has none. On a WebSocket operation it is the principal of the upgrade request. No other subtype is accepted: declare `Principal` and cast it.
 
 |`HttpRequest<?>`
 |The request of the operation. On a WebSocket operation it is the HTTP request that upgraded the connection, the same object for every operation of the connection. It is `null` only when the operation did not arrive over HTTP and has no upgrade request (a direct call).
@@ -59,4 +59,4 @@ snippet::example.tck.ResolverParametersScenario[project-base="test-suite", sourc
 
 == Cost
 
-The plan of the parameters of a field is built at startup. A call fills one argument array and allocates nothing else for the injected kinds. A field whose plan has none of the request, response or principal kinds reads no per-execution state, and a field with no injected parameter takes the same path as before.
+The plan of the parameters of a field is built at startup. A call reads most of the injected kinds without another allocation. A field whose plan has none of the request, response or principal kinds reads no per-execution state, and a field with no injected parameter takes the same path as before.

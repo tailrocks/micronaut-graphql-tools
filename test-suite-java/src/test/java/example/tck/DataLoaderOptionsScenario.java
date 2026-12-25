@@ -122,8 +122,15 @@ public final class DataLoaderOptionsScenario {
 
         @Override
         public DataLoaderOptions customize(DataLoaderOptions options) {
+            // new options start with caching on: keep the setting received, which is off in a subscription
+            boolean caching = options.cachingEnabled();
             // at most two keys in a batch; maxBatchSize() exists in java-dataloader 3.x and 6.x
             return new DataLoaderOptions() {
+                @Override
+                public boolean cachingEnabled() {
+                    return caching;
+                }
+
                 @Override
                 public int maxBatchSize() {
                     return 2;
