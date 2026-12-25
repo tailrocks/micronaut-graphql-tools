@@ -74,7 +74,7 @@ public final class ObserveOnlyLimits {
                                                                  InstrumentationExecuteOperationParameters parameters,
                                                                  java.util.function.Supplier<InstrumentationContext<ExecutionResult>> measure) {
         String name = parameters.getExecutionContext().getOperationDefinition().getName();
-        OPERATION.set(name == null ? "<anonymous>" : name);
+        OPERATION.set(MeasurementFailures.shown(name));
         try {
             return measure.get();
         } catch (RuntimeException e) {

@@ -35,7 +35,7 @@ public final class MutationOverGetException extends RuntimeException {
     }
 
     private MutationOverGetException(String operationName, String over) {
-        super((operationName == null ? "A mutation" : "The mutation '" + operationName + "'")
+        super((operationName == null ? "A mutation" : "The mutation '" + cut(operationName) + "'")
                 + " cannot be executed over " + over + ". Send it with POST.", null, false, false);
     }
 
@@ -45,5 +45,9 @@ public final class MutationOverGetException extends RuntimeException {
      */
     public static MutationOverGetException overApollo(String operationName) {
         return new MutationOverGetException(operationName, "the Apollo protocol");
+    }
+
+    private static String cut(String operationName) {
+        return operationName.length() > 256 ? operationName.substring(0, 256) : operationName;
     }
 }
