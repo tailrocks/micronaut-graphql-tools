@@ -187,11 +187,8 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         }
 
         try {
-            Object target = instance;
-            if (target == null) {
-                target = perCall != null ? perCall.supplier().get() : environment.getSource();
-            }
-            // after the bean of the call is made: its constructor can take long enough for a timeout to pass
+            Object target = target(environment, state);
+            // again after the bean of the call is made: its constructor can take long enough for a timeout to pass
             stopIfCancelled(state);
             return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
         } catch (Error e) {
@@ -210,11 +207,9 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
     protected final Object invokeGenerated(DataFetchingEnvironment environment,
                                            GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
         try {
-            Object target = instance;
-            if (target == null) {
-                target = perCall != null ? perCall.supplier().get() : environment.getSource();
-            }
-            stopIfCancelled(ExecutionState.of(environment.getGraphQlContext()));
+            ExecutionState state = ExecutionState.of(environment.getGraphQlContext());
+            Object target = target(environment, state);
+            stopIfCancelled(state);
             return resolverCall(generatedBinding).invoke(target, environment, this);
         } catch (DataLoaderUnavailableException e) {
             return dataLoaderUnavailable(environment, e);
@@ -225,6 +220,18 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         } catch (Error e) {
             return failedField(e);
         }
+    }
+
+    /** The object whose method runs. A bean that is made for the call is not made once the execution was cancelled. */
+    private Object target(DataFetchingEnvironment environment, @Nullable ExecutionState state) {
+        if (instance != null) {
+            return instance;
+        }
+        if (perCall == null) {
+            return environment.getSource();
+        }
+        stopIfCancelled(state);
+        return perCall.supplier().get();
     }
 
     /**

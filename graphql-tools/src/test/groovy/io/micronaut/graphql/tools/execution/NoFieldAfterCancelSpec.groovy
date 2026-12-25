@@ -208,6 +208,28 @@ type Mutation {
         CALLS == ['constructor']
     }
 
+    void "a timeout that has passed makes no bean for the next resolver call"() {
+        given:
+        start('micronaut.graphql.tools.execution.executor': 'held', 'micronaut.graphql.tools.execution.timeout': '200ms',
+                'spec.held': 'true')
+        CALLS.clear()
+        HOLD_CONSTRUCTOR = true
+
+        when:
+        def future = invokeAsync('{ blocking perCall }').toFuture()
+        def operation = new Thread(HELD.take())
+        operation.start()
+        HELD.take().run()
+        HELD.take().run()
+        GATE.countDown()
+        operation.join(5000)
+
+        then:
+        !operation.alive
+        future.get(5, TimeUnit.SECONDS).errors[0].extensions.code == 'EXECUTION_TIMEOUT'
+        CALLS == ['blocking']
+    }
+
     /** Keeps every task until the test takes it, so that the test decides the order of the operation and the timeout. */
     static class HeldExecutor extends AbstractExecutorService {
         final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>()
