@@ -23,6 +23,7 @@ import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.core.util.clhm.ConcurrentLinkedHashMap;
 
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -32,9 +33,11 @@ import java.util.function.Function;
 /**
  * The library's {@link PreparsedDocumentProvider}: a bounded least-recently-used cache of parsed and validated documents,
  * keyed by the text of the query. A document that is in the cache is neither parsed nor validated again. The entry of a
- * query that failed to parse or validate is cached too, so that a repeated invalid query is cheap. The key is the text
- * only: variables and the operation name do not change the document, and the depth and complexity limits run after the
- * cache, on every execution. Concurrent first misses for one text share one parse: the first caller parses and the
+ * query that failed to parse or validate is cached too, so that a repeated invalid query is cheap. Variables and the
+ * operation name are not part of a key: they do not change the document, and the depth and complexity limits run after the
+ * cache, on every execution. The messages of a failed entry are in the locale of the execution that produced them, so
+ * such an entry is keyed by the text and the locale; a valid document has no such text and serves every locale. Concurrent
+ * first misses for one text and locale share one parse: the first caller parses and the
  * others receive its result, each on a future of its own that completes under the propagated context and on the executor of
  * its own request. While an entry stays in the cache, later requests receive the same {@link PreparsedDocumentEntry}, so the parsed
  * document is shared across requests and must be treated as read-only.
@@ -42,15 +45,16 @@ import java.util.function.Function;
 @Internal
 public final class DocumentCache implements PreparsedDocumentProvider {
 
-    private final ConcurrentLinkedHashMap<String, PreparsedDocumentEntry> documents;
+    // a valid entry under its text, a failed one under a Localized key
+    private final ConcurrentLinkedHashMap<Object, PreparsedDocumentEntry> documents;
 
-    private final ConcurrentMap<String, CompletableFuture<PreparsedDocumentEntry>> parsing = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Localized, CompletableFuture<PreparsedDocumentEntry>> parsing = new ConcurrentHashMap<>();
 
     /**
      * @param size the most documents that are kept, at least 1
      */
     public DocumentCache(int size) {
-        this.documents = new ConcurrentLinkedHashMap.Builder<String, PreparsedDocumentEntry>()
+        this.documents = new ConcurrentLinkedHashMap.Builder<Object, PreparsedDocumentEntry>()
                 .maximumWeightedCapacity(size)
                 .build();
     }
@@ -60,31 +64,43 @@ public final class DocumentCache implements PreparsedDocumentProvider {
                                                                       Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
         String query = executionInput.getQuery();
         PreparsedDocumentEntry entry = documents.get(query);
-        if (entry == null) {
-            return parseOnce(query, executionInput, parseAndValidate);
+        if (entry != null) {
+            return CompletableFuture.completedFuture(entry);
         }
-        return CompletableFuture.completedFuture(entry);
+        Localized key = new Localized(query, executionInput.getLocale());
+        entry = documents.get(key);
+        if (entry != null) {
+            return CompletableFuture.completedFuture(entry);
+        }
+        return parseOnce(key, executionInput, parseAndValidate);
     }
 
-    private CompletableFuture<PreparsedDocumentEntry> parseOnce(String query, ExecutionInput executionInput,
+    private CompletableFuture<PreparsedDocumentEntry> parseOnce(Localized key, ExecutionInput executionInput,
                                                                 Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
         CompletableFuture<PreparsedDocumentEntry> mine = new CompletableFuture<>();
-        CompletableFuture<PreparsedDocumentEntry> other = parsing.putIfAbsent(query, mine);
+        CompletableFuture<PreparsedDocumentEntry> other = parsing.putIfAbsent(key, mine);
         if (other != null) {
             return resumeInOwnContext(other, executionInput);
         }
         try {
-            PreparsedDocumentEntry entry = documents.get(query);
+            PreparsedDocumentEntry entry = documents.get(key.query());
+            if (entry == null) {
+                entry = documents.get(key);
+            }
             if (entry == null) {
                 entry = parseAndValidate.apply(executionInput);
-                documents.put(query, entry);
+                // a parse of the same valid text for another locale can end first: its entry is the one that all requests share
+                PreparsedDocumentEntry kept = documents.putIfAbsent(entry.hasErrors() ? key : key.query(), entry);
+                if (kept != null) {
+                    entry = kept;
+                }
             }
             mine.complete(entry);
         } catch (Throwable t) {
             mine.completeExceptionally(t);
             throw t;
         } finally {
-            parsing.remove(query);
+            parsing.remove(key);
         }
         return mine;
     }
@@ -141,5 +157,8 @@ public final class DocumentCache implements PreparsedDocumentProvider {
      */
     public int size() {
         return documents.size();
+    }
+
+    private record Localized(String query, Locale locale) {
     }
 }
