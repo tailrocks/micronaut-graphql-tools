@@ -19,14 +19,19 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Checks materialized paths before Gradle handles a generator task's outputs. */
 @DisableCachingByDefault(because = "Validates filesystem paths on every execution and has no outputs.")
 public abstract class ValidateGraphQLPathsTask extends DefaultTask {
+
+    private final InputRoots inputRoots = new InputRoots();
 
     /**
      * Whether the corresponding generation spec is enabled.
@@ -77,6 +82,16 @@ public abstract class ValidateGraphQLPathsTask extends DefaultTask {
     @Input
     public abstract MapProperty<String, String> getOtherOutputDirectories();
 
+    /**
+     * The schema and operation directories of the specs, which neither output may overlap.
+     *
+     * @return the directories, which the action reads
+     */
+    @Internal
+    public InputRoots getInputRoots() {
+        return inputRoots;
+    }
+
     /** Validates before the output-producing task can inspect, clean, or restore its outputs. */
     @TaskAction
     public void validate() {
@@ -84,12 +99,14 @@ public abstract class ValidateGraphQLPathsTask extends DefaultTask {
         String projectDirectory = getProjectDirectory().get();
         File output = new File(getOutputDirectory().get());
         File resources = new File(getResourcesDirectory().get());
+        Map<String, String> protectedDirectories = new LinkedHashMap<>(inputRoots.paths(projectDirectory));
+        protectedDirectories.putAll(getProtectedDirectories().get());
         PathValidation.verifyOwnDirectories(specName, projectDirectory, output, resources);
         PathValidation.verifyProjectDirectory(specName, projectDirectory, "output directory", "outputDirectory", output);
         PathValidation.verifyProjectDirectory(specName, projectDirectory, "resources directory", "resourcesDirectory", resources);
-        PathValidation.verifyDirectories(specName, projectDirectory, getProtectedDirectories().get(),
+        PathValidation.verifyDirectories(specName, projectDirectory, protectedDirectories,
                 "output directory", "outputDirectory", output);
-        PathValidation.verifyDirectories(specName, projectDirectory, getProtectedDirectories().get(),
+        PathValidation.verifyDirectories(specName, projectDirectory, protectedDirectories,
                 "resources directory", "resourcesDirectory", resources);
         PathValidation.verifyOutputDoesNotOverlap(specName, projectDirectory, getOtherOutputDirectories().get(),
                 "output directory", "outputDirectory", output);

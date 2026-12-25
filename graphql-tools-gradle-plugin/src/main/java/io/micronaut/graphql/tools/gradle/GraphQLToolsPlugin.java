@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.internal.InputRoots;
 import io.micronaut.graphql.tools.gradle.internal.MergeTypeMappingsTask;
 import io.micronaut.graphql.tools.gradle.internal.PathValidation;
 import io.micronaut.graphql.tools.gradle.internal.TypeMappingsTransform;
@@ -24,6 +25,7 @@ import io.micronaut.graphql.tools.gradle.options.Language;
 import io.micronaut.graphql.tools.gradle.options.Mode;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.Task;
 import org.gradle.api.artifacts.ArtifactCollection;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ProjectDependency;
@@ -43,9 +45,7 @@ import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
-import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Provider;
-import org.gradle.api.provider.ProviderFactory;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
 
@@ -53,7 +53,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -166,7 +165,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                 task.getOutputDirectory().set(generatedSourcesPath);
                 task.getResourcesDirectory().set(generatedResourcesPath);
                 task.getProtectedDirectories().set(sourceRoots);
-                registerInputRoots(project, extension, spec, task.getProtectedDirectories(), projectDirectory);
+                registerInputRoots(project, extension, spec, task, task.getInputRoots());
                 extension.getCodegenSpecs().all(input -> {
                     if (input != spec) {
                         task.getProtectedDirectories().put("the output directory of the spec '" + input.getName() + "'",
@@ -184,6 +183,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                     }
                 });
             });
+            generationTask.configure(task -> registerInputRoots(project, extension, spec, task, task.inputRoots));
         });
 
         project.getPluginManager().withPlugin("java", plugin -> {
@@ -196,7 +196,7 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
                         if (additionalRoots != null) {
                             task.getProtectedDirectories().putAll(additionalRoots);
                         }
-                        registerInputRoots(project, extension, null, task.getProtectedDirectories(), PathGuards.path(project.getProjectDir()));
+                        registerInputRoots(project, extension, null, task, task.getInputRoots());
                     });
                 }
             });
@@ -242,26 +242,24 @@ public class GraphQLToolsPlugin implements Plugin<Project> {
         });
     }
 
-    private static void registerInputRoots(Project project, GraphQLToolsExtension extension, CodegenSpec owner,
-                                           MapProperty<String, String> protectedDirectories, String projectDirectory) {
+    /**
+     * Protects the schema and operation directories of every spec in a check. The check runs after the tasks that write the
+     * directories of its own spec, so it can read them. For those of another spec the order is only a preference, because such a
+     * task may need what this check comes before, such as the compiled classes of the project.
+     */
+    private static void registerInputRoots(Project project, GraphQLToolsExtension extension, CodegenSpec owner, Task check,
+                                           InputRoots roots) {
         extension.getCodegenSpecs().all(input -> {
             String scope = input == owner ? "" : " of the spec '" + input.getName() + "'";
-            protectedDirectories.putAll(directoryPaths(project.getProviders(), effectiveSchemaDirs(project, extension, input),
-                    "the schema directory" + scope, projectDirectory));
-            protectedDirectories.putAll(directoryPaths(project.getProviders(), input.getClient().getOperations().getDirs(),
-                    "the operation directory" + scope, projectDirectory));
-        });
-    }
-
-    private static Provider<Map<String, String>> directoryPaths(ProviderFactory providers, FileCollection directories,
-                                                                 String label, String projectDirectory) {
-        return providers.provider(() -> {
-            Map<String, String> result = new LinkedHashMap<>();
-            for (File directory : directories.getFiles()) {
-                String path = PathGuards.path(directory);
-                result.put(label + " " + PathValidation.shown(projectDirectory, Path.of(path)), path);
+            FileCollection schemaDirs = effectiveSchemaDirs(project, extension, input);
+            FileCollection operationDirs = input.getClient().getOperations().getDirs();
+            roots.add("the schema directory" + scope, schemaDirs);
+            roots.add("the operation directory" + scope, operationDirs);
+            if (input == owner) {
+                check.mustRunAfter(schemaDirs, operationDirs);
+            } else {
+                check.shouldRunAfter(schemaDirs, operationDirs);
             }
-            return result;
         });
     }
 

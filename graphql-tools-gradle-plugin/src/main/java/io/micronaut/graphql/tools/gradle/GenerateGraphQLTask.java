@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.internal.InputRoots;
 import io.micronaut.graphql.tools.gradle.internal.PathValidation;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
@@ -51,7 +52,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
@@ -68,6 +71,9 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
     static final String LABEL_SEPARATOR = "\n";
 
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
+
+    /** The schema and operation directories of the specs, which the action reads; see {@link InputRoots}. */
+    final InputRoots inputRoots = new InputRoots();
 
     /**
      * A refresh writes the reference directory, which is an input of the task and not an output. A cached result would skip that
@@ -303,11 +309,13 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             throw new GradleException("The spec '" + spec + "' has language " + getOptions().get().getOrDefault("language", "") + ", but the plugin "
                     + plugin + " is not applied, so nothing compiles its output.");
         }
+        Map<String, String> protectedDirectories = new LinkedHashMap<>(inputRoots.paths(projectDirectory));
+        protectedDirectories.putAll(getProtectedDirectories().get());
         PathValidation.verifyOwnDirectories(spec, projectDirectory, output, resources);
         PathValidation.verifyProjectDirectory(spec, projectDirectory, "output directory", "outputDirectory", output);
         PathValidation.verifyProjectDirectory(spec, projectDirectory, "resources directory", "resourcesDirectory", resources);
-        PathValidation.verifyDirectories(spec, projectDirectory, getProtectedDirectories().get(), "output directory", "outputDirectory", output);
-        PathValidation.verifyDirectories(spec, projectDirectory, getProtectedDirectories().get(), "resources directory", "resourcesDirectory", resources);
+        PathValidation.verifyDirectories(spec, projectDirectory, protectedDirectories, "output directory", "outputDirectory", output);
+        PathValidation.verifyDirectories(spec, projectDirectory, protectedDirectories, "resources directory", "resourcesDirectory", resources);
     }
 
     /** Recreates the output directory and runs the generator in an isolated worker. */
