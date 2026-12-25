@@ -103,8 +103,15 @@ class PageLoaderOptions implements GraphQLDataLoaderOptionsCustomizer {
 
     @Override
     DataLoaderOptions customize(DataLoaderOptions options) {
+        // new options start with caching on: keep the setting received, which is off in a subscription
+        boolean caching = options.cachingEnabled()
         // at most two keys in a batch; maxBatchSize() exists in java-dataloader 3.x and 6.x
         return new DataLoaderOptions() {
+            @Override
+            boolean cachingEnabled() {
+                return caching
+            }
+
             @Override
             int maxBatchSize() {
                 return 2

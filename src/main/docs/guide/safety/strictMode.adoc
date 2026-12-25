@@ -24,7 +24,7 @@ micronaut:
 
 `strict` is the shorthand for the checks that have no entry: `true` (the default) leaves them at `fail`, and `false` makes them `warn`. An explicit `checks.<code>` entry wins over `strict`. See the <<checkSeverity,configuration reference>>.
 
-The severity settings apply to the startup only. The compile-time checks do not read `strict`, `checks.<code>` or `allow.*`; a finding that they report is suppressed by an annotation only (see <<strictModeEscape,Accept a finding>>). `precedence` is not a check and `strict` does not relax it.
+The severity settings apply to the startup only. The compile-time checks do not read `strict`, `checks.<code>` or `allow.*`; a finding that they report is suppressed by an annotation only (see <<strictModeEscape,Accept a finding>>). `nullable-primitive` has no such annotation, see <<compileTimeLimits,Limits>>. `precedence` is not a check and `strict` does not relax it.
 
 === Two settings are called strict
 
@@ -44,7 +44,7 @@ The severity settings apply to the startup only. The compile-time checks do not 
 |`unreachable-value-type` |An enum, input or scalar type that nothing uses. |The same.
 |`unused-dictionary-entry` |A `SchemaMappingDictionary` entry for a type that the schema does not bind. |Remove the entry or bind the type.
 |`interface-read-through-implementation` |An object type mapped to a Java interface that is read through the introspection of its implementation. |Annotate the interface with `@GraphQLType` or `@Introspected`, and declare the getter on it.
-|`unwired-directive` |A directive that the schema applies and nothing wires. |Wire it: directive wiring is what enforces an authorization directive, so keep this check at `fail` for one. A directive on the schema definition or on a directive-definition argument is not reached by a `SchemaDirectiveWiring`; see the directive section of the <<checkSeverity,configuration reference>> for `allow.schema-customizer-directives` and `allow.inert-directives`, and use them only as it describes.
+|`unwired-directive` |A directive that the schema applies and nothing wires. |Wire it: directive wiring is what enforces an authorization directive, so keep this check at `fail` for one. A directive on the schema definition or on a directive-definition argument is not reached by a `SchemaDirectiveWiring`; see <<directives,Directives>> for `allow.schema-customizer-directives` and `allow.inert-directives`, and use them only as it describes.
 |===
 
 The definitions, such as which methods, types and properties count, are in <<compileTimeLimits,Limits>> and the <<checkSeverity,configuration reference>>. The error that each check throws, and the order in which they run, are in the <<exceptions,error reference>>.
@@ -54,9 +54,9 @@ The definitions, such as which methods, types and properties count, are in <<com
 
 A member that binds no field on purpose does not need to relax a check for the whole application:
 
-* `@GraphQLIgnore` on a member that binds no field on purpose. The member is not reported, and the manifest records it, so a review sees what was set aside.
+* `@GraphQLIgnore` on a member that binds no field on purpose. The member is not reported. The manifest records it, except a member of a model class whose name is no field of the GraphQL type of that class.
 * `allow.findings` lists one finding by its manifest line, exactly as the manifest writes it. An entry that no longer matches a finding fails the startup, so the list does not go stale. The processor ignores `allow.*`, so fix or annotate a finding that it reports. Use `allow.*` only for findings that carry no access decision, and not for an authorization directive.
-* `allow.unreachable`, `allow.inert-directives` and `allow.schema-customizer-directives` accept a type or a directive; see the <<checkSeverity,configuration reference>>.
+* `allow.unreachable`, `allow.inert-directives` and `allow.schema-customizer-directives` accept a type or a directive; see the <<checkSeverity,configuration reference>> and, for the two directive lists, <<directives,Directives>>.
 
 [configuration]
 ----

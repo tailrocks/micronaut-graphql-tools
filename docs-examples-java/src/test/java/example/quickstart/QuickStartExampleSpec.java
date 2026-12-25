@@ -40,7 +40,7 @@ abstract class QuickStartExampleSpec {
 
             assertTrue(result.getErrors().isEmpty());
             Map<String, List<Map<String, Object>>> data = result.getData();
-            assertEquals("The Fractured Sage", data.get("allBooks").getFirst().get("title"));
+            assertEquals("The Fractured Sage", data.get("allBooks").get(0).get("title"));
         }
     }
     // end::query[]

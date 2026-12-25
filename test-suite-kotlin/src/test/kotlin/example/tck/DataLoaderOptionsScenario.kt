@@ -68,9 +68,14 @@ class PageLoaderOptions : GraphQLDataLoaderOptionsCustomizer {
 
     override fun getLoaderName(): String = "pageLoader"
 
-    // at most two keys in a batch; maxBatchSize() exists in java-dataloader 3.x and 6.x
-    override fun customize(options: DataLoaderOptions): DataLoaderOptions = object : DataLoaderOptions() {
-        override fun maxBatchSize(): Int = 2
+    override fun customize(options: DataLoaderOptions): DataLoaderOptions {
+        // new options start with caching on: keep the setting received, which is off in a subscription
+        val caching = options.cachingEnabled()
+        // at most two keys in a batch; maxBatchSize() exists in java-dataloader 3.x and 6.x
+        return object : DataLoaderOptions() {
+            override fun cachingEnabled(): Boolean = caching
+            override fun maxBatchSize(): Int = 2
+        }
     }
 }
 // end::options[]
