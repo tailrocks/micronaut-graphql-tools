@@ -115,6 +115,8 @@ public final class WebSocketTck {
             "apollo-init-timeout-configured",
             "fragment-definitions-over-limit",
             "apollo-fragment-definitions-over-limit",
+            "document-tokens-over-limit",
+            "apollo-document-tokens-over-limit",
             "shared-path",
             "shared-path-get-disabled",
             "shared-path-without-leading-slash-get-disabled",
@@ -164,6 +166,9 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+        }
+        if (check.endsWith("document-tokens-over-limit")) {
+            properties.put("micronaut.graphql.tools.protection.max-tokens", 5);
         }
         if (check.endsWith("fragment-definitions-over-limit")) {
             properties.put("micronaut.graphql.tools.protection.max-fragments", 1);
@@ -286,6 +291,8 @@ public final class WebSocketTck {
                 case "apollo-init-timeout-configured" -> apolloInitTimeoutConfigured(env);
                 case "fragment-definitions-over-limit" -> fragmentDefinitionsOverLimit(env);
                 case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
+                case "document-tokens-over-limit" -> documentTokensOverLimit(env);
+                case "apollo-document-tokens-over-limit" -> apolloDocumentTokensOverLimit(env);
                 case "shared-path" -> sharedPath(env, true);
                 case "shared-path-get-disabled", "shared-path-without-leading-slash-get-disabled",
                      "shared-path-context-path-get-disabled" -> sharedPath(env, false);
@@ -642,6 +649,39 @@ public final class WebSocketTck {
             expect("error", error.get("type"), error);
             expect("1", error.get("id"), error);
             expect(true, error.toString().contains("maximum number of fragment definitions exceeded 2 > 1"), error);
+        }
+    }
+
+    // A document over the limit on its size is an error of its operation; the connection goes on.
+    private static void documentTokensOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            int id = 0;
+            for (String type : List.of("query", "subscription")) {
+                socket.subscribe(Integer.toString(++id), type + " { a: __typename b: __typename }");
+                Map<String, Object> error = socket.next();
+                expect("error", error.get("type"), error);
+                expect(Integer.toString(id), error.get("id"), error);
+                expect("maximum number of tokens in a document exceeded, the limit is 5", firstError(error).get("message"), error);
+                // the classification and the rest of the error are those of the answer over HTTP
+                Object overHttp = env.post("{ a: __typename b: __typename }", Map.of()).get("errors");
+                expect(withoutThread(overHttp), withoutThread(error.get("payload")), type);
+            }
+            socket.subscribe("3", "{ __typename }");
+            Map<String, Object> next = socket.next();
+            expect("next", next.get("type"), next);
+            expect("Query", path(next, "payload", "data", "__typename"), next);
+        }
+    }
+
+    private static void apolloDocumentTokensOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            socket.start("1", "subscription { a: __typename b: __typename }");
+            Map<String, Object> error = socket.next();
+            expect("error", error.get("type"), error);
+            expect("1", error.get("id"), error);
+            expect(true, error.toString().contains("maximum number of tokens in a document exceeded, the limit is 5"), error);
         }
     }
 

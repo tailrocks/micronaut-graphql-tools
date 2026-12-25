@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "message": "maximum number of tokens in a document exceeded, the limit is 40",
+      "extensions": {
+        "classification": "ExecutionAborted"
+      }
+    }
+  ]
+}

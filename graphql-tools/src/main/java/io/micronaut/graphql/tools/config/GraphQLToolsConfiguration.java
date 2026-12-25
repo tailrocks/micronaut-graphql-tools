@@ -465,8 +465,12 @@ public class GraphQLToolsConfiguration {
         /** The default of {@link #getMaxFragments()}. */
         public static final int DEFAULT_MAX_FRAGMENTS = 200;
 
+        /** The default of {@link #getMaxTokens()}. */
+        public static final int DEFAULT_MAX_TOKENS = 5000;
+
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
         private int maxFragments = DEFAULT_MAX_FRAGMENTS;
+        private int maxTokens = DEFAULT_MAX_TOKENS;
         private int maxDepth;
         private int maxComplexity;
         private boolean maxDepthObserveOnly;
@@ -514,6 +518,29 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".protection.max-fragments must not be negative: " + maxFragments);
             }
             this.maxFragments = maxFragments;
+        }
+
+        /**
+         * @return the most tokens that a document may have, {@code 0} for no limit of this library
+         */
+        public int getMaxTokens() {
+            return maxTokens;
+        }
+
+        /**
+         * Sets the most tokens that a document may have: a limit on the size of a document. A document with more is answered
+         * with a GraphQL error and none of its operations is run. The limit of graphql-java (15,000 tokens unless the
+         * application changed it) still holds, so a larger value changes nothing. Parser options that the application puts
+         * into the {@code GraphQLContext} of a request are used instead of this limit. It does not apply to the schema files
+         * (see {@code schema.max-tokens}). {@code 0} means no limit of this library. Default: {@code 5000}.
+         *
+         * @param maxTokens the maximum number of tokens
+         */
+        public void setMaxTokens(int maxTokens) {
+            if (maxTokens < 0) {
+                throw new IllegalArgumentException(PREFIX + ".protection.max-tokens must not be negative: " + maxTokens);
+            }
+            this.maxTokens = maxTokens;
         }
 
         /**
