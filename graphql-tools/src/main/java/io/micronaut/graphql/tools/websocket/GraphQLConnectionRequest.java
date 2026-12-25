@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.websocket;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.http.HttpRequest;
 
@@ -25,10 +26,14 @@ import java.util.Objects;
  * What a {@link GraphQLConnectionInterceptor} sees of a connection: the payload of its {@code connection_init} message and
  * the HTTP request that upgraded the connection (its headers, cookies and query parameters).
  *
+ * <p>The record is experimental: the library may add facts about a connection that an interceptor can use, and a new record
+ * component changes the canonical constructor and the record patterns. Code that only calls the accessors needs no change.</p>
+ *
  * @param payload     the payload of the {@code connection_init} message, where browser clients put their token; never null,
  *                    empty when the client sent none
  * @param httpRequest the HTTP request that upgraded the connection; never null
  */
+@Experimental
 public record GraphQLConnectionRequest(@NonNull Map<String, Object> payload, @NonNull HttpRequest<?> httpRequest) {
 
     /**

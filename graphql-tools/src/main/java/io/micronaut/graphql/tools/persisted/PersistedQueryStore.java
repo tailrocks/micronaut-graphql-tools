@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.persisted;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 
@@ -33,7 +34,11 @@ import io.micronaut.core.annotation.Nullable;
  * block. With the executor {@code none} that is the thread that received the request. An exception from either method is
  * logged, and the operation is answered with the generic {@code INTERNAL_ERROR}. The implementation must be safe for
  * concurrent calls.</p>
+ *
+ * <p>The type is experimental: {@link #find} returns the text directly, with no expiry and no asynchronous form, and the
+ * methods may change to add them.</p>
  */
+@Experimental
 public interface PersistedQueryStore {
 
     /**

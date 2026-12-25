@@ -15,11 +15,16 @@
  */
 package io.micronaut.graphql.tools.client.observer;
 
+import io.micronaut.core.annotation.Experimental;
+
 /**
  * How a GraphQL client call ended, as {@link GraphQLClientObserver#end} reports it.
  *
+ * <p>The type is experimental, as {@link GraphQLClientObserver} is.</p>
+ *
  * @since 2.0.0
  */
+@Experimental
 public enum GraphQLClientOutcome {
 
     /** The call returned a GraphQL response without errors. */

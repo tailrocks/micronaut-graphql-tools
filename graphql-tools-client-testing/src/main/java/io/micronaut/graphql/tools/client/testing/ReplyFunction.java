@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
+
 /**
  * Computes the reply to a request. It runs on a virtual thread of the server, so it may block, sleep or wait for a latch without
  * holding up other requests, and it may throw.
@@ -22,6 +24,7 @@ package io.micronaut.graphql.tools.client.testing;
  * <p>A function that throws, an {@link Error} such as a failed assertion included, gets a {@code 500} that carries its message. A function that is interrupted by
  * {@link GraphQLStubServer#reset()} or {@link GraphQLStubServer#close()} should stop: its reply is dropped.</p>
  */
+@Experimental
 @FunctionalInterface
 public interface ReplyFunction {
 

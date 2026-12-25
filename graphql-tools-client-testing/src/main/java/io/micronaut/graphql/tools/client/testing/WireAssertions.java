@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.json.JsonMapper;
@@ -58,6 +59,7 @@ import java.util.Objects;
  * invalid JSON. A body with one has no members, and expected text with one is a mistake of the test. A member that a body sends twice is
  * read once, with its last value, so the assertions cannot see the duplicate.</p>
  */
+@Experimental
 public final class WireAssertions {
 
     private WireAssertions() {

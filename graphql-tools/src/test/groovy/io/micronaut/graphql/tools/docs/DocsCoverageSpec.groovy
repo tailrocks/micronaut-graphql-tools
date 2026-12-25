@@ -90,7 +90,7 @@ class DocsCoverageSpec extends Specification {
         types.findAll { !page.contains('`' + it + '`') }.empty
     }
 
-    def "the client surface section of the public API page names members that exist and no client type is experimental"() {
+    def "the client surface section of the public API page names members that exist and the experimental client types"() {
         given:
         def page = Files.readString(root.resolve(GUIDE + '/publicApi.adoc'))
         def section = page.substring(page.indexOf('[[clientSurface]]'))
@@ -106,8 +106,9 @@ class DocsCoverageSpec extends Specification {
             def match = published.find { it.simpleName == type && it.enclosingClass.empty }
             match == null || !match.methods.any { it.name == member && it.modifiers.contains(JavaModifier.PUBLIC) }
         }.empty
-        published.findAll { it.isAnnotatedWith('io.micronaut.core.annotation.Experimental') }.empty
-        section.contains('no type of the client module carries `@Experimental`')
+        // @Experimental has source retention, so the marks are read from the sources
+        experimentalTypes().findAll { name -> published.any { it.simpleName == name } } == ['GraphQLClientObserver', 'GraphQLClientOutcome']
+        section.contains('except `GraphQLClientObserver` and `GraphQLClientOutcome`, the two types of the client module that carry `@Experimental`')
     }
 
     private static Path clientClassesDirectory() {

@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.json.tree.JsonNode;
 
 import java.util.List;
@@ -26,6 +27,7 @@ import java.util.Objects;
  * pure and must not block. A matcher that throws, on a request of a shape that it did not expect, makes the server answer that request
  * with a {@code 500} that starts with {@code the matcher failed}; the request is recorded.
  */
+@Experimental
 @FunctionalInterface
 public interface RequestMatcher {
 

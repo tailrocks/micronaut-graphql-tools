@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
@@ -66,6 +67,7 @@ import java.util.jar.JarEntry;
  *
  * <p>The mapper is a parameter, for example the Micronaut Serialization mapper of the test; the kit keeps none.</p>
  */
+@Experimental
 public final class GraphQLFixtures {
 
     // U+FEFF as the first character of a text that was decoded from UTF-8

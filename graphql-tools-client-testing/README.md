@@ -5,7 +5,7 @@ Gradle project `:micronaut-graphql-tools-client-testing`, folder `graphql-tools-
 
 ## Purpose
 
-The test kit of the GraphQL client: a stub GraphQL server for tests of code that calls a GraphQL server. It checks what goes
+The test kit of the GraphQL client, experimental: a stub GraphQL server for tests of code that calls a GraphQL server. It checks what goes
 over the wire (the path, headers, cookies, operation name and variables) and how a client handles status codes, `Set-Cookie`,
 slow replies, dropped connections and retries, with no `ApplicationContext`. Fixtures decode a recorded response through an
 `OperationDescriptor` or send it as a reply, and wire assertions compare what a client sent with expected JSON. Add it with

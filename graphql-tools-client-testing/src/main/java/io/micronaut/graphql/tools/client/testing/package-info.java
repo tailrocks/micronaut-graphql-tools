@@ -28,5 +28,8 @@
  * application context. It speaks HTTP/1.1 without TLS.</p>
  *
  * <p><b>Audience.</b> Public API, for test code. An application never uses it in production code.</p>
+ *
+ * <p>Every public type of this package is experimental: the kit is new, and its types may change, a record by getting more
+ * components.</p>
  */
 package io.micronaut.graphql.tools.client.testing;

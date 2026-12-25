@@ -37,7 +37,7 @@ Each package has a `package-info.java`. See the [API map](../CONTRIBUTING.md#api
 | `...client.annotation` | Public API | `GraphQLClient`, `GraphQLOperation` and `GraphQLVariable` |
 | `...client.registry` | Public API | `GraphQLHttpClients`, the registry of clients by service id or URL |
 | `...client.exceptions` | Public API | The exceptions of a client call |
-| `...client.observer` | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`, the observer of the calls of a client |
+| `...client.observer` | Public API | `GraphQLClientObserver` and `GraphQLClientOutcome`, the observer of the calls of a client (experimental) |
 | `...client.internal` | Internal | The call path (the implementation of `GraphQLHttpClient`, the response classifier, the optional trace propagation of the builder and the factory of the injection points), the introduction advice of the declarative client with its per-method `OperationPlan`, the startup check for Micronaut Serialization and `GraphQLOperationMetadata`, the annotation that the compile-time visitor writes on an operation method |
 | `...client.internal.multipart` | Internal | The multipart request of an `Upload`: finds the files while the request is encoded and builds the body of the GraphQL multipart request specification |
 | `...client.internal.serde` | Internal | The Serde codec of the request, with the array-backed request of a declarative call, and of the response envelope |

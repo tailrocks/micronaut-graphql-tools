@@ -47,7 +47,7 @@ The public types of the client are in five packages, and everything under `io.mi
 | `io.micronaut.graphql.tools.client` | Public API | `GraphQLHttpClient`, `GraphQLWebSocketClient`, `GraphQLRequest`, `GraphQLResponse`, `GraphQLSession`, `GraphQLError`, `OperationDescriptor`, `OperationType`, `GraphQLMediaTypes`, `GraphQLClientAttributes`
 | `io.micronaut.graphql.tools.client.annotation` | Public API | `@GraphQLClient`, `@GraphQLOperation`, `@GraphQLVariable`
 | `io.micronaut.graphql.tools.client.registry` | Public API | `GraphQLHttpClients`, the <<clientRuntimeEndpoint,registry>> of clients by service id or URL
-| `io.micronaut.graphql.tools.client.observer` | Public API | `GraphQLClientObserver`, `GraphQLClientOutcome`, the observer of the calls of a client
+| `io.micronaut.graphql.tools.client.observer` | Public API | `GraphQLClientObserver`, `GraphQLClientOutcome`, the observer of the calls of a client (experimental)
 | `io.micronaut.graphql.tools.client.exceptions` | Public API | `GraphQLClientException`, `GraphQLErrorsException`, `GraphQLTransportException`, `GraphQLSubscriptionException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLSubprotocolException`
 | `io.micronaut.graphql.tools.client.internal` and its subpackages | Internal | The call path, the introduction advice, the Serde codec and the operation metadata
 |===

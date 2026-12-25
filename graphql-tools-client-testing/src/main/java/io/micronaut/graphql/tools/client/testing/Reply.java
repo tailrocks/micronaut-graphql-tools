@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ import java.util.Objects;
  *
  * <p>A reply to a {@code HEAD} request drops its body: the status and the headers are sent and no body follows, as HTTP says.</p>
  */
+@Experimental
 public sealed interface Reply permits Reply.Response, Reply.Disconnect, Reply.Truncated, Reply.Delayed {
 
     /**
