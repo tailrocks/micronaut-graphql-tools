@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.execution
 
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
+import io.micronaut.context.annotation.Prototype
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -47,6 +48,7 @@ class NoFieldAfterCancelSpec extends AbstractSpec {
     static volatile CompletableFuture<String> PENDING
     static volatile CountDownLatch GATE
     static volatile HeldExecutor HELD
+    static volatile boolean HOLD_CONSTRUCTOR
 
     @Language('GraphQL')
     static final String SCHEMA = """
@@ -58,6 +60,7 @@ schema {
 type Query {
   blocking: String
   hello: String
+  perCall: String
 }
 
 type Mutation {
@@ -73,6 +76,7 @@ type Mutation {
         PENDING = new CompletableFuture<>()
         GATE = new CountDownLatch(1)
         HELD = new HeldExecutor()
+        HOLD_CONSTRUCTOR = false
     }
 
     void cleanup() {
@@ -182,6 +186,50 @@ type Mutation {
         CALLS == ['blocking']
     }
 
+    void "a timeout stops a resolver method whose bean is still being made for the call"() {
+        given:
+        start('micronaut.graphql.tools.execution.executor': 'held', 'micronaut.graphql.tools.execution.timeout': '200ms',
+                'spec.held': 'true')
+        CALLS.clear()
+        HOLD_CONSTRUCTOR = true
+
+        when:
+        def future = invokeAsync('{ perCall }').toFuture()
+        def operation = new Thread(HELD.take())
+        operation.start()
+        HELD.take().run()
+        HELD.take().run()
+        GATE.countDown()
+        operation.join(5000)
+
+        then:
+        !operation.alive
+        future.get(5, TimeUnit.SECONDS).errors[0].extensions.code == 'EXECUTION_TIMEOUT'
+        CALLS == ['constructor']
+    }
+
+    void "a timeout that has passed makes no bean for the next resolver call"() {
+        given:
+        start('micronaut.graphql.tools.execution.executor': 'held', 'micronaut.graphql.tools.execution.timeout': '200ms',
+                'spec.held': 'true')
+        CALLS.clear()
+        HOLD_CONSTRUCTOR = true
+
+        when:
+        def future = invokeAsync('{ blocking perCall }').toFuture()
+        def operation = new Thread(HELD.take())
+        operation.start()
+        HELD.take().run()
+        HELD.take().run()
+        GATE.countDown()
+        operation.join(5000)
+
+        then:
+        !operation.alive
+        future.get(5, TimeUnit.SECONDS).errors[0].extensions.code == 'EXECUTION_TIMEOUT'
+        CALLS == ['blocking']
+    }
+
     /** Keeps every task until the test takes it, so that the test decides the order of the operation and the timeout. */
     static class HeldExecutor extends AbstractExecutorService {
         final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>()
@@ -247,6 +295,23 @@ type Mutation {
             CALLS << 'blocking'
             GATE.await()
             'blocking'
+        }
+    }
+
+    @Prototype
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @GraphQLRootResolver
+    static class PerCallQuery {
+        PerCallQuery() {
+            if (HOLD_CONSTRUCTOR) {
+                CALLS << 'constructor'
+                GATE.await()
+            }
+        }
+
+        String perCall() {
+            CALLS << 'perCall'
+            'made for the call'
         }
     }
 
