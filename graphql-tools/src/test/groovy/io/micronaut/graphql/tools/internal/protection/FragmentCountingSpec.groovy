@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.protection
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import graphql.ExecutionInput
 import graphql.analysis.FieldComplexityCalculator
 import graphql.analysis.FieldComplexityEnvironment
 import graphql.analysis.QueryComplexityCalculator
@@ -33,6 +32,7 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
@@ -140,8 +140,8 @@ type Node {
 
         where:
         mode           || depth | complexity | rejections
-        'deduplicated' || 2     | 3L         | []
-        'expanded'     || 3     | 4L         | [['max-depth', 2]]
+        'deduplicated' || 2     | 3          | []
+        'expanded'     || 3     | 4          | [['max-depth', 2]]
     }
 
     void "a calculator runs once for each field of a fragment definition, and weighs every spread"() {
@@ -394,13 +394,11 @@ type Node {
         static final List HEARD = Collections.synchronizedList([])
 
         @Override
-        void measured(ExecutionInput input, String operationName, int depth, long complexity) {
-            HEARD << [depth, complexity]
-        }
-
-        @Override
-        void rejected(ExecutionInput input, String operationName, String limit, int max) {
-            HEARD << [limit, max]
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            HEARD << [measurement.depth(), measurement.complexity()]
+            if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
+                HEARD << ['max-depth', measurement.maxDepth()]
+            }
         }
     }
 

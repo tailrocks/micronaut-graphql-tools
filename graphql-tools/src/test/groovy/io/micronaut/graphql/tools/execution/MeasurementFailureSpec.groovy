@@ -19,7 +19,6 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import graphql.ExecutionInput
 import graphql.ExecutionResult
 import graphql.analysis.FieldComplexityCalculator
 import graphql.analysis.FieldComplexityEnvironment
@@ -30,6 +29,8 @@ import io.micronaut.graphql.tools.annotation.GraphQLInput
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
@@ -115,6 +116,7 @@ input Filter {
         given:
         startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, (PROTECTION + 'count-fragments'): 'deduplicated', 'spec.listener': 'true'])
         Listener.REJECTED.clear()
+        Listener.MEASURED.clear()
 
         when:
         ExecutionResult result = invoke(NULL_ARGUMENT.query, NULL_ARGUMENT.variables)
@@ -122,6 +124,8 @@ input Filter {
         then:
         result.errors*.errorType*.toString() == ['ExecutionAborted']
         Listener.REJECTED == [limit]
+        Listener.MEASURED*.depth() == [null]
+        Listener.MEASURED*.complexity() == [null]
 
         where:
         limit << ['max-depth', 'max-complexity']
@@ -258,10 +262,17 @@ input Filter {
     @Singleton
     static class Listener implements GraphQLProtectionListener {
         static final List<String> REJECTED = Collections.synchronizedList([])
+        static final List<GraphQLProtectionMeasurement> MEASURED = Collections.synchronizedList([])
 
         @Override
-        void rejected(ExecutionInput input, String operationName, String limit, int max) {
-            REJECTED << limit
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            MEASURED << measurement
+            if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
+                REJECTED << 'max-depth'
+            }
+            if (measurement.complexityExceeded() && !measurement.complexityObserveOnly()) {
+                REJECTED << 'max-complexity'
+            }
         }
     }
 

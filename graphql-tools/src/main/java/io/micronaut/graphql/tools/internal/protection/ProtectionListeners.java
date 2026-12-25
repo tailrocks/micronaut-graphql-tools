@@ -17,12 +17,9 @@ package io.micronaut.graphql.tools.internal.protection;
 
 import graphql.ExecutionResult;
 import graphql.analysis.FieldComplexityCalculator;
-import graphql.analysis.MaxQueryComplexityInstrumentation;
-import graphql.analysis.MaxQueryDepthInstrumentation;
 import graphql.analysis.QueryComplexityCalculator;
 import graphql.analysis.QueryTraverser;
 import graphql.analysis.QueryVisitorFieldEnvironment;
-import graphql.execution.AbortExecutionException;
 import graphql.execution.ExecutionContext;
 import graphql.execution.instrumentation.Instrumentation;
 import graphql.execution.instrumentation.InstrumentationContext;
@@ -31,7 +28,9 @@ import graphql.execution.instrumentation.SimpleInstrumentationContext;
 import graphql.execution.instrumentation.SimplePerformantInstrumentation;
 import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ProtectionConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,18 +40,14 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The {@link GraphQLProtectionListener} beans of the library's {@code GraphQL} bean, and the two instrumentations that call
- * them. The library creates this class only when at least one listener bean exists, so an application without a listener
- * has none of it on the request path.
+ * The {@link GraphQLProtectionListener} beans of the library's {@code GraphQL} bean. The library creates this class only when
+ * at least one listener bean exists, so an application without a listener has none of it on the request path.
  *
- * <p>{@link #measuring} measures every executed operation with graphql-java's own counting (the traversal that
- * {@code MaxQueryDepthInstrumentation} makes, and {@code QueryComplexityCalculator}, which
+ * <p>With {@code count-fragments: expanded}, {@link ExpandedLimits} counts and hands the measurement over. With
+ * {@code deduplicated}, {@link #measuring} measures every executed operation with graphql-java's own counting (the traversal
+ * that {@code MaxQueryDepthInstrumentation} makes, and {@code QueryComplexityCalculator}, which
  * {@code MaxQueryComplexityInstrumentation} uses, with the same {@link FieldComplexityCalculator}). That is two traversals,
- * one for each number, because graphql-java computes the complexity inside its own calculator, and a single traversal that
- * produced both would copy that calculator's rules; the {@link FieldComplexityCalculator} therefore runs once for each field
- * in the measurement, and once more in the complexity limit when one is set. The enforced limits are
- * graphql-java's own instrumentations, subclassed to report the {@link AbortExecutionException} that they throw as a
- * rejection, and to reject an operation that they cannot measure, as {@link EnforcedLimits} does.</p>
+ * one for each number, because graphql-java computes the complexity inside its own calculator.</p>
  */
 @Internal
 public final class ProtectionListeners {
@@ -74,107 +69,59 @@ public final class ProtectionListeners {
     }
 
     /**
+     * @param protection the settings
      * @param calculator the complexity calculator of the limit
      * @return an instrumentation that reports the depth and the complexity of every executed operation; install it before the
      * limits, so that a rejected operation is measured too
      */
-    public Instrumentation measuring(FieldComplexityCalculator calculator) {
+    public Instrumentation measuring(ProtectionConfiguration protection, FieldComplexityCalculator calculator) {
         return new SimplePerformantInstrumentation() {
             @Override
             public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
                                                                                   InstrumentationState state) {
-                measure(parameters.getExecutionContext(), calculator);
+                ExecutionContext context = parameters.getExecutionContext();
+                Integer depth = null;
+                Integer complexity = null;
+                try {
+                    depth = depth(context);
+                } catch (RuntimeException e) {
+                    failed(e);
+                }
+                try {
+                    // graphql-java computes the complexity in an int, which a calculator can overflow: a negative value is reported as 0
+                    complexity = Math.max(0, complexity(context, calculator));
+                } catch (RuntimeException e) {
+                    failed(e);
+                }
+                measured(Measurement.of(protection, context, depth, complexity));
                 return SimpleInstrumentationContext.noOp();
             }
         };
     }
 
     /**
-     * @param maxDepth the limit
-     * @return graphql-java's depth limit, which also reports a rejection to the listeners
-     */
-    public Instrumentation depth(int maxDepth) {
-        MeasurementFailures unmeasurable = new MeasurementFailures();
-        return new MaxQueryDepthInstrumentation(maxDepth) {
-            @Override
-            public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
-                                                                                  InstrumentationState state) {
-                try {
-                    return super.beginExecuteOperation(parameters, state);
-                } catch (AbortExecutionException e) {
-                    rejected(parameters.getExecutionContext(), "max-depth", maxDepth);
-                    throw e;
-                } catch (RuntimeException e) {
-                    rejected(parameters.getExecutionContext(), "max-depth", maxDepth);
-                    throw EnforcedLimits.unmeasured(unmeasurable, parameters, "max-depth", e);
-                }
-            }
-        };
-    }
-
-    /**
-     * @param maxComplexity the limit
-     * @param calculator    the complexity calculator
-     * @return graphql-java's complexity limit, which also reports a rejection to the listeners
-     */
-    public Instrumentation complexity(int maxComplexity, FieldComplexityCalculator calculator) {
-        MeasurementFailures unmeasurable = new MeasurementFailures();
-        return new MaxQueryComplexityInstrumentation(maxComplexity, calculator) {
-            @Override
-            public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
-                                                                                  InstrumentationState state) {
-                try {
-                    return super.beginExecuteOperation(parameters, state);
-                } catch (AbortExecutionException e) {
-                    rejected(parameters.getExecutionContext(), "max-complexity", maxComplexity);
-                    throw e;
-                } catch (RuntimeException e) {
-                    rejected(parameters.getExecutionContext(), "max-complexity", maxComplexity);
-                    throw EnforcedLimits.unmeasured(unmeasurable, parameters, "max-complexity", e);
-                }
-            }
-        };
-    }
-
-    private void measure(ExecutionContext context, FieldComplexityCalculator calculator) {
-        int depth;
-        long complexity;
-        try {
-            depth = depth(context);
-            // graphql-java computes the complexity in an int, which a calculator can overflow: a negative value is reported as 0
-            complexity = Math.max(0, complexity(context, calculator));
-        } catch (RuntimeException e) {
-            failed(e);
-            return;
-        }
-        measured(context, depth, complexity);
-    }
-
-    /**
      * Tells the listeners what an operation measured.
      *
-     * @param context    the operation
-     * @param depth      its depth
-     * @param complexity its complexity
+     * @param measurement the measurement
      */
-    void measured(ExecutionContext context, int depth, long complexity) {
-        String name = context.getOperationDefinition().getName();
+    void measured(GraphQLProtectionMeasurement measurement) {
         for (GraphQLProtectionListener listener : listeners) {
             try {
-                listener.measured(context.getExecutionInput(), name, depth, complexity);
-            } catch (RuntimeException e) {
-                warn("GraphQLProtectionListener " + listener.getClass().getName() + " failed in measured and is ignored", e);
+                listener.onMeasured(measurement);
+            } catch (Throwable e) {
+                // errors too, as for the request observers, and checked exceptions, which Kotlin and Groovy can throw through this method
+                warn("GraphQLProtectionListener " + listener.getClass().getName() + " failed and is ignored", e);
             }
         }
     }
 
     /**
-     * An operation that could not be measured: the listeners are not called for it.
+     * A number of an operation could not be measured, so the listeners get none.
      *
      * @param e why
      */
     void failed(RuntimeException e) {
-        warn("GraphQL protection measurement failed, so the listeners were not called for this operation", e);
+        warn("GraphQL protection measurement failed, so the listeners get no value for it", e);
     }
 
     /**
@@ -182,7 +129,7 @@ public final class ProtectionListeners {
      * most once a minute, with the number of failures that the line stands for, so a failure on every request does not flood
      * the log. The clock is {@code System.nanoTime()}: the library injects none here.
      */
-    private void warn(String what, RuntimeException e) {
+    private void warn(String what, Throwable e) {
         Failure failure = failures.computeIfAbsent(what, key -> new Failure());
         boolean first;
         long suppressed;
@@ -205,25 +152,7 @@ public final class ProtectionListeners {
         }
     }
 
-    /**
-     * Tells the listeners that an enforced limit rejects an operation.
-     *
-     * @param context the operation
-     * @param limit   the name of the limit
-     * @param max     its value
-     */
-    void rejected(ExecutionContext context, String limit, int max) {
-        String name = context.getOperationDefinition().getName();
-        for (GraphQLProtectionListener listener : listeners) {
-            try {
-                listener.rejected(context.getExecutionInput(), name, limit, max);
-            } catch (RuntimeException e) {
-                warn("GraphQLProtectionListener " + listener.getClass().getName() + " failed in rejected and is ignored", e);
-            }
-        }
-    }
-
-    /** The traversal of {@code MaxQueryDepthInstrumentation}: the longest chain of fields, fragments expanded. */
+    /** The traversal of {@code MaxQueryDepthInstrumentation}: the longest chain of fields. */
     private static int depth(ExecutionContext context) {
         QueryTraverser traverser = QueryTraverser.newQueryTraverser()
                 .schema(context.getGraphQLSchema())

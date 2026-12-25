@@ -71,7 +71,8 @@ import java.util.List;
  *
  * <p>The bean also applies the {@code protection} settings: the parsed-document cache, the limit on fragment definitions, the depth and complexity limits (two
  * more instrumentations; the complexity limit uses the application's {@code FieldComplexityCalculator} bean when there is one,
- * and a measurement instrumentation joins them when a {@code GraphQLProtectionListener} bean exists), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.
+ * and with {@code count-fragments: deduplicated} a measurement instrumentation joins them when a {@code GraphQLProtectionListener} bean
+ * exists), the introspection switch and, only when a field timeout is configured, the field timeout instrumentation.
  * The {@code GraphQLDocumentProviderDecorator} beans run in front of the document cache (or, with the cache off, a lookup that
  * parses every time), the lowest order first, before the customizers run; with no cache and no decorator the builder keeps its own provider.</p>
  *

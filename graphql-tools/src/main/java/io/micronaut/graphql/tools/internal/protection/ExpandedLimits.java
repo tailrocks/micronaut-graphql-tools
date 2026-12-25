@@ -53,8 +53,11 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
     @Nullable
     private final ProtectionListeners listeners;
 
+    private final ProtectionConfiguration protection;
+
     private ExpandedLimits(ProtectionConfiguration protection, @Nullable FieldComplexityCalculator calculator,
                            @Nullable ProtectionListeners listeners) {
+        this.protection = protection;
         this.maxDepth = protection.getMaxDepth();
         this.depthObserveOnly = protection.isMaxDepthObserveOnly();
         this.maxComplexity = protection.getMaxComplexity();
@@ -79,37 +82,37 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
     public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
                                                                           InstrumentationState state) {
         ExecutionContext context = parameters.getExecutionContext();
-        SelectionCounter.Size size;
+        Integer depth = null;
+        Integer complexity = null;
+        RuntimeException failure;
         try {
-            size = count(context);
+            SelectionCounter.Size size = count(context);
+            depth = size.depth();
+            failure = size.failure();
+            if (failure == null) {
+                complexity = size.complexity();
+            }
         } catch (RuntimeException e) {
-            if (listeners != null) {
-                listeners.failed(e);
-            }
-            if (maxDepth > 0) {
-                unmeasured(parameters, "max-depth", maxDepth, depthObserveOnly, depthFailures, e);
-            }
-            if (maxComplexity > 0) {
-                unmeasured(parameters, "max-complexity", maxComplexity, complexityObserveOnly, complexityFailures, e);
-            }
-            return SimpleInstrumentationContext.noOp();
+            failure = e;
         }
-        RuntimeException unweighed = size.failure();
         if (listeners != null) {
-            if (unweighed == null) {
-                listeners.measured(context, size.depth(), size.complexity());
-            } else {
-                listeners.failed(unweighed);
+            if (failure != null) {
+                listeners.failed(failure);
             }
+            listeners.measured(Measurement.of(protection, context, depth, complexity));
         }
-        if (maxDepth > 0 && size.depth() > maxDepth) {
-            exceeded(context, "depth", size.depth(), maxDepth, depthObserveOnly);
+        if (maxDepth > 0) {
+            if (depth == null) {
+                unmeasured(parameters, "max-depth", depthObserveOnly, depthFailures, failure);
+            } else if (depth > maxDepth) {
+                exceeded(context, "depth", depth, maxDepth, depthObserveOnly);
+            }
         }
         if (maxComplexity > 0) {
-            if (unweighed != null) {
-                unmeasured(parameters, "max-complexity", maxComplexity, complexityObserveOnly, complexityFailures, unweighed);
-            } else if (size.complexity() > maxComplexity) {
-                exceeded(context, "complexity", size.complexity(), maxComplexity, complexityObserveOnly);
+            if (complexity == null) {
+                unmeasured(parameters, "max-complexity", complexityObserveOnly, complexityFailures, failure);
+            } else if (complexity > maxComplexity) {
+                exceeded(context, "complexity", complexity, maxComplexity, complexityObserveOnly);
             }
         }
         return SimpleInstrumentationContext.noOp();
@@ -130,27 +133,19 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
         return counter.weighedBy(calculator, schema).count(operation.getSelectionSet(), root);
     }
 
-    private void unmeasured(InstrumentationExecuteOperationParameters parameters, String limit, int max, boolean observeOnly,
-                            MeasurementFailures failures, RuntimeException e) {
-        if (observeOnly) {
-            ObserveOnlyLimits.unmeasured(failures, parameters, limit, e);
-            return;
+    private static void unmeasured(InstrumentationExecuteOperationParameters parameters, String limit, boolean observeOnly,
+                                   MeasurementFailures failures, RuntimeException e) {
+        if (!observeOnly) {
+            throw EnforcedLimits.unmeasured(failures, parameters, limit, e);
         }
-        if (listeners != null) {
-            listeners.rejected(parameters.getExecutionContext(), limit, max);
-        }
-        throw EnforcedLimits.unmeasured(failures, parameters, limit, e);
+        ObserveOnlyLimits.unmeasured(failures, parameters, limit, e);
     }
 
-    private void exceeded(ExecutionContext context, String measure, int measured, int max, boolean observeOnly) {
-        if (observeOnly) {
-            ObserveOnlyLimits.report(context.getOperationDefinition().getName(), "max-" + measure, measured, max);
-            return;
+    private static void exceeded(ExecutionContext context, String measure, int measured, int max, boolean observeOnly) {
+        if (!observeOnly) {
+            // the message of graphql-java's own limit
+            throw new AbortExecutionException("maximum query " + measure + " exceeded " + measured + " > " + max);
         }
-        if (listeners != null) {
-            listeners.rejected(context, "max-" + measure, max);
-        }
-        // the message of graphql-java's own limit
-        throw new AbortExecutionException("maximum query " + measure + " exceeded " + measured + " > " + max);
+        ObserveOnlyLimits.report(context.getOperationDefinition().getName(), "max-" + measure, measured, max);
     }
 }
