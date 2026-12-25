@@ -18,6 +18,8 @@ package io.micronaut.graphql.tools.internal.execution.disconnect;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpRequestWrapper;
+import io.micronaut.http.ServerHttpRequest;
 import io.micronaut.http.server.netty.NettyHttpRequest;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
@@ -27,6 +29,9 @@ import jakarta.inject.Singleton;
  * Watches the close future of the Netty channel of a request. A connection that closes while the request is being answered
  * (an HTTP/1.1 client that disconnects) cancels the execution. An HTTP/2 stream that is reset leaves the connection open and
  * is not noticed.
+ * <p>
+ * A filter of the application may pass on another request than the one the server made. A wrapper is unwrapped; a
+ * mutated request does not give its channel, so the server is asked to report when the request is abandoned.
  */
 @Internal
 @Singleton
@@ -37,8 +42,10 @@ final class NettyDisconnectWatcher implements DisconnectWatcher {
 
     @Override
     public Runnable watch(HttpRequest<?> request, Runnable onClose) {
-        if (!(request instanceof NettyHttpRequest<?> netty)) {
-            return NOTHING;
+        HttpRequest<?> received = unwrap(request);
+        if (!(received instanceof NettyHttpRequest<?> netty)) {
+            Runnable stop = received instanceof ServerHttpRequest<?> server ? server.whenAbandoned(onClose) : null;
+            return stop != null ? stop : NOTHING;
         }
         Channel channel = netty.getChannelHandlerContext().channel();
         ChannelFutureListener listener = future -> onClose.run();
@@ -48,6 +55,20 @@ final class NettyDisconnectWatcher implements DisconnectWatcher {
 
     @Override
     public boolean isGone(HttpRequest<?> request) {
-        return request instanceof NettyHttpRequest<?> netty && !netty.getChannelHandlerContext().channel().isActive();
+        return unwrap(request) instanceof NettyHttpRequest<?> netty && !netty.getChannelHandlerContext().channel().isActive();
+    }
+
+    @Override
+    public boolean answersIsGone(HttpRequest<?> request) {
+        HttpRequest<?> received = unwrap(request);
+        return received instanceof NettyHttpRequest<?> || !(received instanceof ServerHttpRequest<?>);
+    }
+
+    private static HttpRequest<?> unwrap(HttpRequest<?> request) {
+        HttpRequest<?> received = request;
+        while (received instanceof HttpRequestWrapper<?> wrapper) {
+            received = wrapper.getDelegate();
+        }
+        return received;
     }
 }

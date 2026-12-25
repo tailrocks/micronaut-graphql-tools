@@ -44,4 +44,13 @@ public interface DisconnectWatcher {
      */
     boolean isGone(HttpRequest<?> request);
 
+    /**
+     * Whether {@link #isGone} knows the connection of the request. The server reports the end of any other request only to a
+     * watch that was there before it, so such a request is watched from the start.
+     *
+     * @param request the request of the execution
+     * @return false for a request that has to be watched before its operation starts
+     */
+    boolean answersIsGone(HttpRequest<?> request);
+
 }
