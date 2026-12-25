@@ -65,6 +65,7 @@ public final class WebSocketTck {
     private static final String SUBPROTOCOL = "graphql-transport-ws";
     private static final String APOLLO_SUBPROTOCOL = "graphql-ws";
     private static final String APOLLO_PATH = "/apollo-ws";
+    private static final String TWO_FRAGMENTS = "fragment A on Query { __typename } fragment B on Query { __typename }";
     private static final long SECONDS = 10;
 
     private static final List<String> CHECKS = List.of(
@@ -103,6 +104,8 @@ public final class WebSocketTck {
             "apollo-start-without-init-refused",
             "apollo-second-init-closes",
             "apollo-init-timeout-configured",
+            "fragment-definitions-over-limit",
+            "apollo-fragment-definitions-over-limit",
             "apollo-wire-format",
             "apollo-wire-format-stop",
             "apollo-wire-format-unparseable",
@@ -138,6 +141,9 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+        }
+        if (check.endsWith("fragment-definitions-over-limit")) {
+            properties.put("micronaut.graphql.tools.protection.max-fragments", 1);
         }
         if ("configured-path".equals(check)) {
             properties.put("graphql.graphql-ws.path", CONFIGURED_PATH);
@@ -217,6 +223,8 @@ public final class WebSocketTck {
                 case "apollo-start-without-init-refused" -> apolloStartWithoutInitRefused(env);
                 case "apollo-second-init-closes" -> apolloSecondInitCloses(env);
                 case "apollo-init-timeout-configured" -> apolloInitTimeoutConfigured(env);
+                case "fragment-definitions-over-limit" -> fragmentDefinitionsOverLimit(env);
+                case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
                 case "apollo-wire-format" -> apolloWireFormat(env);
                 case "apollo-wire-format-stop" -> apolloWireFormatStop(env);
                 case "apollo-wire-format-unparseable" -> apolloWireFormatUnparseable(env);
@@ -525,6 +533,39 @@ public final class WebSocketTck {
     private static void apolloInitTimeoutConfigured(Env env) throws Exception {
         try (Socket socket = env.connectApollo()) {
             expect(4408, socket.awaitClose(), "an Apollo connection that never sent connection_init, with a timeout of 1s");
+        }
+    }
+
+    // A document over the limit on fragment definitions is an error of its operation; the connection goes on.
+    private static void fragmentDefinitionsOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            int id = 0;
+            for (String type : List.of("query", "subscription")) {
+                socket.subscribe(Integer.toString(++id), type + " { ...A } " + TWO_FRAGMENTS);
+                Map<String, Object> error = socket.next();
+                expect("error", error.get("type"), error);
+                expect(Integer.toString(id), error.get("id"), error);
+                expect("maximum number of fragment definitions exceeded 2 > 1", firstError(error).get("message"), error);
+                // the classification and the rest of the error are those of the answer over HTTP
+                Object overHttp = env.post("{ ...A } " + TWO_FRAGMENTS, Map.of()).get("errors");
+                expect(withoutThread(overHttp), withoutThread(error.get("payload")), type);
+            }
+            socket.subscribe("3", "{ ...A } fragment A on Query { __typename }");
+            Map<String, Object> next = socket.next();
+            expect("next", next.get("type"), next);
+            expect("Query", path(next, "payload", "data", "__typename"), next);
+        }
+    }
+
+    private static void apolloFragmentDefinitionsOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.sendInit(TOKEN);
+            socket.nextRaw();
+            socket.start("1", "subscription { ...A } " + TWO_FRAGMENTS);
+            String error = socket.nextRaw();
+            expect(true, error.startsWith("{\"type\":\"error\",\"id\":\"1\"")
+                    && error.contains("maximum number of fragment definitions exceeded 2 > 1"), error);
         }
     }
 
