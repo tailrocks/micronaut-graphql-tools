@@ -110,7 +110,7 @@ class CompileTimeWiringFunctionalSpec extends PluginFunctionalSpec {
             graphqlTools { addRuntimeDependency = false }
             dependencies { ksp("$PROCESSOR") }
             tasks.register("report") {
-                doLast { println("KSP=" + (tasks.getByName("kspKotlin") as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.get().flatMap { it.asArguments() }) }
+                doLast { println("KSP=" + (tasks.getByName("kspKotlin") as com.google.devtools.ksp.gradle.KspAATask).kspConfig.processorOptions.get()) }
             }
         """.stripIndent())
 
