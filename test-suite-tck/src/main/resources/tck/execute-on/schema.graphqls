@@ -9,6 +9,14 @@ extend type Query {
   executeOnCrate: ExecuteOnCrate!
   requestTasks: Int!
   otherTasks: Int!
+  loadedOnHop(key: String!): String!
+  loadedPlain(key: String!): String!
+  executeOnShelf: ExecuteOnShelf!
+}
+
+# Its field loads through a DataLoader, one level below the root.
+type ExecuteOnShelf {
+  loaded: String!
 }
 
 # A property reads on the thread that resolves the parent and never hops.

@@ -1,0 +1,7 @@
+{
+  loadedPlain(key: "b")
+  loadedOnHop(key: "c")
+  executeOnShelf {
+    loaded
+  }
+}
