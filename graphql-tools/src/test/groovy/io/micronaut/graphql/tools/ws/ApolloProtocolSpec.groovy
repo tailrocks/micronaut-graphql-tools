@@ -857,6 +857,23 @@ class ApolloProtocolSpec extends Specification {
         message << ['{"type":"nope"}', '{"id":"1"}', 'not json']
     }
 
+    def "the JSON value null is answered with connection_error, and the connection goes on"() {
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('null', session)
+
+        then:
+        sent*.type == ['connection_error']
+        closed.isEmpty()
+
+        when:
+        sent.clear()
+        handler.onMessage(START, session)
+
+        then:
+        sent*.type == ['data', 'complete']
+    }
+
     /** What a scheduler does when the delay passes: it runs the task, unless the timer was cancelled. */
     private static void fire(Map timer) {
         if (!timer.cancelled) {
