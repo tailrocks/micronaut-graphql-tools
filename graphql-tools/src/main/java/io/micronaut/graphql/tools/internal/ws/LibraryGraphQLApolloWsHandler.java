@@ -66,6 +66,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -333,11 +334,12 @@ public class LibraryGraphQLApolloWsHandler {
             state.finished(id, handle);
             throw e;
         }
+        AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(results)
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? Flux.from(events).cast(ExecutionResult.class).concatMap(event -> result(session, id, event))
+                        ? LibraryGraphQLWsHandler.asResults(events, endedBy).concatMap(event -> result(session, id, event))
                         : result(session, id, result))
-                .then(Mono.defer(() -> finish(state, id, handle, () -> complete(session, id))));
+                .then(Mono.defer(() -> LibraryGraphQLWsHandler.endOf(endedBy, () -> finish(state, id, handle, () -> complete(session, id)))));
         handle.update(operation
                 .onErrorResume(failure -> {
                     MutationOverGetException refusal = refusalOf(failure);

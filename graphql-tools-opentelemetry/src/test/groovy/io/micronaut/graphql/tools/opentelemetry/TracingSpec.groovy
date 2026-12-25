@@ -50,6 +50,38 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         attribute(span, 'graphql.operation.type') == 'query'
     }
 
+    void "an operation name of more than 256 characters is cut in the span"() {
+        given:
+        start('OpenTelemetryTracing', [(ADD_NAME): true])
+
+        when:
+        run("query ${'n' * 300} { hello }")
+
+        then:
+        def span = finished()[0]
+        attribute(span, 'graphql.operation.name') == 'n' * 256
+        span.name == 'query ' + 'n' * 256
+    }
+
+    void "an unknown operation name of more than 256 characters is cut wherever the span holds it"() {
+        given:
+        start('OpenTelemetryTracing', [(ADD_NAME): true])
+
+        when:
+        try {
+            run('query Known { hello }', 'n' * 300)
+        } catch (RuntimeException ignored) {
+            // graphql-java can throw for an unknown operation name; the span is what is checked
+        }
+
+        then:
+        def span = finished()[0]
+        def written = [span.name, String.valueOf(span.status.description)] + span.attributes.asMap().values() +
+                span.events.collectMany { it.attributes.asMap().values() }
+        written.any { it.toString().contains('n' * 256) }
+        written.every { !it.toString().contains('n' * 257) }
+    }
+
     void "an anonymous operation has the type attribute and no name attribute"() {
         given:
         start('OpenTelemetryTracing')

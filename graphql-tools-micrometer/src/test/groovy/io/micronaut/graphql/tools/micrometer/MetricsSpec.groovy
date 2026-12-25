@@ -103,6 +103,23 @@ class MetricsSpec extends AbstractMicrometerSpec {
         meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'other').timers()*.count().sum() == 17
     }
 
+    void "an operation name of more than 256 characters is tagged other and takes no place under the cap"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.metrics.binders.graphql.max-operations': 1])
+
+        when: 'a request that does not parse, so that only the request names the operation'
+        run('query {', 'n' * 257)
+
+        then:
+        meters.find(GraphQLMetrics.REQUEST_TIMER).timers()*.id*.getTag('operation') == ['other']
+
+        when:
+        run('query {', 'n' * 256)
+
+        then:
+        meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'n' * 256).timer().count() == 1
+    }
+
     void "the cap holds under concurrent requests"() {
         given:
         start('MicrometerMetrics', ['micronaut.metrics.binders.graphql.max-operations': 5])

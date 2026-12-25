@@ -50,7 +50,7 @@ final class ClientSpanAttributesExtractor implements AttributesExtractor<Mutable
     @Override
     public void onStart(AttributesBuilder attributes, Context parentContext, MutableHttpRequest<?> request) {
         request.getAttribute(GraphQLClientAttributes.OPERATION_NAME, String.class)
-                .ifPresent(name -> attributes.put(OPERATION_NAME, name));
+                .ifPresent(name -> attributes.put(OPERATION_NAME, OperationNameLimit.cut(name)));
         request.getAttribute(GraphQLClientAttributes.OPERATION_TYPE, OperationType.class)
                 .ifPresent(type -> attributes.put(OPERATION_TYPE, type.name().toLowerCase(Locale.ROOT)));
     }
