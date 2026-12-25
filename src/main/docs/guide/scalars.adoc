@@ -121,7 +121,7 @@ A scalar can leave the profile or join it on its own: `<id>.format: iso` gives t
 The strict ISO wire is the default, and the compatibility is a property to set, for four reasons:
 
 * The ISO wire is what the module does without configuration, so a different default would change the wire of every application that uses the scalars today. The property only adds a choice.
-* For four of the six scalars the two wires are the same text already. Only `LocalDateTime` is written differently and only three scalars read more than the ISO shape.
+* Five of the six scalars write the same text on both wires, and three of them (`LocalTime`, `OffsetDateTime` and `Duration`) also read the same. Only `LocalDateTime` is written differently, and only `LocalDate`, `LocalDateTime` and `YearMonth` read more than the ISO shape.
 * The wire of graphql-java-datetime is a poor default: a `LocalDateTime` is written with a `Z` that labels a local wall clock as UTC, and the reads accept text that is not the shape of the scalar (a date for a `LocalDateTime`, a full date-time for a `YearMonth`), so a client mistake is not caught.
 * A migration touches the configuration anyway: the scalar beans of the old library go, the module comes in, and one property says which wire to keep.
 

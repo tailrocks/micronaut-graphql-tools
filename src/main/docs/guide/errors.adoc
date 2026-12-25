@@ -85,11 +85,11 @@ Each exception that is not mapped is logged once, at ERROR, by `io.micronaut.gra
 [[errorsCustomizer]]
 == The final list of errors
 
-A api:io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer[] bean changes the list of errors of a response after the handler ran, whatever raised them: a resolver, a validation or syntax error, a rejected operation. Use it for what concerns every error, such as a correlation id, a translated message or dropping an error.
+A api:io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer[] bean changes the list of errors of a response after the handler ran, whatever raised them: a resolver, a validation or syntax error, a rejected operation. Use it for what concerns all of them, such as a correlation id, a translated message or dropping an error. It does not see the errors of these answers: the `400` of a body or a `variables` parameter that cannot be read, the `400` of an invalid multipart request, the `405` of a mutation over `GET`, and, over the Apollo protocol, the refusal of a mutation and the events of a subscription. A correlation id for the HTTP ones belongs in an HTTP filter, for example as a response header.
 
 snippet::example.tck.ErrorHandlingScenario[project-base="test-suite", source="test", tags="customizer", indent="0"]
 
-The customizers run by order, lowest first, and each gets the list that the previous one returned. They run once for each response that has an error, and never for a successful response. A customizer that throws is logged at ERROR and skipped. A customizer that returns an empty list ends the chain: no later customizer is called, and the response has no `errors` key (a response with `data` only). Errors are immutable: build a new one, copying the message, the path and the locations as above.
+The customizers run by order, lowest first, and each gets the list that the previous one returned. They run once for each result of an operation that has an error and, over `graphql-transport-ws`, for each event of a subscription that has one and for a publisher that fails, and never for a successful response. A customizer that throws is logged at ERROR and skipped. A customizer that returns an empty list ends the chain: no later customizer is called, and the response has no `errors` key (a response with `data` only). Errors are immutable: build a new one, copying the message, the path and the locations as above.
 
 [[subscriptionErrors]]
 == Errors of a subscription
