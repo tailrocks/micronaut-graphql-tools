@@ -367,10 +367,7 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         } catch (IOException e) {
             throw new GradleException("Cannot create the output directories " + output + " and " + resources, e);
         }
-        List<File> schemaDirectories = new TreeSet<>(getSchemaDirectories().getFiles()).stream().filter(File::isDirectory).toList();
-        if (schemaDirectories.isEmpty()) {
-            throw new GradleException("No GraphQL schema directory found. Put the schema in src/main/resources/graphql or set graphqlTools.schemaDirs.");
-        }
+        List<File> schemaDirectories = schemaDirectoriesToRead();
         WorkQueue queue = getWorkerExecutor().classLoaderIsolation(spec -> spec.getClasspath().from(getGeneratorClasspath()));
         queue.submit(GenerateAction.class, parameters -> {
             parameters.getSchemaDirectories().setFrom(schemaDirectories);
@@ -384,6 +381,28 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             parameters.getTypeMappingKeys().set(getTypeMappingKeys());
         });
         queue.await();
+    }
+
+    /**
+     * The configured schema directories that are directories. Each other one is named: in the failure when none is left, else in a
+     * warning, because a build may list a directory that is not there.
+     */
+    private List<File> schemaDirectoriesToRead() {
+        Set<File> configured = new TreeSet<>(getSchemaDirectories().getFiles());
+        List<File> directories = configured.stream().filter(File::isDirectory).toList();
+        Path project = getProjectLayout().getProjectDirectory().getAsFile().toPath();
+        List<String> others = configured.stream().filter(file -> !file.isDirectory())
+                .map(file -> file.toPath().startsWith(project) ? project.relativize(file.toPath()).toString().replace('\\', '/') : file.toString())
+                .toList();
+        if (directories.isEmpty()) {
+            boolean onlyDefault = others.stream().allMatch("src/main/resources/graphql"::equals);
+            throw new GradleException("No GraphQL schema directory found. " + (onlyDefault
+                    ? "Put the schema in src/main/resources/graphql or set graphqlTools.schemaDirs."
+                    : "None of these is a directory: " + String.join(", ", others) + "."));
+        }
+        others.forEach(other -> getLogger().warn("The schema directory {} of the spec '{}' is not a directory, so no schema is read from it.",
+                other, getSpecName().get()));
+        return directories;
     }
 
     /**
