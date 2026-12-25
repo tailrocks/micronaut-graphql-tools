@@ -1,0 +1,1 @@
+* A client that closes its HTTP connection is now noticed also when a filter of the application passes on another request object, such as `request.mutate()` or a wrapper, also while the operation still waits for its executor: before, the operation ran to its end.
