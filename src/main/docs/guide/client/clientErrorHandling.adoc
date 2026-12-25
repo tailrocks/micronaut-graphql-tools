@@ -19,7 +19,7 @@ A response is classified by its status and its body. A body is a GraphQL body wh
 | A 2xx status with a body that starts like a GraphQL response but does not decode
 | `GraphQLClientException` with the code `decode-error`.
 
-| Any other answer: 404, a 3xx status, an empty body, a body that is not a GraphQL body (HTML, a JSON array, `{}`, a JSON error of a proxy), or a 4xx or 5xx body that does not decode
+| Any other answer: 404, a 3xx status that the HTTP client does not follow, an empty body, a body that is not a GraphQL body (HTML, a JSON array, `{}`, a JSON error of a proxy), or a 4xx or 5xx body that does not decode
 | `GraphQLTransportException` with the status, the headers and the start of the body.
 
 | A timeout
@@ -41,7 +41,7 @@ The same rules, status by status. "GraphQL body" is a body that is a GraphQL res
 | `GraphQLResponse` (a body that starts like a GraphQL response and breaks is `decode-error`)
 | `GraphQLTransportException`
 
-| 3xx (300, 302, 304 and the others)
+| 3xx (300, 302, 304 and the others) that the HTTP client does not follow
 | `GraphQLTransportException`: a redirect never carries a GraphQL response
 | `GraphQLTransportException`
 
@@ -57,6 +57,8 @@ The same rules, status by status. "GraphQL body" is a body that is a GraphQL res
 | `GraphQLResponse` (`GraphQLTransportException` with `failOnErrorStatus`)
 | `GraphQLTransportException`
 |===
+
+By default the Micronaut HTTP client follows a 301, 302, 303, 307 or 308 that has a `Location` header. The call then ends with the answer of the new address, by the rules above, and the 3xx status is not visible. After a 301, 302 or 303 the client sends a `GET` without the body, so an operation sent with `POST` is lost. After a 307 or 308 it sends the same body, a mutation too, to the new address. Set `micronaut.http.services.<id>.follow-redirects` (`micronaut.http.client.follow-redirects` when the id of the client is a URL) to `false` to get the `GraphQLTransportException` with the status and the `Location` header.
 
 On the JDK HTTP client of Micronaut core 4.10.16 the JDK follows redirects itself, so a 302 without a `Location` header (or another redirect status that the JDK follows) fails inside the JDK: the `GraphQLTransportException` then has no status (`NO_STATUS`), no headers and no body, and its message says `Invalid redirection`. The Netty HTTP client, and the JDK HTTP client on the newer core line, report the status, the headers and the body.
 
@@ -80,7 +82,7 @@ To read such a response as a `GraphQLResponse`, with its headers and body, set `
 
 By default a 4xx or 5xx response with a GraphQL body is a value, so that a caller can read its errors and its headers. A caller that wants a 502, a 503 or a 429 to reach a retry or a circuit breaker as an exception sets `failOnErrorStatus`: the member `failOnErrorStatus = true` of `@GraphQLClient` (a declarative interface or an injected `GraphQLHttpClient`), or `failOnErrorStatus(true)` on `GraphQLHttpClient.builder()`. The default is `false`.
 
-With the setting, exactly the cells that the matrix marks as `GraphQLResponse` on a 4xx or 5xx status change: the call ends with a `GraphQLTransportException` (code `transport-error`, never a timeout) whose `getStatus()`, `getHeaders()` (a `Retry-After` is there) and `getBody()` (the start of the body, at most 1024 characters) describe the response, and whose message names the status and the first GraphQL error: `The server answered 503: the status is an error (failOnErrorStatus) and the body holds GraphQL errors: <message>`. The message of that error is shown on one line (each run of whitespace or control characters becomes one space) and cut to 256 characters. When the body holds data and no errors, the message ends with `the body holds GraphQL data` instead. Every other answer is unchanged: a 2xx status stays a response even when it carries errors, 404, a 3xx status and a body that is not a GraphQL body are the transport failures they were, and the `GraphQLResponse` of a 2xx status keeps `httpResponse()`. A declarative method of every return shape (payload, `GraphQLResponse`, `void`, future, publisher) and every session of the client follow the same rule. A session still stores the cookies of the failed response, as it does for any response, and a client observer records the call as a failure.
+With the setting, exactly the cells that the matrix marks as `GraphQLResponse` on a 4xx or 5xx status change: the call ends with a `GraphQLTransportException` (code `transport-error`, never a timeout) whose `getStatus()`, `getHeaders()` (a `Retry-After` is there) and `getBody()` (the start of the body, at most 1024 characters) describe the response, and whose message names the status and the first GraphQL error: `The server answered 503: the status is an error (failOnErrorStatus) and the body holds GraphQL errors: <message>`. The message of that error is shown on one line (each run of whitespace or control characters becomes one space) and cut to 256 characters. When the body holds data and no errors, the message ends with `the body holds GraphQL data` instead. Every other answer is unchanged: a 2xx status stays a response even when it carries errors, 404, a 3xx status that is not followed and a body that is not a GraphQL body are the transport failures they were, and the `GraphQLResponse` of a 2xx status keeps `httpResponse()`. A declarative method of every return shape (payload, `GraphQLResponse`, `void`, future, publisher) and every session of the client follow the same rule. A session still stores the cookies of the failed response, as it does for any response, and a client observer records the call as a failure.
 
 The exception carries the raw body, not the decoded response. A server that answers a request error with a 4xx status and a GraphQL body, as this library's own server does under `application/graphql-response+json` (a parse or validation error is a 400, see <<media-types,Media types and status>>), therefore throws too: read the errors from `getBody()`, or leave the setting off to get them as a structured `GraphQLResponse`.
 

@@ -16,8 +16,8 @@ public interface BookClient {
     @GraphQLOperation("query($id: ID!) { book(id: $id) { title pages } }")
     GraphQLResponse<Book> bookResponse(String id);
 
-    @GraphQLOperation("mutation($title: String!) { addBook(title: $title) { id } }")
-    CompletableFuture<Long> addBook(String title);
+    @GraphQLOperation("mutation($title: String!) { addBook(title: $title) { title pages } }")
+    CompletableFuture<Book> addBook(String title);
 
     @GraphQLOperation("mutation { clear }")
     void clear();

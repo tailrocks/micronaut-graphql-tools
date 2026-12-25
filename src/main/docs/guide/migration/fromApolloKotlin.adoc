@@ -243,7 +243,7 @@ A GraphQL response can hold `data` and `errors` together, because a field that f
 
 | An HTTP status that is not a success
 | `ApolloHttpException`
-| A `GraphQLResponse` when the body is a GraphQL body, unless `failOnErrorStatus` is set. Any other body, 404 and every 3xx status are a `GraphQLTransportException`. Read the status of a response from `httpResponse()`.
+| A `GraphQLResponse` when the body is a GraphQL body, unless `failOnErrorStatus` is set. Any other body, 404 and every 3xx status that is not followed are a `GraphQLTransportException`. Read the status of a response from `httpResponse()`.
 |===
 
 The names of the strict and the lenient reading are the other way round. Apollo 4's `dataOrThrow()` is lenient, and here `dataOrThrow()` is the strict one, so a mechanical rename keeps the name and changes the behavior. Read each call site. The lenient reading here is `data()` together with a look at `errors()`, and the strict reading is `dataOrThrow()`.
