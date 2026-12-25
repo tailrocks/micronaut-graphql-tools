@@ -33,6 +33,7 @@ import io.micronaut.graphql.tools.config.FragmentCounting;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
+import io.micronaut.graphql.tools.internal.protection.DocumentTokenLimit;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
 import io.micronaut.graphql.tools.internal.protection.DocumentCache;
 import io.micronaut.graphql.tools.internal.protection.EnforcedLimits;
@@ -145,10 +146,14 @@ public final class GraphQLFactory {
         graphQLBuilderCustomizers.forEach(customizer -> customizer.customize(builder));
         GraphQL graphQL = builder.build();
         PreparsedDocumentProvider provider = graphQL.getPreparsedDocumentProvider();
-        if (fragmentLimit == null && provider instanceof GetMutationGuard) {
+        int maxTokens = protection.getMaxTokens();
+        if (fragmentLimit == null && maxTokens == 0 && provider instanceof GetMutationGuard) {
             return graphQL;
         }
-        // the limit is answered around whichever provider the customizers left
+        // the limits are answered around whichever provider the customizers left
+        if (maxTokens > 0) {
+            provider = new DocumentTokenLimit(maxTokens, provider);
+        }
         PreparsedDocumentProvider guarded = new GetMutationGuard(fragmentLimit == null ? provider : fragmentLimit.answering(provider));
         return graphQL.transform(transformed -> transformed.preparsedDocumentProvider(guarded));
     }

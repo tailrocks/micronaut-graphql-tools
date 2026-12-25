@@ -161,6 +161,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public int getMaxComplexity();
   public int getMaxDepth();
   public int getMaxFragments();
+  public int getMaxTokens();
   public io.micronaut.graphql.tools.config.FragmentCounting getCountFragments();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration();
   public static final int DEFAULT_DOCUMENT_CACHE_SIZE = 1000;
@@ -172,6 +173,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setMaxDepth(int);
   public void setMaxDepthObserveOnly(boolean);
   public void setMaxFragments(int);
+  public void setMaxTokens(int);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration {
