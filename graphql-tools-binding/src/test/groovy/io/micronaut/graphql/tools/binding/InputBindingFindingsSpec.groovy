@@ -131,6 +131,19 @@ input Filter { text: String! }
         ]
     }
 
+    void "the class that a field returns for the query type is not read, so it needs no introspection: #sdl"() {
+        given: 'the root resolvers serve the fields of the query type wherever it appears'
+        def root = SchemaModel.load(new SchemaParser().parse(sdl)).get()
+        def self = method('self', [:], [], ref('a.QueryRef'), 'a.R#self()')
+
+        expect:
+        ResolverClassFindings.check(root, modelOf(input('a.QueryRef', [], [], false)), resolver([self]))
+                .collect { it.code() + ' ' + it.coordinate() } == []
+
+        where:
+        sdl << ['type Query { self: Query }', 'schema { query: Root }\ntype Root { self: Root }']
+    }
+
     void "input-use snapshots retain the resolver field when a missing input property stops binding"() {
         given:
         def shared = SchemaModel.load(new SchemaParser().parse('''\
