@@ -1,0 +1,1 @@
+* The pages about supported versions are corrected: the client requires Micronaut Serialization 3.2.6, fixes go to `1.0.x` first, and the Kotlin and Groovy versions that the line is tested with are named.
