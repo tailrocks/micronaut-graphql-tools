@@ -7,6 +7,11 @@ The library has two prefixes. `graphql.*` belongs to the transport of Micronaut 
 
 No library module ships an `application.yml`, `application.properties` or other application configuration file, and no prefix is bound by two classes, so the library's own keys never collide with those of the application. If your application defines one key in two sources, for example in `application.yml` and in `application.properties`, Micronaut does not refuse it: the source with the higher precedence wins (a property of the context over an environment-specific file, and a `.properties` file over a `.yml` file of the same name).
 
+[[invalidValues]]
+== Values that cannot be converted
+
+A value that the type of its setting cannot take fails the startup, and the message names the key and the value: a duration without a unit or with a word (`execution.timeout: 10`), a number that is not one, a name that is not a constant, an entry of a map such as `execution.field-timeouts` and a switch with a word other than `true`, `false`, `yes`, `no`, `on`, `off`, `y`, `n`, `1` or `0`. The switches `security.enabled` and `upload.enabled` take `true` or `false` only, because the beans of those modules compare the text. The check covers the settings of every module of the library. A setting that can be unset, a switch, a duration, an entry of `execution.field-timeouts` and the settings of the client's subscriptions are checked at the start; the others fail where the library creates the bean that holds them, which is at the start too unless `eager-init` is `false`. An empty value leaves the setting unset where it can be unset, and so does a placeholder with an empty default (`${TIMEOUT:}`); a placeholder without a default whose variable is not set fails as before. The one exception is a bare `0` for `graphql-ws.ping-interval`, which leaves the pings off as before.
+
 == Keys at a glance
 
 The generated tables below list the type and the default of every key. This table adds the effect of each key and the page that explains it. Keys under `scalars` are on <<scalarSettings,Scalars>>.
