@@ -33,6 +33,15 @@ snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", 
 |`SecurityRule.DENY_ALL` |never.
 |===
 
+`@RolesAllowed`, `@PermitAll` and `@DenyAll` of `jakarta.annotation.security` count only when the annotation processor of Micronaut Security maps them to `@Secured`. Add it to the annotation processor path of the build (`kapt` or `ksp` for Kotlin, `compileOnly` for Groovy):
+
+[source,groovy]
+----
+annotationProcessor("io.micronaut.security:micronaut-security-annotations")
+----
+
+A resolver field that carries `@RolesAllowed` or `@DenyAll`, on the member or on its class, itself or through an annotation of your own, and has no `@Secured` fails the start, with a message that names the member: without the mapping nothing would check the annotation. `@PermitAll` without the mapping does not fail the start, because it restricts nothing: a `@Secured` of the class then still applies to the member. The annotations of `javax.annotation.security` are not mapped, so use `@Secured` or the `jakarta` ones.
+
 A rejected call does not run the resolver. The field is `null` and the response has an error of that field, whose `extensions.code` is `GraphQLSecurity.UNAUTHENTICATED_CODE` (`UNAUTHENTICATED`) for an anonymous request, and `GraphQLSecurity.FORBIDDEN_CODE` (`FORBIDDEN`) for an authenticated one that lacks the role or that no request may call. A secured field of a non-null type makes its parent `null`, as every field error does, so a field that anonymous clients may call next to guarded ones should be nullable in the schema where that matters.
 
 The decision is made once for each field, at startup, through the api:io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator[] of the library. A field without `@Secured`, and a field that allows anonymous callers, keeps the fetcher it had: nothing is added to its call, and the shortcuts that graphql-java has for trivial fetchers still apply. A secured field costs one context lookup and one set lookup. A call that passes allocates only the read-only view of the roles that `Authentication.getRoles()` of Micronaut Security returns: 72 bytes in the allocation benchmark, on the JDKs and graphql-java legs the build covers. An unsecured field allocates nothing more with the module installed than without it, and an allocation gate in the benchmarks fails the build if that changes.

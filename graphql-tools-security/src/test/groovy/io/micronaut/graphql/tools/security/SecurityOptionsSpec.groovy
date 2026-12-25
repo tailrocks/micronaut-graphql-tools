@@ -75,6 +75,73 @@ class SecurityOptionsSpec extends Specification {
         context.getBeansOfType(Instrumentation).any { it.class.simpleName == 'RootFieldsInstrumentation' }
     }
 
+    void "a field with #annotation and no @Secured for it fails the startup, and the message names the member and what to add"() {
+        when:
+        start(spec, EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        def messages = messagesOf(e)
+        messages.contains("@$annotation on the resolver member")
+        messages.contains(resolver)
+        messages.contains('Query.gated')
+        messages.contains('io.micronaut.security:micronaut-security-annotations')
+
+        where:
+        annotation     | spec                                  | resolver
+        'RolesAllowed' | 'SecurityOptionsSpec.rolesAllowed'    | 'RolesAllowedResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.classSecured'    | 'ClassSecuredResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.classRoles'      | 'ClassRolesResolver'
+        'DenyAll'      | 'SecurityOptionsSpec.denyAll'         | 'DenyAllResolver'
+        'DenyAll'      | 'SecurityOptionsSpec.classDenyAll'    | 'ClassDenyAllResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownRolesAllowed'          | 'OwnRolesAllowedResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownClassRolesAllowed'     | 'OwnClassRolesResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownRolesAllowedInSecured' | 'OwnRolesAllowedInSecuredResolver'
+    }
+
+    void "a field with @Secured next to @RolesAllowed starts, and @Secured decides"() {
+        given:
+        def context = start('SecurityOptionsSpec.both', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').errors*.extensions.code == ['UNAUTHENTICATED']
+        run(context, '{ gated }', Authentication.build('root', ['ROLE_ADMIN'])).getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    void "a field with @PermitAll and no other guard starts, and every caller may call it"() {
+        given:
+        def context = start('SecurityOptionsSpec.permitAll', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    void "a @PermitAll that nothing maps leaves the @Secured of the class in force"() {
+        given:
+        def context = start('SecurityOptionsSpec.permitAllInSecured', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').errors*.extensions.code == ['UNAUTHENTICATED']
+        run(context, '{ gated }', Authentication.build('root', ['ROLE_ADMIN'])).getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    private static String messagesOf(Throwable failure) {
+        def messages = new StringBuilder()
+        for (Throwable t = failure; t != null; t = t.cause) {
+            messages.append(t.message).append('\n')
+        }
+        messages.toString()
+    }
+
     void "the root fields hook is created and called while the module is enabled"() {
         given:
         def context = start('SecurityOptionsSpec.hook', SCHEMA)
