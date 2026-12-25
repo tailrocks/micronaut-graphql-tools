@@ -1,0 +1,1 @@
+* A cookie of a session is now matched against the path of the endpoint without its query string. Before, with an endpoint such as `/graphql?tenant=a`, a cookie with `Path=/graphql` was stored and never sent.
