@@ -15,7 +15,7 @@ implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry")
 
 The version of both modules comes from the `micronaut-graphql-tools-bom` import of the quick start.
 
-The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the library installs no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
+The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. Neither brings the server (`micronaut-graphql-tools`) either, so that an application with only `graphql-tools-client` can add one and needs no schema; an application with a server declares the server itself, as the quick start does. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the library installs no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
 
 snippet::example.observability.ObservabilityFixtures[project-base="test-suite", source="test", tags="beans", indent="0"]
 
