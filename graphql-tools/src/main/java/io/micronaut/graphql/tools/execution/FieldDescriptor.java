@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.execution;
 
 import graphql.schema.FieldCoordinates;
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 
@@ -25,6 +26,9 @@ import java.util.concurrent.Executor;
 /**
  * What a {@link GraphQLFieldFetcherDecorator} learns about a field at startup.
  *
+ * <p>The type is experimental: the library may add facts about a field that a decorator can use, and a new record component
+ * changes the canonical constructor and the record patterns. Code that only calls the accessors needs no change.</p>
+ *
  * @param coordinates        the coordinates of the field
  * @param kind               how the library executes the field
  * @param hasArguments       whether the schema declares arguments on the field
@@ -32,6 +36,7 @@ import java.util.concurrent.Executor;
  * @param annotationMetadata the annotation metadata of the method or property that serves the field
  * @param resolver           the method or property that serves the field, as the declaring class, a space and the signature (for messages)
  */
+@Experimental
 public record FieldDescriptor(@NonNull FieldCoordinates coordinates, @NonNull FieldExecutionKind kind, boolean hasArguments,
                               @Nullable Executor fieldExecutor, @NonNull AnnotationMetadata annotationMetadata,
                               @NonNull String resolver) {
