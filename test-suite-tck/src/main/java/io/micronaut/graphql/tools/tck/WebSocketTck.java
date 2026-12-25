@@ -435,7 +435,7 @@ public final class WebSocketTck {
             socket.subscribe("3", "{ unknown }");
             Map<String, Object> error = socket.next();
             expect("error", error.get("type"), error);
-            expect(env.post("{ unknown }", EMPTY_HEADER).get("errors"), error.get("payload"), "the errors of a request error");
+            expect(withoutThread(env.post("{ unknown }", EMPTY_HEADER).get("errors")), withoutThread(error.get("payload")), "the errors of a request error");
 
             // written by hand: the mapper of the test leaves empty values out, as the one of the application does
             socket.sendRaw("{\"type\":\"ping\",\"payload\":{\"list\":[],\"text\":\"\",\"object\":{}}}");
@@ -461,8 +461,22 @@ public final class WebSocketTck {
             socket.start("3", "{ unknown }");
             Map<String, Object> error = socket.next();
             expect("error", error.get("type"), error);
-            expect(env.post("{ unknown }", EMPTY_HEADER), error.get("payload"), "a request error");
+            expect(withoutThread(env.post("{ unknown }", EMPTY_HEADER)), withoutThread(error.get("payload")), "a request error");
         }
+    }
+
+    // The errors customizer of the scenario notes whether it ran on an event loop, which can differ between two answers to one request.
+    private static Object withoutThread(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, entry) -> {
+                if (!"customizerOnEventLoop".equals(key)) {
+                    copy.put(key, withoutThread(entry));
+                }
+            });
+            return copy;
+        }
+        return value instanceof List<?> list ? list.stream().map(WebSocketTck::withoutThread).toList() : value;
     }
 
     /** Gives every result, and every event of a subscription, empty extensions. */
