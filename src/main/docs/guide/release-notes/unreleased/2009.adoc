@@ -1,0 +1,1 @@
+* A subscription result larger than 64 KiB is now delivered. Before, the message of the server was refused and the stream failed. The client accepts a message of up to 10 MB, the default `max-content-length` of the HTTP client; the limit is not configurable.
