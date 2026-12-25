@@ -93,14 +93,22 @@ final class RequestSpanObserver implements RequestObserver {
         ExecutionState state = ExecutionState.of(context);
         PropagatedContext propagated = state != null ? state.addToPropagatedContext(element)
                 : PropagatedContext.getOrEmpty().plus(element);
+        span.opener = Thread.currentThread();
         span.scope = propagated.propagate();
     }
 
     @Override
     public void dispatched(Object token) {
-        RequestSpan span = (RequestSpan) token;
+        closeScope((RequestSpan) token);
+    }
+
+    /**
+     * Closes the scope on the thread that opened it; a fast asynchronous result can end the request on another one. An
+     * {@code Error} leaves graphql-java without {@link #dispatched}, and the end of the request, on that thread, closes it then.
+     */
+    private static void closeScope(RequestSpan span) {
         PropagatedContext.Scope scope = span.scope;
-        if (scope != null) {
+        if (scope != null && span.opener == Thread.currentThread()) {
             span.scope = null;
             scope.close();
         }
@@ -113,6 +121,7 @@ final class RequestSpanObserver implements RequestObserver {
         if (span.context == null) {
             return;
         }
+        closeScope(span);
         String name = OperationNameLimit.cut(operationName);
         span.request.operation(name, operationType);
         if (result != null && !result.getErrors().isEmpty()) {
@@ -155,6 +164,7 @@ final class RequestSpanObserver implements RequestObserver {
         private final OperationRequest request;
         private final Context context;
         private PropagatedContext.Scope scope;
+        private Thread opener;
 
         private RequestSpan(OperationRequest request, @Nullable Context context) {
             this.request = request;

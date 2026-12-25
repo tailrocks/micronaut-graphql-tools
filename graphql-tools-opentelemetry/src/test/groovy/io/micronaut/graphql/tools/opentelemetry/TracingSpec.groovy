@@ -15,6 +15,15 @@
  */
 package io.micronaut.graphql.tools.opentelemetry
 
+import io.micronaut.configuration.graphql.GraphQLInvocation
+import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.inject.qualifiers.Qualifiers
+import io.opentelemetry.api.trace.Span
+import reactor.core.publisher.Mono
+import java.time.Duration
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import graphql.schema.FieldCoordinates
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.exceptions.ConfigurationException
@@ -80,6 +89,23 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
                 span.events.collectMany { it.attributes.asMap().values() }
         written.any { it.toString().contains('n' * 256) }
         written.every { !it.toString().contains('n' * 257) }
+    }
+
+    void "an Error from a resolver leaves no span current on the thread that ran the operation"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.executor': 'tracing-single'])
+        def executor = context.getBean(ExecutorService, Qualifiers.byName('tracing-single'))
+
+        when:
+        try {
+            Mono.from(context.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData('query Q { outOfMemory }', null, [:]), null, null))
+                    .block(Duration.ofSeconds(10))
+        } catch (Throwable ignored) {
+            // the Error reaches the caller, or the request is answered; the thread is what is checked
+        }
+
+        then:
+        !executor.submit({ Span.current().spanContext.valid } as Callable).get(10, TimeUnit.SECONDS)
     }
 
     void "an anonymous operation has the type attribute and no name attribute"() {
