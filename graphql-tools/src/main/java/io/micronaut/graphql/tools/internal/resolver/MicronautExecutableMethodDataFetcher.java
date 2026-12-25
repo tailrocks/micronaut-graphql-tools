@@ -187,11 +187,12 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         }
 
         try {
-            stopIfCancelled(state);
             Object target = instance;
             if (target == null) {
                 target = perCall != null ? perCall.supplier().get() : environment.getSource();
             }
+            // after the bean of the call is made: its constructor can take long enough for a timeout to pass
+            stopIfCancelled(state);
             return suspendInvoker != null ? suspendInvoker.invoke(executable, target, arguments) : executable.invoke(target, arguments);
         } catch (Error e) {
             return failedField(e);
@@ -208,12 +209,12 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
      */
     protected final Object invokeGenerated(DataFetchingEnvironment environment,
                                            GeneratedBindingsIndex.ResolverBinding generatedBinding) throws Exception {
-        stopIfCancelled(ExecutionState.of(environment.getGraphQlContext()));
         try {
             Object target = instance;
             if (target == null) {
                 target = perCall != null ? perCall.supplier().get() : environment.getSource();
             }
+            stopIfCancelled(ExecutionState.of(environment.getGraphQlContext()));
             return resolverCall(generatedBinding).invoke(target, environment, this);
         } catch (DataLoaderUnavailableException e) {
             return dataLoaderUnavailable(environment, e);
