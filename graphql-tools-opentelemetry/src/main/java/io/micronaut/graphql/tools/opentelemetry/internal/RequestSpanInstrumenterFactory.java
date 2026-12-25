@@ -41,7 +41,7 @@ import java.util.List;
  */
 @Internal
 @Factory
-@Requires(classes = {OpenTelemetry.class, Instrumenter.class})
+@Requires(classes = {OpenTelemetry.class, Instrumenter.class, ExecutionResult.class})
 @Requires(beans = OpenTelemetry.class)
 @Requires(property = "micronaut.otel.enabled", notEquals = StringUtils.FALSE)
 @Requires(property = GraphQLTracingConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)

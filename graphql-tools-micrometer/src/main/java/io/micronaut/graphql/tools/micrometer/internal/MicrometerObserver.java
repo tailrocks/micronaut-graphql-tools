@@ -49,7 +49,7 @@ import java.util.Map;
 @Internal
 @Singleton
 @RequiresMetrics
-@Requires(classes = MeterRegistry.class)
+@Requires(classes = {MeterRegistry.class, GraphQLRequestObserver.class})
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
 final class MicrometerObserver implements GraphQLRequestObserver {
 

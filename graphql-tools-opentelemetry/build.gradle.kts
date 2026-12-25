@@ -1,12 +1,14 @@
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
+    id("io.micronaut.build.internal.graphql-tools-no-server")
 }
 
 // Request and field spans (OpenTelemetry) of the executions. OpenTelemetry is not a dependency of the module's consumers: it is
 // compile-only here, and the beans that use it exist only when the application has it and an OpenTelemetry bean. The versions
 // come from the micronaut-tracing catalog. The micrometer module is a test dependency only, to test both modules together.
 dependencies {
-    api(projects.micronautGraphqlTools)
+    // compile-only: an application that only has the client uses this module too, and the server would need a schema there
+    compileOnly(projects.micronautGraphqlTools)
     compileOnly(mnTracing.micronaut.tracing.opentelemetry)
     compileOnly(mnTracing.micronaut.tracing.opentelemetry.http)
     compileOnly(mn.micronaut.http.client)
@@ -14,6 +16,7 @@ dependencies {
 
     testImplementation(projects.micronautGraphqlToolsMicrometer)
     testImplementation(projects.micronautGraphqlToolsClient)
+    testImplementation(projects.micronautGraphqlTools)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
