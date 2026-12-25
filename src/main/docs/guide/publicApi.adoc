@@ -133,7 +133,7 @@ The review of the client module keeps every type in the table above as stable: n
 
 * The operation descriptor contract: `OperationDescriptor#getDocument`, `OperationDescriptor#getVariables`, `OperationDescriptor#getResultType`, `OperationDescriptor#getKind`, `OperationDescriptor#encodeRequest`, `OperationDescriptor#decodeResponse`.
 * The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.
-* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#isPresent`.
+* The presence wrapper of an input value, which tells an omitted, a null and a present value apart: `InputValue#omitted`, `InputValue#nullValue`, `InputValue#of`, `InputValue#isOmitted`, `InputValue#isNull`, `InputValue#hasValue`, and `InputValue#isPresent`, which is deprecated since 1.0.0 because its meaning changes in 2.0.
 * The failure-body accessors of a reply that is not a success: `GraphQLTransportException#getStatus`, `GraphQLTransportException#getHeaders`, `GraphQLTransportException#getBody`.
 * The session seeding API: `GraphQLHttpClient#newSession`, `GraphQLSession#getCookies`, `GraphQLSession#clearCookies`.
 

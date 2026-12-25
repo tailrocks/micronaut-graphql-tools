@@ -115,7 +115,19 @@ public final class InputValue<T> {
 
     /**
      * @return whether the value is sent and is not {@code null}
+     * @since 1.0.0
      */
+    public boolean hasValue() {
+        return value != null;
+    }
+
+    /**
+     * @return whether the value is sent and is not {@code null}
+     * @deprecated since 1.0.0, not for removal: the meaning changes in 2.0, where this method is {@code true} for an explicit
+     * {@code null} too. Use {@link #hasValue()} for a value that is sent and is not {@code null}, or {@code !isOmitted()} for a value
+     * that is sent.
+     */
+    @Deprecated(since = "1.0.0", forRemoval = false)
     public boolean isPresent() {
         return value != null;
     }
