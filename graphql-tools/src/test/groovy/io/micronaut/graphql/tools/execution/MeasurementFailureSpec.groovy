@@ -27,6 +27,8 @@ import io.micronaut.graphql.tools.annotation.GraphQLInput
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.slf4j.LoggerFactory
@@ -66,6 +68,7 @@ input Filter {
 
     static final Map SKIPPED_FIELD = [query    : 'query Q($n: Int, $w: Boolean!) { ping top(n: $n) @include(if: $w) }',
                                       variables: [n: null, w: false]]
+    static final Map NULL_CONDITION = [query: 'query Q($w: Boolean = true) { ping @include(if: $w) }', variables: [w: null]]
     static final Map NULL_PARENT = [query: 'query Q($n: Int) { item { price(n: $n) } }', variables: [n: null]]
     static final Map NULL_ARGUMENT = [query: 'query Q($n: Int) { ping top(n: $n) }', variables: [n: null]]
     static final Map NULL_INPUT_FIELD = [query: 'query Q($s: Int) { ping find(by: {size: $s}) }', variables: [s: null]]
@@ -106,6 +109,40 @@ input Filter {
         [limit, name] << [['max-depth', 'max-complexity'],
                           ['SKIPPED_FIELD', 'NULL_PARENT', 'NULL_ARGUMENT', 'NULL_INPUT_FIELD']].combinations()
         request = MeasurementFailureSpec."$name"
+    }
+
+    void "a listener is told that an enforced #limit limit rejects what it cannot measure, with #mode fragments"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + limit): 1000, (PROTECTION + 'count-fragments'): mode, 'spec.listener': true])
+        Listener.MEASURED.clear()
+        def request = mode == 'expanded' ? NULL_CONDITION : NULL_ARGUMENT
+
+        when:
+        ExecutionResult result = invoke(request.query, request.variables)
+
+        then:
+        result.errors*.errorType*.toString() == ['ExecutionAborted']
+        Listener.MEASURED.size() == 1
+        with(Listener.MEASURED[0]) {
+            (limit == 'max-depth' ? depthExceeded() : complexityExceeded())
+            (limit == 'max-depth' ? !complexityExceeded() : !depthExceeded())
+            (limit == 'max-depth' ? depth() : complexity()) == null
+        }
+
+        where:
+        [limit, mode] << [['max-depth', 'max-complexity'], ['deduplicated', 'expanded']].combinations()
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'MeasurementFailureSpec')
+    @Requires(property = 'spec.listener')
+    static class Listener implements GraphQLProtectionListener {
+        static final List<GraphQLProtectionMeasurement> MEASURED = Collections.synchronizedList([])
+
+        @Override
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            MEASURED << measurement
+        }
     }
 
     void "a measurement that fails on every request is logged at WARN once, without the document or a value"() {

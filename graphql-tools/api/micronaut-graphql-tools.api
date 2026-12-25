@@ -343,6 +343,28 @@ public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorat
   public default boolean decoratesTrivialFields();
 }
 
+public interface io.micronaut.graphql.tools.execution.GraphQLProtectionListener {
+  public abstract void onMeasured(io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement);
+}
+
+public final class io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement extends java.lang.Record {
+  public boolean complexityExceeded();
+  public boolean complexityObserveOnly();
+  public boolean depthExceeded();
+  public boolean depthObserveOnly();
+  public final boolean equals(java.lang.Object);
+  public final int hashCode();
+  public graphql.ExecutionInput executionInput();
+  public graphql.language.OperationDefinition$Operation operationType();
+  public io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement(java.lang.String, graphql.language.OperationDefinition$Operation, java.lang.Integer, java.lang.Integer, boolean, boolean, java.lang.Integer, java.lang.Integer, boolean, boolean, graphql.ExecutionInput);
+  public java.lang.Integer complexity();
+  public java.lang.Integer depth();
+  public java.lang.Integer maxComplexity();
+  public java.lang.Integer maxDepth();
+  public java.lang.String operationName();
+  public java.lang.String toString();
+}
+
 public interface io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner {
   public abstract java.lang.Object partition(io.micronaut.graphql.tools.execution.GraphQLExecutionRequest);
 }
