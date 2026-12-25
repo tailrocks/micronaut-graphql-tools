@@ -915,8 +915,7 @@ final class ClientEmitter implements Emitter {
                     operation.kind().name().toLowerCase(java.util.Locale.ROOT), names.sdlName());
             JavaEmitter.generated(spec, options);
             spec.addField(constant(String.class, "NAME", "$S", operation.names().sdlName(), "The name of the operation."));
-            spec.addField(constant(String.class, "DOCUMENT", "$S", operation.documentText(),
-                    "The document that is sent: the operation and the fragments it uses, with the field {@code __typename} added where a result needs it."));
+            spec.addField(documentConstant(operation.documentText()));
             spec.addField(constant(String.class, "HASH", "$S", operation.documentHash(), "The SHA-256 of the UTF-8 bytes of the document, as 64 hexadecimal digits."));
             spec.addField(constant(OPERATION_TYPE, "TYPE", "$T.$L", OPERATION_TYPE, operation.kind().name(), "The kind of the operation."));
             TypeRef payload = operation.result();
@@ -961,6 +960,15 @@ final class ClientEmitter implements Emitter {
             spec.addMethod(MethodSpec.methodBuilder("toString").addAnnotation(Override.class).addModifiers(Modifier.PUBLIC)
                     .returns(ClassName.get(String.class)).addStatement("return NAME + variables").build());
             return spec;
+        }
+
+        // JavaPoet breaks a $S literal at a line or paragraph separator, which leaves it open, so a document with one is spelled here;
+        // the string and therefore its hash are the same
+        private static FieldSpec documentConstant(String document) {
+            boolean separator = document.indexOf(0x2028) >= 0 || document.indexOf(0x2029) >= 0;
+            return constant(String.class, "DOCUMENT", separator ? "$L" : "$S",
+                    separator ? '"' + AnnotationTemplate.escape(document) + '"' : document,
+                    "The document that is sent: the operation and the fragments it uses, with the field {@code __typename} added where a result needs it.");
         }
 
         private static FieldSpec constant(java.lang.reflect.Type type, String name, String format, Object value, String doc) {
