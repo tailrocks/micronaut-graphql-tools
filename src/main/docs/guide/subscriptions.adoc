@@ -1,5 +1,7 @@
 A field of the `Subscription` type streams its events to the client over a WebSocket. The library serves the `graphql-transport-ws` protocol itself, in its own handler, and runs every subscription through the same invocation as a query, so the execution model of the <<execution,Execution>> page holds for each event: no resolver runs on the event loop, and the context of the connection is there.
 
+HTTP has one response for a request, so it does not serve subscriptions. A subscription sent by `POST`, by `GET` or as a multipart request is answered with one error and no `data`: with status `200` under `application/json` and `400` under `application/graphql-response+json` (see <<media-types,Media types and status>>).
+
 == Enabling the endpoint
 
 The transport of `micronaut-graphql` owns the switch and the path, and the library keeps them:
