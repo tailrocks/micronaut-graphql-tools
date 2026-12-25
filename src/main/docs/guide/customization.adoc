@@ -8,7 +8,7 @@ Three kinds of beans change what the library builds. Several beans of one kind c
 |===
 |Bean type |Receives |Runs
 |`GraphQLTypeDefinitionRegistryCustomizer` |a copy of the `TypeDefinitionRegistry` (the registry bean itself stays unchanged) |before the binding: a type or a field added here is bound like any other
-|`GraphQLRuntimeWiringCustomizer` |the `RuntimeWiring.Builder` that holds the library's wiring |after the binding, before the schema is generated
+|`GraphQLRuntimeWiringCustomizer` |a `RuntimeWiring.Builder` for what you add; it does not show the data fetchers, scalars, type resolvers and enum values providers that the library or another customizer registered |after the binding, before the schema is generated
 |`GraphQLSchemaCustomizer` |the generated `GraphQLSchema`, and returns the schema to use |last
 |===
 
