@@ -1,0 +1,1 @@
+* A Kotlin property such as `iOSVersion`, `aB` or `Upper` that names its own field with `@get:GraphQLField` no longer stops the start with `[multiple-methods-found]` under KSP.

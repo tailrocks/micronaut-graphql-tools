@@ -495,6 +495,11 @@ final class ElementTypeModel implements TypeModel {
         }
 
         @Override
+        public List<String> stringValues(String annotation, String member) {
+            return annotation(annotation).map(value -> List.of(value.stringValues(member))).orElse(List.of());
+        }
+
+        @Override
         public List<String> classValues(String annotation, String member) {
             List<String> names = new ArrayList<>();
             annotation(annotation).ifPresent(value -> {

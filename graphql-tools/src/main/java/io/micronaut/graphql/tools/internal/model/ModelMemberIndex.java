@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.internal.model;
 import io.micronaut.core.annotation.AccessorsStyle;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.beans.BeanProperty;
@@ -26,7 +27,6 @@ import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +48,10 @@ public final class ModelMemberIndex {
         Set<String> propertyNames = new HashSet<>();
         introspection.getBeanProperties().forEach(it -> propertyNames.add(it.getName()));
         Map<String, String> accessorRenames = new HashMap<>();
+        AnnotationMetadata type = introspection.getAnnotationMetadata();
+        List<String> readPrefixes = List.of(type.stringValues(AccessorsStyle.class, "readPrefixes"));
+        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(introspection.getBeanType().isRecord(), readPrefixes,
+                List.of(type.stringValues(Introspected.class, "accessKind")));
         for (BeanMethod<Object, ?> method : introspection.getBeanMethods()) {
             String declared = declared(method.getAnnotationMetadata());
             String property = FieldNames.accessedProperty(method.getName(), method.getArguments().length,
@@ -59,7 +63,11 @@ public final class ModelMemberIndex {
                 accessorRenames.put(property, declared);
                 continue;
             }
-            if (declared != null && isFluentAccessor(introspection, method, declared)) {
+            // a Kotlin accessor that carries the name of its own property, which the JavaBeans rule above does not recognise
+            if (declared != null && kotlinAccessors && isKotlinAccessorOfOwnProperty(introspection, method, declared)) {
+                continue;
+            }
+            if (declared != null && readPrefixes.contains("") && isFluentAccessor(introspection, method, declared)) {
                 continue;
             }
             methods.computeIfAbsent(FieldNames.ofMember(method.getName(), declared), it -> new ArrayList<>())
@@ -75,11 +83,22 @@ public final class ModelMemberIndex {
         }
     }
 
+    // the property has the name that the accessor carries, carries it itself, as it does where the annotation is that of its
+    // accessor, and has the accessor's type: a method that is only named like one stays a member of its own
+    private static boolean isKotlinAccessorOfOwnProperty(BeanIntrospection<Object> introspection, BeanMethod<Object, ?> method,
+                                                         String declared) {
+        int parameters = method.getArguments().length;
+        return introspection.getProperty(declared)
+                .filter(property -> declared.equals(declared(property.getAnnotationMetadata()))
+                        && FieldNames.isKotlinAccessor(method.getName(), parameters, declared)
+                        && property.getType() == (parameters == 0 ? method.getReturnType().getType() : method.getArguments()[0].getType()))
+                .isPresent();
+    }
+
     // with readPrefixes "" an accessor is introspected twice, as a method and as the read method of a property that carries the
     // same annotation; the property may have another name than the method, as Upper() reads the property upper
     private static boolean isFluentAccessor(BeanIntrospection<Object> introspection, BeanMethod<Object, ?> method, String declared) {
-        if (method.getArguments().length != 0
-                || !Arrays.asList(introspection.getAnnotationMetadata().stringValues(AccessorsStyle.class, "readPrefixes")).contains("")) {
+        if (method.getArguments().length != 0) {
             return false;
         }
         return introspection.getProperty(method.getName())
