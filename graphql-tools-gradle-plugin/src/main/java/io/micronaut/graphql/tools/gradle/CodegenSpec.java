@@ -488,8 +488,9 @@ public abstract class CodegenSpec implements Named {
     public abstract Property<Boolean> getInterfaceContracts();
 
     /**
-     * The classes of single fields, keyed by the field coordinate {@code Type.field}. A custom scalar is set in {@code scalars}; a key
-     * that is a scalar name fails the build.
+     * The classes of single fields, keyed by the field coordinate {@code Type.field}, and of object, interface, union, enum and
+     * input types, keyed by the type name. A custom scalar is set in {@code scalars}; a key that is a custom scalar of the schema
+     * fails the build.
      *
      * @return the property
      */

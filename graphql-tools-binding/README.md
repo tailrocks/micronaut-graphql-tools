@@ -81,8 +81,7 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-binding:check
 ```
 
-This module works on JDK 17, so `./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check` is
-the check that runs on JDK 17 (see `CONTRIBUTING.md`).
+This module needs JDK 25, and its `check` is part of the check of the library modules (see `CONTRIBUTING.md`).
 
 The tests are Spock specs in `src/test/groovy`. Two of them read files outside the module:
 

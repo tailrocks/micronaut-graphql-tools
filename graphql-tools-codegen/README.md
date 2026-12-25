@@ -294,7 +294,7 @@ field arguments (and the source object of a type contract), so a service allocat
 `CompletionStage` while the rest stay plain. A subscription method always returns `subscriptionReturnType`, and the options below that
 change a return do not apply to it. `optionalForNullable` returns `Optional<T>` for a nullable field type (the binding reads an empty
 `Optional` as `null`); `dataFetcherResultFields` returns `DataFetcherResult<T>` for `Type.field`, and `List<DataFetcherResult<E>>` for
-`Type.field[]` on a list field. An entry also selects the property of a generated object type (a model property, not a method of a contract): `Type.field` makes the property `DataFetcherResult<T>` and `Type.field[]` makes a list property `List<DataFetcherResult<E>>`, in Java records and beans, Kotlin data classes and Groovy classes alike, and graphql-java unwraps each value and keeps its errors and local context. The target is an error when it cannot carry the wrapper (a subscription field, an interface field or a field that an implemented interface declares, a field of a type that is not generated, and any `CLIENT` model: the option with mode `CLIENT` is the error `invalid-option-combination`). The wrappers nest in the order the binding accepts: `CompletionStage`, then `DataFetcherResult`, then `Optional`.
+`Type.field[]` on a list field. An entry also selects the property of a generated object type (a model property, not a method of a contract): `Type.field` makes the property `DataFetcherResult<T>` and `Type.field[]` makes a list property `List<DataFetcherResult<E>>`, in Java records and beans, Kotlin data classes and Groovy classes alike, and graphql-java unwraps each value and keeps its errors and local context. The target is an error when it cannot carry the wrapper (a subscription field, an accessor of an interface, a property that an implemented interface declares too, a property of an object type that `interfaceTypes` selects, a field of a type that is not generated, and any `CLIENT` model: the option with mode `CLIENT` is the error `invalid-option-combination`). The wrappers nest in the order the binding accepts: `CompletionStage`, then `DataFetcherResult`, then `Optional`.
 `environmentParameter` adds `DataFetchingEnvironment` as the last parameter (named `environment`, with leading underscores when an argument
 has that name) and `throwsException` declares `throws Exception`. `resolverReturnType` other than `PLAIN` and `asyncResolverFields` cannot
 be combined with `kotlinSuspend`. An invalid `resolverReturnType` is `invalid-option-value`; `Type.field[]` on a field that is not a list is
@@ -734,7 +734,7 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-codegen:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17, and on both ends of the graphql-java range
+The module compiles with `--release 25`, so the check runs on JDK 25, and on both ends of the graphql-java range
 (`-PgraphqlJavaLeg=floor` and `-PgraphqlJavaLeg=ceiling`). `OptionsSpec` covers the defaults, the round trip of the string form
 and the diagnostics, `OptionsDocumentationSpec` checks that every option is documented with its default,
 and `GraphQLCodeGeneratorSpec` covers the entry point. `SchemaLoaderSpec` covers discovery, globs, sorting, de-duplication,

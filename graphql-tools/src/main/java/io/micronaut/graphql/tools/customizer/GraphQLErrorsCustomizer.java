@@ -27,10 +27,12 @@ import java.util.List;
  * rejected operation. It is the place for what concerns every error: a correlation id in the extensions, translated
  * messages, dropping an error.
  *
- * <p>Every bean of this type is called once for each response that has at least one error, lowest order first
- * ({@link io.micronaut.core.annotation.Order @Order} on the class, or {@link io.micronaut.core.order.Ordered}); each gets the list that the
- * previous one returned. A response without an error never calls it. A customizer that throws is logged at ERROR and
- * skipped: the list stays as it was.</p>
+ * <p>Every bean of this type is called once for each result of an operation that has at least one error (over a WebSocket
+ * also for each such event of a subscription, and over {@code graphql-transport-ws} also for a publisher that fails and for
+ * an operation past {@code graphql-ws.max-operations}), lowest order first
+ * ({@link io.micronaut.core.annotation.Order @Order} on the class, or {@link io.micronaut.core.order.Ordered}); each gets the
+ * list that the previous one returned. A result without an error never calls it. A customizer that throws is logged at ERROR
+ * and skipped: the list stays as it was.</p>
  *
  * <p>The library calls {@link #customize(List, GraphQLExecutionRequest)}, which also gets the request that the errors belong to:
  * the transport request, the operation name and the locale. Its default calls {@link #customize(List)}, so a customizer that

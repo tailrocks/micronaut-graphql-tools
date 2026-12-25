@@ -117,7 +117,7 @@ Run from the repository root:
 ./gradlew :test-suite-build:buildToolsTest --tests '*MavenPluginSampleTest' --tests '*MavenPluginClientSampleTest' --tests '*MavenSchemaExportSampleTest' --tests '*MavenReactorMappingsSampleTest' --tests '*MavenPluginDownloadSampleTest'
 ```
 
-The first command compiles with `--release 17`, so it also runs on JDK 17. `GenerateMojoSpec` binds a pom `<configuration>` to the mojo
+The first command compiles with `--release 25`, so it runs on JDK 25. `GenerateMojoSpec` binds a pom `<configuration>` to the mojo
 with the Maven plugin testing harness (so it reads the hand-written `plugin.xml`) and asserts the options, the defaults and the source
 root of each language; `DownloadSchemaMojoSpec` runs the goal against a local endpoint (headers, timeouts, the limit of the response, skip, failures, the descriptor); `ExportSchemaMojoSpec` checks skip behavior, toolchain selection, failure cleanup and descriptor metadata; the schema export sample checks default output binding; `IncrementalRunSpec` and `GeneratedSourcesSpec` cover the skip, the regeneration and the
 deletion of a stale file, and `SchemaFileSelectorSpec` of the code generator covers the file selection; `PluginDescriptorSpec` is the parity of the descriptor. `GenerateMojoSpec` also covers the dependency mappings (a jar of the compile class path, the option off, the project's own classes left out) and the
