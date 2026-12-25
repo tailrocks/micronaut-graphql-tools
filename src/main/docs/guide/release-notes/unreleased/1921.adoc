@@ -1,0 +1,1 @@
+* Groovy output compiles when a nullable annotation belongs to a type that is written with its outer class or its package: a nested class that `typeMappings` names, or a list in a schema with a type named `List`.

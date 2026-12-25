@@ -194,7 +194,8 @@ final class JavaEmitter implements Emitter {
         if (groovy) {
             spec.addAnnotation(COMPILE_STATIC);
         }
-        return write(packageName, spec, false, collisions);
+        String source = write(packageName, spec, false, collisions);
+        return groovy ? GroovyClasses.typeAnnotationsBeforeNames(source) : source;
     }
 
     private String enumFile(EnumType type, Options options) {
