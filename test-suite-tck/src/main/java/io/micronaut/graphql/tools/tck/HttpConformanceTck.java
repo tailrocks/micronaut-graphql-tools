@@ -57,7 +57,8 @@ public final class HttpConformanceTck {
             "get-mutation",
             "get-mutation-without-upload",
             "upload-module-on",
-            "upload-module-off");
+            "upload-module-off",
+            "subscription-over-http");
 
     private HttpConformanceTck() {
     }
@@ -78,7 +79,8 @@ public final class HttpConformanceTck {
         if (!CHECKS.contains(check)) {
             throw new IllegalArgumentException("No such check: " + check);
         }
-        Map<String, Object> properties = Tck.applicationProperties(SCENARIO);
+        // the scenario websocket has a Subscription type
+        Map<String, Object> properties = Tck.applicationProperties("subscription-over-http".equals(check) ? "websocket" : SCENARIO);
         if (check.endsWith("-without-upload") || check.equals("upload-module-off")) {
             properties.put("micronaut.graphql.tools.upload.enabled", false);
         }
@@ -90,6 +92,7 @@ public final class HttpConformanceTck {
                 case "status-and-media-type-matrix", "status-and-media-type-matrix-without-upload" -> matrix(endpoint);
                 case "get-mutation", "get-mutation-without-upload" -> getMutation(endpoint);
                 case "upload-module-on" -> uploadModule(endpoint, true);
+                case "subscription-over-http" -> subscription(endpoint);
                 default -> uploadModule(endpoint, false);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -277,6 +280,27 @@ public final class HttpConformanceTck {
         Reply mutation = endpoint.send("GET", null, MUTATION);
         expect(405, mutation.status(), "a mutation over GET with the upload module " + (on ? "on" : "off") + ": " + mutation);
         expect("POST", mutation.allow(), mutation);
+    }
+
+    // One response cannot carry the events of a subscription: HTTP and the multipart route answer one error and no data.
+    private static void subscription(Endpoint endpoint) throws Exception {
+        String query = "subscription { number }";
+        for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+            boolean strict = GRAPHQL_RESPONSE_JSON.equals(accept);
+            for (String method : new String[] {"GET", "POST"}) {
+                Reply reply = endpoint.send(method, accept, query);
+                refusesSubscription(endpoint, reply, strict ? 400 : 200, method + " with Accept <" + accept + ">: " + reply);
+            }
+        }
+        Reply multipart = endpoint.multipart(query, true);
+        refusesSubscription(endpoint, multipart, 200, "a multipart request: " + multipart);
+    }
+
+    private static void refusesSubscription(Endpoint endpoint, Reply reply, int status, String what) throws IOException {
+        expect(status, reply.status(), what);
+        Map<String, Object> body = reply.body(endpoint);
+        expect(false, body.containsKey("data"), what);
+        expect(true, body.get("errors") instanceof List<?> errors && errors.size() == 1, what);
     }
 
     private record Reply(int status, String mediaType, String allow, String vary, String text) {

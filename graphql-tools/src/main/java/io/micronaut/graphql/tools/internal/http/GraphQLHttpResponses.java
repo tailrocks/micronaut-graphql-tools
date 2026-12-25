@@ -27,8 +27,10 @@ import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.reactivestreams.Publisher;
 
 /**
  * The media type and the status of a GraphQL response over HTTP. A request names the types it accepts in {@code Accept}; the
@@ -182,6 +184,23 @@ public final class GraphQLHttpResponses {
                 .header("Allow", "POST")
                 .body(serializer.serialize(new GraphQLResponseBody(specification)));
         return prepare(response, type == null ? MediaType.APPLICATION_JSON_TYPE : type, true);
+    }
+
+    /**
+     * One HTTP response cannot carry the events of a subscription, whose {@code data} is the publisher of the events.
+     *
+     * @param body the result of an operation that ran over HTTP
+     * @return the body itself, or for a subscription a response with one error and no {@code data}
+     */
+    public static GraphQLResponseBody overHttp(GraphQLResponseBody body) {
+        if (!(body.getSpecification().get("data") instanceof Publisher<?>)) {
+            return body;
+        }
+        Map<String, Object> specification = new LinkedHashMap<>(body.getSpecification());
+        specification.remove("data");
+        specification.put("errors", List.of(Collections.singletonMap("message",
+                "A subscription is not served over HTTP. Send it over a WebSocket.")));
+        return new GraphQLResponseBody(specification);
     }
 
     /**
