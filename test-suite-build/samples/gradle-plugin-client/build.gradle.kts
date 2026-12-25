@@ -54,6 +54,7 @@ graphqlTools {
         }
         packageName = "example.legacy"
         schemaDirs.from("src/main/graphql/catalog")
+        publishTypeMappings = false   // the same schema maps types to different classes in each package
     }
 }
 // end::client-styles[]
