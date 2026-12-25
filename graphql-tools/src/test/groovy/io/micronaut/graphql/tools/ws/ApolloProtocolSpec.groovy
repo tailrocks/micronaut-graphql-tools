@@ -21,6 +21,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer
 import io.micronaut.context.BeanContext
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration
 import io.micronaut.core.type.Argument
@@ -897,7 +898,7 @@ class ApolloProtocolSpec extends Specification {
             timers << timer
             future
         }
-        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, configuration, wsConfiguration.connectionInitWaitTimeout, scheduler, interceptors,
+        def handler = new LibraryGraphQLApolloWsHandler(invocation, json, { Object body -> json.writeValueAsString(body.specification) } as GraphQLJsonSerializer, configuration, wsConfiguration.connectionInitWaitTimeout, scheduler, interceptors,
                 toolsConfiguration, Mock(ExecutorSelector), Mock(BeanContext))
         def attributes = [:]
         WebSocketSession session = Mock(WebSocketSession)

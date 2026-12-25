@@ -20,6 +20,8 @@ import graphql.ExecutionResultImpl;
 import graphql.GraphQLError;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
+import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
@@ -27,16 +29,11 @@ import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
-import io.micronaut.json.JsonMapper;
-import io.micronaut.json.tree.JsonNode;
 import io.micronaut.websocket.WebSocketSession;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -50,17 +47,17 @@ import java.util.function.Supplier;
 final class WsSupport {
 
     private final GraphQLInvocation invocation;
-    private final JsonMapper json;
+    private final GraphQLJsonSerializer serializer;
     private final boolean persistedQueries;
 
     /**
      * @param invocation       the invocation of the application
-     * @param json             reads and writes the messages
+     * @param serializer       writes the messages, as it writes the responses over HTTP
      * @param persistedQueries whether a persisted-query mode is on, which lets a payload name its query by the hash alone
      */
-    WsSupport(GraphQLInvocation invocation, JsonMapper json, boolean persistedQueries) {
+    WsSupport(GraphQLInvocation invocation, GraphQLJsonSerializer serializer, boolean persistedQueries) {
         this.invocation = invocation;
-        this.json = json;
+        this.serializer = serializer;
         this.persistedQueries = persistedQueries;
     }
 
@@ -190,57 +187,20 @@ final class WsSupport {
         if (!session.isOpen()) {
             return Mono.empty();
         }
+        String text;
         try {
-            return Mono.from(session.send(write(message))).then();
-        } catch (IOException e) {
+            text = write(message);
+        } catch (RuntimeException e) {
             return Mono.error(e);
         }
+        return Mono.from(session.send(text)).then();
     }
 
     /**
-     * The mapper may omit a null map value, and then the map that holds nothing else, so a data object with only a null
-     * field would lose its payload. A message that holds a null map value is written as a tree, which keeps every null;
-     * any other message goes to the mapper as it is, without a copy.
+     * A message is written as the body of an HTTP response is, by the same serializer: the JSON mapper of the application may leave out
+     * the empty values of a map (the default of Micronaut does), and {@link GraphQLResponseBody} keeps them, as it does over HTTP.
      */
-    private String write(Map<String, Object> message) throws IOException {
-        return json.writeValueAsString(holdsNullMapValue(message) ? tree(message) : message);
-    }
-
-    private static boolean holdsNullMapValue(@Nullable Object value) {
-        if (value instanceof Map<?, ?> map) {
-            for (Object entry : map.values()) {
-                if (entry == null || holdsNullMapValue(entry)) {
-                    return true;
-                }
-            }
-        } else if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (holdsNullMapValue(item)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private JsonNode tree(@Nullable Object value) throws IOException {
-        if (value == null) {
-            return JsonNode.nullNode();
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, JsonNode> fields = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                fields.put(String.valueOf(entry.getKey()), tree(entry.getValue()));
-            }
-            return JsonNode.createObjectNode(fields);
-        }
-        if (value instanceof List<?> list) {
-            List<JsonNode> items = new ArrayList<>(list.size());
-            for (Object item : list) {
-                items.add(tree(item));
-            }
-            return JsonNode.createArrayNode(items);
-        }
-        return json.writeValueToTree(value);
+    private String write(Map<String, Object> message) {
+        return serializer.serialize(new GraphQLResponseBody(message));
     }
 }

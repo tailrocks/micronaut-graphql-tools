@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.internal.ws;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Value;
@@ -104,6 +105,7 @@ public class LibraryGraphQLApolloWsHandler {
     /**
      * @param invocation         the invocation of the application
      * @param json               reads the messages
+     * @param serializer         writes the messages, as it writes the responses over HTTP
      * @param configuration      the Apollo settings
      * @param initTimeout        the initialisation timeout, {@code graphql.graphql-ws.connection-init-wait-timeout}, which the Apollo protocol
      *                           shares; read as a property so that it applies with the {@code graphql-transport-ws} endpoint off
@@ -113,11 +115,11 @@ public class LibraryGraphQLApolloWsHandler {
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
-    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, ApolloWsConfiguration configuration,
+    public LibraryGraphQLApolloWsHandler(GraphQLInvocation invocation, JsonMapper json, GraphQLJsonSerializer serializer, ApolloWsConfiguration configuration,
                                          @Value("${graphql.graphql-ws.connection-init-wait-timeout:15s}") Duration initTimeout, TaskScheduler scheduler,
                                          List<GraphQLConnectionInterceptor> interceptors, GraphQLToolsConfiguration toolsConfiguration,
                                          ExecutorSelector executorSelector, BeanContext beanContext) {
-        this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
+        this.support = new WsSupport(invocation, serializer, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.json = json;
         this.configuration = configuration;
         this.initTimeout = initTimeout;

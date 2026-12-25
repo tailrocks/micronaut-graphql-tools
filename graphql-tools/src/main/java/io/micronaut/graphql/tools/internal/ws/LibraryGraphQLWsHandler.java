@@ -21,6 +21,7 @@ import graphql.GraphqlErrorBuilder;
 import io.micronaut.configuration.graphql.GraphQLConfiguration;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
+import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.ws.GraphQLWsConfiguration;
 import io.micronaut.configuration.graphql.ws.GraphQLWsHandler;
 import io.micronaut.context.BeanContext;
@@ -128,21 +129,22 @@ public class LibraryGraphQLWsHandler {
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
      * @param configuration the configuration of the graphql-ws support
      * @param scheduler    schedules the connection initialisation timeout and the pings of the server
-     * @param json         reads and writes the messages
+     * @param json         reads the messages
+     * @param serializer   writes the messages, as it writes the responses over HTTP
      * @param interceptors the connection interceptors, in order
      * @param toolsConfiguration the library's configuration, which names the execution executor and the ping of the server
      * @param executorSelector   finds that executor when the application replaced the invocation
      * @param beanContext        names the executor beans in the failure of an unknown executor
      */
     public LibraryGraphQLWsHandler(GraphQLInvocation invocation, GraphQLWsConfiguration configuration, TaskScheduler scheduler,
-                                   JsonMapper json, List<GraphQLConnectionInterceptor> interceptors,
+                                   JsonMapper json, GraphQLJsonSerializer serializer, List<GraphQLConnectionInterceptor> interceptors,
                                    GraphQLToolsConfiguration toolsConfiguration, ExecutorSelector executorSelector,
                                    BeanContext beanContext) {
         this.invocation = invocation;
         this.configuration = configuration;
         this.scheduler = scheduler;
         this.json = json;
-        this.support = new WsSupport(invocation, json, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
+        this.support = new WsSupport(invocation, serializer, toolsConfiguration.getPersistedQueries().getMode() != PersistedQueryMode.OFF);
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
         GraphQLToolsConfiguration.WsConfiguration ws = toolsConfiguration.getGraphqlWs();
         this.pingInterval = ws.getPingInterval() == null || ws.getPingInterval().isZero() ? null : ws.getPingInterval();
