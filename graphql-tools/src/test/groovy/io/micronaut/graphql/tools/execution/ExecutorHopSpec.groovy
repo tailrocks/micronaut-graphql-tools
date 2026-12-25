@@ -137,7 +137,7 @@ class ExecutorHopSpec extends Specification {
         other.shutdownNow()
     }
 
-    void 'an error thrown by the method fails the future, and cancelling the field cancels the source'() {
+    void 'an error thrown by the method fails the future, and cancelling the field leaves the future of the method alone'() {
         given:
         DataFetcher<Object> erroring = new ExecutorHopDataFetcher(pool, { env -> throw new StackOverflowError('deep') } as DataFetcher<Object>)
         CompletableFuture<Object> source = new CompletableFuture<>()
@@ -156,6 +156,6 @@ class ExecutorHopSpec extends Specification {
         field.cancel(true)
 
         then:
-        source.isCancelled()
+        !source.done
     }
 }

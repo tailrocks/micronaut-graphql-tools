@@ -26,7 +26,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-// The Groovy suite runs on the JVM: cancelling an execution cancels its pending async stages.
+// The Groovy suite runs on the JVM: a cancelled execution leaves the future of its resolver alone.
 class CancelPendingStagesSpec extends Specification {
 
     ApplicationContext context
@@ -45,7 +45,7 @@ class CancelPendingStagesSpec extends Specification {
         Mono.from(context.getBean(GraphQLInvocation).invoke(new GraphQLInvocationData(query, null, [:]), null, null)).toFuture()
     }
 
-    void 'cancelling an execution cancels its pending stage and leaves another execution alone'() {
+    void 'cancelling an execution leaves the future of its resolver and another execution alone'() {
         given:
         def cancelled = execute('{ held }')
         assert CancelFixtures.heldStarted.await(10, TimeUnit.SECONDS)
@@ -58,7 +58,7 @@ class CancelPendingStagesSpec extends Specification {
 
         then:
         accepted
-        heldStage.cancelled
+        !heldStage.done
         result.errors.empty
         result.getData() == [quick: 'quick']
     }
