@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import io.micronaut.graphql.tools.internal.resolver.PublisherAdaptingDataFetcher
+import io.micronaut.graphql.tools.internal.execution.ExecutorHopDataFetcher
+import io.micronaut.core.convert.ConversionService
 import jakarta.inject.Singleton
 import graphql.ExecutionResult
 import graphql.GraphQLContext
@@ -296,7 +299,7 @@ type Parent {
         noExceptionThrown()
     }
 
-    void "cancelling the future of the boundary cancels the source"() {
+    void "cancelling the future of the boundary leaves the future of the resolver alone"() {
         given:
         def state = new ExecutionState(PropagatedContext.getOrEmpty(), GraphQLTransport.HTTP, null, null, ConvertibleValues.empty(), null, null)
         def context = GraphQLContext.newContext().build()
@@ -310,7 +313,40 @@ type Parent {
 
         then:
         !boundary.is(source)
-        source.isCancelled()
+        boundary.isCancelled()
+        !source.done
+    }
+
+    void "cancelling the future of the boundary unsubscribes the publisher that the library adapted#hop"() {
+        given:
+        def state = new ExecutionState(PropagatedContext.getOrEmpty(), GraphQLTransport.HTTP, null, null, ConvertibleValues.empty(), null, null)
+        def context = GraphQLContext.newContext().build()
+        state.storeIn(context)
+        def environment = DataFetchingEnvironmentImpl.newDataFetchingEnvironment().graphQLContext(context).build()
+        def cancelled = new CountDownLatch(1)
+        def subscribed = new CountDownLatch(1)
+        DataFetcher<Object> adapted = new PublisherAdaptingDataFetcher(
+                { env -> Mono.never().doOnSubscribe { subscribed.countDown() }.doOnCancel { cancelled.countDown() } } as DataFetcher<Object>,
+                false, ConversionService.SHARED)
+        def pool = Executors.newSingleThreadExecutor()
+        if (hop) {
+            adapted = new ExecutorHopDataFetcher(pool, adapted)
+        }
+
+        when:
+        def boundary = new AsyncBoundaryDataFetcher(adapted).get(environment)
+        assert subscribed.await(5, TimeUnit.SECONDS)
+        pool.submit {}.get(5, TimeUnit.SECONDS)
+        state.cancel()
+
+        then:
+        cancelled.await(5, TimeUnit.SECONDS)
+
+        cleanup:
+        pool.shutdownNow()
+
+        where:
+        hop << [false, true]
     }
 
     private static DataFetcher fetcher(schema, String type, String field) {
