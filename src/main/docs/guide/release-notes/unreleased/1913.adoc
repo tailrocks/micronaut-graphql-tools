@@ -1,0 +1,1 @@
+* A failure whose message holds an operation name of more than 256 characters keeps its type and its cause in the request span (#1913). Since the limit on operation names (#1887) the span showed an `IllegalStateException` without the cause.
