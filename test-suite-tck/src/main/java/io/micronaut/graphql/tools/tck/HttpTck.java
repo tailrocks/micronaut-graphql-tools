@@ -68,6 +68,8 @@ public final class HttpTck {
             "get-mutation-method-not-allowed",
             "get-disabled",
             "get-disabled-configured-path",
+            "get-disabled-path-without-leading-slash",
+            "get-disabled-path-with-trailing-slash",
             "operation-failure-status",
             "operation-failure-status-default");
 
@@ -90,6 +92,11 @@ public final class HttpTck {
         Map<String, Object> properties = Tck.applicationProperties("http");
         if ("configured-path".equals(check) || "get-disabled-configured-path".equals(check)) {
             properties.put("graphql.path", CONFIGURED_PATH);
+        }
+        if ("get-disabled-path-without-leading-slash".equals(check)) {
+            properties.put("graphql.path", "graphql");
+        } else if ("get-disabled-path-with-trailing-slash".equals(check)) {
+            properties.put("graphql.path", "/graphql/");
         }
         if (check.startsWith("get-disabled")) {
             properties.put("micronaut.graphql.tools.http.get.enabled", false);
@@ -132,6 +139,7 @@ public final class HttpTck {
                 case "get-mutation-method-not-allowed" -> getMutationMethodNotAllowed(env);
                 case "get-disabled" -> getDisabled(env, server.getHost() + ":" + server.getPort());
                 case "get-disabled-configured-path" -> getDisabledConfiguredPath(env, "http://" + server.getHost() + ":" + server.getPort());
+                case "get-disabled-path-without-leading-slash", "get-disabled-path-with-trailing-slash" -> getDisabledSpelledPath(env);
                 case "operation-failure-status" -> operationFailureStatus(env, true);
                 case "operation-failure-status-default" -> operationFailureStatus(env, false);
                 default -> concurrentRequestsAreIsolated(env);
@@ -340,7 +348,7 @@ public final class HttpTck {
         expect(3, data(env.send("GET", null, count).body(env)).get("httpMutationCount"), "the three POST mutations ran and no GET did");
     }
 
-    // micronaut.graphql.tools.http.get.enabled=false: every GET at the path is refused before it is read, with a query or without one,
+    // micronaut.graphql.tools.http.get.enabled=false: every GET at the path is refused before anything of it runs, with a query or without one,
     // under both media types (a HEAD request too), with the body of the refusal of a mutation over GET; POST still serves queries and mutations, and the
     // WebSocket endpoint is not affected.
     private static void getDisabled(Env env, String authority) throws Exception {
@@ -371,6 +379,18 @@ public final class HttpTck {
         } finally {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
         }
+    }
+
+    // graphql.path names the same route with or without its slashes, so the switch holds for every spelling of it.
+    private static void getDisabledSpelledPath(Env env) throws Exception {
+        String query = "{ httpMutationCount }";
+        for (String accept : new String[] {null, JSON, GRAPHQL_RESPONSE_JSON}) {
+            refusesGetAndHead(env, accept, query);
+            refusesGetAndHead(env.at(env.url() + "/"), accept, query);
+        }
+        Reply read = env.send("POST", null, query);
+        expect(200, read.status(), "POST of a query: " + read);
+        expect(0, data(read.body(env)).get("httpMutationCount"), read);
     }
 
     // The refusal follows graphql.path: the moved route refuses GET (with or without the trailing slash) and HEAD, the default path is

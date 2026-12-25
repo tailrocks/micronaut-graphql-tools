@@ -114,6 +114,7 @@ public final class WebSocketTck {
             "apollo-fragment-definitions-over-limit",
             "shared-path",
             "shared-path-get-disabled",
+            "shared-path-without-leading-slash-get-disabled",
             "shared-path-apollo-get-disabled",
             "shared-path-context-path-get-disabled",
             "shared-path-context-path-apollo-get-disabled",
@@ -191,6 +192,9 @@ public final class WebSocketTck {
             properties.put(check.contains("apollo") ? "graphql.graphql-apollo-ws.path" : "graphql.graphql-ws.path", GRAPHQL_PATH);
             if (check.contains("apollo")) {
                 properties.put("graphql.graphql-apollo-ws.enabled", true);
+            }
+            if (check.contains("without-leading-slash")) {
+                properties.put("graphql.graphql-ws.path", GRAPHQL_PATH.substring(1));
             }
         }
         if (check.contains("context-path")) {
@@ -275,7 +279,8 @@ public final class WebSocketTck {
                 case "fragment-definitions-over-limit" -> fragmentDefinitionsOverLimit(env);
                 case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
                 case "shared-path" -> sharedPath(env, true);
-                case "shared-path-get-disabled", "shared-path-context-path-get-disabled" -> sharedPath(env, false);
+                case "shared-path-get-disabled", "shared-path-without-leading-slash-get-disabled",
+                     "shared-path-context-path-get-disabled" -> sharedPath(env, false);
                 case "shared-path-apollo-get-disabled", "shared-path-context-path-apollo-get-disabled" -> sharedPathApollo(env);
                 case "get-disabled-upgrade-headers-without-handler" -> upgradeHeadersWithoutHandler(env);
                 default -> protocolErrors(env);
@@ -1211,11 +1216,13 @@ public final class WebSocketTck {
 
     // The headers alone do not make a GET a handshake. A request with one of the two, or with another upgrade, is refused like any other GET
     // wherever it goes; a request with both but no handshake (no key, no version) never runs the query either, whether or not an endpoint is
-    // at the path, and a complete handshake request at a path with no endpoint is not served.
+    // at the path, and a complete handshake request at a path with no endpoint is answered by the server with 404.
     private static void upgradeHeadersWithoutHandler(Env env) throws Exception {
         expectGetsAreRefused(env);
-        expectNoQueryRan(env.rawGet(env.prefix + GRAPHQL_PATH + QUERY, List.of("Connection: Upgrade", "Upgrade: websocket", KEY, VERSION,
-                "Sec-WebSocket-Protocol: graphql-transport-ws")), "a complete handshake request at a path without an endpoint");
+        RawReply reply = env.rawGet(env.prefix + GRAPHQL_PATH + QUERY, List.of("Connection: Upgrade", "Upgrade: websocket", KEY, VERSION,
+                "Sec-WebSocket-Protocol: graphql-transport-ws"));
+        expect(404, reply.status(), "a complete handshake request at a path without an endpoint: " + reply);
+        expectNoQueryRan(reply, "a complete handshake request at a path without an endpoint");
     }
 
     private static void expectGetsAreRefused(Env env) throws IOException {

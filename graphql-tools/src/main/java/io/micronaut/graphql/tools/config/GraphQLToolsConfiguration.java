@@ -1448,8 +1448,8 @@ public class GraphQLToolsConfiguration {
 
             /**
              * Sets whether the library's route at {@code graphql.path} serves {@code GET}. {@code false} answers every
-             * {@code GET} there with {@code 405} and {@code Allow: POST} before the request is read, with the error body of a
-             * mutation over {@code GET} and the code {@code METHOD_NOT_ALLOWED}; {@code POST} and the WebSocket endpoints are
+             * {@code GET} that reaches the route with {@code 405} and {@code Allow: POST} before anything of it runs, with the
+             * error body of a mutation over {@code GET} and the code {@code METHOD_NOT_ALLOWED}; {@code POST} and the WebSocket endpoints are
              * not affected. It has no effect when {@link HttpConfiguration#isEnabled()} is {@code false}.
              * Default: {@code true}.
              *

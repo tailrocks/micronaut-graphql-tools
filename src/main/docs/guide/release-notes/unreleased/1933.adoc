@@ -1,0 +1,1 @@
+* `micronaut.graphql.tools.http.get.enabled=false` holds for every spelling of `graphql.path`, with or without a leading or trailing slash, and lets the handshake of a WebSocket endpoint at `graphql.path` through for every spelling of its path too.
