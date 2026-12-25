@@ -1,4 +1,4 @@
-The `micronaut-graphql-tools-client` module is the GraphQL client of the library: a runtime for an application that calls a GraphQL server. It runs on the Micronaut HTTP client, so `micronaut.http.services.<id>.*`, filters and TLS apply unchanged, and it works the same from Java, Kotlin and Groovy. It is a client for applications that call a server; the server side of the library is described in the other pages of this guide. The client is new in the 1.0 line, and it is not in a tagged milestone yet: the release history will name the milestone that ships it.
+The `micronaut-graphql-tools-client` module is the GraphQL client of the library: a runtime for an application that calls a GraphQL server. It runs on the Micronaut HTTP client, so `micronaut.http.services.<id>.*`, filters and TLS apply unchanged, and it works the same from Java, Kotlin and Groovy. It is a client for applications that call a server; the server side of the library is described in the other pages of this guide. The client has been available since 1.0.0-M6, and every release of the 2.x line has it.
 
 == Two clients
 
