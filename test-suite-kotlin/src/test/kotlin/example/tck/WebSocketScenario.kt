@@ -65,6 +65,26 @@ class TokenInterceptor : GraphQLConnectionInterceptor {
 }
 // end::ws-interceptor[]
 
+@Requires(property = "tck.websocket.origin-check")
+// tag::ws-origin[]
+/** Rejects the connection of a page of another origin. */
+@Singleton
+class OriginInterceptor : GraphQLConnectionInterceptor {
+
+    private val allowed = setOf("https://app.example.com")
+
+    override fun intercept(request: GraphQLConnectionRequest): GraphQLConnectionResult {
+        val origin: String? = request.httpRequest().headers.get("Origin")
+        // a browser always sends Origin on a WebSocket
+        return if (origin == null || origin in allowed) {
+            GraphQLConnectionResult.accept()
+        } else {
+            GraphQLConnectionResult.reject()
+        }
+    }
+}
+// end::ws-origin[]
+
 @Singleton
 @Requires(property = "tck.scenario", value = "websocket")
 class CancelledStreams {

@@ -116,7 +116,9 @@ public final class WebSocketTck {
             "apollo-wire-format-stop",
             "apollo-wire-format-unparseable",
             "apollo-mutation-refused",
-            "apollo-keep-alive-beside-a-client-that-does-not-read");
+            "apollo-keep-alive-beside-a-client-that-does-not-read",
+            "foreign-origin-refused",
+            "apollo-foreign-origin-refused");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
 
@@ -173,6 +175,14 @@ public final class WebSocketTck {
         if ("apollo-keep-alive-beside-a-client-that-does-not-read".equals(check)) {
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", true);
             properties.put("graphql.graphql-apollo-ws.keep-alive-interval", "200ms");
+        }
+        if (check.endsWith("foreign-origin-refused")) {
+            properties.put("tck.websocket.origin-check", true);
+        }
+        if (check.endsWith("foreign-origin-refused") || "cors-origin-check".equals(check)) {
+            // the server of a check is on a loopback address, where Micronaut may refuse another origin by itself
+            properties.put("micronaut.server.cors.localhost-pass-through", true);
+            properties.put("micronaut.server.cors.loopback-host-check", false);
         }
         return properties;
     }
@@ -250,6 +260,8 @@ public final class WebSocketTck {
                 case "apollo-wire-format-unparseable" -> apolloWireFormatUnparseable(env);
                 case "apollo-mutation-refused" -> apolloMutationRefused(env);
                 case "apollo-keep-alive-beside-a-client-that-does-not-read" -> apolloKeepAliveBesideStalledClient(env);
+                case "foreign-origin-refused" -> foreignOriginRefused(env, SUBPROTOCOL, env.path());
+                case "apollo-foreign-origin-refused" -> foreignOriginRefused(env, APOLLO_SUBPROTOCOL, APOLLO_PATH);
                 default -> protocolErrors(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -547,6 +559,19 @@ public final class WebSocketTck {
         }
         out.write(new byte[4]);
         out.write(data);
+    }
+
+    // The interceptor of the guide: a page of another origin is refused, its own origin and a client without one are accepted.
+    private static void foreignOriginRefused(Env env, String subprotocol, String path) throws Exception {
+        try (Socket foreign = env.open(Map.of("Origin", "https://other.example.net"), subprotocol, path)) {
+            foreign.sendInit(TOKEN);
+            expect(4403, foreign.awaitClose(), "a connection from another origin");
+        }
+        for (Map<String, String> headers : List.of(Map.of("Origin", "https://app.example.com"), Map.<String, String>of())) {
+            try (Socket socket = env.open(headers, subprotocol, path)) {
+                socket.init(TOKEN);
+            }
+        }
     }
 
     // One socket cannot complete the operation of another: the id is resolved in the session's own operations only.
