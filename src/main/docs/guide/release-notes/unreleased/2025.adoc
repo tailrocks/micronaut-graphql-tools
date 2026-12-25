@@ -1,1 +1,0 @@
-* A Kotlin property that names another field with `@get:GraphQLField`, such as `@get:GraphQLField("ios") val iOSVersion` or `@get:GraphQLField("present") val isGift`, no longer stops the start with `[multiple-methods-found]`, when `micronaut-graphql-tools-processor` compiled its class.

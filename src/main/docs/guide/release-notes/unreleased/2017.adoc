@@ -1,1 +1,0 @@
-* A Java record with `@GraphQLField` on a component, such as the record that the generator writes for an object type with a renamed field like `case`, no longer stops the start with `[multiple-methods-found]`.

@@ -1,1 +1,0 @@
-* With the security module, the start fails when a getter names a field with `@GraphQLField`, with or without a value, and carries a rule, but another member reads the value, as with a record whose component has a second getter. Before, the rule was not checked.

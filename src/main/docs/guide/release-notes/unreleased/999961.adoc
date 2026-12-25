@@ -1,1 +1,0 @@
-* The error of a union or interface field whose object has no object type no longer names Java classes. The client gets the field, the path, the union or interface, the reason and the GraphQL names of the candidates. The class of the object and the Java types of the candidates are logged at ERROR, one line for a result, and for each field at DEBUG.
