@@ -16,13 +16,19 @@
 package io.micronaut.graphql.tools.internal.protection
 
 import graphql.ExecutionInput
+import graphql.GraphQL
+import graphql.GraphqlErrorBuilder
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import graphql.language.Document
+import graphql.schema.idl.RuntimeWiring
+import graphql.schema.idl.SchemaGenerator
+import graphql.schema.idl.SchemaParser
 import io.micronaut.core.propagation.PropagatedContext
 import io.micronaut.core.propagation.PropagatedContextElement
 import spock.lang.Specification
 import spock.util.concurrent.PollingConditions
 
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -109,6 +115,109 @@ class DocumentCacheSpec extends Specification {
 
         then:
         first.is(second)
+    }
+
+    void "the messages of an invalid document are in the locale of the request that asks"() {
+        given:
+        def schema = new SchemaGenerator().makeExecutableSchema(new SchemaParser().parse('type Query { a: String }'),
+                RuntimeWiring.newRuntimeWiring().build())
+        def cached = GraphQL.newGraphQL(schema).preparsedDocumentProvider(new DocumentCache(10)).build()
+        def uncached = GraphQL.newGraphQL(schema).build()
+        def message = { GraphQL graphQL, Locale locale ->
+            graphQL.execute(ExecutionInput.newExecutionInput(query).locale(locale).build()).errors[0].message
+        }
+        def german = message(uncached, Locale.GERMANY)
+        def english = message(uncached, Locale.ENGLISH)
+
+        expect:
+        german != english
+        [message(cached, Locale.GERMANY), message(cached, Locale.ENGLISH), message(cached, Locale.GERMANY)] == [german, english, german]
+
+        where:
+        query << ['{ nothing }', '{ a']
+    }
+
+    void "a valid document is parsed once for all locales"() {
+        given:
+        def cache = new DocumentCache(10)
+        def parses = new AtomicInteger()
+        Function<ExecutionInput, PreparsedDocumentEntry> parse = {
+            parses.incrementAndGet()
+            new PreparsedDocumentEntry(Document.newDocument().build())
+        }
+
+        when:
+        def entries = [Locale.GERMANY, Locale.ENGLISH].collect {
+            cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').locale(it).build(), parse).get()
+        }
+
+        then:
+        parses.get() == 1
+        entries[0].is(entries[1])
+    }
+
+    void "a request does not take the errors from a parse that runs for another locale"() {
+        given:
+        def cache = new DocumentCache(10)
+        def started = new CountDownLatch(1)
+        def release = new CountDownLatch(1)
+        Function<ExecutionInput, PreparsedDocumentEntry> parse = { ExecutionInput input ->
+            if (input.locale == Locale.GERMANY) {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+            }
+            new PreparsedDocumentEntry(GraphqlErrorBuilder.newError().message(input.locale.language).build())
+        }
+        def pool = Executors.newSingleThreadExecutor()
+        def ask = { Locale locale ->
+            cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').locale(locale).build(), parse)
+        }
+
+        when:
+        def german = pool.submit({ ask(Locale.GERMANY).get(10, TimeUnit.SECONDS) } as Callable<PreparsedDocumentEntry>)
+        started.await(10, TimeUnit.SECONDS)
+        def english = ask(Locale.ENGLISH)
+        release.countDown()
+
+        then:
+        english.get(10, TimeUnit.SECONDS).errors*.message == ['en']
+        german.get(10, TimeUnit.SECONDS).errors*.message == ['de']
+
+        cleanup:
+        release.countDown()
+        pool.shutdownNow()
+    }
+
+    void "first misses of one valid text in two locales at the same time share the entry that is kept"() {
+        given:
+        def cache = new DocumentCache(10)
+        def started = new CountDownLatch(1)
+        def release = new CountDownLatch(1)
+        Function<ExecutionInput, PreparsedDocumentEntry> parse = { ExecutionInput input ->
+            if (input.locale == Locale.GERMANY) {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+            }
+            new PreparsedDocumentEntry(Document.newDocument().build())
+        }
+        def pool = Executors.newSingleThreadExecutor()
+        def ask = { Locale locale ->
+            cache.getDocumentAsync(ExecutionInput.newExecutionInput('{ a }').locale(locale).build(), parse)
+        }
+
+        when:
+        def german = pool.submit({ ask(Locale.GERMANY).get(10, TimeUnit.SECONDS) } as Callable<PreparsedDocumentEntry>)
+        started.await(10, TimeUnit.SECONDS)
+        def english = ask(Locale.ENGLISH).get(10, TimeUnit.SECONDS)
+        release.countDown()
+
+        then:
+        german.get(10, TimeUnit.SECONDS).is(english)
+        ask(Locale.ENGLISH).get().is(english)
+
+        cleanup:
+        release.countDown()
+        pool.shutdownNow()
     }
 
     static final class Marker implements PropagatedContextElement {
