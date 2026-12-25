@@ -32,6 +32,10 @@ public final class MutationOverGetException extends RuntimeException {
     public MutationOverGetException(String operationName) {
         super(operationName == null
                 ? "A mutation cannot be executed over GET. Send it with POST."
-                : "The mutation '" + operationName + "' cannot be executed over GET. Send it with POST.", null, false, false);
+                : "The mutation '" + cut(operationName) + "' cannot be executed over GET. Send it with POST.", null, false, false);
+    }
+
+    private static String cut(String operationName) {
+        return operationName.length() > 256 ? operationName.substring(0, 256) : operationName;
     }
 }

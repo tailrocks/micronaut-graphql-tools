@@ -149,6 +149,27 @@ input Filter {
         logger.detachAppender(appender)
     }
 
+    void "the warning of a failed measurement cuts an operation name of more than 256 characters"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, [(PROTECTION + 'max-depth'): 1000, (PROTECTION + 'max-depth-observe-only'): true])
+        Logger logger = (Logger) LoggerFactory.getLogger('io.micronaut.graphql.tools.internal.protection')
+        def appender = new ListAppender<ILoggingEvent>()
+        appender.start()
+        logger.addAppender(appender)
+
+        when:
+        invoke("query ${'n' * 300}(\$n: Int) { ping top(n: \$n) }", [n: null])
+        def warnings = appender.list.findAll { it.level == Level.WARN }
+
+        then:
+        warnings.size() == 1
+        warnings[0].formattedMessage.contains('n' * 256 + ' could not be measured')
+        !warnings[0].formattedMessage.contains('n' * 257)
+
+        cleanup:
+        logger.detachAppender(appender)
+    }
+
     @Singleton
     @Requires(property = 'spec.name', value = 'MeasurementFailureSpec')
     @GraphQLRootResolver

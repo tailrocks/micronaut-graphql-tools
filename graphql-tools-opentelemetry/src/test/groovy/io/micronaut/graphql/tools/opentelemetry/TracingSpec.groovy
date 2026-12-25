@@ -15,13 +15,20 @@
  */
 package io.micronaut.graphql.tools.opentelemetry
 
+import graphql.ExecutionResult
+import graphql.execution.instrumentation.InstrumentationContext
+import graphql.execution.instrumentation.InstrumentationState
+import graphql.execution.instrumentation.SimplePerformantInstrumentation
+import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters
 import graphql.schema.FieldCoordinates
 import graphql.schema.GraphQLSchema
+import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.ConfigurationException
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.trace.data.SpanData
+import jakarta.inject.Singleton
 
 class TracingSpec extends AbstractOpenTelemetrySpec {
 
@@ -48,6 +55,76 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         span.instrumentationScopeInfo.name == 'io.micronaut.graphql.tools'
         attribute(span, 'graphql.operation.name') == 'Hello'
         attribute(span, 'graphql.operation.type') == 'query'
+    }
+
+    void "an operation name of more than 256 characters is cut in the span"() {
+        given:
+        start('OpenTelemetryTracing', [(ADD_NAME): true])
+
+        when:
+        run("query ${'n' * 300} { hello }")
+
+        then:
+        def span = finished()[0]
+        attribute(span, 'graphql.operation.name') == 'n' * 256
+        span.name == 'query ' + 'n' * 256
+    }
+
+    void "an unknown operation name of more than 256 characters is cut wherever the span holds it"() {
+        given:
+        start('OpenTelemetryTracing', [(ADD_NAME): true])
+
+        when:
+        try {
+            run('query Known { hello }', 'n' * 300)
+        } catch (RuntimeException ignored) {
+            // graphql-java can throw for an unknown operation name; the span is what is checked
+        }
+
+        then:
+        def span = finished()[0]
+        def written = [span.name, String.valueOf(span.status.description)] + span.attributes.asMap().values() +
+                span.events.collectMany { it.attributes.asMap().values() }
+        written.any { it.toString().contains('n' * 256) }
+        written.every { !it.toString().contains('n' * 257) }
+    }
+
+    void "a failure of the application keeps its type and cause in the span of a long operation name"() {
+        given:
+        start('OpenTelemetryTracing', ['test.failing-instrumentation': true])
+        def name = 'n' * 300
+
+        when:
+        // on a thread of its own: an execution that fails this early can leave its span current on the thread
+        Thread.start {
+            try {
+                run("query $name { hello }", name)
+            } catch (RuntimeException ignored) {
+                // the failure of the execution; the span is what is checked
+            }
+        }.join()
+
+        then:
+        def event = finished()[0].events.find { it.name == 'exception' }
+        event.attributes.get(AttributeKey.stringKey('exception.type')) == ApplicationFailure.canonicalName
+        event.attributes.get(AttributeKey.stringKey('exception.stacktrace')).contains('the root cause')
+    }
+
+    static class ApplicationFailure extends RuntimeException {
+        ApplicationFailure(String message, Throwable cause) {
+            super(message, cause)
+        }
+    }
+
+    @Requires(property = 'test.failing-instrumentation')
+    @Singleton
+    static class FailingInstrumentation extends SimplePerformantInstrumentation {
+        @Override
+        InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
+                                                                      InstrumentationState state) {
+            String name = parameters.executionContext.operationDefinition.name
+            throw new ApplicationFailure('failed in ' + name, new IOException('the root cause'))
+        }
     }
 
     void "an anonymous operation has the type attribute and no name attribute"() {
