@@ -41,9 +41,9 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Groovy applications, Groovy code that uses the generated sources, Spock tests.
 | Move to Groovy 5. Take the version from the Micronaut BOM.
 
-| Kotlin 2.3 with KSP2. The kapt processor is still supported.
+| Kotlin 2.3 with KSP2. The kapt processor is still supported. The library is built and tested with Kotlin 2.3.21. The 5.2.10 platform manages Kotlin 2.4.10, which is not a tested setup yet.
 | Kotlin applications.
-| Move to Kotlin 2.3 and the KSP2 plugin that matches it. Keep `kapt` only if you use it today; both processors produce the same bindings.
+| Move to Kotlin 2.3.21 and the KSP2 plugin that matches it, also when the platform offers a newer Kotlin. Keep `kapt` only if you use it today; both processors produce the same bindings.
 
 | Kotlin with Maven is not a supported 2.x setup. Micronaut Platform 5 does not support Kotlin with Maven, so the 2.x line drops its Kotlin Maven sample (`kotlin-kapt-maven`) and the guide no longer shows the compile-time checks with `kotlin-maven-plugin` and kapt. The code generator Maven plugin drops its Kotlin sample and documents no Kotlin output either (`language` set to `KOTLIN` in `micronaut-graphql-tools-maven-plugin`); the Gradle plugin keeps it. The 1.x line keeps those samples and snippets.
 | Kotlin applications that build with Maven, with the compile-time checks or with the code generator Maven plugin.
@@ -52,6 +52,37 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | JUnit 6, Spock 2.4 for Groovy 5 (`2.4-groovy-5.0`) and `micronaut-test` 5.
 | Tests of the application.
 | Move the test dependencies to the versions that the Micronaut 5 platform manages. A test that Gradle itself runs on its embedded Groovy 4, such as a Gradle plugin test, needs the Spock build `2.4-groovy-4.0`, because a Spock build runs only on the Groovy line it names.
+|===
+
+== Libraries and generated code
+
+[cols="2,3,3", options="header"]
+|===
+| Change | Who it affects | What to do
+
+| graphql-java moves from 22.4, the version that `micronaut-graphql` 4 manages, to 26.0, the version that `micronaut-graphql` 5 manages. 26.0 no longer has, for example, `ExecutorInstrumentation`, `graphql.schema.idl.DirectiveInfo` or the package `graphql.validation.rules`. It also rejects in validation an operation that is deeper than 100 levels, or that has more than 100,000 fields once its fragments are expanded.
+| Every application that does not pin graphql-java, and above all one that uses classes of graphql-java in instrumentations, validation rules or schema directives.
+| Compile and test against 26.0, and follow the release notes of graphql-java 23 to 26 for the code that uses its API. To take this step later, pin graphql-java 23.1 (see the floor below).
+
+| java-dataloader moves from 3.3.0 to 6.0.0. `DataLoaderOptions` is immutable: it has no setters, and `DataLoaderOptions.newOptions()` returns a builder.
+| Applications with a `GraphQLDataLoaderOptionsCustomizer` that calls a setter, and other code that builds or changes `DataLoaderOptions`. Such code does not compile.
+| Copy the options with `transform` and keep the caching setting, which a copy does not: `return options.transform(builder -> builder.setCachingEnabled(options.cachingEnabled()).setMaxBatchSize(2));`. See <<dataLoaders,Data Loaders>>.
+
+| The client compares the minor version of the generator that wrote its classes with its own. Classes of a 1.x generator give one WARN at startup, and with `micronaut.graphql.tools.client.version-check: FAIL` the start fails.
+| Applications with generated client code, and libraries that ship generated classes.
+| Generate the code again with the 2.x Gradle or Maven plugin. Build and release a library that holds generated classes again.
+
+| The 2.x generator writes more into client code: the fallback member of each abstract selection implements `OtherType`, and the builders of an `APOLLO_LEGACY` client have an `xIfNotNull` setter for each value that may be left out.
+| Projects that generate client code. With `APOLLO_LEGACY`, a schema or a document where the name of such a setter is already the name of another one (`x` and `xIfNotNull`) no longer generates.
+| Nothing, unless the generator reports the two names: rename one of them in the schema or the document. See <<codegenClientStyle,Client styles>>.
+
+| The annotation processor reports at compile time what 1.x does not: `[execute-on-load-method]`, and `unmapped-input-property` and `unbound-enum-constant` for the arguments of `@GraphQLField` methods on model classes.
+| Builds that have such code, and fail on warnings (`-Werror`).
+| Fix what each warning names. See <<example-execute-on-load-method,`execute-on-load-method`>> and <<exceptions,Exceptions>>.
+
+| `micronaut-graphql` 5 removed the package `io.micronaut.configuration.graphql.ws.apollo`, with `GraphQLApolloWsConfiguration` among its classes. The `graphql.graphql-apollo-ws.*` keys keep working, as the row about the Apollo sub-protocol says.
+| Code that injects or imports a class of that package. It does not compile.
+| Remove the use of the class. Read a setting from its configuration key.
 |===
 
 == Behaviour changes
@@ -88,6 +119,18 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Code and tests that compare a `GraphQL` or its schema by identity.
 | Compare by the query type of the schema (`graphQL.getGraphQLSchema().getQueryType()`) or by the types you expect. Do not use `==` on the bean.
 
+| An application bean of graphql-java's `FieldComplexityCalculator` weights the `max-complexity` limit of the library, enforced and observe-only. 1.x does not look for such a bean.
+| Applications that declare such a bean for their own use and set `max-complexity`. Their operations measure differently and can be rejected.
+| Before you rely on the limit, run with `max-complexity-observe-only: true` and read the logged values. See <<weighted-complexity,Weighted complexity>>.
+
+| With the Micrometer module, a batch loader whose cache the executions share has the meters `graphql.dataloader.cache.lookups` and `graphql.dataloader.cache.evictions`, on by default.
+| Applications with a shared DataLoader cache and the Micrometer module.
+| Nothing, unless the number of meters matters: `micronaut.metrics.binders.graphql.shared-cache.enabled: false` turns them off.
+
+| A field of the type `ID` may return `long`, `Long`, `int`, `Integer` or `java.util.UUID` as well as `String`. 1.x accepts only `String`.
+| Applications that turn numeric or UUID identifiers into text by hand.
+| Nothing is required, and the conversion can go. An argument or an input field of the type `ID` is still a `String`.
+
 | The late WebSocket handshake of the client keeps its close codes: `1000` after a cancel and `4408` after a timeout. Micronaut 5 aborts the socket (`1006`) when the pending connect is cancelled, so the client no longer cancels the connect when a subscription ends. A handshake that completes later is closed with the right code, and one that never completes is bounded by a grace timer of the length of `micronaut.graphql.tools.client.subscriptions.connection-ack-timeout`, after which the connect is cancelled.
 | Applications and servers that read the close code of a client socket.
 | Nothing changes for a code that reads `1000` and `4408`. Expect a pending connect to end up to one acknowledgement timeout after the subscription ends.
@@ -100,16 +143,16 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Projects that generate server code and read it from Kotlin: in a `@NullMarked` package, a nullable member of a generated Java model is `T?` and a non-null one is `T`, where both were platform types. A package that holds a bean or a Groovy input is not `@NullMarked`, so its members stay platform types.
 | Fix the Kotlin call sites that the compiler now reports. To keep the 1.0 output, set `nullableAnnotation` to `io.micronaut.core.annotation.Nullable`. Java code needs no change; the generated sources need `org.jspecify:jspecify` on the class path, which `micronaut-core` brings.
 
-| Upload: `CompletedFileUpload.discard()` is removed from Micronaut, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
-| Resolvers and code that call `discard()` on an upload or a part.
-| Replace `discard()` with `close()`, for example in a try-with-resources block. A resolver still reads the file inside the resolver, because the module closes the parts when the response is complete.
+| Upload: Micronaut 5 removes `CompletedFileUpload.discard()` and the interface `FileUpload`. `CompletedFileUpload` and `CompletedPart` are abstract classes, no longer interfaces, and `CompletedPart` is `Closeable`. The upload module closes the parts instead of discarding them.
+| Resolvers and code that call `discard()` on an upload or a part, or use `FileUpload`, and code, mostly tests, that implements one of these types.
+| Replace `discard()` with `close()`, for example in a try-with-resources block. A resolver still reads the file inside the resolver, because the module closes the parts when the response is complete. A test cannot implement or extend the two classes: create a part with `CompletedFileUpload.ofMemory` or `CompletedFileUpload.ofFile`.
 
 | With KSP2 (2.3.x), several `kspKotlin` tasks that run at once in one Gradle daemon can produce no output for some modules, with a build that still succeeds. The library's processors then generate no beans or checks for those modules (issue #1571).
 | Multi-module Kotlin builds that run `kspKotlin` in parallel with about six or more modules at a time.
 | Let one `kspKotlin` task run at a time with a shared build service. See <<kspParallel,Multi-module builds and parallel KSP>>.
 | The 2.0 line needs graphql-java 23.0 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
 | Applications and libraries that pin graphql-java below 23.0 with the 2.0 line.
-| Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages.
+| Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages. The tests run on 23.1 and newer: below it the start logs one WARN, see `micronaut.graphql.tools.checks.graphql-java-floor`.
 
 | The Gradle plugin (`io.micronaut.graphql.tools`) needs Gradle 9.1 or newer. It is Java 25 bytecode, and Gradle 9.1 is the first Gradle that runs on JDK 25. The 1.x plugin supports Gradle 8.14.
 | Gradle builds that apply the plugin for code generation or compile-time wiring.
@@ -143,7 +186,7 @@ grep -rnE '(\.|::)(isPresent|orElse)\b|\.present\b' src
 
 == Unchanged
 
-The graphql-java ceiling stays 26.2. The floor is 23.0, and the floor leg of the build tests 23.1, the newest release of the 23 line (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
+The graphql-java ceiling stays 26.2. The floor is 23.0, and the floor leg of the build tests 23.1, the newest release of the 23 line (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide: no key and no public method of the library's 1.x modules is removed, and the changes in libraries, generated code and behaviour are the ones above. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
 
 == Related pages
 

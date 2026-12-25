@@ -1,0 +1,1 @@
+* <<from1to2,Migrating from 1.x to 2.x>> now describes the newer graphql-java and java-dataloader, that client code is generated again, the new compile-time warnings and the changes of behaviour that it left out, and corrects what it says about Kotlin and uploads.
