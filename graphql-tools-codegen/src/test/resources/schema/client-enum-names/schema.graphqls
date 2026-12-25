@@ -1,0 +1,22 @@
+# Values that Java cannot spell as a constant (keywords), next to the names that the escaped form would take and the names
+# that the deserializer of the enum uses for its parameters.
+enum Word {
+  public
+  private
+  private_
+  class
+  _
+  rawValue
+  PUBLIC
+  type
+  context
+  decoder
+}
+
+input WordFilter {
+  word: Word!
+}
+
+type Query {
+  echo(word: Word!, filter: WordFilter!, words: [Word!]!): [Word!]!
+}
