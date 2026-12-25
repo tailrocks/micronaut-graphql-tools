@@ -129,7 +129,7 @@ A conditional bean (`@Requires`, `@Replaces`) gets the same per-class compile-ti
 |`unwrapped-directive-wiring` |failure |no |A SchemaDirectiveWiring bean is not wrapped by a SchemaDirective.
 |`schema-definition-not-provided` |failure |yes |The schema has neither a schema definition nor a Query type.
 |`schema-invalid` |failure |yes |The schema files cannot be parsed or merged.
-|`schema-not-found` |failure |no |No schema file is found at the configured locations, or a location is invalid.
+|`schema-not-found` |failure |no |No schema file is found at the configured locations, a location is invalid, or the files found differ from the expected ones.
 |`unknown-executor` |failure |no |micronaut.graphql.tools.execution.executor or an @ExecuteOn names no executor bean, or names one that cannot run work.
 |`execution-context-unavailable` |failure |no |A resolver needs the execution context, and the application's GraphQLInvocation replaces the library's.
 |`execute-on-property` |failure |no |@ExecuteOn is on an accessor that is bound as a property, and a property never hops.
@@ -1402,7 +1402,7 @@ The same code, as a failure of one execution rather than of the startup, is rais
 [[example-schema-not-found]]
 === `schema-not-found`
 
-*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
+*Cause.* No schema file is found at the configured locations; the files that match are empty or hold only operations. A difference between the files found and `micronaut.graphql.tools.schema.expected-files` has the same code: the message then names every missing and every unexpected file (see <<expectedFiles,Expected files>>). The message names the locations and the skipped files, and the example writes the directory of the case as `<case directory>`.
 
 // corpus: startup/schema-not-found
 [source,text]
