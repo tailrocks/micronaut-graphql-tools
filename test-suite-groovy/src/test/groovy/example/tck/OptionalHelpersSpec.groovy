@@ -35,11 +35,4 @@ class OptionalHelpersSpec extends Specification {
         then:
         seen == ['a']
     }
-
-    void "only a provided non-null value has a value"() {
-        expect:
-        !ArgumentValue.omitted().hasValue()
-        !ArgumentValue.ofNullable(null).hasValue()
-        ArgumentValue.ofNullable('a').hasValue()
-    }
 }

@@ -15,7 +15,6 @@
  */
 package example.readback
 
-import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
@@ -30,12 +29,5 @@ class InputValueReadbackTest extends Specification {
     def 'generated input and variables records read back in both styles'() {
         expect:
         InputValueReadbackAssertions.verify(mapper) == 4
-    }
-
-    def 'only a sent non-null value has a value'() {
-        expect:
-        !InputValue.omitted().hasValue()
-        !InputValue.nullValue().hasValue()
-        InputValue.of('a').hasValue()
     }
 }

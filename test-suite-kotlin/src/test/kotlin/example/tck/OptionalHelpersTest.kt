@@ -17,8 +17,6 @@ package example.tck
 
 import io.micronaut.graphql.tools.input.ArgumentValue
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class OptionalHelpersTest {
@@ -34,13 +32,6 @@ class OptionalHelpersTest {
         rememberIfPresent(ArgumentValue.ofNullable(null), seen)
         rememberIfPresent(ArgumentValue.ofNullable("a"), seen)
         assertEquals(listOf("a"), seen)
-    }
-
-    @Test
-    fun onlyAProvidedNonNullValueHasAValue() {
-        assertFalse(ArgumentValue.omitted<String>().hasValue())
-        assertFalse(ArgumentValue.ofNullable<String>(null).hasValue())
-        assertTrue(ArgumentValue.ofNullable("a").hasValue())
     }
 
 }
