@@ -106,6 +106,12 @@ public final class SecurityTck {
                     expect("FORBIDDEN", path(user.body(), "errors", 0, "extensions", "code"), user.body());
                     Wire.Reply admin = Wire.post(client, json, authority, Map.of("X-User", "root", "X-Roles", "ROLE_ADMIN"), "{ secAdmin }");
                     expect("admin", path(admin.body(), "data", "secAdmin"), admin.body());
+                    Wire.Reply anonymous = Wire.post(client, json, authority, Map.of(), "{ secOwn }");
+                    expect("UNAUTHENTICATED", path(anonymous.body(), "errors", 0, "extensions", "code"), anonymous.body());
+                    Wire.Reply ownUser = Wire.post(client, json, authority, alice, "{ secOwn }");
+                    expect("FORBIDDEN", path(ownUser.body(), "errors", 0, "extensions", "code"), ownUser.body());
+                    Wire.Reply ownAdmin = Wire.post(client, json, authority, Map.of("X-User", "root", "X-Roles", "ROLE_ADMIN"), "{ secOwn }");
+                    expect("own", path(ownAdmin.body(), "data", "secOwn"), ownAdmin.body());
                 }
                 case "contract-guard-copied" -> {
                     for (String field : List.of("secContract", "secInherited")) {

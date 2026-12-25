@@ -226,6 +226,24 @@ class SecurityOptionsSpec extends Specification {
         messages.any { it.contains('SecurityOptionsSpec\$ExpressionQueries gated()') && it.contains('Query.gated') && it.contains('expression value') && it.contains('does not evaluate expressions') }
     }
 
+    void "an expression on the class fails the startup also when the method has plain values, as a route then answers nobody"() {
+        when:
+        start('SecurityOptionsSpec.replacedExpression', EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        causeMessages(e).any { it.contains('ReplacedExpressionQueries gated()') && it.contains('expression value') }
+    }
+
+    void "an expression on the method is rejected also when the class has plain values"() {
+        when:
+        start('SecurityOptionsSpec.methodExpression', EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        causeMessages(e).any { it.contains('MethodExpressionQueries gated()') && it.contains('expression value') }
+    }
+
     void "with the module disabled an expression in @Secured is not looked at"() {
         when:
         def context = start('SecurityOptionsSpec.expression', EXPRESSION_SCHEMA, ['micronaut.graphql.tools.security.enabled': false])
@@ -295,6 +313,30 @@ class SecurityOptionsSpec extends Specification {
     @GraphQLRootResolver
     @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.expression')
     static class ExpressionQueries {
+
+        @Secured('''#{user.name == 'x'}''')
+        String gated() {
+            'gated'
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Secured('''#{user.name == 'x'}''')
+    @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.replacedExpression')
+    static class ReplacedExpressionQueries {
+
+        @Secured('ROLE_ADMIN')
+        String gated() {
+            'gated'
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Secured('ROLE_ADMIN')
+    @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.methodExpression')
+    static class MethodExpressionQueries {
 
         @Secured('''#{user.name == 'x'}''')
         String gated() {

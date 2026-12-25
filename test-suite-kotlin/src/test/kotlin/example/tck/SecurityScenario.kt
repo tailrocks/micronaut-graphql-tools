@@ -99,6 +99,20 @@ class RecordingHook : GraphQLRootFieldsHook {
 }
 // end::root-fields-hook[]
 
+// A rule of the application: the annotation carries @Secured.
+@Retention(AnnotationRetention.RUNTIME)
+@Secured("ROLE_ADMIN")
+annotation class AdminOnly
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "security")
+class SecurityOwnAnnotationQueries {
+
+    @AdminOnly
+    fun secOwn(): String = "own"
+}
+
 // The guard sits on the contract methods only; the beans below carry none.
 interface SecurityContract {
 
