@@ -87,6 +87,29 @@ type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instan
         Language.GROOVY | 'groovy'  | new GroovyInMemoryCompiler()
     }
 
+    def "the generated Groovy binding index compiles when Groovy spells the getter of a field otherwise: #type"() {
+        given:
+        Path schema = Files.writeString(dir.resolve("capital-${System.nanoTime()}.graphqls"),
+                "directive @hidden on FIELD_DEFINITION\n${types}\ntype Query { box: Box }\n")
+        def options = Options.builder().packageName('example.generated').language(Language.GROOVY)
+                .resolverPackage('example.bindings').directiveAnnotations(['hidden': 'java.lang.Deprecated']).generateBindingIndex(true).build()
+
+        when:
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("capital-out-${System.nanoTime()}"))
+                .withOptions(options).build().generate().files()
+
+        then:
+        files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.groovy') } != null
+        new GroovyInMemoryCompiler().assertCompiles(files)
+
+        where:
+        type                  | types
+        'capital letters'     | 'type Box { Upper: String X: String URL: String Return2: Int }'
+        'a second capital'    | 'type Box { aB: String iOSVersion: String }'
+        'guarded fields'      | 'type Box { Upper: String @hidden aB: String @hidden URL: String @hidden }'
+        'an interface'        | 'interface Shape { Upper: String aB: String }\ntype Box implements Shape { Upper: String aB: String }'
+    }
+
     def "a contract template cannot overwrite the fixed generated index class"() {
         given:
         Path schema = Files.writeString(dir.resolve('collision.graphqls'), 'type Query { search: String }')
