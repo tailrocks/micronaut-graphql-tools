@@ -51,6 +51,7 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
     private final GraphQLCodec codec;
     private final TaskScheduler scheduler;
     private final Duration ackTimeout;
+    private final @Nullable Duration idleTimeout;
     private final int maxPendingResults;
     private final String path;
     private final @Nullable Consumer<MutableHttpRequest<?>> handshake;
@@ -62,20 +63,23 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
      * @param codec      the codec of requests and responses
      * @param scheduler  the scheduler of the acknowledgement timeout
      * @param ackTimeout how long a subscription waits for {@code connection_ack}
+     * @param idleTimeout the {@code read-idle-timeout} of the transport, or {@code null} when it has none
      * @param maxPendingResults the maximum number of subscription results waiting for delivery
      * @param path       the path of the WebSocket endpoint
      */
     public DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
-                                         int maxPendingResults, String path) {
-        this(transport, codec, scheduler, ackTimeout, maxPendingResults, path, null);
+                                         @Nullable Duration idleTimeout, int maxPendingResults, String path) {
+        this(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path, null);
     }
 
     private DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
-                                          int maxPendingResults, String path, @Nullable Consumer<MutableHttpRequest<?>> handshake) {
+                                          @Nullable Duration idleTimeout, int maxPendingResults, String path,
+                                          @Nullable Consumer<MutableHttpRequest<?>> handshake) {
         this.transport = transport;
         this.codec = codec;
         this.scheduler = scheduler;
         this.ackTimeout = ackTimeout;
+        this.idleTimeout = idleTimeout;
         this.maxPendingResults = maxPendingResults;
         this.path = path;
         this.handshake = handshake;
@@ -90,7 +94,7 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
      * @return the client
      */
     public GraphQLWebSocketClient bound(String serverPath, SessionHandshake session) {
-        return new DefaultGraphQLWebSocketClient(transport, codec, scheduler, ackTimeout, maxPendingResults, path,
+        return new DefaultGraphQLWebSocketClient(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path,
                 http -> session.apply(http, serverPath));
     }
 
@@ -176,8 +180,8 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
                 if (customizer != null) {
                     customizer.accept(http);
                 }
-                connection = new SubscriptionConnection<>(transport, http, codec, scheduler, ackTimeout, maxPendingResults, init, subscribe, decoder,
-                        subscriber);
+                connection = new SubscriptionConnection<>(transport, http, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, init,
+                        subscribe, decoder, subscriber);
             } catch (RuntimeException e) {
                 subscriber.onSubscribe(NoSubscription.INSTANCE);
                 subscriber.onError(e);
