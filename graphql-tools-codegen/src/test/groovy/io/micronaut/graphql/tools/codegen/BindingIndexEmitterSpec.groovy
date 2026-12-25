@@ -68,6 +68,27 @@ type Query { search(filter: Filter, limit: Int!, enabled: Boolean, stamp: Instan
         Language.GROOVY | 'groovy' | new GroovyInMemoryCompiler()
     }
 
+    def "the generated Groovy binding index compiles when fields of a type have arguments, environment: #environment"() {
+        given:
+        Path schema = Files.writeString(dir.resolve('arguments.graphqls'), '''
+type Shelf { count(after: Int, tags: [Int]): Int first(prefix: String!): String }
+type Query { shelf: Shelf find(limit: Int): Int }
+''')
+        def options = Options.builder().packageName('example.generated').language(Language.GROOVY)
+                .resolverPackage('example.bindings').environmentParameter(environment).generateBindingIndex(true).build()
+
+        when:
+        def files = GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve('arguments-out'))
+                .withOptions(options).build().generate().files()
+
+        then:
+        files.find { it.path().endsWith('GraphQLGeneratedBindingsIndex.groovy') } != null
+        new GroovyInMemoryCompiler().assertCompiles(files)
+
+        where:
+        environment << [false, true]
+    }
+
     def "a contract template cannot overwrite the fixed generated index class"() {
         given:
         Path schema = Files.writeString(dir.resolve('collision.graphqls'), 'type Query { search: String }')

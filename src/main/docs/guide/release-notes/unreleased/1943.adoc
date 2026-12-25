@@ -1,0 +1,1 @@
+* The binding index that the generator writes for Groovy (option `generateBindingIndex`) compiles when a field of an object type has arguments. Before, the static compiler of Groovy 4 rejected it.
