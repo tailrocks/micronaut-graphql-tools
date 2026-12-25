@@ -64,7 +64,7 @@ A list is a list of strings in Gradle (`excludes = listOf("**/draft/**")`) and a
 
 | `optionalForNullable` | `true` or `false` | `false`; `true` returns `Optional` of a nullable type
 
-| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in whichever member the field generates, never both: the model property for a field no resolver method resolves, or the contract method for a field in `resolverFields` or with arguments, which leaves the model without the property (mode `SERVER`); to wrap a contract method of a field without arguments, list it in `resolverFields` too
+| `dataFetcherResultFields` | list of `Type.field` or `Type.field[]` | empty; wraps the value, or each element of a list field with `[]`, in `graphql.execution.DataFetcherResult`, in whichever member the field generates, never both: the model property for a field no resolver method resolves (a type that `interfaceTypes` selects has no such property, so list its field in `resolverFields`), or the contract method for a field in `resolverFields` or with arguments, which leaves the model without the property (mode `SERVER`); to wrap a contract method of a field without arguments, list it in `resolverFields` too
 
 | `directiveAnnotations` | map from a directive name (without `@`) to an annotation text, with `{{argument}}` placeholders | empty; mode `SERVER`; adds the annotation where the schema applies the directive
 
@@ -155,7 +155,7 @@ The Gradle plugin sets the options that only client mode reads inside the block 
 | the operation directories | `client { operations { dirs } }`
 |===
 
-Maven names are unchanged. The table above is the string form of the options, which the Maven plugin takes. The Gradle plugin sets `typeMappings` for the field coordinates only, and the scalar options `typeMappings.<Name>`, `scalarWireForms.<Name>` and `scalarCodecs.<Name>` come from one `scalars { register("<Name>") { type; wireForm; codec } }` block, see <<codegenClientScalars,Custom scalars>>.
+Maven names are unchanged. The table above is the string form of the options, which the Maven plugin takes. The Gradle plugin sets `typeMappings` for the field coordinates (`Type.field`) and for the classes of object, interface, union, enum and input types, and the scalar options `typeMappings.<Name>`, `scalarWireForms.<Name>` and `scalarCodecs.<Name>` come from one `scalars { register("<Name>") { type; wireForm; codec } }` block, see <<codegenClientScalars,Custom scalars>>.
 
 The option `identifierMappings` is described under <<codegenKeywordNames,Keyword names>>. It maps names, not types: the type of a field, including the type of an `ID` field, is set by `typeMappings` (see <<codegenIdScalar,The ID scalar>>). The default generated type of each built-in and preset scalar is in <<codegenScalars,Scalars and their generated types>>, the constant name of an enum value is in <<codegenEnumNames,Enum constant names>> and the shape of a `@oneOf` input is in <<codegenOneOf,The @oneOf input objects>>.
 
