@@ -99,7 +99,7 @@ final class BindingIndexEmitter {
                 String registration = contract.operation() == null ? "typeResolver" : "root";
                 register.addStatement("registrar.$L($S, $T.class, $S, $L, $L, $S, $L)", registration,
                         method.coordinate().toString(), JavaTypes.className(contract.names()), method.name(),
-                        javaParameterTypes(contract, method), javaParameterPlan(contract, method), method.origin().toString(),
+                        javaParameterTypes(contract, method, groovy), javaParameterPlan(contract, method), method.origin().toString(),
                         javaResolverCall(contract, method, javaTypes));
             }
         }
@@ -197,12 +197,14 @@ final class BindingIndexEmitter {
         return CodeBlock.of("$T.of($L)", List.class, values.build());
     }
 
-    private static CodeBlock javaParameterTypes(ResolverContract contract, ContractMethod method) {
+    private static CodeBlock javaParameterTypes(ResolverContract contract, ContractMethod method, boolean groovy) {
+        // the static compiler of Groovy 4 finds no element type for List.of when a bare class literal stands beside a cast one
+        CodeBlock cast = groovy ? CodeBlock.of("($T) ", CLASS_ANY) : CodeBlock.of("");
         CodeBlock.Builder values = CodeBlock.builder();
         JavaTypes types = new JavaTypes("");
         boolean first = true;
         if (contract.source() != null) {
-            values.add("$T.class", JavaTypes.className(contract.source()));
+            values.add("$L$T.class", cast, JavaTypes.className(contract.source()));
             first = false;
         }
         for (Argument argument : method.arguments()) {
@@ -214,7 +216,7 @@ final class BindingIndexEmitter {
             first = false;
         }
         if (method.environment()) {
-            values.add("$L$T.class", first ? "" : ", ", ClassName.get("graphql.schema", "DataFetchingEnvironment"));
+            values.add("$L$L$T.class", first ? "" : ", ", cast, ClassName.get("graphql.schema", "DataFetchingEnvironment"));
         }
         return CodeBlock.of("$T.of($L)", List.class, values.build());
     }
