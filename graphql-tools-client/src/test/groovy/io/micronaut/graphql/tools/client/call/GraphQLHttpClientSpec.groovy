@@ -469,6 +469,21 @@ class GraphQLHttpClientSpec extends Specification {
         server.last().uri() == '/api/graphql?query=%7B%20a%20%7D'
     }
 
+    void "a GET request adds its parameters to the query string of the endpoint"() {
+        when:
+        clients.queried.executeBlocking(GraphQLRequest.builder().document('{ a }').httpMethod(HttpMethod.GET).build())
+
+        then:
+        server.last().uri() == '/api/graphql?tenant=a&query=%7B%20a%20%7D'
+        server.last().parameters() == [tenant: ['a'], query: ['{ a }']]
+
+        when:
+        clients.queried.executeBlocking(query())
+
+        then:
+        server.last().uri() == '/api/graphql?tenant=a'
+    }
+
     void "the endpoint of the annotation is requested under the path of the service"() {
         when:
         clients.prefixed.executeBlocking(query())
