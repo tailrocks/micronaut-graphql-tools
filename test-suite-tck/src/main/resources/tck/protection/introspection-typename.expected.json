@@ -1,0 +1,22 @@
+{
+  "errors": [
+    {
+      "message": "@any",
+      "locations": [
+        {
+          "line": 1,
+          "column": 3
+        }
+      ],
+      "path": [
+        "__type"
+      ],
+      "extensions": {
+        "classification": "IntrospectionDisabled"
+      }
+    }
+  ],
+  "data": {
+    "__type": null
+  }
+}
