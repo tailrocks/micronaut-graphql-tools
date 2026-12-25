@@ -1,0 +1,1 @@
+* The guide now says that with the Netty client a cancelled or interrupted call keeps its connection, and its place in the pool, until the server answers or the `read-timeout` passes. Leave a `read-timeout` set; the JDK client closes the connection at once.
