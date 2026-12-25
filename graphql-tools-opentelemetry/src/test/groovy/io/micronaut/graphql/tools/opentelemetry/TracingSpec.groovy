@@ -25,6 +25,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import graphql.schema.FieldCoordinates
 import graphql.schema.GraphQLSchema
@@ -138,6 +139,29 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
         field     | kind
         'held'    | 'blocks'
         'pending' | 'returns a future'
+    }
+
+    void "an Error from a resolver after the timeout leaves no span current on the thread that ran the operation"() {
+        given: 'two threads: one runs the operation, the other answers the timeout'
+        OpenTelemetryFixtures.Query.release = new CountDownLatch(1)
+        start('OpenTelemetryTracing', ['micronaut.executors.two.type': 'fixed', 'micronaut.executors.two.n-threads': 2,
+                             'micronaut.graphql.tools.execution.executor': 'two', 'micronaut.graphql.tools.execution.timeout': '300ms'])
+        def executor = context.getBean(ExecutorService, Qualifiers.byName('two'))
+
+        when:
+        def result = run('query Slow { heldThenOutOfMemory }', 'Slow')
+        OpenTelemetryFixtures.Query.release.countDown()
+
+        and: 'a task on each of the two threads, which waits for the other one'
+        def both = new CyclicBarrier(2)
+        def current = (1..2).collect {
+            executor.submit({ both.await(10, TimeUnit.SECONDS); Span.current().spanContext.valid } as Callable)
+        }*.get(20, TimeUnit.SECONDS)
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        current == [false, false]
+        finished().size() == 1
     }
 
     void "an operation whose resolver runs another one with a copy of its context has its span ended, with a timeout"() {

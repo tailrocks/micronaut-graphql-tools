@@ -103,6 +103,11 @@ class OpenTelemetryFixtures {
             return 'late'
         }
 
+        String heldThenOutOfMemory() {
+            release.await(30, TimeUnit.SECONDS)
+            throw new OutOfMemoryError('thrown on purpose')
+        }
+
         CompletionStage<String> pending() {
             return new CompletableFuture<String>()
         }
