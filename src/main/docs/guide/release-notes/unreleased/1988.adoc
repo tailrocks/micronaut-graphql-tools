@@ -1,0 +1,1 @@
+* The description in the published POM files says "pre-release preview" only for a version with a suffix, such as a milestone or a release candidate. Every POM file still says that the module is not an official Micronaut Foundation release.
