@@ -42,6 +42,15 @@ public interface AnnotationView {
     /**
      * @param annotation the binary name of an annotation
      * @param member     the member name
+     * @return the strings of a member that holds an array of strings or of enum constants; empty when the element has none
+     */
+    default List<String> stringValues(String annotation, String member) {
+        return stringValue(annotation, member).stream().toList();
+    }
+
+    /**
+     * @param annotation the binary name of an annotation
+     * @param member     the member name
      * @return the binary names of the classes in a class-valued member
      */
     List<String> classValues(String annotation, String member);

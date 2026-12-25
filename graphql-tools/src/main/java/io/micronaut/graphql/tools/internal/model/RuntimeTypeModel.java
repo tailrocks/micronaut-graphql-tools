@@ -162,6 +162,11 @@ public final class RuntimeTypeModel implements TypeModel {
         }
 
         @Override
+        public List<String> stringValues(String annotation, String member) {
+            return List.of(metadata.stringValues(annotation, member));
+        }
+
+        @Override
         public List<String> classValues(String annotation, String member) {
             return Arrays.stream(metadata.classValues(annotation, member)).map(Class::getName).toList();
         }
@@ -197,6 +202,11 @@ public final class RuntimeTypeModel implements TypeModel {
         @Override
         public Optional<String> stringValue(String annotation, String member) {
             return resolved().stringValue(annotation, member);
+        }
+
+        @Override
+        public List<String> stringValues(String annotation, String member) {
+            return resolved().stringValues(annotation, member);
         }
 
         @Override

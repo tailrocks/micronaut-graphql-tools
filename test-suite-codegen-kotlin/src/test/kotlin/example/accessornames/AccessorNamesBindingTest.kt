@@ -22,6 +22,8 @@ import graphql.GraphQL
 import graphql.schema.GraphQLSchema
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
+import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -67,6 +69,43 @@ class AccessorNamesBindingTest {
             assertEquals(tagged, data["accessorPhone"])
             assertEquals(mapOf("__typename" to "AccessorPhone") + tagged, data["accessorTagged"])
         }
+    }
+
+    // A property that names its own field on the getter: kapt calls the property after the getter and KSP keeps its name, and both bind it
+    @Test
+    fun aPropertyThatNamesItsOwnFieldOnTheGetterBindsIt() {
+        ApplicationContext.run(mapOf(
+            "accessor-names.probe" to "annotated",
+            "micronaut.graphql.tools.schema.locations" to "classpath:graphql/schema.graphqls,classpath:accessor-names-annotated/query.graphqls",
+            "micronaut.graphql.tools.strict" to "false",
+            "micronaut.graphql.tools.manifest.enabled" to "false",
+            "micronaut.graphql.tools.allow.inert-directives" to emptyList<String>(),
+        )).use { context ->
+            val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+                .execute("{ annotatedDevice { iOSVersion aB Upper X isGift xIndex } }")
+
+            assertTrue(result.errors.isEmpty(), result.errors.toString())
+            val data = checkNotNull(result.getData<Map<String, Any>>())
+            assertEquals(
+                mapOf("iOSVersion" to "iOSVersion", "aB" to "aB", "Upper" to "Upper", "X" to "X", "isGift" to true, "xIndex" to "xIndex"),
+                data["annotatedDevice"])
+        }
+    }
+
+    @Introspected
+    data class AnnotatedDevice(
+        @get:GraphQLField("iOSVersion") val iOSVersion: String?,
+        @get:GraphQLField("aB") val aB: String?,
+        @get:GraphQLField("Upper") val Upper: String?,
+        @get:GraphQLField("X") var X: String?,
+        @get:GraphQLField("isGift") val isGift: Boolean,
+        @get:GraphQLField("xIndex") @set:GraphQLField("xIndex") var xIndex: String?)
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "annotated")
+    @GraphQLRootResolver
+    class AnnotatedQueries {
+        fun annotatedDevice() = AnnotatedDevice("iOSVersion", "aB", "Upper", "X", true, "xIndex")
     }
 
     class HandWrittenDevice : AccessorDevice {
