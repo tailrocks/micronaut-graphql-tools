@@ -16,10 +16,15 @@
 package io.micronaut.graphql.tools.internal;
 
 import graphql.GraphQL;
+import graphql.GraphqlErrorBuilder;
+import graphql.execution.DataFetcherResult;
 import graphql.execution.preparsed.NoOpPreparsedDocumentProvider;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
 import graphql.execution.instrumentation.ChainedInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
+import graphql.introspection.IntrospectionDisabledError;
+import graphql.schema.DataFetcher;
+import graphql.schema.FieldCoordinates;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.visibility.NoIntrospectionGraphqlFieldVisibility;
 import io.micronaut.context.annotation.Factory;
@@ -83,6 +88,16 @@ import java.util.List;
 @Factory
 public final class GraphQLFactory {
 
+    // the message and the classification of graphql-java's own refusal
+    private static final IntrospectionDisabledError INTROSPECTION_DISABLED = new IntrospectionDisabledError(null);
+
+    private static final DataFetcher<Object> REFUSED_INTROSPECTION = environment -> DataFetcherResult.newResult()
+            .error(GraphqlErrorBuilder.newError(environment)
+                    .message(INTROSPECTION_DISABLED.getMessage())
+                    .errorType(INTROSPECTION_DISABLED.getErrorType())
+                    .build())
+            .build();
+
     /**
      * Binds the application's type definitions and model metadata into the library schema.
      *
@@ -119,9 +134,7 @@ public final class GraphQLFactory {
                            List<GraphQLProtectionListener> protectionListeners) {
         GraphQLToolsConfiguration.ProtectionConfiguration protection = configuration.getProtection();
         if (!protection.isIntrospection()) {
-            GraphQLSchema bound = graphQLSchema;
-            graphQLSchema = bound.transform(schema -> schema.codeRegistry(bound.getCodeRegistry()
-                    .transform(registry -> registry.fieldVisibility(NoIntrospectionGraphqlFieldVisibility.NO_INTROSPECTION_FIELD_VISIBILITY))));
+            graphQLSchema = withoutIntrospection(graphQLSchema);
         }
         GraphQL.Builder builder = GraphQL.newGraphQL(graphQLSchema)
                 .defaultDataFetcherExceptionHandler(exceptionHandler);
@@ -161,6 +174,16 @@ public final class GraphQLFactory {
         }
         PreparsedDocumentProvider guarded = new GetMutationGuard(fragmentLimit == null ? provider : fragmentLimit.answering(provider));
         return graphQL.transform(transformed -> transformed.preparsedDocumentProvider(guarded));
+    }
+
+    // The visibility hides the fields of the introspection types, so a selection of them fails validation. A selection of only
+    // __typename below __schema or __type stays valid, so the two fields are also refused when they are fetched, at any depth:
+    // graphql-java has a refusal of its own, which on some of its lines covers only the top level of an operation.
+    private static GraphQLSchema withoutIntrospection(GraphQLSchema bound) {
+        return bound.transform(schema -> schema.codeRegistry(bound.getCodeRegistry().transform(registry -> registry
+                .fieldVisibility(NoIntrospectionGraphqlFieldVisibility.NO_INTROSPECTION_FIELD_VISIBILITY)
+                .systemDataFetcher(FieldCoordinates.systemCoordinates("__schema"), REFUSED_INTROSPECTION)
+                .systemDataFetcher(FieldCoordinates.systemCoordinates("__type"), REFUSED_INTROSPECTION))));
     }
 
     private static void addLimits(List<Instrumentation> chain, GraphQLToolsConfiguration.ProtectionConfiguration protection,
