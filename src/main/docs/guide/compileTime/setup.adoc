@@ -19,7 +19,7 @@ The compilation of this source set fails, and the build prints the code, the coo
 ----
 error: [argument-mismatch] Query.searchProfile: the parameter count binds no argument of Query.searchProfile (arguments: contains, limit).
     at example.drift.DriftedSearchProfileQuery#searchProfile(java.lang.String,java.lang.Integer)
-    schema src/main/resources/schema.graphqls:11:3
+    schema /path/to/project/src/main/resources/schema.graphqls:11:3
     fix: rename the parameter to an argument name, annotate it with @GraphQLArgument("<name>"), or add the argument to the schema
 ----
 
@@ -129,7 +129,7 @@ include::{samples}/codegen-application-maven/pom.xml[tags=plugin]
 
 === Switch the checks off
 
-`micronaut.graphql.tools.processor.checks=false` compiles without the checks and prints one note. Startup and the optional post-compile verifier still run every runtime check, so the switch only moves a finding from the compiler to one of those runs. Each sample passes it from a build property (`-PgraphqlChecks=false` for Gradle, `-Dgraphql.checks=false` for Maven), for example for Gradle with Java:
+`micronaut.graphql.tools.processor.checks=false` compiles without the checks. Startup and the optional post-compile verifier still run every runtime check of the resolvers. Neither validates the client operations. Each sample passes it from a build property (`-PgraphqlChecks=false` for Gradle, `-Dgraphql.checks=false` for Maven), for example for Gradle with Java:
 
 [source,kotlin]
 ----
