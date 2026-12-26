@@ -144,6 +144,22 @@ class JavaTimeScalarsSpec extends Specification {
         !e.message.contains('String')
     }
 
+    void "a string that cannot be written is named without its text: #scalar #format"() {
+        when:
+        TimeScalars.coercing(scalar, scalar.defaultName, format).serialize('held-back-value', CONTEXT, Locale.ROOT)
+
+        then:
+        def e = thrown(CoercingSerializeException)
+        e.message.startsWith(scalar.defaultName + ': ')
+        !e.message.contains('held-back-value')
+
+        where:
+        scalar                    | format
+        StandardScalar.LOCAL_DATE | null
+        StandardScalar.LOCAL_DATE | 'graphql-java-datetime'
+        StandardScalar.DURATION   | 'seconds'
+    }
+
     void "a pattern that cannot write the Java type fails when a value is written"() {
         when:
         TimeScalars.coercing(StandardScalar.LOCAL_DATE, 'LocalDate', 'HH:mm').serialize(LocalDate.of(2026, 12, 24), CONTEXT, Locale.ROOT)

@@ -65,7 +65,7 @@ final class TextCoercing<T> extends WireCoercing<T, String> {
     @Override
     protected String write(Object value) {
         if (!type.isInstance(value)) {
-            throw new IllegalArgumentException("cannot write " + describe(value) + ", expected a value to write as " + expected);
+            throw new IllegalArgumentException("cannot write " + describeOutput(value) + ", expected a value to write as " + expected);
         }
         try {
             return writer.apply(type.cast(value));

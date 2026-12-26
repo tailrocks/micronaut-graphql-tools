@@ -21,6 +21,8 @@ import graphql.execution.DataFetcherResult
 import graphql.schema.DataFetchingEnvironment
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
+import io.micronaut.graphql.tools.annotation.GraphQLIgnore
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
 import io.micronaut.graphql.tools.annotation.GraphQLType
@@ -118,6 +120,17 @@ class EchoLoader implements BatchLoader<Integer, String> {
     }
 }
 
+/** The schema has no value for {@code UNLISTED}, so a field cannot write it; its text must not reach a client. */
+@Introspected
+enum Shade {
+    LIGHT, DARK, @GraphQLIgnore UNLISTED
+
+    @Override
+    String toString() {
+        return 'secret internal detail'
+    }
+}
+
 class TickFailure extends RuntimeException {
     TickFailure() {
         super('secret internal detail')
@@ -209,6 +222,10 @@ class WebSocketQueries {
     int echoLoaderKeys() {
         return cancelled.echoKeys.get()
     }
+
+    Shade shade() {
+        return Shade.UNLISTED
+    }
 }
 
 @CompileStatic
@@ -255,6 +272,10 @@ class WebSocketSubscriptions {
 
     Flux<Tick> brokenEvent() {
         return Flux.just(new Tick(1, true))
+    }
+
+    Publisher<Shade> shades() {
+        return Flux.just(Shade.UNLISTED)
     }
 
     Publisher<Integer> tickNumbers() {

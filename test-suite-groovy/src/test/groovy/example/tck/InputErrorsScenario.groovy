@@ -17,6 +17,7 @@ package example.tck
 
 import graphql.language.StringValue
 import graphql.schema.Coercing
+import graphql.schema.CoercingParseValueException
 import graphql.schema.GraphQLScalarType
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Bean
@@ -52,9 +53,39 @@ class Guarded {
 }
 
 @CompileStatic
+class Docket {
+    final String text
+
+    Docket(String text) {
+        this.text = text
+    }
+}
+
+@CompileStatic
 @Factory
 @Requires(property = 'tck.scenario', value = 'input-errors')
 class InputErrorsScalars {
+
+    @Bean
+    @Singleton
+    GraphQLScalarMapping docket() {
+        return GraphQLScalarMapping.builder(GraphQLScalarType.newScalar().name('Docket').coercing(new Coercing<Object, Object>() {
+            @Override
+            Object serialize(Object value) {
+                throw new CoercingParseValueException('internal docket detail')
+            }
+
+            @Override
+            Object parseValue(Object value) {
+                throw new CoercingParseValueException('the docket is refused')
+            }
+
+            @Override
+            Object parseLiteral(Object value) {
+                throw new CoercingParseValueException('the docket is refused')
+            }
+        }).build()).outputClasses(Docket).inputClasses(Docket).build()
+    }
 
     @Bean
     @Singleton
@@ -131,5 +162,13 @@ class InputErrorsQueries {
 
     String guarded(Guarded guarded) {
         return 'unreachable'
+    }
+
+    Docket docket() {
+        return new Docket('internal docket detail')
+    }
+
+    String docketed(Docket at) {
+        return at.text
     }
 }

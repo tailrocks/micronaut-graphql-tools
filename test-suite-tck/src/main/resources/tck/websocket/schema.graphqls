@@ -18,6 +18,13 @@ extend type Query {
   cancelledOperations: [String!]!
   # how many keys the batch function of the echo loader received, over all batches
   echoLoaderKeys: Int!
+  # the resolver returns a text that is no value of the enum
+  shade: Shade
+}
+
+enum Shade {
+  LIGHT
+  DARK
 }
 
 # The example schema has a schema definition, which does not name a subscription type.
@@ -49,6 +56,8 @@ type Subscription {
   tickNumbers: Int!
   asyncNames: String
   wrappedTick: Tick
+  # emits one event whose value is no value of the enum
+  shades: Shade
 }
 
 # The fields of an event say where and in what context it is resolved.
