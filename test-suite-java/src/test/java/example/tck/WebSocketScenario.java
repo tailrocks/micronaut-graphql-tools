@@ -20,6 +20,8 @@ import graphql.GraphqlErrorBuilder;
 import graphql.execution.DataFetcherResult;
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Introspected;
+import io.micronaut.graphql.tools.annotation.GraphQLIgnore;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate;
 import io.micronaut.graphql.tools.annotation.GraphQLType;
@@ -124,6 +126,17 @@ public final class WebSocketScenario {
         }
     }
 
+    /** The schema has no value for {@code UNLISTED}, so a field cannot write it; its text must not reach a client. */
+    @Introspected
+    public enum Shade {
+        LIGHT, DARK, @GraphQLIgnore UNLISTED;
+
+        @Override
+        public String toString() {
+            return "secret internal detail";
+        }
+    }
+
     public static class TickFailure extends RuntimeException {
 
         public TickFailure() {
@@ -212,6 +225,10 @@ public final class WebSocketScenario {
         public int echoLoaderKeys() {
             return cancelled.echoKeys.get();
         }
+
+        public Shade shade() {
+            return Shade.UNLISTED;
+        }
     }
 
     @Singleton
@@ -262,6 +279,10 @@ public final class WebSocketScenario {
 
         public Flux<Tick> brokenEvent() {
             return Flux.just(new Tick(1, true));
+        }
+
+        public Publisher<Shade> shades() {
+            return Flux.just(Shade.UNLISTED);
         }
 
         public Publisher<Integer> tickNumbers() {

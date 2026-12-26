@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {
+      "message": "the docket is refused",
+      "extensions": { "classification": "ValidationError" }
+    }
+  ]
+}
