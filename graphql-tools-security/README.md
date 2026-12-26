@@ -58,6 +58,6 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-security:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17. The tests are Spock specs in `src/test/groovy`:
+The module compiles with `--release 25`, so the check runs on JDK 25. The tests are Spock specs in `src/test/groovy`:
 `SecuritySpec` starts a server with Micronaut Security and calls it over HTTP and WebSocket, plus the architecture rules
 and `DocsPageSpec`.

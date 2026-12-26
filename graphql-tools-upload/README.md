@@ -55,6 +55,6 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-upload:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17. The tests are Spock specs in `src/test/groovy`:
+The module compiles with `--release 25`, so the check runs on JDK 25. The tests are Spock specs in `src/test/groovy`:
 `MultipartUploadSpec` starts a server and posts real multipart requests with Micronaut's HTTP client (the request shapes,
 the invalid requests, the route precedence and the executor), plus the architecture rules and `DocsPageSpec`.

@@ -70,7 +70,7 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-scalars:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17. The tests are Spock specs in `src/test/groovy`:
+The module compiles with `--release 25`, so the check runs on JDK 25. The tests are Spock specs in `src/test/groovy`:
 a table of values for each `java.time` scalar, the binding of a schema, the JSON scalar on Micronaut Serialization, the
 configuration errors and the architecture rules. `DocsPageSpec` reads `src/main/docs/guide/scalars.adoc` and fails when
 the table of the page and `StandardScalar` disagree.

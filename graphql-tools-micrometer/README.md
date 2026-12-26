@@ -68,7 +68,7 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-micrometer:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17. The tests are Spock specs in `src/test/groovy`: the
+The module compiles with `--release 25`, so the check runs on JDK 25. The tests are Spock specs in `src/test/groovy`: the
 server and client timers and their tags, the cardinality cap (also under concurrent requests), `@Timed` resolvers, the DataLoader
 counters, the beans the module creates and the architecture rules. `DocsPageSpec` reads `src/main/docs/guide/observability.adoc` and fails
 when the page and the constants disagree.

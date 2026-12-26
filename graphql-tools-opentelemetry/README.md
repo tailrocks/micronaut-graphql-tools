@@ -72,7 +72,7 @@ Run from the repository root:
 ./gradlew :micronaut-graphql-tools-opentelemetry:check
 ```
 
-The module compiles with `--release 17`, so the check also runs on JDK 17. The Spock specs in `src/test/groovy` cover request and
+The module compiles with `--release 25`, so the check runs on JDK 25. The Spock specs in `src/test/groovy` cover request and
 selected-field spans, GraphQL attributes on named and anonymous real HTTP client spans, and caller-span safety when the HTTP path is
 excluded. Other tests cover `@NewSpan` resolvers and the HTTP server span as the parent. They also test the beans created with each
 module alone and with both modules (exactly one `Instrumentation`) and check the architecture rules. `DocsPageSpec` reads

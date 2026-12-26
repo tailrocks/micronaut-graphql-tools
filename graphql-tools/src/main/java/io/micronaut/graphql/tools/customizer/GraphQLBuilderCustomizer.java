@@ -32,7 +32,9 @@ import io.micronaut.core.annotation.NonNull;
  * <p>Do not use a customizer for instrumentation: the library collects every
  * {@link graphql.execution.instrumentation.Instrumentation} bean, orders them like the customizers, and installs one as it is
  * or several in a {@link graphql.execution.instrumentation.ChainedInstrumentation}, before the customizers run. With no
- * such bean it installs none. A customizer that calls {@code instrumentation(...)} replaces what the beans installed.</p>
+ * such bean, no {@code GraphQLProtectionListener} bean, no limit on fragment definitions, no depth or complexity limit and
+ * no field timeout it installs none. A customizer that calls {@code instrumentation(...)} replaces all of it, the limits, their measurement and the field
+ * timeouts included.</p>
  *
  * <p>An application that provides its own {@code GraphQL} bean gets none from the library, so these beans are not
  * called; such an application configures its builder itself. The library never calls
