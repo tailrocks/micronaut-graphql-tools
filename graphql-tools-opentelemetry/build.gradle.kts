@@ -17,6 +17,8 @@ dependencies {
     testImplementation(projects.micronautGraphqlToolsMicrometer)
     testImplementation(projects.micronautGraphqlToolsClient)
     testImplementation(projects.micronautGraphqlTools)
+    // for the request span of a multipart request whose body arrives late
+    testImplementation(projects.micronautGraphqlToolsUpload)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
