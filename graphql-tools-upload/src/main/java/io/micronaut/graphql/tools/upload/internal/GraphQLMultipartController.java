@@ -24,6 +24,8 @@ import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.async.propagation.ReactivePropagation;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.graphql.tools.internal.http.GraphQLHttpResponses;
 import io.micronaut.graphql.tools.upload.GraphQLUpload;
@@ -90,10 +92,13 @@ public final class GraphQLMultipartController {
     @Post(consumes = MediaType.MULTIPART_FORM_DATA, produces = MediaType.ALL, single = true)
     public Publisher<MutableHttpResponse<String>> post(@Body MultipartBody body, HttpRequest<?> request) {
         MediaType type = GraphQLHttpResponses.negotiate(request);
+        // A part that arrives after this method has returned is signalled on a network thread, which does not hold the
+        // context of the request: the signals of the body, and with them the start of the operation, run in the one held now.
+        Publisher<CompletedPart> parts = ReactivePropagation.propagate(PropagatedContext.getOrEmpty(), body);
         return Mono.defer(() -> {
             List<CompletedPart> received = new ArrayList<>();
             // A refused Accept still reads and discards every part: an upload that nobody reads leaks its buffers.
-            return Flux.from(body).doOnNext(received::add)
+            return Flux.from(parts).doOnNext(received::add)
                     .then(Mono.defer(() -> type == null ? Mono.just(GraphQLHttpResponses.notAcceptable()) : execute(received, request, type)))
                     .onErrorResume(InvalidMultipartRequestException.class, e -> Mono.just(type == null ? GraphQLHttpResponses.notAcceptable() : invalid(e, type)))
                     .doFinally(signal -> discard(received));
