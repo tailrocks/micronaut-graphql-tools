@@ -198,7 +198,7 @@ throws is never kept; each pass still compares the result with its own expectati
 own verifier result with it. Each startup keeps its own class loader and context, which are closed when it ends.
 
 The verdict files are shared by the three languages. A file under `expected/<lang>/` says that one language differs; it fails the
-corpus unless `corpus-language-differences.txt` lists it (`<case> <lang> <file> <reason>`). That list is empty and may only shrink.
+corpus unless `corpus-language-differences.txt` lists it (`<case> <lang> <file> <reason>`). That list has one entry and may only shrink.
 A completeness gap of one language goes in `corpus-divergences.txt` with the language in the second column.
 
 Adding a Kotlin case is adding a `kotlin/` directory (and the tag `lang:all`, with a `java/` and a `groovy/` directory next to it);

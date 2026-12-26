@@ -31,7 +31,7 @@ The visitor (package `io.micronaut.graphql.tools.visitor`):
   method (inline, or an operation of the client directory), asks `graphql-tools-binding` (`binding.internal.client`) to assemble and validate it, writes the
   result as `GraphQLOperationMetadata` on the method with `Element#annotate`, and reports each finding with its code, the method and the position in the document. The rules live in the
   binding module so that the code generator can reuse them. It builds the client schema on a thread with a large stack and keeps its state per `start()`, like the other visitor (`VisitorArchitectureSpec` covers both).
-- `ProcessorOptions`: the nine options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
+- `ProcessorOptions`: the ten options, `micronaut.graphql.tools.processor.schema.dirs` (directories joined with the path
   separator), `micronaut.graphql.tools.processor.module.dir` (the directory of the module that sets `schema.dirs`, see
   "Resolvers in several modules"), `micronaut.graphql.tools.processor.checks` (`true` or `false`),
   `micronaut.graphql.tools.processor.resolver.accessor.prefixes` (`true` or `false`, the runtime
@@ -81,7 +81,7 @@ its own sources and its classpath, so the checks split in two:
   `micronaut.graphql.tools.processor.schema.dirs` to the directory that holds the schema, for example the source directory of the
   schema module. A schema that only exists inside a jar on the classpath (`classpath*:` at startup) cannot be read by a compiler
   plug-in, so a module with resolvers and no directory fails with `processor-schema-not-configured`; the explicit way out is
-  `micronaut.graphql.tools.processor.checks=false`, and the startup still checks everything. The schema directory is an input of
+  `micronaut.graphql.tools.processor.checks=false`, and the startup still checks the resolvers. The schema directory is an input of
   every module that sets the option, so a schema edit reruns exactly those modules.
 - **A module that forgot the option.** Micronaut copies the options of a compilation into system properties, and a later
   compilation of the same JVM (the Gradle daemon and its compile workers, the Maven reactor) reads them when it sets none. A module
@@ -95,7 +95,7 @@ its own sources and its classpath, so the checks split in two:
     `schema.dirs` sees the earlier marker and fails with `processor-schema-not-configured`; set both options in every module.
   - A compiler that gives no output directory (kapt and KSP) cannot be compared and keeps the old behaviour.
   - `checks=false` is honoured as before, also when an earlier module left it behind: a module that forgot every option is then
-    compiled without checks, and the startup still checks every class.
+    compiled without checks, and the startup still checks every resolver class.
   - The marker is a directory that contains the output, so a module whose output lies inside the project directory of an earlier
     module (a root project that applies the processor, compiled before a subproject that forgot the options) is not told apart
     from it, which is one more reason to set the options in every module.
@@ -155,10 +155,9 @@ leg), `ParitySpec` (the soundness and completeness rules and the exception list)
   modules that are compiled one after the other. For Java and Groovy the runner compiles
   each case twice: with `checks=false`, which must succeed for every case (the escape hatch), and with the visitor on
   (`VisitorCompileTimeBinder`), whose errors and warnings must equal `expected/compile.txt`. It asserts them against the startup:
-  soundness (a compile error is a startup finding; the five documented exceptions to the soundness rule are in
-  `corpus-soundness-exceptions.txt`, each with a reason and a case under `exception/`) and completeness (the divergence list,
-  empty). A language that differs from the others in an expected file needs a line with a reason in
-  `corpus-language-differences.txt` (empty, and it may only shrink). `-Pcorpus.only='<regex>'` runs the cases that match.
+  soundness (a compile error is a startup finding; the documented exceptions to the soundness rule are in
+  `corpus-soundness-exceptions.txt`, each with a reason and a case under `exception/`) and completeness (the divergence list). A language that differs from the others in an expected file needs a line with a reason in
+  `corpus-language-differences.txt` (one entry, and it may only shrink). `-Pcorpus.only='<regex>'` runs the cases that match.
 - `./gradlew :micronaut-graphql-tools-processor:corpusUpdate` rewrites the expected files of the corpus from what the
   binders say (Java and Groovy). Review the diff.
 - The client corpus (`src/test/resources/client-corpus`, its README says how to add a case) holds the cases of `GraphQLClientVisitor`: a client interface in each

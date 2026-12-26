@@ -26,10 +26,11 @@ import java.util.List;
  * rejected operation. It is the place for what concerns every error: a correlation id in the extensions, translated
  * messages, dropping an error.
  *
- * <p>Every bean of this type is called once for each response that has at least one error, lowest order first
- * ({@link io.micronaut.core.annotation.Order @Order} on the class, or {@link io.micronaut.core.order.Ordered}); each gets the list that the
- * previous one returned. A response without an error never calls it. A customizer that throws is logged at ERROR and
- * skipped: the list stays as it was.</p>
+ * <p>Every bean of this type is called once for each result of an operation that has at least one error (over
+ * {@code graphql-transport-ws} also for each such event of a subscription and for a publisher that fails), lowest order
+ * first ({@link io.micronaut.core.annotation.Order @Order} on the class, or {@link io.micronaut.core.order.Ordered}); each
+ * gets the list that the previous one returned. A result without an error never calls it. A customizer that throws is
+ * logged at ERROR and skipped: the list stays as it was.</p>
  *
  * <p>Implement {@link io.micronaut.core.order.Ordered} or use {@code @Order}; lower runs first.</p>
  */

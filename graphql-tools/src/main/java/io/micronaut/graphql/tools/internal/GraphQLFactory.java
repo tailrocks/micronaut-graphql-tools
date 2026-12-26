@@ -65,8 +65,10 @@ import java.util.List;
  * {@code NonUniqueBeanException}. Revisit when Micronaut's {@code missingBeans} can ignore qualified beans. The
  * {@code GraphQLInvocation} needs no such rule and uses {@code @Secondary}.</p>
  *
- * <p>The {@code GraphQL} bean installs the application's {@code Instrumentation} beans: none when there is no bean, the bean
- * itself when there is one, and a {@code ChainedInstrumentation} in bean order when there are several. The
+ * <p>The {@code GraphQL} bean installs the application's {@code Instrumentation} beans and, after them, those of the limits,
+ * the protection listeners and the field timeout below: none when there is no bean, no limit, no listener and no field
+ * timeout, the instrumentation itself when there is one, and a {@code ChainedInstrumentation} in that order when there are
+ * several. The
  * {@code GraphQLBuilderCustomizer} beans run after that. The one bean that the library adds itself is
  * {@code ObserverInstrumentation}, which exists when a module contributes a {@code RequestObserver} bean (the metrics and
  * the tracing modules do), however many observers there are.</p>

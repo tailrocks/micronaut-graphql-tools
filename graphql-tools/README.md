@@ -97,8 +97,8 @@ Run from the repository root (see `mise.toml`):
 ./gradlew :micronaut-graphql-tools:check
 ```
 
-The library compiles to Java 17 bytecode and supports JDK 17. On JDK 17 run the library and its binding module only; the
-processor and the test suites need JDK 21 or newer:
+The library compiles to Java 17 bytecode and supports JDK 17. On JDK 17 run the `check` of the library modules only; the
+test suites need JDK 21 or newer:
 
 ```
 ./gradlew :micronaut-graphql-tools:check :micronaut-graphql-tools-binding:check

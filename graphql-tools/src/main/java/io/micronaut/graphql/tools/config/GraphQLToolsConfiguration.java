@@ -927,7 +927,8 @@ public class GraphQLToolsConfiguration {
 
     /**
      * What the checks accept, under {@value GraphQLToolsConfiguration#PREFIX}.allow. Every entry is validated at
-     * startup; an entry that no longer applies fails it, so the lists cannot go stale.
+     * startup; an entry that no longer applies fails it, except one of the inert directives that is declared and no longer
+     * applied.
      */
     @ConfigurationProperties("allow")
     public static class AllowConfiguration {
@@ -970,7 +971,7 @@ public class GraphQLToolsConfiguration {
          * Sets the directives the schema may apply without a wiring, because they have no effect at runtime (names
          * without {@code @}; an entry with {@code *} is a pattern, such as {@code link*}, and must match a declared
          * directive that lacks a wiring). Every name must be a directive the schema declares and that has no wiring;
-         * any other name fails the startup, so the list cannot go stale. Default: empty.
+         * any other name fails the startup. Default: empty.
          *
          * @param inertDirectives the directive names
          */
