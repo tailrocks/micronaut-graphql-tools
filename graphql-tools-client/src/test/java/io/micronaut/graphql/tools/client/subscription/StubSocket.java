@@ -166,6 +166,7 @@ public class StubSocket {
                     case "next-errors" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"errors\":[{\"message\":\"bad\"}],\"data\":null}}");
                     case "next-no-payload" -> session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\"}");
                     case "close" -> session.close(new CloseReason(1000, "done"));
+                    case "sized" -> session.sendSync(sizedMessage(id, ((Number) variables.get("bytes")).intValue()));
                     case "amount-number", "amount-string" -> {
                         String amount = end.equals("amount-string") ? "\"10.00\"" : "10.00";
                         session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"amount\":" + amount + "}}}");
@@ -178,6 +179,13 @@ public class StubSocket {
             default -> {
             }
         }
+    }
+
+    /** A next message of exactly that many bytes, the last bytes of which are in its extensions. */
+    private static String sizedMessage(String id, int bytes) {
+        String start = "{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":1},\"extensions\":{\"pad\":\"";
+        String end = "\"}}}";
+        return start + "x".repeat(bytes - start.length() - end.length()) + end;
     }
 
     @OnClose

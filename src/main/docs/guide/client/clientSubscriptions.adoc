@@ -28,6 +28,8 @@ For each subscription the client opens a connection and does what the protocol s
 
 The `Publisher` that `subscribe` returns is cold: each subscription of it opens a connection. A subscriber receives the results as it requests them, and the client queues results awaiting delivery. `micronaut.graphql.tools.client.subscriptions.max-pending-results` bounds that queue for each subscription. If a result arrives while the queue is already at its limit, the client discards the queued results, fails the stream with `GraphQLSubscriptionOverflowException` (code `subscription-overflow`), and closes the WebSocket with code 1008, the policy-violation close code, and a bounded reason. The failure does not wait for outstanding demand to drain the queue. A result already reserved for `onNext` may finish before the terminal signal. Ordinary completion still delivers queued results when the subscriber requests them. A subscriber whose `onNext` throws is treated as cancelled (Reactive Streams rule 2.13): the client sends `complete`, closes the connection with the close code 1000 and signals nothing more. The client emits results on an event loop thread of the HTTP client, so a subscriber must not block. The client has no automatic reconnect and no multiplexing: when a connection ends, the stream ends, and a second subscription is a second connection. The legacy `subscriptions-transport-ws` protocol and server-sent events are not supported.
 
+A message from the server can be up to 10 MB (10,485,760 bytes), the default `max-content-length` of the HTTP client. This limit is fixed: `max-content-length` does not change it. Up to `max-pending-results` results of that size can wait in a subscription, so lower that key when results are large and memory is short. A `pong` does not repeat the payload of a `ping` message that is longer than 64 KiB. A compressed message is inflated before it is measured; when memory matters, switch compression off with `micronaut.http.services.<id>.ws.compression.enabled=false`. Micronaut core 4.10.16 limits each frame as it arrives only: a compressed message, or a message in several frames, can be larger.
+
 == Authentication
 
 The credentials of a connection travel in the payload of `connection_init`. Pass a bean that Micronaut Serialization can write (a `@Serdeable` type) or a map as the second argument. A payload that cannot be encoded fails the stream with a `GraphQLClientException` with the code `decode-error`. An overload takes a customizer that changes the HTTP request of the handshake, for example to add a header.
@@ -56,6 +58,9 @@ snippet::example.client.SubscriptionClientTest[project-base="test-suite", source
 
 | A result arrives while the pending-result queue is already at its limit
 | `GraphQLSubscriptionOverflowException`, code `subscription-overflow`; the client closes the WebSocket with code 1008
+
+| The server sends a message of more than 10 MB
+| `GraphQLSubscriptionException` with the close code 1009, or `GraphQLTransportException` when the message is one uncompressed frame
 
 | The peer sends pings faster than it reads the pong replies, so 64 replies are unflushed
 | `GraphQLSubscriptionException` with close code 1008; the client closes the WebSocket with code 1008

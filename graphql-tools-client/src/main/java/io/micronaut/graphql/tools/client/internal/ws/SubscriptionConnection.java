@@ -58,6 +58,9 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     static final int ACK_TIMEOUT = 4408;
     static final int MAX_PENDING_PONGS = 64;
 
+    /** The longest ping message whose payload the pong repeats, in characters; it bounds what the unflushed replies hold. */
+    static final int MAX_ECHOED_PING_LENGTH = 64 * 1024;
+
     private static final String PONG = "{\"type\":\"pong\"}";
     private static final String COMPLETE = "{\"id\":\"" + ID + "\",\"type\":\"complete\"}";
 
@@ -215,7 +218,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
                         }
                     }
                 }
-                case "ping" -> reply(pong(root.get("payload")));
+                case "ping" -> reply(pong(message.length() > MAX_ECHOED_PING_LENGTH ? null : root.get("payload")));
                 case "pong" -> {
                 }
                 default -> protocolViolation("The message type " + type.getStringValue() + " is not part of the protocol");
