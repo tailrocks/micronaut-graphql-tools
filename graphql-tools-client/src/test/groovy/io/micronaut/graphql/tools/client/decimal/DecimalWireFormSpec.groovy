@@ -135,7 +135,7 @@ class DecimalWireFormSpec extends Specification {
                 context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null,
                         LoadBalancer.fixed(URI.create("ws://localhost:${sockets.port}")), null, context),
                 context.getBean(GraphQLCodec), context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
-                Duration.ofSeconds(30), context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults, '/subscriptions')
+                Duration.ofSeconds(30), null, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults, '/subscriptions')
         def request = GraphQLRequest.builder(type).document('subscription($count: Int, $end: String) { amount }')
                 .variables([count: 0, end: kind]).build()
 

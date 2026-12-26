@@ -162,7 +162,7 @@ class SubscriptionClientTest(
             val transport: WebSocketClient = webSocketClients.resolveWebSocketClient(
                 null, LoadBalancer.fixed(URI.create("ws://localhost:${silent.localPort}")), null, beanContext)
             try {
-                val handshaking = DefaultGraphQLWebSocketClient(transport, codec, scheduler, subscriptions.connectionAckTimeout, 2, "/graphql-ws")
+                val handshaking = DefaultGraphQLWebSocketClient(transport, codec, scheduler, subscriptions.connectionAckTimeout, null, 2, "/graphql-ws")
 
                 val timeout = assertThrows(GraphQLConnectionTimeoutException::class.java) {
                     Flux.from(handshaking.subscribe(ticks(false))).blockLast(WAIT)

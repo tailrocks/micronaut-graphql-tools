@@ -51,7 +51,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         connection.onMessage('{"id":"1","type":"next","payload":{"data":{}}}')
@@ -75,7 +75,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         connection.onMessage('{"id":"1","type":"next","payload":{"data":{}}}')
@@ -99,7 +99,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         connection.onMessage('{"id":"1","type":"next","payload":{"data":{}}}')
@@ -123,7 +123,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         3.times { connection.onMessage('{"id":"1","type":"next","payload":{"data":{}}}') }
@@ -152,7 +152,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
 
         when:
@@ -173,7 +173,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         def next = '{"id":"1","type":"next","payload":{"data":{}}}'
@@ -205,7 +205,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 2, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 2, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
         def next = '{"id":"1","type":"next","payload":{"data":{}}}'
@@ -232,7 +232,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync({ it != '{"type":"pong"}' }) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
 
@@ -259,7 +259,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> CompletableFuture.completedFuture(null)
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
 
@@ -279,7 +279,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, Mock(Subscriber))
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
 
@@ -302,7 +302,7 @@ class SubscriptionConnectionSpec extends Specification {
             sendAsync(_) >> { args -> sent << args[0]; CompletableFuture.completedFuture(null) }
         }
         Function decoder = { node -> new GraphQLResponse([:], true, [], [:], null) }
-        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        def connection = new SubscriptionConnection(null, null, codec, Mock(TaskScheduler), Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, Mock(Subscriber))
         connection.onOpen(session)
         connection.onMessage('{"type":"connection_ack"}')
 
@@ -359,7 +359,7 @@ class SubscriptionConnectionSpec extends Specification {
         def client = Mock(WebSocketClient)
         def scheduler = Mock(TaskScheduler)
         Function decoder = { node -> null }
-        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, Mock(Subscriber))
+        def connection = new SubscriptionConnection(client, null, codec, scheduler, Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, Mock(Subscriber))
         connection.cancel()
 
         when:
@@ -383,7 +383,7 @@ class SubscriptionConnectionSpec extends Specification {
         def subscriber = Mock(Subscriber)
         def transport = Mock(Subscription)
         Function decoder = { node -> null }
-        def connection = new SubscriptionConnection(client, io.micronaut.http.HttpRequest.GET('/subscriptions'), codec, scheduler, Duration.ofSeconds(5), 64, 'init', 'subscribe', decoder, subscriber)
+        def connection = new SubscriptionConnection(client, io.micronaut.http.HttpRequest.GET('/subscriptions'), codec, scheduler, Duration.ofSeconds(5), null, 64, 'init', 'subscribe', decoder, subscriber)
         connection.start()
 
         when:

@@ -86,7 +86,7 @@ class LateHandshakeSpec extends Specification {
         new DefaultGraphQLWebSocketClient(
                 context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
                 context.getBean(GraphQLCodec), scheduler ?: context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
-                ackTimeout, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults,
+                ackTimeout, null, context.getBean(GraphQLClientConfiguration.Subscriptions).maxPendingResults,
                 '/subscriptions')
     }
 
