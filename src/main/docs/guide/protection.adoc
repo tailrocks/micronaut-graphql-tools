@@ -169,7 +169,7 @@ snippet::example.protection.MeasurementLog[project-base="test-suite", source="te
 
 == Introspection
 
-With `introspection: false`, a query for `+__schema+` or `+__type+` fails validation with a GraphQL error, and the client cannot list the schema. `+__typename+` keeps working. The switch hides the fields from the schema's field visibility, so it replaces a field visibility that the application set on the schema. Hiding the schema from clients is not access control: keep every field's authorization in the resolvers.
+With `introspection: false`, a query for `+__schema+` or `+__type+` is answered with a GraphQL error, and the client cannot list the schema. A selection of their fields fails validation. A selection of only `+__typename+` below them passes validation, so the library refuses the two fields themselves, wherever the query type appears: the answer is an error for that field with `extensions.classification` `IntrospectionDisabled`, in which `+__type+` is `null`, and `+__schema+`, which is non-null, makes the object around it `null` (at the top level, `data`). `+__typename+` on every other type keeps working. The switch does not keep type names secret, because validation messages name types. The switch hides the fields from the schema's field visibility, so it replaces a field visibility that the application set on the schema. Hiding the schema from clients is not access control: keep every field's authorization in the resolvers.
 
 == Timeout
 
