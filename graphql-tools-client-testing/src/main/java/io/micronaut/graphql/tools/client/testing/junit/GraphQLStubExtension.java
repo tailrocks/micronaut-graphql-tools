@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing.junit;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.graphql.tools.client.testing.GraphQLStubServer;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
@@ -60,6 +61,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>The extension is built and tested against JUnit Jupiter 6.1, the version that the Micronaut platform of this build manages.
  * It uses the API of JUnit's {@code TypeBasedParameterResolver} and the extension callbacks, and no other version is claimed.</p>
  */
+@Experimental
 public final class GraphQLStubExtension extends TypeBasedParameterResolver<GraphQLStubServer>
         implements BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
 

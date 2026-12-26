@@ -19,5 +19,8 @@
  * the module, so only a test run that uses this package needs it.
  *
  * <p><b>Audience.</b> Public API, for test code. An application never uses it in production code.</p>
+ *
+ * <p>Every public type of this package is experimental: the kit is new, and its types may change, a record by getting more
+ * components.</p>
  */
 package io.micronaut.graphql.tools.client.testing.junit;

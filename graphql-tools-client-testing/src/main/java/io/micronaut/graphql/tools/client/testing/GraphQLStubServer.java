@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.client.testing;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.json.JsonMapper;
 
@@ -66,6 +67,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * several threads. It is {@link AutoCloseable} without a checked exception, so it works with try-with-resources, Kotlin
  * {@code use} and Spock {@code @AutoCleanup}.</p>
  */
+@Experimental
 public final class GraphQLStubServer implements AutoCloseable {
 
     private static final Duration JOIN_TIMEOUT = Duration.ofSeconds(5);

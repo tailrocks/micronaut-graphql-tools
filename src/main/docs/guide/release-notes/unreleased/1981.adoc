@@ -1,0 +1,1 @@
+* More types are marked `@Experimental`, because they may still change: `FieldDescriptor`, `GraphQLConnectionRequest`, `PersistedQueryStore`, `GraphQLClientObserver`, `GraphQLClientOutcome` and the types of the module `client-testing`. See <<experimentalTypes,Types that are marked `@Experimental`>>.

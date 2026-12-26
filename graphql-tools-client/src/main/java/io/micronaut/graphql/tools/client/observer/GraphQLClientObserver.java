@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.observer;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.http.HttpHeaders;
@@ -48,8 +49,12 @@ import io.micronaut.http.HttpHeaders;
  * while {@link #responseReceived} is running on another thread, the future of the call is already done, the other thread does not
  * wait, and {@link #end} runs on the reporting thread right after {@link #responseReceived} returns.</p>
  *
+ * <p>The type is experimental: {@link #end} reports neither the cause of a failure nor which attempt of a call it was, and the
+ * methods may change to carry them.</p>
+ *
  * @since 2.0.0
  */
+@Experimental
 public interface GraphQLClientObserver {
 
     /**

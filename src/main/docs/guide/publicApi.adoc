@@ -48,14 +48,14 @@ A type marked `(experimental)` in the tables below carries `@Experimental` (`io.
 |`io.micronaut.graphql.tools.directive` |`SchemaDirective`
 |`io.micronaut.graphql.tools.error` |`GraphQLExceptionContext`, `GraphQLExceptionMapper`
 |`io.micronaut.graphql.tools.exceptions` |`SchemaBindingException`
-|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor`, `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionErrors`, `GraphQLExecutionInputContributor` (experimental), `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLProtectionListener` (experimental), `GraphQLProtectionMeasurement` (experimental), `GraphQLRequestObserver` (experimental), `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
+|`io.micronaut.graphql.tools.execution` |`DataLoaderBatchStatistics` (experimental), `DataLoaderKey`, `FieldDescriptor` (experimental), `FieldExecutionKind`, `GraphQLContextContributor`, `GraphQLDataLoaderOptionsCustomizer`, `GraphQLExecutionErrors`, `GraphQLExecutionInputContributor` (experimental), `GraphQLExecutionRequest`, `GraphQLFieldFetcherDecorator`, `GraphQLProtectionListener` (experimental), `GraphQLProtectionMeasurement` (experimental), `GraphQLRequestObserver` (experimental), `GraphQLSharedCachePartitioner`, `GraphQLSharedLoaderCache`, `GraphQLSharedLoaderListener`, `GraphQLTransport`
 |`io.micronaut.graphql.tools.generated` |`GraphQLGeneratedBindings` (experimental)
 |`io.micronaut.graphql.tools.input` |`ArgumentValue`
 |`io.micronaut.graphql.tools.manifest` |`BindingManifest`
 |`io.micronaut.graphql.tools.mapping` |`GraphQLScalarMapping`, `InputMappingContext`, `MappingContext`, `SchemaMappingDictionary`, `TypeMappingContext`
-|`io.micronaut.graphql.tools.persisted` |`PersistedQueryStore`
+|`io.micronaut.graphql.tools.persisted` |`PersistedQueryStore` (experimental)
 |`io.micronaut.graphql.tools.resolver` |`MutationResolver`, `QueryResolver`, `SubscriptionResolver`, `TypeResolver`
-|`io.micronaut.graphql.tools.websocket` |`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest`, `GraphQLConnectionResult`
+|`io.micronaut.graphql.tools.websocket` |`GraphQLConnectionInterceptor`, `GraphQLConnectionRequest` (experimental), `GraphQLConnectionResult`
 |===
 
 === micronaut-graphql-tools-binding
@@ -132,8 +132,8 @@ The configuration of the module is in the keys of the <<observability,Observabil
 [cols="3,5", options="header"]
 |===
 |Package |Types
-|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures`, `GraphQLStubServer`, `RecordedRequest`, `Reply`, `ReplyFunction`, `RequestMatcher`, `WireAssertions`
-|`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension`
+|`io.micronaut.graphql.tools.client.testing` |`GraphQLFixtures` (experimental), `GraphQLStubServer` (experimental), `RecordedRequest` (experimental), `Reply` (experimental), `ReplyFunction` (experimental), `RequestMatcher` (experimental), `WireAssertions` (experimental)
+|`io.micronaut.graphql.tools.client.testing.junit` |`GraphQLStubExtension` (experimental)
 |===
 
 === micronaut-graphql-tools-client
@@ -145,13 +145,13 @@ The configuration of the module is in the keys of the <<observability,Observabil
 |`io.micronaut.graphql.tools.client.annotation` |`GraphQLClient`, `GraphQLOperation`, `GraphQLVariable`
 |`io.micronaut.graphql.tools.client.registry` |`GraphQLHttpClients`
 |`io.micronaut.graphql.tools.client.exceptions` |`GraphQLClientException`, `GraphQLConnectionRejectedException`, `GraphQLConnectionTimeoutException`, `GraphQLErrorsException`, `GraphQLSubprotocolException`, `GraphQLSubscriptionException`, `GraphQLSubscriptionOverflowException`, `GraphQLTransportException`
-|`io.micronaut.graphql.tools.client.observer` |`GraphQLClientObserver`, `GraphQLClientOutcome`
+|`io.micronaut.graphql.tools.client.observer` |`GraphQLClientObserver` (experimental), `GraphQLClientOutcome` (experimental)
 |===
 
 [[clientSurface]]
 ==== The client surface of the freeze review
 
-The review of the client module keeps every type in the table above as stable: no type of the client module carries `@Experimental`, and every other `public` type of the module is internal. The table lists the public client API, which includes the observer types that 2.0 adds. The members below are the ones that applications and generated code call, and the signature snapshot pins each of them:
+The review of the client module keeps the types in the table above as stable, except `GraphQLClientObserver` and `GraphQLClientOutcome`, the two types of the client module that carry `@Experimental`. Every other `public` type of the module is internal. The table lists the public client API, which includes the observer types that 2.0 adds. The members below are the ones that applications and generated code call, and the signature snapshot pins each of them:
 
 * The operation descriptor contract: `OperationDescriptor#getDocument`, `OperationDescriptor#getVariables`, `OperationDescriptor#getResultType`, `OperationDescriptor#getKind`, `OperationDescriptor#encodeRequest`, `OperationDescriptor#decodeResponse`.
 * The execute methods that take a descriptor or a request: `GraphQLHttpClient#executeBlocking`, `GraphQLHttpClient#executeAsync`, `GraphQLHttpClient#execute`, and `GraphQLWebSocketClient#subscribe`.

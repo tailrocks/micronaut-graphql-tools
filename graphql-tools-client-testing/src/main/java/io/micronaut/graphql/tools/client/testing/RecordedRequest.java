@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.testing;
 
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.json.tree.JsonNode;
 
@@ -54,6 +55,7 @@ import java.util.Objects;
  * @param variables     the {@code variables} of the body, or {@code null}
  * @param extensions    the {@code extensions} of the body, or {@code null}
  */
+@Experimental
 public record RecordedRequest(
         int sequence,
         String method,
