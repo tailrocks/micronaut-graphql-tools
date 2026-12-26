@@ -59,6 +59,6 @@ final class GraphQLRequestSerializer implements Serializer<GraphQLRequest<?>> {
     @SuppressWarnings("unchecked")
     private static void encodeMap(Encoder encoder, EncoderContext context, Map<String, Object> map) throws IOException {
         Serializer<Map<String, Object>> serializer = (Serializer<Map<String, Object>>) context.findSerializer(MAP);
-        serializer.createSpecific(context, MAP).serialize(encoder, context, MAP, map);
+        serializer.createSpecific(context, MAP).serialize(encoder, context, MAP, OmittedEntries.remove(map));
     }
 }

@@ -131,7 +131,7 @@ public final class GraphQLCodec {
      */
     public String encodeValue(Map<String, Object> value) {
         try {
-            return mapper.writeValueAsString(MAP, value);
+            return mapper.writeValueAsString(MAP, OmittedEntries.remove(value));
         } catch (IOException e) {
             throw new GraphQLClientException(GraphQLClientException.DECODE_ERROR, "The request cannot be encoded: " + e.getMessage(), e);
         }

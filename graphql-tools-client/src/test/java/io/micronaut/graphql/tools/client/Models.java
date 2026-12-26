@@ -50,6 +50,11 @@ final class Models {
                     @NonNull InputValue<Readable> nested, @NonNull InputValue<List<Readable>> children) {
     }
 
+    @Serdeable
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Open(InputValue<Object> value) {
+    }
+
     enum Shelf {
         FICTION, REFERENCE
     }
