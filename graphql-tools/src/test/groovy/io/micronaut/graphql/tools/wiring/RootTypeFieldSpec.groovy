@@ -158,6 +158,7 @@ type RelayItem ${implementation} { id: ID! }
     }
 
     @Factory
+    @Requires(property = 'spec.name', value = RELAY)
     @Requires(property = 'spec.mutation')
     static class MutationDictionary {
         @Bean
