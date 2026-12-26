@@ -107,6 +107,9 @@ final class WiringState {
     @Nullable
     String subscriptionTypeName;
 
+    /** The root operation types of the schema: the name of each, and the operation. */
+    Map<String, String> rootTypeOperations = Map.of();
+
     WiringState(BeanContext context, WiringComponents components, GraphQLResolversRegistry graphQLResolversRegistry,
                 TypeDefinitionRegistry typeDefinitionRegistry, SchemaMappingDictionary schemaMappingDictionary,
                 GraphQLToolsConfiguration configuration, Set<String> extensionFields,

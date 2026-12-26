@@ -163,6 +163,9 @@ public final class GraphQLRuntimeWiringGenerator {
                     .flatMap(SchemaModel::subscriptionType)
                     .orElse(null);
 
+            s.rootTypeOperations = schemaDefinition.getOperationTypeDefinitions().stream()
+                    .collect(Collectors.toMap(it -> it.getTypeName().getName(), OperationTypeDefinition::getName, (first, second) -> first));
+
             for (OperationTypeDefinition operationTypeDefinition : schemaDefinition.getOperationTypeDefinitions()) {
                 roots.processOperationTypeDefinition(operationTypeDefinition);
             }

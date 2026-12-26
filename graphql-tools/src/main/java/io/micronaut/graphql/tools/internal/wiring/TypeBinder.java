@@ -258,7 +258,7 @@ final class TypeBinder {
 
             s.abstractTypeWiring.wireUnion(unionTypeDefinition, targetClass, mappingContext,
                     (objectTypeDefinition, memberClass, memberContext) ->
-                            walk.nested(() -> processObjectTypeDefinition(objectTypeDefinition, memberClass, memberContext)),
+                            walk.nested(() -> processMember(objectTypeDefinition, memberClass, memberContext)),
                     walk::inOrder);
         });
     }
@@ -292,15 +292,29 @@ final class TypeBinder {
                     AbstractTypeWiring.checkMemberClass("interface", interfaceTypeDefinition.getName(), targetClass,
                             implementation.getName(), clazz, mappingContext);
 
-                    walk.nested(() -> processObjectTypeDefinition(implementation, clazz, mappingContext));
+                    walk.nested(() -> processMember(implementation, clazz, mappingContext));
                 });
             }
             walk.inOrder(members);
         });
     }
 
+    // The resolver of an interface or union knows the query type by the class declared for it as a member; the class that a
+    // field returns for the query type is not read
+    private void processMember(ObjectTypeDefinition member, Class<?> memberClass, TypeMappingContext mappingContext) {
+        if (s.rootTypeOperations.containsKey(member.getName())) {
+            processIfNotProcessed(member, memberClass, mappingContext, () -> { });
+        }
+        processObjectTypeDefinition(member, memberClass, mappingContext);
+    }
+
     void processObjectTypeDefinition(ObjectTypeDefinition objectTypeDefinition, Class<?> targetClass,
                                              TypeMappingContext mappingContext) {
+        String operation = s.rootTypeOperations.get(objectTypeDefinition.getName());
+        if (operation != null) {
+            checkRootTypeAsField(objectTypeDefinition, mappingContext, operation);
+            return;
+        }
         processIfNotProcessed(objectTypeDefinition, targetClass, mappingContext, () -> {
             Optional.ofNullable(s.schemaMappingDictionary.getTypes().get(objectTypeDefinition.getName()))
                     .ifPresent(registeredClass -> {
@@ -351,6 +365,16 @@ final class TypeBinder {
                         TypeMappingContext.forField(objectTypeDefinition, fieldDefinition.getName()));
             }
         });
+    }
+
+    // The root resolvers serve the fields of a root type wherever the type appears, so the class that a field returns for it binds
+    // nothing. The fields of the other two root types run only as the root fields of their operation.
+    private void checkRootTypeAsField(ObjectTypeDefinition objectTypeDefinition, TypeMappingContext mappingContext, String operation) {
+        if (!"query".equals(operation)) {
+            throw new UnsupportedReturnTypeException(mappingContext, "the field can return the " + operation + " type "
+                    + objectTypeDefinition.getName() + ", whose fields are served only as the root fields of a " + operation
+                    + " operation. Fix: give the field an object type of its own.");
+        }
     }
 
     static void logInterfaceLookupMode(String typeName, Class<?> interfaceClass, Class<?> beanType) {
