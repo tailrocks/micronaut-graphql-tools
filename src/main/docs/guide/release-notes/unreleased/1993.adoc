@@ -1,0 +1,1 @@
+* With the parsed-document cache on, an invalid query is answered in the locale of its own execution. Before, the validation and syntax messages came in the locale of the request that first sent the same text.
