@@ -23,6 +23,9 @@ import reactor.core.publisher.Mono
 import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import graphql.ExecutionResult
 import graphql.execution.instrumentation.InstrumentationContext
@@ -113,6 +116,90 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
 
         then:
         !executor.submit({ Span.current().spanContext.valid } as Callable).get(10, TimeUnit.SECONDS)
+    }
+
+    void "the span of an operation that execution.timeout ends while its resolver #kind ends once, with an error, at the timeout"() {
+        given:
+        OpenTelemetryFixtures.Query.release = new CountDownLatch(1)
+        OpenTelemetryFixtures.Query.returned = new CountDownLatch(1)
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.executor': 'io', 'micronaut.graphql.tools.execution.timeout': '300ms'])
+
+        when:
+        def result = run("query Slow { $field }", 'Slow')
+
+        then: 'the resolver is still held or pending, and the span has ended'
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        finished()*.status*.statusCode == [StatusCode.ERROR]
+        attribute(finished()[0], 'graphql.operation.name') == 'Slow'
+
+        when: 'the resolver returns afterwards'
+        OpenTelemetryFixtures.Query.release.countDown()
+        if (field == 'held') {
+            assert OpenTelemetryFixtures.Query.returned.await(10, TimeUnit.SECONDS)
+            sleep(500)
+        }
+
+        then: 'the span stays the only one'
+        finished().size() == 1
+
+        where:
+        field     | kind
+        'held'    | 'blocks'
+        'pending' | 'returns a future'
+    }
+
+    void "an Error from a resolver after the timeout leaves no span current on the thread that ran the operation"() {
+        given: 'two threads: one runs the operation, the other answers the timeout'
+        OpenTelemetryFixtures.Query.release = new CountDownLatch(1)
+        start('OpenTelemetryTracing', ['micronaut.executors.two.type': 'fixed', 'micronaut.executors.two.n-threads': 2,
+                             'micronaut.graphql.tools.execution.executor': 'two', 'micronaut.graphql.tools.execution.timeout': '300ms'])
+        def executor = context.getBean(ExecutorService, Qualifiers.byName('two'))
+
+        when:
+        def result = run('query Slow { heldThenOutOfMemory }', 'Slow')
+        OpenTelemetryFixtures.Query.release.countDown()
+
+        and: 'a task on each of the two threads, which waits for the other one'
+        def both = new CyclicBarrier(2)
+        def current = (1..2).collect {
+            executor.submit({ both.await(10, TimeUnit.SECONDS); Span.current().spanContext.valid } as Callable)
+        }*.get(20, TimeUnit.SECONDS)
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        current == [false, false]
+        finished().size() == 1
+    }
+
+    void "an operation whose resolver runs another one with a copy of its context has its span ended, with a timeout"() {
+        given:
+        start('OpenTelemetryTracing', ['micronaut.graphql.tools.execution.timeout': '10s'])
+
+        when:
+        def result = run('query Outer { nested }', 'Outer')
+
+        then:
+        result.data == [nested: 'ran']
+        finished().collect { attribute(it, 'graphql.operation.name') }.sort() == ['Inner', 'Outer']
+    }
+
+    void "an operation that execution.timeout ends while it waits for a thread is recorded once, as an error"() {
+        given: 'the only thread of the executor is taken'
+        start('OpenTelemetryTracing', ['micronaut.executors.one.type': 'fixed', 'micronaut.executors.one.n-threads': 1,
+                             'micronaut.graphql.tools.execution.executor': 'one', 'micronaut.graphql.tools.execution.timeout': '200ms'])
+        def free = new CountDownLatch(1)
+        context.getBean(ExecutorService, Qualifiers.byName('one')).execute { free.await(30, TimeUnit.SECONDS) }
+
+        when: 'the thread is free again only after the timeout'
+        def answer = CompletableFuture.supplyAsync { run('query Queued { hello }', 'Queued') }
+        sleep(600)
+        free.countDown()
+        def result = answer.get(10, TimeUnit.SECONDS)
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        finished()*.status*.statusCode == [StatusCode.ERROR]
+        attribute(finished()[0], 'graphql.operation.name') == 'Queued'
     }
 
     void "a failure of the application keeps its type and cause in the span of a long operation name"() {

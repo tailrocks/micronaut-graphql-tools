@@ -29,6 +29,7 @@ import graphql.execution.instrumentation.parameters.InstrumentationExecutionPara
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import jakarta.inject.Singleton;
 
 import java.util.List;
@@ -62,16 +63,46 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
     public InstrumentationContext<ExecutionResult> beginExecution(InstrumentationExecutionParameters parameters,
                                                                   InstrumentationState state) {
         RequestState request = (RequestState) state;
+        ExecutionInput input = parameters.getExecutionInput();
+        TimeoutClaim claim = parameters.getGraphQLContext().get(TimeoutClaim.class);
+        if (claim != null) {
+            // the claim is of this execution only: a resolver can run another one with a copy of the context
+            parameters.getGraphQLContext().delete(TimeoutClaim.class);
+            request.claim = claim;
+            if (!claim.starts()) {
+                // the timeout answers the request, and ends it as one that was never reached
+                return SimpleInstrumentationContext.noOp();
+            }
+        }
         for (int i = 0; i < observers.length; i++) {
             request.tokens[i] = observers[i].start(parameters.getGraphQLContext());
         }
-        ExecutionInput input = parameters.getExecutionInput();
+        if (claim != null) {
+            claim.observedBy(result -> end(request, input, result, null));
+        }
         return SimpleInstrumentationContext.whenCompleted((result, failure) -> {
-            String name = request.operationName != null ? request.operationName : input.getOperationName();
-            for (int i = 0; i < observers.length; i++) {
-                observers[i].end(request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
+            TimeoutClaim owner = request.claim;
+            if (owner == null || owner.reportsExecution()) {
+                end(request, input, result, failure);
+            } else if (request.dispatching == Thread.currentThread()) {
+                // the timeout has ended the observers on another thread, and an Error left graphql-java without the dispatch
+                dispatched(request);
             }
         });
+    }
+
+    private void end(RequestState request, ExecutionInput input, ExecutionResult result, Throwable failure) {
+        String name = request.operationName != null ? request.operationName : input.getOperationName();
+        for (int i = 0; i < observers.length; i++) {
+            observers[i].end(request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
+        }
+    }
+
+    private void dispatched(RequestState request) {
+        request.dispatching = null;
+        for (int i = observers.length - 1; i >= 0; i--) {
+            observers[i].dispatched(request.tokens[i]);
+        }
     }
 
     @Override
@@ -82,9 +113,14 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
         request.operationName = operation.getName();
         request.operationType = operation.getOperation().name().toLowerCase(Locale.ROOT);
         GraphQLContext context = parameters.getExecutionContext().getGraphQLContext();
+        TimeoutClaim claim = request.claim;
+        if (claim != null && claim.isTimedOut()) {
+            return SimpleInstrumentationContext.noOp();
+        }
         for (int i = 0; i < observers.length; i++) {
             observers[i].operationStarted(request.tokens[i], context, request.operationName, request.operationType);
         }
+        request.dispatching = Thread.currentThread();
         return new Dispatch(request);
     }
 
@@ -124,9 +160,7 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
         }
 
         public void onDispatched() {
-            for (int i = observers.length - 1; i >= 0; i--) {
-                observers[i].dispatched(request.tokens[i]);
-            }
+            dispatched(request);
         }
 
         @Override
@@ -137,8 +171,13 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
     private static final class RequestState implements InstrumentationState {
 
         private final Object[] tokens;
+        @Nullable
+        private TimeoutClaim claim;
         private volatile String operationName;
         private volatile String operationType;
+        /** The thread that runs the synchronous part of the operation, until the observers are told that it is over. */
+        @Nullable
+        private volatile Thread dispatching;
 
         private RequestState(int observers) {
             this.tokens = new Object[observers];

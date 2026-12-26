@@ -467,7 +467,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 return;
             }
             state.markTimedOut();
-            Runnable completion = () -> inContext(() -> super.complete(timedOut(timeout)));
+            Runnable completion = () -> inContext(() -> {
+                ExecutionResult result = timedOut(timeout);
+                endObservers(result);
+                super.complete(result);
+            });
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
             // a worker runs disposes after the completion. The timer thread never runs the callbacks of the application.
@@ -480,6 +484,23 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
                 LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        /** Ends the request observers at the time of the timeout, before the client gets the answer. */
+        private void endObservers(ExecutionResult result) {
+            if (observers != null) {
+                // an observer that throws must not change the answer: the client still gets the timeout
+                try {
+                    // a request that graphql-java has not started, such as one that waits for a thread, is observed as a
+                    // rejected one is
+                    if (claim.answeredByTimeout(result) && !isDone()) {
+                        ExecutionInput input = baseInput();
+                        observers.observeUnreached(input.getGraphQLContext(), input.getOperationName(), result);
+                    }
+                } catch (Throwable failure) {
+                    LOG.warn("A request observer failed on a timed-out operation; the timeout is answered", failure);
+                }
             }
         }
 
@@ -611,6 +632,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     // the timeout fired while the contributors ran: the client has its answer, so no resolver starts
                     complete(cancelled());
                     return;
+                }
+                if (claim != null && observers != null) {
+                    input.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
                 graphQL.executeAsync(input).whenComplete(this);
             }

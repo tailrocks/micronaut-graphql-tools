@@ -15,6 +15,11 @@
  */
 package io.micronaut.graphql.tools.micrometer
 
+import io.micronaut.inject.qualifiers.Qualifiers
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import io.micrometer.core.instrument.Meter
 
 class MetricsSpec extends AbstractMicrometerSpec {
@@ -118,6 +123,66 @@ class MetricsSpec extends AbstractMicrometerSpec {
 
         then:
         meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'n' * 256).timer().count() == 1
+    }
+
+    void "an operation that execution.timeout ends while its resolver #kind is recorded once, as an error, at the timeout"() {
+        given:
+        MicrometerFixtures.Query.release = new CountDownLatch(1)
+        MicrometerFixtures.Query.returned = new CountDownLatch(1)
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.executor': 'io', 'micronaut.graphql.tools.execution.timeout': '300ms'])
+
+        when:
+        def result = run("query Slow { $field }", 'Slow')
+
+        then: 'the resolver is still held or pending, and the request is recorded'
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Slow', 'outcome', 'error').timer()?.count() == 1
+
+        when: 'the resolver returns afterwards'
+        MicrometerFixtures.Query.release.countDown()
+        if (field == 'held') {
+            assert MicrometerFixtures.Query.returned.await(10, TimeUnit.SECONDS)
+            sleep(500)
+        }
+
+        then: 'nothing is recorded again'
+        meters.find(GraphQLMetrics.REQUEST_TIMER).timers()*.count().sum() == 1
+
+        where:
+        field     | kind
+        'held'    | 'blocks'
+        'pending' | 'returns a future'
+    }
+
+    void "an operation whose resolver runs another one with a copy of its context is recorded too, with a timeout"() {
+        given:
+        start('MicrometerMetrics', ['micronaut.graphql.tools.execution.timeout': '10s'])
+
+        when:
+        def result = run('query Outer { nested }', 'Outer')
+
+        then:
+        result.data == [nested: 'ran']
+        ['Outer', 'Inner'].collect { meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', it).timers()*.count().sum() ?: 0 } == [1, 1]
+    }
+
+    void "an operation that execution.timeout ends while it waits for a thread is recorded once, as an error"() {
+        given: 'the only thread of the executor is taken'
+        start('MicrometerMetrics', ['micronaut.executors.one.type': 'fixed', 'micronaut.executors.one.n-threads': 1,
+                             'micronaut.graphql.tools.execution.executor': 'one', 'micronaut.graphql.tools.execution.timeout': '200ms'])
+        def free = new CountDownLatch(1)
+        context.getBean(ExecutorService, Qualifiers.byName('one')).execute { free.await(30, TimeUnit.SECONDS) }
+
+        when: 'the thread is free again only after the timeout'
+        def answer = CompletableFuture.supplyAsync { run('query Queued { hello }', 'Queued') }
+        sleep(600)
+        free.countDown()
+        def result = answer.get(10, TimeUnit.SECONDS)
+
+        then:
+        result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
+        meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Queued', 'outcome', 'error').timers()*.count() == [1]
+        meters.find(GraphQLMetrics.REQUEST_TIMER).timers()*.count().sum() == 1
     }
 
     void "the cap holds under concurrent requests"() {
