@@ -1,0 +1,1 @@
+* The <<publicApi,Public API>> page says what a later release may add: constants of enums and codes, so a `switch` needs a `default` branch, and `default` methods of interfaces. See <<laterReleaseAdditions,What a later release may add>>.
