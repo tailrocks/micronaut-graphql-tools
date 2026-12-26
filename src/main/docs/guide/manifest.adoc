@@ -80,7 +80,7 @@ An entry has five parts. `-` stands for a part that has no value. Every entry th
 
 |`Type.field(argument: T): T`
 |`root`, `resolver`, `property`
-|`Class#method(parameter types)` of the root resolver method, the type resolver method, or the getter or @api:io.micronaut.graphql.tools.annotation.GraphQLField[] method
+|`Class#method(parameter types)` of the root resolver method, the type resolver method, or the @api:io.micronaut.graphql.tools.annotation.GraphQLField[] method, or `Class#property` for a property
 |the declared Java type, and the converted type (the declared type without `CompletionStage`, `Publisher` (a `Flux` on a list field is reported as the `java.util.List` of its element), `DataFetcherResult` (also per list element) and `Optional` or a primitive optional, unwrapped once in that order)
 
 |`Type.field(argument: T): T`
@@ -117,7 +117,7 @@ A line that starts with `!` is a finding. The word after `!` is the code of the 
 |Line |Meaning
 
 |`!unreachable-type Type`
-|a declared type that nothing binds and that is not allowed (`allow.unreachable`)
+|a declared type that nothing binds. A type that `allow.unreachable` accepts has its line too, and so have the value types that it covers; only `allow.findings`, or the check at `ignore`, removes the line
 
 |`!unreachable-value-type Type`
 |the same for an enum, input or scalar type
@@ -126,7 +126,7 @@ A line that starts with `!` is a finding. The word after `!` is the code of the 
 |a field decided by a lenient `precedence` (`resolver-first` or `property-first`): the coordinate, then the members that compete. A field that a resolver directive, a declared @api:io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate[] or @api:io.micronaut.graphql.tools.annotation.GraphQLIgnore[] decides has no line
 
 |`!unbound-resolver-method member`, `!root-method-several-operations member`, `!unbound-enum-constant member`, `!unmapped-input-property member`, `!nullable-primitive Type.field(argument:)`, `!unused-dictionary-entry Type = Class`, `!interface-read-through-implementation Type`, `!unwired-directive name`
-|the findings of the strict checks. A check at `ignore` writes none; a line that `allow.findings` lists is not written
+|the findings of the strict checks. A check at `ignore` writes none; a line that `allow.findings` lists is not written. A type that `allow.unreachable` accepts keeps its line; a directive in `allow.inert-directives` has none.
 |===
 
 === Ignored members
@@ -154,11 +154,11 @@ A character outside `0x20` to `0x7e`, and the backslash, in a part is written as
 # binder: micronaut-graphql-tools 1.0.0
 # graphql-java: 23.1
 # schema-sha256: 207c5aaec4894a775f03ae20eaa6b97ba4293ed6608936aa65c812af3a469469
-!precedence-ambiguity Book.title ; example.data.Book#getTitle() | example.graphql.type.resolver.BookResolver#title(example.data.Book)
+!precedence-ambiguity Book.title ; example.data.Book#title | example.graphql.type.resolver.BookResolver#title(example.data.Book)
 !unreachable-type Legacy
 Book -> object ; example.data.Book ; - ; -
 Book.sellers: [BookSeller!]! -> resolver ; example.graphql.type.resolver.BookResolver#sellers(example.data.Book, org.dataloader.DataLoader<java.lang.String, java.util.List<example.data.BookSeller>>) ; java.util.concurrent.CompletionStage<java.util.List<example.data.BookSeller>> ; java.util.List<example.data.BookSeller>
-Book.title: String! -> property ; example.data.Book#getTitle() ; java.lang.String ; java.lang.String
+Book.title: String! -> property ; example.data.Book#title ; java.lang.String ; java.lang.String
 Error -> union ; example.graphql.type.Error ; - ; -
 Error/SecurityError -> resolves ; example.graphql.type.SecurityError ; - ; -
 Genre -> enum ; example.data.Genre ; - ; -

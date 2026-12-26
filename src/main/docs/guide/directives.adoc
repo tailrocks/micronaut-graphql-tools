@@ -75,7 +75,7 @@ The check `unwired-directive` fails the startup when the schema applies a direct
 
 Set the severity with `micronaut.graphql.tools.checks.unwired-directive` (see <<checkSeverity,Check Severity>>): a directive that guards access is a reason to keep it at `fail`.
 
-A directive that has no effect at runtime, because it is documentation or is enforced elsewhere, is listed in `micronaut.graphql.tools.allow.inert-directives`, by name or with `*` as a pattern (`fed*`). A pattern has to match a declared directive without a wiring, so a stale entry fails the startup.
+A directive that has no effect at runtime, because it is documentation or is enforced elsewhere, is listed in `micronaut.graphql.tools.allow.inert-directives`, by name or with `*` as a pattern (`fed*`). A pattern has to match a declared directive without a wiring, so an entry for a directive that is gone or wired fails the startup; one that is declared and no longer applied does not.
 
 [configuration]
 ----
