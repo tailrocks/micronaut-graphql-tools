@@ -17,6 +17,9 @@ package io.micronaut.graphql.tools.ws
 
 import graphql.ExecutionResult
 import graphql.ExecutionResultImpl
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import io.micronaut.configuration.graphql.GraphQLInvocation
@@ -39,6 +42,7 @@ import io.micronaut.scheduling.executor.ExecutorSelector
 import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
 import org.reactivestreams.Publisher
+import org.slf4j.LoggerFactory
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import spock.lang.Specification
@@ -872,6 +876,26 @@ class ApolloProtocolSpec extends Specification {
 
         then:
         sent*.type == ['data', 'complete']
+    }
+
+    def "a message that does not parse is logged by its length, not by its text"() {
+        given:
+        Logger logger = (Logger) LoggerFactory.getLogger(LibraryGraphQLApolloWsHandler)
+        def log = new ListAppender<ILoggingEvent>()
+        log.start()
+        logger.addAppender(log)
+
+        when:
+        def (handler, session) = connect()
+        handler.onMessage('{"type":"connection_init","payload":{"name":"the-text-of-a-client"}', session)
+
+        then:
+        sent*.type == ['connection_error']
+        log.list*.formattedMessage.any { it.contains('characters') }
+        !log.list*.formattedMessage.any { it.contains('the-text-of-a-client') }
+
+        cleanup:
+        logger.detachAppender(log)
     }
 
     /** What a scheduler does when the delay passes: it runs the task, unless the timer was cancelled. */

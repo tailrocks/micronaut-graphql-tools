@@ -170,7 +170,7 @@ public class LibraryGraphQLApolloWsHandler {
         try {
             parsed = json.readValue(message, OBJECT);
         } catch (IOException | RuntimeException e) {
-            LOG.warn("Error deserializing message received from client: {}", message);
+            LOG.warn("Error deserializing a message of {} characters received from a client", message.length());
             connectionError(session);
             return;
         }
