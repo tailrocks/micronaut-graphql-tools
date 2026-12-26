@@ -36,6 +36,9 @@ final class EnumConstants {
     // every Kotlin enum class declares these already, so kotlinpoet or kotlinc refuses a constant of the same name
     private static final Set<String> KOTLIN_MEMBERS = Set.of("name", "ordinal", "entries");
 
+    // Groovy adds or keeps these names in every enum, so groovyc refuses a constant of the same name
+    private static final Set<String> GROOVY_MEMBERS = Set.of("MIN_VALUE", "MAX_VALUE", "metaClass");
+
     private EnumConstants() {
     }
 
@@ -46,12 +49,16 @@ final class EnumConstants {
         }
         String constant = lowering.checkMember("enum value", type, value, origin);
         if (options.language() == Language.KOTLIN && KOTLIN_MEMBERS.contains(constant)) {
-            String key = type + "." + value;
-            lowering.error(Diagnostic.RESERVED_NAME, "The enum value '" + key + "' (" + origin + ") cannot be generated as the constant "
-                    + constant + ": a Kotlin enum class already has a member of this name. " + Lowering.RENAME_ADVICE + key + ".",
-                    origin);
+            refuse(lowering, type + "." + value, constant, "a Kotlin enum class", origin);
+        } else if (options.language() == Language.GROOVY && GROOVY_MEMBERS.contains(constant)) {
+            refuse(lowering, type + "." + value, constant, "a Groovy enum", origin);
         }
         return constant;
+    }
+
+    private static void refuse(Lowering lowering, String key, String constant, String owner, Origin origin) {
+        lowering.error(Diagnostic.RESERVED_NAME, "The enum value '" + key + "' (" + origin + ") cannot be generated as the constant "
+                + constant + ": " + owner + " already has a member of this name. " + Lowering.RENAME_ADVICE + key + ".", origin);
     }
 
     private static String client(String name, List<EnumValueDefinition> values) {

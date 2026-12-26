@@ -141,7 +141,7 @@ identifierMappings.RuleInput.case=caseValue
 identifierMappings.Query.lookup.default=defaultValue
 ```
 
-A Kotlin enum class already has the members `name`, `ordinal` and `entries`, so in Kotlin a value of one of these names is `reserved-name` too and takes an entry in the same way.
+A Kotlin enum class already has the members `name`, `ordinal` and `entries`, so in Kotlin a value of one of these names is `reserved-name` too and takes an entry in the same way. The same holds in Groovy for a value named `MIN_VALUE`, `MAX_VALUE` or `metaClass`, which a Groovy enum does not have room for, and for a field of a model, input or interface whose Groovy property is `metaClass`, which every Groovy class has already.
 
 A client has no option that renames a value: in mode `CLIENT` a value that is a Java keyword or a reserved literal gets a trailing underscore (`public` is the constant `public_`, with another underscore while a value of the enum has that name), and the constant keeps the name of the schema on the wire, also as `rawValue()` in the style `APOLLO_LEGACY`.
 
@@ -353,7 +353,7 @@ With `warningsAsErrors` `true` every warning in the table below is promoted to a
 | `extension-kind-mismatch` | error | An `extend` is of another kind than its base, such as `extend type` of an enum |
 | `unknown-type` | error | A field, argument, union, interface or root operation names a type that is defined nowhere and not in `typeMappings` |
 | `unmapped-scalar` | error | A custom scalar has no `typeMappings` entry; there is no silent `String` |
-| `reserved-name` | error | A type, field, argument or enum value name (server mode) is a Java keyword, a Kotlin enum value is named `name`, `ordinal` or `entries`, or an `identifierMappings` value is (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
+| `reserved-name` | error | A type, field, argument or enum value name (server mode) is a Java keyword, a Kotlin enum value is named `name`, `ordinal` or `entries`, a Groovy enum value is named `MIN_VALUE`, `MAX_VALUE` or `metaClass`, a field of a Groovy model, input or interface has the property `metaClass`, or an `identifierMappings` value is (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
 | `invalid-implements` | error | A type implements a type that is not an interface, such as an object type or an enum |
 | `invalid-union-member` | error | A union has a member that is not an object type |
 | `reserved-contract-name` | error | `contractNameTemplate` resolves a contract to `Query`, `Mutation` or `Subscription`, the name of a root type |

@@ -97,6 +97,8 @@ class IrDiagnosticsSpec extends Specification {
         Language.JAVA   | 'fun' | []
         Language.GROOVY | 'def' | [Diagnostic.RESERVED_NAME]
         Language.JAVA   | 'def' | []
+        Language.GROOVY | 'threadsafe' | [Diagnostic.RESERVED_NAME]
+        Language.JAVA   | 'threadsafe' | []
     }
 
     def "the field #name clashes with java.lang.Object and names its location"() {

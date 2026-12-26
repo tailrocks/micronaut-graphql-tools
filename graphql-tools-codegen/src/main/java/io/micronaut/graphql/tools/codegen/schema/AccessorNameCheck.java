@@ -65,6 +65,10 @@ final class AccessorNameCheck {
             Map<String, AbstractType> abstractsByName = new HashMap<>();
             abstractTypes.forEach(type -> abstractsByName.put(type.names().qualifiedName(), type));
             models.forEach(type -> check.groovyProperties(type, abstractsByName));
+            inputs.forEach(type -> type.fields().forEach(field -> check.groovyMember(type.names(), field.sdlName(), field.name(),
+                    field.name(), field.origin())));
+            abstractTypes.forEach(type -> properties(type.fields()).forEach(field -> check.groovyMember(type.names(), field.sdlName(),
+                    field.name(), declaredByInterface(field.name()), field.origin())));
             return;
         }
         boolean java = options.language() == Language.JAVA;
@@ -144,6 +148,8 @@ final class AccessorNameCheck {
             List<AppliedDirective> inherited = BeanAccessors.interfaceDirectives(field.name(), type.implemented(), abstractsByName);
             boolean implementing = GroovyProperties.implementing(field.name(), type.implemented(), abstractsByName);
             String property = GroovyProperties.propertyName(field.name(), field.directives(), inherited, options, true, implementing);
+            boolean declared = BeanAccessors.interfaceDeclares(field.name(), type.implemented(), abstractsByName);
+            groovyMember(type.names(), field.sdlName(), field.name(), declared ? declaredByInterface(property) : property, field.origin());
             Field first = seen.putIfAbsent(property, field);
             // two equal identifiers are the collision of identifierMappings, which is reported on its own, and so is a constant that
             // both fields generate
@@ -154,6 +160,21 @@ final class AccessorNameCheck {
             error(Diagnostic.NAME_COLLISION, "The fields '" + first.sdlName() + "' and '" + field.sdlName() + "' of '"
                     + type.names().sdlName() + "' (" + type.origin() + ") both generate the Groovy property " + property + "."
                     + renamed(first, property) + renamed(field, property) + " " + Lowering.RENAME_ADVICE + key + ".", field.origin());
+        }
+    }
+
+    // the getter getMetaClass of an interface is that of the property metaClass, whichever of the two spellings the field has
+    private static String declaredByInterface(String name) {
+        return name.equals("MetaClass") ? "metaClass" : name;
+    }
+
+    // every Groovy class has a metaClass of its own; a property threadsafe that another identifier gives is a word of the grammar, while
+    // Lowering leaves an identifier of that name to the check of the keywords
+    private void groovyMember(Names owner, String sdlName, String identifier, String property, Origin origin) {
+        if (property.equals("metaClass") || property.equals("threadsafe") && !identifier.equals(property)) {
+            String key = owner.sdlName() + "." + sdlName;
+            error(Diagnostic.RESERVED_NAME, "The field '" + key + "' (" + origin + ") is generated as the Groovy property " + property
+                    + ", which a Groovy class cannot declare. " + Lowering.RENAME_ADVICE + key + ".", origin);
         }
     }
 
