@@ -58,11 +58,14 @@ public class LibraryGraphQLApolloWsKeepAlive {
         this.message = serializer.serialize(new GraphQLApolloWsResponse(ServerType.GQL_CONNECTION_KEEP_ALIVE));
     }
 
-    /** Sends {@code ka} to the active connections. */
+    /**
+     * Sends {@code ka} to the active connections, without waiting for the writes: a client that does not read must not hold up the
+     * {@code ka} of the others, nor the scheduler. A connection that cannot take a message is left out, so that none piles up for it.
+     */
     @Scheduled(fixedDelay = "${" + GraphQLConfiguration.PREFIX + "." + GraphQLApolloWsConfiguration.KEEP_ALIVE_INTERVAL_CONFIG + ":"
             + GraphQLApolloWsConfiguration.DEFAULT_KEEP_ALIVE_INTERVAL + "}")
     public void keepAliveSender() {
-        broadcaster.broadcastSync(message, session -> session.get(WsSessionState.KEY, WsSessionState.class)
+        broadcaster.broadcastAsync(message, session -> session.isWritable() && session.get(WsSessionState.KEY, WsSessionState.class)
                 .map(WsSessionState::keepAlive).orElse(false));
     }
 }

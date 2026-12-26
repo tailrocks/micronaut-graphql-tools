@@ -15,7 +15,7 @@ implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry")
 
 The version of both modules comes from the `micronaut-graphql-tools-bom` import of the quick start.
 
-The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the library installs no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
+The modules do not depend on each other, and neither has Micrometer or OpenTelemetry as a dependency. Neither brings the server (`micronaut-graphql-tools`) either, so that an application with only `graphql-tools-client` can add one and needs no schema; an application with a server declares the server itself, as the quick start does. The metrics need a `MeterRegistry` bean, which Micronaut Micrometer provides. The tracing needs an `OpenTelemetry` bean, which Micronaut Tracing provides from the `otel.*` properties and exports to the `SpanProcessor` beans of the application. With neither bean the library installs no instrumentation. The tests use a meter registry, and a span processor that exports to memory:
 
 snippet::example.observability.ObservabilityFixtures[project-base="test-suite", source="test", tags="beans", indent="0"]
 
@@ -93,7 +93,7 @@ The span and its attributes follow the OpenTelemetry semantic conventions for Gr
 | Name | Value
 | Span name | The operation type: `query`, `mutation` or `subscription`. The name of the operation is part of the span name only when `micronaut.graphql.tools.tracing.add-operation-name-to-span-name` is `true`, which gives `query GetUser`: a client chooses the operation name, so the default keeps it out of the span name, whose values should be few. A request that never reaches an operation (it does not parse or validate, or the executor rejects it) is named `GraphQL Operation`.
 | `graphql.operation.type` | `query`, `mutation` or `subscription`. Absent when the request never reaches an operation.
-| `graphql.operation.name` | The name of the operation, cut to 256 characters when it is longer (the span name, the client span and the recorded error messages hold the same cut name). Absent for an anonymous operation.
+| `graphql.operation.name` | The name of the operation, cut to 256 characters when it is longer (the span name, the client span and the messages of graphql-java that hold the name use the same cut name; an exception of the application is recorded as it is, with its own message). Absent for an anonymous operation.
 | Status | `ERROR` when the execution failed or its result has an error. Each GraphQL error of the result is recorded as an `exception` event with `exception.type` (the error classification) and `exception.message`.
 |===
 

@@ -29,11 +29,14 @@ import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -98,6 +101,7 @@ public final class WebSocketTck {
             "publisher-error-mapped",
             "event-errors-customized",
             "subscription-loader-caching-off",
+            "fragments-counted-where-they-stand",
             "apollo-init-payload-reaches-interceptor",
             "apollo-rejecting-interceptor-closes",
             "apollo-start-before-acknowledgement",
@@ -109,7 +113,8 @@ public final class WebSocketTck {
             "apollo-wire-format",
             "apollo-wire-format-stop",
             "apollo-wire-format-unparseable",
-            "apollo-mutation-refused");
+            "apollo-mutation-refused",
+            "apollo-keep-alive-beside-a-client-that-does-not-read");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
 
@@ -145,7 +150,10 @@ public final class WebSocketTck {
         if (check.endsWith("fragment-definitions-over-limit")) {
             properties.put("micronaut.graphql.tools.protection.max-fragments", 1);
         }
-        if ("configured-path".equals(check)) {
+        if ("fragments-counted-where-they-stand".equals(check)) {
+            properties.put("micronaut.graphql.tools.protection.max-complexity", 3);
+            properties.put("micronaut.graphql.tools.protection.count-fragments", "expanded");
+        } else if ("configured-path".equals(check)) {
             properties.put("graphql.graphql-ws.path", CONFIGURED_PATH);
         } else if ("init-timeout-configured".equals(check)) {
             properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
@@ -156,6 +164,10 @@ public final class WebSocketTck {
             if ("apollo-init-timeout-configured".equals(check)) {
                 properties.put("graphql.graphql-ws.connection-init-wait-timeout", "1s");
             }
+        }
+        if ("apollo-keep-alive-beside-a-client-that-does-not-read".equals(check)) {
+            properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", true);
+            properties.put("graphql.graphql-apollo-ws.keep-alive-interval", "200ms");
         }
         return properties;
     }
@@ -214,6 +226,7 @@ public final class WebSocketTck {
                 case "init-timeout-configured" -> initTimeoutConfigured(env);
                 case "concurrent-subscriptions-are-isolated" -> concurrentSubscriptionsAreIsolated(env);
                 case "subscription-loader-caching-off" -> subscriptionLoaderCachingOff(env);
+                case "fragments-counted-where-they-stand" -> fragmentsCountedWhereTheyStand(env);
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
                 case "publisher-error-mapped" -> publisherErrorMapped(env);
                 case "event-errors-customized" -> eventErrorsCustomized(env);
@@ -229,6 +242,7 @@ public final class WebSocketTck {
                 case "apollo-wire-format-stop" -> apolloWireFormatStop(env);
                 case "apollo-wire-format-unparseable" -> apolloWireFormatUnparseable(env);
                 case "apollo-mutation-refused" -> apolloMutationRefused(env);
+                case "apollo-keep-alive-beside-a-client-that-does-not-read" -> apolloKeepAliveBesideStalledClient(env);
                 default -> protocolErrors(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -332,6 +346,32 @@ public final class WebSocketTck {
         expect(true, eventData instanceof Map<?, ?>, event);
         if (eventData instanceof Map<?, ?> fields) {
             expect(expectedValue, fields.get(field), event);
+        }
+    }
+
+    // With a complexity limit of 3 and fragments counted at each spread, a fragment that is used twice counts twice, over a
+    // subscription and over a query alike.
+    private static void fragmentsCountedWhereTheyStand(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            expectSubscriptionEvents(socket, "within", "subscription { ticks(count: 1) { ...N again: number } } fragment N on Tick { number }",
+                    List.of(Map.of("ticks", Map.of("number", 0, "again", 0))));
+            expectRejected(socket, "subscription", "subscription { ticks(count: 1) { ...N again: eventLabel ...N } } fragment N on Tick { number }",
+                    "maximum query complexity exceeded 4 > 3");
+            expectRejected(socket, "query", "{ a: status(id: \"a\") ...Q ...Q ...Q } fragment Q on Query { number }",
+                    "maximum query complexity exceeded 4 > 3");
+        }
+    }
+
+    private static void expectRejected(Socket socket, String id, String query, String message) throws Exception {
+        socket.subscribe(id, query);
+        Map<String, Object> answer = socket.next();
+        expect(id, answer.get("id"), answer);
+        expect(true, String.valueOf(answer).contains(message), answer);
+        // a "next" message with the error is followed by the completion; an "error" message ends the operation
+        if ("next".equals(answer.get("type"))) {
+            Map<String, Object> complete = socket.next();
+            expect("complete", complete.get("type"), complete);
         }
     }
 
@@ -451,6 +491,55 @@ public final class WebSocketTck {
                 InstrumentationExecutionParameters parameters, InstrumentationState state) {
             return CompletableFuture.completedFuture(result.transform(builder -> builder.extensions(Map.of())));
         }
+    }
+
+    // The keep-alive is sent to every connection by one task: a client that stops reading must not stop it for the others.
+    private static void apolloKeepAliveBesideStalledClient(Env env) throws Exception {
+        try (Socket socket = env.connectApollo(); java.net.Socket stalled = stalledClient(env)) {
+            socket.init(TOKEN);
+            // long enough for the buffers of the connection that is not read to fill
+            TimeUnit.SECONDS.sleep(2);
+            socket.received.clear();
+            for (int i = 0; i < 10; i++) {
+                expect("ka", socket.nextMessage().get("type"), "keep-alive " + (i + 1) + " after the other client stopped reading");
+            }
+            expect(false, stalled.isClosed(), "the client that does not read is still connected");
+        }
+    }
+
+    // A client on a plain socket that subscribes to large events and never reads.
+    private static java.net.Socket stalledClient(Env env) throws IOException {
+        URI server = URI.create("http://" + env.authority());
+        java.net.Socket socket = new java.net.Socket();
+        socket.setReceiveBufferSize(4096);
+        socket.connect(new InetSocketAddress(server.getHost(), server.getPort()), (int) TimeUnit.SECONDS.toMillis(SECONDS));
+        OutputStream out = socket.getOutputStream();
+        out.write(("GET " + APOLLO_PATH + " HTTP/1.1\r\nHost: " + env.authority() + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                + "Sec-WebSocket-Protocol: " + APOLLO_SUBPROTOCOL + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        frame(out, env.json().writeValueAsString(Map.of("type", "connection_init", "payload", Map.of("token", TOKEN))));
+        StringBuilder query = new StringBuilder("subscription { endless {");
+        for (int i = 0; i < 900; i++) {
+            query.append(" aFieldOfALargeEventWithALongName").append(i).append(": number");
+        }
+        frame(out, env.json().writeValueAsString(Map.of("id", "1", "type", "start", "payload", Map.of("query", query + " } }"))));
+        out.flush();
+        return socket;
+    }
+
+    // One masked text frame, as a client sends it; a mask of zeros leaves the text as it is.
+    private static void frame(OutputStream out, String text) throws IOException {
+        byte[] data = text.getBytes(StandardCharsets.UTF_8);
+        out.write(0x81);
+        if (data.length < 126) {
+            out.write(0x80 | data.length);
+        } else {
+            out.write(0x80 | 126);
+            out.write(data.length >> 8);
+            out.write(data.length & 0xff);
+        }
+        out.write(new byte[4]);
+        out.write(data);
     }
 
     // One socket cannot complete the operation of another: the id is resolved in the session's own operations only.

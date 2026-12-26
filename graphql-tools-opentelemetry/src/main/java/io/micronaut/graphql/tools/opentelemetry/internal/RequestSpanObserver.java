@@ -46,7 +46,7 @@ import java.util.concurrent.CompletionException;
  */
 @Internal
 @Singleton
-@Requires(classes = {OpenTelemetry.class, Instrumenter.class})
+@Requires(classes = {OpenTelemetry.class, Instrumenter.class, RequestObserver.class})
 @Requires(beans = OpenTelemetry.class)
 @Requires(property = "micronaut.otel.enabled", notEquals = StringUtils.FALSE)
 @Requires(property = GraphQLTracingConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
@@ -140,20 +140,20 @@ final class RequestSpanObserver implements RequestObserver {
         return operationName == name ? text : text.replace(operationName, name);
     }
 
-    /** The span records the message and the stack trace of a failure, so a failure that names a long operation is copied. */
+    /**
+     * graphql-java puts the name that a request asked for into the message of this exception, and the span records the message
+     * and the stack trace; so it is copied for a long name. Any other failure stays as it is, with its type and its cause.
+     */
     @Nullable
     private static Throwable recorded(@Nullable Throwable failure, @Nullable String operationName, @Nullable String name) {
-        if (failure == null || operationName == name) {
+        if (operationName == name) {
             return failure;
         }
-        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
-        String message = cause.getMessage();
-        if (message == null || !message.contains(operationName)) {
+        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+        if (!(cause instanceof UnknownOperationException) || cause.getMessage() == null) {
             return failure;
         }
-        String shortened = message.replace(operationName, name);
-        Throwable copy = cause instanceof UnknownOperationException
-                ? new UnknownOperationException(shortened) : new IllegalStateException(shortened);
+        UnknownOperationException copy = new UnknownOperationException(cause.getMessage().replace(operationName, name));
         copy.setStackTrace(cause.getStackTrace());
         return copy;
     }

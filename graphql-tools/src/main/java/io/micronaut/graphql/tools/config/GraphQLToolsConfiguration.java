@@ -38,6 +38,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getExpectedFiles()}: {@value}. */
+    public static final String SCHEMA_EXPECTED_FILES = PREFIX + ".schema.expected-files";
+
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
@@ -389,6 +392,7 @@ public class GraphQLToolsConfiguration {
         private boolean maxDepthObserveOnly;
         private boolean maxComplexityObserveOnly;
         private boolean introspection = true;
+        private FragmentCounting countFragments = FragmentCounting.DEDUPLICATED;
 
         /**
          * @return the number of parsed and validated documents that are kept, {@code 0} for none
@@ -511,6 +515,30 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * @return how the depth and complexity limits count a fragment that is spread more than once
+         * @since 1.0.0
+         */
+        @NonNull
+        public FragmentCounting getCountFragments() {
+            return countFragments;
+        }
+
+        /**
+         * Sets how {@link #getMaxDepth()} and {@link #getMaxComplexity()} count a named fragment that an operation spreads more
+         * than once. {@code deduplicated} counts its definition once, at the first spread, as graphql-java does.
+         * {@code expanded} counts every spread where it stands: read its numbers with the observe-only
+         * settings before a limit is enforced with it. {@code expanded} is the default from 2.0.0. Has no
+         * effect while both limits are {@code 0}. Default: {@code deduplicated}.
+         *
+         * @param countFragments the counting
+         * @since 1.0.0
+         */
+        public void setCountFragments(@NonNull FragmentCounting countFragments) {
+            ArgumentUtils.requireNonNull("countFragments", countFragments);
+            this.countFragments = countFragments;
+        }
+
+        /**
          * @return whether {@code __schema} and {@code __type} can be queried
          */
         public boolean isIntrospection() {
@@ -540,6 +568,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private List<String> expectedFiles = List.of();
         private Integer maxTokens;
 
         /**
@@ -563,6 +592,31 @@ public class GraphQLToolsConfiguration {
         public void setLocations(@NonNull List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
+        }
+
+        /**
+         * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
+         */
+        @NonNull
+        public List<String> getExpectedFiles() {
+            return expectedFiles;
+        }
+
+        /**
+         * Sets the classpath-relative names of the schema files that {@code locations} must find, for example
+         * {@code graphql/schema.graphqls}. When the list is not empty, the discovery compares it with the files it found and
+         * fails the startup with one {@link io.micronaut.graphql.tools.exceptions.SchemaBindingException} of code
+         * {@code schema-not-found} that names every expected file that is missing and every file found that is not expected.
+         * A name uses forward slashes and no scheme or wildcard; a leading slash is ignored, and a file that two classpath
+         * entries both hold counts once. A blank name, a scheme or a wildcard fails the startup. Nothing is compared when the
+         * application provides a {@code TypeDefinitionRegistry} bean, because no file is read then. Default: empty, which
+         * checks nothing.
+         *
+         * @param expectedFiles the names of the expected schema files
+         */
+        public void setExpectedFiles(@NonNull List<String> expectedFiles) {
+            ArgumentUtils.requireNonNull("expectedFiles", expectedFiles);
+            this.expectedFiles = List.copyOf(expectedFiles);
         }
 
         /**

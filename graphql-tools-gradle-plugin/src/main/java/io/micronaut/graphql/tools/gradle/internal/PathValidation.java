@@ -20,19 +20,29 @@ import org.gradle.api.GradleException;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /** Pure path checks shared by the task boundary and the generation task's defensive check. */
 public final class PathValidation {
 
     private static final int PHYSICAL_ATTEMPTS = 5;
+
+    /** Files that a file manager adds to any directory it shows. */
+    private static final Set<String> FILE_MANAGER_FILES = Set.of(".DS_Store", "Thumbs.db", "desktop.ini");
+
+    /** The generator writes every resource below this directory. */
+    private static final Path GENERATED_RESOURCES = Path.of("META-INF", "micronaut-graphql-tools");
 
     private PathValidation() {
     }
@@ -71,6 +81,69 @@ public final class PathValidation {
                         + ("outputDirectory".equals(property) ? "sources" : "resources") + "/graphqlTools/" + specName + ".");
             }
         }
+    }
+
+    /**
+     * Deletes the files that the generator writes, and the directories that are empty then. Anything else stays: a directory that is
+     * set as output by mistake, also an input directory that cannot be known when the paths are checked, keeps its other files. A
+     * symbolic link to a directory, also the output directory itself, is removed and not followed: nothing behind it is deleted, and
+     * the generator does not write through it.
+     *
+     * @param directory the output or resources directory
+     * @param resources whether it is the resources directory
+     * @return the files that stay, relative to the directory and sorted, without those of a file manager
+     */
+    public static List<Path> deleteGeneratedFiles(File directory, boolean resources) {
+        Path root = Path.of(path(directory));
+        List<Path> kept = new ArrayList<>();
+        try {
+            if (isDirectoryLink(root)) {
+                Files.delete(root);
+            }
+            if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+                return kept;
+            }
+            deleteGeneratedFiles(root, resources, kept);
+        } catch (IOException | UncheckedIOException e) {
+            throw new GradleException("Cannot delete the generated files in '" + directory + "'.", e);
+        }
+        kept.sort(Comparator.naturalOrder());
+        return kept;
+    }
+
+    private static boolean isDirectoryLink(Path path) {
+        return Files.isSymbolicLink(path) && Files.isDirectory(path);
+    }
+
+    private static void deleteGeneratedFiles(Path root, boolean resources, List<Path> kept) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            // The reverse order has the content of a directory before the directory
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                    deleteIfEmpty(file);
+                } else if (isDirectoryLink(file) || isGenerated(root.relativize(file), resources)) {
+                    Files.delete(file);
+                } else if (!FILE_MANAGER_FILES.contains(file.getFileName().toString())) {
+                    kept.add(root.relativize(file));
+                }
+            }
+        }
+    }
+
+    private static void deleteIfEmpty(Path directory) throws IOException {
+        boolean empty;
+        try (Stream<Path> children = Files.list(directory)) {
+            empty = children.findAny().isEmpty();
+        }
+        if (empty) {
+            Files.delete(directory);
+        }
+    }
+
+    private static boolean isGenerated(Path file, boolean resources) {
+        String name = file.getFileName().toString();
+        return resources ? file.startsWith(GENERATED_RESOURCES)
+                : name.endsWith(".java") || name.endsWith(".kt") || name.endsWith(".groovy");
     }
 
     public static void verifyProjectDirectory(String specName, String projectDir, String outputKind, String property, File directory) {

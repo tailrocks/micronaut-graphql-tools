@@ -723,7 +723,7 @@ final class Lowering {
         List<EnumValue> values = new ArrayList<>(type.values.size());
         for (EnumValueDefinition value : type.values) {
             Origin origin = SchemaLoader.origin(value);
-            String constant = checkMember("enum value", type.name, value.getName(), origin);
+            String constant = EnumConstants.of(this, options, type.name, type.values, value.getName(), origin);
             values.add(new EnumValue(value.getName(), constant, text.docs(value, value.getDescription(), value.getDirectives()),
                     text.directives(value.getDirectives()), origin));
         }
@@ -1855,7 +1855,7 @@ final class Lowering {
     }
 
     // the identifier of a field or an enum value of the server models: the entry of identifierMappings, else the SDL name
-    private String checkMember(String what, String owner, String name, Origin origin) {
+    String checkMember(String what, String owner, String name, Origin origin) {
         String key = owner + "." + name;
         String mapped = options.identifierMappings().get(key);
         if (mapped == null) {

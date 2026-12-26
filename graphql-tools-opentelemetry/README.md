@@ -51,7 +51,8 @@ Applications that use `micronaut-graphql-tools` and want request and field spans
 
 ## Relation to other modules
 
-- Depends on `graphql-tools` (`api`), and optionally `graphql-tools-client` (`compileOnly`). Micronaut Tracing (which brings
+- Compiles against `graphql-tools` (`compileOnly`: an application declares the server itself, so that one with only the client
+  starts without a schema; `checkNoServer` and `testWithoutServer` guard that), and optionally `graphql-tools-client` (`compileOnly`). Micronaut Tracing (which brings
   OpenTelemetry) is `compileOnly`. It does not depend on `graphql-tools-micrometer`, which is a test dependency only, to test both
   modules together.
 - The test suites (`test-suite-java`, `-kotlin`, `-groovy`) depend on it and test the spans from the schema to the span

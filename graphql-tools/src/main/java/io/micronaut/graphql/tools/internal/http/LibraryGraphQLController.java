@@ -169,7 +169,10 @@ public final class LibraryGraphQLController {
         Publisher<MutableHttpResponse<String>> result = Publishers.map(
                 resultHandler.handleExecutionResult(invocation.invoke(new GraphQLInvocationData(query, operationName, variables),
                         (HttpRequest) request, response)),
-                body -> GraphQLHttpResponses.prepare(response, type, body).body(serializer.serialize(body)));
+                executed -> {
+                    GraphQLResponseBody answer = GraphQLHttpResponses.overHttp(executed);
+                    return GraphQLHttpResponses.prepare(response, type, answer).body(serializer.serialize(answer));
+                });
         return result;
     }
 

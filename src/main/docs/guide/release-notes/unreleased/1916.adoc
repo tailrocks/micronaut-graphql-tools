@@ -1,0 +1,1 @@
+* A message of the deprecated Apollo `graphql-ws` protocol that is the JSON value `null` is answered with `connection_error`, like every other message that is no object, and the connection goes on. Before, the handler failed on it.
