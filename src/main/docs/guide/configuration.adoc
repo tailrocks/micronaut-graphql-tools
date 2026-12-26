@@ -3,7 +3,7 @@ The library reads its settings from `micronaut.graphql.tools`, in `application.y
 [[prefixes]]
 == Two prefixes
 
-The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route; `micronaut.graphql.tools.http.enabled` (default `true`) is the exception under the library's prefix: `false` removes only the library's controllers at that path, so the application can serve it (see <<own-route,Serving the route yourself>>). `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists it. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
+The library has two prefixes. `graphql.*` belongs to the transport of Micronaut GraphQL: `graphql.enabled` switches the route and the library's invocation with it, and `graphql.path` sets the route; `micronaut.graphql.tools.http.enabled` (default `true`) is the exception under the library's prefix: `false` removes only the library's controllers at that path, so the application can serve it (see <<own-route,Serving the route yourself>>). `micronaut.graphql.tools.*` belongs to the binding and the execution of the library, and this page lists the keys of the core module; the scalars, client, tracing, security and upload modules have keys of their own, on their pages. There is no `micronaut.graphql.tools.enabled`: the library is on whenever its beans are on the classpath, and `graphql.enabled` is the one switch for the operations.
 
 No library module ships an `application.yml`, `application.properties` or other application configuration file, and no prefix is bound by two classes, so the library's own keys never collide with those of the application. If your application defines one key in two sources, for example in `application.yml` and in `application.properties`, Micronaut does not refuse it: the source with the higher precedence wins (a property of the context over an environment-specific file, and a `.properties` file over a `.yml` file of the same name).
 
@@ -14,7 +14,7 @@ A value that the type of its setting cannot take fails the startup, and the mess
 
 == Keys at a glance
 
-The generated tables below list the type and the default of every key. This table adds the effect of each key and the page that explains it. Keys under `scalars` are on <<scalarSettings,Scalars>>.
+The generated tables below list the type and the default of most of these keys. This table adds the effect of each key and the page that explains it. Keys under `scalars` are on <<scalarSettings,Scalars>>.
 
 [cols="4,2,5,2", options="header"]
 |===
@@ -83,7 +83,7 @@ The compile-time checks read processor options, not configuration properties. An
 |`schema.max.tokens` |`schema.max-tokens` |Set both to one value.
 |`type.class.convention` |`type-class-convention` |Set both to one value.
 |`loose.nullability` |none |Read by the compile-time checks only.
-|`checks` |none |Switches the compile-time checks off; the startup still checks.
+|`checks` |none |Switches off the compile-time checks of the resolvers and the validation of the client operations against the schema; the startup still checks the resolvers.
 |`module.dir` |none |Read by the compile-time checks only.
 |===
 

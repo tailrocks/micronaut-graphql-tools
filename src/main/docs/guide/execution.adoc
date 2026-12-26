@@ -60,7 +60,7 @@ The cost of the hop is measured by the `InvocationBenchmark` of the `test-suite-
 [[executorNone]]
 === Executor none
 
-With `executor: none` there is no hop: the operation runs on the thread that receives it. If the application's `GraphQLExecutionInputCustomizer` answers on another thread, the operation continues on the thread that completes its publisher. graphql-java parses and validates there, and every synchronous resolver runs there. The library does not move the operation back, and the propagated context of the receiving thread is not restored on that thread. An event-loop thread of another system, or a pool the application did not intend, then runs the rest of the operation.
+With `executor: none` there is no hop: the operation runs on the thread that receives it. If the application's `GraphQLExecutionInputCustomizer` answers on another thread, the operation continues on the thread that completes its publisher. graphql-java parses and validates there, and every synchronous resolver runs there. The library does not move the operation back to the receiving thread, but it installs the propagated context of the receiving thread there, so the request and your context elements stay visible. An event-loop thread of another system, or a pool the application did not intend, then runs the rest of the operation.
 
 Either keep the customizer on the calling thread, or complete its publisher on a thread that suits the operation:
 
@@ -86,7 +86,7 @@ The state is also the read-only api:io.micronaut.graphql.tools.execution.GraphQL
 
 == Your own invocation
 
-An application that declares its own `GraphQLInvocation` wins: a bean without a qualifier, a `@Primary` bean, a bean with `@Replaces(DefaultGraphQLInvocation.class)`, or a `@Primary` factory method that returns `DefaultGraphQLInvocation`. The library's invocation is `@Secondary`, so an unqualified injection point gets yours, and the operations run as your invocation decides. The library's invocation stays registered beside yours, so `List<GraphQLInvocation>` and `getBeansOfType(GraphQLInvocation.class)` include it (BC-42). A resolver that needs what only the library's invocation provides (a DataLoader, the request, the response or the principal as a parameter) fails the startup with `[execution-context-unavailable]`, and the message names the application's invocation. See <<customization,Customization>>.
+An application that declares its own `GraphQLInvocation` wins: a bean without a qualifier, a `@Primary` bean, a bean with `@Replaces(DefaultGraphQLInvocation.class)`, or a `@Primary` factory method that returns `DefaultGraphQLInvocation`. The library's invocation is `@Secondary`, so an unqualified injection point gets yours, and the operations run as your invocation decides. The library's invocation stays registered beside yours, so `List<GraphQLInvocation>` and `getBeansOfType(GraphQLInvocation.class)` include it (except beside a factory method that returns `DefaultGraphQLInvocation` and is `@Primary` or has `@Replaces(DefaultGraphQLInvocation.class)`, where it steps aside) (BC-42). A resolver that needs what only the library's invocation provides (a DataLoader, the request, the response or the principal as a parameter) fails the startup with `[execution-context-unavailable]`, and the message names the application's invocation. See <<customization,Customization>>.
 
 == Async resolvers
 

@@ -62,11 +62,11 @@ The operation timeout, `micronaut.graphql.tools.execution.timeout`, and the refu
 [[customizationReplace]]
 == Replacing the schema or the engine
 
-The library's `GraphQLSchema` and `GraphQL` beans are `@Primary`, and each one is created only when the application has no bean of that type that competes for an unqualified injection point: a bean without a qualifier, or a `@Primary` one. Such a bean wins, and the library does not create its own. A bean with a qualifier, such as `@Named("admin")`, is a secondary bean that is injected by its qualifier. It does not replace the library's bean, so an unqualified `GraphQLSchema` or `GraphQL` injection point still gets the library's.
+The library's `GraphQLSchema` and `GraphQL` beans are `@Primary`, and each one is created only when the application has no bean of that type that competes for an unqualified injection point: a bean without a qualifier, or a `@Primary` one. Such a bean wins, and the library does not create its own. When the application also has a qualified bean of that type, mark the unqualified one `@Primary`: without it Micronaut finds two candidates for an unqualified injection point, and the startup fails with a `NonUniqueBeanException` (with `eager-init: false`, each request fails). A bean with a qualifier, such as `@Named("admin")`, is a secondary bean that is injected by its qualifier. It does not replace the library's bean, so an unqualified `GraphQLSchema` or `GraphQL` injection point still gets the library's.
 
 snippet::example.replaced.ReplacedBeansFactory[project-base="test-suite", source="test", tags="schema", indent="0"]
 
-A request is then served by that schema, and the library's binding does not run for it. At startup the library logs one INFO line for each of the two types, which names the bean that is used and the application's qualified beans that it ignores.
+A request is then served by that schema, and the library's binding does not run for it. At startup the library logs one INFO line for each of the two types, which names the application's bean that is used or says that the library creates its own; in the second case it also names the application's qualified beans that do not replace it.
 
 An application that builds its own `GraphQL` keeps the library's `GraphQLSchema`, which is bound at startup. To change the library's `GraphQL` without replacing it, add a api:io.micronaut.graphql.tools.customizer.GraphQLBuilderCustomizer[].
 
