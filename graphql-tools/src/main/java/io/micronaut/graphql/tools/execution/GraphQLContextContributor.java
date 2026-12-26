@@ -26,7 +26,8 @@ import io.micronaut.core.annotation.NonNull;
  * order of {@link io.micronaut.core.annotation.Order @Order} on the bean class or of
  * {@link io.micronaut.core.order.Ordered#getOrder()}, lowest first. The call is on the execution executor
  * (<code>micronaut.graphql.tools.execution.executor</code>), after the {@code GraphQLExecutionInputCustomizer}, inside the
- * propagated context of the request, so a contributor may block and may use request-scoped beans. When no bean exists,
+ * propagated context of the request, so a contributor may block and may use request-scoped beans. With the executor
+ * {@code none} it runs on the thread of the operation, usually the event loop, and must not block. When no bean exists,
  * the library does nothing here.</p>
  *
  * <p>A contributor that rejects the operation throws a {@link graphql.GraphQLError} (for example

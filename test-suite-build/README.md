@@ -92,7 +92,7 @@ snippets that the compile-time guide page (#12) includes, so a documented snippe
   `[code] coordinate`, a missing option fails, and `-Dgraphql.checks=false` passes with the note. Maven does not track the
   schema directory: the compiler plugin of a Java project calls the classes up to date after a schema edit, so the
   documented rule is `mvn clean verify` after a schema edit. The spec shows it, and records what each sample does without
-  `clean`; the startup still runs every check.
+  `clean`; the startup still runs every check of the resolvers.
   `IncrementalCompilationContract` (one subclass per Gradle sample: Java, kapt, KSP, Groovy) is the incrementality proof (#13): it builds a copy of
   the sample with 22 classes twice, with the processor and as a control without it, applies the same edits to both (the body of a
   bean, the body of the resolver, the binary interface of `Book`, a new class with a stereotype the visitor does not claim, a

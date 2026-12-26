@@ -27,7 +27,9 @@ import org.dataloader.DataLoaderOptions;
  * previous one returned. A customizer whose {@link #getLoaderName()} names no loader bean fails the startup.</p>
  *
  * <p>The options that the first customizer gets already hold the library's default for the operation: caching is off in a
- * loader that a subscription operation creates. A customizer may change that.</p>
+ * loader that a subscription operation creates. A customizer may change that. New options, and a copy or
+ * {@code transform} of the options passed in, start with caching on, so a customizer that builds options in one of these
+ * ways carries {@code options.cachingEnabled()} over.</p>
  *
  * <p>The library does not call a setter of {@code DataLoaderOptions}, because java-dataloader 3.x and 6.x differ there: the
  * options are mutable in 3.x (a setter returns the same object) and immutable in 6.x (the options are copied with

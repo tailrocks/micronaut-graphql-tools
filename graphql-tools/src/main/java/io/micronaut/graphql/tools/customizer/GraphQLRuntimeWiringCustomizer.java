@@ -60,7 +60,8 @@ public interface GraphQLRuntimeWiringCustomizer {
     /**
      * Adds to the runtime wiring.
      *
-     * @param builder the builder that holds the library's wiring
+     * @param builder a builder for what you add; it does not show the data fetchers, scalars, type resolvers or enum values
+     *                providers that the library or another customizer registered
      */
     void customize(@NonNull RuntimeWiring.Builder builder);
 

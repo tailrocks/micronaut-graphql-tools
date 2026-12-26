@@ -188,7 +188,7 @@ public class SharedDataLoaderConfiguration {
      * stands for any run of characters, such as {@code [product*, brand]}, or {@code ["*"]} for every loader. A loader is shared
      * by the default entry when its name matches a pattern and it has no entry of its own. Matching ignores case and the characters
      * {@code -}, {@code _} and {@code .}, as the name of an entry does. Required for the default entry, so that nothing is shared
-     * by accident, and ignored by any other entry. Every pattern must match a loader, or the startup fails.
+     * by accident, and any other entry that sets it fails the startup. Every pattern must match a loader, or the startup fails.
      *
      * @param appliesTo the patterns of the loader names
      */

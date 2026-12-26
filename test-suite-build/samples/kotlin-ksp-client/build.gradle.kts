@@ -60,7 +60,7 @@ tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.confi
 
 // tag::checks[]
 // ./gradlew build -PgraphqlChecks=false compiles without the checks: the build prints one note, and the application still
-// runs every check at startup.
+// runs every check of the resolvers at startup.
 ksp {
     arg("micronaut.graphql.tools.processor.checks", providers.gradleProperty("graphqlChecks").getOrElse("true"))
 }

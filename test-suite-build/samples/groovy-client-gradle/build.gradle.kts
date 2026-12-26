@@ -57,7 +57,7 @@ tasks.named<GroovyCompile>("compileGroovy") {
 
 // tag::checks[]
 // ./gradlew build -PgraphqlChecks=false compiles without the checks: the build prints one note, and the application still
-// runs every check at startup.
+// runs every check of the resolvers at startup.
 tasks.named<GroovyCompile>("compileGroovy") {
     options.forkOptions.jvmArgs!!.add("-Dmicronaut.graphql.tools.processor.checks=${providers.gradleProperty("graphqlChecks").getOrElse("true")}")
 }

@@ -34,9 +34,9 @@ import java.util.TreeSet;
 
 /**
  * The options of the visitor, read from the options of the compilation: {@code -A} under javac and kapt, {@code arg}
- * under KSP, system properties under the Groovy compiler. There are eight, all under {@code micronaut.graphql.tools.processor.},
+ * under KSP, system properties under the Groovy compiler. There are ten, all under {@code micronaut.graphql.tools.processor.},
  * a segment that no runtime key uses, so that the visitor rejects an unknown key there without failing on a runtime key that
- * happens to be a system property. The two that start with {@code client.} belong to the client visitor, which reads this record
+ * happens to be a system property. The three that start with {@code client.} belong to the client visitor, which reads this record
  * too, so that one place validates every option and reports each error once.
  *
  * <p>Internal: the two visitors of this module share it; it is not an API.</p>
